@@ -39,7 +39,7 @@ bytes a word on any other target; the lookup is NEON's `tbl` on aarch64.
 | `lookup` | a call of a `#[target_feature]` function | the `cfg` around the call says the build enables SSSE3 (x86-64) or NEON (aarch64) for every function |
 | `ssse3::lookup` | `_mm_loadu_si128`, `_mm_storeu_si128` | each reads or writes one part from `as_chunks::<16>()` or `as_chunks_mut::<16>()` of a `[u8; L]`, exactly that part's 16 bytes, any alignment |
 | `neon::lookup` | `vld1q_u8`, `vst1q_u8` | as for `ssse3::lookup`: one part of 16 bytes from `as_chunks::<16>()` or `as_chunks_mut::<16>()` of a `[u8; L]`, any alignment |
-| `compare16`, `select16`, `lanes16`, `nibbles16`, `splat16`, `whole16` | a call of a `#[target_feature]` function | SSE2 as x86-64's baseline; NEON by the `cfg` around the call (aarch64) |
+| `compare16`, `select16`, `lanes16`, `nibbles16`, `splat16`, `whole16` | a call of a `#[target_feature]` function | SSE2 as x86-64's baseline; `sse2_bytes::select` is compiled with SSE4.1 (`pblendvb`) only under the `cfg` that says the build enables it for every function; NEON by the `cfg` around the call (aarch64) |
 | `unsigned16` | a `&[i8; 16]` read as `&[u8; 16]` | same size and alignment, every bit pattern valid in both |
 | `signed16` | `transmute` of `[u8; 16]` to `[i8; 16]` | as for `unsigned16` |
 | `sse2_bytes::load`, `sse2_bytes::stored` | `_mm_loadu_si128`, `_mm_storeu_si128` | read or write the 16 bytes of a `[u8; 16]`, any alignment |

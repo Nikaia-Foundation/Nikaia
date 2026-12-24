@@ -323,6 +323,7 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
     if arms.len() < 2 { return None; }
     let mut known: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut numbers = 0;
+    let mut open: Vec<Ty> = vec![];
     for arm in arms.iter() {
         let ty = arm.ty.unseen();
         if wholly_known(&ty) {
@@ -332,7 +333,7 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
             };
             if unit { return None; }
             known.push_in(ty, nikaia_std::block::place::Block);
-        } else if an_arm_is_an_integer(arm) { numbers = numbers + 1; } else { return None; }
+        } else if an_arm_is_an_integer(arm) { numbers = numbers + 1; } else if open_only_in_numbers(&ty) { open.push(ty); } else { return None; }
     }
     let mut alike = true;
     let mut at: i64 = 1;
@@ -341,6 +342,12 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if numbers > 0 { for ty in known.iter() { if integer_named(&value_of_a_copy(ty)).is_none() { alike = false; } } }
+    if !open.is_empty() {
+        alike = numbers == 0;
+        open.reserve(known.iter().size_hint().0); for ty in known.iter() { open.push(ty.clone()); }
+        for one in open.iter() { for other in open.iter() { if the_types_meet_with_holes(one, other).is_none() { alike = false; } } }
+        known = open.copy_owned();
+    }
     if alike { return None; }
     let mut word: &'static str = "match";
     let mut article: &'static str = "`match`";
@@ -362,6 +369,17 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
     Some(check_refusal("NK1245", span, format!("The arms of this {} are {}, so the compiler can't tell what type its value is.", article, listed), vec![format!("What is not known is not checked, so the value of a `{}` whose arms disagree is refused rather than left to the language below.", word)], Some(format!("Make the arms of the {} the same type.", article))))
+}
+
+pub(crate) fn open_only_in_numbers(ty: &Ty) -> bool {
+    match ty {
+        Ty::Tuple(parts) => {
+            if parts.is_empty() { return false; }
+            for part in parts.iter() { if *part != Ty::OpenInteger && !wholly_known(part) && !open_only_in_numbers(part) { return false; } }
+            true
+        },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

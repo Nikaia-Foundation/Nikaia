@@ -260,6 +260,7 @@ mod tuple_let;
 mod type_rules;
 mod typecheck;
 mod undeclared_type;
+mod units;
 mod unproved_claims;
 mod unsafe_follows_switches;
 mod update_doors;

@@ -1,0 +1,17 @@
+// The `let` of the name can stand in the branch itself (#4884)
+fn owned(n: i32) -> (i32, String) {
+	return (n, f"text {n}")
+}
+fn pick(short: bool) -> String {
+	let (code, text) = if short {
+		let word = "none"
+		(5, word)
+	} else {
+		owned(6)
+	}
+	return f"{code} [{text}]"
+}
+fn main() throws {
+	println(pick(true))
+	println(pick(false))
+}

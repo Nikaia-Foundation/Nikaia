@@ -1,0 +1,100 @@
+// #4861, Part III 13.5 (`copies_whole`, `copies_run`), ADR-views-v5 D35: a
+// function of another package that copies a lent parameter whole is warned
+// about at a call that hands it a value made there (NK1394), and a run it
+// copies is read in place and warned about (NK2310), as within one package.
+// The two are in the ledger the package is read from.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn lib_source() -> String {
+	let lines = ["pub enum Tree {",
+		"\tLeaf(String),",
+		"\tNode(String, Vec[Tree]),",
+		"}",
+		"",
+		"pub fn append(mut out: Vec[Tree], ts: Vec[Tree]) {",
+		"\tfor t in ts {",
+		"\t\tout.push(t.clone())",
+		"\t}",
+		"}",
+		"",
+		"pub fn build(i: i64) -> Vec[Tree] {",
+		"\treturn [Tree::Node(f\"n{i}\", [Tree::Leaf(\"a\"), Tree::Leaf(\"b\")])]",
+		"}",
+		"",
+		"pub fn sub(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {",
+		"\tlet mut out: Vec[u8] = []",
+		"\tlet mut i = a",
+		"\twhile i < b {",
+		"\t\tout.push(t[i])",
+		"\t\ti += 1",
+		"\t}",
+		"\treturn out",
+		"}",
+		"",
+		"pub fn total(t: Vec[u8]) -> i64 {",
+		"\tlet mut n = 0",
+		"\tfor b in t {",
+		"\t\tn += b as i64",
+		"\t}",
+		"\treturn n",
+		"}",]
+	return lines.join("\n")
+}
+
+fn app_source() -> String {
+	let lines = ["use lib",
+		"",
+		"fn main() throws {",
+		"\tlet mut out: Vec[lib::Tree] = []",
+		"\tlib::append(out, lib::build(1))",
+		"\tprintln(out.len())",
+		"\tlet line: Vec[u8] = [1, 2, 3, 4, 5]",
+		"\tprintln(lib::total(lib::sub(line, 1, 4)))",
+		"}",]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/lib.nika",
+		tmp,
+		lib_source(),
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		app_source(),
+	)
+	let ran = process::command(toolchain(), ["run"]).dir(tmp.join("app").path().to_text()).env(
+		"RUST_BACKTRACE",
+		"0",
+	).run()
+	println(f"{ran.stdout.trim()}\nexit {ran.code}")
+	for line in ran.stderr.lines() {
+		if line.contains("NK1394") || line.contains("NK2310") {
+			println(line.trim())
+		}
+	}
+}

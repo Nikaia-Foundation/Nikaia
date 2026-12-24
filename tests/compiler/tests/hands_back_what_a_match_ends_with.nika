@@ -1,0 +1,19 @@
+// A `match` in tail position hands back a view of what its arms bind.
+struct Node { name: String, size: i64 }
+
+enum Either { Left(Node), Right(Node) }
+
+fn either(value: Either) -> Node {
+	match value {
+		Either::Left(node) => node,
+		Either::Right(node) => node,
+	}
+}
+
+fn main() throws {
+	let left = Either::Left(Node { name: "l", size: 1 })
+	let right = Either::Right(Node { name: "r", size: 2 })
+	println(either(left).name)
+	println(either(left).name)
+	println(either(right).name)
+}

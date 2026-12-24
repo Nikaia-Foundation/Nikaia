@@ -107,7 +107,9 @@ reports under *Briefs and reports*.
   leave a ledger stale, so a `--check` before the refresh only says so, and
   must run again (2026-12-22: 40 minutes check, 16 refresh, 39 check again).
   `--queue-merge` and `--land` do it in this order, and `--land` does not
-  refresh again a tree the last green refresh left as it is.
+  refresh again a tree the last green refresh left as it is. Their refresh
+  writes every file and compiles no program (`--refresh --unbuilt`), so a
+  package that does not compile is only noticed in the batch's `--check`.
 * **Green is green** (owner, 2026-11-17): a batch the full suite passed is
   not tested in full again only because `develop` moved meanwhile. The driver
   merges `origin/develop` and runs the short checks, up to three rounds
@@ -218,6 +220,30 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   A push to `ci/integrator` cancels the run in progress there, so only the
   integrator pushes it, and never while `promote` runs. Every other
   `ci/<name>` is a trial run that lands nothing.
+* **Packages** (owner, 2026-12-24). A helper session prepares them ahead, so
+  the integrator only brings the next one up to `develop` and pushes it to
+  `ci/integrator`:
+  * **Names by date**: `queue/<day.month>` of the day the building starts,
+    `queue/24.12`, then `queue/24.12-2`. A package holds at most 15 issues,
+    stands on `develop` alone, and has its short checks green when it is
+    handed over.
+  * **Marked states only** go into one, those that contain the newest
+    `develop` first.
+  * **The full suite runs only on `ci/integrator`**, once per package, not in
+    the lanes. The run is not stopped at its first red job: one run names
+    every failure.
+  * **Priority packages**, `queue/<day.month>.priority.<word>`
+    (`queue/24.12.priority.landung`), are taken before every other one, as
+    soon as the slot is free or the current package turns red. That one is
+    then parked, merges the new `develop` afterwards and is tested again. A
+    running CI run is not cancelled for one.
+  * **What may take the priority way**: the repair of a red `develop` or
+    `stage`, and what makes our own process faster (CI, short checks, build,
+    lowering, prover, compiler), measured before and after on the same
+    machine. It is small, holds nothing else and passes the full CI run like
+    every package. What only makes finished Nikaia programs faster goes the
+    normal way. A lane that finishes such a change delivers it as a package
+    of its own, not mixed into its queue ref.
 * **Every push to `develop` gets its own CI run.** The concurrency group of a
   push contains the run id, so runs overlap and none replaces another. (With one
   shared group GitHub keeps one running and one pending run and cancels every
@@ -248,13 +274,14 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   integrator takes the queue refs, builds the batches with the sessions the
   owner names to prepare one, lands them on `develop` and releases them. The red lane only
   looks after a red `develop` (files it, tells the sessions it concerns, fixes
-  forward and pushes the repair), after `stage` and the other CI jobs
+  forward and hands the repair over), after `stage` and the other CI jobs
   (main-checks, the nightly and weekly runs, the website's deploy); it merges
-  no queue and lands no batch. While `develop` is red the integrator prepares
-  the next batch and lands none on the red one; the red lane tells it when
-  `develop` turns red, with the cause, and when it is green again. The repair
-  goes to `develop` alone, not on top of an unlanded batch, so its run answers
-  for the repair and not for the batch.
+  no queue and lands no batch. The red lane tells the integrator when
+  `develop` or `stage` turns red, with the cause. Its repair is a priority
+  package of its own (*Packages*, above; owner, 2026-12-24), on `develop`
+  alone and not on top of an unlanded package, so its run answers for the
+  repair; the red lane does not push `ci/integrator`, which would cancel the
+  run in progress. While `develop` is red the integrator lands nothing else.
 * **The lanes queue, the integrator lands** (owner, 2026-12-14, #3826;
   2026-12-23).
   A lane's driver does not push `develop`: its landing (below) pushes HEAD
@@ -307,18 +334,48 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
      to 12-22 overlapped the next). The fix of a red `develop` does not wait.
   4. A red that is not fixed quickly takes its queue out of the batch and
      into the next one, or back to its lane with the reason; the rest lands.
-* **`red/next` holds the integrator's newest state** (owner, 2026-12-22).
-  `--queue-merge` force-pushes HEAD to `red/next` once the batch is merged
-  and regenerated, and `--land` sets it to `develop`'s head after the push
-  and the release (`RED-NEXT <sha>` in the output). A batch whose ledger
-  refresh failed is not published (`RED-NEXT not published`): the integrator
-  repairs the ledgers or takes the batch back first. A lane rebases or merges
-  its queue onto `origin/red/next`, not onto `develop`, so the next batch
-  starts from the state the integrator already regenerated and its merge
-  makes the generated files again in fewer rounds. When a queue is dropped
-  from a batch after `red/next` was published, the integrator pushes
-  `red/next` again without it; a lane that rebased onto the old `red/next`
-  rebases again.
+* **`red/next` is the newest checked state, and every lane works from it**
+  (owner, 2026-12-22 and 2026-12-23).
+  * **Published after its check.** `--queue-merge` merges and regenerates the
+    batch and publishes nothing. The integrator runs `nikaia run
+    scripts/drive.nika -- --merge-check origin/develop --publish`: green, HEAD
+    becomes `red/next` (`RED-NEXT <sha>`). It must be exactly the commit that
+    was checked, in a checkout without uncommitted or untracked files; HEAD
+    moved or a file changed during the check: `RED-NEXT not published: <why>`,
+    exit 1. What can be seen before the check (a dirty checkout, a HEAD
+    without the published state) ends it at once with exit 2. A failed ledger
+    refresh keeps the check red. `--merge-check` without `--publish`
+    publishes nothing, so any session may run it.
+  * **Forward only.** A published state is not taken back, because the lanes
+    hold it already: a red found later is repaired forward, and the push is no
+    force push. A queue can be dropped from a batch until it is published.
+    `--land` sets `red/next` to `develop`'s head after the push and the
+    release; where a later batch is published already, `red/next` stays
+    (`RED-NEXT kept at <sha>`), and the integrator merges `origin/develop`
+    into the next batch.
+  * **Each lane's driver takes it by itself before the next issue**, whatever
+    the colour of CI, and `origin/develop` as well while that is green or
+    pending, since a repair by the red lane may be on `develop` alone. A lane
+    without commits of its own moves forward without regenerating; one with
+    own commits merges and regenerates. What the lane's landing brings and
+    which tests its short check selects count from there, so no lane checks
+    another's changes again. Nobody rebases by hand, and nobody writes into a
+    lane's queue ref.
+  * **A conflict in a source does not stop the lane there**: its session gets
+    one `WAKE MERGE` line per set of files, the driver goes on with the state
+    it has, and the session merges the named ref by hand when it suits. Only
+    the merge of `develop` before a landing still stops on a conflict.
+  * **Not for** the integrator's and the red lane's drivers (they take
+    `develop` alone, so that a repair carries no batch to `develop`) and the
+    pinned solver lane, below.
+  * **A lane's queue then holds the published batch too**: landing that queue
+    lands the batch with it.
+  * **How a running lane gets a new driver**: a driver runs the copy it
+    started with until a merge brings a changed `scripts/*.nika`; then it
+    restarts itself with it (`RESTART drive: ...`). So a lane gets this change
+    with the first merge of a green `develop` that holds it. To have it at
+    once, or while `develop` is red, its session stops the driver, runs `git
+    fetch origin red/next && git merge FETCH_HEAD` and starts it again.
 * **The solver lane works against a pinned compiler** (owner, 2026-12-19).
   `packages/logic` is built and tested with a compiler binary held fixed in
   `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not
@@ -405,27 +462,23 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     tests and first errors), so a repair can begin before the round is over;
     a compiler test that ran into its time limit runs once more alone, with the
     same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
-    `RED`).
-    The long steps (`it`, `--lib`, `ledgers --check`, the unproved checks, the
-    counted rows) keep a green verdict until something they may have read
-    changes (`scripts/kept.nika`, `KEPT <step>` in the log; `target/kept/` holds
-    the verdicts, removing it forgets them): a round after a fix to a test, or
-    after a killed run, runs only what the fix reaches;
+    `RED`);
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
-    nothing;
+    nothing (with `--publish`, the integrator's, `red/next` when green);
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
     passed; that `develop` is merged in first when HEAD lacks it, and its
     changes are short-checked. Pending, or red from another lane's push:
     nothing is merged or pushed, the builders go on, and the landing waits
     until `develop` is green, then merges the green `develop` and pushes.
-    The driver also merges `origin/develop` before each issue, likewise only
-    while it is green;
+    Before each issue the driver takes `origin/red/next`, and
+    `origin/develop` while that is green (*`red/next`*, above);
   * **the push's CI run is the suite**: `drive.nika --ci-wait ... develop`
     follows it with `gh api`;
   * **only the red lane repairs a red `develop`, through an issue** (owner,
     2026-12-05; *Watching CI* has the search, the title and what the other
     sessions write): a red CI run, whoever's push it was, is the red lane's;
-    its fix is the one push a red `develop` takes, the other lanes wait. Red
+    its fix is the one change a red `develop` takes, landed by the integrator
+    as a priority package (*Packages*), the other lanes wait. Red
     short checks before a push stay the lane's own: they
     start a QA agent (`.claude/agents/qa.md`) with the briefs and reports of
     the commits, at most two rounds, then the driver escalates.
@@ -1072,11 +1125,11 @@ own driver run:
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);
-  its driver runs with `--ignore-ci-red` (and pushes `develop` by its `DIR`, or
-  with `--integrate`), so a red `develop` does
-  not stop its own fix-forward. It also watches `stage` and the other CI jobs,
+  its driver runs with `--ignore-ci-red`, so a red `develop` does
+  not stop its own fix-forward, which it hands to the integrator as a
+  priority package (*Packages*; owner, 2026-12-24). It also watches `stage` and the other CI jobs,
   and asks the guilty lane's session for hints. It was the integrator as well
-  from 2026-12-14 (#3826) to 2026-12-23; since then it pushes only repairs.
+  from 2026-12-14 (#3826) to 2026-12-23.
 * **Integrator, `docs/briefs/integrator/`** (owner, 2026-12-23): no issues of
   its own; it lands the lanes' queue refs in batches (*Trunk, CI and issues*,
   *Integrator and red lane are two sessions*, *The lanes queue*), starting each

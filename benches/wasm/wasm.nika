@@ -1,0 +1,323 @@
+// Nikaia and Rust in WebAssembly beside the native figures (#4750): two
+// programs, each a library built natively and for wasm32, run by the same
+// small host on either side and counted with callgrind.
+//
+//     nikaia run benches/wasm/wasm.nika [-- --records N] [--depth N]
+//
+// * The VCF counter of `benches/vcf` (`nikaia/vcf/main.nika` around
+//   nikaia-vcf's own counting, `rust/vcf/lib.rs` around `control.rs`), on
+//   `--records N` records (100000) of that bench's input.
+// * binary-trees (`nikaia/trees/main.nika`, whose inner loop's trees are
+//   placed in the loop-turn region of ADR-327 D18; `rust/trees/lib.rs` in
+//   bumpalo arenas, `rust/boxes/lib.rs` with a `Box` a node), at
+//   `--depth N` (16).
+//
+// `wasm32-unknown` builds libraries only, so both sides are libraries with
+// the same C interface, fed standard input in chunks of 64 KiB: natively by
+// `driver.c`, under wasmtime by `driver.wat`. The modules are compiled ahead
+// (`wasmtime compile`), so callgrind counts running code, not the compiler.
+// `rust/idle`, a library that does nothing, is counted on the same input and
+// subtracted: the process, the engine's start and the reading are the host's.
+//
+// wasmtime is downloaded once, pinned by its sha256, into
+// `target/wasm-bench`. `$NIKAIA` names the compiler; else the `nikaia` on the
+// path, else a release build of the repository's own. Counts, not a clock
+// (docs/measuring.md); the figures are in README.md.
+use std::cli
+use std::process
+use std::text
+
+comptime WASMTIME: String = "52.0.1"
+comptime WASMTIME_SHA256: String = "d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b"
+
+fn sh(script: String) -> process::Output throws {
+	return process::command("sh", ["-c", f"set -e\n{script}"]).run()
+}
+
+fn must(script: String, what: String) throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed (exit {r.code}):\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = sh("echo ${NIKAIA:-$(command -v nikaia)}").stdout.trim().clone()
+	if !exe.is_empty() { return exe }
+	must(
+		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
+		"the compiler's release build",
+	)
+	return f"{repo}/target/release/nikaia"
+}
+
+// Where the run works, and what it works with.
+struct Bench {
+	repo: String,
+	here: String,
+	work: String,
+	nikaia: String,
+	wasmtime: String,
+}
+
+// The pinned wasmtime, downloaded once.
+fn fetch_wasmtime(work: String) -> String throws {
+	let name = f"wasmtime-v{WASMTIME}-x86_64-linux"
+	let url = f"https://github.com/bytecodealliance/wasmtime/releases/download/v{WASMTIME}/{name}.tar.xz"
+	must(
+		f"cd {work}
+if [ ! -x {name}/wasmtime ]; then
+  curl -fsSL -o {name}.tar.xz {url}
+  echo '{WASMTIME_SHA256}  {name}.tar.xz' | sha256sum -c -
+  tar xf {name}.tar.xz
+fi",
+		f"the download of wasmtime {WASMTIME}",
+	)
+	return f"{work}/{name}/wasmtime"
+}
+
+// --- the builds --------------------------------------------------------------
+
+// The native program `bin/NAME` from a static library, and the compiled
+// module `bin/NAME.cwasm`.
+fn finish(b: ref Bench, name: String, archive: String, module: String) throws {
+	must(
+		f"cc -O2 -static -o {b.work}/bin/{name} {b.here}/driver.c {archive} -lm",
+		f"linking the native {name}",
+	)
+	compile(b, module, name)
+}
+
+// For x86-64's baseline, on every host: the counts do not follow the
+// machine's features.
+fn compile(b: ref Bench, module: String, name: String) throws {
+	must(
+		f"{b.wasmtime} compile --target x86_64-unknown-linux-gnu -o {b.work}/bin/{name}.cwasm {module}",
+		f"wasmtime compile of {name}",
+	)
+}
+
+// A Nikaia library, `opt-level = 3` and one codegen unit on both targets.
+fn build_nikaia(b: ref Bench, name: String) throws {
+	let dir = f"{b.work}/nikaia-{name}"
+	must(
+		f"mkdir -p {dir}/src && cp {b.here}/nikaia/{name}/main.nika {dir}/src/main.nika",
+		"copy",
+	)
+	if name == "vcf" {
+		// nikaia-vcf's counting, unchanged: its file up to `main`.
+		must(
+			f"sed '/^fn main(/,$d; /^use std::io$/d; /^comptime LINE_CAP/d' {b.repo}/benches/vcf/nikaia-vcf/src/main.nika > {dir}/src/count.nika",
+			"the counting of nikaia-vcf",
+		)
+	}
+	must(
+		f"cat > {dir}/nikaia.toml <<'END'
+[package]
+name = \"bench\"
+version = \"0.1.0\"
+
+[build]
+artifact = \"c-library\"
+
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[build.wasm32-unknown]
+opt-level = 3
+codegen-units = 1
+incremental = false
+END",
+		"the manifest",
+	)
+	for target in ["x86_64-linux", "wasm32-unknown"] {
+		must(
+			f"cd {dir} && {b.nikaia} build --target={target} >{target}.log 2>&1",
+			f"nikaia build of {name} for {target} (log in {dir}/{target}.log)",
+		)
+	}
+	let made = f"{dir}/target/nikaia/c-library"
+	finish(b, f"nikaia-{name}", f"{made}/libbench.a", f"{made}/bench.wasm")
+}
+
+fn build_rust(b: ref Bench) throws {
+	let out = f"{b.work}/rust"
+	for target in ["x86_64-unknown-linux-gnu", "wasm32-unknown-unknown"] {
+		must(
+			f"cargo build -q --release --locked --target {target} --target-dir {out} --manifest-path {b.here}/rust/Cargo.toml",
+			f"cargo build of benches/wasm/rust for {target}",
+		)
+	}
+	for name in ["idle", "vcf", "trees", "boxes"] {
+		finish(
+			b,
+			f"rust-{name}",
+			f"{out}/x86_64-unknown-linux-gnu/release/libbench_{name}.a",
+			f"{out}/wasm32-unknown-unknown/release/bench_{name}.wasm",
+		)
+	}
+}
+
+// --- the counts --------------------------------------------------------------
+
+struct Count {
+	instructions: i64,
+	mispredicted: i64,
+}
+
+// The command that runs `name` on standard input.
+fn command_of(b: ref Bench, name: String, wasm: bool) -> String {
+	let bin = f"{b.work}/bin"
+	if !wasm { return f"{bin}/{name}" }
+	return f"{b.wasmtime} run --allow-precompiled --preload env={bin}/env.cwasm --preload bench={bin}/{name}.cwasm {bin}/driver.cwasm"
+}
+
+fn output_of(b: ref Bench, name: String, wasm: bool, input: String) -> String throws {
+	let r = sh(f"{command_of(b, name, wasm)} < {input}")
+	if r.code != 0 {
+		println(f"{command_of(b, name, wasm)} failed (exit {r.code}):\n{r.stderr}")
+		process::exit(1)
+	}
+	return r.stdout.clone()
+}
+
+// Instructions and mispredicted branches of one run, from callgrind's totals
+// (`events: Ir Bc Bcm Bi Bim`).
+fn count(b: ref Bench, name: String, wasm: bool, input: String) -> Count throws {
+	let side = if wasm { "wasm" } else { "native" }
+	let file = f"{b.work}/out/{name}.{side}.callgrind.out"
+	let log = f"{b.work}/out/{name}.{side}.log"
+	must(
+		f"valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {command_of(b, name, wasm)} < {input} >/dev/null 2>{log}",
+		f"callgrind of {name}, {side} (log {log})",
+	)
+	let totals = sh(f"grep -E '^(totals|summary):' {file} | head -1").stdout.trim().clone()
+	let fields: Vec[String] = totals.split_whitespace().collect()
+	if fields.len() < 6 {
+		println(f"no totals in {file}")
+		process::exit(1)
+	}
+	return Count {
+		instructions: text::parse_i64(fields[1]) ?? 0,
+		mispredicted: (text::parse_i64(fields[3]) ?? 0) + (text::parse_i64(fields[5]) ?? 0),
+	}
+}
+
+// `n / units` to two decimals, rounded.
+fn ratio(n: i64, units: i64) -> String {
+	if units <= 0 { return "none" }
+	let scaled = (n * 100 + units / 2) / units
+	let fraction = f"{scaled % 100}"
+	let pad = if fraction.bytes.len() < 2 { "0" } else { "" }
+	return f"{scaled / 100}.{pad}{fraction}"
+}
+
+struct Row {
+	name: String,
+	native: Count,
+	wasm: Count,
+}
+
+// One program's table: the outputs compared, each build counted, the idle
+// library's count subtracted. `names` starts with Nikaia, then the Rust
+// program the others are held to.
+fn table(b: ref Bench, title: String, names: Vec[String], input: String) throws {
+	let want = output_of(b, names[0], false, input)
+	for name in names {
+		for wasm in [false, true] {
+			if output_of(b, name, wasm, input) != want {
+				let side = if wasm { "wasm32" } else { "native" }
+				println(f"FAIL: {name}, {side}, prints something else than {names[0]}, native")
+				process::exit(1)
+			}
+		}
+	}
+	let idle_native = count(b, "rust-idle", false, input)
+	let idle_wasm = count(b, "rust-idle", true, input)
+	let mut rows: Vec[Row] = []
+	for name in names {
+		let native = count(b, name, false, input)
+		let wasm = count(b, name, true, input)
+		rows.push(Row {
+			name: name.clone(),
+			native: Count {
+				instructions: native.instructions - idle_native.instructions,
+				mispredicted: native.mispredicted - idle_native.mispredicted,
+			},
+			wasm: Count {
+				instructions: wasm.instructions - idle_wasm.instructions,
+				mispredicted: wasm.mispredicted - idle_wasm.mispredicted,
+			},
+		})
+	}
+	let rust_native = rows[1].native.instructions
+	let rust_wasm = rows[1].wasm.instructions
+	println(f"\n{title}; the same output from every build. The host alone, subtracted: {idle_native.instructions} native, {idle_wasm.instructions} wasm32.\n")
+	println(
+		"| program | native | wasm32 | wasm32 / native | vs. Rust, native | vs. Rust, wasm32 | mispredicted, native | mispredicted, wasm32 |",
+	)
+	println("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+	for r in rows {
+		let native = r.native.instructions
+		let wasm = r.wasm.instructions
+		println(
+			f"| {r.name} | {native} | {wasm} | {ratio(wasm, native)} | {ratio(native, rust_native)} | {ratio(wasm, rust_wasm)} | {r.native.mispredicted} | {r.wasm.mispredicted} |",
+		)
+	}
+}
+
+fn main() throws {
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let mut records = 100000
+	let mut depth = 16
+	let mut i = 1
+	while i < words.len() {
+		if words[i] == "--records" && i + 1 < words.len() {
+			i += 1
+			records = text::parse_i64(words[i]) ?? records
+		} else if words[i] == "--depth" && i + 1 < words.len() {
+			i += 1
+			depth = text::parse_i64(words[i]) ?? depth
+		} else {
+			println(f"unknown argument {words[i]}")
+			process::exit(2)
+		}
+		i += 1
+	}
+	if sh("uname -sm").stdout.trim() != "Linux x86_64" {
+		println("this bench counts on x86-64 Linux only: the pinned wasmtime and callgrind's counts are that machine's")
+		process::exit(1)
+	}
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+	let work = f"{repo}/target/wasm-bench"
+	must(f"mkdir -p {work}/bin {work}/out", "mkdir")
+	let b = Bench {
+		repo: repo.clone(),
+		here: f"{repo}/benches/wasm",
+		work: work.clone(),
+		nikaia: toolchain(repo),
+		wasmtime: fetch_wasmtime(work),
+	}
+	build_nikaia(b, "vcf")
+	build_nikaia(b, "trees")
+	build_rust(b)
+	compile(b, f"{b.here}/driver.wat", "driver")
+	compile(b, f"{b.here}/env.wat", "env")
+	must(
+		f"{b.nikaia} run {repo}/benches/vcf/vcf.nika -- --input {records} > {work}/input.vcf && echo {depth} > {work}/depth",
+		"the inputs",
+	)
+	table(b, f"The VCF counter, {records} records", ["nikaia-vcf", "rust-vcf"], f"{work}/input.vcf")
+	table(
+		b,
+		f"binary-trees, depth {depth}",
+		["nikaia-trees", "rust-trees", "rust-boxes"],
+		f"{work}/depth",
+	)
+}
