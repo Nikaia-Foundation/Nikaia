@@ -1,0 +1,34 @@
+// Known defect: A lambda whose value is a plain literal, walked and summed (#4949)
+//
+// `map(fn(x) { 1 })` walks an open number of its own, made of the lambda's
+// literals: the walk's uses type it, and where none asks it is the first
+// type that holds it (ADR-285 D1, D21). The `sum` after it is typed.
+fn main() throws {
+	let xs = [1, 2, 3]
+	println(f"{xs.iter().map(fn(_) { 1 }).sum()}")
+	println(f"{xs.iter().map(fn(_) { -2 * 3 }).sum()}")
+	println(f"{xs.iter().map(fn(x) { if x > 1 { 1 } else { 0 } }).sum()}")
+	println(f"{xs.iter().map(fn(x) {
+		match x {
+			1 => 5,
+			else => 6,
+		}
+	}).sum()}")
+	println(f"{xs.iter().map(fn(_) { 1 }).filter(fn(y) { y > 0 }).map(fn(y) { y + 1 }).sum()}")
+	println(f"{xs.iter().zip(xs.iter()).map(fn(_) { 4 }).sum()}")
+	println(f"{xs.par_iter().map(fn(_) { 1 }).sum()}")
+	println(f"{(0..<4).map(fn(_) { 1 }).sum()}")
+	let texts = ["a", "b"]
+	println(f"{texts.iter().map(fn(_) { 1 }).sum()}")
+	// Bound to a name, and collected.
+	let walk = xs.iter().map(fn(_) { 1 })
+	println(f"{walk.sum()}")
+	let ones = xs.iter().map(fn(_) { 1 }).collect()
+	println(f"{ones.iter().sum()}")
+	// Past an `i32`: an `i64`, and a `u64` where the use asks one.
+	println(f"{xs.iter().map(fn(_) { 3000000000 }).sum()}")
+	let asked: u64 = xs.iter().map(fn(_) { 3000000000 }).sum()
+	println(f"{asked}")
+	let more: i64 = 5
+	println(f"{xs.iter().map(fn(_) { 1 }).sum() + more}")
+}
