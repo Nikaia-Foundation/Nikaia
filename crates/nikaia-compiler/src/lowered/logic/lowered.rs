@@ -349,6 +349,17 @@ mod sv_hermite_lowered {
 pub use sv_hermite_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_inproc_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_inproc.rs");
+}
+#[allow(unused_imports)]
+pub use sv_inproc_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_lattice_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -723,6 +734,10 @@ pub mod sv_hermite {
     #[allow(unused_imports)]
     pub use super::{SvHnf};
 }
+pub mod sv_inproc {
+    #[allow(unused_imports)]
+    pub use super::{SvInproc};
+}
 pub mod sv_lattice {
     #[allow(unused_imports)]
     pub use super::{SvLattice, SvLll};
@@ -832,6 +847,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_inproc_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_lattice_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_meaning_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -886,4 +902,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e23198066184f76bb13cf38129f2dda4d712e9ad8aa20745dc96f088b88751c0";
+pub const LOWERED_DIGEST: &str = "b89f79e2ca45729c29a7b5e9614dd05a399b7d715bb19400c8af887ff544b71d";

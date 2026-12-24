@@ -8,6 +8,41 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1807] — 2026-12-24
+
+**Checked conversions from `f64`, room ahead for a set, and quieter grammar copies (#749, #729, #3020, #4671, #2621)**
+- `f64` has `checked_i32`, `checked_i64`, `checked_u8`, `checked_u32` and `checked_u64`: the value rounded toward zero, or `null` where the type does not hold it or it is not a number. A conversion after `?.` (`n?.checked_i32()`, `n?.truncating_u8()`, `n?.nanos()`) compiles.
+- Room ahead for a set: `collections::HashSet(capacity: n)` asks for memory once for the first n elements, and an option a std collection does not take is no longer answered with a brace literal it does not have.
+- A `.clone()` in a grammar rule that takes types no longer warns NK1350 for a copy whose value is a number, when the value's type is one the rule takes: another copy, for text, needs it.
+
+## [0.0.1806] — 2026-12-24
+
+**`check --bounds` asks the prover less**
+- `nikaia check --bounds` is about 5 % faster on a cold cache, with the same report: a question the cheap tier left open is not solved again in the same build, and the congruences of a list's reads are built only where a search splits
+
+## [0.0.1805] — 2026-12-24
+
+**Tuples with a text literal meet tuples with built text, and a copy across a package boundary is warned about (#4883, #4884, #4861)**
+- Two arms, or two calls, that give the same tuple type meet where one holds a text literal and the other built text: the literal's side owns its text, where it was refused with NK1245 (#4883)
+- A name that holds a text literal, in a tuple beside a call that returns built text, is made a `String` where it is declared; it was an internal compiler error (NK1343) (#4884)
+- The copies a function makes of what it is lent stand in its package's ledger, so a call from another package gets NK1394 and NK2310 as one inside the package does; `lower-std` takes a quarter less time with it (#4861)
+
+## [0.0.1804] — 2026-12-24
+
+**A function that rebuilds its list writes into the list's own memory, and the performance lane's bench work (#4760, #4531, #4534, #4750)**
+- A function that rebuilds a list, element by element with a `for` that pushes or with `iter().map(…).collect()`, writes its result into the list's own memory where the caller is done with it: one allocation fewer per call, with nothing to write in the program (ADR-views-v5 D36). A list that is read again is lent, as before. (#4760)
+- `io::byte_lines` and `io::read_line` take time linear in a line's length: a 300 MiB line past a 256 MiB `line_cap:` is read in 0.34 s instead of 36 s, and in 258 MB instead of 514 MB, since `LineTooLong`'s head is a view of the buffer and no longer a copy (#4531)
+- A library's entry point no longer copies the `Bytes` it only reads: the caller's buffer is lent to the function, native and in WebAssembly; one that keeps its bytes still has a copy of its own (#4750)
+- `simd::select` of sixteen byte lanes is one instruction from x86-64-v2 on; fannkuch-redux counts 20 % fewer instructions, and `speed.nika` splits its permutations finer: within 1.07x of C gcc #6 in wall time, from 1.29x (#4534)
+- `benches/wasm` counts the VCF counter and binary-trees in WebAssembly beside their native figures, Nikaia against Rust (#4750)
+- A static link that fails on a library its `.pc` omits is linked again dynamically, with NK1266 (ADR-static-link-v1 D2, #4597)
+- `xs[i].field ?? other` reads the text a list's element holds, and is NK1131 where it would move the field out; a mapped file handed to a method that reads its `Bytes` is lent, and a result from a lent list and a struct handed over names one lifetime (all were NK1343)
+
+## [0.0.1803] — 2026-12-24
+
+**lower-std keeps every file's walk under its walker's digest (#4715)**
+- `nikaia lower-std` keeps each file's bounds walk under a digest of the walker that made it, so a repeated pass with an unchanged walker takes every walk instead of making it again (ADR-prover-loops-v1 D19); with the lowering cache bypassed 197 s instead of 517 s
+
 ## [0.0.1802] — 2026-12-24
 
 **Builders' changes (#4534, #4601, #4651, #4758, #3846, #4719, #4717, #4718, #4600, #4685, #4686, #4714, #4720, #4721, #947, #3120, #4702, #2623, #1172, #4703, #3835, #4084, #4376, #1119, #4736, #4597, #1116, #4313, #3836, #4626, #924, #4689, #1173, #1222, #4687, #3674, #4375, #4620, #4377, #4618, #4693, #4617, #3583, #4637, #4638, #4639, #4640)**

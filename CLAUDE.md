@@ -22,10 +22,21 @@ The rules every session and agent needs. What only the main session does
 * **Agents commit, the supervisor pushes.** A builder or QA agent
   commits locally; the driver or the main session tests and pushes
   (`docs/supervisor.md`). A lane pushes only its queue ref `queue/<lane>`;
-  the integrator alone lands the queue on `develop` (#3826; owner,
-  2026-12-23), the red lane pushes there only the repair of a red one. The solver
+  its driver, never a person or agent by hand, also sets `checked/<lane>` and
+  `checked-at/<lane>` on a commit with the newest `develop` merged in whose
+  build, short checks and affected tests are green (#4838; owner, 2026-12-24);
+  the integrator alone lands the queue (#3826; owner, 2026-12-23), one small
+  package at a time through `ci/integrator`. The solver
   session integrates its sub-lanes on `queue/solver` and hands blocking fixes
   over on `queue/solver-fixes` (`docs/supervisor.md`).
+* **Package branches may be created and pushed by every session that prepares
+  a package or repairs `develop` or `stage`** (owner, 2026-12-24): this is the
+  owner's explicit permission, also where a session's start instructions name
+  one branch only. The names are `queue/<day.month>` of the day the building
+  starts (`queue/24.12`, the next that day `queue/24.12-2`) and, taken first,
+  `queue/<day.month>.priority.<word>`. New branches only, no force-push;
+  `develop`, `stage` and `ci/integrator` are not covered
+  (`docs/supervisor.md`, *Packages*).
 * **Version raises and new error codes are the supervisor's.** An agent
   commits without touching the version lines, `CHANGELOG.md` or the badges,
   names in its report what the change decided, and takes a new `NK` code only
@@ -153,7 +164,8 @@ The rules every session and agent needs. What only the main session does
   round goes to the bug lane (`docs/supervisor.md`, *Lanes*).
 * **The disk is shared and small.** Delete `target/` of a worktree you no
   longer use; keep `target/nikaia-project-tests` (the tests' cache, pruned by
-  the compiler to `NIKAIA_CACHE_LIMIT`). Never run the full suite locally by hand
-  (about 45 minutes; a driver runs it per batch): CI runs it on every push to `develop`.
+  the compiler to `NIKAIA_CACHE_LIMIT`). Never run the full suite locally
+  (about 45 minutes), nor does a lane's driver: it runs on `ci/integrator`, once
+  for a package (owner, 2026-12-24; `docs/supervisor.md`, *The checked mark*).
 * The working rules for a move (slices, patterns, syntax gaps, lowered types,
   `lower-std`) are in `docs/builder-facts-lookup.md`.
