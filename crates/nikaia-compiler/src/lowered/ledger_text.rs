@@ -188,6 +188,8 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if !contract.par_iter.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("par_iter = [{}]\n", quoted_all(&contract.par_iter))); }; }
     if !contract.os_text.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("os_text = [{}]\n", quoted_all(&contract.os_text))); }; }
     if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
+    if !contract.copies_whole.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_whole = [{}]\n", quoted_all(&contract.copies_whole))); }; }
+    if !contract.copies_run.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("copies_run = [{}]\n", quoted_all(&contract.copies_run))); }; }
     if contract.mutates && !mutates_said { out.push_str("mutates = true\n"); }
     match contract.touches_a_lock {
         Lock::No => { },
