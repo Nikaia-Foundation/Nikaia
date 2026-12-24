@@ -586,17 +586,7 @@ pub fn emit_module_body_at(
     seeds: Option<seeds::Seeds>,
 ) -> Result<Lowered> {
     let mut emitter = Emitter::with_contracts(
-        parsed,
-        beside,
-        build,
-        provenance,
-        contracts,
-        described,
-        reads,
-        checked,
-        None,
-        seeds,
-        None,
+        parsed, beside, build, provenance, contracts, described, reads, checked, None, seeds, None,
     )
     .for_entry(entry);
     emitter.s.raw_path_checks = raw_path_checks;
