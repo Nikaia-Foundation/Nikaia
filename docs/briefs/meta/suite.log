@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+....................................................................................... 2296/2829
+....................................................................................... 2383/2829
+....................................................................................... 2470/2829
+....................................................................................... 2557/2829
+....................................................................................... 2644/2829
+....................................................................................... 2731/2829
+.............................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+.......................................... 2818/2829
+...........
+failures:
+
+---- attributes::a_computed_argument_is_read_as_its_value stdout ----
+
+thread 'attributes::a_computed_argument_is_read_as_its_value' (14028) panicked at crates/nikaia/tests/it/attributes.rs:156:5:
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:24:11
+    |
+ 24 | fn joined(a: ref String, b: ref String) -> String {
+    |           ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:24:26
+    |
+ 24 | fn joined(a: ref String, b: ref String) -> String {
+    |                          ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning: Unused variable: `value`.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:33:1
+    |
+ 33 | fn wire[T: Struct](value: T) throws {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+warning: Constant `PREFIX` is never used.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:22:1
+    |
+ 22 | comptime PREFIX = "created"
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+warning: Function `joined` is never used.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:24:1
+    |
+ 24 | fn joined(a: ref String, b: ref String) -> String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+/home/user/Nikaia/target/nikaia-project-tests/run/main-4841e0a606d840f7/target/nikaia/fast/slots/bd1f8e536c87b73d/main: symbol lookup error: /home/user/Nikaia/target/nikaia-project-tests/run/main-4841e0a606d840f7/target/nikaia/fast/slots/bd1f8e536c87b73d/main: undefined symbol: _RNvNtCsb1tPEpH5e2s_10nikaia_std2io16print_bytes_full
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    attributes::a_computed_argument_is_read_as_its_value
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 664.65s
+
+error: test failed, to rerun pass `-p nikaia --test it`
