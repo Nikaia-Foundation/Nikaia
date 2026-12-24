@@ -1,0 +1,144 @@
+// Known defect: a list literal holding an element read past a jump is compared with a list of owned values (#4990)
+
+struct S { t: Vec[i64] }
+
+enum E { A, B(String) }
+
+fn s(n: i64) -> S {
+	return S { t: [n] }
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn structs(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v] == [S { t: [1] }] && [S { t: [1] }] == [v] && [v] != [s(2)] && [v] != [s(1), s(1)]
+}
+
+fn structs_by_name(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	let l = [v]
+	let r = [s(1)]
+	return l == r && r == l && l == all && all == l
+}
+
+fn first_and_last(all: ref Vec[S]) -> bool {
+	let v = all.first() ?? return false
+	let u = if all.len() > 1 { all.last() ?? return false } else { all.get(0) ?? return false }
+	let w = match all.get(0) {
+		null => return false
+		x => x
+	}
+	return [v] == [s(1)] && [u] == [s(1)] && [w] == [s(1)]
+}
+
+fn in_place(all: ref Vec[S]) -> bool {
+	return [all.get(0) ?? return false] == [s(1)]
+}
+
+fn walked(all: ref Vec[S]) -> bool {
+	for v in all {
+		return [v] == [s(1)]
+	}
+	return false
+}
+
+fn lent(v: ref S) -> bool {
+	return [v] == [s(1)] && [v] != [s(2)]
+}
+
+fn nested(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	return [[v]] == [[s(1)]] && [[v]] != [[s(1), s(1)]] && [(v, 1)] == [(s(1), 1)]
+}
+
+fn in_a_tuple(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	return (v, 1) == (s(1), 1) && (s(1), 2) != (v, 1)
+}
+
+fn options(all: ref Vec[S]) -> bool {
+	let a = all.get(0)
+	let b: S? = s(1)
+	let none: S? = null
+	return a == b && b == a && a != none && all.get(7) == none
+}
+
+fn collected(all: ref Vec[S]) -> bool {
+	let q = all.iter().collect()
+	return q == [s(1)]
+}
+
+fn enums(all: ref Vec[E]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v] == [E::B(made("k"))] && [E::A] != [v] && [v] == [v]
+}
+
+fn lists(all: ref Vec[Vec[i64]]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v] == [[1, 2]] && [v] != [[1]]
+}
+
+fn texts(all: ref Vec[String]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v] == [made("x")] && [made("x")] == [v] && [v] == ["x"] && [v] != [made("y")] && [v] == all
+}
+
+fn texts_by_name(all: ref Vec[String]) -> bool {
+	let v = all.get(0) ?? return false
+	let l = [v]
+	let m = [v]
+	let same = l == [made("x")] && l == m
+	let other = l
+	return same && other == all && [[v]] == [[made("x")]]
+}
+
+fn walked_texts(all: ref Vec[String]) -> bool {
+	for v in all {
+		return [v] == [made("x")]
+	}
+	return false
+}
+
+fn texts_in_a_tuple(all: ref Vec[String]) -> bool {
+	let v = all.get(0) ?? return false
+	return (v, 1) == (made("x"), 1) && ("x", 1) == (made("x"), 1)
+}
+
+fn text_options(all: ref Vec[String]) -> bool {
+	let a = all.get(0)
+	let b: String? = made("x")
+	return a == b && b == a
+}
+
+fn texts_in_order(all: ref Vec[String]) -> bool {
+	let v = all.get(0) ?? return false
+	return [v] < [made("y")] && [made("w")] < [v] && [made("x")] < ["y"] && [v] >= [made("x")]
+}
+
+fn main() throws {
+	let all = [s(1)]
+	println(structs(all))
+	println(structs_by_name(all))
+	println(first_and_last(all))
+	println(in_place(all))
+	println(walked(all))
+	println(lent(s(1)))
+	println(nested(all))
+	println(in_a_tuple(all))
+	println(options(all))
+	println(collected(all))
+	println(enums([E::B(made("k"))]))
+	println(lists([[1, 2]]))
+	let words = [made("x")]
+	println(texts(words))
+	println(texts_by_name(words))
+	println(walked_texts(words))
+	println(texts_in_a_tuple(words))
+	println(text_options(words))
+	println(texts_in_order(words))
+}
