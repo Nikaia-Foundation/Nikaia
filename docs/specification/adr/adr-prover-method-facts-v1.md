@@ -11,7 +11,7 @@ a package is a contract nobody wrote); [ADR-prover-walk-v1](adr-prover-walk-v1.m
 D11, D13 (a length is one name per path, an `i64` below 2^60 where the elements
 take space); [ADR-269](adr-269.md) D14 (what crosses a package), D19 (a breaking
 change of a contract is warned); [ADR-platform-layer-v1](adr-platform-layer-v1.md)
-(what stays Rust); [ADR-touch-kinds-v1](adr-touch-kinds-v1.md) D5 (a touch set
+(what stays Rust); [ADR-touch-kinds-v2](adr-touch-kinds-v2.md) D5 (a touch set
 says what a call can conflict with, not whether it is deterministic)
 
 ## 1. Question
@@ -29,7 +29,7 @@ receiver whose type passes ADR-389 D2's depth rule) was proposed and refused
 ones nobody named: a method that starts two tasks on a channel it makes itself
 and returns who came first, a race on a `SharedMut` or a `try_lock` of its
 own, a counter task that stands in for a clock. None reaches `self`, none is
-a touch (ADR-touch-kinds-v1 D5 answers what a call can conflict with, not
+a touch (ADR-touch-kinds-v2 D5 answers what a call can conflict with, not
 whether it is deterministic), and `sync` does not exclude them (ADR-005's
 blocking compute scope runs `sync` children in parallel). A list of what
 makes a call nondeterministic is never known to be complete.
