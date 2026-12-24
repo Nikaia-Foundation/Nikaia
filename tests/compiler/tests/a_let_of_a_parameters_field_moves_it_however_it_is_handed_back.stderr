@@ -1,0 +1,28 @@
+error[NK2105]: You're using `p.items` again, but it was bound to `a` by a `let`.
+   --> tests/a_let_of_a_parameters_field_moves_it_however_it_is_handed_back.nika:11:2
+    |
+ 11 | 	print(p.items.len())
+    |  ^
+    |
+    = note: `p.items` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.items.clone()`.
+error[NK2105]: You're using `p.items` again, but it was bound to `k` by a `let`.
+   --> tests/a_let_of_a_parameters_field_moves_it_however_it_is_handed_back.nika:17:2
+    |
+ 17 | 	print(p.items.len())
+    |  ^
+    |
+    = note: `p.items` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.items.clone()`.
+error[NK2105]: You're using `p.items` again, but it was bound to `k` by a `let`.
+   --> tests/a_let_of_a_parameters_field_moves_it_however_it_is_handed_back.nika:23:2
+    |
+ 23 | 	print(p.items.len())
+    |  ^
+    |
+    = note: `p.items` is a `Vec[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.items.clone()`.
+
