@@ -226,25 +226,3 @@ pub(crate) fn leaves_the_turn(stmt: &Stmt, throwing: &mut impl ::core::ops::FnMu
     leaves_within(within, &mut *throwing, &mut *holes_of, &ways, false) || blocks_leave(within, &mut *throwing, &mut *holes_of, &ways, false)
 }
 
-pub(crate) fn leaves_from_a_value(block: &Block, throwing: &mut dyn ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, in_loop: bool) -> bool {
-    for stmt in block.stmts.iter() {
-        let found = match &stmt.node {
-            Stmt::Let { .. } | Stmt::Assign { .. } => leaves_stmt_at(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, &LeaveWays::Every, in_loop),
-            Stmt::While { body, .. } => leaves_from_a_value(body, &mut &mut *throwing, &mut &mut *holes_of, true),
-            Stmt::For { body, .. } => leaves_from_a_value(body, &mut &mut *throwing, &mut &mut *holes_of, true),
-            Stmt::Expr(expr) => match expr {
-                Expr::If { then_branch, else_branch, .. } => leaves_from_a_value(then_branch, &mut &mut *throwing, &mut &mut *holes_of, in_loop) || match else_branch {
-                    None => false,
-                    Some(otherwise) => leaves_from_a_value(otherwise, &mut &mut *throwing, &mut &mut *holes_of, in_loop),
-                },
-                Expr::Call { args, .. } => any_leaves_within(args, &mut &mut *throwing, &mut &mut *holes_of, &LeaveWays::Every, in_loop),
-                Expr::MethodCall { args, .. } => any_leaves_within(args, &mut &mut *throwing, &mut &mut *holes_of, &LeaveWays::Every, in_loop),
-                _ => false,
-            },
-            _ => false,
-        };
-        if found { return true; }
-    }
-    false
-}
-

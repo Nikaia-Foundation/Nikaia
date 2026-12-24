@@ -1336,7 +1336,7 @@ signature = "(ref mut self, slack: i64) -> i64"
 
 [fn."SvSat::pb_level_reset"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self)"
 
@@ -1360,13 +1360,13 @@ signature = "(ref mut self, l: u32, a: i64) -> bool"
 
 [fn."SvSat::pb_plan_clear"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self)"
 
 [fn."SvSat::pb_plan_drop"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self) -> bool"
 
@@ -3556,7 +3556,7 @@ signature = "(ref mut self, m: ref SvMove)"
 
 [fn."SvWalk::falsify"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, c: i64)"
 

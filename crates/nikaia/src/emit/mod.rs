@@ -401,9 +401,7 @@ pub fn emit_program_inferred(
         &std::sync::Arc::new(crate::contracts::Ledger::blank()),
         &Reads::none().building_nowhere(),
         None,
-        None,
-        None,
-        None,
+        PackageTables::default(),
     )
     .program()
 }
@@ -458,9 +456,7 @@ fn emit_alone(
         &std::sync::Arc::new(crate::contracts::Ledger::blank()),
         reads,
         None,
-        None,
-        None,
-        None,
+        PackageTables::default(),
     )
     .program()
 }
@@ -499,9 +495,7 @@ pub fn emit_std_against(
         described,
         &Reads::none(),
         None,
-        None,
-        None,
-        None,
+        PackageTables::default(),
     )
     .for_std()
     .program()
@@ -522,16 +516,7 @@ pub fn emit_std_items_against_at(
     // same `beside`, `own`, library, no modules, nothing newly, no reads), so
     // the checker walks the file once and not twice. `None` runs it here.
     checked: Option<crate::check::CheckFacts>,
-    // **The package's call graphs**, worked out once for all its files
-    // (`emit_contracts_package_graphs`, #1279). `None` works them out here.
-    graphs: Option<nikaia_compiler::emit_contracts::EmitReachGraphs>,
-    // **The package's map seeds**, read once over all its files (#4164):
-    // they name its `pub` items, nothing of one file's own. `None` reads
-    // them here, over `beside` and the file.
-    seeds: Option<seeds::Seeds>,
-    // **The package's index of `own`'s methods** (#4388), made once for all
-    // its files. `None` makes it here.
-    own_methods: Option<&nikaia_compiler::ty::MethodIndex>,
+    tables: PackageTables<'_>,
 ) -> Result<Lowered> {
     Emitter::with_contracts(
         parsed,
@@ -542,9 +527,7 @@ pub fn emit_std_items_against_at(
         described,
         &Reads::none(),
         checked,
-        graphs,
-        seeds,
-        own_methods,
+        tables,
     )
     .for_std()
     .items_only()
@@ -581,12 +564,11 @@ pub fn emit_module_body_at(
     // as `Dir(".")` instead: what the check let through under
     // `raw-sinks = "warn"`.
     raw_path_checks: std::collections::BTreeMap<i64, i64>,
-    // The map seeds of `parsed` and `beside`, where they were read once for
-    // the program; `None` reads them here.
-    seeds: Option<seeds::Seeds>,
+    // Over `parsed` and `beside`, which are the whole program.
+    tables: PackageTables<'_>,
 ) -> Result<Lowered> {
     let mut emitter = Emitter::with_contracts(
-        parsed, beside, build, provenance, contracts, described, reads, checked, None, seeds, None,
+        parsed, beside, build, provenance, contracts, described, reads, checked, tables,
     )
     .for_entry(entry);
     emitter.s.raw_path_checks = raw_path_checks;
@@ -775,6 +757,22 @@ struct Emitter<'p> {
 /// from here and runs the suite on it.
 pub const RUST_FLOOR: &str = "1.96";
 
+/// **What every file of a package is emitted with alike** (#727): each part
+/// is made once by who emits the package, or `None` where the emitter makes
+/// it for the one file.
+#[derive(Clone, Copy, Default)]
+pub struct PackageTables<'p> {
+    /// The call graphs (`emit_contracts_package_graphs`, #1279).
+    pub graphs: Option<&'p nikaia_compiler::emit_contracts::EmitReachGraphs>,
+    /// The map seeds, read over all the files (#4164): they name the
+    /// package's `pub` items, nothing of one file's own.
+    pub seeds: Option<&'p seeds::Seeds>,
+    /// The index of the package ledger's methods (#4388).
+    pub own_methods: Option<&'p nikaia_compiler::ty::MethodIndex>,
+    /// What a file's stored views are read against (#2685).
+    pub results: Option<&'p nikaia_compiler::views::ResultPackage>,
+}
+
 impl<'p> Emitter<'p> {
     /// The lowering of a file against contracts that already exist - a program's rather than
     /// a file's. The state is put together in `tools/emit_contracts.nika`;
@@ -796,15 +794,9 @@ impl<'p> Emitter<'p> {
         // The facts of a check already run as `propagation_against` would run
         // it (`emit_std_items_against_at`).
         checked: Option<crate::check::CheckFacts>,
-        // The package's call graphs, where they were worked out once.
-        graphs: Option<nikaia_compiler::emit_contracts::EmitReachGraphs>,
-        // The package's map seeds, where they were read once (#4164).
-        seeds: Option<seeds::Seeds>,
-        // The package's index of `own_contracts`' methods, where it was made
-        // once (#4388); `None` makes it here.
-        own_methods: Option<&'p nikaia_compiler::ty::MethodIndex>,
+        tables: PackageTables<'p>,
     ) -> Self {
-        let seeds_of = seeds.unwrap_or_else(|| {
+        let seeds_of = tables.seeds.cloned().unwrap_or_else(|| {
             let mut all: Vec<&Parsed> = Vec::from(beside);
             if !all.iter().any(|p| std::ptr::eq(*p, parsed)) {
                 all.push(parsed);
@@ -829,9 +821,10 @@ impl<'p> Emitter<'p> {
             library,
             build: &build,
             seeds: &seeds_of,
+            results: tables.results,
             nonnegative_locals: std::cell::RefCell::new(HashMap::new()),
         };
-        let own_methods = match own_methods {
+        let own_methods = match tables.own_methods {
             Some(given) => std::borrow::Cow::Borrowed(given),
             None => std::borrow::Cow::Owned(nikaia_compiler::ty::method_index(own_contracts)),
         };
@@ -861,7 +854,7 @@ impl<'p> Emitter<'p> {
                 environment_untrusted: crate::contracts::environment_is_untrusted(),
                 kani: build.kani,
             },
-            graphs,
+            tables.graphs.cloned(),
         )
         // `units` starts with the file itself, so it is never empty (#3254).
         .expect("the units start with the file being emitted");
@@ -995,6 +988,8 @@ struct ContractsHost<'a> {
     library: &'a crate::contracts::Ledger,
     build: &'a Build,
     seeds: &'a seeds::Seeds,
+    // The package's, where it was made once (`PackageTables::results`).
+    results: Option<&'a nikaia_compiler::views::ResultPackage>,
     nonnegative_locals: std::cell::RefCell<HashMap<crate::bounds::BodyKey, HashSet<String>>>,
 }
 
@@ -1085,7 +1080,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         own: &crate::contracts::Ledger,
     ) -> std::collections::BTreeMap<i64, std::collections::BTreeSet<String>> {
-        crate::views::carried(self.parsed, own, self.library)
+        crate::views::carried(self.parsed, own, self.library, self.results)
             .into_iter()
             .map(|(at, symbols)| {
                 (
@@ -1174,9 +1169,7 @@ pub fn task_report(
         &described,
         &Reads::none(),
         None,
-        None,
-        None,
-        None,
+        PackageTables::default(),
     );
     let tasks = nikaia_compiler::order::task_report(
         &parsed.program.items,

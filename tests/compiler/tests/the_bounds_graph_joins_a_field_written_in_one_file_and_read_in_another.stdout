@@ -8,7 +8,7 @@ bounds in src/b.nika: 1 indexes, 1 proved; 0 operations, 0 proved - proven check
      3  s.items[i]  proved
 bounds trace src/b.nika:3:
   goal i >= 0 && i < s.items.len(): proved
-    facts (4 asked; 2 connected of 2 held, 0 evicted by the cap of 256): i >= 0, i < s.items.len(), s.items.len() >= 0, s.items.len() <= 1152921504606846976
+    facts (4 asked; 2 connected of 2 held, 0 evicted by the cap of 1024): i >= 0, i < s.items.len(), s.items.len() >= 0, s.items.len() <= 1152921504606846976
     rules: none
   read s.items[…]: proved
 graph place length Stack.items

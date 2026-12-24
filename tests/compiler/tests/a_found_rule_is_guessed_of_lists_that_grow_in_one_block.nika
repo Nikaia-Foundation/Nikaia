@@ -1,0 +1,66 @@
+// Lists of two lengths that one method fills: which are of one length is
+// guessed from the blocks they grow in, not from the first list by name
+// alone (`all` here), and checked as any found rule is (ADR-369 D4, #4737).
+
+// Grown: `size` and `big` grow together.
+struct Grown {
+	all: Vec[i64],
+	size: Vec[i64],
+	big: Vec[bool],
+}
+
+impl Grown {
+	fn add(ref mut self, xs: ref Vec[i64]) {
+		for x in xs {
+			self.all.push(x)
+		}
+		self.size.push(xs.len())
+		if xs.len() > 1 {
+			self.big.push(true)
+		} else {
+			self.big.push(false)
+		}
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.size.len() {
+			return 0
+		}
+		return if self.big[i] { self.size[i] } else { 1 }
+	}
+}
+
+// Uneven: one branch grows only `size` again.
+struct Uneven {
+	all: Vec[i64],
+	size: Vec[i64],
+	big: Vec[bool],
+}
+
+impl Uneven {
+	fn add(ref mut self, xs: ref Vec[i64]) {
+		for x in xs {
+			self.all.push(x)
+		}
+		self.size.push(xs.len())
+		if xs.len() > 1 {
+			self.big.push(true)
+		} else {
+			self.size.push(3)
+		}
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.size.len() {
+			return 0
+		}
+		return if self.big[i] { self.size[i] } else { 1 }
+	}
+}
+
+fn main() throws {
+	let mut grown = Grown { all: [], size: [], big: [] }
+	grown.add([1, 2])
+	println(f"{grown.read(0)}")
+	let mut uneven = Uneven { all: [], size: [], big: [] }
+	uneven.add([1, 2])
+	println(f"{uneven.read(0)}")
+}
