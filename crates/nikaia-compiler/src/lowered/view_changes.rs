@@ -954,6 +954,11 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             if !ask.lent.contains(&(at.start as i64)) { return None; }
             return vc_place_view(at, name, value, outer, ask);
         },
+        Expr::Unary { op: UnaryOp::Ref, expr, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            if root_of(ask.names, expr).is_none() { return vc_view_of(at, name, expr, outer, ask); }
+            return vc_place_view(at, name, expr, outer, ask);
+        },
         Expr::Coalesce { value: left, fallback, .. } => {
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, left, outer, ask); }

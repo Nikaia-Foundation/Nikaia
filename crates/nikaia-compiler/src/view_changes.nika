@@ -1762,6 +1762,14 @@ fn vc_view_of(
 			}
 			return vc_place_view(at, name, value, outer, ask)
 		}
+		// **`ref w[1]` is a view of the place it names** (#4922), and `ref`
+		// of a call's result one of what that result views.
+		Expr::Unary { op: UnaryOp::Ref, expr, .. } => {
+			if root_of(ask.names, expr) == null {
+				return vc_view_of(at, name, expr, outer, ask)
+			}
+			return vc_place_view(at, name, expr, outer, ask)
+		}
 		// **A `??` that lends its left side** (#739): `walk.fns[key] ??
 		// return` is a view into `walk`, and `f.result ?? ""` into
 		// whatever `f` views.
