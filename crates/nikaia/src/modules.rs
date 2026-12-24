@@ -930,7 +930,7 @@ impl Program {
             build,
             reads,
             beside: self.units.iter().map(|unit| &unit.parsed).collect(),
-            seeds: std::sync::OnceLock::new(),
+            tables: OnceTables::default(),
             errors: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
         };
@@ -1085,11 +1085,47 @@ struct EmitHost<'a> {
     /// asked the same question — a unit lowered against fewer files than it
     /// was checked against would refuse an item the check accepted.
     beside: Vec<&'a Parsed>,
-    /// The map seeds of `beside`, read once: every unit is in it, so each
+    /// The tables of `beside`, made once: every unit is in it, so each
     /// unit's own are these.
-    seeds: std::sync::OnceLock<crate::emit::seeds::Seeds>,
+    tables: OnceTables,
     errors: RefCell<BTreeMap<usize, anyhow::Error>>,
     failed: RefCell<Option<anyhow::Error>>,
+}
+
+/// The program's emitter tables (`crate::emit::PackageTables`), each made by
+/// the first who asks: a unit on any core, or `barrier_names` for the seeds.
+#[derive(Default)]
+struct OnceTables {
+    seeds: std::sync::OnceLock<crate::emit::seeds::Seeds>,
+    graphs: std::sync::OnceLock<nikaia_compiler::emit_contracts::EmitReachGraphs>,
+    own_methods: std::sync::OnceLock<nikaia_compiler::ty::MethodIndex>,
+    results: std::sync::OnceLock<nikaia_compiler::views::ResultPackage>,
+}
+
+impl OnceTables {
+    fn seeds(&self, beside: &[&Parsed], program: &Program) -> &crate::emit::seeds::Seeds {
+        self.seeds
+            .get_or_init(|| crate::emit::seeds_of(beside, &program.described))
+    }
+
+    fn all(&self, beside: &[&Parsed], program: &Program) -> crate::emit::PackageTables<'_> {
+        let own = &program.contracts;
+        crate::emit::PackageTables {
+            graphs: Some(self.graphs.get_or_init(|| {
+                let views: Vec<_> = beside.iter().map(|file| file.view()).collect();
+                nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, own)
+            })),
+            seeds: Some(self.seeds(beside, program)),
+            own_methods: Some(
+                self.own_methods
+                    .get_or_init(|| nikaia_compiler::ty::method_index(own)),
+            ),
+            results: beside.first().map(|first| {
+                self.results
+                    .get_or_init(|| crate::views::result_package(first, own, std_ledger()))
+            }),
+        }
+    }
 }
 
 impl EmitHost<'_> {
@@ -1149,10 +1185,11 @@ impl EmitHost<'_> {
 
 /// The body of unit `at` as the emitter writes it, in its file, the
 /// generated `fn main` written from it where it is the `entry`.
+#[allow(clippy::too_many_arguments)]
 fn unit_body(
     program: &Program,
     beside: &[&Parsed],
-    seeds: &std::sync::OnceLock<crate::emit::seeds::Seeds>,
+    tables: &OnceTables,
     build: crate::emit::Build,
     reads: &crate::assets::Reads,
     provenance: crate::contracts::Provenance,
@@ -1176,18 +1213,9 @@ fn unit_body(
                 .get(&at)
                 .cloned()
                 .unwrap_or_default(),
-            Some(seeds_once(seeds, beside, program).clone()),
+            tables.all(beside, program),
         )
     })
-}
-
-/// The program's map seeds, read by the first who asks.
-fn seeds_once<'s>(
-    seeds: &'s std::sync::OnceLock<crate::emit::seeds::Seeds>,
-    beside: &[&Parsed],
-    program: &Program,
-) -> &'s crate::emit::seeds::Seeds {
-    seeds.get_or_init(|| crate::emit::seeds_of(beside, &program.described))
 }
 
 impl collecting::ModulesEmitHost for EmitHost<'_> {
@@ -1235,7 +1263,10 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
 
     fn barrier_names(&self, all: bool) -> BTreeSet<String> {
         match all {
-            true => seeds_once(&self.seeds, &self.beside, self.program).barrier_names(),
+            true => self
+                .tables
+                .seeds(&self.beside, self.program)
+                .barrier_names(),
             false => crate::emit::barrier_names(&self.own(), &self.program.described),
         }
     }
@@ -1267,7 +1298,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         let body = unit_body(
             self.program,
             &self.beside,
-            &self.seeds,
+            &self.tables,
             self.build,
             self.reads,
             *provenance,
@@ -1285,14 +1316,14 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         // Started in the order given, answered in it (`in_parallel` answers
         // by index).
         let order: Vec<usize> = (0..units.len()).collect();
-        let (program, beside, seeds) = (self.program, &self.beside, &self.seeds);
+        let (program, beside, tables) = (self.program, &self.beside, &self.tables);
         let (build, reads) = (self.build, self.reads);
         let done = crate::proofs::in_parallel_deep(&order, None, true, |k| {
             let (at, entry) = units[k];
             unit_body(
                 program,
                 beside,
-                seeds,
+                tables,
                 build,
                 reads,
                 *provenance,
