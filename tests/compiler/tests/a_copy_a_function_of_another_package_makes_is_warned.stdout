@@ -1,0 +1,5 @@
+1
+9
+exit 0
+warning[NK1394]: This argument is made for this call, and `lib::append` copies all of it into `out`.
+warning[NK2310]: This copies a run of `line` that no program could tell from `line` itself: the compiler leaves the copy out and reads `line` in place.
