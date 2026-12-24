@@ -823,8 +823,9 @@ fn check_core_comptime_runs_a_package_grammar(world: ref CheckWorld, value: ref 
 		let contract = world.own.functions.get(check_core_call_joined(world, segments))
 			?? return false
 		let signature = contract.signature ?? return false
-		contract.fails_with.len() == 1 && a_grammar_error(contract.fails_with[0])
-			&& signature.params.len() >= 1 && signature.params[0].0 == "input"
+		let error = contract.fails_with.get(0) ?? return false
+		let first = signature.params.get(0) ?? return false
+		contract.fails_with.len() == 1 && a_grammar_error(error) && first.0 == "input"
 	})
 }
 
@@ -842,6 +843,17 @@ fn check_core_comptime_can_fail(
 	span: ref Span,
 ) -> bool sync {
 	if !met.fallible {
+		return false
+	}
+	// **A callee the build may not run at all is that refusal** (`NK1152`,
+	// ADR-287 D13, D14): a `catch` would not let it run either.
+	let forbidden = comptime_culprit(world.words, value, world.own, fn(key) {
+		let contract = world.own.functions.get(key)
+			?? world.library.functions.get(key)
+			?? return false
+		bt_may_not_run(contract) != null
+	})
+	if forbidden != null {
 		return false
 	}
 	let (grammars, _) = host_grammars_and_enums(world)
