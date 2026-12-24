@@ -1,0 +1,25 @@
+error[NK2305]: `push` gets `node`, but `t` still reads its text afterwards.
+   --> tests/a_name_of_a_lent_parameter_bound_again_is_an_owner.nika:21:11
+    |
+ 20 | 	let t = first(node)
+    |      - `t` may be the text of `node`
+ 21 | 	out.push(node)
+    |           ^^^^ `push` keeps `node` and may change or discard it
+ 22 | 	return t.name.bytes.len()
+    |         - `t` is read here
+    |
+    = note: `first` may hand back `node`: `return node`.
+    = help: Use `t` first, or hand `push` a copy: `push(node.clone())`. Or copy `t` itself: `let t = first(node).clone()`.
+error[NK2305]: `push` gets `node`, but `t` still reads its text afterwards.
+   --> tests/a_name_of_a_lent_parameter_bound_again_is_an_owner.nika:30:13
+    |
+ 29 | 			let t = first(node)
+    |        - `t` may be the text of `node`
+ 30 | 			out.push(node)
+    |             ^^^^ `push` keeps `node` and may change or discard it
+ 31 | 			return t.name.bytes.len()
+    |           - `t` is read here
+    |
+    = note: `first` may hand back `node`: `return node`.
+    = help: Use `t` first, or hand `push` a copy: `push(node.clone())`. Or copy `t` itself: `let t = first(node).clone()`.
+2 changes to data a view still to be used may point into

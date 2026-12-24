@@ -153,6 +153,12 @@ struct VcWalk {
 	/// each one an inner block took into its own `let` and gave to a variable
 	/// of a block around it, until the block that declares that variable.
 	ended: Vec[VcEnded],
+	/// The parameters of the function walked that are lent (`node: ref Node`):
+	/// handing one on hands on the reference, and the value stays where it is.
+	lent_params: collections::BTreeSet[String],
+	/// The refusals of handing on a name of `lent_params`, each with the name:
+	/// they stand where the body binds that name again, to a value of its own.
+	lent_handed: Vec[(String, Finding)],
 }
 
 // A pointer `name` into `root`, taken at `made`, whose place ends at `ends`
@@ -219,6 +225,8 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 		externs: collections::BTreeSet(),
 		tails: collections::BTreeSet(),
 		ended: [],
+		lent_params: collections::BTreeSet(),
+		lent_handed: [],
 	}
 	for item in ask.items {
 		match item.node {
@@ -312,20 +320,55 @@ fn vc_function(
 			walk.params.clear()
 			walk.tails.clear()
 			walk.ended.clear()
+			walk.lent_params.clear()
+			walk.lent_handed.clear()
 			if receiver != null {
 				walk.params.insert("self")
 			}
 			for arg in args {
 				walk.params.insert(ask.names.resolve(arg.name).clone())
+				if arg.ty.is_view && !arg.ty.is_mut && !arg.mutable {
+					walk.lent_params.insert(ask.names.resolve(arg.name).clone())
+				}
 			}
 			if ret_type != null {
 				vc_tails(body, walk)
 			}
 			let none: Vec[VcView] = []
 			vc_block_from(body, none, vc_position_parameters(item.span, ask), ask, holes_of, walk)
+			for (name, refusal) in walk.lent_handed {
+				if vc_binds_again(body, name, ask) {
+					walk.findings.push(refusal.clone())
+				}
+			}
 		}
 		else => {},
 	}
+}
+
+/// Whether `body` binds `name` again anywhere: by a statement or a lambda, or
+/// as the name of a `match` arm or of a `select` arm.
+fn vc_binds_again(body: ref Block, name: String, ask: ref VcAsk) -> bool {
+	if rebinds(body, name, ask.names) {
+		return true
+	}
+	let mut bound: Vec[String] = []
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					frame_pattern_names(arm.pattern, ask.names, bound)
+				}
+			}
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					bound.push(ask.names.resolve(arm.binding ?? continue).clone())
+				}
+			}
+			else => {},
+		}
+	}
+	return bound.contains(name)
 }
 
 /// The statements that are the value of `block`: its last expression, and
@@ -2864,7 +2907,7 @@ fn vc_refuse_hand_over(
 		null => {}
 		call => help.push_str(f" Or copy `{name}` itself: `let {name} = {call}.clone()`."),
 	}
-	walk.findings.push(Finding {
+	let refusal = Finding {
 		code: "NK2305",
 		span: at.clone(),
 		message: f"`{callee}` gets `{root}`, but `{name}` still reads its text afterwards.",
@@ -2872,7 +2915,14 @@ fn vc_refuse_hand_over(
 		help: help,
 		warning: false,
 		labels: labels,
-	})
+	}
+	// **A lent parameter handed on is the reference alone**: the value it
+	// reads stays its owner's, so a view of it stays good.
+	if !subject && walk.lent_params.contains(root) {
+		walk.lent_handed.push((root.clone(), refusal))
+	} else {
+		walk.findings.push(refusal)
+	}
 }
 
 /// D2 of ADR-text-representation-v2: the cut bound to `name` takes the text of `root`

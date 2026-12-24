@@ -1,0 +1,44 @@
+// A name of a `ref` parameter that the body binds again, by a `let` or a
+// `match` arm, is a value of its own: it is not handed over while a view of it
+// is still read.
+
+struct Node {
+	name: String,
+}
+
+enum Found {
+	One(Node),
+	Nothing,
+}
+
+fn first(node: ref Node) -> ref Node from node {
+	return node
+}
+
+fn by_let(node: ref Node, mut out: Vec[Node]) -> i64 {
+	let node = Node { name: f"{node.name}b" }
+	let t = first(node)
+	out.push(node)
+	return t.name.bytes.len()
+}
+
+fn by_arm(node: ref Node, found: Found, mut out: Vec[Node]) -> i64 {
+	let before = node.name.bytes.len()
+	match found {
+		Found::One(node) => {
+			let t = first(node)
+			out.push(node)
+			return t.name.bytes.len()
+		}
+		Found::Nothing => {
+			return before
+		}
+	}
+}
+
+fn main() throws {
+	let n = Node { name: f"a{1}" }
+	let mut out: Vec[Node] = []
+	println(by_let(n, out))
+	println(by_arm(n, Found::One(Node { name: f"b{1}" }), out))
+}

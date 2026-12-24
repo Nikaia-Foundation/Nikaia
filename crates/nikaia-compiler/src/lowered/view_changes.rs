@@ -67,6 +67,8 @@ pub(crate) struct VcWalk {
     pub(crate) externs: collections::BTreeSet<String>,
     pub(crate) tails: collections::BTreeSet<i64>,
     pub(crate) ended: Vec<VcEnded>,
+    pub(crate) lent_params: collections::BTreeSet<String>,
+    pub(crate) lent_handed: Vec<(String, Finding)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -98,7 +100,7 @@ pub fn vc_analyse(ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_
     let mut methods: collections::BTreeMap<String, Vec<(bool, String)>> = collections::BTreeMap::new();
     for (key, _) in ask.own.functions.iter() { vc_index(&mut methods, key, true); }
     for (key, _) in ask.library.functions.iter() { vc_index(&mut methods, key, false); }
-    let mut walk = VcWalk { findings: vec![], give_ups: VcGiveUps { rebound: collections::BTreeMap::new(), unmuted: collections::BTreeSet::new(), kept: collections::BTreeMap::new() }, lets: collections::BTreeMap::new(), methods, params: collections::BTreeSet::new(), externs: collections::BTreeSet::new(), tails: collections::BTreeSet::new(), ended: vec![] };
+    let mut walk = VcWalk { findings: vec![], give_ups: VcGiveUps { rebound: collections::BTreeMap::new(), unmuted: collections::BTreeSet::new(), kept: collections::BTreeMap::new() }, lets: collections::BTreeMap::new(), methods, params: collections::BTreeSet::new(), externs: collections::BTreeSet::new(), tails: collections::BTreeSet::new(), ended: vec![], lent_params: collections::BTreeSet::new(), lent_handed: vec![] };
     for item in ask.items.iter() {
         match &item.node {
             Item::Extern { declarations, .. } => { for declaration in declarations.iter() { walk.externs.insert(nikaia_std::block::Text::from(ask.names.resolve(declaration.node.name).to_string())); } },
@@ -155,14 +157,33 @@ pub(crate) fn vc_function(item: &Spanned<Item>, ask: &VcAsk<'_, '_, '_, '_, '_, 
             walk.params.clear();
             walk.tails.clear();
             walk.ended.clear();
+            walk.lent_params.clear();
+            walk.lent_handed.clear();
             if receiver.is_some() { walk.params.insert(String::from("self")); }
-            for arg in args.iter() { walk.params.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string())); }
+            for arg in args.iter() {
+                walk.params.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string()));
+                if arg.ty.is_view && !arg.ty.is_mut && !arg.mutable { walk.lent_params.insert(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string())); }
+            }
             if ret_type.is_some() { vc_tails(body, walk); }
             let none: Vec<VcView> = vec![];
             vc_block_from(body, &none, &vc_position_parameters(&item.span, ask), ask, &mut *holes_of, walk);
+            for (name, refusal) in walk.lent_handed.iter() { if vc_binds_again(body, name, ask) { walk.findings.push(refusal.clone()); } }
         },
         _ => { },
     }
+}
+
+pub(crate) fn vc_binds_again(body: &Block, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    if rebinds(body, name, ask.names) { return true; }
+    let mut bound: Vec<String> = vec![];
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Match { arms, .. } => { for arm in arms.iter() { frame_pattern_names(&arm.pattern, ask.names, &mut bound); } },
+            Expr::Select(arms, _, _, _, _, _) => { bound.reserve(arms.iter().size_hint().0); for arm in arms.iter() { bound.push(nikaia_std::block::Text::from(ask.names.resolve(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
+            _ => { },
+        }
+    }
+    nikaia_std::list::contains(&bound, &name)
 }
 
 pub(crate) fn vc_tails(block: &Block, walk: &mut VcWalk) {
@@ -1558,7 +1579,8 @@ pub(crate) fn vc_refuse_hand_over(root: &str, callee: &str, subject: bool, at: &
         None => { },
         Some(call) => { { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(" Or copy `{}` itself: `let {} = {}.clone()`.", name, name, call)); }; },
     }
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` gets `{}`, but `{}` still reads its text afterwards.", callee, root, name), notes, help: Some(help), warning: false, labels });
+    let refusal = Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` gets `{}`, but `{}` still reads its text afterwards.", callee, root, name), notes, help: Some(help), warning: false, labels };
+    if !subject && walk.lent_params.contains(nikaia_std::index::as_text(&root)) { walk.lent_handed.push((nikaia_std::block::Text::from(root.to_string()), refusal)); } else { walk.findings.push(refusal); }
 }
 
 pub(crate) fn vc_refuse_given_cut(root: &str, name: &str, at: &Span, views: &[VcView], walk: &mut VcWalk) {
