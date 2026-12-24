@@ -140,7 +140,7 @@ struct VcWalk {
 	/// that outlives every place of its body (ADR-pointers-v1 D6).
 	params: collections::BTreeSet[String],
 	/// The unit's `extern` declarations, by name: C may keep a pointer it
-	/// is handed (ADR-c-boundary-v1 D9).
+	/// is handed (ADR-c-boundary-v2 D9).
 	externs: collections::BTreeSet[String],
 	/// The statements that are the value of the function walked, by their
 	/// first byte: its body's last expression, and an `unsafe` block's there.
@@ -630,65 +630,13 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 	}
 }
 
-/// Whether one of a statement's own expressions is the variable `name`.
-fn vc_names_in_stmt(
-	stmt: ref Stmt,
-	name: String,
-	ask: ref VcAsk,
-	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-) -> bool {
-	return match stmt {
-		Stmt::Let { value, .. } => vc_names_in(value, name, ask, holes_of),
-		Stmt::Comptime { value, .. } => vc_names_in(value, name, ask, holes_of),
-		Stmt::Assign { target, value, .. } => vc_names_in(target, name, ask, holes_of)
-			|| vc_names_in(value, name, ask, holes_of),
-		Stmt::For { iter, .. } => vc_names_in(iter, name, ask, holes_of),
-		Stmt::While { cond, .. } => vc_names_in(cond, name, ask, holes_of),
-		Stmt::Return(value) => match value {
-			null => false,
-			returned => vc_names_in(returned, name, ask, holes_of),
-		},
-		Stmt::Expr(expr) => vc_names_in(expr, name, ask, holes_of),
-		else => false,
-	}
-}
-
 fn vc_names_in(
 	expr: ref Expr,
 	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
-	match expr {
-		Expr::Variable(n, _) => {
-			if ask.names.resolve(n) == name {
-				return true
-			}
-		}
-		else => {}
-	}
-	if check_visit_has_holes(expr) {
-		for hole in holes_of(expr) {
-			if vc_names_in(hole, name, ask, holes_of) {
-				return true
-			}
-			// A hole's blocks (`f"{unsafe { p.read() }}"`): no statement of
-			// the walk holds them, so they are read here.
-			for inner in check_visit_expr_blocks(hole) {
-				for each in inner.stmts {
-					if vc_mentions_stmt(each.node, name, ask, holes_of) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	for child in check_visit_children(expr) {
-		if vc_names_in(child, name, ask, holes_of) {
-			return true
-		}
-	}
-	return false
+	return expr_names_name(expr, name, ask.names, holes_of)
 }
 
 fn vc_mentions_stmt(
@@ -697,12 +645,86 @@ fn vc_mentions_stmt(
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
-	if vc_names_in_stmt(stmt, name, ask, holes_of) {
+	return stmt_mentions_name(stmt, name, ask.names, holes_of)
+}
+
+/// Whether `stmt` names `name` outside the blocks it holds, a string's
+/// holes included.
+fn stmt_names_name(
+	stmt: ref Stmt,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	return match stmt {
+		Stmt::Let { value, .. } => expr_names_name(value, name, words, holes_of),
+		Stmt::Comptime { value, .. } => expr_names_name(value, name, words, holes_of),
+		Stmt::Assign { target, value, .. } => expr_names_name(target, name, words, holes_of)
+			|| expr_names_name(value, name, words, holes_of),
+		Stmt::For { iter, .. } => expr_names_name(iter, name, words, holes_of),
+		Stmt::While { cond, .. } => expr_names_name(cond, name, words, holes_of),
+		Stmt::Return(value) => match value {
+			null => false,
+			returned => expr_names_name(returned, name, words, holes_of),
+		},
+		Stmt::Expr(expr) => expr_names_name(expr, name, words, holes_of),
+		else => false,
+	}
+}
+
+/// Whether `expr` names `name` outside the blocks it holds; a string's
+/// holes are read whole.
+fn expr_names_name(
+	expr: ref Expr,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	match expr {
+		Expr::Variable(n, _) => {
+			if words.resolve(n) == name {
+				return true
+			}
+		}
+		else => {}
+	}
+	if check_visit_has_holes(expr) {
+		for hole in holes_of(expr) {
+			if expr_names_name(hole, name, words, holes_of) {
+				return true
+			}
+			// A hole's blocks (`f"{unsafe { p.read() }}"`): no statement of
+			// the walk holds them, so they are read here.
+			for inner in check_visit_expr_blocks(hole) {
+				for each in inner.stmts {
+					if stmt_mentions_name(each.node, name, words, holes_of) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	for child in check_visit_children(expr) {
+		if expr_names_name(child, name, words, holes_of) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `stmt` names `name`, in the blocks it holds too.
+fn stmt_mentions_name(
+	stmt: ref Stmt,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	if stmt_names_name(stmt, name, words, holes_of) {
 		return true
 	}
 	for inner in check_visit_stmt_blocks(stmt) {
 		for each in inner.stmts {
-			if vc_mentions_stmt(each.node, name, ask, holes_of) {
+			if stmt_mentions_name(each.node, name, words, holes_of) {
 				return true
 			}
 		}
@@ -1308,6 +1330,10 @@ fn vc_view_of(
 			// `m.get(k) ?? return` points into `m` (#1300).
 			match left {
 				Expr::MethodCall { .. } => return vc_got_view(at, name, left, outer, ask),
+				// **Memory a handle owns, or the fallback** (ADR-c-boundary-v2
+				// D19): `unsafe { sqlite3_column_blob(stmt, 0) } ?? []` is a
+				// view of `stmt` as the call alone is; the fallback is static.
+				Expr::Unsafe(_, _) => return vc_view_of(at, name, left, outer, ask),
 				else => {},
 			}
 			if !ask.coalesced.contains(id_of(value) as i64)
@@ -1367,6 +1393,19 @@ fn vc_view_of(
 				pointer: false,
 				into_a_part: false,
 				writes: false,
+			}
+		}
+		// **A call into C is written inside `unsafe`** (ADR-c-boundary-v2 D3,
+		// D19): the block's last value is what the `let` holds, so
+		// `unsafe { sqlite3_column_blob(stmt, 0) }` is a view of `stmt` as
+		// the call is.
+		Expr::Unsafe(block, _) => {
+			if block.stmts.len() == 0 {
+				return null
+			}
+			return match block.stmts[block.stmts.len() - 1].node {
+				Stmt::Expr(last) => vc_view_of(at, name, last, outer, ask),
+				else => null,
 			}
 		}
 		// **A method of text that hands back a view of it** (ADR-views-v5 D9,
@@ -2649,6 +2688,37 @@ fn vc_refuse_hand_over(
 		return
 	}
 	let name = view.name.clone()
+	// **A C call that changes a handle ends the memory it owns**
+	// (ADR-c-boundary-v2 D19, D20): the view is of a handle, not of text,
+	// and a handle has no copy.
+	if walk.externs.contains(callee) {
+		let maker = view.callee ?? ""
+		let mut labels: Vec[CheckLabel] = [
+			vc_label(
+				at.clone(),
+				root,
+				f"`{callee}` takes `{root}` `mut` and may change what it holds",
+				true,
+			),
+			vc_label(view.made.clone(), name, f"`{name}` is memory `{root}` owns", false),
+		]
+		match view.used {
+			null => {}
+			used => labels.push(vc_label(used, name, f"`{name}` is read here", false)),
+		}
+		walk.findings.push(Finding {
+			code: "NK2305",
+			span: at.clone(),
+			message: f"`{callee}` changed `{root}`, but `{name}`, memory `{root}` owns, is still read afterwards.",
+			notes: [
+				f"`{maker}` says `of {root}`: what it hands back is memory the library keeps for the handle until a call that takes the handle `mut` (ADR-c-boundary-v2 D19).",
+			],
+			help: f"Use `{name}` before `{callee}`, or copy its elements into a list of their own before it.",
+			warning: false,
+			labels: labels,
+		})
+		return
+	}
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{callee}` keeps `{root}` and may change or discard it", true),
 		vc_label(view.made.clone(), name, f"`{name}` may be the text of `{root}`", false),

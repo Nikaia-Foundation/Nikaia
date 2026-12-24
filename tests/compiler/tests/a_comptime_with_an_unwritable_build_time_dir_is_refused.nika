@@ -16,11 +16,11 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/target/nikaia"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/target/nikaia"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"divided\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn example(n: i64) -> i64 {\n    return n * 2\n}\n\ncomptime B = 4 / example(2)\n\nfn main() throws {\n    println(f\"{B}\")\n}\n")
     fs::write("target/nikaia/build-time", tmp, "not a directory\n")
-    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["check", "src/main.nika"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}")
     print(out.stderr.replace(tmp.path().to_text(), "PROJECT"))
 }

@@ -26,17 +26,17 @@ fn lock(p: ref fs::Root) -> String throws {
 // The lines of the `diff` of A and B that are changes, without the
 // headers and the context.
 fn changed(a: String, b: String) -> String throws {
-	return process::run(
+	return process::command(
 		"sh",
 		["-c", f"diff '{a}' '{b}' | grep '^[<>]' | sed 's/\"[0-9a-f]*\"/HASH/'"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let cache = tmp.join("cache")
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write(
 		"nikaia.toml",
@@ -45,31 +45,30 @@ fn main() throws {
 	)
 	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"a\")\n}\n")
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())]
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	let held = lock(p)
 	println(f"built: {first.code}, a compiler line: {held.contains("compiler =")}")
-	process::run("cp", [f"{p.path().to_text()}/nikaia.lock", f"{tmp.path().to_text()}/first.lock"])
-	let second = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	process::command("cp", [f"{p.path().to_text()}/nikaia.lock", f"{tmp.path().to_text()}/first.lock"]).run()
+	let second = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"built again: {second.code}, the same bytes: {lock(p) == held}")
 	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"b\")\n}\n")
-	let third = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env)
+	let third = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env).run()
 	println(f"one source byte changed: {third.code}")
 	println(changed(f"{tmp.path().to_text()}/first.lock", f"{p.path().to_text()}/nikaia.lock"))
 	// A lock written before #1945, with its `compiler` line, is met by the
 	// build of a new compiler: a miss (here, an emptied store), which writes
 	// the lock again.
-	process::run("cp", [f"{p.path().to_text()}/nikaia.lock", f"{tmp.path().to_text()}/third.lock"])
-	process::run(
+	process::command("cp", [f"{p.path().to_text()}/nikaia.lock", f"{tmp.path().to_text()}/third.lock"]).run()
+	process::command(
 		"sed",
-		["-i", "/^toolchain = /a compiler = \"0123\"", "nikaia.lock"]; dir: p.path().to_text(),
-	)
+		["-i", "/^toolchain = /a compiler = \"0123\"", "nikaia.lock"],
+	).dir(p.path().to_text()).run()
 	println(f"an old lock has one: {lock(p).contains("compiler =")}")
-	process::run("rm", ["-rf", f"{p.path().to_text()}/target/nikaia/cache"])
-	let fourth = process::run(
+	process::command("rm", ["-rf", f"{p.path().to_text()}/target/nikaia/cache"]).run()
+	let fourth = process::command(
 		nikaia,
-		["build"]; dir: p.path().to_text(),
-		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())],
-	)
+		["build"],
+	).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).run()
 	println(f"built over it: {fourth.code}, a compiler line: {lock(p).contains("compiler =")}")
 	println(f"otherwise as before: {changed(f"{tmp.path().to_text()}/third.lock", f"{p.path().to_text()}/nikaia.lock") == ""}")
 }

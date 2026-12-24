@@ -17,7 +17,7 @@ pub struct Named {
 pub fn after(path: &str, word: &str) -> Option<String> {
     if path == word { return Some(String::from("")); }
     let lead = format!("{}::", word);
-    if !path.starts_with(AsRef::<str>::as_ref(&lead)) { return None; }
+    if !path.starts_with(::core::convert::AsRef::<str>::as_ref(&lead)) { return None; }
     let c: Vec<scalar> = nikaia_std::list::scalars(path.chars());
     let w: Vec<scalar> = nikaia_std::list::scalars(lead.chars());
     Some(slice(&c, w.len() as i64, c.len() as i64))

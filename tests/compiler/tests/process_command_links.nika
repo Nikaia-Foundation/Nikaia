@@ -1,0 +1,56 @@
+// ADR-process-command-v1 D1, D2 (#4274): `process::command(program, args)`
+// is a value, each link returns a new one and runs nothing, and the value
+// runs only at its ending. One line per link.
+use std::fs
+use std::process
+use std::time
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let at = tmp.path().to_text()
+    fs::write("in.txt", tmp, "read from a file\n")
+    let cat = process::command("cat", [])
+
+    // D1: a link changes nothing in place, so the half-built value is reused.
+    let base = process::command("printenv", ["LINK"])
+    let set = base.env("LINK", "one")
+    println(f"reused: {set.text().trim_end()} / {base.env("LINK", "two").text().trim_end()}")
+
+    println(f"dir: {process::command("ls", []).dir(at).text().trim_end()}")
+    println(f"env: {process::command("printenv", ["LINK"]).env("LINK", "a").env("LINK", "b").text().trim_end()}")
+    let removed = process::command("printenv", ["LINK"]).env("LINK", "set").env_remove("LINK").run()
+    println(f"env_remove: set again after the removal, ok {removed.ok}")
+    let cleared = process::command("printenv", []).env_clear().env("ONLY", "this").text()
+    println(f"env_clear: {cleared.trim_end()}")
+    println(f"envs: {process::command("printenv", []).env_clear().envs([("ONE", "1"), ("TWO", "2"), ("ONE", "3")]).text().lines().join(" ")}")
+    let gone = process::command("printenv", ["A", "B"]).env("A", "a").env("B", "b").env_removes(["A", "B"]).run()
+    println(f"env_removes: set again after the removals, ok {gone.ok}, {gone.stdout.lines().count()} lines")
+
+    println(f"stdin Text: {cat.stdin(process::Input::Text("given text\n")).text().trim_end()}")
+    println(f"stdin File: {cat.stdin(process::Input::File(f"{at}/in.txt")).text().trim_end()}")
+
+    let both = process::command("cat", ["in.txt", "missing.txt"]).dir(at)
+    let discarded = both.stdout(process::Stream::Discarded).run()
+    println(f"stdout Discarded: {discarded.stdout.is_empty()}, stderr kept {!discarded.stderr.is_empty()}")
+    let filed = both.stdout(process::Stream::File(f"{at}/out.txt")).run()
+    println(f"stdout File: {filed.stdout.is_empty()}, the file {fs::read_to_string("out.txt", tmp).trim_end()}")
+    let appended = both.stdout(process::Stream::Append(f"{at}/out.txt")).run()
+    println(f"stdout Append: {fs::read_to_string("out.txt", tmp).lines().count()} lines")
+    let teed = both.stdout(process::Stream::Tee(f"{at}/tee.txt")).run()
+    println(f"stdout Tee: {teed.stdout.trim_end()}, the file {fs::read_to_string("tee.txt", tmp).trim_end()}")
+    let moved = both.stdout(process::Stream::IntoStderr).run()
+    println(f"stdout IntoStderr: stdout empty {moved.stdout.is_empty()}, stderr starts {moved.stderr.lines().next() ?? ""}")
+
+    let quiet = both.stderr(process::Stream::Discarded).run()
+    println(f"stderr Discarded: {quiet.stderr.is_empty()}, stdout {quiet.stdout.trim_end()}")
+    let joined = both.stderr(process::Stream::IntoStdout).run()
+    println(f"stderr IntoStdout: stderr empty {joined.stderr.is_empty()}, {joined.stdout.lines().count()} lines on stdout")
+
+    let late = process::command("sleep", ["5"]).within(200.millis()).run()
+    println(f"within: timed out {late.timed_out}, ok {late.ok}")
+
+    let mut child = process::command("sleep", ["5"]).group(true).stdout(process::Stream::Discarded).spawn()
+    child.kill()
+    let ended = child.wait()
+    println(f"group: killed as a group, ok {ended.ok}")
+}

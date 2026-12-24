@@ -33,7 +33,7 @@ fn main() throws {
 }
 
 fn case(nikaia: String, repo: String, name: String, args: Vec[String]) throws {
-    let out = process::run(nikaia, args; dir: repo)
+    let out = process::command(nikaia, args).dir(repo).run()
     println(f"== {name} (exit {out.code})")
     println(out.stdout.trim())
 }

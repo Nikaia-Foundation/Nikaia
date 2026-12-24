@@ -13,13 +13,13 @@ fn toolchain() -> String throws {
 }
 
 fn linked(dir: String, name: String) -> String throws {
-	let header = process::run(
+	let header = process::command(
 		"sh",
 		[
 			"-c",
 			f"readelf -lW {dir}/{name}/target/nikaia/bin/{name} | grep -c 'Requesting program interpreter'",
 		],
-	)
+	).run()
 	if header.stdout.trim() == "0" { return "static" }
 	return "dynamic"
 }
@@ -27,7 +27,7 @@ fn linked(dir: String, name: String) -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/plain/src", f"{dir}/shared/src", f"{dir}/odd/src"])
+	process::command("mkdir", ["-p", f"{dir}/plain/src", f"{dir}/shared/src", f"{dir}/odd/src"]).run()
 	let body = "fn main() throws {\n\tprintln(\"hi\")\n}\n"
 	fs::write("plain/nikaia.toml", tmp, "[package]\nname = \"plain\"\nversion = \"0.1.0\"\n")
 	fs::write(
@@ -44,20 +44,19 @@ fn main() throws {
 		fs::write(f"{name}/src/main.nika", tmp, body)
 	}
 	for name in ["plain", "shared"] {
-		let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{dir}/{name}")
+		let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(f"{dir}/{name}").run()
 		if built.code != 0 {
 			println(built.stdout)
 		}
-		let ran = process::run(f"{dir}/{name}/target/nikaia/bin/{name}", []; dir: f"{dir}/{name}")
+		let ran = process::command(f"{dir}/{name}/target/nikaia/bin/{name}", []).dir(f"{dir}/{name}").run()
 		print(f"{name}: {ran.stdout}")
 		println(f"{name} links its C runtime: {linked(dir, name)}")
 	}
-	let refused = process::run(
+	let refused = process::command(
 		"sh",
 		[
 			"-c",
 			f"{toolchain()} build 2>&1 | grep -c 'is `static` or `dynamic`, not `shared`'",
-		]; dir: f"{dir}/odd",
-	)
+		]).dir(f"{dir}/odd").run()
 	println(f"odd refused: {refused.stdout.trim()}")
 }

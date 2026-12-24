@@ -398,6 +398,7 @@ pub fn emit_program_inferred(
         None,
         None,
         None,
+        None,
     )
     .program()
 }
@@ -467,6 +468,7 @@ pub fn emit_std_against(
         None,
         None,
         None,
+        None,
     )
     .for_std()
     .program()
@@ -494,6 +496,9 @@ pub fn emit_std_items_against_at(
     // they name its `pub` items, nothing of one file's own. `None` reads
     // them here, over `beside` and the file.
     seeds: Option<seeds::Seeds>,
+    // **The package's index of `own`'s methods** (#4388), made once for all
+    // its files. `None` makes it here.
+    own_methods: Option<&nikaia_compiler::ty::MethodIndex>,
 ) -> Result<Lowered> {
     Emitter::with_contracts(
         parsed,
@@ -506,6 +511,7 @@ pub fn emit_std_items_against_at(
         checked,
         graphs,
         seeds,
+        own_methods,
     )
     .for_std()
     .items_only()
@@ -554,6 +560,7 @@ pub fn emit_module_body_at(
         checked,
         None,
         None,
+        None,
     )
     .for_entry(entry);
     emitter.s.raw_path_checks = raw_path_checks;
@@ -582,11 +589,17 @@ pub use nikaia_compiler::emit_needs::EmitNeeds as Needs;
 
 /// What one file needs, read off its items with no emitter built (#727).
 pub fn needs_of(parsed: &Parsed) -> Needs {
+    // No ledger of its own: what a file needs is read off its items.
+    let own_methods = nikaia_compiler::ty::MethodIndex {
+        keys: Default::default(),
+    };
     Needs::of(&EmitWorld {
         words: &parsed.interner,
         aliases: &parsed.aliases,
         items: &parsed.program.items,
         library: std_ledger(),
+        own_methods: &own_methods,
+        library_methods: std_methods(),
         weights: &parsed.weights,
     })
 }
@@ -599,6 +612,14 @@ pub fn needs_of(parsed: &Parsed) -> Needs {
 /// (ADR-010 D1) and never a silent upgrade.
 pub(crate) fn std_ledger() -> &'static crate::contracts::Ledger {
     crate::contracts::std_ledger()
+}
+
+/// **[`std_ledger`]'s functions by a method's name, made once** (#4388): the
+/// emitter's library is that one ledger, which never changes.
+pub(crate) fn std_methods() -> &'static nikaia_compiler::ty::MethodIndex {
+    static METHODS: std::sync::OnceLock<nikaia_compiler::ty::MethodIndex> =
+        std::sync::OnceLock::new();
+    METHODS.get_or_init(|| nikaia_compiler::ty::method_index(std_ledger()))
 }
 
 /// The words the **language below** reserves.
@@ -675,8 +696,9 @@ struct Emitter<'p> {
     w: std::cell::RefCell<Option<EmitWalk>>,
     /// An error raised by Rust code under a crossing (`host.rs`).
     failed: std::cell::RefCell<Option<anyhow::Error>>,
-    /// What the emitter looks at and does not own.
-    world: EmitWorld<'p, 'p, 'p, 'p, 'p>,
+    /// `own_contracts`' functions by a method's name, the package's where it
+    /// made them once (#4388): what [`Emitter::world`] lends the walk.
+    own_methods: std::borrow::Cow<'p, nikaia_compiler::ty::MethodIndex>,
     /// **Which `pub` items hold map positions** (ADR-010 D9): read from every
     /// file of the build, so a program knows the hidden parameters of the
     /// library types it names.
@@ -751,6 +773,7 @@ impl<'p> Emitter<'p> {
             None,
             None,
             None,
+            None,
         )
     }
 
@@ -776,6 +799,9 @@ impl<'p> Emitter<'p> {
         graphs: Option<nikaia_compiler::emit_contracts::EmitReachGraphs>,
         // The package's map seeds, where they were read once (#4164).
         seeds: Option<seeds::Seeds>,
+        // The package's index of `own_contracts`' methods, where it was made
+        // once (#4388); `None` makes it here.
+        own_methods: Option<&'p nikaia_compiler::ty::MethodIndex>,
     ) -> Self {
         let seeds_of = seeds.unwrap_or_else(|| {
             let mut all: Vec<&Parsed> = Vec::from(beside);
@@ -807,6 +833,10 @@ impl<'p> Emitter<'p> {
             seeds: &seeds_of,
             nonnegative_locals: std::cell::RefCell::new(HashMap::new()),
         };
+        let own_methods = match own_methods {
+            Some(given) => std::borrow::Cow::Borrowed(given),
+            None => std::borrow::Cow::Owned(nikaia_compiler::ty::method_index(&own_contracts)),
+        };
         let made = nikaia_compiler::emit_contracts::emit_contracts_state(
             &host,
             parsed,
@@ -816,6 +846,8 @@ impl<'p> Emitter<'p> {
             own_contracts,
             described,
             library,
+            &own_methods,
+            std_methods(),
             checked,
             checked_plans,
             &parsed.refused_moves,
@@ -847,17 +879,24 @@ impl<'p> Emitter<'p> {
                 ..EmitWalk::fresh()
             })),
             failed: std::cell::RefCell::new(None),
-            world: EmitWorld {
-                words: &parsed.interner,
-                aliases: &parsed.aliases,
-                items: &parsed.program.items,
-                library,
-                weights: &parsed.weights,
-            },
+            own_methods,
             seeds: seeds_of,
             nonnegative_bodies,
             main_params: std::cell::RefCell::new(Vec::new()),
             order_proofs: made.order_proofs,
+        }
+    }
+
+    /// What the emitter looks at and does not own.
+    fn world(&self) -> EmitWorld<'_, '_, '_, '_, '_, '_, '_> {
+        EmitWorld {
+            words: &self.parsed.interner,
+            aliases: &self.parsed.aliases,
+            items: &self.parsed.program.items,
+            library: std_ledger(),
+            own_methods: &self.own_methods,
+            library_methods: std_methods(),
+            weights: &self.parsed.weights,
         }
     }
 
@@ -888,7 +927,7 @@ impl<'p> Emitter<'p> {
         let mut out = Out::empty();
         let crossed = self.nikaia(|walk| {
             self.s
-                .emit_program(&self.world, walk, &mut out, self, whole)
+                .emit_program(&self.world(), walk, &mut out, self, whole)
         });
         self.crossed(crossed)?;
         Ok(Lowered {
@@ -912,7 +951,7 @@ impl<'p> Emitter<'p> {
     fn ty(&self, ty: &Type, lifetimes: Lifetimes) -> String {
         self.nikaia(|walk| {
             self.s.emit_core_ty(
-                &self.world,
+                &self.world(),
                 walk,
                 self.build.crossings_are_possible(),
                 self.build.overlaps_user_code(),
@@ -965,6 +1004,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     fn propagation_leaving_values(
         &self,
         own: &crate::contracts::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
     ) -> crate::check::CheckFacts {
         crate::check::propagation_leaving_values(
             self.parsed,
@@ -972,11 +1012,23 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
             own,
             self.described,
             self.reads,
+            own_methods,
         )
     }
 
-    fn propagation_against(&self, own: &crate::contracts::Ledger) -> crate::check::CheckFacts {
-        crate::check::propagation_against(self.parsed, self.beside, own, self.described, self.reads)
+    fn propagation_against(
+        &self,
+        own: &crate::contracts::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
+    ) -> crate::check::CheckFacts {
+        crate::check::propagation_against_indexed(
+            self.parsed,
+            self.beside,
+            own,
+            self.described,
+            self.reads,
+            own_methods,
+        )
     }
 
     fn proven(
@@ -1051,12 +1103,16 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     fn buffer_plans(
         &self,
         own: &crate::contracts::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
+        library_methods: &nikaia_compiler::ty::MethodIndex,
     ) -> Vec<nikaia_compiler::buffers::BufferPlan> {
-        crate::ledger_columns::keep_buffer_plans(
+        crate::ledger_columns::keep_buffer_plans_indexed(
             self.parsed,
             Some(&crate::ledger_columns::keep_beside(self.units)),
             own,
             self.library,
+            own_methods,
+            library_methods,
         )
     }
 
@@ -1120,13 +1176,14 @@ pub fn task_report(
         None,
         None,
         None,
+        None,
     );
     let tasks = nikaia_compiler::order::task_report(
         &parsed.program.items,
         &parsed.interner,
         source,
         &emitter.s.facts.async_waits,
-        &mut |task: &Expr| emitter.s.task_pauses(&emitter.world, task),
+        &mut |task: &Expr| emitter.s.task_pauses(&emitter.world(), task),
     );
     // Every `par_iter` call and the execution chosen for it (ADR-async-v7
     // D25, D32): the lambdas the checker handed to a `fan_*` entry.
@@ -1143,7 +1200,7 @@ pub fn task_report(
                         if entry.starts_with("fan_")
                 )
             },
-            &mut |call: &Expr| emitter.s.task_pauses(&emitter.world, call),
+            &mut |call: &Expr| emitter.s.task_pauses(&emitter.world(), call),
         )
 }
 

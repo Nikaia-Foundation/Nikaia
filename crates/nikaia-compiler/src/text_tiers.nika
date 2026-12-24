@@ -408,12 +408,21 @@ pub fn tier_beside_calls(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 		declared.push(own)
 		called.push(names)
 	}
+	// **How many files call or name each name** (#4384): a declared name is
+	// called beside its file when another file names it, so when more files
+	// than its own name it, or one does and that is not its own. Counted
+	// once, so the cross check does not scan every file per name.
+	let mut naming: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for names in called.iter() {
+		for name in names {
+			naming.entry(name.clone()).and_modify(fn(n) { n = n.wrapping_add(1) }).or_insert(1)
+		}
+	}
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	for (at, own) in declared.iter().enumerate() {
+	for (own, names) in declared.iter().zip(called.iter()) {
 		for name in own {
-			if called.iter().enumerate().any(fn(other) {
-				other.0 != at && other.1.contains(name)
-			}) {
+			let count = naming.get(name) ?? 0
+			if count > 1 || (count == 1 && !names.contains(name)) {
 				out.insert(name.clone())
 			}
 		}
@@ -1113,8 +1122,8 @@ struct TierLocal {
 	walked_list: Declaring?,
 }
 
-/// A list inside a declared position: the declared position's owner with
-/// the list's own type, and where it stands inside the declared type.
+/// A list, a set or a map inside a declared position: the declared
+/// position's owner with the list's own type, and where it stands inside the declared type.
 struct InnerList {
 	at: Declaring,
 	path: Vec[i64],
@@ -2029,13 +2038,24 @@ fn adopt(value: ref Expr?, going: ref TierGoing, ask: ref TierAsk, mut walk: Tie
 		return
 	}
 	if own {
-		let mut ty = going.ty.clone()
+		let mut ty = present_type(going.ty)
 		ty.is_view = false
 		ty.is_mut = false
 		walk.flows.adopted.insert(at, Declaring { owner: TextOwner::Let(at), ty: ty })
 		return
 	}
-	walk.flows.adopted.insert(at, Declaring { owner: going.owner.clone(), ty: going.ty.clone() })
+	walk.flows.adopted.insert(
+		at,
+		Declaring { owner: going.owner.clone(), ty: present_type(going.ty) },
+	)
+}
+
+/// The type a `T?` is once it is there: the list a `let` holds that goes into
+/// a `Vec[String]?` is a `Vec[String]` (#2623).
+fn present_type(ty: ref Type) -> Type {
+	let mut out = ty.clone()
+	out.is_nullable = false
+	return out
 }
 
 /// The name of the list a value going whole into a position is, or is a copy
@@ -2073,7 +2093,7 @@ fn adopt_lent(given: ref Expr, going: ref TierGoing, ask: ref TierAsk, mut walk:
 	if at < 0 || walk.flows.adopted.contains_key(at) {
 		return
 	}
-	let mut ty = going.ty.clone()
+	let mut ty = present_type(going.ty)
 	ty.is_view = false
 	ty.is_mut = false
 	if !a_container(ask.names, ty) || !holds_text(ask.names, ty) {
@@ -2448,25 +2468,95 @@ fn inner_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerLis
 			let outer = inner_list(base, ask, walk) ?? return null
 			return inner_element(outer, ask)
 		}
+		// **What a lookup hands out is the element** (#1167): `m.get(k)` a
+		// map's value, `runs.first()` a list's item.
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let name = ask.names.resolve(method)
+			let looked_up = name == "get" && args.len() == 1
+			let an_end = (name == "first" || name == "last") && args.len() == 0
+			if looked_up || an_end {
+				let outer = inner_list(receiver, ask, walk)
+				if outer != null {
+					return inner_element(outer ?? return null, ask)
+				}
+			}
+		}
+		Expr::Coalesce { value: first, fallback, .. } => {
+			if !adds_no_text(fallback, ask) {
+				return null
+			}
+			let mut found = inner_list(first, ask, walk) ?? return null
+			if !a_container(ask.names, found.at.ty) {
+				return null
+			}
+			found.at.ty = present_type(found.at.ty)
+			return found
+		}
 		else => {}
 	}
 	let found = source_of(value, ask, walk) ?? return null
 	return InnerList { at: found, path: [] }
 }
 
-/// The element of a list inside a declared position, where it is a list
-/// or a set itself.
-fn inner_element(outer: ref InnerList, ask: ref TierAsk) -> InnerList? {
-	let ty = outer.at.ty.clone()
-	if !a_container(ask.names, ty) || a_map(ask.names, ty) || ty.generics.len() == 0 {
+/// **The declared list a whole value is, or is a copy of** (#1167): a copy
+/// of a list holds the same text below, so it is of the list's tier, as the
+/// list itself handed over is (ADR-text-representation-v2 D16). None for
+/// anything that is no list, set or map.
+fn whole_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let under: Expr? = match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.len() != 0 || !a_copy_of_a_list(ask.names.resolve(method)) {
+				return declared_list(value, ask, walk)
+			}
+			receiver.clone()
+		}
+		Expr::SafeMethod { receiver, method, args, .. } => {
+			if args.len() != 0 || !a_copy_of_a_list(ask.names.resolve(method)) {
+				return declared_list(value, ask, walk)
+			}
+			receiver.clone()
+		}
+		Expr::Coalesce { value: first, fallback, .. } => {
+			if !adds_no_text(fallback, ask) {
+				return null
+			}
+			first.clone()
+		}
+		else => return declared_list(value, ask, walk),
+	}
+	let mut list = whole_list(under ?? return null, ask, walk) ?? return null
+	list.at.ty = present_type(list.at.ty)
+	return list
+}
+
+/// The list, set or map `inner_list` finds, none for anything else.
+fn declared_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let list = inner_list(value, ask, walk) ?? return null
+	if !a_container(ask.names, list.at.ty) {
 		return null
 	}
-	let element = ty.generics[0].clone()
-	if !a_container(ask.names, element) || a_map(ask.names, element) {
+	return list
+}
+
+/// The methods that copy a list whole, its text as it is.
+fn a_copy_of_a_list(method: String) -> bool {
+	return method == "clone" || method == "to_owned" || method == "to_vec"
+}
+
+/// The element of a list inside a declared position, or the value of a map,
+/// where it is a container itself.
+fn inner_element(outer: ref InnerList, ask: ref TierAsk) -> InnerList? {
+	let ty = outer.at.ty.clone()
+	let at = if a_map(ask.names, ty) { 1 } else { 0 }
+	if !a_container(ask.names, ty) || ty.generics.len() <= at {
+		return null
+	}
+	let element = ty.generics[at].clone()
+	if !a_container(ask.names, element) {
 		return null
 	}
 	let mut path = outer.path.clone()
-	path.push(0)
+	path.push(at)
 	return InnerList { at: Declaring { owner: outer.at.owner.clone(), ty: element }, path: path }
 }
 
@@ -2479,20 +2569,61 @@ fn walked_list(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerLis
 			if args.len() == 0 && (name == "iter" || name == "drain" || name == "into_iter") {
 				return walked_list(receiver, ask, walk)
 			}
+			if args.len() == 0 && name == "values" {
+				let map = inner_list(receiver, ask, walk) ?? return null
+				if !a_map(ask.names, map.at.ty) {
+					return null
+				}
+				return inner_element(map, ask)
+			}
 		}
 		else => {}
 	}
 	let outer = inner_list(iter, ask, walk) ?? return null
+	// A walk of a map binds pairs, no value alone.
+	if a_map(ask.names, outer.at.ty) {
+		return null
+	}
 	return inner_element(outer, ask)
 }
 
-/// The list a `let` without a type reads out of a list of lists by index,
-/// `let words = runs[0]` (#2184).
+/// The list a `let` without a type reads out of a list of lists or a map by
+/// index or lookup, `let words = runs[0]` (#2184), or a copy of a list,
+/// `let mut mine = v.clone()` (#1167).
 fn read_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
 	return match value {
-		Expr::Index { .. } => inner_list(value, ask, walk),
+		Expr::Index { .. } => whole_list(value, ask, walk),
+		Expr::MethodCall { .. } => whole_list(value, ask, walk),
+		Expr::SafeMethod { .. } => whole_list(value, ask, walk),
+		Expr::Coalesce { .. } => whole_list(value, ask, walk),
 		else => null,
 	}
+}
+
+/// **The list a value is put into**: a declared place, or one inside it
+/// (#980), `lists[1]` and `e` of `let mut e = lists[1]`.
+fn list_put_into(place: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let declared = place_of(place, ask, walk)
+	if declared != null {
+		return InnerList { at: declared ?? return null, path: [] }
+	}
+	let found = match place {
+		Expr::Variable(_, _) => inner_list(place, ask, walk),
+		Expr::Index { .. } => inner_list(place, ask, walk),
+		else => null,
+	}
+	let list = found ?? return null
+	if !a_container(ask.names, list.at.ty) {
+		return null
+	}
+	return list
+}
+
+/// The path of a list's item, key or value: the list's own and `at`.
+fn path_in(list: ref InnerList, at: i64) -> Vec[i64] {
+	let mut path = list.path.clone()
+	path.push(at)
+	return path
 }
 
 /// Whether a value is a name or a field read, and nothing else: a field read
@@ -2656,9 +2787,6 @@ fn bind_bare_payload(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
-	if scrutinee.either || (scrutinee.owned && (scrutinee.view || scrutinee.still)) {
-		return
-	}
 	let name = match pattern {
 		MatchPattern::Path(named) => {
 			if !null_arm || named.len() != 1 {
@@ -2684,6 +2812,26 @@ fn bind_bare_payload(
 	}
 	let word = ask.names.resolve(name)
 	if names_a_type(word) {
+		return
+	}
+	// **The list a `Vec[String]?` holds, bound there, is that list** (#2623):
+	// of its tier, and linked to where it goes.
+	let list = whole_list(subject, ask, walk)
+	if list != null {
+		let held = list ?? return
+		let owner = held.at.owner.clone()
+		let ty = present_type(held.at.ty)
+		let mut local = plain_local(kinds_of(owner, ty, held.path.clone(), ask, walk))
+		let declared = Declaring { owner: owner, ty: ty }
+		if held.path.len() == 0 {
+			local.declared = declared
+		} else {
+			local.inner = InnerList { at: declared, path: held.path.clone() }
+		}
+		bind_tier_local(word.clone(), local, walk)
+		return
+	}
+	if scrutinee.either || (scrutinee.owned && (scrutinee.view || scrutinee.still)) {
 		return
 	}
 	let mut local = plain_local(scrutinee.clone())
@@ -3382,6 +3530,14 @@ fn unlinked_inside(
 /// a field it was stored in): a view kept there is built into text of its
 /// own, not taken as `EitherText`.
 fn lent_whole(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	let inner = inner_list(value, ask, walk)
+	if inner != null {
+		let list = inner ?? return
+		if a_followed(ask.names, list.at.ty) {
+			unlinked_inside(list.at.owner, list.at.ty, list.path.clone(), ask, walk)
+		}
+		return
+	}
 	let source = source_of(value, ask, walk) ?? return
 	if !a_followed(ask.names, source.ty) {
 		return
@@ -3566,7 +3722,8 @@ fn comes_whole(value: ref Expr?, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 		Expr::ListLit { .. } => true,
 		else => false,
 	}
-	return !collected && source_of(given, ask, walk) != null
+	return !collected
+		&& (source_of(given, ask, walk) != null || whole_list(given, ask, walk) != null)
 }
 
 /// **A container going in whole** (ADR-text-representation-v2 D16): a literal's items one by
@@ -3682,7 +3839,17 @@ fn lent_back_in_part(
 }
 
 fn link_from(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
-	let source = source_of(value, ask, walk)
+	// `null` holds no text and is no list (#2623).
+	if a_null(value) {
+		return
+	}
+	let mut source = whole_list(value, ask, walk)
+	if source == null {
+		let found = source_of(value, ask, walk)
+		if found != null {
+			source = InnerList { at: found ?? return, path: [] }
+		}
+	}
 	// **A list handed to a parameter from where the walk cannot link it** -
 	// what `std` built, a name bound without a type - has one type below
 	// already, so the parameter's elements cannot be both kinds (ADR-text-representation-v2
@@ -3700,7 +3867,7 @@ fn link_from(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: 
 	}
 	let from = source ?? return
 	let to = Declaring { owner: going.owner.clone(), ty: going.ty.clone() }
-	link(from, [], to, going.path.clone(), ask, walk)
+	link(from.at, from.path.clone(), to, going.path.clone(), ask, walk)
 }
 
 /// A `collect` into a container: a map is collected from pairs, its key and
@@ -3810,8 +3977,26 @@ fn source_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 			}
 			source_of(guarded, ask, walk)
 		}
+		// **A `Vec[String]?` past a `??` that adds no text** is the list it
+		// holds (#2623): `some(t) ?? return`, `r.names ?? []`.
+		Expr::Coalesce { value: first, fallback, .. } => {
+			if !adds_no_text(fallback, ask) {
+				return null
+			}
+			let found = source_of(first, ask, walk) ?? return null
+			if !a_container(ask.names, found.ty) {
+				return null
+			}
+			Declaring { owner: found.owner.clone(), ty: present_type(found.ty) }
+		}
 		else => null,
 	}
+}
+
+/// A fallback of a `??` over a list that brings no text with it: one that
+/// jumps, or an empty list.
+fn adds_no_text(fallback: ref Expr, ask: ref TierAsk) -> bool {
+	return tier_a_jump(fallback) || an_empty_container(fallback, ask)
 }
 
 /// Whether a block ends by leaving it: a `return`, `break`, `continue` or
@@ -4281,6 +4466,10 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 						&& plain_string(ask.names, found.ty.generics[0]) {
 						local.from = seen(found.owner, [0], walk)
 					}
+					// The value a walk of a map binds is the map's (#1167).
+					if at == 1 {
+						local.inner = inner_element(InnerList { at: found, path: [] }, ask)
+					}
 				}
 				bind_tier_local(ask.names.resolve(binding).clone(), local, walk)
 				at += 1
@@ -4465,6 +4654,10 @@ fn tier_let(
 		let mut inner: InnerList? = null
 		if declared == null {
 			inner = read_list(value, ask, walk)
+			if inner != null {
+				let list = inner?.clone() ?? return
+				bound = kinds_of(list.at.owner, list.at.ty, list.path.clone(), ask, walk)
+			}
 		}
 		let local = TierLocal {
 			kinds: bound,
@@ -4585,7 +4778,7 @@ fn tier_assign(
 		// `m[k] = v`: a map's key and value, a run's element.
 		Expr::Index { base, index, .. } => {
 			let key = tier_expr(index, ask, walk)
-			let found_place = place_of(base, ask, walk)
+			let found_place = list_put_into(base, ask, walk)
 			if found_place == null {
 				// Into a container no position this walk sees declares.
 				if key.still {
@@ -4596,22 +4789,23 @@ fn tier_assign(
 				}
 				return
 			}
-			let place = found_place ?? return
-			let ty = place.ty
+			let list = found_place ?? return
+			let place = list.at.clone()
+			let ty = place.ty.clone()
 			if !a_container(ask.names, ty) {
 				return
 			}
 			if a_map(ask.names, ty) {
 				if ty.generics.len() == 2 {
 					flow_value(
-						going_into(place.owner, ty.generics[0], [0], true),
+						going_into(place.owner, ty.generics[0], path_in(list, 0), true),
 						index,
 						key,
 						ask,
 						walk,
 					)
 					flow_value(
-						going_into(place.owner, ty.generics[1], [1], true),
+						going_into(place.owner, ty.generics[1], path_in(list, 1), true),
 						value,
 						kinds,
 						ask,
@@ -4622,7 +4816,7 @@ fn tier_assign(
 			}
 			if ty.generics.len() > 0 {
 				flow_value(
-					going_into(place.owner, ty.generics[0], [0], true),
+					going_into(place.owner, ty.generics[0], path_in(list, 0), true),
 					value,
 					kinds,
 					ask,
@@ -7902,7 +8096,7 @@ fn late_literal_node(part: ref Expr, ask: ref TierAsk, late: ref TierLate, mut o
 }
 
 /// **A binding of a literal handed whole to a `std` parameter that keeps
-/// its text** (`process::run`'s `args: Vec[String]`, #2631) gives up the
+/// its text** (`process::command`'s `args: Vec[String]`, #2631) gives up the
 /// names the literal was built of: they are moved into it.
 fn late_kept_literals(
 	callee: String,
@@ -8795,23 +8989,35 @@ fn std_container_args(
 			std_whole_list(arg, params[at].1, ask, walk)
 		}
 		at += 1
-		let whole = source_of(extend_source(arg, ask), ask, walk)
+		let whole = handed_whole(arg, ask, walk)
 		if whole != null {
-			let found = whole ?? return
+			let list = whole ?? return
+			let found = list.at.clone()
 			if a_followed(ask.names, found.ty) && holds_text(ask.names, found.ty) {
-				demote_inside(found.owner, found.ty, [], ask, walk)
+				demote_inside(found.owner, found.ty, list.path.clone(), ask, walk)
 				// **A container handed whole to a `std` parameter that owns
-				// its text is never both kinds** (#2916): `process::run`'s
+				// its text is never both kinds** (#2916): `process::command`'s
 				// `Vec[String]` is `List<Text>` below, so a view pushed into
 				// the list is refused (`NK1102`) and static text is built
 				// into text of its own, as for one lent whole (`lent_whole`),
 				// not taken as `EitherText`, which rustc refused (`NK1343`).
 				if owns_inside {
-					unlinked_inside(found.owner, found.ty, [], ask, walk)
+					unlinked_inside(found.owner, found.ty, list.path.clone(), ask, walk)
 				}
 			}
 		}
 	}
+}
+
+/// The declared list or tuple a value handed to `std` or to an option is, or
+/// is a copy of, also inside another one (#1167) and past a `??` (#2623).
+fn handed_whole(arg: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let list = whole_list(arg, ask, walk)
+	if list != null {
+		return list
+	}
+	let found = source_of(extend_source(arg, ask), ask, walk) ?? return null
+	return InnerList { at: found, path: [] }
 }
 
 /// **The options of a call of `std` holding text of its own** (#1592): a
@@ -8821,7 +9027,7 @@ fn std_container_args(
 /// **A call's options are walked as its arguments are** (#2655): a variant
 /// or a struct written out in an option keeps its parts, so a name bound to
 /// a literal and put there is text of its own, as it is in `E::T(text)`
-/// handed to a parameter; `process::run(..; stdin: process::Input::Text(t))`
+/// handed to a parameter; `process::command(..).stdin(process::Input::Text(t))`
 /// left `t` a view the checker then refused (NK1106).
 fn option_values(config: ref Vec[ConfigArg], ask: ref TierAsk, mut walk: TierWalk) {
 	for option in config {
@@ -8853,9 +9059,9 @@ fn std_option_lists(
 			}
 			std_whole_list(option.value, declared.ty, ask, walk)
 			// A copy (`e.clone()`) holds the same text as the list (#1759).
-			let whole = source_of(extend_source(option.value, ask), ask, walk) ?? continue
-			if a_followed(ask.names, whole.ty) && holds_text(ask.names, whole.ty) {
-				demote_inside(whole.owner, whole.ty, [], ask, walk)
+			let whole = handed_whole(option.value, ask, walk) ?? continue
+			if a_followed(ask.names, whole.at.ty) && holds_text(ask.names, whole.at.ty) {
+				demote_inside(whole.at.owner, whole.at.ty, whole.path.clone(), ask, walk)
 			}
 		}
 	}
@@ -8892,9 +9098,9 @@ fn own_option_containers(
 			owned_literal_lets(option.value, ask, walk)
 			continue
 		}
-		let whole = source_of(option.value, ask, walk) ?? continue
-		if a_followed(ask.names, whole.ty) && holds_text(ask.names, whole.ty) {
-			demote_inside(whole.owner, whole.ty, [], ask, walk)
+		let whole = handed_whole(option.value, ask, walk) ?? continue
+		if a_followed(ask.names, whole.at.ty) && holds_text(ask.names, whole.at.ty) {
+			demote_inside(whole.at.owner, whole.at.ty, whole.path.clone(), ask, walk)
 		}
 	}
 }
@@ -8980,7 +9186,7 @@ fn program_option_texts(
 /// **A list literal a `let` binds, handed whole to `std` where it is a list
 /// of text of its own, is declared as that list** (#1592), as one handed to
 /// this program's function is (#1501): `let e = [("A", "0"), ("B", f"{x}")]`
-/// handed to `process::run`'s `env: Vec[(String, String)]` builds its
+/// handed to `process::Command`'s `envs: Vec[(String, String)]` builds its
 /// literals' text there, as the same list written at the call does (#1269),
 /// and so does a copy of it, `env: e.clone()` (#1759).
 fn std_whole_list(value: ref Expr, want: ref Ty, ask: ref TierAsk, mut walk: TierWalk) {
@@ -9183,12 +9389,13 @@ fn method_kinds(
 	}
 	// **Into or out of a container another file of the package publishes**
 	// (ADR-text-representation-v2 D17, #956).
-	if place_of(receiver, ask, walk) == null {
+	let into = list_put_into(receiver, ask, walk)
+	if into == null {
 		kept_beside(receiver, method, args, ask, walk)
 	}
 	// **Into a container no position this walk sees declares**: a list of
 	// its own or of a struct of another file.
-	if puts_its_argument(method) && any_still(given) && place_of(receiver, ask, walk) == null {
+	if puts_its_argument(method) && any_still(given) && into == null {
 		kept_args(args, given, ask, walk)
 	}
 	// **Into a value a method of `std` keeps** (#3401): `tx.send(s)` on a
@@ -9208,16 +9415,21 @@ fn method_kinds(
 			}
 			at += 1
 		}
+		std_method_lists(method, of, args, ask, walk)
 	}
-	// **Into a container that declares its element `String`**.
+	// **Into a container that declares its element `String`**, or one inside
+	// it (#980).
+	if into != null && puts_its_argument(method) {
+		let list = into?.clone() ?? return owned_kinds()
+		if a_container(ask.names, list.at.ty) {
+			put_into_container(list, method, args, given, ask, walk)
+			return owned_kinds()
+		}
+	}
 	let place = place_of(receiver, ask, walk)
 	if place != null {
 		let found = place ?? return owned_kinds()
 		let ty = found.ty.clone()
-		if puts_its_argument(method) && a_container(ask.names, ty) {
-			put_into_container(found, method, args, given, ask, walk)
-			return owned_kinds()
-		}
 		// **`entry(k)` puts its key into the map** whatever the chain after it
 		// does with the value.
 		if method == "entry"
@@ -9584,6 +9796,47 @@ fn std_kept_arguments(
 	return kept
 }
 
+/// **A list a `let` binds, handed whole to a method of `std` that keeps a
+/// list of text of its own**, is declared as that list (`std_whole_list`),
+/// as one handed to a function's parameter (`std_container_args`) or option
+/// (`std_option_lists`) is: `.envs(pairs)` of a `process::Command` with
+/// `pairs` (or `pairs.clone()`) a list of text literals, as `process::command`'s
+/// `env: pairs` took it (ADR-process-command-v1 D2).
+fn std_method_lists(
+	method: String,
+	of: String?,
+	args: ref Vec[Expr],
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	let bucket = ask.methods.keys[method] ?? return
+	let mut own = String()
+	let mut within = String()
+	if of != null {
+		own = f"{last_segment(of ?? "")}::{method}"
+		within = f"::{own}"
+	}
+	for key in bucket {
+		if own != "" && key != own && !key.ends_with(ref within) {
+			continue
+		}
+		let contract = ask.library.functions[key] ?? continue
+		let signature = contract.signature ?? continue
+		if !signature.takes_a_receiver() {
+			continue
+		}
+		let mut at = 0
+		for arg in args {
+			let param = at + 1
+			at += 1
+			if param >= signature.params.len() || !contract.keeps.contains(signature.params[param].0) {
+				continue
+			}
+			std_whole_list(arg, signature.params[param].1, ask, walk)
+		}
+	}
+}
+
 // Methods of text whose result is two views of it, in a tuple or an option of
 // one: each part bound by a `let (a, b)` is that view.
 fn cuts_in_two(method: String) -> bool {
@@ -9591,25 +9844,26 @@ fn cuts_in_two(method: String) -> bool {
 }
 
 fn put_into_container(
-	place: ref Declaring,
+	list: ref InnerList,
 	method: String,
 	args: ref Vec[Expr],
 	given: ref Vec[Kinds],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
+	let place = list.at.clone()
 	let ty = place.ty.clone()
 	if a_map(ask.names, ty) {
 		if args.len() == 2 && given.len() == 2 && ty.generics.len() == 2 {
 			flow_value(
-				going_into(place.owner, ty.generics[0], [0], true),
+				going_into(place.owner, ty.generics[0], path_in(list, 0), true),
 				args[0],
 				given[0],
 				ask,
 				walk,
 			)
 			flow_value(
-				going_into(place.owner, ty.generics[1], [1], true),
+				going_into(place.owner, ty.generics[1], path_in(list, 1), true),
 				args[1],
 				given[1],
 				ask,
@@ -9623,20 +9877,20 @@ fn put_into_container(
 			let keys = pair_kinds(args[0], true, given[0], ask, walk)
 			let values = pair_kinds(args[0], false, given[0], ask, walk)
 			flow_value(
-				going_into(place.owner, ty.generics[0], [0], false),
+				going_into(place.owner, ty.generics[0], path_in(list, 0), false),
 				args[0],
 				keys,
 				ask,
 				walk,
 			)
 			flow_value(
-				going_into(place.owner, ty.generics[1], [1], false),
+				going_into(place.owner, ty.generics[1], path_in(list, 1), false),
 				args[0],
 				values,
 				ask,
 				walk,
 			)
-			extended_from(place, args[0], ask, walk)
+			extended_from(list, args[0], ask, walk)
 		}
 		return
 	}
@@ -9651,7 +9905,7 @@ fn put_into_container(
 	// read as `still` beside the text of its own a `std` call asks makes
 	// both `EitherText`.
 	if method == "extend" && args.len() == 1 && extends_linked(place, args[0], ask, walk) {
-		extended_from(place, args[0], ask, walk)
+		extended_from(list, args[0], ask, walk)
 		return
 	}
 	let wrap = method != "extend" && method != "append"
@@ -9669,14 +9923,14 @@ fn put_into_container(
 		kinds = view_kinds()
 	}
 	flow_value(
-		going_into(place.owner, ty.generics[0], [0], wrap),
+		going_into(place.owner, ty.generics[0], path_in(list, 0), wrap),
 		args[args.len() - 1],
 		kinds,
 		ask,
 		walk,
 	)
 	if method == "extend" && args.len() == 1 {
-		extended_from(place, args[0], ask, walk)
+		extended_from(list, args[0], ask, walk)
 		// **Items of a walk going into a mixed list are handed over each**
 		// (ADR-text-representation-v2 D16, #4323), as a `collect` into it
 		// hands them: `out.extend(xs.iter().map(fn(k) { k.clone() }))` beside
@@ -9686,7 +9940,7 @@ fn put_into_container(
 		// (ADR-collections-v4 D4).
 		if plain_string(ask.names, ty.generics[0])
 			&& (walks_items(args[0], ask) || a_list_copy(args[0], ask)) {
-			let word = seen(place.owner, [0], walk)
+			let word = seen(place.owner, path_in(list, 0), walk)
 			if walk.in_hole && walk.hole_text < 0 {
 				walk.flows.unwrappable.insert(word)
 			} else if mixed_at(word, walk) {
@@ -9749,10 +10003,10 @@ fn extends_linked(
 /// so the two element positions are linked, as a list handed whole is
 /// (ADR-text-representation-v2 D16); `a.extend(b)` with literals in `b` and text of its own in
 /// `a` is one type below, not a `&str` going into an `EitherText`.
-fn extended_from(place: ref Declaring, items: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+fn extended_from(place: ref InnerList, items: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 	let from = extend_source(items, ask)
 	let found = place_of(from, ask, walk) ?? return
-	link(found, [], place, [], ask, walk)
+	link(found, [], place.at, place.path.clone(), ask, walk)
 }
 
 /// What an `extend` takes its elements out of: `other` for `other`,

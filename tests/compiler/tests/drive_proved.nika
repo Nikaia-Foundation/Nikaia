@@ -29,7 +29,7 @@ fn summary(indexes: String, operations: String) -> String {
 
 fn measure(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, version: String, sha: String, indexes: String, operations: String) throws {
     fs::write("summary.txt", tmp, summary(indexes, operations))
-    let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--proved-lines", lane.clone(), version, sha, f"{lane}/summary.txt"]; dir: repo)
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--proved-lines", lane.clone(), version, sha, f"{lane}/summary.txt"]).dir(repo).run()
     println(out.stdout.trim().replace(f"{repo}/{lane}", "T").replace(lane.clone(), "T"))
 }
 
@@ -60,7 +60,7 @@ fn main() throws {
     println(fs::read_to_string("proved.log", tmp).trim())
     // The driver prints what a measurement left, a fall as a WAKE line.
     fs::write("proved.out", tmp, "PROVED 0.0.13 dddddddd: indexes 1490/2000 74.50 % (-0.80), left 605; since 0.0.12 cccccccc\nPROVED FELL dddddddd: indexes -0.80 points since 0.0.12 cccccccc, in cccccccc..dddddddd\n")
-    let shown = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--proved-report", lane.clone()]; dir: repo)
+    let shown = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--proved-report", lane.clone()]).dir(repo).run()
     println(shown.stdout.trim().replace(f"{repo}/{lane}", "T").replace(lane.clone(), "T"))
     println(f"proved.out left: {fs::exists("proved.out", tmp)}")
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)
@@ -70,7 +70,7 @@ fn main() throws {
 // driver's --proved-summed: the figures from stdout alone (#2604).
 fn summed(nikaia: String, repo: String, lane: String, name: String, script: String) throws {
     fs::write(name.clone(), fs::Root::Dir(f"{repo}/{lane}"), script)
-    let out = process::run(nikaia, ["run", "scripts/drive.nika", "--", "--proved-summed", lane.clone(), "0.0.10", "aaaaaaaa1111", f"{lane}/{name}"]; dir: repo)
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--proved-summed", lane.clone(), "0.0.10", "aaaaaaaa1111", f"{lane}/{name}"]).dir(repo).run()
     println(out.stdout.trim().replace(f"{repo}/{lane}", "T").replace(lane.clone(), "T"))
 }
 

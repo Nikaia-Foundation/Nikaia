@@ -114,7 +114,7 @@ pub fn race_level(a: &Reached, levels: &[String]) -> String {
     if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
     for level in levels.iter() {
         let (named, word) = match level.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if AsRef::<str>::as_ref(&(named)) == AsRef::<str>::as_ref(&(key)) { return format!("{}", word); }
+        if ::core::convert::AsRef::<str>::as_ref(&(named)) == ::core::convert::AsRef::<str>::as_ref(&(key)) { return format!("{}", word); }
     }
     String::from("allow")
 }
@@ -234,7 +234,7 @@ pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BT
     if reduced.calls.is_empty() && !reduced.performs { return Accounted::NotAnOperation; }
     let mut reaches: Vec<Reached> = vec![];
     let mut named_by: Vec<String> = vec![];
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reduced.calls.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reduced.calls.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, call) = __nikaia_item; 
         let refused = a_call_reaches(call, beside || at < guarded, walking, &mut reaches, &mut named_by);
         if refused.is_some() { return nikaia_std::index::or(refused, || Accounted::NotAnOperation); }
@@ -354,7 +354,7 @@ pub(crate) fn reaches_nothing(method: &str, owner: Option<&str>, walking: &Walki
 pub(crate) fn method_entries(method: &str, ledger: &Ledger) -> Vec<FnContract> {
     let suffix = format!("::{}", method);
     let mut out: Vec<FnContract> = vec![];
-    for (key, contract) in ledger.functions.iter() { if key.ends_with(AsRef::<str>::as_ref(&suffix)) && takes_a_subject((contract.signature).as_ref()) { out.push(contract.clone()); } }
+    for (key, contract) in ledger.functions.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) && takes_a_subject((contract.signature).as_ref()) { out.push(contract.clone()); } }
     out
 }
 
@@ -577,7 +577,7 @@ pub(crate) fn padded_right(text: &str, width: i64) -> String {
     out
 }
 
-pub fn task_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl FnMut(&Expr) -> bool) -> String {
+pub fn task_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
     let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
     let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let lines = lines;
     for item in items.iter() {
@@ -614,7 +614,7 @@ pub(crate) struct TaskWalk {
 }
 
 #[inline(always)]
-pub(crate) fn tasks_of_function(key: &str, body: &Block, lines: &[&str], waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl FnMut(&Expr) -> bool, out: &mut String) {
+pub(crate) fn tasks_of_function(key: &str, body: &Block, lines: &[&str], waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool, out: &mut String) {
     let mut walk = TaskWalk { sites: collections::BTreeMap::new(), ends: vec![], groups: collections::BTreeMap::new() };
     tasks_in_block(body, &mut walk, &mut *pauses);
     if walk.sites.is_empty() { return; }
@@ -686,7 +686,7 @@ pub(crate) fn task_lines(first: i64, last: i64) -> String {
     format!("lines {}-{}", first, last)
 }
 
-pub(crate) fn tasks_in_block(block: &Block, walk: &mut TaskWalk, pauses: &mut dyn FnMut(&Expr) -> bool) {
+pub(crate) fn tasks_in_block(block: &Block, walk: &mut TaskWalk, pauses: &mut dyn ::core::ops::FnMut(&Expr) -> bool) {
     if block.stmts.is_empty() { return; }
     let last = unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.span.end as i64;
     walk.groups.insert(unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::proven::read(&block.stmts, (0) as usize).span.start as i64) }, last);
@@ -733,7 +733,7 @@ pub(crate) fn tasks_in_block(block: &Block, walk: &mut TaskWalk, pauses: &mut dy
     }
 }
 
-pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, fanned: &mut impl FnMut(i64) -> bool, pauses: &mut impl FnMut(&Expr) -> bool) -> String {
+pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, source: &str, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> String {
     let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
     let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let lines = lines;
     let sites = par_sites(items, names, &mut *fanned, &mut *pauses);
@@ -774,7 +774,7 @@ pub struct ParPause {
     pub span: Span,
 }
 
-pub fn par_sites(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, fanned: &mut impl FnMut(i64) -> bool, pauses: &mut impl FnMut(&Expr) -> bool) -> Vec<ParSite> {
+pub fn par_sites(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Vec<ParSite> {
     let mut out: Vec<ParSite> = vec![];
     for item in items.iter() {
         match &item.node {
@@ -824,7 +824,7 @@ pub(crate) struct ParWalkSite {
 }
 
 #[inline(always)]
-pub(crate) fn par_walks_of_function(key: &str, body: &Block, names: &winnow_grammar::InternerContext, fanned: &mut impl FnMut(i64) -> bool, pauses: &mut impl FnMut(&Expr) -> bool, out: &mut Vec<ParSite>) {
+pub(crate) fn par_walks_of_function(key: &str, body: &Block, names: &winnow_grammar::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool, out: &mut Vec<ParSite>) {
     let mut sites: collections::BTreeMap<i64, ParWalkSite> = collections::BTreeMap::new();
     par_walks_in_block(body, &mut sites, names, &mut *fanned, &mut *pauses);
     let mut number: i64 = 0;
@@ -837,7 +837,7 @@ pub(crate) fn par_walks_of_function(key: &str, body: &Block, names: &winnow_gram
     }
 }
 
-pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMap<i64, ParWalkSite>, names: &winnow_grammar::InternerContext, fanned: &mut dyn FnMut(i64) -> bool, pauses: &mut dyn FnMut(&Expr) -> bool) {
+pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMap<i64, ParWalkSite>, names: &winnow_grammar::InternerContext, fanned: &mut dyn ::core::ops::FnMut(i64) -> bool, pauses: &mut dyn ::core::ops::FnMut(&Expr) -> bool) {
     for stmt in block.stmts.iter() {
         let start = stmt.span.start as i64;
         let exprs = visited_in_stmt(&stmt.node);
@@ -889,7 +889,7 @@ pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::Int
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), args) },
         _ => return None,
     };
-    if AsRef::<str>::as_ref(&(method)) != AsRef::<str>::as_ref(&("map")) && AsRef::<str>::as_ref(&(method)) != AsRef::<str>::as_ref(&("filter")) && AsRef::<str>::as_ref(&(method)) != AsRef::<str>::as_ref(&("for_each")) || args.len() != 1 { return None; }
+    if ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("map")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("filter")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("for_each")) || args.len() != 1 { return None; }
     let lambda: &Expr = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
     let mut on: &Expr = receiver;
     loop {
@@ -905,7 +905,7 @@ pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::Int
     None
 }
 
-pub(crate) fn par_pausing_call(lambda: &Expr, names: &winnow_grammar::InternerContext, pauses: &mut impl FnMut(&Expr) -> bool) -> Option<ParPause> {
+pub(crate) fn par_pausing_call(lambda: &Expr, names: &winnow_grammar::InternerContext, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Option<ParPause> {
     let body: &Block = match lambda {
         Expr::Closure { body, .. } => body,
         _ => return None,
@@ -925,7 +925,7 @@ pub(crate) fn par_pausing_call(lambda: &Expr, names: &winnow_grammar::InternerCo
 }
 
 #[inline(always)]
-pub(crate) fn par_call_inside_pauses(call: &Expr, pauses: &mut impl FnMut(&Expr) -> bool) -> bool {
+pub(crate) fn par_call_inside_pauses(call: &Expr, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> bool {
     let own = id_of(call);
     for each in visited_in_expr(call) {
         if id_of(each) == own { continue; }

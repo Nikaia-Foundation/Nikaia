@@ -45,7 +45,7 @@ fn untimed(said: String) -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -75,7 +75,7 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, before: S
     let low = "crates/nikaia-compiler/src/lowered"
     let lower = f"cat crates/src/*.nika > {low}/a.rs"
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]; dir: work.clone(), env: [("NIKAIA_DRIVE_MERGE_WAIT", wait), ("NIKAIA_DRIVE_MERGE_STEP", step)])
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]).dir(work).env("NIKAIA_DRIVE_MERGE_WAIT", wait).env("NIKAIA_DRIVE_MERGE_STEP", step).run()
     let head = sh(work, "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     let pid = sh(work, "cat pid.txt 2>/dev/null || true")

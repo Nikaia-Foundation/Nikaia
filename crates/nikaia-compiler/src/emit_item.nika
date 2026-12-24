@@ -163,7 +163,7 @@ impl EmitState {
 		return self.built_at_build_time.contains(emit_text(world, symbol))
 	}
 
-	/// What a declaration returns: a handle as the address it is (ADR-c-boundary-v1
+	/// What a declaration returns: a handle as the address it is (ADR-c-boundary-v2
 	/// D12), text a C library owns as `Option<CText>` (ADR-218).
 	fn emit_trait_returned[H: EmitHost](
 		ref self,
@@ -671,9 +671,9 @@ impl EmitState {
 					if !same.is_empty() {
 						compared = same.join(" && ")
 					}
-					out.push(f"impl{declares} PartialEq for {me}{applied} {{\n    fn eq(&self, other: &Self) -> bool {{ {compared} }}\n}}\n")
+					out.push(f"impl{declares} ::core::cmp::PartialEq for {me}{applied} {{\n    fn eq(&self, other: &Self) -> bool {{ {compared} }}\n}}\n")
 					if self.facts.compares_totally.contains(text) {
-						out.push(f"impl{declares} Eq for {me}{applied} {{}}\n")
+						out.push(f"impl{declares} ::core::cmp::Eq for {me}{applied} {{}}\n")
 					}
 				}
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
@@ -825,7 +825,7 @@ impl EmitState {
 				}
 				out.push(f"{vis}const {bound}: {value.0} = {value.1};\n")
 			},
-			// **Rust's own `extern` block** (ADR-c-boundary-v1 D1), `extern "C"` whatever
+			// **Rust's own `extern` block** (ADR-c-boundary-v2 D1), `extern "C"` whatever
 			// the source said (ADR-324 D6).
 			Item::Extern { abi, declarations, opaque, .. } => {
 				if abi != null {
@@ -834,7 +834,7 @@ impl EmitState {
 						at: at,
 					}
 				}
-				// **A handle is a type of its own, outside the block** (ADR-c-boundary-v1
+				// **A handle is a type of its own, outside the block** (ADR-c-boundary-v2
 				// D7), written before the declarations, because they name it.
 				for handle in opaque {
 					let st = out.mark()
@@ -852,6 +852,29 @@ impl EmitState {
 					out.record(declaration.span, st)
 				}
 				out.push("}\n")
+				// **Memory handed back with its length is made a run here**
+				// (ADR-c-boundary-v2 D15), once per declaration, so that a
+				// call reads like any other.
+				for declaration in declarations {
+					if declaration.node.ret_len != null && declaration.node.ret_released != null {
+						// **Memory the caller owns is a list in a place of
+						// the declaration's own** (D16, D18).
+						let st = out.mark()
+						self.emit_item_extern_owned(
+							world,
+							walk,
+							out,
+							host,
+							declarations,
+							declaration.node,
+						)
+						out.record(declaration.span, st)
+					} else if declaration.node.ret_len != null {
+						let st = out.mark()
+						self.emit_item_extern_run(world, walk, out, host, declaration.node)
+						out.record(declaration.span, st)
+					}
+				}
 			},
 			else => {
 				throw EmitRefused { message: "The compiler can't translate this item yet", at: at }
@@ -977,7 +1000,7 @@ impl EmitState {
 			let mut send = ""
 			if host.overlaps_user_code() {
 				bridge = "CleanupSend"
-				send = " + Send"
+				send = " + ::core::marker::Send"
 			}
 			out.push(f"impl{declares} nikaia_std::cleanup::{bridge} for {target_name}{applied} {{\n    fn cleanup(&mut self) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {self.rust_result()}<(), ::std::string::String>>{send} + '_>> {{\n        std::boxed::Box::pin(async move {{ nikaia_std::cleanup::Outcome::reported({target_name}::cleanup(self){awaited}) }})\n    }}\n}}\n")
 			return
@@ -1009,11 +1032,11 @@ impl EmitState {
 			out.push("}\n")
 			let me = f"{target_name}{applied}"
 			if trait_text == "Eq" {
-				out.push(f"impl{declares} PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} Eq for {me} {{}}\n")
+				out.push(f"impl{declares} ::core::cmp::PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} ::core::cmp::Eq for {me} {{}}\n")
 			} else if trait_text == "Hash" {
 				out.push(f"impl{declares} std::hash::Hash for {me} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {target_name}::hash(self, state) }}\n}}\n")
 			} else {
-				out.push(f"impl{declares} PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
+				out.push(f"impl{declares} ::core::cmp::PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} ::core::cmp::Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
 			}
 			return
 		}
@@ -1087,12 +1110,12 @@ impl EmitState {
 				item = f"{self.rust_result()}<{item}, {channel}>"
 				stepped = ".transpose()"
 			}
-			out.push(f"impl{declares} Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
+			out.push(f"impl{declares} ::core::iter::Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
 			if words.contains("ends") {
-				out.push(f"impl{declares} DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
+				out.push(f"impl{declares} ::core::iter::DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
 			}
 			if sized {
-				out.push(f"impl{declares} ExactSizeIterator for {me} {{}}\n")
+				out.push(f"impl{declares} ::core::iter::ExactSizeIterator for {me} {{}}\n")
 			}
 			return
 		}
@@ -1323,7 +1346,7 @@ impl EmitState {
 
 	/// One method of a `trait` or an `extern` block: a signature and a `;`.
 	/// `sync` is the caller's: a trait method without the word may pause
-	/// (ADR-288 D24), a C declaration never can (ADR-c-boundary-v1 D2). A trait's
+	/// (ADR-288 D24), a C declaration never can (ADR-c-boundary-v2 D2). A trait's
 	/// methods are barriers (ADR-010 D9): the keyed map.
 	fn emit_trait_method[H: EmitHost](
 		ref self,
@@ -1468,6 +1491,16 @@ impl EmitState {
 			params.push(f"{escaped_name(emit_text(world, option.name))}: {self.emit_item_ty(world, walk, host, option.ty, EmitLifetimes::Elided)}")
 		}
 		let mut returned = self.emit_trait_returned(world, walk, host, method.ret_type, foreign)
+		// **Memory the caller owns comes back as C's address** (D16): the
+		// list is made of it in `emit_item_extern_owned`.
+		if foreign && method.ret_released != null {
+			let mut element: String = "u8"
+			let given = method.ret_type?.clone() ?? return
+			if given.generics.len() > 0 {
+				element = self.emit_foreign_ty(world, walk, host, given.generics[0])
+			}
+			returned = f"*mut {element}"
+		}
 		if !from_names.is_empty() {
 			match method.ret_type {
 				ty => {
@@ -1508,12 +1541,284 @@ impl EmitState {
 		for g in method.generics {
 			generics.push(self.emit_item_bounded(world, walk, host, g))
 		}
-		out.push(f"fn {escaped_name(emit_text(world, method.name))}{emit_angled(generics)}({params.join(", ")}){ret};\n")
+		// **A declaration whose memory comes back with its length is called
+		// through its run** (ADR-c-boundary-v2 D15): the C symbol keeps its
+		// name, and the function of that name is `emit_item_extern_run`'s.
+		let mut named = escaped_name(emit_text(world, method.name))
+		if foreign && method.ret_len != null {
+			out.push(f"#[link_name = \"{emit_text(world, method.name)}\"] ")
+			named = f"__c_{emit_text(world, method.name)}"
+		}
+		out.push(f"fn {named}{emit_angled(generics)}({params.join(", ")}){ret};\n")
 		walk.floor = false
 	}
 
+	/// **The run of memory a C function hands back with its length**
+	/// (ADR-c-boundary-v2 D15, D19): a function of the declaration's name
+	/// that calls it, then reads or calls for the length, in that order, and
+	/// makes the run of that many elements. A null address is `None` where
+	/// the result says `?`, else D12's abort; a length below 0 ends the
+	/// program with a message naming the declaration. A handle it is handed
+	/// is the caller's lent one, so it is never released here.
+	///
+	/// The run's lifetime is the caller's to pick: it is a view of the handle
+	/// `of` names, which the views analysis ends at the handle's next change
+	/// (`NK2305`), where the language below cannot see it.
+	fn emit_item_extern_run[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		method: ref TraitMethod,
+	) sync {
+		let name = emit_text(world, method.name).clone()
+		let result = method.ret_type?.clone() ?? return
+		let mut element: String = "u8"
+		if result.generics.len() > 0 {
+			element = self.emit_foreign_ty(world, walk, host, result.generics[0])
+		}
+		let option = self.rust_option()
+		let mut params: Vec[String] = []
+		let mut handles: Vec[String] = []
+		for arg in method.args {
+			let parameter = escaped_name(emit_text(world, arg.name))
+			params.push(f"{parameter}: {self.emit_foreign_ty(world, walk, host, arg.ty)}")
+			if !arg.ty.is_view
+				&& self.opaque_handles.contains_key(emit_text(world, arg.ty.name)) {
+				handles.push(parameter)
+			}
+		}
+		let mut call_args: Vec[String] = []
+		for arg in method.args {
+			call_args.push(emit_item_handed(handles, escaped_name(emit_text(world, arg.name))))
+		}
+		let length = self.emit_item_extern_length(world, method, handles)
+		let empty = if result.is_nullable {
+			f"return {option}::None"
+		} else {
+			f"nikaia_std::foreign::nothing_came_back(\"{name}\")"
+		}
+		let returned = if result.is_nullable { f"{option}<&'v [{element}]>" } else {
+			f"&'v [{element}]"
+		}
+		let made = if result.is_nullable { f"{option}::Some(run)" } else { "run" }
+		out.push("#[allow(dead_code)]\n#[track_caller]\n")
+		out.push(f"unsafe fn {escaped_name(name)}<'v>({params.join(", ")}) -> {returned} {{\n")
+		for handle in handles {
+			out.push(f"    let {handle} = core::mem::ManuallyDrop::new({handle});\n")
+		}
+		out.push(f"    let address = unsafe {{ __c_{name}({call_args.join(", ")}) }};\n")
+		out.push(f"    let length = {length} as i64;\n")
+		out.push(f"    if address.is_null() {{\n        {empty};\n    }}\n")
+		out.push(f"    if length < 0 {{\n        panic!(\"`{name}` handed back a length below 0 ({{length}}), and its declaration says `len` is how many elements it holds\");\n    }}\n")
+		out.push(f"    let run = unsafe {{ core::slice::from_raw_parts(address, length as usize) }};\n")
+		out.push(f"    {made}\n}}\n")
+	}
+
+	/// **Where a result's length is read** (ADR-c-boundary-v2 D15): a
+	/// literal, a number parameter or a constant is read as it is; a call or
+	/// an out-parameter's read is C's, inside `unsafe`.
+	fn emit_item_extern_length(
+		ref self,
+		world: ref EmitWorld,
+		method: ref TraitMethod,
+		handles: ref Vec[String],
+	) -> String sync {
+		let mut length: String = "0"
+		let mut read_by_c = false
+		let source = method.ret_len ?? return "0"
+		match source {
+			Expr::LitInt { value, negative, .. } => {
+				length = if negative { f"(-{value})" } else { f"{value}" }
+			},
+			Expr::Variable(named, _) => {
+				let written = emit_text(world, named)
+				length = escaped_name(written)
+				for arg in method.args {
+					if emit_text(world, arg.name) == written && arg.ty.is_view {
+						length = f"*{escaped_name(written)}"
+						read_by_c = true
+					}
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(called, _) => escaped_name(emit_text(world, called)),
+					else => "",
+				}
+				let mut given_args: Vec[String] = []
+				for one in args {
+					match one {
+						Expr::Variable(passed, _) => given_args.push(emit_item_handed(
+							handles,
+							escaped_name(emit_text(world, passed)),
+						)),
+						else => {},
+					}
+				}
+				length = f"{callee}({given_args.join(", ")})"
+				read_by_c = true
+			},
+			else => {},
+		}
+		if read_by_c {
+			length = f"unsafe {{ {length} }}"
+		}
+		return length
+	}
+
+	/// **Memory the caller owns from the call on, a list in a place of the
+	/// declaration's own** (ADR-c-boundary-v2 D16, D18): beside the
+	/// declaration, the place, a type of no size whose release is the
+	/// `released by` declaration's and whose growth is the `grown by` one's
+	/// (none without it: a growth is a full block, which `NK2510` refuses
+	/// while building); the list's owner, which grows it there and gives it
+	/// back with that release where it ends; and a function of the
+	/// declaration's name that calls it, reads the length after it, and makes
+	/// the list of that many elements, its capacity its length. A null
+	/// address is `None` where the result says `?`, else D12's abort; a length
+	/// below 0 gives the memory back and ends the program naming the
+	/// declaration, and a length of 0 gives it back at once, the list empty.
+	fn emit_item_extern_owned[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		declarations: ref Vec[Spanned[TraitMethod]],
+		method: ref TraitMethod,
+	) sync {
+		let name = emit_text(world, method.name).clone()
+		let result = method.ret_type?.clone() ?? return
+		let mut element: String = "u8"
+		if result.generics.len() > 0 {
+			element = self.emit_foreign_ty(world, walk, host, result.generics[0])
+		}
+		let option = self.rust_option()
+		let mut params: Vec[String] = []
+		let mut handles: Vec[String] = []
+		for arg in method.args {
+			let parameter = escaped_name(emit_text(world, arg.name))
+			params.push(f"{parameter}: {self.emit_foreign_ty(world, walk, host, arg.ty)}")
+			if !arg.ty.is_view
+				&& self.opaque_handles.contains_key(emit_text(world, arg.ty.name)) {
+				handles.push(parameter)
+			}
+		}
+		let mut call_args: Vec[String] = []
+		for arg in method.args {
+			call_args.push(emit_item_handed(handles, escaped_name(emit_text(world, arg.name))))
+		}
+		let length = self.emit_item_extern_length(world, method, handles)
+		// The release's address is `?` where it takes a null too.
+		let release_name = emit_text(world, method.ret_released ?? return)
+		let mut freed = "ptr.cast()"
+		for other in declarations {
+			if emit_text(world, other.node.name) == release_name
+				&& other.node.args.len() == 1
+				&& other.node.args[0].ty.is_nullable {
+				freed = f"{option}::Some(ptr.cast())"
+			}
+		}
+		let release = escaped_name(emit_text(world, method.ret_released ?? return))
+		let place = f"__NikaiaPlace_{name}"
+		let owner = f"__NikaiaOwned_{name}"
+		let list = f"nikaia_std::block::List<{element}>"
+		let layout = "core::alloc::Layout"
+		let refused = "nikaia_std::block::AllocError"
+		let made = f"Result<core::ptr::NonNull<[u8]>, {refused}>"
+		// The growth: `g(address, size)`, its address `?` where it takes
+		// none for a list with no memory yet, its answer `?` where null is
+		// a refusal.
+		let mut from_nothing = f"let _ = layout;\n        Err({refused})"
+		let mut grows = f"Err({refused})"
+		match method.ret_grown {
+			null => {},
+			given => {
+				let growth_name = emit_text(world, given)
+				let mut address_nullable = false
+				let mut answer_nullable = false
+				for other in declarations {
+					if emit_text(world, other.node.name) != growth_name {
+						continue
+					}
+					if other.node.args.len() > 0 {
+						address_nullable = other.node.args[0].ty.is_nullable
+					}
+					match other.node.ret_type {
+						null => {},
+						given => {
+							answer_nullable = given.is_nullable
+						},
+					}
+				}
+				let growth = escaped_name(growth_name)
+				let answered = if answer_nullable {
+					f"match at {{ {option}::Some(at) => Ok(core::ptr::NonNull::slice_from_raw_parts(at.cast(), new.size())), {option}::None => Err({refused}) }}"
+				} else {
+					"Ok(core::ptr::NonNull::slice_from_raw_parts(at.cast(), new.size()))"
+				}
+				let handed = if address_nullable { f"{option}::Some(ptr.cast())" } else {
+					"ptr.cast()"
+				}
+				grows = f"let at = unsafe {{ {growth}({handed}, new.size() as _) }};\n        {answered}"
+				if address_nullable {
+					from_nothing = f"let new = layout;\n        let at = unsafe {{ {growth}({option}::None, new.size() as _) }};\n        {answered}"
+				}
+			},
+		}
+		out.push("#[allow(non_camel_case_types, dead_code)]\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\n")
+		out.push(f"struct {place};\n")
+		out.push(f"// SAFETY: the declaration's claim (ADR-c-boundary-v2 D16, D18): `{release}` gives back what `{name}` and its growth hand back.\n")
+		out.push(f"unsafe impl nikaia_std::block::Allocator for {place} {{\n")
+		out.push(f"    fn allocate(&self, layout: {layout}) -> {made} {{\n        {from_nothing}\n    }}\n")
+		out.push(f"    unsafe fn deallocate(&self, ptr: core::ptr::NonNull<u8>, _: {layout}) {{\n        let _ = unsafe {{ {release}({freed}) }};\n    }}\n")
+		out.push(f"    unsafe fn grow(&self, ptr: core::ptr::NonNull<u8>, _: {layout}, new: {layout}) -> {made} {{\n        {grows}\n    }}\n}}\n")
+		out.push(f"impl nikaia_std::block::Place for {place} {{\n    fn at(self) -> nikaia_std::block::Where {{\n        nikaia_std::block::Where::Outside\n    }}\n}}\n")
+		// The list's owner: read and changed as a list, grown in the place,
+		// given back where it ends.
+		out.push(f"#[allow(non_camel_case_types, dead_code)]\nstruct {owner}(core::mem::ManuallyDrop<{list}>);\n")
+		out.push(f"impl core::ops::Deref for {owner} {{\n    type Target = {list};\n    fn deref(&self) -> &{list} {{\n        &self.0\n    }}\n}}\n")
+		out.push(f"impl core::ops::DerefMut for {owner} {{\n    fn deref_mut(&mut self) -> &mut {list} {{\n        &mut self.0\n    }}\n}}\n")
+		out.push(f"impl ::core::ops::Drop for {owner} {{\n    fn drop(&mut self) {{\n        if self.0.capacity() != 0 {{\n            // SAFETY: memory of the place, which its release gives back.\n            let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(self.0.as_mut_ptr()) }};\n            let _ = unsafe {{ {release}({freed}) }};\n        }}\n    }}\n}}\n")
+		out.push(f"impl Default for {owner} {{\n    fn default() -> {owner} {{\n        {owner}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n")
+		out.push(f"impl core::fmt::Debug for {owner} {{\n    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{\n        core::fmt::Debug::fmt(&**self.0, f)\n    }}\n}}\n")
+		out.push(f"impl ::core::convert::From<Vec<{element}>> for {owner} {{\n    #[track_caller]\n    fn from(items: Vec<{element}>) -> {owner} {{\n        let mut list = {owner}::default();\n        list.extend_from_slice(&items);\n        list\n    }}\n}}\n")
+		out.push(f"#[allow(dead_code)]\nimpl {owner} {{\n")
+		out.push(f"    #[track_caller]\n    fn push(&mut self, item: {element}) {{\n        self.0.push_in(item, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn insert(&mut self, at: usize, item: {element}) {{\n        self.0.insert_in(at, item, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn reserve(&mut self, more: usize) {{\n        self.0.reserve_in(more, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn reserve_exact(&mut self, more: usize) {{\n        self.0.reserve_in(more, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn extend<I: IntoIterator<Item = {element}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn extend_from_slice(&mut self, run: &[{element}]) {{\n        self.0.extend_from_slice_in(run, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn resize(&mut self, len: usize, item: {element}) {{\n        self.0.resize_in(len, item, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn append(&mut self, other: &mut {list}) {{\n        self.extend_from_slice(other);\n        other.clear()\n    }}\n")
+		out.push("    fn shrink_to_fit(&mut self) {}\n")
+		out.push(f"    fn clone(&self) -> {list} {{\n        (*self.0).clone()\n    }}\n}}\n")
+		let empty = if result.is_nullable {
+			f"return {option}::None"
+		} else {
+			f"nikaia_std::foreign::nothing_came_back(\"{name}\")"
+		}
+		let returned = if result.is_nullable { f"{option}<{owner}>" } else { owner }
+		let handed_back = if result.is_nullable { f"{option}::Some(owned)" } else { "owned" }
+		out.push("#[allow(dead_code)]\n#[track_caller]\n")
+		out.push(f"unsafe fn {escaped_name(name)}({params.join(", ")}) -> {returned} {{\n")
+		for handle in handles {
+			out.push(f"    let {handle} = core::mem::ManuallyDrop::new({handle});\n")
+		}
+		out.push(f"    let address = unsafe {{ __c_{name}({call_args.join(", ")}) }};\n")
+		out.push(f"    let length = {length} as i64;\n")
+		out.push(f"    if address.is_null() {{\n        {empty};\n    }}\n")
+		out.push(f"    if length <= 0 {{\n        // SAFETY: memory `{name}` handed back, given back once.\n        let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(address) }};\n        let _ = unsafe {{ {release}({freed}) }};\n    }}\n")
+		out.push(f"    if length < 0 {{\n        panic!(\"`{name}` handed back a length below 0 ({{length}}), and its declaration says `len` is how many elements it holds\");\n    }}\n")
+		out.push(f"    let owned = if length == 0 {{\n        {owner}::default()\n    }} else {{\n        // SAFETY: the declaration's claim: `length` elements at `address`, given back by `{release}`.\n        {owner}(core::mem::ManuallyDrop::new(unsafe {{ nikaia_std::block::List::from_raw_parts(address, length as usize, length as usize) }}))\n    }};\n")
+		out.push(f"    {handed_back}\n}}\n")
+	}
+
 	/// **A type in an `extern "C"` declaration, as the pointer C wants**
-	/// (ADR-c-boundary-v1 D5): a view or a run (ADR-184 D3, D4) is `*const T` or
+	/// (ADR-c-boundary-v2 D5): a view or a run (ADR-184 D3, D4) is `*const T` or
 	/// `*mut T`, anything else the ordinary lowering.
 	fn emit_foreign_ty[H: EmitHost](
 		ref self,
@@ -1771,7 +2076,11 @@ fn emit_item_copied_field(
 	if ty == either {
 		return f"nikaia_std::either_text::EitherText::from(keep.copied(&{at}))"
 	}
-	let inner = emit_item_copied_inner(ty, "Option<") ?? emit_item_copied_inner(ty, "Vec<") ?? ""
+	// `rust_option` writes the path where the program has an `Option` of its own.
+	let inner = emit_item_copied_inner(ty, "Option<")
+		?? emit_item_copied_inner(ty, "::core::option::Option<")
+		?? emit_item_copied_inner(ty, "Vec<")
+		?? ""
 	if !inner.is_empty() {
 		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
 		let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }
@@ -1874,4 +2183,14 @@ fn emit_item_trait_types(world: ref EmitWorld, trait_text: String) -> Vec[String
 		}
 	}
 	return null
+}
+
+/// A parameter of a declaration whose memory comes back with its length, as
+/// the run hands it on to a C call (ADR-c-boundary-v2 D15): a handle is the
+/// caller's lent one, copied as the address it is and never released here.
+fn emit_item_handed(handles: ref Vec[String], given: String) -> String {
+	if handles.contains(given) {
+		return f"core::ptr::read(&*{given})"
+	}
+	return given
 }

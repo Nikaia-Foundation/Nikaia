@@ -1,0 +1,10 @@
+bounds in tests/a_found_rule_is_asked_for_where_self_is_handed_on.nika: 4 indexes, 1 proved; 5 operations, 4 proved
+    14  t.b[t.a.len() - 1]      checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    14  t.a.len() - 1           proved
+    32  look_other(t) + self.n  checked: a call's result, which the walk knows nothing of (#382)
+    45  t.b[t.a.len() - 1]      checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    45  t.a.len() - 1           proved
+    66  t.b[t.a.len() - 1]      checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    66  t.a.len() - 1           proved
+    88  t.b[t.a.len() - 1]      proved
+    88  t.a.len() - 1           proved

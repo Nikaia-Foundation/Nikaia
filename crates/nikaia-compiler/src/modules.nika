@@ -2164,8 +2164,11 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 				host.fail(at, line)
 				throw ModulesRefusal::Refused(line)
 			}
-			host.fail(at, null)
-			throw ModulesRefusal::Refused(error)
+			// One about no statement has no line to show, and is an error all
+			// the same (#1222).
+			let said = f"error: {error}"
+			host.fail(at, said)
+			throw ModulesRefusal::Refused(said)
 		}
 		// The unit's map as it reads once its text is placed at `begin`.
 		emit_out_placed(body.entries, begin, at)

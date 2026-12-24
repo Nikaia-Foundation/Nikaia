@@ -887,6 +887,7 @@ fn tether_test_fn(
 		name: words.intern_string(param),
 		ty: text,
 		mutable: false,
+		is_ref: false,
 		keep: false,
 		is_comptime: false,
 		maybe_comptime: false,

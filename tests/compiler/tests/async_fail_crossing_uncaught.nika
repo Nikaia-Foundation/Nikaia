@@ -20,7 +20,7 @@ fn main() throws {
     let handle = "fn joined(n: i64) -> i64 throws {\n\tlet h = async(handle) fn { work(n) }\n\tlet beside = n * 2\n\treturn h.join() + beside\n}\n\nfn main() throws {\n\tlet n = joined(9)\n\tprintln(f\"{n}\")\n}\n"
     for (name, body) in [("value", value), ("handle", handle)] {
         fs::write(f"{name}.nika", tmp, f"{shared}{body}")
-        let out = process::run(toolchain(), ["run", f"{name}.nika"]; dir: tmp.path().to_text())
+        let out = process::command(toolchain(), ["run", f"{name}.nika"]).dir(tmp.path().to_text()).run()
         println(f"the {name} form, exit {out.code}:")
         for line in out.stderr.lines() {
             if !line.trim().starts_with("Compiling") && !line.trim().starts_with("Finished") && !line.trim().starts_with("Running") {

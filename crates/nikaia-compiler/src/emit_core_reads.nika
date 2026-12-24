@@ -757,18 +757,27 @@ impl EmitState {
 			// **A field or an element of a call's result dies with it** (#1894):
 			// `mk().out.split(" ")` holds `mk()`, and the chain reads its field.
 			// A `?.` field too (#3937): `shown(3).rsplit_once("\n")?.0`.
-			Expr::Field { base, .. } | Expr::SafeField { base, .. } => self.emit_core_hold_chain_base(
-				world,
-				walk,
-				out,
-				host,
-				base,
-				whole,
-				viewed,
-				depth,
-				flow,
-				scope,
-			),
+			// **And of a `std` method's result** (ADR-process-command-v1 D3):
+			// `process::command(..).run().stdout.trim()` holds the `Output`
+			// `run()` makes, as `process::command(..).run().stdout.trim()` holds the call.
+			Expr::Field { base, .. } | Expr::SafeField { base, .. } => if viewed
+				&& node_key(base) != whole
+				&& self.emit_core_a_made_struct(world, base) {
+					self.emit_core_hold_base(world, walk, out, host, base, depth, flow, scope)
+				} else {
+					self.emit_core_hold_chain_base(
+						world,
+						walk,
+						out,
+						host,
+						base,
+						whole,
+						viewed,
+						depth,
+						flow,
+						scope,
+					)
+				},
 			Expr::Index { base, .. } => self.emit_core_hold_chain_base(
 				world,
 				walk,
@@ -789,6 +798,25 @@ impl EmitState {
 					}
 				self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)
 			},
+		}
+	}
+
+	/// Whether `at` is a method of `std` that hands back a struct of its own,
+	/// made for the statement: `process::command(..).run()`'s `Output`.
+	fn emit_core_a_made_struct(ref self, world: ref EmitWorld, at: ref Expr) -> bool {
+		let receiver = match at {
+			Expr::MethodCall { receiver, .. } => receiver,
+			else => return false,
+		}
+		let callee = self.facts.method_callees[node_key(receiver)]?.clone() ?? return false
+		let contract = world.library.functions.get(callee) ?? return false
+		let signature = contract.signature ?? return false
+		let result = signature.result ?? return false
+		return match result {
+			Ty::Named { name, args, view } => !view
+				&& args.is_empty()
+				&& world.library.types.contains_key(name),
+			else => false,
 		}
 	}
 
@@ -935,7 +963,7 @@ impl EmitState {
 			}
 			throw EmitRefused {
 				message: f"This lambda calls `{named}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{named}` outside the lambda and pass in the value.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		out.push("(")
@@ -1592,7 +1620,7 @@ impl EmitState {
 		if count < 2 {
 			throw EmitRefused {
 				message: "A `select` needs at least two arms to choose between.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// All or none (D1): one channel for every arm where any fails, handled
@@ -1630,6 +1658,7 @@ impl EmitState {
 				origin: scope.origin.clone(),
 				function: scope.function.clone(),
 				channel: channel.clone(),
+				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")
@@ -1736,7 +1765,7 @@ impl EmitState {
 		if count < 2 {
 			throw EmitRefused {
 				message: "An `async(race)` block needs at least two tasks to race.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		let id = id_of(expr) as i64
@@ -1745,7 +1774,7 @@ impl EmitState {
 			&& !emit_race_first_ends(world, policy) {
 				throw EmitRefused {
 					message: "`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 		let gives = self.facts.race_values.contains(id)
@@ -1765,7 +1794,7 @@ impl EmitState {
 		if deadline != "" && !flow.can_throw && !flow.handled_here {
 			throw EmitRefused {
 				message: "`async(race, within: d)` ends with `task::TimedOut` on running out, which the function must be able to throw.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// **`limit: n`** (D15, D44): each task waits, unstarted, for a place
@@ -1820,6 +1849,7 @@ impl EmitState {
 				origin: scope.origin.clone(),
 				function: scope.function.clone(),
 				channel: channel.clone(),
+				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")
@@ -1884,9 +1914,9 @@ impl EmitState {
 					all.push("task::TimedOut")
 				}
 				let outer = self.channel_of(world, all, true, "'_", "'static", false)
-				out.push(f"{inner}Err(__nikaia_all) => Err(<{outer} as From<nikaia_std::task::AllFailed>>::from({failed})),\n")
+				out.push(f"{inner}Err(__nikaia_all) => Err(<{outer} as ::core::convert::From<nikaia_std::task::AllFailed>>::from({failed})),\n")
 			} else {
-				out.push(f"{inner}Err(__nikaia_all) => {{ let __nikaia_never: Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({failed}); match __nikaia_never? {{}} }}\n")
+				out.push(f"{inner}Err(__nikaia_all) => {{ let __nikaia_never: ::core::result::Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({failed}); match __nikaia_never? {{}} }}\n")
 			}
 		}
 		out.push(f"{pad}}}")

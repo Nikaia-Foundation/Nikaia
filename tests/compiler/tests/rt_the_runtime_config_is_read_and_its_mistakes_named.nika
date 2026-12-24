@@ -8,8 +8,8 @@
 // `task::cores()` on a pool above one thread and its `cleanup-deadline` in
 // an expired drain (ADR-297 D6), exit 70. The program starts tasks, so its
 // `main` installs the pool (ADR-threads-v3 D9): one that reaches no task has
-// none, and `task::cores()` is 1 there whatever the file says. The keys are not counted: ADR-289
-// D24 adds `send-file` (#120). Each message is named once, from the first
+// none, and `task::cores()` is 1 there whatever the file says. The keys are not counted: ADR-http-body-v1
+// D3 adds `send-file` (#120). Each message is named once, from the first
 // stderr line that holds it, with the temp path cut off. Moved from the
 // `nikaia-std` unit tests `all_four_settings_are_read`,
 // `an_unknown_key_is_named_rather_than_ignored`, `there_is_no_fifth_setting`,
@@ -54,11 +54,10 @@ fn main() throws {
 	]
 	for text in bad {
 		fs::write("runtime.toml", tmp, text)
-		let out = process::run(
+		let out = process::command(
 			toolchain(),
-			["run", "cores.nika"]; dir: tmp.path().to_text(),
-			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
-		)
+			["run", "cores.nika"],
+		).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml").run()
 		println(f"{shown(out.stderr)}; exit {out.code}")
 	}
 	fs::write(
@@ -66,22 +65,21 @@ fn main() throws {
 		tmp,
 		"# the runtime, on this machine\nio-workers = 2\nuser-pool = 8\nio-method = \"blocking\"  # a comment\ncleanup-deadline = \"500ms\"\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", "cores.nika"]; dir: tmp.path().to_text(),
-		env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
-	)
+		["run", "cores.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml").run()
 	println(f"valid: {shown(out.stderr)}; {out.stdout.trim()}; exit {out.code}")
-	process::run("mkfifo", ["-m", "600", f"{tmp.path().to_text()}/fifo"])
+	process::command("mkfifo", ["-m", "600", f"{tmp.path().to_text()}/fifo"]).run()
 	fs::write(
 		"drain.nika",
 		tmp,
 		"use std::fs\n\nfn main() throws {\n\tasync(detached) fn {\n\t\tlet bytes = fs::read(\"fifo\", fs::Root::Anywhere) catch { return }\n\t\tprintln(f\"read {bytes.len()}\")\n\t}\n\tprintln(\"main ends\")\n}\n",
 	)
-	let drained = process::run(
+	let drained = process::command(
 		toolchain(),
-		["run", "drain.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml")],
-	)
+		["run", "drain.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml").run()
 	let said = drained.stderr.contains("did not finish within the 0.5s cleanup deadline")
 	println(f"drain: {drained.stdout.trim()}; the 0.5s deadline is named: {said}; exit {drained.code}")
 }

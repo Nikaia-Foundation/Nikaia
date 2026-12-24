@@ -16,14 +16,14 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
 	fs::write("w.nika", tmp, "@cold\nfn rare(n: i64) -> i64 {\n\treturn n + 1\n}\n\nfn main() throws {\n\tlet n = 3\n\tif @likely(n > 2) {\n\t\tprintln(rare(n))\n\t}\n\twhile @unlikely(n < 0) {\n\t\tbreak\n\t}\n}\n")
-	let lowered = process::run("sh", ["-c", f"{toolchain()} lower w.nika 2>&1"]; dir: dir)
+	let lowered = process::command("sh", ["-c", f"{toolchain()} lower w.nika 2>&1"]).dir(dir).run()
 	if lowered.code != 0 {
 		println(lowered.stdout)
 	}
-	let cold = process::run("sh", ["-c", "grep -A1 '#\\[cold\\]' w.rs | grep -c 'fn rare('"]; dir: dir)
+	let cold = process::command("sh", ["-c", "grep -A1 '#\\[cold\\]' w.rs | grep -c 'fn rare('"]).dir(dir).run()
 	println(f"#[cold] before rare: {cold.stdout.trim()}")
-	let likely = process::run("sh", ["-c", "grep -c 'if !weighed { nikaia_std::runtime::cold_path(); }' w.rs"]; dir: dir)
+	let likely = process::command("sh", ["-c", "grep -c 'if !weighed { nikaia_std::runtime::cold_path(); }' w.rs"]).dir(dir).run()
 	println(f"@likely's cold side: {likely.stdout.trim()}")
-	let unlikely = process::run("sh", ["-c", "grep -c 'if weighed { nikaia_std::runtime::cold_path(); }' w.rs"]; dir: dir)
+	let unlikely = process::command("sh", ["-c", "grep -c 'if weighed { nikaia_std::runtime::cold_path(); }' w.rs"]).dir(dir).run()
 	println(f"@unlikely's cold side: {unlikely.stdout.trim()}")
 }

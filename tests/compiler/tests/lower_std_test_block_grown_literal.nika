@@ -16,10 +16,10 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     let dir = tmp.join("crates/nikaia-compiler/src")
-    process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"])
+    process::command("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"]).run()
     fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
     fs::write("a.nika", dir, "/// A number.\npub fn a_one() -> i64 sync {\n    return 1\n}\n\ntest \"a grown literal\" {\n    let mut key = \"Station\"\n    if a_one() < 10 {\n        key = key + \"00\"\n    }\n    key = key + f\"{a_one()}\"\n    assert(key == \"Station001\")\n}\n")
-    let out = process::run(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]; dir: tmp.path().to_text(), env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"), ("NIKAIA_LOWER_CACHE_SALT", "grown-literal")])
+    let out = process::command(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").env("NIKAIA_LOWER_CACHE_SALT", "grown-literal").run()
     println(f"exit {out.code}")
     for line in out.stderr.lines() {
         if line.contains("NK") {

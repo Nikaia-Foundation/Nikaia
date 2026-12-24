@@ -12,9 +12,9 @@ fn toolchain() -> String throws {
 }
 
 fn ledger_of(nikaia: String, dir: fs::Root, items: Vec[String]) -> String throws {
-    process::run("mkdir", ["-p", dir.path().to_text()])
+    process::command("mkdir", ["-p", dir.path().to_text()]).run()
     fs::write("p.nika", dir, items.join("\n"))
-    process::run(nikaia, ["lower", "p.nika"]; dir: dir.path().to_text())
+    process::command(nikaia, ["lower", "p.nika"]).dir(dir.path().to_text()).run()
     return fs::read_to_string("nikaia.contracts", dir)
 }
 

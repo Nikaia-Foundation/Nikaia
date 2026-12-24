@@ -1,0 +1,31 @@
+// #4763 (ADR-246 D2, D3): a name an arm binds out of a boxed part and only
+// moves whole into a boxed part of the variant it builds keeps its box. The
+// arm does not open it and the part does not box it again, so rebuilding
+// the left spine of a tree at depth 2 asks for the two boxes of the new
+// spine and the new leaf's two, not one more for each child passed through.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+// Rebuilds the left spine; the right child passes through untouched.
+fn grow(t: Tree, k: i64) -> Tree {
+	match t {
+		Tree::Leaf => Tree::Node(Tree::Leaf, k, Tree::Leaf),
+		Tree::Node(l, x, r) => Tree::Node(grow(l, k), x, r),
+	}
+}
+
+fn main() throws {
+	let t = grow(Tree::Node(Tree::Leaf, 0, Tree::Leaf), 1)
+	let before = mem::allocations()
+	let t2 = grow(t, 2)
+	let after = mem::allocations()
+	match t2 {
+		Tree::Node(_, x, _) => println(f"root {x}"),
+		Tree::Leaf => {},
+	}
+	println(f"allocations for one insert at depth 2: {after - before}")
+}

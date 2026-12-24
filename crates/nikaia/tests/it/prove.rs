@@ -177,7 +177,7 @@ fn a_claim_nothing_shows_is_checked_when_the_program_runs() {
 fn a_claim_outside_what_the_prover_reads_is_checked() {
     let source = "fn main() {\n\
                   \x20   let name = \"ab\"\n\
-                  \x20   assert(name == \"ab\")\n\
+                  \x20   assert(name < \"b\")\n\
                   }\n";
     assert_eq!(
         held(source),
@@ -295,7 +295,7 @@ fn data_from_outside_is_checked_by_a_guard_and_not_asserted() {
         "use std::process\n\
          \n\
          fn main() throws {\n\
-         \x20   let out = process::run(\"true\", [])\n\
+         \x20   let out = process::command(\"true\", []).run()\n\
          \x20   let code: i64 = out.code\n\
          \x20   assert(code == 0)\n\
          }\n",
@@ -315,7 +315,7 @@ fn data_from_outside_is_checked_by_a_guard_and_not_asserted() {
     let guarded = "use std::process\n\
                    \n\
                    fn main() throws {\n\
-                   \x20   let out = process::run(\"true\", [])\n\
+                   \x20   let out = process::command(\"true\", []).run()\n\
                    \x20   let code: i64 = out.code\n\
                    \x20   return if code != 0\n\
                    \x20   assert(code == 0)\n\

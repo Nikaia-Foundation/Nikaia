@@ -256,13 +256,17 @@ fn std_method_result_type(library: ref Ledger, methods: ref MethodIndex, method:
 /// The ledger key of a method that takes a keep: `self.load(…)` inside its
 /// `impl`, or a name only one keeping function in the ledger has. One answer
 /// for the plan and for the emitter, so the call and its keep cannot part.
+///
+/// **A receiver whose type is known narrows the name to its type's**
+/// (#4262): `ex.proof.step(body)` on an `LgProof` is `LgProof::step`, which
+/// takes no keep, even where `SvReplay::step` is the one keeping `step`.
 fn keeping_method_key(
 	ledger: ref Ledger,
 	methods: ref MethodIndex,
 	target: String?,
 	on_self: bool,
 	method: String,
-) -> String? {
+	owner: String?,) -> String? {
 	if on_self && target != null {
 		let owner = target ?? ""
 		let key = f"{owner}::{method}"
@@ -272,8 +276,11 @@ fn keeping_method_key(
 		}
 		return null
 	}
+	let typed = owner?.clone() ?? ""
+	let narrowed = if owner != null { methods_of(methods, method, typed) } else { [] }
+	let keys = if narrowed.len() > 0 { narrowed } else { method_keys(methods, method) }
 	let mut found: String? = null
-	for key in method_keys(methods, method) {
+	for key in keys {
 		let contract = ledger.functions[key] ?? continue
 		if takes_a_keep(contract) {
 			if found != null {

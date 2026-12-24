@@ -290,7 +290,57 @@ pub(crate) fn check_gives_back(body: &Expr, name: &str, words: &winnow_grammar::
 pub(crate) fn check_gives_back_parts(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> Vec<Vec<String>> {
     let mut found: Vec<Vec<String>> = vec![];
     check_gives_back_parts_into(body, name, words, &mut found);
+    check_gives_back_parts_returned(body, name, words, &mut found);
     found
+}
+
+pub(crate) fn check_gives_back_parts_returned(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext, found: &mut Vec<Vec<String>>) {
+    for inner in visited_in_expr(expr) {
+        match inner {
+            Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); match value {
+                None => { },
+                Some(given) => { check_gives_back_parts_into(given, name, words, found); },
+            }; },
+            Expr::Block(block, _) => { check_gives_back_parts_in_block(block, name, words, found); },
+            Expr::AsyncGroup(block, _, _, _, _) => { check_gives_back_parts_in_block(block, name, words, found); },
+            Expr::Unsafe(block, _) => { check_gives_back_parts_in_block(block, name, words, found); },
+            Expr::If { then_branch, else_branch, .. } => {
+                check_gives_back_parts_in_block(then_branch, name, words, found);
+                match else_branch {
+                    None => { },
+                    Some(other) => { check_gives_back_parts_in_block(other, name, words, found); },
+                }
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn check_gives_back_parts_in_block(block: &Block, name: &str, words: &winnow_grammar::InternerContext, found: &mut Vec<Vec<String>>) {
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Return(value) => { match value {
+                None => { },
+                Some(given) => {
+                    check_gives_back_parts_into(given, name, words, found);
+                    check_gives_back_parts_returned(given, name, words, found);
+                },
+            }; },
+            Stmt::For { iter, body, .. } => {
+                check_gives_back_parts_returned(iter, name, words, found);
+                check_gives_back_parts_in_block(body, name, words, found);
+            },
+            Stmt::While { cond, body } => {
+                check_gives_back_parts_returned(cond, name, words, found);
+                check_gives_back_parts_in_block(body, name, words, found);
+            },
+            Stmt::Let { value, .. } => { check_gives_back_parts_returned(value, name, words, found); },
+            Stmt::Comptime { value, .. } => { check_gives_back_parts_returned(value, name, words, found); },
+            Stmt::Assign { value, .. } => { check_gives_back_parts_returned(value, name, words, found); },
+            Stmt::Expr(value) => { check_gives_back_parts_returned(value, name, words, found); },
+            _ => { },
+        }
+    }
 }
 
 pub(crate) fn check_gives_back_parts_into(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext, found: &mut Vec<Vec<String>>) {

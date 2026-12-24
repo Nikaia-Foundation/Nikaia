@@ -17,11 +17,10 @@ fn root() -> String throws {
 }
 
 fn case(nikaia: String, repo: String, name: String, lines: String) throws {
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", "scripts/drive.nika", "--", "--slow-lines"]; dir: repo,
-		stdin: process::Input::Text(lines),
-	)
+		["run", "scripts/drive.nika", "--", "--slow-lines"],
+	).dir(repo).stdin(process::Input::Text(lines)).run()
 	println(f"== {name}")
 	println(out.stdout.trim())
 }

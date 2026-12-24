@@ -26,7 +26,7 @@ use std::process
 use std::text
 
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", script])
+	return process::command("sh", ["-c", script]).run()
 }
 
 fn must(script: String, what: String) -> String throws {

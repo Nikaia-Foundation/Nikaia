@@ -1,0 +1,13 @@
+-- a number written past the other: exit 1
+error[NK1207]: This write breaks `Span2`'s rule `lo <= hi` every time it is reached.
+-- a list grown on its own: exit 1
+error[NK1207]: This change breaks `Row`'s rule `cols.len() == ks.len()` every time it is reached.
+-- writes that keep the rule: exit 0
+out 1 9 2 2 3
+-- a value nothing shows: exit 1
+error[NK1300]: `Span2's rule lo <= hi` is not proved: an argument is not a whole number the prover reads.
+-- the same, checked as it runs: exit 101
+the rule of `Span2`: lo <= hi
+-- a read after a write that breaks the rule is not proved: exit 0
+33  h.row.ks[i]  checked: the length of another list, which bounds the loop and not this index (#388)
+--> src/main.nika:30:2

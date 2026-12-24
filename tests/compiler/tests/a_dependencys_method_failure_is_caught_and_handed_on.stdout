@@ -1,0 +1,11 @@
+two: late 1
+one: late 2
+step: late 3
+two: late at 1
+one: late at 2
+step: late at 3
+free: mine at 7
+free: mine 4
+pass: mine at 8
+pass: mine 5
+exit 0

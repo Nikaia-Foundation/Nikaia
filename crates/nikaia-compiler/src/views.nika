@@ -98,14 +98,9 @@ struct Unit {
 	// or `ref mut self` only reads (#813): a call on a local struct hands
 	// nothing on through it.
 	readonly: collections::BTreeSet[String],
-	// **The methods whose result is text of its own wherever they are
-	// declared** (#933), by name: every method of the package by that name
-	// hands back a result that holds no view, and `std` has none by it.
-	owned_results: collections::BTreeSet[String],
-	// `function#position` for each parameter of a free function of the
-	// package that its ledger says it does not keep (#1152): a local struct
-	// handed there is read, not handed on.
-	read_by_free: collections::BTreeSet[String],
+	// What every unit of the package reads alike (`ResultPackage`): read
+	// where it lies, not copied into each unit (#4371).
+	package: ref ResultPackage,
 	// **What each tuple variant holds**, by `Enum::Variant`, in order: what a
 	// `match` arm `Enum::Variant(a, b)` binds. Empty outside `places_stored`.
 	variants: collections::BTreeMap[String, Vec[Type]],
@@ -126,20 +121,25 @@ fn plain_unit(
 		methods: collections::BTreeMap(),
 		kept: collections::BTreeSet(),
 		readonly: collections::BTreeSet(),
-		owned_results: package.owned_results.clone(),
-		read_by_free: package.read_by_free.clone(),
+		package: package,
 		variants: collections::BTreeMap(),
 		lets: collections::BTreeMap(),
 	}
 }
 
-/// **What every unit of a package reads alike** (#1277): `Unit::owned_results`
-/// and `Unit::read_by_free`, which scan the whole ledger. They read the
-/// signatures, `keeps` and the types' `tethered`, none of which the rounds of
-/// `write_result_sources` write, so one is made per call of it, not one per
-/// unit and round.
+/// **What every unit of a package reads alike** (#1277): `owned_results` and
+/// `read_by_free`, which scan the whole ledger; each `Unit` reads them here,
+/// not a copy (#4371). They read the signatures, `keeps` and the types'
+/// `tethered`, none of which the rounds of `write_result_sources` write, so
+/// one is made per call of it, not one per unit and round.
 pub struct ResultPackage {
+	// **The methods whose result is text of its own wherever they are
+	// declared** (#933), by name: every method of the package by that name
+	// hands back a result that holds no view, and `std` has none by it.
 	pub owned_results: collections::BTreeSet[String],
+	// `function#position` for each parameter of a free function of the
+	// package that its ledger says it does not keep (#1152): a local struct
+	// handed there is read, not handed on.
 	pub read_by_free: collections::BTreeSet[String],
 }
 
@@ -151,7 +151,7 @@ pub fn result_package(asked: ref Asked) -> ResultPackage {
 	}
 }
 
-// The keys of `Unit::read_by_free`.
+// The keys of `ResultPackage::read_by_free`.
 fn read_by_free_functions(asked: ref Asked) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for (key, contract) in asked.own.functions {
@@ -171,9 +171,9 @@ fn read_by_free_functions(asked: ref Asked) -> collections::BTreeSet[String] {
 	return out
 }
 
-// The names of `Unit::owned_results`: a method called on a receiver whose type
-// the walk does not know (a type parameter, a local bound without a type)
-// still hands back no view of it, nor of its arguments.
+// The names of `ResultPackage::owned_results`: a method called on a receiver
+// whose type the walk does not know (a type parameter, a local bound without
+// a type) still hands back no view of it, nor of its arguments.
 fn owned_result_methods(asked: ref Asked) -> collections::BTreeSet[String] {
 	let mut owned: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut not: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1161,7 +1161,7 @@ fn walk_block(
 				// **A struct that never leaves keeps nothing past the call**
 				// (#585): its fields are no store where the name is read only
 				// through them; where those reads go is asked on their own.
-				let handed = local_vec_handed_back(asked, block, i, tail, names, value)
+				let handed = local_vec_handed_back(unit, asked, here, block, i, tail, names, value)
 				if handed == 0 && names.len() > 0 {
 					let kept = asked.names.resolve(names[0]).clone()
 					here.locals.insert(kept.clone())
@@ -1241,13 +1241,15 @@ fn walk_block(
 
 // Whether `let name = [..]` at statement `at` binds a `Vec` that the rest of
 // the block only pushes to, extends, measures, indexes or loops over (#655,
-// #1071), and how
+// #1071) or hands to a parameter that does not keep it, and how
 // often a `return name` of this block, or the name as its tail where the
 // block's value is the result (#1085), hands it back (#1000); -1 where the
 // name goes anywhere else. 0: it never leaves, so what is pushed into it is
 // no store past the call.
 fn local_vec_handed_back(
+	unit: ref Unit,
 	asked: ref Asked,
+	here: ref Here,
 	block: ref Block,
 	at: i64,
 	tail: bool,
@@ -1293,11 +1295,41 @@ fn local_vec_handed_back(
 						allowed += 1
 					}
 				},
-				Expr::MethodCall { receiver, method, .. } => {
+				Expr::MethodCall { receiver, method, args, config, .. } => {
 					if a_variable_named(asked.names, receiver, name)
 						&& a_reading_method(asked.names.resolve(method)) {
 							allowed += 1
 						}
+					if config.len() == 0 {
+						let lent = read_by_a_method_call(
+							unit,
+							asked,
+							here,
+							receiver,
+							method,
+							args,
+							name,
+						)
+						allowed = allowed.checked_add(lent) ?? return -1
+					}
+				},
+				// **An argument of a function that does not keep it** is read
+				// there, as a local struct's is (#1152).
+				Expr::Call { func, args, config, .. } => {
+					let callee = match func {
+						Expr::Variable(n, _) => asked.names.resolve(n).clone(),
+						else => "",
+					}
+					if config.len() == 0 && hands_no_view_on(asked, callee) {
+						let lent = read_by_a_free_call(
+							asked.names,
+							func,
+							args,
+							name,
+							unit.package.read_by_free,
+						)
+						allowed = allowed.checked_add(lent) ?? return -1
+					}
 				},
 				else => {},
 			}
@@ -1410,7 +1442,7 @@ fn views_a_local_struct(
 		asked.names.resolve(names[0]),
 		literal,
 		unit.readonly,
-		unit.read_by_free,
+		unit.package.read_by_free,
 	)
 	if handed == 0 {
 		return true
@@ -1517,6 +1549,56 @@ fn read_by_a_free_call(
 				return 0
 			}
 			read += 1
+		}
+	}
+	return read
+}
+
+// Whether what the function `callee` is lent ends with the call: it takes no
+// `mut` argument to put a view into, and its result can hold none.
+fn hands_no_view_on(asked: ref Asked, callee: String) -> bool {
+	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return false
+	let signature = contract.signature?.clone() ?? return false
+	for name in signature.mutable {
+		if name != "self" {
+			return false
+		}
+	}
+	let result = signature.result?.clone() ?? return true
+	return match result {
+		Ty::Fn { .. } => false,
+		else => !rsrc_ty_holds_view(asked, result),
+	}
+}
+
+// The same of a method called on `self` or on a parameter, whose type says
+// which method it is: 0 where that is not known, or the method keeps the name.
+fn read_by_a_method_call(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	args: ref Vec[Expr],
+	name: String,
+) -> i64 {
+	let mut read = 0
+	for i in 0..<args.len() {
+		if a_variable_named(asked.names, args[i], name) {
+			read += 1
+		}
+	}
+	if read == 0 {
+		return 0
+	}
+	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return 0
+	let callee = f"{owner}::{asked.names.resolve(method)}"
+	if !hands_no_view_on(asked, callee) {
+		return 0
+	}
+	for i in 0..<args.len() {
+		if a_variable_named(asked.names, args[i], name) && kept_by_callee(unit, asked, callee, i) {
+			return 0
 		}
 	}
 	return read
@@ -2469,7 +2551,7 @@ fn descend(
 				if literal
 					&& callee != ""
 					&& config.len() == 0
-					&& unit.read_by_free.contains(f"{callee}#{i}") {
+					&& unit.package.read_by_free.contains(f"{callee}#{i}") {
 						descend(unit, asked, args[i], span, own_buffer, here)
 					} else {
 						stores(unit, asked, args[i], span, own_buffer, here)
@@ -3067,6 +3149,12 @@ fn rsrc_textless(unit: ref Unit, asked: ref Asked, ty: ref Type, open: Vec[Strin
 	if open.contains(name) {
 		return false
 	}
+	// **A library type that is copied and holds no view holds no text** (#4274):
+	// `time::Duration`, `time::Instant`. A copy owns nothing on the heap, and
+	// the ledger names every view it could hold in `tethered`.
+	if rsrc_library_copy(asked, name) {
+		return true
+	}
 	let fields = unit.fields[name] ?? return false
 	let mut deeper = open.clone()
 	deeper.push(name)
@@ -3076,6 +3164,14 @@ fn rsrc_textless(unit: ref Unit, asked: ref Asked, ty: ref Type, open: Vec[Strin
 		}
 	}
 	return true
+}
+
+// Whether `name` is a type of the library's ledger that is copied (Rust's
+// `Copy`) and tethers no view.
+fn rsrc_library_copy(asked: ref Asked, name: String) -> bool {
+	let copies = asked.library.types[name]?.copies ?? false
+	let tethered = asked.library.types[name]?.tethered?.len() ?? 1
+	return copies && tethered == 0
 }
 
 // Whether a type a ledger writes may hold a view. What it does not say, it
@@ -3774,6 +3870,12 @@ fn rsrc_struct_fields(
 			if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) {
 				moves_in = true
 			}
+			// Nor is it a view of anything its value is built from (#4262):
+			// `Ruled { got: [e], why: why }` holds a view in `why` only, so
+			// `got` adds no reach, whole or not, as a field of plain text.
+			if written == named && !ty.either && !rsrc_type_holds_view(asked, ty) {
+				owning = true
+			}
 		}
 		if moves_in {
 			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))
@@ -4419,7 +4521,7 @@ fn rsrc_method(
 	// **An owned result reaches nothing** (#933): `host.hex(seed)` on a type
 	// parameter, or on a local bound without a type, hands back text of its
 	// own where every method of that name does.
-	let owned = unit.owned_results.contains(name)
+	let owned = unit.package.owned_results.contains(name)
 	let known_type = ty ?? return rsrc_unless(owned, everything)
 	let subject = asked.names.resolve(known_type.name)
 	let key = f"{subject}::{name}"

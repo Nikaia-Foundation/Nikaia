@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 }
 
 fn shown(tmp: ref fs::Root, verb: String, file: String) throws {
-	let out = process::run(toolchain(), [verb, file]; dir: tmp.path().to_text(), env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")])
+	let out = process::command(toolchain(), [verb, file]).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
 	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		if !line.trim().starts_with("Compiling") && !line.starts_with("note:") && !line.trim().starts_with("help: write `sync`") {
 			println(line)

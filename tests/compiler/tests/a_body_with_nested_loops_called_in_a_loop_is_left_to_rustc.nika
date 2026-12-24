@@ -16,17 +16,17 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let dir = f"{tmp.path().to_text()}/p"
-    process::run("mkdir", ["-p", f"{dir}/src"])
+    process::command("mkdir", ["-p", f"{dir}/src"]).run()
     fs::write("p/nikaia.toml", tmp, "[package]\nname = \"bodies\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n")
     fs::write("p/src/main.nika", tmp, "struct Bodies {\n\tx: Vec[f64],\n\tv: Vec[f64],\n}\n\nimpl Bodies {\n\tfn advance(ref mut self, dt: f64) {\n\t\tfor i in 0..<4 {\n\t\t\tfor j in i + 1..<5 {\n\t\t\t\tlet d = self.x[i] - self.x[j]\n\t\t\t\tself.v[i] -= d * dt\n\t\t\t\tself.v[j] += d * dt\n\t\t\t}\n\t\t}\n\t}\n\n\tfn settle(ref mut self, dt: f64) {\n\t\tfor i in 0..<5 {\n\t\t\tself.x[i] += self.v[i] * dt\n\t\t}\n\t}\n}\n\nfn main() throws {\n\tlet mut b = Bodies { x: [], v: [] }\n\tfor i in 0..<5 {\n\t\tb.x.push(i as f64)\n\t\tb.v.push(0.0)\n\t}\n\tfor _ in 0..<1000 {\n\t\tb.advance(0.001)\n\t\tb.settle(0.001)\n\t}\n\tprintln(b.x[0] < b.x[4])\n}\n")
-    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+    let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(dir).run()
     if built.code != 0 {
         println(built.stdout)
     }
-    let ran = process::run(f"{dir}/target/nikaia/bin/bodies", [])
+    let ran = process::command(f"{dir}/target/nikaia/bin/bodies", []).run()
     print(ran.stdout)
     for name in ["advance", "settle"] {
-        let line = process::run("sh", ["-c", f"grep -B1 'fn {name}(' {dir}/target/nikaia/gen/bodies/bodies.rs | grep -c 'inline(always)'"])
+        let line = process::command("sh", ["-c", f"grep -B1 'fn {name}(' {dir}/target/nikaia/gen/bodies/bodies.rs | grep -c 'inline(always)'"]).run()
         println(f"{name} written inline(always): {line.stdout.trim()}")
     }
 }

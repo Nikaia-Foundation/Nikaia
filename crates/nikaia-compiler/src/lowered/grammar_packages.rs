@@ -37,7 +37,7 @@ pub fn grammar_packages_made(args: &[FnArg], words: &winnow_grammar::InternerCon
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
+pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
     let mut out: Vec<Spanned<Item>> = vec![];
     let mut walk = GrammarPackagesWalk { package: nikaia_std::block::Text::from(package.to_string()), names: names.copy_owned(), made: made.copy_owned(), bound: vec![], read: collections::BTreeSet::new() };
     for item in items.iter() {
@@ -89,7 +89,7 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_function(item: &mut Item, named: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_function(item: &mut Item, named: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     match item {
         Item::Fn { generics, args, config, ret_type, body, .. } => {
             grammar_packages_bounds(&mut *generics, words, &mut *intern, walk);
@@ -120,7 +120,7 @@ pub(crate) fn grammar_packages_named(item: &mut Item, named: winnow_grammar::Sym
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_bounds(generics: &mut Vec<GenericParam>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_bounds(generics: &mut Vec<GenericParam>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     for parameter in generics.iter_mut() {
         let mut bounds: Vec<winnow_grammar::Symbol> = vec![];
         bounds.reserve((*parameter).bounds.iter().size_hint().0); for bound in (*parameter).bounds.iter() {
@@ -132,7 +132,7 @@ pub(crate) fn grammar_packages_bounds(generics: &mut Vec<GenericParam>, words: &
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_rule(rule: &mut GrammarRule, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_rule(rule: &mut GrammarRule, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     walk.bound = vec![];
     grammar_packages_bounds(&mut rule.generics, words, &mut *intern, walk);
     for parameter in rule.generics.iter() { walk.bound.push(parameter.name); }
@@ -148,7 +148,7 @@ pub(crate) fn grammar_packages_rule(rule: &mut GrammarRule, words: &winnow_gramm
 }
 
 #[inline(always)]
-pub(crate) fn grammar_packages_alts(alts: &mut Vec<GrammarAlt>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_alts(alts: &mut Vec<GrammarAlt>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     for alt in alts.iter_mut() {
         let depth = walk.bound.len() as i64;
         grammar_packages_pattern(&mut (*alt).pattern.node, words, &mut &mut *intern, walk);
@@ -157,7 +157,7 @@ pub(crate) fn grammar_packages_alts(alts: &mut Vec<GrammarAlt>, words: &winnow_g
     }
 }
 
-pub(crate) fn grammar_packages_symbol(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) -> winnow_grammar::Symbol {
+pub(crate) fn grammar_packages_symbol(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) -> winnow_grammar::Symbol {
     if walk.theirs(name, words) {
         let called = format!("{}", words.resolve(name));
         if walk.copied(&called) { return intern(&grammar_packages_made_name(&walk.package, &called)); }
@@ -169,7 +169,7 @@ pub(crate) fn grammar_packages_symbol(name: winnow_grammar::Symbol, words: &winn
     name
 }
 
-pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     if path.is_empty() { return; }
     let head = *unsafe { nikaia_std::proven::read(&path, (0) as usize) };
     if !walk.theirs(head, words) { return; }
@@ -177,7 +177,7 @@ pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, word
     if walk.copied(&called) { { let __nikaia_stored = intern(&grammar_packages_made_name(&walk.package, &called)); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; } } else { path.insert(0, intern(&walk.package)); }
 }
 
-pub(crate) fn grammar_packages_type(ty: &mut Type, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_type(ty: &mut Type, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     if !ty.is_tuple && ty.count.is_none() { ty.name = grammar_packages_symbol(ty.name, words, &mut &mut *intern, walk); }
     for arg in ty.generics.iter_mut() { grammar_packages_type(&mut *arg, words, &mut &mut *intern, walk); }
     if (*ty.code).is_some() {
@@ -190,11 +190,11 @@ pub(crate) fn grammar_packages_type(ty: &mut Type, words: &winnow_grammar::Inter
     }
 }
 
-pub(crate) fn grammar_packages_maybe_type(ty: &mut Option<Type>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if ty.is_some() { grammar_packages_type(ty.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_maybe_type(ty: &mut Option<Type>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if ty.is_some() { grammar_packages_type(ty.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_patterns(parts: &mut Vec<Spanned<Pattern>>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for part in parts.iter_mut() { grammar_packages_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_patterns(parts: &mut Vec<Spanned<Pattern>>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for part in parts.iter_mut() { grammar_packages_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     match pattern {
         Pattern::Seq(parts) => { grammar_packages_patterns(&mut *parts, words, &mut &mut *intern, walk); },
         Pattern::Choice(parts) => { grammar_packages_patterns(&mut *parts, words, &mut &mut *intern, walk); },
@@ -263,7 +263,7 @@ pub(crate) fn grammar_packages_bind(pattern: &MatchPattern, walk: &mut GrammarPa
     }
 }
 
-pub(crate) fn grammar_packages_matched(pattern: &mut MatchPattern, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_matched(pattern: &mut MatchPattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     match pattern {
         MatchPattern::Path(path) => { if path.len() > 1 { grammar_packages_path(&mut *path, words, &mut &mut *intern, walk); } },
         MatchPattern::Tuple { path, parts } => {
@@ -280,15 +280,15 @@ pub(crate) fn grammar_packages_matched(pattern: &mut MatchPattern, words: &winno
     }
 }
 
-pub(crate) fn grammar_packages_block(block: &mut Block, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_block(block: &mut Block, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     let depth = walk.bound.len() as i64;
     for stmt in block.stmts.iter_mut() { grammar_packages_stmt(&mut (*stmt).node, words, &mut &mut *intern, walk); }
     walk.bound.truncate(nikaia_std::count::of(depth));
 }
 
-pub(crate) fn grammar_packages_maybe_block(block: &mut Option<Block>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if block.is_some() { grammar_packages_block(block.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_maybe_block(block: &mut Option<Block>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if block.is_some() { grammar_packages_block(block.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     match stmt {
         Stmt::Let { names, ty, value, .. } => {
             grammar_packages_maybe_type(&mut *ty, words, &mut &mut *intern, walk);
@@ -328,15 +328,15 @@ pub(crate) fn grammar_packages_stmt(stmt: &mut Stmt, words: &winnow_grammar::Int
     }
 }
 
-pub(crate) fn grammar_packages_maybe(expr: &mut Option<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if expr.is_some() { grammar_packages_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_maybe(expr: &mut Option<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { if expr.is_some() { grammar_packages_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_all(all: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for each in all.iter_mut() { grammar_packages_expr(&mut *each, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_all(all: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for each in all.iter_mut() { grammar_packages_expr(&mut *each, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_config(config: &mut Vec<ConfigArg>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for option in config.iter_mut() { grammar_packages_expr(&mut (*option).value, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_config(config: &mut Vec<ConfigArg>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for option in config.iter_mut() { grammar_packages_expr(&mut (*option).value, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for field in fields.iter_mut() { grammar_packages_maybe(&mut (*field).value, words, &mut &mut *intern, walk); } }
+pub(crate) fn grammar_packages_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) { for field in fields.iter_mut() { grammar_packages_maybe(&mut (*field).value, words, &mut &mut *intern, walk); } }
 
-pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
+pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarPackagesWalk) {
     match expr {
         Expr::Variable(name, id) => {
             let id = *id; let name = *name;

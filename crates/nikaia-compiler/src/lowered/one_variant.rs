@@ -33,7 +33,7 @@ pub struct OvRefusal {
     pub help: String,
 }
 
-pub fn ov_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, library: &Ledger, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) -> Option<OvRefusal> {
+pub fn ov_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, library: &Ledger, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) -> Option<OvRefusal> {
     let enums = ov_enums_of(words, library, &items);
     let mut found: Vec<OvFound> = vec![];
     for item in items.iter_mut() { ov_item(&mut (*item).node, words, &mut *intern, aliases, &enums, &mut found); }
@@ -51,14 +51,14 @@ pub(crate) fn ov_enums_of(words: &winnow_grammar::InternerContext, library: &Led
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                by_key.insert(ov_own_key(words.resolve(name)), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |v| { OvVariant { name: nikaia_std::block::Text::from(words.resolve(v.name).to_string()), unit: matches!(v.fields, VariantFields::Unit) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+                by_key.insert(ov_own_key(words.resolve(name)), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |v| { OvVariant { name: nikaia_std::block::Text::from(words.resolve(v.name).to_string()), unit: matches!(v.fields, VariantFields::Unit) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
             },
             _ => { },
         }
     }
     for (name, ty) in library.types.iter() {
         if ty.variants.is_empty() { continue; }
-        by_key.insert(nikaia_std::block::Text::from(name.to_string()), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ty.variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |v| { OvVariant { name: nikaia_std::block::Text::from(v.name.to_string()), unit: v.holds.is_empty() } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+        by_key.insert(nikaia_std::block::Text::from(name.to_string()), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |v| { OvVariant { name: nikaia_std::block::Text::from(v.name.to_string()), unit: v.holds.is_empty() } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     }
     OvEnums { by_key }
 }
@@ -78,18 +78,18 @@ pub(crate) fn ov_read(enums: &OvEnums, aliases: &collections::BTreeMap<String, S
     let variants = match enums.by_key.get(nikaia_std::index::as_text(&(ov_key(aliases, path)))) { Some(__nikaia_value) => __nikaia_value, None => return OvReading::NotAnEnum };
     if variants.len() == 1 { return OvReading::One(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&variants, (0) as usize) }.name.to_string()), unsafe { nikaia_std::proven::read(&variants, (0) as usize) }.unit); }
     let written = nikaia_std::block::Text::from(path.join("::"));
-    let each: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |v| { format!("`{}::{}`", written, v.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let each: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |v| { format!("`{}::{}`", written, v.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let list = nikaia_std::block::Text::from(each.join(", "));
     OvReading::Several(format!("`{}` has {} variants, so it can't be written by its type's name alone.", written, variants.len() as i64), format!("Write the variant you mean: {}. Only an enum with exactly one variant is written by its type's name.", list))
 }
 
-pub(crate) fn ov_texts(words: &winnow_grammar::InternerContext, path: &[winnow_grammar::Symbol]) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
+pub(crate) fn ov_texts(words: &winnow_grammar::InternerContext, path: &[winnow_grammar::Symbol]) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 pub(crate) fn ov_refuse(found: &mut Vec<OvFound>, id: u32, head: String, help: String) { if found.is_empty() { found.push(OvFound { id, head, help }); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_item(item: &mut Item, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+pub(crate) fn ov_item(item: &mut Item, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match item {
         Item::Fn { body, .. } => { ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found); },
         Item::Test { body, .. } => { ov_block(&mut *body, words, &mut &mut *intern, aliases, enums, found); },
@@ -101,11 +101,11 @@ pub(crate) fn ov_item(item: &mut Item, words: &winnow_grammar::InternerContext, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_block(block: &mut Block, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for stmt in block.stmts.iter_mut() { ov_stmt(&mut (*stmt).node, words, &mut &mut *intern, aliases, enums, found); } }
+pub(crate) fn ov_block(block: &mut Block, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for stmt in block.stmts.iter_mut() { ov_stmt(&mut (*stmt).node, words, &mut &mut *intern, aliases, enums, found); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+pub(crate) fn ov_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match stmt {
         Stmt::Let { value, .. } => { ov_expr(&mut *value, words, &mut &mut *intern, aliases, enums, found); },
         Stmt::Assign { target, value, .. } => {
@@ -129,27 +129,27 @@ pub(crate) fn ov_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_maybe(expr: &mut Option<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { if expr.is_some() { ov_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, aliases, enums, found); } }
+pub(crate) fn ov_maybe(expr: &mut Option<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { if expr.is_some() { ov_expr(expr.as_mut().unwrap(), words, &mut &mut *intern, aliases, enums, found); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_else(block: &mut Option<Block>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { if block.is_some() { ov_block(block.as_mut().unwrap(), words, &mut &mut *intern, aliases, enums, found); } }
+pub(crate) fn ov_else(block: &mut Option<Block>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { if block.is_some() { ov_block(block.as_mut().unwrap(), words, &mut &mut *intern, aliases, enums, found); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_all(all: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for each in all.iter_mut() { ov_expr(&mut *each, words, &mut &mut *intern, aliases, enums, found); } }
+pub(crate) fn ov_all(all: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for each in all.iter_mut() { ov_expr(&mut *each, words, &mut &mut *intern, aliases, enums, found); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_config(config: &mut Vec<ConfigArg>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for option in config.iter_mut() { ov_expr(&mut (*option).value, words, &mut &mut *intern, aliases, enums, found); } }
+pub(crate) fn ov_config(config: &mut Vec<ConfigArg>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for option in config.iter_mut() { ov_expr(&mut (*option).value, words, &mut &mut *intern, aliases, enums, found); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for field in fields.iter_mut() { ov_maybe(&mut (*field).value, words, &mut &mut *intern, aliases, enums, found); } }
+pub(crate) fn ov_fields(fields: &mut Vec<FieldInit>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) { for field in fields.iter_mut() { ov_maybe(&mut (*field).value, words, &mut &mut *intern, aliases, enums, found); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+pub(crate) fn ov_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -241,7 +241,7 @@ pub(crate) fn ov_expr(expr: &mut Expr, words: &winnow_grammar::InternerContext, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_unit_at_the_value(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums) -> Option<Expr> {
+pub(crate) fn ov_unit_at_the_value(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums) -> Option<Expr> {
     match expr {
         Expr::Variable(name, _) => { let name = *name; match ov_read(enums, aliases, &vec![nikaia_std::block::Text::from(words.resolve(name).to_string())]) {
             OvReading::One(ref variant, unit) => if unit { Some(Expr::Path(vec![name, intern(variant)], node_id::NodeId::fresh())) } else { None },
@@ -254,7 +254,7 @@ pub(crate) fn ov_unit_at_the_value(expr: &Expr, words: &winnow_grammar::Interner
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn ov_rewrite(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+pub(crate) fn ov_rewrite(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     let id = id_of(&expr);
     match ov_unit_at_the_value(&expr, words, &mut *intern, aliases, enums) {
         None => { },
@@ -301,7 +301,7 @@ pub(crate) fn ov_rewrite(expr: &mut Expr, words: &winnow_grammar::InternerContex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_call_head(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<Expr> {
+pub(crate) fn ov_call_head(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<Expr> {
     let path: Vec<String> = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; vec![nikaia_std::block::Text::from(words.resolve(name).to_string())] },
@@ -312,7 +312,7 @@ pub(crate) fn ov_call_head(expr: &Expr, words: &winnow_grammar::InternerContext,
     };
     match ov_read(enums, aliases, &path) {
         OvReading::One(ref variant, _) => {
-            let mut segments: Vec<winnow_grammar::Symbol> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { intern(s) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let mut segments: Vec<winnow_grammar::Symbol> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { intern(s) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             segments.push(intern(variant));
             Some(Expr::Path(segments, node_id::NodeId::fresh()))
         },
@@ -326,7 +326,7 @@ pub(crate) fn ov_call_head(expr: &Expr, words: &winnow_grammar::InternerContext,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<winnow_grammar::Symbol> {
+pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>, id: u32) -> Option<winnow_grammar::Symbol> {
     let text: String = match expr {
         Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
         _ => return None,
@@ -344,7 +344,7 @@ pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerConte
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match pat {
         MatchPattern::Tuple { path, parts } => {
             for part in parts.iter_mut() { ov_pattern(&mut *part, id, words, &mut &mut *intern, aliases, enums, found); }
@@ -370,7 +370,7 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn ov_widen(path: &mut Vec<winnow_grammar::Symbol>, id: u32, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+pub(crate) fn ov_widen(path: &mut Vec<winnow_grammar::Symbol>, id: u32, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
     match ov_read(enums, aliases, &ov_texts(words, &path)) {
         OvReading::One(ref variant, _) => { path.push(intern(variant)); },
         OvReading::Several(head, help) => { ov_refuse(found, id, head, help); },

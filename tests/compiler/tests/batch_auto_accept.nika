@@ -12,7 +12,7 @@ fn root() -> String throws {
 }
 
 fn first(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws {
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/batch.nika", "--", "."]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/batch.nika", "--", "."]).dir(tmp.path().to_text()).run()
     return out.stdout.trim().split("\n").collect()[0].replace(tmp.path().to_text(), "T")
 }
 
@@ -26,7 +26,7 @@ fn toolchain(repo: String) -> String throws {
 
 fn report(tmp: ref fs::Root, text: String) throws {
     fs::write("a.report.md", tmp, text)
-    process::run("rm", ["-f", f"{tmp.path().to_text()}/review.txt"])
+    process::command("rm", ["-f", f"{tmp.path().to_text()}/review.txt"]).run()
 }
 
 fn read(tmp: ref fs::Root, name: String) -> String throws {
@@ -41,8 +41,8 @@ fn main() throws {
     // The scripts run in their lane's directory, which lies below the
     // working directory; they find the toolchain and scripts under the
     // checkout's names.
-    process::run("ln", ["-s", f"{repo}/target", f"{tmp.path().to_text()}/target"])
-    process::run("ln", ["-s", f"{repo}/scripts", f"{tmp.path().to_text()}/scripts"])
+    process::command("ln", ["-s", f"{repo}/target", f"{tmp.path().to_text()}/target"]).run()
+    process::command("ln", ["-s", f"{repo}/scripts", f"{tmp.path().to_text()}/scripts"]).run()
     fs::write("batch.txt", tmp, "a.md\n")
     fs::write("a.md", tmp, "body\n")
     fs::write("released.txt", tmp, "")
@@ -55,7 +55,7 @@ fn main() throws {
     let words = last.split(" ").collect()
     println(f"appended: {words[0]} DATE {words[2]} {words[3]} {words[4]} {words[5]}")
     print(f"review.txt: {read(tmp, "review.txt")}")
-    let status = process::run(nikaia, ["run", f"{repo}/scripts/status.nika", "--", "."]; dir: tmp.path().to_text())
+    let status = process::command(nikaia, ["run", f"{repo}/scripts/status.nika", "--", "."]).dir(tmp.path().to_text()).run()
     println(f"status: {status.stdout.trim().split("\n").collect()[2]}")
     println(f"again: {first(nikaia, repo, tmp)}")
     println(f"lines after a second run: {read(tmp, "a.report.md").trim().split("\n").count()}")

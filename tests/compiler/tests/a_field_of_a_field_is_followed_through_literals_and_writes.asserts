@@ -1,0 +1,25 @@
+asserts in tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika: 22 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 22 (proved 22, preconditions proved at every call 0); type rules 2 (written 1, found 0, not found 1)
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:17  assert(self.lo <= self.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:22  assert(self.span.lo <= self.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:23  Span2's rule lo <= hi  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:25  assert(self.span.lo <= self.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:26  assert(self.span.lo <= self.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:32  assert(h.span.lo == 1 && h.span.hi == 2)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:32  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:36  assert(s.lo <= s.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:37  assert(h.span.lo == 1)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:37  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:41  Span2's rule lo <= hi  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:41  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:42  assert(h.span.lo == 1 && h.span.hi == 9)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:44  assert(o.h.span.lo <= o.h.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:46  assert(o.h.span.hi > 3)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:47  assert(o.h.xs.len() > 1)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:56  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika  written  the rule of `Span2`: checked at 5 points
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:19  where a method that changes it ends  proved
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:31  where a value of it is built  proved
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:35  where a value of it is built  proved
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:40  where a value of it is built  proved
+    tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika:55  where a value of it is built  proved
+  tests/a_field_of_a_field_is_followed_through_literals_and_writes.nika  not looked for  `Span2`: no rule over `hi` - a body outside its methods may change it (a call handed the field counts), a `with` sets it, or a `mut` parameter may be handed it (ADR-369 D4), so nothing is found of it

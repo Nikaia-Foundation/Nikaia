@@ -1,0 +1,17 @@
+enum Bad { NotText(String), Other }
+impl Error for Bad { fn message(ref self) -> String { return "bad" } }
+fn refuse(word: String) -> String throws {
+	if word == "x" { throw Bad::NotText("not text") }
+	return word
+}
+fn main() throws {
+	for word in ["x", "ok"] {
+		let got = refuse(word) catch {
+			match error {
+				Bad::NotText(message) => f"not text: {message}",
+				else => "else",
+			}
+		}
+		println(got)
+	}
+}

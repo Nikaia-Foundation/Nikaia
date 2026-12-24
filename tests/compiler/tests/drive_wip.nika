@@ -34,7 +34,7 @@ fn root() -> String throws {
 fn drive(repo: String, nikaia: String, args: Vec[String]) throws {
     let mut all: Vec[String] = ["run", "scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo)
+    let out = process::command(nikaia, all).dir(repo).run()
     if !out.ok { println(f"drive.nika failed, code {out.code}: {out.stderr.trim()}") }
     println(out.stdout.trim())
 }
@@ -43,7 +43,7 @@ fn drive(repo: String, nikaia: String, args: Vec[String]) throws {
 fn drive_in(repo: String, nikaia: String, args: Vec[String], text: String) throws {
     let mut all: Vec[String] = ["run", "scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo, stdin: process::Input::Text(text))
+    let out = process::command(nikaia, all).dir(repo).stdin(process::Input::Text(text)).run()
     if !out.ok { println(f"drive.nika failed, code {out.code}: {out.stderr.trim()}") }
     println(out.stdout.trim())
 }
@@ -70,16 +70,16 @@ fn main() throws {
     drive(repo, nikaia, ["--wip-after", "blocked", "none", "1267"])
     drive(repo, nikaia, ["--wip-after", "partial: two items left", "#1267", "1267"])
     drive(repo, nikaia, ["--wip-after", "", "", "1267"])
-    drive(repo, nikaia, ["--found-issue", "issue-1267", "1267", "a Bytes field filled from a[1..] fails at rustc (Into &[u8] -> Bytes), not covered by the issue", "none"])
-    drive(repo, nikaia, ["--found-issue", "v45-x", "", "a short gap", "supervisor decision"])
+    drive(repo, nikaia, ["--found-issue", "docs/briefs/bugs-2", "issue-1267", "1267", "a Bytes field filled from a[1..] fails at rustc (Into &[u8] -> Bytes), not covered by the issue", "none"])
+    drive(repo, nikaia, ["--found-issue", "docs/briefs/bugs-2", "v45-x", "", "a short gap", "supervisor decision"])
     // A Found that says it has no decision is a `decision` issue (#1745).
-    drive(repo, nikaia, ["--found-issue", "v45-y", "", "a struct result's fields: no decision yet in ADR-prover-found-facts-v1", "none"])
+    drive(repo, nikaia, ["--found-issue", "docs/briefs/bugs-2", "v45-y", "", "a struct result's fields: no decision yet in ADR-prover-found-facts-v1", "none"])
     // A Found that names its probe by a scratchpad path says it is gone (#1824).
-    drive(repo, nikaia, ["--found-issue", "issue-1751", "1751", "a churn of SharedMut runs over the budget: /tmp/claude-0/x/scratchpad/issue-1751/p.nika", "none"])
+    drive(repo, nikaia, ["--found-issue", "docs/briefs/bugs-2", "issue-1751", "1751", "a churn of SharedMut runs over the budget: /tmp/claude-0/x/scratchpad/issue-1751/p.nika", "none"])
     // A report with two Founds gives neither its one `Needs:` (#1769).
     let reports = fs::scratch()
     fs::write("two.md", reports, "Result: done\nFound: guide/views.md example uses the old ref syntax\nFound: NK1131 refuses a lent field\nNeeds: group D of #1531\n")
-    drive_in(repo, nikaia, ["--found-issues", "issue-1675", "1675"], fs::read_to_string("two.md", reports))
+    drive_in(repo, nikaia, ["--found-issues", "docs/briefs", "issue-1675", "1675"], fs::read_to_string("two.md", reports))
     fs::write("bad.md", reports, "Result: done\nCommit: drive: a partial run stays in batch.txt\nPushed: local 1a827e65\nIssue: wrong I8: item 3 was built already\nDeviation: none\nNeeds: none\nFriction: pre-push red on a badge that was not mine\n")
     drive_in(repo, nikaia, ["--improve-issue", "issue-1624", "1624"], fs::read_to_string("bad.md", reports))
     fs::write("good.md", reports, "Result: done\nIssue: complete\nDeviation: none\nNeeds: none\nFriction: none\n")

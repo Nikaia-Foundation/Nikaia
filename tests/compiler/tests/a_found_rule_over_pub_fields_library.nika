@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"tally\"\nversion = \"0.1.0\"\n")
     let body = "pub struct Open {\n    pub cols: Vec[i64],\n    pub n: i64,\n}\n\nimpl Open {\n    pub fn add(ref mut self, c: i64) {\n        self.cols.push(c)\n        self.n += 1\n    }\n\n    pub fn last(self) -> i64 {\n        if self.n > 0 {\n            return self.cols[self.n - 1]\n        }\n        return 0\n    }\n}\n\n"
     let mut lib = body.clone()
@@ -25,7 +25,7 @@ fn main() throws {
     lib += "pub fn made() -> i64 {\n    let mut a = Inner { cols_in: [], m: 0 }\n    a.add(1)\n    let mut b = Spoiled { cols_out: [], k: 0 }\n    b.add(2)\n    return a.last() + b.last()\n}\n"
     fs::write("src/lib.nika", tmp, lib)
     fs::write("src/beside.nika", tmp, "fn spoil(mut c: Spoiled) {\n    c.cols_out.push(7)\n}\n")
-    let out = process::run(nikaia, ["check", "--bounds", "src/lib.nika"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["check", "--bounds", "src/lib.nika"]).dir(tmp.path().to_text()).run()
     for line in out.stdout.lines() {
         if line.contains("self.cols") && line.contains("[") {
             println(line.trim())

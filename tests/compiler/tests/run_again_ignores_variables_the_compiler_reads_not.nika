@@ -17,20 +17,20 @@ fn toolchain() -> String throws {
 }
 
 fn read_again(tmp: ref fs::Root) -> bool throws {
-    let found = process::run("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f", tmp.path().to_text()]).stdout.trim().clone()
-    process::run("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f -delete", tmp.path().to_text()])
+    let found = process::command("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f", tmp.path().to_text()]).run().stdout.trim().clone()
+    process::command("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f -delete", tmp.path().to_text()]).run()
     return !found.is_empty()
 }
 
 fn run(nikaia: String, tmp: ref fs::Root, vars: String) throws {
-    let out = process::run("sh", ["-c", "cd \"$2\" && env $1 NIKAIA_CACHE_DIR=\"$2/cache\" \"$0\" run main.nika", nikaia, vars.clone(), tmp.path().to_text()])
+    let out = process::command("sh", ["-c", "cd \"$2\" && env $1 NIKAIA_CACHE_DIR=\"$2/cache\" \"$0\" run main.nika", nikaia, vars.clone(), tmp.path().to_text()]).run()
     println(f"{vars}: {out.stdout.trim()}, read again: {read_again(tmp)}")
 }
 
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("sh", ["-c", "printf 'fn main() throws {\\n    println(\"ran\")\\n}\\n' > \"$0/main.nika\"", tmp.path().to_text()])
+    process::command("sh", ["-c", "printf 'fn main() throws {\\n    println(\"ran\")\\n}\\n' > \"$0/main.nika\"", tmp.path().to_text()]).run()
     run(nikaia.clone(), tmp, "NIKAIA_DRIVE_STEP=1")
     run(nikaia.clone(), tmp, "NIKAIA_DRIVE_STEP=2")
     run(nikaia.clone(), tmp, "NIKAIA_DRIVE_OTHER=3")

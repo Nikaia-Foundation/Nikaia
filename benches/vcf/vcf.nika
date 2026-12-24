@@ -35,7 +35,8 @@
 // does not block in the executor's `io_uring_enter` wait, #1874), its
 // manifest trusting standard input and the command line, which the harness
 // writes (ADR-trust-v1 D1); the control by `rustc -C opt-level=3 -C
-// codegen-units=1`; bcftools 1.16 with htslib 1.16 (the version nikaia-vcf's
+// codegen-units=1 -C target-feature=+crt-static`, glibc linked statically as a
+// Nikaia program links it (ADR-static-link-v1); bcftools 1.16 with htslib 1.16 (the version nikaia-vcf's
 // counts were pinned against), cloned from GitHub and built with their own
 // flags (`-g -O2`) and no curl, bzip2 or lzma. Where bcftools cannot be
 // built (no network, no compiler), the run says so and compares and counts
@@ -54,7 +55,7 @@ use std::process
 use std::text
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 fn toolchain(repo: String) -> String throws {
@@ -70,7 +71,7 @@ fn toolchain(repo: String) -> String throws {
 // The script starts with a word of its own, as `benches/game/game.nika`'s:
 // an argument that begins with `/` may be read as an option.
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", f"set -e\n{script}"])
+	return process::command("sh", ["-c", f"set -e\n{script}"]).run()
 }
 
 fn must(script: String, what: String) throws {
@@ -377,7 +378,7 @@ args = true
 
 fn build_rust(repo: String, work: String) -> Program throws {
 	must(
-		f"mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/vcf.rust {repo}/benches/vcf/control.rs",
+		f"mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -C target-feature=+crt-static -o {work}/bin/vcf.rust {repo}/benches/vcf/control.rs",
 		"rustc of benches/vcf/control.rs",
 	)
 	return Program {

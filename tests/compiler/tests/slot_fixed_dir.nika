@@ -22,10 +22,10 @@ fn main() throws {
     let base = tmp.join("base")
     // Twice: the file the first run leaves is gone in the second.
     for n in [1, 2] {
-        let ran = process::run(
+        let ran = process::command(
             nikaia,
             ["run", helper.clone(), "--", base.path().to_text(), "sh", "-c", "basename \"$1\"; ls \"$1\"; touch \"$1/left\"; exit 3", "sh", "{slot}"],
-        )
+        ).run()
         println(f"run {n}: {ran.stdout.trim()}, exit {ran.code}")
     }
     // Slot 0 held by a run that waits for `done`: the second run takes slot 1.
@@ -35,7 +35,7 @@ while [ ! -e \"$T/held\" ]; do sleep 0.1; done
 echo \"second: $(\"$N\" run \"$S\" -- \"$B\" sh -c 'basename \"$1\"' sh {{slot}})\"
 touch \"$T/done\"; wait
 echo \"first: $(cat \"$T/first\")\""
-    println(process::run("sh", ["-c", script]).stdout.trim())
-    let bare = process::run(nikaia, ["run", helper, "--", base.path().to_text()])
+    println(process::command("sh", ["-c", script]).run().stdout.trim())
+    let bare = process::command(nikaia, ["run", helper, "--", base.path().to_text()]).run()
     println(f"without a command: exit {bare.code}")
 }

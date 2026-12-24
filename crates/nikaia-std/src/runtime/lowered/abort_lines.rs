@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn lookup<T>(table: &[T], generated: i64, line: &mut impl FnMut(&T) -> i64) -> Option<i64> {
+pub fn lookup<T>(table: &[T], generated: i64, line: &mut impl ::core::ops::FnMut(&T) -> i64) -> Option<i64> {
     if !table.is_sorted_by_key(&mut *line) { return None; }
     table.binary_search_by_key(&generated, &mut *line).ok().map(|at| at as i64)
 }
@@ -16,7 +16,7 @@ pub fn shown_value(canonical: &str, written: &str) -> String { format!("{}\u{1f}
 // this was written - see `contracts::sync`.
 pub fn shown_file(file: &str, shown: &str) -> Option<String> {
     let (canonical, written) = match shown.split_once("\u{1f}") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if AsRef::<str>::as_ref(&(canonical)) != AsRef::<str>::as_ref(&(file)) || written.is_empty() { return None; }
+    if ::core::convert::AsRef::<str>::as_ref(&(canonical)) != ::core::convert::AsRef::<str>::as_ref(&(file)) || written.is_empty() { return None; }
     Some(nikaia_std::block::Text::from(written.to_string()))
 }
 
@@ -33,7 +33,7 @@ pub fn proof_failed(what: &str, said: &str) -> Option<String> {
         starts = vec!["index out of bounds", "range start index", "range end index", "slice index starts"];
         if kind == "copy" { starts.push("source slice length"); }
     }
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match starts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |start| { said.starts_with(AsRef::<str>::as_ref(start)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match starts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |start| { said.starts_with(::core::convert::AsRef::<str>::as_ref(start)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     Some(format!("the compiler proved this {} and it does not hold: {} (a defect of the compiler, not of the program)", what, said))
 }
 

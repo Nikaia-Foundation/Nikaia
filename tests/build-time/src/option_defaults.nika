@@ -1,4 +1,4 @@
-// An option's default is a build-time value (ADR-318, #374): what a call that
+// An option's default is a build-time value (ADR-option-default-v1, #374): what a call that
 // leaves the option out receives. What the ledger records, refusals, and
 // defaults that cross packages stay in `crates/nikaia/tests/option_defaults.rs`.
 
@@ -68,7 +68,7 @@ fn option_defaults_show(label: String; at: OptionDefaultsPoint = option_defaults
     return f"{label} {at.x} {at.y}"
 }
 
-// A struct of literals is a default (ADR-318 D3, D4): a call that leaves the
+// A struct of literals is a default (ADR-option-default-v1 D3, D4): a call that leaves the
 // option out receives it.
 test "a struct default is handed to the call" {
     let p = option_defaults_show("p")
@@ -93,7 +93,7 @@ fn option_defaults_lit(label: String; xs: ref Vec[i64] = [4, 5]) -> String {
     return f"{label} {xs.len()}"
 }
 
-// A view of a list takes a list as its default (ADR-318 D4): computed or
+// A view of a list takes a list as its default (ADR-option-default-v1 D4): computed or
 // written, and lent to a call that leaves the option out.
 test "a view of a list takes a list default" {
     let a = option_defaults_total("a")
@@ -115,7 +115,7 @@ test "a text default for an owned string is one" {
     assert(s == "yo!!!")
 }
 
-// A span of time computed while the program is built (ADR-318 D5, ADR-321
+// A span of time computed while the program is built (ADR-option-default-v1 D5, ADR-321
 // D1): `90.seconds()` runs from `std`'s Rust half, and a test reads the
 // constant it came to (#529).
 comptime OPTION_DEFAULTS_SPAN: time::Duration = 90.seconds()
@@ -137,7 +137,7 @@ fn option_defaults_patience(label: String; timeout: time::Duration = 250.millis(
     return f"{label} {timeout.in_millis()}"
 }
 
-// An option's default of the type (ADR-318 D3, D5): a call that leaves the
+// An option's default of the type (ADR-option-default-v1 D3, D5): a call that leaves the
 // option out gets it.
 test "a duration default is handed to the call" {
     let a = option_defaults_patience("a")

@@ -18,7 +18,7 @@ fn root() -> String throws {
 fn main() throws {
 	let repo = root()
 	let lowered = f"{repo}/crates/nikaia-compiler/src/lowered/lsp.rs"
-	let line = process::run("grep", ["-F", "high, 16", lowered]).stdout.trim().clone()
+	let line = process::command("grep", ["-F", "high, 16", lowered]).run().stdout.trim().clone()
 	let proved = line.contains("proven::add::<i64>(nikaia_std::proven::mul::<i64>(high, 16), low)")
 	println(f"high * 16 + low proved in lowered/lsp.rs: {proved}")
 }

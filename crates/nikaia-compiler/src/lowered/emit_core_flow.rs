@@ -11,7 +11,7 @@ pub(crate) fn emit_flow_null_side(lhs: &Expr, rhs: &Expr) -> i64 {
 
 pub(crate) fn emit_flow_null(node: &Expr) -> bool { matches!(node, Expr::LitNull(_)) }
 
-pub(crate) fn emit_flow_a_jumping_coalesce(world: &EmitWorld<'_, '_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool {
+pub(crate) fn emit_flow_a_jumping_coalesce(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool {
     match node {
         Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); jumps_at_the_end(fallback) || emit_flow_never_returns(world, facts, fallback) },
         _ => false,
@@ -81,7 +81,7 @@ pub(crate) fn emit_flow_proven(op: &BinaryOp) -> String {
     }
 }
 
-pub(crate) fn emit_flow_never_returns(world: &EmitWorld<'_, '_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool { emit_never_returns(world, facts, node) }
+pub(crate) fn emit_flow_never_returns(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool { emit_never_returns(world, facts, node) }
 
 pub(crate) fn emit_flow_a_struct_written(node: &Expr) -> bool {
     match node {
@@ -92,7 +92,7 @@ pub(crate) fn emit_flow_a_struct_written(node: &Expr) -> bool {
     }
 }
 
-pub(crate) fn emit_flow_a_simd_call(world: &EmitWorld<'_, '_, '_, '_, '_>, node: &Expr) -> bool {
+pub(crate) fn emit_flow_a_simd_call(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &Expr) -> bool {
     match node {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Path(segments, _) => segments.len() > 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "simd",
@@ -114,7 +114,7 @@ pub(crate) fn emit_flow_struct_headed(node: &Expr) -> bool {
 
 pub(crate) fn emit_flow_a_lit_str(node: &Expr) -> bool { matches!(node, Expr::LitStr { .. }) }
 
-pub(crate) fn emit_flow_split_fallback(world: &EmitWorld<'_, '_, '_, '_, '_>, value: &Expr, fallback: &Expr) -> i64 {
+pub(crate) fn emit_flow_split_fallback(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, value: &Expr, fallback: &Expr) -> i64 {
     let a_split = match value {
         Expr::MethodCall { method, .. } => {
             let method = *method;
@@ -125,12 +125,12 @@ pub(crate) fn emit_flow_split_fallback(world: &EmitWorld<'_, '_, '_, '_, '_>, va
     };
     if !a_split { return 0; }
     match fallback {
-        Expr::Tuple(parts, _) => if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { 1 } else { 2 },
+        Expr::Tuple(parts, _) => if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { emit_flow_a_lit_str(part) || emit_flow_a_place(emit_flow_cloned_place(world, part)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { 1 } else { 2 },
         _ => 0,
     }
 }
 
-pub(crate) fn emit_flow_cloned_place<'r>(world: &EmitWorld<'_, '_, '_, '_, '_>, node: &'r Expr) -> &'r Expr {
+pub(crate) fn emit_flow_cloned_place<'r>(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &'r Expr) -> &'r Expr {
     match node {
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if emit_text(world, method) == "clone" && args.is_empty() && emit_flow_a_place(receiver) { receiver } else { node } },
         _ => node,
@@ -161,7 +161,7 @@ pub(crate) fn emit_flow_a_field_of_an_index(node: &Expr) -> bool {
     }
 }
 
-pub(crate) fn emit_flow_an_iterator_answer(world: &EmitWorld<'_, '_, '_, '_, '_>, node: &Expr) -> bool {
+pub(crate) fn emit_flow_an_iterator_answer(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &Expr) -> bool {
     match node {
         Expr::MethodCall { method, .. } => {
             let method = *method;
@@ -189,11 +189,11 @@ impl EmitState {
         let found = match self.facts.kept_owned.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         found.copy_owned()
     }
-    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<winnow_grammar::Symbol>) -> EmitScope { EmitScope { changed: changed, ..EmitScope::plain() } }
+    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<winnow_grammar::Symbol>, origin: String) -> EmitScope { EmitScope { origin: origin, changed: changed, ..EmitScope::plain() } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_closure<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_closure<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         #[allow(unused_mut)] let mut names: Vec<String> = vec![];
         names.reserve(params.iter().size_hint().0); for p in params.iter() {
             let p = *p;
@@ -257,7 +257,7 @@ impl EmitState {
             if !copied { changed.push(each.copy_owned()); }
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
-        let inside_scope = EmitScope { changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
+        let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
         if copied && pauses { out.push(&format!("{{ let mut {} = *__nikaia_slot; async ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if copied { out.push(&format!("{{ let mut {} = *__nikaia_slot; (|| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
         let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value };
@@ -271,9 +271,9 @@ impl EmitState {
             let mut failing_scope = inside_scope.clone();
             if through.is_some() {
                 let thrown: Vec<String> = nikaia_std::index::or(through, || vec![].into());
-                let channel = self.channel_of(world, &thrown, true, "'_", "'static", false);
+                let channel = self.channel_of(world, &thrown, true, "'_", "'_", false);
                 out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
-                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), ..inside_scope };
+                failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: thrown.copy_owned(), ..inside_scope };
             }
             out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
@@ -291,7 +291,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_flow_kept<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], names: &[String], body: &Block, pauses: bool, fails: bool, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_flow_kept<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], names: &[String], body: &Block, pauses: bool, fails: bool, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let hulls = self.emit_flow_hulls(node_key(node));
         let owned = self.emit_flow_owned(node_key(node)); #[allow(clippy::redundant_locals)] let hulls = hulls;
         let block = !hulls.is_empty() || !owned.is_empty();
@@ -331,7 +331,7 @@ impl EmitState {
             if !params.contains(&each) { changed.push(each.copy_owned()); }
         }
         let inside = EmitFlow { in_lambda: !pauses, can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
-        let inside_scope = self.emit_flow_inside_scope(changed);
+        let inside_scope = self.emit_flow_inside_scope(changed, nikaia_std::block::Text::from(scope.origin.to_string()));
         if pauses {
             if block {
                 out.push("{ ");
@@ -368,16 +368,16 @@ impl EmitState {
             }
             let mut crossing: &'static str = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut each = each;
             if host.overlaps_user_code() { crossing = " + std::marker::Send + std::marker::Sync"; }
-            out.push(&format!(") as std::sync::Arc<dyn Fn({}) -> _{}>)", nikaia_std::block::Text::from(each.join(", ")), crossing));
+            out.push(&format!(") as std::sync::Arc<dyn ::core::ops::Fn({}) -> _{}>)", nikaia_std::block::Text::from(each.join(", ")), crossing));
         } else { out.push("))"); }
         if block { out.push(" }"); }
         Ok(())
     }
-    pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { emit_flow_a_jumping_coalesce(world, &self.facts, node) || self.emit_expr_breaks_out(world, node, &flow) }
+    pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { emit_flow_a_jumping_coalesce(world, &self.facts, node) || self.emit_expr_breaks_out(world, node, &flow) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_flow_span_operand<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, side: &Expr, site: i64, named: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_flow_span_operand<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, side: &Expr, site: i64, named: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let viewed = self.facts.compared_views.contains(&(site, nikaia_std::block::Text::from(named.to_string())));
         if viewed { out.push("*("); }
         self.emit_expr(world, walk, out, host, side, depth, flow, scope)?;
@@ -387,7 +387,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_binary<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, op: BinaryOp, lhs: &Expr, rhs: &Expr, at: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_binary<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, op: BinaryOp, lhs: &Expr, rhs: &Expr, at: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let site = at.start as i64;
         if self.facts.kind_compares.contains(&node_key(node)) {
             let same = self.kind_named(world, &walk, lhs) == self.kind_named(world, &walk, rhs);
@@ -448,9 +448,9 @@ impl EmitState {
         let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs);
         if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(&site) {
             let symbol = binary_op(&op);
-            out.push("AsRef::<str>::as_ref(&(");
+            out.push("::core::convert::AsRef::<str>::as_ref(&(");
             self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
-            out.push(&format!(")) {} AsRef::<str>::as_ref(&(", symbol));
+            out.push(&format!(")) {} ::core::convert::AsRef::<str>::as_ref(&(", symbol));
             self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)?;
             out.push("))");
             return Ok(());
@@ -560,7 +560,7 @@ impl EmitState {
         walk.compared_receiver = around;
         Ok(())
     }
-    pub(crate) fn emit_flow_a_declared_variant(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, fallback: &Expr) -> bool {
+    pub(crate) fn emit_flow_a_declared_variant(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, fallback: &Expr) -> bool {
         match fallback {
             Expr::Path(segments, _) => segments.len() == 2 && self.is_variant(world, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) })),
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
@@ -570,7 +570,7 @@ impl EmitState {
             _ => false,
         }
     }
-    pub(crate) fn emit_flow_a_declared_constructor(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, fallback: &Expr) -> bool {
+    pub(crate) fn emit_flow_a_declared_constructor(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, fallback: &Expr) -> bool {
         match fallback {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Path(segments, _) => segments.len() == 2 && self.emit_flow_constructs(&emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) })),
@@ -595,7 +595,7 @@ impl EmitState {
             _ => false,
         }
     }
-    pub(crate) fn emit_flow_an_optional_held(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, value: &Expr) -> bool {
+    pub(crate) fn emit_flow_an_optional_held(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, scope: &EmitScope, value: &Expr) -> bool {
         match value {
             Expr::Variable(name, _) => { let name = *name; self.stream_counted(walk, &scope.function, &emit_text(world, name)) },
             _ => false,
@@ -608,7 +608,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_coalesce<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, value: &Expr, fallback: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_coalesce<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, value: &Expr, fallback: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if self.facts.plain_reaches.contains(&node_key(node)) {
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
             return Ok(());
@@ -662,7 +662,7 @@ impl EmitState {
             return Ok(());
         }
         let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda;
-        let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback);
+        let fails = !slotted && (self.branch_can_fail(world, node_key(node), fallback) || self.task_pauses(world, fallback));
         if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {
             if self.facts.mut_view_reads.contains_key(&node_key(node)) {
                 match value {
@@ -715,7 +715,7 @@ impl EmitState {
             if !wrote { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
             if opened_jump == "" && emit_flow_a_field_of_an_index(value) { out.push(".clone()"); }
             out.push(&opened_jump);
-            if self.facts.copied_jump_reads.contains(&node_key(node)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
+            if self.facts.copied_jump_reads.contains(&node_key(node)) && !self.facts.copied_walks.contains(&node_key(value)) { out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => "); } else if fails && !jumps_at_the_end(fallback) { out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => "); } else { out.push(" { Some(__nikaia_value) => __nikaia_value, None => "); }
             self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
             out.push(" }");
             return Ok(());
@@ -862,7 +862,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_try_catch<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, guarded_expr: &Expr, handler: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_try_catch<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, guarded_expr: &Expr, handler: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let dropped = walk.dropped_catch == node_key(guarded_expr) || self.facts.dropped_catches.contains(&node_key(guarded_expr));
         let passing = self.fatal_passing(world, guarded_expr, handler);
         let unread = !host.block_mentions(handler, "error") && passing.is_empty() && !self.facts.fatal_passing.contains_key(&node_key(guarded_expr));
@@ -940,7 +940,7 @@ impl EmitState {
         if caught { sum = self.caught_sum(world, guarded_expr); }
         let mut boxed = false; #[allow(clippy::redundant_locals)] let passing = passing;
         if caught && sum.is_none() && emit_catch_is_a_join(world, guarded_expr) && !walk.plain_tasks.contains(nikaia_std::index::as_text(&(emit_join_receiver(world, guarded_expr)))) {
-            let own_sum = self.sum_of(&scope.function);
+            let own_sum = self.sum_in(scope);
             if own_sum.is_some() { sum = std::convert::identity(own_sum); } else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
                 sum = Some(String::from(""));
                 boxed = true;
@@ -952,7 +952,7 @@ impl EmitState {
         }
         let mut read_into: String = String::from("");
         if caught && sum.is_none() && self.emit_catch_is_a_timed_read(guarded_expr) {
-            let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
+            let own = nikaia_std::index::or(self.sum_in(scope), || "".into());
             if own != "" && self.emit_sum_holds_a_read_failed(&own) {
                 read_into = format!("{}{}", self.sum_root(), own);
                 sum = Some(own);
@@ -960,6 +960,21 @@ impl EmitState {
                 sum = Some(String::from(""));
                 boxed = true;
                 named = false;
+            }
+        }
+        if caught && sum.is_none() {
+            let members = self.emit_std_sum_caught(world, guarded_expr);
+            if !members.is_empty() {
+                let own = nikaia_std::index::or(self.sum_in(scope), || "".into());
+                let held = nikaia_std::index::or(self.sum_members(&own), || vec![].into());
+                named = false;
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |member| { nikaia_std::list::contains(&held, &member) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+                    read_into = format!("{}{}", self.sum_root(), own);
+                    sum = Some(own);
+                } else {
+                    sum = Some(String::from(""));
+                    boxed = true;
+                }
             }
         }
         if caught && sum.is_none() && !named && (self.emit_catch_is_a_field_call(guarded_expr) || self.emit_catch_calls_given_code(world, guarded_expr)) {
@@ -985,8 +1000,8 @@ impl EmitState {
             named = true;
         }
         if caught && sum.is_none() && !named && opened_as == "" {
-            let callee: String = nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into());
-            if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&callee)) && self.error_channel(world, &callee, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>" {
+            let callee: String = nikaia_std::index::or(self.caught_callee(world, guarded_expr), || "".into());
+            if self.fails_in_the_box(world, &callee) {
                 sum = Some(String::from(""));
                 boxed = true;
             }
@@ -1070,7 +1085,7 @@ impl EmitState {
         if !an_else { out.push(&format!(",\n{}}}", close)); }
         Ok(())
     }
-    pub(crate) fn fatal_passing(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr, handler: &Block) -> Vec<String> {
+    pub(crate) fn fatal_passing(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, guarded: &Expr, handler: &Block) -> Vec<String> {
         let mut out: Vec<String> = vec![];
         let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return out };
         let mut arriving: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1092,7 +1107,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_try<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, inner: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_try<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, inner: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         self.emit_core_postfix_base(world, walk, out, host, inner, depth, flow, scope)?;
         out.push("?");
         Ok(())
@@ -1100,7 +1115,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_return<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: Option<&Expr>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_return<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: Option<&Expr>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if value.is_some() {
             let held = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let is_null = matches!(held, Expr::LitNull(_));
@@ -1120,14 +1135,14 @@ impl EmitState {
     pub(crate) fn emit_core_jump(&self, out: &mut EmitOut, is_break: bool, flow: &EmitFlow) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut word: &'static str = "continue";
         if is_break { word = "break"; }
-        if !flow.in_loop { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` only works inside a loop, and there's none here.", word), at: Some(flow.statement) }, &"emit_core_jump")); }
+        if !flow.in_loop { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` only works inside a loop, and there's none here.", word), at: flow.refused_at() }, &"emit_core_jump")); }
         out.push(word);
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_throw<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, inner: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_throw<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, inner: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut is_the_binding = false;
         match inner {
             Expr::Variable(name, _) => {
@@ -1137,6 +1152,19 @@ impl EmitState {
             _ => { },
         }
         if flow.breaks_to >= 0 {
+            let caught: String = match inner {
+                Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+                _ => String::from(""),
+            };
+            if caught != "" && nikaia_std::list::contains(&scope.caught_boxed, &caught) {
+                let local = emit_local_name(&self.facts.comptime_names, &caught);
+                out.push(&format!("break '__nikaia_caught_{} Err({})", flow.breaks_to, local));
+                return Ok(());
+            }
+            if is_the_binding && flow.caught_named {
+                out.push(&format!("break '__nikaia_caught_{} Err(__nikaia_site.refill(error).into())", flow.breaks_to));
+                return Ok(());
+            }
             out.push(&format!("break '__nikaia_caught_{} Err(nikaia_std::error::raise(", flow.breaks_to));
             self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
             out.push(&format!(", &{}))", rust_string(&scope.origin)));
@@ -1158,6 +1186,13 @@ impl EmitState {
                 out.push(&format!("return Err(nikaia_std::error::reopened::<{}>({}))", ty, local));
                 return Ok(());
             }
+            if self.sum_in(scope).is_some() {
+                let opening = self.box_opening(world, scope);
+                if opening != "" {
+                    out.push(&format!("return Err(({})({}))", opening, local));
+                    return Ok(());
+                }
+            }
             out.push(&format!("return Err({}.into())", local));
             return Ok(());
         }
@@ -1171,13 +1206,13 @@ impl EmitState {
             if scope.caught_sum.is_some() && scope.caught_member.is_some() {
                 let sum = nikaia_std::block::Text::from(nikaia_std::index::or(scope.caught_sum.as_deref(), || "").to_string());
                 let member = nikaia_std::block::Text::from(nikaia_std::index::or(scope.caught_member.as_deref(), || "").to_string());
-                let own: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.sum_of(&scope.function), || "".into()).to_string());
+                let own: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.sum_in(scope), || "".into()).to_string());
                 if sum == "" || own != sum { held = format!("{}.into()", held); } else { held = format!("{}{}::{}({})", self.sum_root(), sum, sum_variant(&member), held); }
             }
             out.push(&format!("return Err({})", held));
             return Ok(());
         }
-        if self.sum_of(&scope.function).is_some() {
+        if self.sum_in(scope).is_some() {
             let mut thrown: String = nikaia_std::index::or(match host.error_type(inner).as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -1190,8 +1225,11 @@ impl EmitState {
             }
             let own = thrown != "" && self.name_of_error(world, &thrown) != 0;
             if own {
+                let owned = scope.function == "" && self.borrowing.contains(nikaia_std::index::as_text(&(self.emit_core_thrown_struct(world, host, inner))));
                 out.push("return Err(nikaia_std::error::throwing(");
+                if owned { out.push("("); }
                 self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
+                if owned { out.push(").__owned()"); }
                 out.push(&format!(", &{}).into())", rust_string(&scope.origin)));
             } else {
                 out.push("return Err(");
@@ -1200,7 +1238,13 @@ impl EmitState {
             }
             return Ok(());
         }
-        if self.named_error(world, &scope.function) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push("return Err(nikaia_std::error::throwing("); } else { out.push("return Err(nikaia_std::error::raise("); }
+        if scope.function == "" && scope.channel != "" && scope.channel != "std::boxed::Box<dyn std::error::Error>" {
+            out.push("return Err(nikaia_std::error::throwing(");
+            self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
+            out.push(&format!(", &{}).into())", rust_string(&scope.origin)));
+            return Ok(());
+        }
+        if self.named_error_of(world, &self.set_in(scope)) != 0 && scope.channel != "std::boxed::Box<dyn std::error::Error>" { out.push("return Err(nikaia_std::error::throwing("); } else { out.push("return Err(nikaia_std::error::raise("); }
         let thrown_name = self.emit_core_thrown_struct(world, host, inner);
         let owned = self.borrowing.contains(nikaia_std::index::as_text(&thrown_name));
         if owned { out.push("("); }
@@ -1209,7 +1253,7 @@ impl EmitState {
         out.push(&format!(", &{}))", rust_string(&scope.origin)));
         Ok(())
     }
-    pub(crate) fn emit_core_thrown_struct<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, inner: &Expr) -> String {
+    pub(crate) fn emit_core_thrown_struct<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, inner: &Expr) -> String {
         let written: String = nikaia_std::index::or(match host.error_type(inner).as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -1238,17 +1282,17 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_spawn<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, lambda: &Expr, started: i64, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_spawn<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, lambda: &Expr, started: i64, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match lambda {
             Expr::Closure { body, .. } => { self.emit_flow_task(world, walk, out, host, node_key(lambda), started, body, depth, &flow, scope)?; },
-            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: Some(flow.statement) }, &"emit_core_spawn")); },
+            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: flow.refused_at() }, &"emit_core_spawn")); },
         }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_spawn_fallback<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, task: &Expr, lambda: &Expr, handler: &Block, id: u32, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_spawn_fallback<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, task: &Expr, lambda: &Expr, handler: &Block, id: u32, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match lambda {
             Expr::Closure { body, .. } => {
                 let mut at: u32 = 0u32;
@@ -1258,7 +1302,7 @@ impl EmitState {
                 let wrapped = Block { stmts: vec![Spanned::new(Stmt::Expr(caught), Span { start: at, end: at })] };
                 self.emit_flow_task(world, walk, out, host, node_key(lambda), id_of(task) as i64, &wrapped, depth, &flow, scope)?;
             },
-            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: Some(flow.statement) }, &"emit_core_spawn_fallback")); },
+            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached)` takes a lambda. Write `async(detached) fn { … }`."), at: flow.refused_at() }, &"emit_core_spawn_fallback")); },
         }
         Ok(())
     }
@@ -1280,13 +1324,13 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_task_handles(&self, task: i64) -> Vec<String> {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.task_handles.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |handle| { handle.0 == task }) { continue; } 
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.task_handles.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |handle| { handle.0 == task }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::Text::from(handle.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_flow_task<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, task: i64, started: i64, body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_flow_task<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, task: i64, started: i64, body: &Block, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let handles = self.emit_task_handles(task);
         let deferred = walk.async_deferred;
         walk.async_deferred = false;
@@ -1326,7 +1370,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::
             if admission != "" { out.push(&format!("let __nikaia_admission = nikaia_std::task::admitted_sent({}); ", admission)); }
         }
         let bound_outside = deadline != "" && !fallback_inside;
-        if bound_outside && !flow.can_throw { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached, within: d)` ends with `task::TimedOut` on running out, which the starter must be able to throw."), at: Some(flow.statement) }, &"emit_flow_task")); }
+        if bound_outside && !flow.can_throw { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(detached, within: d)` ends with `task::TimedOut` on running out, which the starter must be able to throw."), at: flow.refused_at() }, &"emit_flow_task")); }
         let alone = !flow.can_throw && self.task_fails_alone(&scope.function, started);
         let mut channel: String = nikaia_std::block::Text::from(scope.channel.to_string());
         if alone { channel = String::from("std::boxed::Box<dyn std::error::Error>"); }
@@ -1335,7 +1379,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::
         let mut inner = EmitOut::empty();
         if flow.can_throw || alone {
             let inside = EmitFlow { statement: flow.statement, can_throw: true, ..EmitFlow::plain() };
-            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
+            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
             if fallback_inside { walk.async_bound = String::from("__nikaia_deadline"); }
             if self.task_holds_failure(world, &scope.function, started, &channel) && (deadline == "" || self.task_holds_a_timeout(world, &scope.function, &channel)) { hold = format!("__hold_{}", started); }
             walk.async_hold = nikaia_std::block::Text::from(hold.to_string());
@@ -1345,7 +1389,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |handle| { nikaia_std::block::
             walk.async_fell = String::from("");
             walk.async_hold = String::from("");
             failing = inner.buf.contains('?') || inner.buf.contains("return") || bound_outside;
-            if !::core::convert::identity(match (AsRef::<str>::as_ref(&(inner.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
+            if !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(inner.buf)), ::core::convert::AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
         }
         let mut kind: &'static str = "TaskHandle";
         if failing {
@@ -1394,7 +1438,7 @@ pub(crate) fn emit_is_fatal(ledger: &Ledger, error: &str) -> bool {
     types.contains(nikaia_std::index::as_text(&error))
 }
 
-pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr) -> String {
+pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> String {
     match guarded {
         Expr::MethodCall { receiver, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); match receiver {
             Expr::Variable(name, _) if config.is_empty() => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
@@ -1405,7 +1449,7 @@ pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_, '_>, guarded:
 }
 
 impl EmitState {
-    pub(crate) fn emit_catch_calls_given_code(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr) -> bool {
+    pub(crate) fn emit_catch_calls_given_code(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> bool {
         let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut set: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
@@ -1430,6 +1474,18 @@ impl EmitState {
             _ => false,
         }
     }
+    pub(crate) fn emit_std_sum_caught(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> Vec<String> {
+        let key: String = match guarded {
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into()) },
+            _ => nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded), || "".into()),
+        };
+        if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return vec![]; }
+        let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        if contract.throws_sum.is_empty() { vec![] } else { contract.fails_with.copy_owned() }
+    }
     pub(crate) fn emit_sum_holds_a_read_failed(&self, sum: &str) -> bool {
         let members = match self.sum_members(sum) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut io_failed = false;
@@ -1451,7 +1507,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr) -> bool {
+pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> bool {
     match guarded {
         Expr::MethodCall { method, .. } => { let method = *method; emit_text(world, method) == "join" },
         _ => false,

@@ -52,10 +52,10 @@ fn justified() -> Vec[(String, String)] {
 fn main() throws {
 	let repo = root()
 	let nikaia = toolchain(repo)
-	let checked = process::run(
+	let checked = process::command(
 		nikaia,
-		["check", "--bounds", "src/main.nika"]; dir: f"{repo}/packages/yaml",
-	)
+		["check", "--bounds", "src/main.nika"],
+	).dir(f"{repo}/packages/yaml").run()
 	for line in checked.stdout.lines() {
 		if line.starts_with("bounds in ") {
 			// The tail names the settings the sites were written under.

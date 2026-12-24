@@ -89,7 +89,7 @@ pub(crate) fn mp_ordinal(g: &mut MpGather, at: &MpAt) -> Option<i64> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut dyn FnMut(i64, &Type) -> String, arity: &mut dyn FnMut(&str) -> i64, unit: i64, ty: &Type, at: &MpAt, out: &mut Vec<MpPosition>, depth: i64) {
+pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut dyn ::core::ops::FnMut(i64, &Type) -> String, arity: &mut dyn ::core::ops::FnMut(&str) -> i64, unit: i64, ty: &Type, at: &MpAt, out: &mut Vec<MpPosition>, depth: i64) {
     if (*ty.code).is_some() || depth > 6 { return; }
     let name = nikaia_std::block::Text::from((&held.units[nikaia_std::index::at(unit)]).words.resolve(ty.name).to_string());
     if !ty.is_tuple && mp_is_map(&name) {
@@ -123,7 +123,7 @@ pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_>, structs: &collections::
     for generic in ty.generics.iter() { mp_of(g, held, structs, &mut &mut *key, &mut &mut *arity, unit, generic, at, out, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }); }
 }
 
-pub(crate) fn mp_under(p: &str, path: &str) -> bool { p == path || ::core::convert::identity(match (AsRef::<str>::as_ref(&(p)), AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(p)), AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[]")).is_some() }) }
+pub(crate) fn mp_under(p: &str, path: &str) -> bool { p == path || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(p)), ::core::convert::AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(p)), ::core::convert::AsRef::<str>::as_ref(&(path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[]")).is_some() }) }
 
 pub(crate) fn mp_inner_links(held: &[(String, i64)]) -> Vec<(i64, i64)> {
     let mut out: Vec<(i64, i64)> = vec![];
@@ -1098,7 +1098,7 @@ pub(crate) struct MpParam {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn mp_lines(held: &MpHeld<'_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64, unit: i64, fname: String, target: Option<&Type>, params: &[MpParam], ret: Option<&Type>, body: &Block, read_body: bool, callees: &collections::BTreeMap<String, MpFnMaps>, pending: &collections::BTreeSet<String>) -> Option<MpFnMaps> {
+pub(crate) fn mp_lines(held: &MpHeld<'_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut impl ::core::ops::FnMut(i64, &Type) -> String, arity: &mut impl ::core::ops::FnMut(&str) -> i64, unit: i64, fname: String, target: Option<&Type>, params: &[MpParam], ret: Option<&Type>, body: &Block, read_body: bool, callees: &collections::BTreeMap<String, MpFnMaps>, pending: &collections::BTreeSet<String>) -> Option<MpFnMaps> {
     let mut target_name: String = String::from("");
     if target.is_some() {
         let t = match target { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1254,7 +1254,7 @@ pub(crate) fn mp_made_of(all_keyed: bool, entry: Option<&MpHow>) -> Option<Vec<S
     Some(from)
 }
 
-pub fn mp_analyse(held: &MpHeld<'_>, reached: &collections::BTreeSet<String>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64) -> Vec<MpFnMaps> {
+pub fn mp_analyse(held: &MpHeld<'_>, reached: &collections::BTreeSet<String>, key: &mut impl ::core::ops::FnMut(i64, &Type) -> String, arity: &mut impl ::core::ops::FnMut(&str) -> i64) -> Vec<MpFnMaps> {
     let structs = mp_structs(held);
     let mut pending: collections::BTreeSet<String> = collections::BTreeSet::new();
     for u in 0..held.units.len() as i64 {
@@ -1289,7 +1289,7 @@ pub fn mp_analyse(held: &MpHeld<'_>, reached: &collections::BTreeSet<String>, ke
     out
 }
 
-pub(crate) fn mp_pass(held: &MpHeld<'_>, structs: &collections::BTreeMap<String, MpStruct>, reached: &collections::BTreeSet<String>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64, callees: &collections::BTreeMap<String, MpFnMaps>, pending: &collections::BTreeSet<String>) -> Vec<MpFnMaps> {
+pub(crate) fn mp_pass(held: &MpHeld<'_>, structs: &collections::BTreeMap<String, MpStruct>, reached: &collections::BTreeSet<String>, key: &mut impl ::core::ops::FnMut(i64, &Type) -> String, arity: &mut impl ::core::ops::FnMut(&str) -> i64, callees: &collections::BTreeMap<String, MpFnMaps>, pending: &collections::BTreeSet<String>) -> Vec<MpFnMaps> {
     let mut out: Vec<MpFnMaps> = vec![];
     for u in 0..held.units.len() as i64 {
         for item in unsafe { nikaia_std::proven::read(&held.units, (u) as usize) }.items.iter() {

@@ -27,7 +27,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -53,7 +53,7 @@ fn setup(tmp: ref fs::Root, name: String, theirs: String, ours: String, loose: S
 
 fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, theirs: String, ours: String, loose: String) throws {
     let work = setup(tmp, name.replace(" ", "-").replace(",", ""), theirs, ours, loose)
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pull", "false", "true", "true"]; dir: work.clone())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pull", "false", "true", "true"]).dir(work).run()
     let head = sh(work, "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     let aside = sh(work, "ls .git | grep drive-aside || true")

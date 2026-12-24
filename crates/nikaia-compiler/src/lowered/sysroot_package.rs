@@ -20,7 +20,7 @@ pub trait SysrootPackageHost {
 pub fn sysroot_package_every_refusal<H: SysrootPackageHost>(path: &str, source: &str, refusals: &[&CheckFinding], host: &H) -> String {
     let mut ordered: Vec<&CheckFinding> = refusals.copy_owned();
     ordered.sort_by_key(|f| { f.span.start });
-    let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ordered.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { host.render_finding(f, path, source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); ::core::mem::drop(ordered);
+    let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ordered.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { host.render_finding(f, path, source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); ::core::mem::drop(ordered);
     let n = refusals.len() as i64;
     let s = match n == 1 {
         true => "",
@@ -30,7 +30,7 @@ pub fn sysroot_package_every_refusal<H: SysrootPackageHost>(path: &str, source: 
 }
 
 pub fn sysroot_package_render(table: &collections::BTreeMap<String, String>) -> String {
-    let lines: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match table.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { format!("{}={}\n", entry.0, entry.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let lines: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match table.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { format!("{}={}\n", entry.0, entry.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(lines.join(""))
 }
 
@@ -95,7 +95,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
         if start && depth == 0 {
             in_struct = sysroot_package_at(text, at, "struct ") || sysroot_package_at(text, at, "pub struct ");
             inherent = sysroot_package_at(text, at, "impl") && !sysroot_package_has_for(text, at);
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match keywords.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, at, k) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match keywords.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, at, k) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 out.push_str(sysroot_package_slice(text, copied, at));
                 out.push_str("pub(crate) ");
                 copied = at;
@@ -111,7 +111,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
             }
         } else if start && depth == 1 && inherent {
             let method: i64 = at + 4;
-            if sysroot_package_at(text, at, "    ") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match method_keywords.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, method, k) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            if sysroot_package_at(text, at, "    ") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match method_keywords.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, method, k) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 out.push_str(sysroot_package_slice(text, copied, method));
                 out.push_str("pub(crate) ");
                 copied = method;
@@ -247,7 +247,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
             body.push_str("\n");
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
-        let file_grammar = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (&views[(at) as usize]).items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let file_grammar = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match (&views[(at) as usize]).items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if file_grammar { has_grammar = true; }
         let block_names = match false {
             true => "",
@@ -303,7 +303,7 @@ pub fn sysroot_package_with_dependencies(package: &[(String, String)], dependenc
     let mut index = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&package, (0) as usize) }.1.to_string());
     #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![];
     for at in 1..package.len() as i64 { files.push((*unsafe { nikaia_std::proven::read(&package, (at) as usize) }).clone()); }
-    let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match SYSROOT_PACKAGE_HANDED.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
+    let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match SYSROOT_PACKAGE_HANDED.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
     for (name, lowered) in elsewhere.iter() { { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("#[allow(unused_imports)]\npub use {} as {};\n", lowered, name)); }; }
     for (name, theirs) in dependencies.iter() {
         { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("pub mod {} {{\n    #[allow(unused_imports)]\n    use super::{{{}}};\n    include!(\"{}/{}/{}\");\n}}\n", name, handed, SYSROOT_COMPILER_FILES, name, SYSROOT_COMPILER_PACKAGE)); };
@@ -324,7 +324,7 @@ pub(crate) fn sysroot_package_tests(package: &[(String, String)], dependencies: 
         let path = &unsafe { nikaia_std::proven::read(&package, (at) as usize) }.0;
         let stem = match path.strip_prefix(&*format!("{}/", SYSROOT_COMPILER_FILES)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let stem = match stem.strip_suffix(".rs") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ::core::convert::identity(match (AsRef::<str>::as_ref(&(unsafe { nikaia_std::proven::read(&package, (at) as usize) }.1)), AsRef::<str>::as_ref(&(stem)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("fn ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "fn ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("_nikaia_tests()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { { use ::core::fmt::Write as _; let _ = calls.write_fmt(format_args!("    all.extend({}_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));\n", stem)); }; }
+        if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(unsafe { nikaia_std::proven::read(&package, (at) as usize) }.1)), ::core::convert::AsRef::<str>::as_ref(&(stem)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("fn ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "fn ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("_nikaia_tests()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { { use ::core::fmt::Write as _; let _ = calls.write_fmt(format_args!("    all.extend({}_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));\n", stem)); }; }
     }
     for (name, theirs) in dependencies.iter() { if !theirs.is_empty() && unsafe { nikaia_std::proven::read(&theirs, (0) as usize) }.1.contains("pub fn nikaia_tests()") { { use ::core::fmt::Write as _; let _ = calls.write_fmt(format_args!("    all.extend({}::nikaia_tests().into_iter().map(|(test, run)| (format!(\"{}::{{test}}\"), run)));\n", name, name)); }; } }
     if calls.is_empty() { return String::from(""); }

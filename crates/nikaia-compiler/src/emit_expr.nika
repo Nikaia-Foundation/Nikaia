@@ -446,7 +446,7 @@ impl EmitState {
 	/// `html::Raw(...)` the prover did not prove is the text it makes when
 	/// `html::is_plain` holds of it, and throws `html::HtmlError::NotPlain`
 	/// otherwise; one of a `db::raw(...)` the same with `db::is_identifier`
-	/// and `db::NotIdentifier`; the start of an argument of `process::run`
+	/// and `db::NotIdentifier`; the start of an argument of `process::command`
 	/// with `process::is_operand` and the call's own `io::IoError::Other`
 	/// (D18). The part in the error is escaped as the log
 	/// escapes it (ADR-398 D4). The error leaves as a failing call's does:
@@ -491,9 +491,9 @@ impl EmitState {
 			}
 			// A list (`each`) asks each element; the first refused names it.
 			if each {
-				out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+				out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
 			} else {
-				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
 			}
 			if breaks {
 				self.emit_expr_break_close(out, flow)
@@ -593,7 +593,56 @@ impl EmitState {
 	}
 
 	/// `emit_expr_as_written`, past the copy of a text's bytes: the dispatch.
+	/// A plain method call is taken here, ahead of `emit_expr_written_arms`,
+	/// whose frame is large: a chain of calls crosses this function once per
+	/// link, and the default stack must hold a thousand of them
+	/// (`check_deep_nesting`).
 	fn emit_expr_written[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		match node {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if !self.facts.pushed_cuts.contains(at) {
+					if self.facts.lent_reads.contains(at)
+						&& !self.emit_stmt_a_kept_name(world, walk, node) {
+						out.push("&")
+					}
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					if self.facts.never_values.contains(at) {
+						out.push(".absurd()")
+					}
+					return
+				}
+			},
+			else => {},
+		}
+		self.emit_expr_written_arms(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// The dispatch of `emit_expr_written` for every form but a plain method call.
+	fn emit_expr_written_arms[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
@@ -611,6 +660,171 @@ impl EmitState {
 		if self.facts.lent_reads.contains(at) && !self.emit_stmt_a_kept_name(world, walk, node) {
 			out.push("&")
 		}
+		// **A method chain recurses through here**, so this frame and that of
+		// a method call stay apart from the other forms' (C-6).
+		match node {
+			Expr::MethodCall { receiver, method, args, config, .. } => self.emit_expr_method_call(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				receiver,
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			),
+			else => self.emit_expr_other_form(world, walk, out, host, node, depth, flow, scope),
+		}
+	}
+
+	/// The `MethodCall` arm of `emit_expr_written`.
+	fn emit_expr_method_call[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		receiver: ref Expr,
+		method: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		if self.facts.pushed_cuts.contains(at) {
+			// **A cut at a `text::Pos` or a trim pushed as text of its
+			// own takes its source's buffer**, as an index cut does
+			// (ADR-text-representation-v2 D32, #1589).
+			out.push("nikaia_std::index::shrunk({ let __cut = ")
+			self.emit_expr_method(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				receiver,
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+			out.push("; let __span = nikaia_std::index::cut_span(&")
+			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+			out.push(", __cut); nikaia_std::index::given_cut(")
+			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+			out.push(", __span) })")
+		} else {
+			self.emit_expr_method(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				receiver,
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+			// A method declared `-> never` is a jump as a function is
+			// (ADR-never-v1 D4).
+			if self.facts.never_values.contains(at) {
+				out.push(".absurd()")
+			}
+		}
+	}
+
+	/// Every form of `emit_expr_written` but a method call.
+	fn emit_expr_other_form[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		match node {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if self.facts.pushed_cuts.contains(at) {
+					// **A cut at a `text::Pos` or a trim pushed as text of its
+					// own takes its source's buffer**, as an index cut does
+					// (ADR-text-representation-v2 D32, #1589).
+					out.push("nikaia_std::index::shrunk({ let __cut = ")
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					out.push("; let __span = nikaia_std::index::cut_span(&")
+					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+					out.push(", __cut); nikaia_std::index::given_cut(")
+					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+					out.push(", __span) })")
+				} else {
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					// A method declared `-> never` is a jump as a function is
+					// (ADR-never-v1 D4).
+					if self.facts.never_values.contains(at) {
+						out.push(".absurd()")
+					}
+				}
+			},
+			else => self.emit_expr_written_other(world, walk, out, host, node, depth, flow, scope),
+		}
+	}
+
+	/// **`emit_expr_written` for every node but a method call**: its own frame, so a
+	/// chain of method calls does not carry the frame of this match at each
+	/// link (`check_deep_nesting`, 1,000 `.abs()` on the default stack).
+	fn emit_expr_written_other[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
 		match node {
 			// **A literal in an unsigned place carries that type's suffix**
 			// (ADR-285 D3), ahead of the widening a bare one gets.
@@ -787,7 +1001,7 @@ impl EmitState {
 				scope,
 				EmitTail::Value,
 			),
-			// **Rust's own `unsafe`** (ADR-c-boundary-v1 D3); **a block of nothing but
+			// **Rust's own `unsafe`** (ADR-c-boundary-v2 D3); **a block of nothing but
 			// `assume`s, checked** (ADR-376 D2), holds nothing Rust calls
 			// unsafe, so it is written as a plain block.
 			Expr::Unsafe(block, _) => {
@@ -871,7 +1085,7 @@ impl EmitState {
 				// into Rust's `!`.
 				let never = self.facts.never_values.contains(node_key(node))
 				if copied {
-					out.push("Clone::clone(")
+					out.push("::core::clone::Clone::clone(")
 				}
 				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
 				if copied {
@@ -882,53 +1096,6 @@ impl EmitState {
 				}
 				if breaks {
 					self.emit_expr_break_close(out, flow)
-				}
-			},
-			Expr::MethodCall { receiver, method, args, config, .. } => {
-				if self.facts.pushed_cuts.contains(at) {
-					// **A cut at a `text::Pos` or a trim pushed as text of its
-					// own takes its source's buffer**, as an index cut does
-					// (ADR-text-representation-v2 D32, #1589).
-					out.push("nikaia_std::index::shrunk({ let __cut = ")
-					self.emit_expr_method(
-						world,
-						walk,
-						out,
-						host,
-						node,
-						receiver,
-						method,
-						args,
-						config,
-						depth,
-						flow,
-						scope,
-					)
-					out.push("; let __span = nikaia_std::index::cut_span(&")
-					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
-					out.push(", __cut); nikaia_std::index::given_cut(")
-					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
-					out.push(", __span) })")
-				} else {
-					self.emit_expr_method(
-						world,
-						walk,
-						out,
-						host,
-						node,
-						receiver,
-						method,
-						args,
-						config,
-						depth,
-						flow,
-						scope,
-					)
-					// A method declared `-> never` is a jump as a function is
-					// (ADR-never-v1 D4).
-					if self.facts.never_values.contains(at) {
-						out.push(".absurd()")
-					}
 				}
 			},
 			// **A `?.` after a value that cannot be absent is the plain call**
@@ -1228,6 +1395,125 @@ impl EmitState {
 				flow,
 				scope,
 			),
+			// A `catch`, a `spawn` or an `async` (apart: this function's frame is held at
+			// every level of a nested expression).
+			Expr::TryCatch { .. } => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Spawn { .. } => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Async(_, _, _, _, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Try(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Return(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Break(_) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Continue(_) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Throw(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::AsyncGroup(block, id, within, limit, admission) => self.emit_async_group(
+				world,
+				walk,
+				out,
+				host,
+				block,
+				id.get(),
+				within,
+				limit,
+				admission,
+				depth,
+				flow,
+				scope,
+			),
+			else => {
+				throw EmitRefused {
+					message: "The compiler can't translate this expression yet: an `asm` block in expression position",
+					at: flow.refused_at(),
+				}
+			},
+		}
+	}
+
+	/// The `catch` and task arms of `emit_expr_written`, apart from it so that its frame,
+	/// which every level of a nested expression holds, stays small.
+	fn emit_expr_written_tasks[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match node {
 			// `async(detached) fn { … } catch { f }`: the fallback (D22).
 			Expr::TryCatch { expr, handler, id } => match expr {
 				// `async(handle) fn { … } catch { f }`: the fallback runs in
@@ -1276,7 +1562,7 @@ impl EmitState {
 						},
 						else => throw EmitRefused {
 							message: "`async(handle)` takes a lambda. Write `async(handle) fn { … }`.",
-							at: flow.statement,
+							at: flow.refused_at(),
 						},
 					}
 				},
@@ -1327,7 +1613,7 @@ impl EmitState {
 				// (D21, D22).
 				Expr::Async(_, _, _, _, on) if on != null => throw EmitRefused {
 					message: "The compiler can't translate `async(on: s) e catch { … }` yet: the task's fallback would run off the stepper.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				},
 				Expr::Async(task, aid, within, admission, _) if self.emit_async_kind(aid.get())
 					== "spawn" => {
@@ -1505,7 +1791,7 @@ impl EmitState {
 				if on != null && kind != "spawn" {
 					throw EmitRefused {
 						message: "The compiler can't translate `async(on: s)` where its value is read yet: write it as a statement.",
-						at: emit_async_at(flow.statement),
+						at: flow.refused_at(),
 					}
 				}
 				walk.async_on = self.emit_async_option(world, walk, host, on, depth, flow, scope)
@@ -1546,30 +1832,11 @@ impl EmitState {
 				} else {
 					throw EmitRefused {
 						message: "The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own.",
-						at: emit_async_at(flow.statement),
+						at: flow.refused_at(),
 					}
 				}
 			},
-			Expr::AsyncGroup(block, id, within, limit, admission) => self.emit_async_group(
-				world,
-				walk,
-				out,
-				host,
-				block,
-				id.get(),
-				within,
-				limit,
-				admission,
-				depth,
-				flow,
-				scope,
-			),
-			else => {
-				throw EmitRefused {
-					message: "The compiler can't translate this expression yet: an `asm` block in expression position",
-					at: flow.statement,
-				}
-			},
+			else => {},
 		}
 	}
 
@@ -1729,7 +1996,7 @@ impl EmitState {
 		let kept = self.kept_calls.get((key.clone(), arity))
 			?? throw EmitRefused {
 				message: f"no kept call was built for `{key}`",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		let mut names: Vec[String] = []
 		for n in kept.names {

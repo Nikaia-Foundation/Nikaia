@@ -18,13 +18,13 @@ fn root() -> String throws {
 fn git(tmp: ref fs::Root, args: Vec[String]) throws {
     let mut all: Vec[String] = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
     for a in args { all.push(a.clone()) }
-    process::run("git", all; dir: tmp.path().to_text())
+    process::command("git", all).dir(tmp.path().to_text()).run()
 }
 
 fn case(nikaia: String, gate: String, tmp: ref fs::Root, name: String, extra: Vec[String]) throws {
     let mut args: Vec[String] = ["run", gate, "--", "--full", "--dry-run", "--base", "base"]
     for a in extra { args.push(a.clone()) }
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(f"== {name}")
     println(out.stdout.trim())
 }
@@ -40,7 +40,7 @@ fn main() throws {
     git(tmp, ["commit", "-q", "-m", "base"])
     git(tmp, ["branch", "base"])
     case(nikaia, gate.clone(), tmp, "nothing changed", [])
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/tests/compiler/tests", f"{tmp.path().to_text()}/crates/nikaia-compiler/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/tests/compiler/tests", f"{tmp.path().to_text()}/crates/nikaia-compiler/src"]).run()
     for f in ["tests/compiler/tests/foo.nika", "tests/compiler/tests/foo.stdout", "crates/nikaia-compiler/src/x.nika"] {
         fs::write(f"{f}", tmp, "x\n")
         git(tmp, ["add", f])

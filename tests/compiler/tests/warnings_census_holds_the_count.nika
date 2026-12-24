@@ -3,7 +3,8 @@
 // warning added to it is red, naming its file, code and lines; the warning
 // removed is green and `--update` lowers the census; a program whose `.stderr`
 // pins its output is not counted; a file of a package counts the package, so
-// a warning in its other file is red; the compiler's package is counted from
+// a warning in its other file is red; a package at `unproved-claims = "warn"`
+// is not counted for its unproved claims, but for every other warning; the compiler's package is counted from
 // a `lower-std --findings` report, a file there with fewer warnings lowered.
 use std::env
 use std::fs
@@ -25,7 +26,7 @@ fn toolchain(repo: String) -> String throws {
 fn census(nikaia: String, script: String, tmp: ref fs::Root, words: Vec[String]) throws {
 	let mut argv: Vec[String] = ["run", script.clone(), "--"]
 	for w in words { argv.push(w.clone()) }
-	let out = process::run(nikaia, argv; dir: tmp.path().to_text())
+	let out = process::command(nikaia, argv).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	println(f"exit {out.code}")
 }
@@ -60,6 +61,15 @@ fn main() throws {
 	fs::write("pkg/src/y.nika", tmp, "pub fn g() -> i64 {\n\treturn 1\n}\n")
 	println("a package's file staged, a warning in its other file:")
 	census(nikaia, script, tmp, ["pkg/src/y.nika"])
+	fs::create_dir("claims/src", tmp; recursive: true)
+	let claim = "pub fn f(s: String) -> bool {\n\tassert(s == \"a\")\n\treturn true\n}\n"
+	fs::write("claims/nikaia.toml", tmp, "[package]\nname = \"claims\"\n\n[build]\nunproved-claims = \"warn\" # kept\n")
+	fs::write("claims/src/x.nika", tmp, claim)
+	println("a package that keeps its unproved claims:")
+	census(nikaia, script, tmp, ["claims/src/x.nika"])
+	fs::write("claims/src/x.nika", tmp, claim + "\npub fn g(s: ref String) -> i64 {\n\treturn s.len()\n}\n")
+	println("another warning in it:")
+	census(nikaia, script, tmp, ["claims/src/x.nika"])
 	fs::write("docs/warnings.baseline", tmp, "crates/nikaia-compiler/src/c.nika NK1261 2\n")
 	let at = tmp.path().to_text()
 	fs::write(

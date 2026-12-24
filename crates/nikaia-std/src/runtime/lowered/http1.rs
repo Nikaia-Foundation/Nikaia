@@ -14,13 +14,13 @@ impl<'a, 'a1> Field<'a, 'a1> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Line<'a> {
     Field(Field<'a, 'a>),
-    Skip,
+    NoColon,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written<'a, 'a1> {
     pub words: Vec<&'a str>,
-    pub fields: Vec<Field<'a1, 'a1>>,
+    pub lines: Vec<Line<'a1>>,
 }
 impl<'a, 'a1> Written<'a, 'a1> {
     #[allow(dead_code)]
@@ -62,7 +62,7 @@ grammar! {
 
         pub rule head -> Written<'a, 'a> =
             words:__nikaia_list<&'a str>(item = WORD, sep = " ") "\r\n" lines:line* "\r\n" eof
-            -> { Written { words, fields: fields(lines) } }
+            -> { Written { words, lines } }
 
         rule WORD -> &'a str =
             w:text(WORD_PIECE*)
@@ -76,7 +76,7 @@ grammar! {
             n:text(NAME_PIECE*) ":" v:text(REST_PIECE*) "\r\n"
             -> { Line::Field(Field { name: n, value: v }) }
           | OTHER "\r\n"
-            -> { Line::Skip }
+            -> { Line::NoColon }
 
         rule NAME_PIECE =
             not(":") not("\r\n") any
@@ -102,15 +102,15 @@ grammar! {
     }
 }
 
-pub(crate) fn fields<'r>(lines: Vec<Line<'r>>) -> Vec<Field<'r, 'r>> {
-    let mut all = Vec::new();
-    for line in lines.into_iter() {
-        match line {
-            Line::Field(f) => { all.push(f); },
-            Line::Skip => { },
-        }
-    }
-    all
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn has_control(text: &str) -> bool { text.as_bytes().iter().copied().any(|b| { b < 32 && b != 9 || b == 127 }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn count(value: &str) -> i64 {
+    if !value.as_bytes().iter().copied().all(|b| { b >= 48 && b <= 57 || b == 32 || b == 9 }) { return -1; }
+    nikaia_std::index::or(text::parse_i64(value.trim()), || -1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -119,24 +119,42 @@ pub fn read_head<'a>(written: &Written<'a, 'a>) -> Read<'a, 'a, 'a, 'a> {
     if written.words.len() < 3 { return refused("400 a request line that is not three words"); }
     let method = *unsafe { nikaia_std::proven::read(&written.words, (0) as usize) };
     let target = *unsafe { nikaia_std::proven::read(&written.words, (1) as usize) };
-    if !(*unsafe { nikaia_std::proven::read(&written.words, (2) as usize) }).starts_with("HTTP/1.") { return refused("400 a version this does not speak"); }
-    if method != "GET" && method != "POST" { return refused("400 a method this does not answer"); }
+    let version = *unsafe { nikaia_std::proven::read(&written.words, (2) as usize) };
+    if !version.starts_with("HTTP/1.") || version.as_bytes().len() != 8 { return refused("400 a version this does not speak"); }
+    if written.words.len() > 3 { return refused("400 a request line that is not three words"); }
+    if has_control(target) { return refused("400 a control character in the request line"); }
+    if method != "GET" && method != "POST" { return refused("501 a method this does not answer"); }
+    let old = version == "HTTP/1.0";
     let mut length: i64 = 0;
-    let mut keep_alive = *unsafe { nikaia_std::proven::read(&written.words, (2) as usize) } != "HTTP/1.0";
+    let mut lengths = 0;
+    let mut hosts = 0;
+    let mut closes = false;
+    let mut keeps = false;
     let mut headers: Vec<Header<'_>> = vec![];
-    headers.reserve(written.fields.iter().size_hint().0); for field in written.fields.iter() {
-        let name = nikaia_std::block::Text::from(field.name.trim().to_lowercase());
+    headers.reserve(written.lines.iter().size_hint().0); for line in written.lines.iter() {
+        let field = match line {
+            Line::Field(f) => f,
+            Line::NoColon => return refused("400 a header line without a colon"),
+        };
+        if field.name.is_empty() || field.name.trim() != field.name { return refused("400 a header name with a blank beside it, or none"); }
+        if has_control(field.name) || has_control(field.value) { return refused("400 a control character in a header"); }
+        let name = nikaia_std::block::Text::from(field.name.to_lowercase());
         let value = field.value.trim();
         if name == "content-length" {
-            let n = nikaia_std::index::or(text::parse_i64(value), || -1);
-            if n < 0 { return refused("400 a content-length that is not a count"); }
-            length = n;
+            length = count(field.value);
+            if length < 0 { return refused("400 a content-length that is not a count"); }
+            lengths += 1;
+            if lengths > 1 { return refused("400 more than one content-length"); }
         } else if name == "connection" {
-            let said = nikaia_std::block::Text::from(value.to_lowercase());
-            if said == "close" { keep_alive = false; } else if said == "keep-alive" { keep_alive = true; }
-        } else if name == "transfer-encoding" { return refused("400 a transfer-encoding this does not speak"); }
+            for option in value.split(',') {
+                let said = nikaia_std::block::Text::from(option.trim().to_lowercase());
+                if said == "close" { closes = true; } else if said == "keep-alive" { keeps = true; }
+            }
+        } else if name == "host" { hosts += 1; } else if name == "transfer-encoding" { return refused("400 a transfer-encoding this does not speak"); } else if name == "expect" && old { continue; }
         headers.push(Header { name, value });
     }
+    if hosts > 1 || hosts == 0 && !old { return refused("400 a head without exactly one host"); }
+    let keep_alive = !closes && (keeps || !old);
     Read { refused: "", method, target, length, keep_alive, headers }
 }
 
@@ -148,13 +166,6 @@ impl<'a, 'a1> Field<'a, 'a1> {
     #[allow(dead_code)]
     pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Field<'k, 'k> {
         Field { name: keep.copied(self.name), value: keep.copied(self.value) }
-    }
-}
-
-impl<'a, 'a1> Written<'a, 'a1> {
-    #[allow(dead_code)]
-    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Written<'k, 'k> {
-        Written { words: self.words.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect(), fields: self.fields.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect() }
     }
 }
 

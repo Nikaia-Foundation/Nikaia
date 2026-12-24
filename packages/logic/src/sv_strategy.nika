@@ -1395,6 +1395,29 @@ fn sv_lineality_lift(
 	return named
 }
 
+/// `driven`, the answer to the projection `projected` of a query, as the
+/// query's own: a model is lifted and checked against `facts` and `goal`,
+/// unknown where it does not lift; any other answer is left as it is.
+fn sv_lineality_answer(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	projected: ref SvProjected,
+	names: ref Vec[String],
+	driven: ref SvDriven,
+) -> SvDriven {
+	return match driven {
+		SvDriven::Answer(LgAnswer::Refuted { model }) => {
+			let lifted = sv_lineality_lift(projected, names, model)
+			SvDriven::Answer(match lifted {
+				null => LgAnswer::Unknown { why: LgUnknown::NoContradiction },
+				values => lg_consistent_answer(arena, facts, goal, true, values),
+			})
+		},
+		else => driven.clone(),
+	}
+}
+
 /// **The lineality pre-pass** of `p` on `cnf` (#4016): the query itself and
 /// each cut query of `p.lineality` searched in rounds, under a case limit
 /// that starts at 1024 and grows fourfold a round, taking turns, until the
@@ -1493,24 +1516,14 @@ fn sv_strategy_lineality(
 					match lifts[i] {
 						null => {},
 						projected => {
-							match run.driven {
-								SvDriven::Answer(LgAnswer::Refuted { model }) => {
-									let lifted = sv_lineality_lift(projected, cnf.names, model)
-									run.driven = SvDriven::Answer(match lifted {
-										null => LgAnswer::Unknown {
-											why: LgUnknown::NoContradiction
-										},
-										values => lg_consistent_answer(
-											arena,
-											facts,
-											goal,
-											true,
-											values,
-										),
-									})
-								},
-								else => {},
-							}
+							run.driven = sv_lineality_answer(
+								arena,
+								facts,
+								goal,
+								projected,
+								cnf.names,
+								run.driven,
+							)
 						},
 					}
 				}

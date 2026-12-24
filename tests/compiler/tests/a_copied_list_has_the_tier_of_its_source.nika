@@ -1,0 +1,38 @@
+// A copy of a list is of the tier of the list it copies
+// (ADR-text-representation-v2 D16, #1167): out of a map by `get`, by `values`,
+// by index and by a walk of its pairs, out of a list of lists by a `for`, and
+// of a name.
+use std::collections
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	m.insert("k", ["a", "b"])
+	let a: Vec[String] = (m.get("k") ?? return).clone()
+	let mut n = a.len()
+	for v in m.values() {
+		let b: Vec[String] = v.clone()
+		n += b.len()
+	}
+	let all: Vec[Vec[String]] = [["x"], ["y", "z"]]
+	for v in all {
+		let c: Vec[String] = v.clone()
+		n += c.len()
+	}
+	println(n)
+
+	let t = "p,q,r"
+	let mut views: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	views.insert("v", t.split(",").collect())
+	views.insert("o", [f"a{1}"])
+	for (k, v) in views {
+		let d: Vec[String] = v.clone()
+		println(f"{k} {d.join("+")}")
+	}
+	let mut grown = views["v"]?.clone() ?? []
+	grown.push(f"s{1}")
+	println(f"{grown.len()} {views["v"]?.len() ?? 0}")
+
+	let cuts: Vec[String] = t.split(",").collect()
+	let copy: Vec[String] = cuts.clone()
+	println(f"{copy.join("-")} {cuts.len()}")
+}

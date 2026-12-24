@@ -11,7 +11,7 @@
 [ADR-346](adr-346.md) D1-D6 (every task error has a receiver; they hold for `async(detached)`, D13; D3, D4 changed by D17), D7 (changed by D21);
 [ADR-235](adr-235.md) D1, D2 (changed: a `par_iter` lambda may pause, D24; a write to an outer name is still `NK2107`);
 [ADR-327](adr-327.md) D5-D7, D9, D10 (a block per task; D6 changed by D19);
-[ADR-326](adr-326.md) D2, D3 (admission by an exchangeable strategy and the ceilings the runtime enforces, taken for every task, D18);
+[ADR-net-serve-v1](adr-net-serve-v1.md) D9, D10 (admission by an exchangeable strategy and the ceilings the runtime enforces, taken for every task, D18);
 [ADR-328](adr-328.md) D1, D7, D8, D10 (supervisors are a policy, D4; a crash is an error to the waiter; a pausing child task is polled by its group, D20);
 [ADR-276](adr-276.md) D13 (no loop has a value, D30) and D16 (a task is a boundary no jump leaves, D10);
 [ADR-277](adr-277.md) D16 (a task is a block, not a callable);
@@ -129,7 +129,7 @@ a child task.
 | `par_iter` (Part II 12.6) | the call | per element: results in input order, every failure kept (D26) |
 | `async(race)` (Part II 12.4) | the block | the first to end wins, or the first value with `task::Race::FirstOk`; the rest are cancelled (D44) |
 | `supervisor::run` (Part II 12.8) | the call | restart by strategy and policy |
-| `serve` (ADR-326) | the server | one per connection, by admission |
+| `serve` (ADR-net-serve-v1) | the server | one per connection, by admission |
 | `async(detached)` (Part I 8.2) | the process | nobody waits but `main`'s drain; a bound handle is the receiver |
 
 Part I 8.1.2 states the model - group, capture, block, four ends, receiver -
@@ -426,13 +426,13 @@ impatient waiter unless that waiter says so.
 ### D18 - Admission, not a number, decides when a task starts.
 
 Without `limit:`, a strategy decides: a value implementing `task::Admission`,
-with the shape of [ADR-326](adr-326.md) D2's `net::Admission`
+with the shape of [ADR-net-serve-v1](adr-net-serve-v1.md) D9's `net::Admission`
 (`decide(ref mut self, load: task::Load) -> task::Decision sync`, on the
 runtime's beat). `std` provides the default; a package may provide another;
 `admission:` names one for a form. A new task starts only where its block fits
 the budget of the task that runs the group and a descriptor is free; otherwise
 it waits, unstarted, until a sibling ends. `limit: n` caps on top of the
-strategy. What no strategy can change, the runtime enforces (ADR-326 D3): never
+strategy. What no strategy can change, the runtime enforces (ADR-net-serve-v1 D10): never
 more descriptors than the system allows, and at the ceiling a task waits; it
 never fails for it.
 
@@ -454,7 +454,7 @@ C library keeps (ADR-327 D8), other processes, the kernel's buffers.
 
 **Rejected:** a default number, unbounded or `task::cores()` - unbounded fails
 at the system's ceiling at run time, and the cores are the wrong measure for
-tasks that wait; a configured key - ADR-326 D2 refused one for connections for
+tasks that wait; a configured key - ADR-net-serve-v1 D9 refused one for connections for
 the same reasons.
 
 ### D19 - A full block ends a task with `task::OverBudget`, and only it.
@@ -1293,7 +1293,7 @@ the program wrote; a group per pass, which runs nothing beside the next pass;
 keeping D30's refusal, which leaves a common case to a lambda or a `par_iter`
 written only to get around the counting.
 
-### D50 - `std`'s strategy keeps a window of tasks started and not yet ended, which only ended tasks open (owner, 2026-12-08, by D18, D37 and ADR-326 D2).
+### D50 - `std`'s strategy keeps a window of tasks started and not yet ended, which only ended tasks open (owner, 2026-12-08, by D18, D37 and ADR-net-serve-v1 D9).
 
 > **Replaced by D51 (owner, 2026-12-09, #3517):** a paused task holds its place in the window, so a form can hang at one worker. The text below keeps the decision as it stood.
 
@@ -1327,13 +1327,13 @@ and not yet ended:
    more, and it keeps a task ready where ends come in bunches. Where the rate
    falls, the window falls with it, never below its start.
 4. **Memory and descriptors still bound it** as D18 says, and the runtime's
-   ceilings stand (ADR-326 D3). `limit: n` caps it on top.
+   ceilings stand (ADR-net-serve-v1 D10). `limit: n` caps it on top.
 
 The window is also the bound of D49's queue: a loop pauses where as many tasks
 wait unstarted as the window holds.
 
 `task::Load` gains what rule 3 reads, counted by the runtime for the form since
-the last decision (ADR-326 D2's `Load` grows and never shrinks): `ended`, the
+the last decision (ADR-net-serve-v1 D9's `Load` grows and never shrinks): `ended`, the
 tasks that ended; `elapsed`, the time since the last decision; and `shortest`,
 the shortest time from start to end among the tasks that ended. A task's start
 and end each read the clock once. A form whose `admission:` names its own
@@ -1352,7 +1352,7 @@ every kind of task; telling computing from waiting tasks and choosing for each,
 which the window finds without knowing; starting at one task, which leaves the
 cores idle for as many rounds as the window takes to reach them.
 
-### D51 - `std`'s strategy delays starts and never withholds them: a stage of starts sized from the headroom, doubled while tasks show their cost, halved under pressure, never below one start per beat (owner, 2026-12-09, by D18, D37 and ADR-326 D2; #3517).
+### D51 - `std`'s strategy delays starts and never withholds them: a stage of starts sized from the headroom, doubled while tasks show their cost, halved under pressure, never below one start per beat (owner, 2026-12-09, by D18, D37 and ADR-net-serve-v1 D9; #3517).
 
 *Replaces D50. Extends D18 and D37's `task::Adaptive()`; extends `task::Load`.*
 
@@ -1411,7 +1411,7 @@ the strategy guards is the memory and the descriptors that tasks hold. So
    not keep the runtime busy reading the system's measures every round.
 
 `limit: n` caps it on top. The ceilings the runtime keeps whatever a strategy
-says - D18's block budget, ADR-326 D3's descriptor ceiling, a written `limit:`
+says - D18's block budget, ADR-net-serve-v1 D10's descriptor ceiling, a written `limit:`
 - are not this decision's and can still hold a task back; where they can hang a
 program is #3527's.
 
@@ -1427,7 +1427,7 @@ unstarted tasks as the stage allows, at least `task::cores()`, and pauses at
 the `async` where the queue is full.
 
 `task::Load` gains, counted by the runtime for the form since the last decision
-(ADR-326 D2's `Load` grows and never shrinks): `started`, the tasks that
+(ADR-net-serve-v1 D9's `Load` grows and never shrinks): `started`, the tasks that
 started, and `halted_first`, the tasks that reached their first pause or their
 end. D50's `ended`, `elapsed` and `shortest` stay; `Adaptive` reads `elapsed`
 for its beat and not `shortest`. The strategy is written in Nikaia and keeps

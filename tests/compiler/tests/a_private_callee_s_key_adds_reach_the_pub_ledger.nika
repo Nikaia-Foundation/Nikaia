@@ -21,7 +21,7 @@ fn ledger(nikaia: String, label: String, fill: String) throws {
     let map = "mut m: collections::HashMap[String, i64]"
     let source = f"use std::collections\nuse std::io\n\npub fn pass({map}) throws {o} fill(m) {c}\n\n{fill} fn fill({map}) throws {o}\n    let line = io::read_line()\n    m[line ?? \"\"] = 1\n{c}\n\nfn main() {o}{c}\n"
     fs::write("src/main.nika", tmp, source)
-    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     let mut entry: String = ""
     for line in fs::read_to_string("nikaia.contracts", tmp).lines() {

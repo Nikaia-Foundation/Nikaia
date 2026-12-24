@@ -1,0 +1,39 @@
+// **A certificate names a disjunction by its number, and the script written for
+// the query numbers them alike** (#4752): `(or a)` is written `a`, so a
+// disjunction of one part, or of none, takes no number. It took one, and a
+// certificate that split a later disjunction did not check against the script.
+use logic
+
+fn main() throws {
+	let mut arena = logic::TermArena::empty()
+	let x = arena.var("x")
+	let zero = arena.int(0)
+	let one = arena.int(1)
+	let two = arena.int(2)
+	let above = arena.le(zero, x)
+	let low = arena.le(x, zero)
+	let high = arena.le(two, x)
+	let single = arena.or([above])
+	let either = arena.or([low, high])
+	let facts = [single, either]
+	let goal = arena.unequal(x, one)
+	let certificate = match logic::lg_check(arena, facts, goal, logic::lg_budget()) {
+		logic::LgAnswer::Proved { certificate } => certificate,
+		else => {
+			println("not proved")
+			return
+		},
+	}
+	println(logic::lg_certificate_text(certificate))
+	println(f"query: {logic::lg_verify(arena, facts, goal, certificate) == null}")
+	let script = match logic::lg_smtlib_read(logic::lg_smtlib_write(arena, facts, goal)) {
+		logic::LgRead::Script(script) => script,
+		logic::LgRead::Failed(_) => {
+			println("not read")
+			return
+		},
+	}
+	let mut read = script.arena.clone()
+	let never = read.boolean(false)
+	println(f"script: {logic::lg_verify(read, script.assertions, never, certificate) == null}")
+}

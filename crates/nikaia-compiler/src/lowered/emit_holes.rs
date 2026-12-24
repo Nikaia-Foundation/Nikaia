@@ -390,7 +390,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn emit_holes_of<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, literal: &Expr) -> Vec<Expr> {
+    pub(crate) fn emit_holes_of<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, literal: &Expr) -> Vec<Expr> {
         let mut out: Vec<Expr> = vec![];
         match literal {
             Expr::LitInterpolated { parts, .. } => {
@@ -422,20 +422,20 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_holes_names_read<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, expr: &Expr) -> Vec<String> {
+    pub(crate) fn emit_holes_names_read<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr) -> Vec<String> {
         let mut out: Vec<String> = vec![];
         self.emit_holes_read_deep(world, host, expr, &mut out);
         out
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_holes_read_deep<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, expr: &Expr, out: &mut Vec<String>) {
+    pub(crate) fn emit_holes_read_deep<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, out: &mut Vec<String>) {
         self.emit_holes_read_in(world, host, expr, out);
         for block in check_visit_expr_blocks(expr) { self.emit_holes_read_block(world, host, block, out); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_holes_read_block<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, block: &Block, out: &mut Vec<String>) {
+    pub(crate) fn emit_holes_read_block<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block, out: &mut Vec<String>) {
         for stmt in block.stmts.iter() {
             for root in emit_holes_stmt_roots(&stmt.node) { self.emit_holes_read_in(world, host, root, out); }
             for inner in check_visit_stmt_blocks(&stmt.node) { self.emit_holes_read_block(world, host, inner, out); }
@@ -443,7 +443,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_holes_read_in<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, expr: &Expr, out: &mut Vec<String>) {
+    pub(crate) fn emit_holes_read_in<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, out: &mut Vec<String>) {
         match expr {
             Expr::Variable(name, _) => { let name = *name; out.push(nikaia_std::block::Text::from(world.words.resolve(name).to_string())); },
             Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() { out.push(nikaia_std::block::Text::from(world.words.resolve(field.name).to_string())); } } },

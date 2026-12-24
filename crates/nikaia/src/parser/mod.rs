@@ -1495,7 +1495,7 @@ grammar! {
             KW_TEST title:STRING body:block -> { Item::Test { name: title, body } }
 
         // Part III 15.1: `extern { fn getpid() -> i32 }`
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D1), and
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D1), and
         // `extern(library: "sqlite3") { … }` naming the system library the
         // functions come from (13.4,
         // [ADR-324](../../../../docs/specification/adr/adr-324.md) D2, D6).
@@ -1511,7 +1511,7 @@ grammar! {
         // say `NK1227` with the way out rather than a parse error at a quote.
         //
         // **A block holds two shapes since**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D7): a
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D7): a
         // signature, and an `opaque type … released by …`. They may interleave
         // freely in the source and are taken apart here, so nothing downstream
         // has to walk a list of two kinds.
@@ -1535,10 +1535,43 @@ grammar! {
 
         rule extern_member -> ExternMember =
             o:opaque_item -> { ExternMember::Opaque(o) }
-          | d:trait_method -> { ExternMember::Declared(d) }
+          | d:trait_method of:extern_result_of? released:extern_result_released?
+                grown:extern_result_grown? len:extern_result_len? -> {
+                let mut d = d;
+                d.node.ret_of = of;
+                d.node.ret_released = released;
+                d.node.ret_grown = grown;
+                d.node.ret_len = len;
+                ExternMember::Declared(d)
+            }
+
+        // **`-> Vec[u8]? released by sqlite3_free grown by sqlite3_realloc64
+        // len size`** (ADR-c-boundary-v2 D16, D18): memory the caller owns
+        // from the call on, the declaration of the same block that gives it
+        // back and the one that grows it. `grown` is not reserved, as
+        // `released` and `by` are not.
+        rule extern_result_released -> Symbol =
+            KW_RELEASED KW_BY name:NAME -> { name }
+
+        rule extern_result_grown -> Symbol =
+            KW_GROWN KW_BY name:NAME -> { name }
+
+        // **`-> ref Array[u8]? of stmt len sqlite3_column_bytes(stmt, column)`**
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D15,
+        // D19): memory a C function hands back, the handle whose memory it is
+        // and where its length comes from. Neither word is reserved, as
+        // `released` and `by` are not: each means something only here, after
+        // an `extern` declaration's result. What follows `len` is read as any
+        // expression, so that the checker can say which sources it takes
+        // (`NK1407`) rather than the parser stopping at an operator.
+        rule extern_result_of -> Symbol =
+            KW_OF name:NAME -> { name }
+
+        rule extern_result_len -> Expr =
+            KW_LEN source:expr -> { source }
 
         // **`opaque type T released by f`**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D7): an
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D7): an
         // address the language never dereferences, whose release is a `cleanup`
         // the compiler runs at the end of its scope (Part I 6.4).
         //
@@ -1708,6 +1741,10 @@ grammar! {
                     ret_from,
                     is_sync: sync,
                     can_throw: throws,
+                    ret_of: None,
+                    ret_released: None,
+                    ret_grown: None,
+                    ret_len: None,
                 }, Span::from(_span), d, a)
             }
 
@@ -1962,7 +1999,7 @@ grammar! {
                 ConfigParam { name, ty, default, default_span }
             }
 
-        // The default and where it is written (ADR-318 D7).
+        // The default and where it is written (ADR-option-default-v1 D7).
         rule option_default -> (Expr, Span) @= default:expr -> { (default, Span::from(_span)) }
 
         // The default is required, and that is what makes this an *option*: a
@@ -1988,7 +2025,7 @@ grammar! {
             }
 
         // A literal, as an option's default once had to be. The default is an
-        // expression now (ADR-318 D1): evaluated once where the function is
+        // expression now (ADR-option-default-v1 D1): evaluated once where the function is
         // declared, and recorded in the ledger as the literal of its value.
         rule literal_expr -> Expr =
             b:bool_lit -> { b }
@@ -2183,7 +2220,7 @@ grammar! {
             }
 
         // `size: i64 = 50` (ADR-331 D5): the default and where it is written,
-        // for the reason an option's has its span (ADR-318 D7).
+        // for the reason an option's has its span (ADR-option-default-v1 D7).
         rule field_default -> FieldDefault =
             "=" default:option_default -> { FieldDefault { value: default.0, span: default.1 } }
 
@@ -2237,18 +2274,25 @@ grammar! {
             // argument. `keep` is no reserved word (D13): when no name follows,
             // this arm fails and `keep: i64` is a parameter called `keep`.
             attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
             // **`comptime? n: i64`** (ADR-specialization-1 D1): a copy per
             // build-time value a call hands it, the function as written for
             // the rest.
           | attributes:attribute* KW_COMPTIME "?" name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
             }
             // **`comptime n: i64`** (ADR-333 D3): the argument is a build-time
             // value and the function is emitted once per value.
           | attributes:attribute* KW_COMPTIME name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+            }
+            // **`ref stmt: sqlite3_stmt`** (ADR-c-boundary-v2 D20): a C
+            // declaration's claim that the call only reads the handle. Parsed
+            // wherever a parameter stands, so the checker can say where it
+            // belongs (`NK1406`) rather than the parser stopping at the `:`.
+          | attributes:attribute* KW_REF name:NAME ":" ty:type_ref -> {
+                FnArg { name, ty, mutable: false, is_ref: true, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref from_param:param_from? -> {
                 // **`mut p: ref T` is `mut p: T`** (Part I, 6.5): a `ref` in a
@@ -2259,20 +2303,20 @@ grammar! {
                 if mutable.is_some() && ty.is_view && !ty.is_mut {
                     ty.is_view = false;
                 }
-                FnArg { name, ty, mutable: mutable.is_some(), keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: mutable.is_some(), is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
             }
           | attributes:attribute* UNDERSCORE ":" ty:type_ref -> {
-                FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern("_"), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           // **A type in the parameter list** (ADR-type-kinds-v1 D1): `fn schema[T](T)`,
           // a slot the call fills with a type rather than a value. It has no
           // name, and the empty name, which no program can write, is what
           // marks the slot for the checker and the emitter.
           | attributes:attribute* ty:type_ref peek(",") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* ty:type_ref peek(")") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
 
         // **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the text
@@ -2397,7 +2441,7 @@ grammar! {
           | ty:type_ref -> { (Some(ty), None) }
 
         // **`&[u8]` and `&mut [u8]`, what the C boundary lends**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D5): a run of
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D5): a run of
         // elements whose length the caller knows and the type does not.
         //
         // **Always behind a `&`**, which is the record's own shape: a bare `[T]`
@@ -2554,7 +2598,7 @@ grammar! {
             }
 
         // **The `&`, and whether a `mut` followed it**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D5). `&mut T`
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D5). `&mut T`
         // is a view the callee may write through, and the C boundary is the one
         // place this language writes one: a parameter's mutability is otherwise
         // the word in front of its *name*
@@ -3755,8 +3799,8 @@ grammar! {
             "??" e:coalesce_fallback -> { e }
           // **There is no postfix `??`**
           // ([ADR-279](../../../docs/specification/adr/adr-279.md) D3). Without
-          // this the reader of [ADR-289](../../../docs/specification/adr/adr-289.md)
-          // D3's own line got *expected one value* and a list of tokens - true,
+          // this the reader of [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md)
+          // D1's own line got *expected one value* and a list of tokens - true,
           // and no help at all to someone who wrote the two characters on
           // purpose. [Part III C.2](../../../docs/specification/30-nikaia-tooling.md)
           // asks for the reason and one concrete way out, and there are three.
@@ -4333,7 +4377,7 @@ grammar! {
           // ([ADR-292](../../../../docs/specification/adr/adr-292.md) D4).
           | s:select_expr -> { s }
           // Part III 15.1's other half, and it sits here for `select`'s reason
-          // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D3): a
+          // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D3): a
           // keyword and a block, which a PEG would otherwise read as a struct
           // literal called `unsafe`. `unsafe` is a reserved word now, so it
           // could not be one - but the ordering is the rule and not the
@@ -4951,7 +4995,7 @@ grammar! {
         // before the marker, taken verbatim; what it *means* is the target
         // grammar's business and is decided when it is lowered.
         // **A grammar from a package is `package::Grammar`**
-        // ([ADR-database-v1](../../../../docs/specification/adr/adr-database-v1.md) D20); one the
+        // ([ADR-database-v2](../../../../docs/specification/adr/adr-database-v2.md) D20); one the
         // program declares is bare.
         rule dsl_block_expr -> Expr =
             KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {
@@ -5260,13 +5304,19 @@ grammar! {
         rule KW_KEEP = "keep" not(ident)
 
         // The four words of `opaque type T released by f`
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D7). They
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D7). They
         // are **not** in `RESERVED`: each is a name everywhere else, and this
         // position is the only one that asks for it.
         rule KW_OPAQUE = "opaque" not(ident)
         rule KW_TYPE = "type" not(ident)
         rule KW_RELEASED = "released" not(ident)
         rule KW_BY = "by" not(ident)
+        // `of h` and `len n` after an `extern` declaration's result
+        // (ADR-c-boundary-v2 D15, D19): not reserved, as the four above.
+        rule KW_OF = "of" not(ident)
+        rule KW_LEN = "len" not(ident)
+        // `grown by g` after an `extern` declaration's result (D18).
+        rule KW_GROWN = "grown" not(ident)
         // `extern(library: …)` (ADR-324 D2): a name everywhere else, as the
         // four above are.
         rule KW_LIBRARY = "library" not(ident)
@@ -5366,7 +5416,7 @@ grammar! {
           | KW_TRAIT -> { 0 }
           | KW_WITH -> { 0 }
           // **Reserved with their constructs**
-          // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D1), which
+          // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D1), which
           // is what tells them from the four above: a word reserved so that a
           // reader can be told something is one `NK1117`'s help can tell them
           // about instead ([ADR-298](../../../../docs/specification/adr/adr-298.md)).
@@ -5522,7 +5572,7 @@ grammar! {
           | n:NAME -> { Some(n) }
 
         // Part III 15.1: `unsafe { … }`, the one place a call to an `extern`
-        // name may stand ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md)
+        // name may stand ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md)
         // D3). A block with a value and no other rule - what is inside is
         // checked exactly as anything else is, and what the word buys is that
         // the boundary is visible *at the call*.

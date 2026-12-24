@@ -35,6 +35,16 @@ push(&mut xs, 7);                   // a full block ends the task, here
   the turn's bytes whole. A full region takes a chunk of whole segments,
   within the budget, given back by the reset past it. Where no turn is open
   a turn cut goes to the pages, outside where no task runs.
+* **A turn has up to four regions** (D21, *Lives that cross take separate
+  regions*): 0 is its own, 1 to 3 hold one chunk or more once cut into.
+  `region(k)` makes `k` the one cuts go to until its guard is dropped, by
+  swapping the block's `turn_*` fields with `k`'s parked ones, so a cut reads
+  nothing about regions; `region_reset(k)` empties `k`. `Lives::start()`
+  opens the part of a turn that uses them: its drop empties what was taken
+  since, on every way out, and what an outer one took is out of its reach.
+  Where `k` cannot be had (an outer `Lives` holds it, or the budget has no
+  room for its first chunk) cuts stay where they went, and the turn's end
+  gives them back. Budget and tally count every region.
 * **A full block refuses** (`AllocError`); `push`, `reserve` and `extend` end
   the task in the cold `full`, outside the allocator (D6). A plain
   `Vec::push` on a refusal would abort the process, so every growth goes
@@ -71,7 +81,8 @@ push(&mut xs, 7);                   // a full block ends the task, here
   class and its own free list; a free from another thread goes onto the
   page's atomic list, which the owner takes back when its own runs out. An
   emptied page goes to a pool for any thread and class; pages are mapped
-  4 MiB at a time and kept. A thread's heap is left at its end for the next
+  4 MiB at a time and kept. A block's segments come from the same pool and go
+  back to it (ADR-327 D20). A thread's heap is left at its end for the next
   thread. Larger blocks, and alignments past 64, are `System`'s.
 
 ## Every `unsafe`, and why it is sound
@@ -80,19 +91,19 @@ push(&mut xs, 7);                   // a full block ends the task, here
 | :--- | :--- | :--- |
 | `impl Send for Block` | a block's raw pointer crosses threads with its task | the block's memory is reached only through `CURRENT`, while the task that owns the block is polled; between polls nothing points into it |
 | `Block::take`, `take_slow`, `run` | `start.add(at)` | `at + size` is checked to lie inside the page, or the run's pages are free and inside the block's `BLOCK` bytes |
-| `segment` (from `Block::first`, `next`) | `System.alloc(MEMORY)` | `MEMORY` has a non-zero size; a null answer is a refusal |
+| `segment_taken`, `segment_given` (`classes.rs`, from `segment`, `hand_back`, `Drop for Spares`) | a page of the pool as a block's segment, its header written again when it comes back | a page and a segment are 64 KiB aligned to their size (asserted while building); a page taken from the pool is on no list and no heap's, so the block alone reaches it, and the header is written before the page is pushed; under `cfg(kani)` both are `System`'s, with `MEMORY`'s layout |
 | `Block::next`, `whole`, `chained`, `in_chain`, `give_if_chained`, `give_chained`, `deciding`, `settle`, `decide`, `budget_running`, `budget_of_running` | the block's `chain` (`UnsafeCell`) as `&mut` or `&` | a block is reached only by the one thread that polls its task (`CURRENT`); each borrow ends inside the function, before `take` is called again, and no other borrow of the chain lives meanwhile |
 | `Block::whole` | `System.alloc(run_layout(n))` | the layout has a non-zero size; a null answer is a refusal |
 | `Block::give_chained`, `Drop for Block` | `System.dealloc(start, run_layout(n))` | a run is kept with the count it was allocated with, and is given back once: by its one allocation's free, or with the block |
 | `Block::grow` | `copy_nonoverlapping(ptr, moved, old)` | both are live cuts of at least `old` bytes, and two live cuts never share a byte: a cut's bytes return to a page only when its count frees the page |
-| `hand_back` (from `Drop for Block`, `give_chained`), `Drop for Spares` | `dealloc(memory, MEMORY)` | `memory` came from `alloc(MEMORY)` and nothing points into it any more: the task is over (its `Entered` is gone), its segment holds nothing (every page's count is nothing), or it is a spare |
+| `hand_back` (from `Drop for Block`, `give_chained`), `Drop for Spares` | `segment_given(memory)` | `memory` came from `segment_taken` and nothing points into it any more: the task is over (its `Entered` is gone), its segment holds nothing (every page's count is nothing), or it is a spare |
 | `impl GlobalAlloc for Counting` | the global allocator's contract, every call `Classes`' | each call hands the caller's arguments to `Classes` unchanged and returns its answer; the count touches only the `outside` `Cell` of the block in place (`current`), never memory, and allocates nothing. A block's own segments come from `System`, not through it, so a segment is never counted as held outside |
 | `impl GlobalAlloc for Classes` (`classes.rs`) | the global allocator's contract | a layout of up to 1 KiB and an alignment of at most 64 has a class (`class`), a pure function of the layout, so `dealloc` and `realloc` reach the class `alloc` used: a block of a class goes back to its page, any other layout to `System`, unchanged. A same-class `realloc` keeps the block, which holds the class's size; any other copies `min(old, new)` bytes into a new block and frees the old one |
 | `take`, `from_page`, `refill` | a page's header and free list through raw pointers | a page on a heap's lists is that heap's, and a heap is reached through `HEAP` only by the one thread it is set for (or the late heap under `LATE`); a block on a free list, or carved at `carved`, lies in its page after the header, is no live block's, and holds a `Free` while free |
-| `give` | the page header at `block & !(PAGE - 1)` | pages are aligned to `PAGE` and a block of a class lies inside one past its header; the header was written before the page's first block was handed out, and a page is never given back to the system |
+| `give` | the page header at `block & !(PAGE - 1)`, by the chunk's provenance `empty_page` exposed | pages are aligned to `PAGE` and a block of a class lies inside one past its header; the header was written before the page's first block was handed out, and a page is never given back to the system; the block's own provenance covers only the bytes asked for once a `Box` or a `Vec` held it, so the header, and the free list's link written into the block, are reached through the chunk's (ADR-pointers-v1 D11) |
 | `given_by_other` | a push onto the page's `remote`, and the owner's `pending` | only the atomic fields are touched; the owner is read before the push, the block keeps the page's count above nothing until the owner takes the list back, so the page stays its owner's meanwhile, and a heap is never freed |
 | `given_back`, `reopen`, `push`, `second`, `unlink` | a page's links and its place on the lists | the page and both lists are the calling thread's heap's; a page goes to the pool only with no block out, so no free can reach it there |
-| `Locked::with`, `Shared`, `Owner::drop`, `adopt`, `empty_page` | the pool of pages and of left heaps | `busy` admits one thread at a time; a page of the pool and a left heap are no thread's |
+| `Locked::with`, `Shared`, `Owner::drop`, `adopt`, `empty_page`, `pooled` | the pool of pages and of left heaps | `busy` admits one thread at a time; a page of the pool and a left heap are no thread's |
 | `new_heap`, `empty_page` | `System.alloc` of a heap, `write` of a heap or a page header | fresh memory of the layout written once before it is read; a chunk's pages lie inside the `CHUNK * PAGE` bytes mapped |
 | `platform::map` | `mmap`/`munmap`, `VirtualAlloc` (ADR-platform-layer-v1) | an anonymous private mapping touches no existing memory; the runs unmapped before and after the aligned run lie in the mapping just made and nothing points into them |
 | `current` | `CURRENT`'s pointer as `&Block` | it is set only by `enter` from a live `&Block` and reset when that `Entered` is dropped, which the block's owner holds for the poll |
@@ -115,12 +126,15 @@ push(&mut xs, 7);                   // a full block ends the task, here
 | `Boxed::at` | `ptr.write(value)` | fresh memory with `T`'s layout from the place's `allocate`, written once |
 | `Boxed::into_inner`, `Drop for Boxed` | `ptr.read()` or `drop_in_place`, then `free` | the value was written at construction; it is read or dropped once (`into_inner` takes the box into `ManuallyDrop`), and the memory freed once after |
 | `free` (from `Boxed`) | `Where::Turn.deallocate` | it frees by the address (D16): a cut of the turn region goes with its turn (D18), a cut of the running block goes back to it, any other pointer to the global allocator, which allocated it; a placed box is freed while its task is polled (D9) |
-| `Block::bump` | `base.add(at)` | `at + size` is checked against `turn_end`, the length of the space `turn_base` starts: the region's own four pages (a run of the block's) or a chunk of whole segments, both live while a turn is open |
+| `Block::bump` | `base.add(at)` | `at + size` is checked against `turn_end`, the length of the space `turn_base` starts: the region's own four pages (a run of the block's) or a chunk of whole segments, both live while a turn is open; a switch of region swaps the two together (D21) |
 | `Block::chunk` | `System.alloc(run_layout(n))` for a chunk of more than a segment; the chain's `extra`, the block's `chunks` and `turn_numbered` (`UnsafeCell`) as `&mut` | the layout has a non-zero size and a null answer is a refusal; the cells are reached only by the thread that polls the task, each borrow ending before anything reaches the block again |
 | `Block::in_chunk`, `turn_reset`, `give_chunks` | the block's `chunks`, `turn_numbered` and `chain` as `&` or `&mut` | as `Block::chunk`; `give_chunk` touches neither |
+| `Block::regions_made` | `System.alloc(REGIONS_LAYOUT)`, `write` | the layout has a size, a null answer is handed on as "no region", and the memory is written whole before it is read (D21) |
+| `Block::region_to`, `region`, `regions_reset`, `parked_chunks`, `Lives::start` and its `Drop` | the block's `Regions` and `chunks` as `&` or `&mut` | null is asked first; the `Regions` are the block's own, reached only by the thread that polls the task, and each borrow ends before anything reaches the block again; `region_to` moves a region's fields whole, so `turn_base` and `turn_end` always belong together, and a region is emptied only while cuts do not go to it and no outer `Lives` holds it (D21) |
+| `Drop for Block` of the `Regions` | `drop_in_place`, `System.dealloc(.., REGIONS_LAYOUT)` | allocated with that layout by `regions_made` and freed once, with the block, after the parked chunks are given back |
 | `give_chunk` (from `give_chunks`, `Drop for Block`) | `System.dealloc(start, run_layout(n))` | a chunk of more than a segment was allocated with that layout and is given back once: by the reset of the turn that took it, or with the block; a chunk of one segment goes back through `hand_back` |
 | `Where::grow` (a turn cut) | `copy_nonoverlapping(ptr, moved, old)` | a cut grows in place only where it is the last of the open turn (`Block::turn_grow`); any other is copied to a fresh cut of the pages (`Where::Block`), so an inner turn's reset never takes back an outer cut's growth: both are live cuts of at least `old` bytes, and the old cut is not reused before its turn ends |
-| `Where::deallocate` of a turn cut | nothing is freed | a cut of the turn region (`in_turn`: its own space or a chunk of an open turn) goes back whole with its turn (ADR-327 D18); the compiler places in `place::Turn` only what ends with the turn, so nothing reads it after the reset |
+| `Where::deallocate` of a turn cut | nothing is freed | a cut of the turn region (`in_turn`: its own space or a chunk of an open turn, in any of its regions) goes back whole with its turn (ADR-327 D18) or its region (D21); the compiler places in `place::Turn` only what ends with the turn, so nothing reads it after the reset |
 | `empty_at` (`List::new_in`, `Text::new_in`, `split_off`), `grow_exact_at`, `List::try_reserve` of a marked list | `Vec::from_raw_parts_in(mark, 0, 0, Address)`, or the parts of a new `Vec` written over a marked one | a `Vec` with no room allocates nothing and frees nothing, so its pointer only has to be non-null and aligned: a mark is a page-aligned static, given only to a `T` with a size and aligned to a page at most (else the pointer dangles); a marked `Vec` has no elements, so writing a new empty buffer over it drops nothing (D19) |
 | `Where::mark` | `NonNull::new_unchecked` over a static's address | a static's address is never null |
 | `Deref`, `DerefMut for Boxed` | `NonNull::as_ref`, `as_mut` | a live box holds a written value, and the borrow is the box's |
@@ -145,3 +159,10 @@ fresh one (D15), a task polled inside another, a block reused by the next task, 
 alignment past a page, text, and a box (D16): one pointer wide, a placed
 tree in the block and given back, an outside box freed outside inside a task,
 a clone outside, a box taken apart, and a full block ending the task.
+
+They run a turn's region too (D18): cuts in its space and in chunks past it,
+one longer than a segment, given back at the turn's end and by a panic, growth
+in place and by a move, and a mark inside a turn. And the regions beside
+it (D21): one emptied and used again while another's values are read, a value
+freed by its address, the cases where no region is given, nested `Lives`, and a
+block dropped while its regions hold chunks.

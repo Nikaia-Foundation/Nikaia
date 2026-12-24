@@ -510,7 +510,8 @@ impl CheckState {
             None => { },
             Some(rests) => { resting.extend(rests.iter().cloned()); },
         }
-        Some(if unsafe { nikaia_std::proven::sub::<i64>(at, 1) } < split.0 { unsafe { nikaia_std::proven::sub::<i64>(at, 1) } } else { split.0 })
+        let below = if at > 0 { unsafe { nikaia_std::proven::sub::<i64>(at, 1) } } else { -1 };
+        Some(if below < split.0 { below } else { split.0 })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -669,7 +670,8 @@ impl CheckState {
         let mut at = self.flow.changes_bound.len() as i64;
         while at > from && at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if unsafe { nikaia_std::proven::read(&self.flow.changes_bound, (at) as usize) }.1 == local.id {
+            let change = &match self.flow.changes_bound.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if change.1 == local.id {
                 self.flow.lanes_kept.insert(at);
                 return;
             }
@@ -695,7 +697,7 @@ impl CheckState {
         if broken.is_empty() { return; }
         let mut kept: Vec<CheckLanesPending> = vec![];
         for pending in self.flow.lanes_pending.iter() {
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match pending.bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |id| { broken.contains(&id) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match pending.bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |id| { broken.contains(&id) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 kept.push(pending.clone());
                 continue;
             }
@@ -704,7 +706,7 @@ impl CheckState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |said| { said.code == refusal.code && said.span == refusal.span }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.findings.push(refusal); }
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |said| { said.code == refusal.code && said.span == refusal.span }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.findings.push(refusal); }
         }
         self.flow.lanes_pending = kept;
     }
@@ -849,6 +851,29 @@ impl CheckState {
             self.findings.push(check_refusal("NK1171", span, format!("`{}` has no method called `{}`.", on.shown(), method), vec![format!("`{}` is a float lane's operation (ADR-377 D9).", method)], Some(help)));
         }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_register(level: &str, arch: &str) -> i64 {
+    let named = level == "x86-64-v3" || level == "x86-64-v4";
+    let wide = named || level.contains("target_feature=\"avx2\"");
+    if arch == "x86_64" && wide { 32 } else { 16 }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_one_register(state: &mut CheckState, level: &str, arch: &str, found: &Ty, span: &Span) {
+    let holds = check_simd_register(level, arch);
+    let value = unviewed_type(found);
+    let bytes = check_simd_bytes(&value);
+    let fits = match value {
+        Ty::Unknown | Ty::OpenInteger | Ty::Never => true,
+        Ty::Named { ref name, ref args, .. } => bytes != 0 && bytes <= holds || args.is_empty() && (a_number_name(name) || name == "bool"),
+        _ => false,
+    };
+    if fits { return; }
+    state.findings.push(check_refusal("NK1420", span, format!("`hint::here` takes a number, a `bool` or a vector of one register, and this is a `{}`.", value.text()), vec![format!("It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds {} bytes (ADR-hint-here-v1 D3).", holds)], Some(format!("Hand it one integer, float, `bool` or `simd::Fixed` of at most {} bytes: for a pair, call `hint::here` once for each of the two.", holds))));
 }
 
 pub(crate) fn simd_written(names: &winnow_grammar::InternerContext, name: &str, ty: &Type, span: &Span, out: &mut Vec<Finding>) {

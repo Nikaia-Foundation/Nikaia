@@ -22,7 +22,7 @@ pub(crate) fn emit_leaf_has_holes(parts: &[FPart]) -> bool {
 }
 
 #[inline(always)]
-pub(crate) fn emit_leaf_declares_words(world: &EmitWorld<'_, '_, '_, '_, '_>, entered: Option<&GrammarRule>) -> bool {
+pub(crate) fn emit_leaf_declares_words(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, entered: Option<&GrammarRule>) -> bool {
     match entered {
         None => return false,
         Some(rule) => {
@@ -54,7 +54,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_hole<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_hole<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if self.hole_wraps.contains_key(&at) {
             let wraps = match self.hole_wraps.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let wrapped = tier_hole_wrapped(node, &wraps);
@@ -67,7 +67,19 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_key<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, form: &FactKeyForm, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_key<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, form: &FactKeyForm, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let (named, closed) = match form {
+            FactKeyForm::PathView => ("std::path::Path::new(&(", "))"),
+            FactKeyForm::PathLent => ("&std::path::Path::new(&(", ")).to_path_buf()"),
+            FactKeyForm::PathKept => ("std::path::PathBuf::from(", ")"),
+            _ => ("", ""),
+        };
+        if !named.is_empty() {
+            out.push(named);
+            self.emit_expr(world, walk, out, host, index, depth, flow, scope)?;
+            out.push(closed);
+            return Ok(());
+        }
         let kind = match form {
             FactKeyForm::Lent => 2,
             FactKeyForm::Viewed => 3,
@@ -93,7 +105,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_postfix_base<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_postfix_base<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut parenthesise = false;
         if !flow.in_a_place {
             parenthesise = match node {
@@ -137,7 +149,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_nested<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, needs: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_nested<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, needs: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let parenthesise = match node {
             Expr::Binary { op, .. } => precedence(op) < needs || needs == precedence(&BinaryOp::Lt) && (precedence(op) == needs || self.ends_in_a_cast(world, node)),
             _ => self.emits_as_cast(world, node) && (needs == 255 || needs == precedence(&BinaryOp::Lt)),
@@ -150,7 +162,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_concatenated<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, side: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_concatenated<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, side: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let indexed = matches!(side, Expr::Index { .. } | Expr::Field { .. });
         if self.facts.lent_concatenated.contains(&node_key(side)) {
             out.push("::core::convert::AsRef::<str>::as_ref(&*");
@@ -170,7 +182,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_handed_back<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_handed_back<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let (before, after) = emit_leaf_wrapped(&self.facts.nullable_sites, at)?;
         out.push(&before);
         let is_null = matches!(value, Expr::LitNull(_));
@@ -187,7 +199,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_joined_name<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, parts: &[FPart], names: &[bool], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_joined_name<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, parts: &[FPart], names: &[bool], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         out.push("nikaia_std::fs::path::joined(&[");
         let mut hole: i64 = 0;
         let mut n = 0;
@@ -215,7 +227,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_format_string<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, parts: &[FPart], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_format_string<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, parts: &[FPart], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut head: String = String::from("\"");
         if self.escaped_holes.is_empty() { head.push_str(&format_of(parts)); } else {
             for part in parts.iter() {
@@ -246,7 +258,7 @@ impl EmitState {
                     out.push(", ");
                     let copied = n < changing;
                     n += 1;
-                    if copied { out.push("ToOwned::to_owned(&("); }
+                    if copied { out.push("::std::borrow::ToOwned::to_owned(&("); }
                     let escaped = self.escaped_holes.contains(&node_key(expr));
                     if escaped { out.push(&format!("nikaia_std::text::escape_control(&format!(\"{}\", ", a_hole_format((spec).as_deref()))); }
                     self.emit_core_hole(world, walk, out, host, at as i64, expr, depth, flow, scope)?;
@@ -259,7 +271,7 @@ impl EmitState {
         Ok(())
     }
     #[inline(always)]
-    pub(crate) fn emit_leaf_calls_a_changing_method(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn emit_leaf_calls_a_changing_method(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         for inner in visited_in_expr(expr) {
             match inner {
                 Expr::MethodCall { method, .. } => {
@@ -274,7 +286,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_string<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_string<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match node {
             Expr::LitStr { text, .. } => { if self.facts.owned_texts.contains(&node_key(node)) { out.push(&format!("String::from(\"{}\")", text)); } else { out.push(&format!("\"{}\"", text)); } },
             Expr::LitInterpolated { parts, .. } => {
@@ -299,7 +311,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_dsl_parameters<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, args: i64, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_dsl_parameters<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, args: i64, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if config.is_empty() || !self.dsl_drivers.contains(nikaia_std::index::as_text(&callee)) { return Ok(()); }
         let mut names: Vec<String> = vec![];
         names.reserve(config.iter().size_hint().0); for a in config.iter() { names.push(emit_text(world, a.name)); }
@@ -318,7 +330,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_method_options<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: winnow_grammar::Symbol, on_node: i64, args: i64, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_method_options<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: winnow_grammar::Symbol, on_node: i64, args: i64, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let name = emit_text(world, method);
         if self.dsl_drivers.contains(nikaia_std::index::as_text(&name)) { return Ok(()); }
         let options = match self.facts.method_options.get(&(on_node, name)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
@@ -344,7 +356,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_guard_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, guard: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_guard_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, guard: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let reopening = self.emit_core_guard_reopening(world, host, pattern, guard);
         if reopening.is_empty() {
             self.emit_expr(world, walk, out, host, guard, depth, flow, scope)?;
@@ -359,7 +371,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_call_positions<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_call_positions<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         for c in config.iter() {
             if emit_text(world, c.name) == "positions" {
                 out.push("let __wg_positions: winnow_grammar::Positions = ");
@@ -373,7 +385,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_call_reading<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<&'static str, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_call_reading<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<&'static str, nikaia_std::error::Thrown<EmitRefused>> {
         for c in config.iter() {
             if emit_text(world, c.name) == "item_cap" {
                 out.push("let __wg_reading = { let __wg_cap: i64 = ");
@@ -387,7 +399,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_grammar_each<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, rule: &GrammarRule, name: &str, lowered: &str, rule_name: &str, input: &Expr, values: &[Expr], config: &[ConfigArg], table: Option<&Expr>, body: &EmitOut, question: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_grammar_each<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, rule: &GrammarRule, name: &str, lowered: &str, rule_name: &str, input: &Expr, values: &[Expr], config: &[ConfigArg], table: Option<&Expr>, body: &EmitOut, question: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let read = self.facts.stream_entries.contains(&node_key(input));
         if read {
             let key = node_key(input);
@@ -475,13 +487,13 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_grammar_entry<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, grammar_symbol: winnow_grammar::Symbol, entry: winnow_grammar::Symbol, input: &Expr, values: &[Expr], config: &[ConfigArg], parallelism: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_grammar_entry<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, grammar_symbol: winnow_grammar::Symbol, entry: winnow_grammar::Symbol, input: &Expr, values: &[Expr], config: &[ConfigArg], parallelism: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let question: String = match flow.caught {
             true => String::from(""),
             false => String::from("?"),
         };
         let name = emit_text(world, grammar_symbol);
-        if !self.grammars.contains_key(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no grammar called `{}` in this file.", name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
+        if !self.grammars.contains_key(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no grammar called `{}` in this file.", name), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
         let def = match self.grammars.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let mut found = false;
         let mut parallel = false;
@@ -499,8 +511,8 @@ impl EmitState {
         }
         if !found {
             let rule = emit_text(world, entry);
-            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, name, rule), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("Grammar `{}` has no entry called `{}`.", name, rule), at: Some(flow.statement) }, &"emit_core_grammar_entry"));
+            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("Grammar `{}` has no entry called `{}`.", name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
         }
         let mut over = "";
         let mut lowered: String = nikaia_std::block::Text::from(name.to_string());
@@ -545,10 +557,10 @@ impl EmitState {
                 None => String::from(""),
                 Some(ref ty) => emit_text(world, ty.name),
             };
-            if self.emit_stream_item_views(&item_name) { self.emit_stream_thread_refused(&walk, &format!("{}::{}", name, rule_name), &item_name, Some(flow.statement))?; }
+            if self.emit_stream_item_views(&item_name) { self.emit_stream_thread_refused(&walk, &format!("{}::{}", name, rule_name), &item_name, flow.refused_at())?; }
             let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
             let read = self.facts.stream_entries.contains(&node_key(input));
-            if self.facts.awaited_stream_entries.contains(&node_key(input)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The compiler can't walk a `net::Stream` through `{}::{}` here yet: only in a `for` whose body does not pause.", name, rule_name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
+            if self.facts.awaited_stream_entries.contains(&node_key(input)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The compiler can't walk a `net::Stream` through `{}::{}` here yet: only in a `for` whose body does not pause.", name, rule_name), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
             if read {
                 out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ");
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
@@ -677,7 +689,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_template_segments<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, site: i64, segments: &[Segment], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_template_segments<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, site: i64, segments: &[Segment], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         for segment in segments.iter() {
             match segment {
@@ -685,7 +697,7 @@ impl EmitState {
                 Segment::Hole { expr, .. } => {
                     if !self.template_holes.contains_key(&(site, nikaia_std::block::Text::from(expr.to_string()))) {
                         let said = nikaia_std::index::or(self.template_errors.get(&(site, nikaia_std::block::Text::from(expr.to_string()))), || "");
-                        return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The template hole `{{{}}}` can't be read. {}", expr, said), at: Some(flow.statement) }, &"emit_core_template_segments"));
+                        return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The template hole `{{{}}}` can't be read. {}", expr, said), at: flow.refused_at() }, &"emit_core_template_segments"));
                     }
                     let parsed = match self.template_holes.get(&(site, nikaia_std::block::Text::from(expr.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&format!("{}__html.push_str(&::nikaia_std::html::Render::render(&", pad));
@@ -704,27 +716,27 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_template<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: &str, context: Option<winnow_grammar::Symbol>, content: &str, site: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_template<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: &str, context: Option<winnow_grammar::Symbol>, content: &str, site: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if is_deferred(name, content) {
             if context.is_some() {
                 let given = match context { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` with `:name` holes can't take a context, but `{}` was given.", name, emit_text(world, given)), at: Some(flow.statement) }, &"emit_core_template"));
+                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` with `:name` holes can't take a context, but `{}` was given.", name, emit_text(world, given)), at: flow.refused_at() }, &"emit_core_template"));
             }
             let trimmed: String = nikaia_std::block::Text::from(content.trim().to_string());
             out.push(&rust_string(&trimmed));
             return Ok(());
         }
-        if name != "html" { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` has no `:name` holes, and `{}` isn't a language the compiler knows. Add `:name` holes for the parameters, or use `dsl html`.", name, name), at: Some(flow.statement) }, &"emit_core_template")); }
+        if name != "html" { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl {} {{ … }}` has no `:name` holes, and `{}` isn't a language the compiler knows. Add `:name` holes for the parameters, or use `dsl html`.", name, name), at: flow.refused_at() }, &"emit_core_template")); }
         if context.is_some() {
             let given = match context { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl html` can't take a context, but `{}` was given.", emit_text(world, given)), at: Some(flow.statement) }, &"emit_core_template"));
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`dsl html` can't take a context, but `{}` was given.", emit_text(world, given)), at: flow.refused_at() }, &"emit_core_template"));
         }
         let framed: String = nikaia_std::block::Text::from(content.trim().to_string());
         let segments = match split(&framed) {
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
-                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("{}", error), at: Some(flow.statement) }, &"emit_core_template"))
+                return Err(nikaia_std::error::throwing(EmitRefused { message: format!("{}", error), at: flow.refused_at() }, &"emit_core_template"))
             },
         };
         let unsafe_holes = illegal(&segments);
@@ -746,7 +758,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_block<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, block: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_block<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, block: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let group = self.emit_async_body_group(block);
         if group != 0 && !walk.async_groups.contains(&group) {
             out.push("{ ");
@@ -761,7 +773,7 @@ impl EmitState {
         Ok(())
     }
     #[inline(always)]
-    pub(crate) fn note_owned_either_tails(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, then_block: &Block, else_block: Option<&Block>, tail: &EmitTail) {
+    pub(crate) fn note_owned_either_tails(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, then_block: &Block, else_block: Option<&Block>, tail: &EmitTail) {
         let is_value = matches!(tail, EmitTail::Value);
         let otherwise = match else_block { Some(__nikaia_value) => __nikaia_value, None => return };
         if !is_value { return; }
@@ -784,7 +796,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_if_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, condition: &Expr, then_block: &Block, else_block: Option<&Block>, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_if_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, condition: &Expr, then_block: &Block, else_block: Option<&Block>, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let then_value = emit_if_only_value(then_block);
         let else_value = match else_block {
             None => None,
@@ -852,7 +864,7 @@ pub(crate) fn emit_bytes_grammar(name: &str) -> String { format!("{}OverBytes", 
 
 pub(crate) fn emit_fold_options(book: &str, rule: &str) -> String { format!("__nk_fold_{}_{}", book, rule) }
 
-pub(crate) fn emit_leaf_a_changing_method(world: &EmitWorld<'_, '_, '_, '_, '_>, wanted: &str) -> bool {
+pub(crate) fn emit_leaf_a_changing_method(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, wanted: &str) -> bool {
     for item in world.items.iter() {
         match &item.node {
             Item::Impl { methods, .. } => {

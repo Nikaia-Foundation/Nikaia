@@ -22,7 +22,7 @@ pub(crate) fn sv_uf<T: SvTh>(inner: T, query: &SvQuery, names: &[String]) -> SvU
         uf.arith.push(false);
         c = unsafe { nikaia_std::proven::add::<u32>(c, 1) };
     }
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (a, atom) = __nikaia_item; 
         if sv_euf_sides(&query.atoms, a).is_none() {
             for col in atom.row.cols.iter() {
@@ -40,7 +40,7 @@ pub(crate) fn sv_uf<T: SvTh>(inner: T, query: &SvQuery, names: &[String]) -> SvU
             if !*(&is_app[nikaia_std::index::at(arg as i64)]) { uf.leaf(arg); }
         }
     }
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (a, _) = __nikaia_item; 
         let (x, y) = match sv_euf_sides(&query.atoms, a) { Some(__nikaia_value) => __nikaia_value, None => continue };
         for col in [x, y] { if !*(&is_app[nikaia_std::index::at(col as i64)]) { uf.leaf(col); } }
@@ -56,7 +56,7 @@ pub(crate) fn sv_uf<T: SvTh>(inner: T, query: &SvQuery, names: &[String]) -> SvU
         uf.col_of.push(app.col);
     }
     uf.eg.close();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.atoms.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (a, _) = __nikaia_item; 
         let (x, y) = match sv_euf_sides(&query.atoms, a) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let nx = *(&uf.node[nikaia_std::index::at(x as i64)]);
@@ -125,7 +125,7 @@ impl<T: SvTh> SvUf<T> {
     pub(crate) fn merged(&self) -> Option<collections::BTreeMap<String, i64>> {
         let mut values = self.inner.model();
         let by_node = match self.class_values(&values, true) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, v) = __nikaia_item; 
             values.insert(nikaia_std::block::Text::from((*(&self.names[nikaia_std::index::at(*(&self.col_of[nikaia_std::index::at(i)]) as i64)])).to_string()), v);
         } } } }
@@ -135,7 +135,7 @@ impl<T: SvTh> SvUf<T> {
     pub(crate) fn relaxed(&self) -> collections::BTreeMap<String, i64> {
         let mut values = self.inner.model();
         let by_node = match self.class_values(&values, false) { Some(__nikaia_value) => __nikaia_value, None => return values };
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match by_node.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, v) = __nikaia_item; 
             let col = *(&self.col_of[nikaia_std::index::at(i)]) as i64;
             if !*(&self.arith[nikaia_std::index::at(col)]) { values.insert(nikaia_std::block::Text::from((*(&self.names[nikaia_std::index::at(col)])).to_string()), v); }
@@ -265,7 +265,7 @@ pub(crate) fn sv_euf_split(apps: &[SvUfTerm], model: &LgModel) -> Vec<SvPair> {
     let mut out: Vec<SvPair> = vec![];
     let mut first: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut broken: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match apps.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match apps.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, app) = __nikaia_item; 
         let mut key = nikaia_std::block::Text::from(app.func.to_string());
         for arg in app.args.iter() { key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!(",{}", nikaia_std::index::or(model.values.get(nikaia_std::index::as_text(&arg)), || 0)))); }
@@ -344,7 +344,7 @@ pub(crate) fn sv_uf_test_lines(files: &[(String, String)]) -> String {
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let head = "(set-logic QF_UF)(declare-sort U 0)(declare-fun f (U) U)(declare-const a U)(declare-const b U)(declare-const c U)";
     let out = sv_uf_test_lines(&vec![(String::from("congruence"), format!("(set-info :status unsat){}(assert (= a b))(assert (not (= (f a) (f b))))(check-sat)", head)), (String::from("chain"), format!("(set-info :status unsat){}(assert (= a b))(assert (= b c))(assert (not (= (f (f a)) (f (f c)))))(check-sat)", head)), (String::from("twice"), format!("(set-info :status unsat){}(assert (= (f (f (f a))) a))(assert (= (f (f (f (f (f a))))) a))(assert (not (= (f a) a)))(check-sat)", head)), (String::from("satisfiable"), format!("(set-info :status sat){}(assert (not (= (f a) (f b))))(assert (= (f c) a))(check-sat)", head)), (String::from("case"), format!("(set-info :status unsat){}(assert (or (= a b) (= a c)))(assert (not (= (f a) (f b))))(assert (not (= (f a) (f c))))(check-sat)", head)), (String::from("integer"), String::from("(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (= x y))(assert (> (g x) (g y)))(check-sat)")), (String::from("bounds"), String::from("(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (<= x y))(assert (<= y x))(assert (> (g x) (g y)))(check-sat)")), (String::from("apart"), String::from("(set-info :status sat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (<= 0 x))(assert (<= x 1))(assert (<= 0 y))(assert (<= y 1))(assert (> (g x) (+ (g y) 1)))(check-sat)")), (String::from("sum"), String::from("(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (= (+ x 1) (+ y 1)))(assert (not (= (g x) (g y))))(check-sat)")), (String::from("choice"), String::from("(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(assert (= (g (ite (> x 0) x 1)) 1))(assert (= x 0))(assert (not (= (g 1) 1)))(check-sat)"))]);
-    let expected = vec!["congruence new: proved 0", "congruence new-fm: proved 0", "congruence new-simplex: proved 0", "chain new: proved 0", "chain new-fm: proved 0", "chain new-simplex: proved 0", "twice new: proved 0", "twice new-fm: proved 0", "twice new-simplex: proved 0", "satisfiable new: refuted 2", "satisfiable new-fm: refuted 2", "satisfiable new-simplex: refuted 2", "case new: proved 1", "case new-fm: proved 1", "case new-simplex: proved 1", "integer new: proved 4", "integer new-fm: unknown (no contradiction) 2", "integer new-simplex: proved 4", "bounds new: proved 4", "bounds new-fm: unknown (no contradiction) 2", "bounds new-simplex: proved 4", "apart new: refuted 14", "apart new-fm: unknown (no contradiction) 2", "apart new-simplex: refuted 14", "sum new: proved 0", "sum new-fm: proved 0", "sum new-simplex: proved 0", "choice new: proved 10", "choice new-fm: proved 27", "choice new-simplex: proved 10"];
+    let expected = vec!["congruence new: proved 0", "congruence new-fm: proved 0", "congruence new-simplex: proved 0", "chain new: proved 0", "chain new-fm: proved 0", "chain new-simplex: proved 0", "twice new: proved 0", "twice new-fm: proved 0", "twice new-simplex: proved 0", "satisfiable new: refuted 2", "satisfiable new-fm: refuted 2", "satisfiable new-simplex: refuted 2", "case new: proved 1", "case new-fm: proved 1", "case new-simplex: proved 1", "integer new: proved 4", "integer new-fm: proved 2", "integer new-simplex: proved 4", "bounds new: proved 4", "bounds new-fm: proved 2", "bounds new-simplex: proved 4", "apart new: refuted 14", "apart new-fm: refuted 8", "apart new-simplex: refuted 14", "sum new: proved 0", "sum new-fm: proved 0", "sum new-simplex: proved 0", "choice new: proved 10", "choice new-fm: proved 27", "choice new-simplex: proved 10"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

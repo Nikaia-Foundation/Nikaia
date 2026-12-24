@@ -42,7 +42,7 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain(repo)
 	let cache = f"{repo}/target/nikaia-project-tests/yaml-facade"
-	process::run(
+	process::command(
 		nikaia.clone(),
 		[
 			"run",
@@ -57,8 +57,6 @@ fn main() throws {
 			f"{repo}/packages/yaml",
 			nikaia,
 			cache,
-		]; stdout: process::Stream::Inherited,
-		stderr: process::Stream::Inherited,
-		dir: repo,
-	)
+		],
+	).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).dir(repo).run()
 }

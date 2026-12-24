@@ -41,10 +41,10 @@ fn main() throws {
         ("f32", "1e300"),
     ]
     for (into, value) in cases {
-        let out = process::run(
+        let out = process::command(
             "sh",
-            ["-c", f"\"$0\" run convert.nika -- {into} {value}", toolchain()]; dir: tmp.clone(),
-        )
+            ["-c", f"\"$0\" run convert.nika -- {into} {value}", toolchain()],
+        ).dir(tmp).run()
         println(f"{into} {value}: exit {out.code}, {out.stdout.trim()}{stops(out.stderr)}")
     }
 }

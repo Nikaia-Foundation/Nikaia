@@ -228,13 +228,13 @@ impl Scan {
     // this was written - see `contracts::sync`.
     pub(crate) fn ended_with(&self, word: &str) -> bool {
         let tail: String = self.tail.iter().copied().collect();
-        tail.ends_with(AsRef::<str>::as_ref(word))
+        tail.ends_with(::core::convert::AsRef::<str>::as_ref(word))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn saw(&self, word: &str) -> bool {
         let tail: String = self.tail.iter().copied().collect();
-        tail.contains(AsRef::<str>::as_ref(word))
+        tail.contains(::core::convert::AsRef::<str>::as_ref(word))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

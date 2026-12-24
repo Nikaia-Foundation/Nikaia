@@ -26,7 +26,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -34,7 +34,7 @@ fn sh(dir: String, script: String) -> String throws {
 // The lines of the two new checks of a builder's pre-push run, and what they
 // say, without hashes, and its exit code.
 fn steps(nikaia: String, work: ref fs::Root) -> String throws {
-	let out = process::run(
+	let out = process::command(
 		nikaia,
 		[
 			"run",
@@ -42,8 +42,8 @@ fn steps(nikaia: String, work: ref fs::Root) -> String throws {
 			"--",
 			"--only",
 			"lowered-digest,derived",
-		]; dir: work.path().to_text(),
-	)
+		],
+	).dir(work.path().to_text()).run()
 	let mut lines = String()
 	for line in out.stdout.lines() {
 		let shown = line.find(": hashes ")?.start

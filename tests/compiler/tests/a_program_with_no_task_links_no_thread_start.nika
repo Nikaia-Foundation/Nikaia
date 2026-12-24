@@ -23,24 +23,24 @@ fn toolchain() -> String throws {
 }
 
 fn imported(dir: String, name: String, symbol: String) -> String throws {
-    let found = process::run("sh", ["-c", f"nm -D --undefined-only {dir}/{name}/target/nikaia/bin/{name} | grep -c '{symbol}@'"])
+    let found = process::command("sh", ["-c", f"nm -D --undefined-only {dir}/{name}/target/nikaia/bin/{name} | grep -c '{symbol}@'"]).run()
     return found.stdout.trim().clone()
 }
 
 fn main() throws {
     let tmp = fs::scratch()
     let dir = tmp.path().to_text()
-    process::run("mkdir", ["-p", f"{dir}/calm/src", f"{dir}/busy/src"])
+    process::command("mkdir", ["-p", f"{dir}/calm/src", f"{dir}/busy/src"]).run()
     fs::write("calm/nikaia.toml", tmp, "[package]\nname = \"calm\"\nversion = \"0.1.0\"\n\n[build]\nlink = \"dynamic\"\n")
     fs::write("calm/src/main.nika", tmp, "use std::fs\n\nfn main() throws {\n\tlet text = fs::read_to_string(\"nikaia.toml\", fs::Root::Anywhere)\n\tprintln(text.bytes.len())\n}\n")
     fs::write("busy/nikaia.toml", tmp, "[package]\nname = \"busy\"\nversion = \"0.1.0\"\n\n[build]\nlink = \"dynamic\"\n")
     fs::write("busy/src/main.nika", tmp, "use std::fs\n\nfn size(path: String) -> i64 throws {\n\treturn fs::read_to_string(path, fs::Root::Anywhere).bytes.len() as i64\n}\n\nfn main() throws {\n\tlet p = (async size(\"nikaia.toml\"), async size(\"nikaia.toml\"))\n\tprintln(p.0 + p.1)\n}\n")
     for name in ["calm", "busy"] {
-        let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{dir}/{name}")
+        let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(f"{dir}/{name}").run()
         if built.code != 0 {
             println(built.stdout)
         }
-        let ran = process::run(f"{dir}/{name}/target/nikaia/bin/{name}", []; dir: f"{dir}/{name}")
+        let ran = process::command(f"{dir}/{name}/target/nikaia/bin/{name}", []).dir(f"{dir}/{name}").run()
         print(f"{name}: {ran.stdout}")
         for symbol in ["pthread_create", "eventfd", "opendir", "pthread_join", "clock_nanosleep"] {
             println(f"{name} imports {symbol}: {imported(dir, name, symbol)}")

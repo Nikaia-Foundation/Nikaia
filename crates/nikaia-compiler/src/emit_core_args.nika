@@ -663,7 +663,7 @@ impl EmitState {
 		for part in parts {
 			match part {
 				FPart::Hole { expr, at, .. } => {
-					out.push("AsRef::<str>::as_ref(&(")
+					out.push("::core::convert::AsRef::<str>::as_ref(&(")
 					self.emit_core_hole(world, walk, out, host, at as i64, expr, depth, flow, scope)
 					out.push(")), ")
 				},
@@ -701,7 +701,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		out.push("AsRef::<str>::as_ref(&(")
+		out.push("::core::convert::AsRef::<str>::as_ref(&(")
 		if as_receiver {
 			self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
 		} else {
@@ -1029,7 +1029,7 @@ impl EmitState {
 		// "warn"`** (ADR-raw-sinks-1 D7): the call opens the path as under
 		// `Dir(".")`, so one that leaves it throws `io::IoError::Outside`.
 		// A check of another sink (a negative id: the start of an argument
-		// of `process::run` handed through a parameter, D18) is the
+		// of `process::command` handed through a parameter, D18) is the
 		// argument's own, written by `emit_expr` (#2694).
 		if (self.raw_path_checks.get(node_key(arg)) ?? -1) >= 0 {
 			out.push("&nikaia_std::runtime::root_confined(&(")
@@ -1131,7 +1131,11 @@ impl EmitState {
 		}
 		// **A part of a variant that is boxed is built in its box** (ADR-246 D3),
 		// around everything else this argument is written with.
-		let boxed_here = i < boxed_mask.len() && boxed_mask[i]
+		// **A box moved through is handed on as it is** (#4763): the name the
+		// arm left shut, written bare.
+		let boxed_here = i < boxed_mask.len()
+			&& boxed_mask[i]
+			&& !self.facts.boxes_kept.contains(node_key(arg))
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
 		if boxed_in {
@@ -1185,10 +1189,12 @@ impl EmitState {
 		// the checker found it by the entry the call resolved to (`str::repeat`,
 		// never a function of the program's own that is called `repeat`), not
 		// where the argument is written only in literals, and a `usize` a C
-		// declaration names is one too (ADR-c-boundary-v1 D6).
+		// declaration names is one too (ADR-c-boundary-v2 D6). A literal Rust
+		// cannot read as a `usize` (a negative one, one above `i32`) is
+		// converted like any other count (#4084).
 		let wants_a_size = self.takes_a_size(world, callee, i)
 			|| self.facts.count_args.contains(node)
-		let count = wants_a_size && !only_literals(arg)
+		let count = wants_a_size && !(only_literals(arg) && a_size_as_written(arg))
 		// **The caller writes no `&`** (ADR-views-v5 D1): where the callee reads this
 		// argument rather than keeping it, the reference is the compiler's. A
 		// literal is a view already (ADR-text-representation-v2 D5). Text made a file's name for
@@ -1236,7 +1242,7 @@ impl EmitState {
 		let future = emit_arg_is_closure(arg)
 			&& self.facts.future_lambdas.contains(node)
 			&& !self.facts.kept_lambdas.contains_key(node)
-		// **The pointer a C declaration takes** (ADR-c-boundary-v1 D5).
+		// **The pointer a C declaration takes** (ADR-c-boundary-v2 D5).
 		let mut pointer = 0
 		if self.foreign_params.contains_key(callee) {
 			let params = self.foreign_params.get(callee) ?? return
@@ -1517,9 +1523,11 @@ impl EmitState {
 		} else if pointer == 2 {
 			out.push(".as_mut_ptr()")
 		}
-		// **A handle is lent unless this call is its cleanup** (D3).
+		// **A handle is lent unless this call is its cleanup** (D3): `&mut`
+		// where the parameter says `mut` (D20), so the caller's `let mut` is
+		// the `mut` the call needs, never rustc's `unused_mut`.
 		if pointer == 6 {
-			out.push(".lent()")
+			out.push(if change { ".lent_mut()" } else { ".lent()" })
 		}
 		if held {
 			out.push(")")
@@ -1671,7 +1679,11 @@ impl EmitState {
 						awaited.push(name)
 					}
 				}
-				let inner = EmitScope::plain() with { changed: changed, awaited: awaited }
+				let inner = EmitScope::plain() with {
+					origin: scope.origin.clone(),
+					changed: changed,
+					awaited: awaited,
+				}
 				// **Code whose type says `throws` hands back a `Result`**
 				// (#1360), as a kept lambda does: a failing call in the body
 				// leaves through its `?`, and the value goes inside the `Ok`.
@@ -1852,7 +1864,7 @@ impl EmitState {
 				out.push(".await")
 			}
 			if fails {
-				out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(Into::into(__nikaia_error)) }")
+				out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(::core::convert::Into::into(__nikaia_error)) }")
 			} else {
 				out.push(".absurd()")
 			}
@@ -1902,7 +1914,7 @@ impl EmitState {
 			if pauses {
 				out.push(".await")
 			}
-			out.push(".map_err(Into::into)")
+			out.push(".map_err(::core::convert::Into::into)")
 			return
 		}
 		if arity < 0 && lent.len() > 0 {
@@ -2159,7 +2171,7 @@ fn emit_call_consuming_twin(world: ref EmitWorld, key: String) -> String {
 
 /// `std`'s entries that run a kept function in a task of their own and have a
 /// twin for a target with threads (ADR-threads-v3 D7), named `<name>_on_pool`: a function, or a
-/// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
+/// method by its ledger key (`net::Listener::serve`, ADR-net-serve-v1 D11).
 fn emit_call_on_the_pool(key: String) -> bool {
 	return key == "net::serve"
 		|| key == "net::Listener::serve"
@@ -2402,15 +2414,6 @@ fn emit_async_group_name(group: i64) -> String {
 	return f"__group_{group}"
 }
 
-/// Where a refusal of `async` stands: the statement's start, or nowhere
-/// where the walk knows none (`-1`).
-fn emit_async_at(statement: i64) -> i64? {
-	if statement < 0 {
-		return null
-	}
-	return statement
-}
-
 /// **A name of a pending value two tasks or more read** (D8, #986), as the
 /// read without its brackets, `*__task_N.join_now()?`; empty for any other
 /// argument.
@@ -2632,7 +2635,7 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, func, depth, flow, scope)
 		}
 		// **What runs a kept function in a task of its own** - `net::serve`'s
-		// handler (ADR-326 D1), a supervisor's children (ADR-328) - has a twin
+		// handler (ADR-net-serve-v1 D8), a supervisor's children (ADR-328) - has a twin
 		// where tasks run on threads, whose functions cross one: the pool's, as
 		// `spawn` has, from one written call.
 		if host.overlaps_user_code() {
@@ -2868,7 +2871,7 @@ impl EmitState {
 		}
 		// Not passed, so the declaration's default is the value. It is a
 		// literal, and Nikaia spells a literal the way the language below does
-		// (ADR-grammar-lowering-v1 D2). A list crosses as the view the parameter is (ADR-318
+		// (ADR-grammar-lowering-v1 D2). A list crosses as the view the parameter is (ADR-option-default-v1
 		// D4): `[4, 5]` for a `ref Vec[i64]` is a list lent for the call.
 		if option.default.starts_with("[") && option.ty.is_a_view() {
 			out.push("&vec!")
@@ -2937,6 +2940,7 @@ impl EmitState {
 			changed: scope.changed.clone(),
 			tasks_channel: channel.clone(),
 			tasks_function: owner.clone(),
+			fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 		}
 		self.emit_core_block(world, walk, out, host, body, depth, failing, inner, EmitTail::Value)
 	}
@@ -3089,7 +3093,7 @@ impl EmitState {
 		if !walk.async_groups.contains(group) {
 			throw EmitRefused {
 				message: "The compiler can't translate `async e` yet where its group's block is not lowered as a group: put it in `async { … }`.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		let outer = emit_call_tasks_channel(flow, scope)
@@ -3097,7 +3101,7 @@ impl EmitState {
 		if flow.handled_here {
 			throw EmitRefused {
 				message: "The compiler can't translate `async e` under a `catch` yet.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		// **A task that fails in the function's channel** (D35, #1355): its
@@ -3158,6 +3162,7 @@ impl EmitState {
 			changed: scope.changed.clone(),
 			tasks_channel: channel.clone(),
 			tasks_function: owner,
+			fails_with: if own == scope.channel { scope.fails_with.clone() } else { [] },
 		}
 		// **A child task's fallback waits for its handle's word** (D22,
 		// #2808): a `join` under a `catch` takes the failure, any other end
@@ -3461,7 +3466,7 @@ impl EmitState {
 		if deferred && (kind != "handle" || (paused && !walk.async_keeps)) {
 			throw EmitRefused {
 				message: "The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		// **A task on a stepper runs in its ticks** (ADR-steps-v1 D1, D3,
@@ -3475,7 +3480,7 @@ impl EmitState {
 			if kind != "spawn" || deferred || !walk.async_pausing {
 				throw EmitRefused {
 					message: "The compiler can't translate `async(on: s)` here yet: write it as a statement of a function that may pause.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			}
 			let cell = f"__steps_{id}"
@@ -3506,7 +3511,7 @@ impl EmitState {
 			} else if admission != "" {
 				throw EmitRefused {
 					message: "The compiler can't translate `async(deferred, admission: s)` outside a group's gate yet.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			}
 			walk.async_kept.push(cell.clone())
@@ -3663,7 +3668,7 @@ impl EmitState {
 			if enter != "" {
 				throw EmitRefused {
 					message: "The compiler can't translate `async(deferred)` under `limit:` or `admission:` in a function that never pauses yet.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			}
 			out.push_around(
@@ -3806,7 +3811,7 @@ impl EmitState {
 		if kind == "" {
 			throw EmitRefused {
 				message: "The compiler can't translate `async(handle)` here yet: put it in `async { … }` or in the function's own body.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		return kind
@@ -3844,7 +3849,7 @@ impl EmitState {
 		if flow.handled_here {
 			throw EmitRefused {
 				message: "The compiler can't translate `async { … }` under a `catch` yet.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		let outer = emit_call_tasks_channel(flow, scope)
@@ -3961,7 +3966,7 @@ impl EmitState {
 		if body.buf.contains("return ") || (body.buf.contains(".await") && !walk.async_pausing) {
 			throw EmitRefused {
 				message: "The compiler can't translate `async { … }` yet where it holds a `return` or a pause.",
-				at: emit_async_at(flow.statement),
+				at: flow.refused_at(),
 			}
 		}
 		// **A group in a function that pauses** (D20, #1226): its function is
@@ -4316,7 +4321,7 @@ impl EmitState {
 			Stmt::Let { value, .. } => if emit_async_on_bound(value) {
 				throw EmitRefused {
 					message: "The compiler can't translate `let x = async(on: s) …` yet: write the task as a statement.",
-					at: emit_async_at(flow.statement),
+					at: flow.refused_at(),
 				}
 			},
 			else => {},
@@ -4951,7 +4956,7 @@ impl EmitState {
 					let written = emit_text(world, segments[0])
 					let module: String = (world.aliases[written] ?? written).clone()
 					let name = emit_text(world, segments[1]).clone()
-					f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name, "new"])}"
+					f"{module}::{self.module_constructor(world, walk.trusting, walk.unpinned, name)}"
 				},
 				else => "",
 			}
@@ -5612,7 +5617,7 @@ impl EmitState {
 				&& !self.escaped_wholes.contains(key) {
 				let to_err = text.starts_with("e")
 				let newline = text.ends_with("ln")
-				out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+				out.push("nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(")
 				self.emit_expr(world, walk, out, host, given, depth, flow, scope)
 				out.push(f"))), {to_err}, {newline})")
 				return
@@ -5708,7 +5713,7 @@ impl EmitState {
 			let module: String = (world.aliases[written] ?? written).clone()
 			let key = f"{module}::{name}::new"
 			if world.library.functions.contains_key(key) {
-				let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name, "new"])}"
+				let made = f"{module}::{self.module_constructor(world, walk.trusting, walk.unpinned, name)}"
 				if self.emit_call_room(world, walk, out, host, made, config, depth, flow, scope) {
 					return true
 				}

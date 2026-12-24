@@ -16,7 +16,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     fs::write("main.nika", tmp, "fn a() -> i64 {\n    return 1\n}\n\nfn b() -> i64 {\n    return 2\n}\n\nfn main() throws {\n    let x = select {\n        v = a() => { v }\n        w = b() => { w }\n    }\n    println(f\"x {x}\")\n    select {\n        _ = a() => {}\n        _ = b() => {}\n    }\n    select {\n        v = a() => { println(f\"a {v}\") }\n        _ = b() => {}\n    }\n}\n")
-    let fixed = process::run(nikaia, ["fix", "--only", "NK2126", f"{tmp.path().to_text()}/main.nika"])
+    let fixed = process::command(nikaia, ["fix", "--only", "NK2126", f"{tmp.path().to_text()}/main.nika"]).run()
     print(f"--only NK2126: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
 }

@@ -909,7 +909,7 @@ fn rows_of(lowered: crate::emit::Lowered) -> tree::ComptimeLowered {
 
 thread_local! {
     /// **Where an option's default is compiled** while a ledger is inferred
-    /// ([ADR-318](../../../docs/specification/adr/adr-318.md) D1, ADR-321 D1): the
+    /// ([ADR-option-default-v1](../../../docs/specification/adr/adr-option-default-v1.md) D1, ADR-321 D1): the
     /// build-time directory of the build that reads the program, for as long as it reads it.
     /// The inference has no `Reads` of its own; a build sets this around the read,
     /// and a caller that sets nothing gets the interpreter, as before.
@@ -1082,10 +1082,62 @@ impl From<&Bundle> for ComptimeBundle {
 
 /// Build the bundle, or say why it could not be built
 /// (`comptime_bundle_bundle`): once per machine, under the user cache.
+///
+/// **After the build started ahead has ended** (#4407): that one writes the
+/// record this one then reads, so two builds of the bundle never run at once.
 pub(crate) fn bundle(_build_time_dir: &Path) -> Result<Bundle, String> {
+    ahead_ended();
+    bundle_now()
+}
+
+fn bundle_now() -> Result<Bundle, String> {
     block_on(moved::comptime_bundle_bundle(&BundleHost))
         .map(Bundle::from)
         .map_err(|e| e.split().0.to_text())
+}
+
+/// **The bundle's build started ahead, on its own worker** (#4407): a
+/// platform primitive (ADR-platform-layer-v1), the spawn and nothing else.
+/// When to start it is Nikaia's (`comptime_bundle_wanted`).
+static BUNDLE_AHEAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
+
+/// Start building the bundle on a worker of its own, where none is running.
+/// What it builds is what [`bundle`] would: it ends by writing the record.
+pub(crate) fn bundle_ahead() {
+    let Ok(mut held) = BUNDLE_AHEAD.lock() else {
+        return;
+    };
+    if held.is_some() {
+        return;
+    }
+    *held = std::thread::Builder::new()
+        .name(std::string::String::from("comptime-bundle"))
+        .spawn(|| {
+            let _ = bundle_now();
+        })
+        .ok();
+}
+
+/// Wait for the build started ahead, where one was. The lock is held while
+/// it is waited for, so a second caller waits for the same end.
+pub(crate) fn ahead_ended() {
+    if let Ok(mut held) = BUNDLE_AHEAD.lock()
+        && let Some(running) = held.take()
+    {
+        let _ = running.join();
+    }
+}
+
+/// Start the bundle ahead where one of `parsed`'s files runs code at build
+/// time (`comptime_bundle_wanted`).
+pub(crate) fn bundle_ahead_for<'a>(parsed: impl IntoIterator<Item = &'a Parsed>) {
+    if parsed
+        .into_iter()
+        .any(|parsed| moved::comptime_bundle_wanted(&parsed.program.items))
+    {
+        bundle_ahead();
+    }
 }
 
 /// **The bundle `nikaia run` links a program against**
@@ -1147,10 +1199,7 @@ impl ComptimeBundleHost for BundleHost {
     }
 
     fn cpu_level(&self) -> String {
-        CPU_LEVEL
-            .lock()
-            .map(|held| held.clone())
-            .unwrap_or_default()
+        cpu_level()
     }
 
     fn cpu_arch(&self) -> String {
@@ -1214,8 +1263,16 @@ static CPU_LEVEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()
 /// this machine's.
 static CPU_ARCH: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// The level `CPU_LEVEL` names, empty for the baseline.
+pub(crate) fn cpu_level() -> String {
+    CPU_LEVEL
+        .lock()
+        .map(|held| held.clone())
+        .unwrap_or_default()
+}
+
 /// The architecture `CPU_ARCH` names, this machine's where it is empty.
-fn cpu_arch() -> String {
+pub(crate) fn cpu_arch() -> String {
     CPU_ARCH
         .lock()
         .ok()

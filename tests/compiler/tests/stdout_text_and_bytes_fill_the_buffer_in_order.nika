@@ -43,7 +43,7 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nBUFFER_CHILD=fill \"$@\" | cat > out\necho \"status $?\"\nawk 'NR <= 3000 && $0 != \"0123456789abcdef \" (NR - 1) { bad++ } END { print \"out of place:\", bad + 0 }' out\nawk '{ print length($0) }' out | uniq -c\ntail -n 5 out\n"
-	let out = process::run("sh", ["-c", script]; dir: tmp.path().to_text())
+	let out = process::command("sh", ["-c", script]).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	print(out.stderr)
 }

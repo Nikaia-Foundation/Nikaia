@@ -155,7 +155,7 @@ fn check_core_grammar_call[H: CheckHost](
 				}
 				// **How long one item of a stream may be** (ADR-grammar-typed-read-v2
 				// D15, #4527): `item_cap:`, an `i64` of bytes past the last
-				// boundary, the program's as every limit is (ADR-289 D13); a
+				// boundary, the program's as every limit is (ADR-http-server-v1 D2); a
 				// constant below 1 is `NK1400`, as `line_cap:` is.
 				if !found && option == "item_cap" {
 					found = true
@@ -876,7 +876,7 @@ fn check_reflect_bare_kind(case: String) -> bool {
 	return ["I64", "I32", "U8", "U64", "U32", "F64", "Bool", "Text", "Bytes", "Scalar"].contains(case)
 }
 
-/// **What `T::kind` is for a type** (ADR-type-kinds-v1 D3, ADR-332 D1): the case of
+/// **What `T::kind` is for a type** (ADR-type-kinds-v1 D3, ADR-function-reflection-v1 D1): the case of
 /// `meta::Type` it takes. `ref A`, `Shared[A]` and `SharedMut[A]` have the kind
 /// of `A`; what the program cannot see inside is `Opaque`.
 fn check_reflect_kind(state: ref CheckState, ty: ref Ty) -> String {
@@ -1327,7 +1327,7 @@ fn check_reflect_record(mut state: CheckState, world: ref CheckWorld, ty: ref Ty
 }
 
 /// **The cases of `meta::Type`, and how many types each carries** (ADR-type-kinds-v1
-/// D3, ADR-332 D1); `-1` where it is no case.
+/// D3, ADR-function-reflection-v1 D1); `-1` where it is no case.
 /// **`meta::Type::X` where `X` is no case of it** (ADR-type-kinds-v1 D3, D7):
 /// `Named` left it, and a misspelt case was never in it.
 fn check_reflect_no_case(world: ref CheckWorld, segments: ref Vec[winnow_grammar::Symbol]) -> bool {

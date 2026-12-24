@@ -19,7 +19,7 @@ fn root() -> String throws {
 fn held(repo: String, nikaia: String, report: String, handled: bool) -> String throws {
 	let mut args = ["run", "scripts/drive.nika", "--", "--blocked-on"]
 	if handled { args.push("--handled") }
-	let out = process::run(nikaia, args; dir: repo, stdin: process::Input::Text(report))
+	let out = process::command(nikaia, args).dir(repo).stdin(process::Input::Text(report)).run()
 	return out.stdout.trim().clone()
 }
 

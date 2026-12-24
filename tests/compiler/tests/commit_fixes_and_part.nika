@@ -23,12 +23,12 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
 	let at = repo_dir.path().to_text()
-	process::run("git", ["init", "-q", at.clone()])
+	process::command("git", ["init", "-q", at.clone()]).run()
 	fs::write("a.txt", repo_dir, "x\n")
 	let report = "Result: done\nFiles: a.txt\nCommit: a subject\nChangelog: none\nFixes: #3639\nPart: #3605\nPart: #3606\nAttribution:\nCo-Authored-By: Test <t@example.com>\n"
 	fs::write("X.md.report.md", pad, report)
 	fs::write("X.md.report.md", other, report)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
 		[
 			"run",
@@ -36,12 +36,10 @@ fn main() throws {
 			"--",
 			"--dry-run",
 			f"{pad.path().to_text()}/X.md.report.md",
-		]; dir: at.clone(),
-		env: [("TMPDIR", pad.path().to_text())],
-	)
+		]).dir(at).env("TMPDIR", pad.path().to_text()).run()
 	println(out.stdout.trim())
 	println(fs::read_to_string("X.md.report.md", pad).contains("Reviewed:"))
-	let far = process::run(
+	let far = process::command(
 		nikaia,
 		[
 			"run",
@@ -49,9 +47,7 @@ fn main() throws {
 			"--",
 			"--dry-run",
 			f"{other.path().to_text()}/X.md.report.md",
-		]; dir: at,
-		env: [("TMPDIR", pad.path().to_text())],
-	)
+		]).dir(at).env("TMPDIR", pad.path().to_text()).run()
 	for line in far.stdout.trim().split("\n") {
 		if line.starts_with("REFUSED: cannot read the report") {
 			println("REFUSED: cannot read the report")

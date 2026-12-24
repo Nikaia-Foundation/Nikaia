@@ -19,12 +19,12 @@ fn main() throws {
 	let file = f"{tmp.path().to_text()}/heads.nika"
 	let source = "fn main() throws {\n    let first_condition_holds = true\n    let second_condition_holds = false\n    if first_condition_holds && second_condition_holds || first_condition_holds && !second_condition_holds {\n        println(\"x\")\n    }\n    let mut remaining_count = 2\n    while remaining_count > 0 && first_condition_holds || remaining_count > 0 && second_condition_holds {\n        remaining_count -= 1\n    }\n    println(f\"y {remaining_count}\")\n}\n"
 	fs::write("heads.nika", tmp, source)
-	process::run(nikaia, ["fmt", file.clone()])
+	process::command(nikaia, ["fmt", file.clone()]).run()
 	let once = fs::read_to_string("heads.nika", tmp)
 	print(once)
-	process::run(nikaia, ["fmt", file.clone()])
+	process::command(nikaia, ["fmt", file.clone()]).run()
 	let twice = fs::read_to_string("heads.nika", tmp)
 	println(f"idempotent: {once == twice}")
-	let ran = process::run(nikaia, ["run", file])
+	let ran = process::command(nikaia, ["run", file]).run()
 	print(ran.stdout)
 }

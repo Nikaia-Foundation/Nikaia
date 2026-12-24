@@ -1,0 +1,73 @@
+// `n.checked_u32() ?? return` is `n`, `a.checked_add(b) ?? return` is `a + b`:
+// to a claim (ADR-prover-stated-facts-v1 D3). An index by one of them, or by a
+// position `find` gives, keeps its check (#4719).
+struct Book {
+	values: Vec[i64],
+	starts: Vec[u32],
+}
+
+impl Book {
+	fn put(ref mut self, v: i64) -> bool {
+		let at = self.values.len().checked_u32() ?? return false
+		self.values.push(v)
+		self.starts.push(at)
+		return true
+	}
+
+	fn at(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.starts.len() {
+			return 0
+		}
+		return self.values[self.starts[k]]
+	}
+}
+
+fn converted(xs: ref Vec[i64], k: i64) -> i64 {
+	if k < 0 || k >= xs.len() {
+		return 0
+	}
+	let at = k.checked_u32() ?? return 0
+	return xs[at]
+}
+
+fn inside(xs: ref Vec[i64], k: i64) -> i64 {
+	if k < 0 || k >= xs.len() {
+		return 0
+	}
+	return xs[k.checked_u32() ?? return 0]
+}
+
+fn summed(xs: ref Vec[i64], a: i64, b: i64) -> i64 {
+	let at = a.checked_add(b) ?? return 0
+	if at < 0 || a + b >= xs.len() {
+		return 0
+	}
+	return xs[at]
+}
+
+fn found(b: Bytes) -> u8 {
+	let at = b.find(10) ?? return 0
+	return b[at]
+}
+
+fn claimed(k: i64, d: i64) -> i64 {
+	let at = k.checked_u32() ?? return 0
+	assert(at == k)
+	let less = k.checked_sub(d) ?? return 0
+	assert(less == k - d)
+	let turned = d.checked_neg() ?? return 0
+	assert(turned == 0 - d)
+	let next = k.checked_add(1) ?? return 0
+	assert(next >= 1)
+	return less + turned + next
+}
+
+fn main() throws {
+	let mut b = Book { values: [], starts: [] }
+	b.put(4)
+	b.put(7)
+	println(f"{b.at(0)} {b.at(1)} {b.at(2)}")
+	let xs = [1, 2, 3]
+	println(f"{converted(xs, 2)} {inside(xs, 1)} {summed(xs, 1, 1)}")
+	println(f"{found("ab\nc".bytes)} {claimed(5, 2)}")
+}

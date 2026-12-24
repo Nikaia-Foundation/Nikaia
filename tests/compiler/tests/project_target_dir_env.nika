@@ -19,10 +19,10 @@ fn toolchain() -> String throws {
 /// What the shim recorded of the `build` since the last call, `tmp` written
 /// as `TMP`, and the log emptied.
 fn recorded(log: String, tmp: String) -> String throws {
-	let said = process::run(
+	let said = process::command(
 		"sh",
 		["-c", f"grep '^build ' {log} | head -1; rm -f {log}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	return said.replace(tmp, "TMP")
 }
 
@@ -30,14 +30,14 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let at = tmp.path().to_text()
 	let nikaia = toolchain()
-	let real = process::run(
+	let real = process::command(
 		"sh",
 		["-c", "echo ${CARGO:-$(command -v cargo)}"],
-	).stdout.trim().clone()
-	process::run("mkdir", ["-p", f"{at}/p/src", f"{at}/bin"])
+	).run().stdout.trim().clone()
+	process::command("mkdir", ["-p", f"{at}/p/src", f"{at}/bin"]).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let log = f"{at}/cargo.log"
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"aimed\"\nversion = \"0.1.0\"\n")
@@ -51,7 +51,7 @@ fn main() throws {
 		("SHIM_LOG", log.clone()),
 	]
 
-	let shared = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let shared = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	if shared.code != 0 {
 		eprintln(shared.stderr)
 	}
@@ -59,14 +59,14 @@ fn main() throws {
 
 	let mut own = env
 	own.push(("CARGO_TARGET_DIR", f"{at}/own"))
-	let asked = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: own)
+	let asked = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(own).run()
 	if asked.code != 0 {
 		eprintln(asked.stderr)
 	}
 	println(f"CARGO_TARGET_DIR: built {asked.code}; {recorded(log, at)}")
-	let found = process::run("sh", ["-c", f"test -f {at}/own/CACHEDIR.TAG && echo yes || echo no"]).stdout.trim().clone()
+	let found = process::command("sh", ["-c", f"test -f {at}/own/CACHEDIR.TAG && echo yes || echo no"]).run().stdout.trim().clone()
 	println(f"Cargo built in it: {found}")
-	let ran = process::run(f"{at}/p/target/nikaia/bin/aimed", [])
+	let ran = process::command(f"{at}/p/target/nikaia/bin/aimed", []).run()
 	println(f"the program prints: {ran.stdout.trim()}")
 }
 

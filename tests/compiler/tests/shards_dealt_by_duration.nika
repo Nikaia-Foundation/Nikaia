@@ -23,7 +23,7 @@ fn toolchain(repo: String) -> String throws {
 fn shards(nikaia: String, repo: String, dir: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["run", f"{repo}/scripts/shards.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let ran = process::run(nikaia, all; dir: dir)
+    let ran = process::command(nikaia, all).dir(dir).run()
     return ran.stdout + ran.stderr + f"exit {ran.code}\n"
 }
 
@@ -55,7 +55,7 @@ fn main() throws {
         print(shards(nikaia, repo, dir, ["pick", k.clone(), "2", "new", "two.tsv"]))
     }
     println("by architecture, from its own file:")
-    process::run("mkdir", ["-p", f"{dir}/.github"])
+    process::command("mkdir", ["-p", f"{dir}/.github"]).run()
     fs::write(".github/test-durations-arm64.tsv", here, "a\t900\nb\t10\nc\t10\n")
     for k in ks.iter() {
         print(shards(nikaia, repo, dir, ["pick", "--arch", "arm64", k.clone(), "3", "names"]))

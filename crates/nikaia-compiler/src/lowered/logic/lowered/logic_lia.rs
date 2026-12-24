@@ -19,7 +19,9 @@ pub struct LgWhy {
     pub weakened: bool,
 }
 
-pub(crate) fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![], weakened: false } }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![], weakened: false } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LgBudget {
@@ -106,7 +108,9 @@ pub(crate) fn lg_variable(name: &str) -> LgLin {
     LgLin { terms, constant: 0 }
 }
 
-pub(crate) fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
     let constant = match a.constant.checked_add(b.constant) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut terms = a.terms;
     for (name, k) in b.terms.iter() {
@@ -118,7 +122,9 @@ pub(crate) fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
     Some(LgLin { terms, constant })
 }
 
-pub(crate) fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
     if k == 0 { return Some(lg_constant(0)); }
     let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (name, c) in a.terms.iter() {
@@ -148,7 +154,9 @@ pub(crate) fn lg_gcd(a: i64, b: i64) -> i64 {
     lg_gcd(b, a % b)
 }
 
-pub(crate) fn lg_tightened(a: &LgLin) -> LgLin {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_tightened(a: &LgLin) -> LgLin {
     let mut g: i64 = 0;
     for (_, k) in a.terms.iter() {
         let k = *k;
@@ -183,8 +191,8 @@ pub(crate) fn lg_terms_cmp(a: &collections::BTreeMap<String, i64>, b: &collectio
     }
     let mut at: i64 = 0;
     while ((at) as usize) < left_ks.len() && ((at) as usize) < right_ks.len() {
-        if AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&left_names, (at) as usize) })) < AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&right_names, (at) as usize) })) { return -1; }
-        if AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&right_names, (at) as usize) })) < AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&left_names, (at) as usize) })) { return 1; }
+        if ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&left_names, (at) as usize) })) < ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&right_names, (at) as usize) })) { return -1; }
+        if ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&right_names, (at) as usize) })) < ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&left_names, (at) as usize) })) { return 1; }
         if *unsafe { nikaia_std::proven::read(&left_ks, (at) as usize) } < *unsafe { nikaia_std::proven::read(&right_ks, (at) as usize) } { return -1; }
         if *unsafe { nikaia_std::proven::read(&right_ks, (at) as usize) } < *unsafe { nikaia_std::proven::read(&left_ks, (at) as usize) } { return 1; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -418,13 +426,13 @@ impl LgIndexed {
     }
     #[inline(always)]
     pub(crate) fn items_of_or(&mut self, parts: &mut Vec<LgFormula>) -> Vec<LgItem> {
+        if parts.is_empty() { return self.atom(lg_constant(1)); }
+        if parts.len() == 1 { for part in parts.drain(..) { return self.items(part); } }
         let at = self.ors.len() as i64;
         let empty: Vec<Vec<LgItem>> = vec![];
         self.ors.push(empty);
         let mut alternatives: Vec<Vec<LgItem>> = vec![];
         for part in parts.drain(..) { alternatives.push(self.items(part)); }
-        if alternatives.is_empty() { return self.atom(lg_constant(1)); }
-        if alternatives.len() == 1 { return (*unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }).copy_owned(); }
         for alternative in alternatives.iter() { if alternative.is_empty() { return vec![]; } }
         let mut items: Vec<LgItem> = vec![LgItem { atom: false, n: at }];
         for hull in self.hull(&alternatives) { items.extend(self.atom(hull)); }
@@ -433,7 +441,9 @@ impl LgIndexed {
     }
 }
 
-pub(crate) fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<LgIndexed> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<LgIndexed> {
     let mut all: Vec<LgFormula> = vec![];
     all.reserve(facts.iter().size_hint().0); for fact in facts.iter() {
         let fact = *fact;
@@ -682,10 +692,10 @@ pub(crate) struct LgNow<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> 
     pub(crate) downs: Vec<i64>,
     pub(crate) reads: i64,
 }
-impl<__S0: nikaia_std::hash::Seed> PartialEq for LgNow<__S0> {
+impl<__S0: nikaia_std::hash::Seed> ::core::cmp::PartialEq for LgNow<__S0> {
     fn eq(&self, other: &Self) -> bool { self.in_now == other.in_now && self.count == other.count && self.forms == other.forms && self.occ == other.occ && self.present == other.present && self.ups == other.ups && self.downs == other.downs && self.reads == other.reads }
 }
-impl<__S0: nikaia_std::hash::Seed> Eq for LgNow<__S0> {}
+impl<__S0: nikaia_std::hash::Seed> ::core::cmp::Eq for LgNow<__S0> {}
 
 pub(crate) fn lg_now<__S0: nikaia_std::hash::Seed>() -> LgNow<__S0> { LgNow { in_now: vec![], count: 0, forms: collections::HashMap::default(), occ: vec![], present: vec![], ups: vec![], downs: vec![], reads: 0 } }
 
@@ -925,9 +935,7 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
             for (other, c) in bound.terms.iter() {
                 let c = *c;
                 if other != name {
-                    let value = values.get(nikaia_std::index::as_text(&other));
-                    if value.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                    let product = c.checked_mul(nikaia_std::index::or(value, || 0));
+                    let product = c.checked_mul(nikaia_std::index::or(values.get(nikaia_std::index::as_text(&other)), || 0));
                     if product.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
                     let total = rest.checked_add(nikaia_std::index::or(product, || 0));
                     if total.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }

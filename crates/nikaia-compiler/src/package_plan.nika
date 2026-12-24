@@ -129,7 +129,7 @@ pub fn bounds_package_handed(
 	for one in founds {
 		let found = one ?? continue
 		for (name, _) in found.returns {
-			said.insert(name.clone(), (said.get(name) ?? 0) + 1)
+			said.insert(name.clone(), (said.get(name) ?? 0).saturating_add(1))
 		}
 	}
 	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()

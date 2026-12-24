@@ -19,11 +19,10 @@ fn main() throws {
 	let source = "pub fn size[K](k: ref K) -> i64 sync { return match K::kind { Text => k.bytes.len(), I64 => k, else => 0 } }\n"
 	fs::write("size.nika", tmp, source)
 	let file = f"{tmp.path().to_text()}/size.nika"
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["lower", file]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["lower", file],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"exit {out.code}")
 	let lowered = fs::read_to_string("size.rs", tmp)
 	let mut functions = 0

@@ -127,13 +127,13 @@ fn main() throws {
         fs::write(f"case{i}.txt", tmp, c)
         args.push(f"case{i}.txt")
     }
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(out.stdout.trim())
     if out.stdout.trim().is_empty() { println(out.stderr) }
     // What the Rust grammar says of the same refused literals.
     for lit in ["0b1210", "99999999999999999999", "1_", "1__0", "0x", "1E5", "1.5E-4", "1.5G"] {
         fs::write("p.nika", tmp, f"fn main() {{\n    let x = {lit}\n    println(f\"{{x}}\")\n}}\n")
-        let said = process::run(nikaia, ["check", "p.nika"]; dir: tmp.path().to_text())
+        let said = process::command(nikaia, ["check", "p.nika"]).dir(tmp.path().to_text()).run()
         let lines: Vec[String] = said.stderr.split("\n").map(fn(p) { p.clone() }).collect()
         let message = if lines.len() > 1 { f"{lines[0]} {lines[1].trim()}" } else { said.stderr.trim().clone() }
         println(f"rust {lit}: {message}")

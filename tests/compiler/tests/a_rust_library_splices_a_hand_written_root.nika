@@ -24,9 +24,9 @@ fn root() -> String throws {
 // was used longest ago (#1521); cargo's lock on it keeps it while it builds.
 // One per toolchain, so what an older compiler built goes as a whole.
 fn cache_entry(repo: String, nikaia: String, kind: String) -> String throws {
-    let key = process::run("sha256sum", [nikaia]).stdout.split(" ").collect()[0].clone()
+    let key = process::command("sha256sum", [nikaia]).run().stdout.split(" ").collect()[0].clone()
     let entry = f"{repo}/target/nikaia-project-tests/{kind}/{key}"
-    process::run("mkdir", ["-p", entry.clone()])
+    process::command("mkdir", ["-p", entry.clone()]).run()
     fs::write(f"target/nikaia-project-tests/{kind}/{key}/.nikaia-used", fs::Root::Dir(repo.clone()), "")
     return entry
 }
@@ -36,16 +36,16 @@ fn main() throws {
     let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let from = f"{repo}/tests/compiler/rust_library_splice"
-    process::run("cp", ["-r", f"{from}/demo", f"{from}/user", tmp.path().to_text()])
+    process::command("cp", ["-r", f"{from}/demo", f"{from}/user", tmp.path().to_text()]).run()
     let cache = cache_entry(repo, nikaia.clone(), "rust-library-splice")
     let mut env: Vec[(String, String)] = []
     env.push(("CARGO_TARGET_DIR", cache))
     env.push(("CARGO_NET_OFFLINE", "true"))
-    let built = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/demo", env: env.clone())
+    let built = process::command(nikaia, ["build"]).dir(f"{tmp.path().to_text()}/demo").envs(env.clone()).run()
     println(built.stdout.trim().replace(tmp.path().to_text(), "TMP"))
     if built.code != 0 { println(built.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
     let made = tmp.join("demo/target/rust-library/nikaia_demo")
-    let listed = process::run("sh", ["-c", "find src -type f | sort"]; dir: made.path().to_text())
+    let listed = process::command("sh", ["-c", "find src -type f | sort"]).dir(made.path().to_text()).run()
     println(listed.stdout.trim())
     let lib = fs::read_to_string("src/lib.rs", made)
     let lines: Vec[String] = lib.lines().collect()
@@ -56,7 +56,7 @@ fn main() throws {
     for line in native.lines() {
         if line.starts_with("#[cfg(") { println(f"src/native/mod.rs: {line.split(" {").next() ?? ""}") }
     }
-    let ran = process::run("cargo", ["run", "-q"]; dir: f"{tmp.path().to_text()}/user", env: env)
+    let ran = process::command("cargo", ["run", "-q"]).dir(f"{tmp.path().to_text()}/user").envs(env).run()
     println(ran.stdout.trim())
     if ran.code != 0 { println(ran.stderr.trim()) }
 }

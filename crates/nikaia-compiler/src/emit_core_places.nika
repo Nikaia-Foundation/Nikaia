@@ -1308,7 +1308,9 @@ impl EmitState {
 			let (around_before, around_after) = self.emit_place_around(node, plain)
 			// **A boxed field is built in its box** (ADR-246 D3), around
 			// whatever else the value is wrapped in.
-			let boxed = self.is_boxed_field(owner, plain)
+			// A box moved through is handed on as it is (#4763).
+			let kept = emit_place_kept_box(self.facts.boxes_kept, field.value)
+			let boxed = self.is_boxed_field(owner, plain) && !kept
 			let mut before = around_before.clone()
 			let mut after = around_after.clone()
 			if boxed && walk.here_block && boxed_built != "new" {
@@ -1571,4 +1573,11 @@ fn emit_core_with_names_every_field(world: ref EmitWorld, owner: String, count: 
 		}
 	}
 	return false
+}
+
+/// **Whether a field's value is a box moved through** (#4763): the name an
+/// arm left shut, written bare into the boxed field.
+fn emit_place_kept_box(kept: ref collections::BTreeSet[i64], value: ref Expr?) -> bool {
+	let v = value ?? return false
+	return kept.contains(node_key(v))
 }

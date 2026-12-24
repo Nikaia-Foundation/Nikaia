@@ -1,4 +1,4 @@
-// #3482, ADR-318 D1, ADR-grammar-syntax-v1 D12: a package's ledger writes
+// #3482, ADR-option-default-v1 D1, ADR-grammar-syntax-v1 D12: a package's ledger writes
 // each option's default as the value it comes to, a struct literal or a call
 // as much as a number. A grammar's `entry` rule takes its options as a
 // function does, so its defaults are computed too: before the fix its
@@ -15,10 +15,10 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"defaults\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "pub struct Limits {\n\tpub a: i64,\n\tpub b: i64,\n}\n\npub fn made() -> Limits {\n\treturn Limits { a: 3, b: 4 }\n}\n\npub fn f(n: i64; limits: Limits = Limits { a: 1, b: 2 }) -> i64 {\n\treturn n + limits.a + limits.b\n}\n\npub fn g(n: i64; limits: Limits = made()) -> i64 {\n\treturn n + limits.a + limits.b\n}\n\npub grammar Digits {\n\tentry rule given(limits: Limits = Limits { a: 5, b: 6 }) -> i64 = _d:until(\";\") \";\" -> { limits.a }\n\tentry rule called(limits: Limits = made()) -> i64 = _d:until(\";\") \";\" -> { limits.b }\n}\n\nfn main() throws {\n\tprintln(f(1) + g(2))\n\tlet given = Digits::given(\"12;\")\n\tlet called = Digits::called(\"12;\")\n\tprintln(given + called)\n}\n")
-    let out = process::run(toolchain(), ["run", "src/main.nika"]; dir: tmp.path().to_text())
+    let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(tmp.path().to_text()).run()
     println(out.stdout)
     println(f"exit {out.code}")
     let mut key = ""

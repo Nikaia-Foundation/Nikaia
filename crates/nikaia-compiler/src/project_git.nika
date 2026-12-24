@@ -80,8 +80,8 @@ pub fn project_git_resolve(
 					&& pin.rev == git.rev
 					&& pin.subdir == git.subdir
 					&& pin.hash != hash {
-						throw Refused::Because(f"Dependency `{name}` from {git.url} at {git.rev} is not what `nikaia.lock` pinned: the lock says {pin.hash}, and the fetched files give {hash}. Either the repository's files or the cache's copy of them changed: remove {checkout.display()} to fetch the commit again, or remove the pin from `nikaia.lock` to take the files as they are now.")
-					}
+					throw Refused::Because(f"Dependency `{name}` from {git.url} at {git.rev} is not what `nikaia.lock` pinned: the lock says {pin.hash}, and the fetched files give {hash}. Either the repository's files or the cache's copy of them changed: remove {checkout.display()} to fetch the commit again, or remove the pin from `nikaia.lock` to take the files as they are now.")
+				}
 			},
 		}
 		let dir = if !git.subdir.is_empty() { checkout.join(git.subdir) } else { checkout }
@@ -146,11 +146,10 @@ fn project_git_checkout(cache: ref fs::Path, url: String, rev: String) -> fs::Pa
 fn project_git_run(dir: ref fs::Path, url: String, args: Vec[String]) -> String throws {
 	let mut all: Vec[String] = ["-c", "core.hooksPath=/dev/null", "-c", "advice.detachedHead=false"]
 	all.extend(args)
-	let ran = process::run(
+	let ran = process::command(
 		"git",
-		all; dir: dir.display(),
-		env: [("GIT_TERMINAL_PROMPT", "0")],
-	) catch {
+		all,
+	).dir(dir.display()).env("GIT_TERMINAL_PROMPT", "0").run() catch {
 		throw Refused::Because(f"fetching {url}: `git` could not be run: {error}")
 	}
 	if !ran.ok {
@@ -290,12 +289,10 @@ fn project_git_objects(
 		throw Refused::Because(f"reading the files of {checkout.display()}: {error}")
 	}
 	let into = scratch.path().join("objects")
-	let ran = process::run(
+	let ran = process::command(
 		"git",
-		["-c", "core.hooksPath=/dev/null", "cat-file", "--batch"]; dir: checkout.display(),
-		stdin: process::Input::Text(asked),
-		stdout: process::Stream::File(into.display()),
-	) catch {
+		["-c", "core.hooksPath=/dev/null", "cat-file", "--batch"],
+	).dir(checkout.display()).stdin(process::Input::Text(asked)).stdout(process::Stream::File(into.display())).run() catch {
 		throw Refused::Because(f"reading the files of {checkout.display()}: `git` could not be run: {error}")
 	}
 	if !ran.ok {

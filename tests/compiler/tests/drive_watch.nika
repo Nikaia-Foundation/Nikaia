@@ -2,7 +2,9 @@
 // detached and watched. A stub `target/fast/nikaia` in a scratch directory
 // stands for the compiler the watch starts the driver with: it prints its
 // arguments and the environment the watch sets, then does what the file
-// `mode` beside it says.
+// `mode` beside it says. HOME is a scratch directory too: the watch empties the
+// stop hook below it, also where the stub, as a restart of the container does,
+// writes it anew while the watch runs.
 use std::env
 use std::fs
 use std::process
@@ -28,16 +30,22 @@ fn stub() -> String {
 		"dry) echo \"DRY-RUN STUB\" ;;",
 		"stop) echo \"WAKE STOP read=- do=restart the driver: STOP drive: time limit after 1 min\"; exit 4 ;;",
 		"die) sleep 1; kill -9 0 ;;",
-		"*) exec sleep 60 ;;",
+		"*) echo written anew > \"$HOME/.claude/stop-hook-git-check.sh\"; exec sleep 60 ;;",
 		"esac",
 		"",
 	].join("\n")
 }
 
-// A pid (the word after `STARTED` or `driver`) printed as N.
+// A pid (the word after `STARTED` or `driver`) printed as N, a STOP-HOOK line
+// without its times and its directory.
 fn masked(given: String) -> String throws {
 	let mut lines: Vec[String] = []
 	for line in given.trim().split("\n") {
+		if line.starts_with("STOP-HOOK ") {
+			let known = line.contains(": emptied in ") && line.contains(" s ago, container up ")
+			lines.push(if known { "STOP-HOOK emptied" } else { line.clone() })
+			continue
+		}
 		let mut words: Vec[String] = []
 		let mut before: String = ""
 		for w in line.split(" ") {
@@ -53,6 +61,20 @@ fn masked(given: String) -> String throws {
 	return lines.join("\n")
 }
 
+// HOME below DIR, the watch's limits; the toolchain and the cache stay the
+// real home's.
+fn vars(dir: String, seconds: String) -> Vec[(String, String)] throws {
+	let real = env::var("HOME") ?? ""
+	let mut out: Vec[(String, String)] = []
+	out.push(("HOME", f"{dir}/home"))
+	out.push(("CARGO_HOME", env::var("CARGO_HOME") ?? f"{real}/.cargo"))
+	out.push(("RUSTUP_HOME", env::var("RUSTUP_HOME") ?? f"{real}/.rustup"))
+	out.push(("NIKAIA_CACHE_DIR", env::var("NIKAIA_CACHE_DIR") ?? f"{real}/.cache/nikaia"))
+	out.push(("NIKAIA_DRIVE_WATCH_SECONDS", seconds))
+	out.push(("NIKAIA_DRIVE_WATCH_CHECK", "1"))
+	return out
+}
+
 fn watch(
 	nikaia: String,
 	script: String,
@@ -63,16 +85,17 @@ fn watch(
 	vars: Vec[(String, String)],
 ) throws {
 	fs::write("mode", at, mode + "\n")
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", script, "--", "--watch", "lane", "--max", "3"]; dir: dir,
-		env: vars,
-	)
+		["run", script, "--", "--watch", "lane", "--max", "3"],
+	).dir(dir).envs(vars).run()
 	println(f"== {name} (exit {out.code})")
 	println(masked(out.stdout))
 	println("-- lane/drive.log")
 	println(masked(fs::read_to_string("lane/drive.log", at) catch { "" }))
 	fs::write("lane/drive.log", at, "")
+	let hook = fs::read_to_string("home/.claude/stop-hook-git-check.sh", at)
+	println(f"-- stop hook: {if hook == "" { "empty" } else { hook.trim() }}")
 }
 
 fn main() throws {
@@ -83,8 +106,11 @@ fn main() throws {
 	let dir = at.path().to_text()
 	fs::create_dir("target/fast", at; recursive: true)
 	fs::write("target/fast/nikaia", at, stub())
-	process::run("chmod", ["+x", f"{dir}/target/fast/nikaia"])
-	let quick = [("NIKAIA_DRIVE_WATCH_SECONDS", "3"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")]
+	process::command("chmod", ["+x", f"{dir}/target/fast/nikaia"]).run()
+	fs::create_dir("home/.claude", at; recursive: true)
+	fs::write("home/.claude/stop-hook-git-check.sh", at, "as the container wrote it
+")
+	let quick = vars(dir, "3")
 	// A dry run: started detached, the watch ends with its DRY-RUN line. The
 	// lane has no directory yet, as on a fresh container: the watch makes it.
 	watch(nikaia, script.clone(), dir, at, "dry run", "dry", quick.clone())
@@ -96,7 +122,7 @@ fn main() throws {
 	watch(nikaia, script.clone(), dir, at, "a second watch", "run", quick.clone())
 	// The driver's whole session (dash's own `kill` takes `-PID` for an option).
 	let pid = fs::read_to_string("lane/driver.pid", at).trim().clone()
-	process::run("kill", ["-KILL", "--", f"-{pid}"])
+	process::command("kill", ["-KILL", "--", f"-{pid}"]).run()
 	// A driver gone without a line is started again once; gone again within
 	// 10 minutes, the watch ends with DRIVER GONE and the log's tail.
 	watch(
@@ -106,7 +132,7 @@ fn main() throws {
 		at,
 		"gone twice",
 		"die",
-		[("NIKAIA_DRIVE_WATCH_SECONDS", "60"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")],
+		vars(dir, "60"),
 	)
 	// A STOP right after the start is no time limit: it ends the watch.
 	watch(nikaia, script, dir, at, "stop at once", "stop", quick)

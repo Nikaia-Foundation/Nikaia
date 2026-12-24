@@ -203,7 +203,7 @@ pub(crate) fn sv_strategy_table_row(table: &str, class: &str) -> String {
         let row = line.trim();
         if row.starts_with('#') { continue; }
         let (key, pipeline) = match row.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if AsRef::<str>::as_ref(&(key)) == AsRef::<str>::as_ref(&(class)) { return format!("{}", pipeline.trim()); }
+        if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(class)) { return format!("{}", pipeline.trim()); }
     }
     String::from("")
 }
@@ -261,7 +261,7 @@ pub(crate) fn sv_stage_apply(stage: &SvStage, p: &mut SvParams) -> bool {
     if stage.name == "cube" { p.cube = true; } else if stage.name == "hermite" || stage.name == "gomory" || stage.name == "turns" { p.cut_family = nikaia_std::block::Text::from(stage.name.to_string()); } else if stage.name == "encode" { p.encode = true; } else if stage.name == "lattice" { p.lattice = true; }
     for setting in stage.settings.iter() {
         let (name, value) = match setting.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&("stages")) || AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&("pipeline")) { return false; }
+        if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("stages")) || ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("pipeline")) { return false; }
         if !sv_params_set(p, name, value) { return false; }
     }
     true
@@ -760,6 +760,7 @@ pub(crate) fn sv_lineality_project(cnf: &SvCnf) -> Option<SvProjected> {
 
 pub(crate) fn sv_lineality_lifted(lift: Option<&SvProjected>) -> bool { lift.is_some() }
 
+#[inline(always)]
 pub(crate) fn sv_lineality_lift(projected: &SvProjected, names: &[String], model: &LgModel) -> Option<collections::BTreeMap<String, i64>> {
     let mut ys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     ys.reserve_in(projected.cnf.names.iter().size_hint().0, nikaia_std::block::place::Block); for name in projected.cnf.names.iter() { ys.push_in(nikaia_std::index::or(model.values.get(nikaia_std::index::as_text(&name)), || 0), nikaia_std::block::place::Block); }
@@ -778,6 +779,19 @@ pub(crate) fn sv_lineality_lift(projected: &SvProjected, names: &[String], model
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     Some(named)
+}
+
+pub(crate) fn sv_lineality_answer(arena: &TermArena, facts: &[i64], goal: i64, projected: &SvProjected, names: &[String], driven: &SvDriven) -> SvDriven {
+    match driven {
+        SvDriven::Answer(LgAnswer::Refuted { model }) => {
+            let lifted = sv_lineality_lift(projected, names, model);
+            SvDriven::Answer(match lifted {
+                None => LgAnswer::Unknown { why: LgUnknown::NoContradiction },
+                Some(ref values) => lg_consistent_answer(arena, facts, goal, true, values),
+            })
+        },
+        _ => driven.clone(),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -831,18 +845,7 @@ pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64,
                 if i != own {
                     match (&lifts[(i) as usize]) {
                         None => { },
-                        Some(projected) => {
-                            match run.driven {
-                                SvDriven::Answer(LgAnswer::Refuted { ref model }) => {
-                                    let lifted = sv_lineality_lift(projected, &cnf.names, model);
-                                    run.driven = SvDriven::Answer(match lifted {
-                                        None => LgAnswer::Unknown { why: LgUnknown::NoContradiction },
-                                        Some(ref values) => lg_consistent_answer(arena, facts, goal, true, values),
-                                    });
-                                },
-                                _ => { },
-                            }
-                        },
+                        Some(projected) => { run.driven = sv_lineality_answer(arena, facts, goal, projected, &cnf.names, &run.driven); },
                     }
                 }
                 spent += run.work;

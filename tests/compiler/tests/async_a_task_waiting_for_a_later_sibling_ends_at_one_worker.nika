@@ -24,11 +24,10 @@ fn main() throws {
 		"use std::channel\n\nfn first(rx: channel::Receiver[i64]) -> i64 {\n\treturn rx.recv() ?? -1\n}\n\nfn later(tx: channel::Sender[i64]) {\n\ttx.send(41)\n}\n\nfn main() throws {\n\tlet (tx, rx) = channel::bounded(1)\n\tlet got = async {\n\t\tlet a = async first(rx)\n\t\tasync later(tx)\n\t\ta + 1\n\t}\n\tprintln(f\"got {got}\")\n}\n",
 	)
 	for pool in ["one", "four"] {
-		let out = process::run(
+		let out = process::command(
 			toolchain(),
-			["run", "child.nika"]; dir: tmp.path().to_text(),
-			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml")],
-		)
+			["run", "child.nika"],
+		).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml").run()
 		println(f"user-pool {pool}, exit {out.code}: {out.stdout.trim()}")
 		if out.code != 0 { eprintln(out.stderr) }
 	}

@@ -101,6 +101,10 @@ pub trait CheckHost {
 		steps: u64?,
 		bytes: u64?,
 	) -> CheckComputed sync
+	/// The CPU level the program is built for, empty for the baseline, and the
+	/// architecture of its target (`comptime_bundle_run`'s, ADR-371 D6).
+	fn cpu_level(ref self) -> String sync
+	fn cpu_arch(ref self) -> String sync
 	/// Whether a grammar can be run anywhere (a build-time directory to build it in).
 	fn somewhere(ref self) -> bool sync
 	/// The text a literal in source stands for.

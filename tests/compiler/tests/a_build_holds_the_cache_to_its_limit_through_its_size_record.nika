@@ -29,9 +29,9 @@ fn toolchain() -> String throws {
 /// An entry as a build leaves it: 4 KiB of output, stamped as used days ago.
 fn old_entry(cache: ref fs::Root, key: String) throws {
 	let entry = f"{cache.path().to_text()}/run/{key}"
-	process::run("mkdir", ["-p", entry.clone()])
-	process::run("dd", ["if=/dev/zero", f"of={entry}/program", "bs=4096", "count=1"])
-	process::run("touch", ["-d", "3 days ago", f"{entry}/.nikaia-used"])
+	process::command("mkdir", ["-p", entry.clone()]).run()
+	process::command("dd", ["if=/dev/zero", f"of={entry}/program", "bs=4096", "count=1"]).run()
+	process::command("touch", ["-d", "3 days ago", f"{entry}/.nikaia-used"]).run()
 }
 
 /// Builds the program in `p` with the cache `name` under `tmp`, its old
@@ -46,7 +46,7 @@ fn build(nikaia: String, tmp: ref fs::Root, name: String, limit: String, record:
 	let mut env: Vec[(String, String)] = []
 	env.push(("NIKAIA_CACHE_DIR", cache.path().to_text()))
 	env.push(("NIKAIA_CACHE_LIMIT", limit))
-	let built = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/p", env: env)
+	let built = process::command(nikaia, ["build"]).dir(f"{tmp.path().to_text()}/p").envs(env).run()
 	if built.code != 0 {
 		eprintln(f"build failed: {built.stderr}")
 	}
@@ -71,7 +71,7 @@ fn build(nikaia: String, tmp: ref fs::Root, name: String, limit: String, record:
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"held_to_its_limit\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"hi\")\n}\n")

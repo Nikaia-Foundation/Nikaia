@@ -8,9 +8,42 @@ quotes a figure.
   mispredicted branches, from callgrind (`valgrind --tool=callgrind
   --branch-sim=yes`). On these shared machines the same binary moves by
   1.4-1.9x from one day to the next; a count does not. Wall time is allowed
-  only as a ratio to other languages measured in the same run (the median of
-  interleaved runs in shuffled order, 1.0 = the fastest), beside the counts and
+  only as a ratio to other languages measured in the same run (rounds in
+  shuffled order, 1.0 = the fastest, published only as the next point
+  says), beside the counts and
   never in their place. No absolute figure in seconds goes into a document.
+* **When a time ratio may be published** (owner, 2026-12-23, #4535). A
+  ratio of wall times stands beside the counts only when all three hold;
+  otherwise it is a hint in a report and goes no further.
+  1. **A ratio a round.** Each round runs every program once, back to back,
+     in a shuffled order. The figure is the median over the rounds of each
+     round's ratio to the reference program of that round, so load that hits
+     a round hits every program in it. At least 15 rounds.
+  2. **The spread beside it.** The interquartile range of the round ratios
+     is printed with the figure, never left out.
+  3. **Three runs apart.** Three runs at least an hour apart agree within
+     5 %; the published figure is the middle one, with the range of the
+     three.
+
+  Counts stay first: a gate, a trend or a claim of "fewer instructions" is
+  a count, and a time ratio is a second column, never a gate. `game.nika
+  --time --samples FILE --runs N` prints the figure as estimate (b), with
+  its spread. What the rule leaves out, and why:
+  * No load guard from `/proc/stat`: on a shared VM it does not see the
+    neighbour's load (owner, 2026-12-21).
+  * No pinned pairs (`--together`): they moved every estimate more than
+    sequential rounds did, and changed the ratios of entries on every core
+    (fasta's Rust 1.39 to 1.06-1.18; #4549, 2026-12-21).
+  * Not the ratio of medians over the whole run, today's `--time` row: under
+    a 3 s burst on one core it moved up to 138 thousandths, the ratio a round
+    up to 72 (#4549). Five rounds of it gave fannkuch-redux 1.25 and 1.10 against
+    C on two days.
+  * Not the ratio of the fastest runs: its spread is narrow, but sessions
+    differed by 110-121 thousandths (#4549).
+
+  The same ratio from user plus system time moved least of all (at most 23
+  thousandths), but it counts work on all cores, not the time a person
+  waits, so it is a check beside the figure, not the figure.
 * **The performance gate** (#2811): `nikaia run scripts/perfgate.nika`
   counts the rows of `benches/perf.baseline` (compile rows at 2 %, runtime
   rows beside their Rust entries at 1 %) with the compiler of the release
@@ -18,6 +51,27 @@ quotes a figure.
   partition, accepted by the owner 2026-12-02), and CI's ARM build counts it
   with `perf stat` after building; `--bless` writes new counts after a change that moves them on
   purpose.
+* **A counted `nikaia` gets an empty user cache** (#4593): the run that adds an
+  entry to a filled cache may walk all of it (`cache_settle`), the next run of
+  the same commit finds the entry and does not. On a cache of 35,000 files that
+  was 35 M instructions in `check.gate` and `check.chain` alike (2026-12-22,
+  3098605994, callgrind-x86_64). The gate gives each row `{work}/cache`; a
+  count by hand sets `NIKAIA_CACHE_DIR` to a new empty directory.
+* **A compile row measures the checker, never the growth of its input** (owner,
+  2026-12-22, #4588). A program that gains a function must not fail the gate:
+  * *A frozen input.* A compile row checks a file that changes only on purpose:
+    a copy under `benches/compile/`, taken at one commit that the comment in
+    `benches/perf.baseline` names. It is renewed only in a commit of its own,
+    with `--bless`, never as a side effect of work on `scripts/`; so is a copy
+    that no longer checks with today's compiler. A program still in work
+    (`scripts/drive.nika`, `benches/game/game.nika`) is never a row's input.
+  * *A figure per token.* The tolerance holds against instructions per token of
+    all source the check read (the row's `reads` line: the program, `std`'s
+    ledger, its packages), printed beside the count; a source that shrank
+    alone (`rate over 2%`) is no red either. Where the count alone
+    passes the tolerance the line says `count over 2%` and stays green: look
+    whether the source grew or hides a slower checker, since a token of the
+    ledger costs far less than a token of the program.
 * **A Nikaia program runs under callgrind with `io-method = "blocking"`**
   (`NIKAIA_RUNTIME_CONFIG` naming a file that holds that line, Part III
   13.3b). valgrind 3.22 runs the executor's `io_uring_enter` wait as a call
@@ -43,7 +97,12 @@ quotes a figure.
   wrote to lose. Each Rust program is a binary of its own: two programs in one
   binary change what LLVM inlines (it cost `tuned` 40 instructions a row).
 * **Release builds on both sides, the same settings**: `opt-level = 3`, link-time
-  optimisation on both or on neither, and say which. Nikaia keeps its overflow
+  optimisation on both or on neither, and say which. Each side is built as its
+  users build it, and linked alike: a Nikaia program links glibc statically
+  (ADR-static-link-v1), so the Rust one is built with
+  `RUSTFLAGS="-C target-feature=+crt-static"` (with `--target host-tuple`
+  where a dependency has a proc macro), or it pays about 200,000 instructions
+  for the dynamic loader. Nikaia keeps its overflow
   checks; measure them off as a second row (`RUSTFLAGS="-C overflow-checks=off"`)
   rather than leaving them out.
 * **The same output first**, byte for byte, or the counts mean nothing.

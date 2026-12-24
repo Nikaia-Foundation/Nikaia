@@ -113,7 +113,7 @@ fn main() throws {
         fs::write(f"case{i}.txt", tmp, c)
         args.push(f"case{i}.txt")
     }
-    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
     println(out.stdout.trim())
     let refused = out.stderr.find("error") ?? return
     println(out.stderr.after(refused.start))

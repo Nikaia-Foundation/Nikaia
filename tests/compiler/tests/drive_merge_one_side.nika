@@ -28,7 +28,7 @@ fn untimed(said: String) -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -52,7 +52,7 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, theirs: S
     let work = setup(tmp, name.replace(" ", "-"), theirs, ours)
     let low = "crates/nikaia-compiler/src/lowered"
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", "false", "false", badges]; dir: work.clone(), env: [("NIKAIA_DRIVE_MERGE_WAIT", "0")])
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", "false", "false", badges]).dir(work).env("NIKAIA_DRIVE_MERGE_WAIT", "0").run()
     let head = sh(work, "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     println(untimed(out.stdout.trim().replace(head, "SHA")))

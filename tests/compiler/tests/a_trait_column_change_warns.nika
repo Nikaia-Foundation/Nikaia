@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 }
 
 fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
-    let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     let mut inside = false
     for line in f"{out.stdout}{out.stderr}".lines() {
@@ -39,7 +39,7 @@ fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"traitcol\"\nversion = \"0.1.0\"\n")
     let base = "pub trait H {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync\n}\nstruct Run { base: i64 }\nimpl H for Run {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync { return known(self.base) }\n}\n"
     let keeper = "struct Keep { held: Vec[fn(i64) -> i64 sync] }\nimpl H for Keep {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync {\n        let n = self.held.len()\n        self.held.push(known)\n        return n\n    }\n}\n"

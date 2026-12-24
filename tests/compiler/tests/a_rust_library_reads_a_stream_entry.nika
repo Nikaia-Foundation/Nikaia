@@ -28,9 +28,9 @@ fn root() -> String throws {
 // was used longest ago (#1521); cargo's lock on it keeps it while it builds.
 // One per toolchain, so what an older compiler built goes as a whole.
 fn cache_entry(repo: String, nikaia: String, kind: String) -> String throws {
-    let key = process::run("sha256sum", [nikaia]).stdout.split(" ").collect()[0].clone()
+    let key = process::command("sha256sum", [nikaia]).run().stdout.split(" ").collect()[0].clone()
     let entry = f"{repo}/target/nikaia-project-tests/{kind}/{key}"
-    process::run("mkdir", ["-p", entry.clone()])
+    process::command("mkdir", ["-p", entry.clone()]).run()
     fs::write(f"target/nikaia-project-tests/{kind}/{key}/.nikaia-used", fs::Root::Dir(repo.clone()), "")
     return entry
 }
@@ -57,8 +57,8 @@ fn main() throws {
     let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let from = f"{repo}/tests/compiler/rust_library_stream"
-    process::run("cp", ["-r", f"{from}/lines", f"{from}/user", f"{from}/private", tmp.path().to_text()])
-    process::run("rm", ["-rf", f"{tmp.path().to_text()}/lines/target"])
+    process::command("cp", ["-r", f"{from}/lines", f"{from}/user", f"{from}/private", tmp.path().to_text()]).run()
+    process::command("rm", ["-rf", f"{tmp.path().to_text()}/lines/target"]).run()
     let mut env: Vec[(String, String)] = []
     env.push(("CARGO_TARGET_DIR", cache_entry(repo, nikaia.clone(), "rust-library-user")))
     env.push(("CARGO_NET_OFFLINE", "true"))
@@ -74,14 +74,14 @@ fn main() throws {
             fs::write("lines/nikaia.toml", tmp, whole.clone())
             println("without `[features]`:")
         }
-        let built = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/lines", env: env.clone())
+        let built = process::command(nikaia, ["build"]).dir(f"{tmp.path().to_text()}/lines").envs(env.clone()).run()
         if built.code != 0 { println(built.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
         shown(made)
         if features.starts_with("stream") {
-            let ran = process::run("cargo", ["run", "-q"]; dir: f"{tmp.path().to_text()}/user", env: env.clone())
+            let ran = process::command("cargo", ["run", "-q"]).dir(f"{tmp.path().to_text()}/user").envs(env.clone()).run()
             println(ran.stdout.trim())
             if ran.code != 0 { println(ran.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
-            let refused = process::run("cargo", ["build", "-q"]; dir: f"{tmp.path().to_text()}/private", env: env.clone())
+            let refused = process::command("cargo", ["build", "-q"]).dir(f"{tmp.path().to_text()}/private").envs(env.clone()).run()
             println(f"private builds: {refused.code == 0}")
             let mut said = 0
             for line in refused.stderr.lines() {

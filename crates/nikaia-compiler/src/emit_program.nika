@@ -272,7 +272,7 @@ impl EmitState {
 			// the trait has to be in scope even in a program that imports no `std`
 			// module of its own - `throw` needs `std` whether or not the source
 			// mentions it.
-			out.push("#[allow(unused_imports)]\npub use nikaia_std::error::Full;\n")
+			out.push("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n")
 		}
 		out.push("\n")
 	}
@@ -348,7 +348,7 @@ impl EmitState {
 			if ty == "&str" {
 				types.push("String")
 				passing.push("&{}")
-			} else if ty == "Option<&str>" {
+			} else if ty == f"{self.rust_option()}<&str>" {
 				types.push(f"{self.rust_option()}<String>")
 				passing.push("{}.as_deref()")
 			} else if ty.starts_with("&[") && ty.ends_with("]") {
