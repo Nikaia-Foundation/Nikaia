@@ -273,7 +273,7 @@ pub(crate) fn sv_lattice(book: &mut SvBook, query: &SvQuery) -> SvLattice {
     i = 0;
     while i < n {
         let mut zero = true;
-        for x in nikaia_std::index::get((&reduced.basis[(i) as usize]), nikaia_std::index::at(n..unsafe { nikaia_std::proven::add::<i64>(n, rows.len() as i64) })).iter() {
+        for x in nikaia_std::index::get((&reduced.basis[(i) as usize]), nikaia_std::index::part(n..unsafe { nikaia_std::proven::add::<i64>(n, rows.len() as i64) })).iter() {
             let x = *x;
             if x != 0 { zero = false; }
         }
