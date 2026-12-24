@@ -364,7 +364,12 @@ fn check_core_grammar_call[H: CheckHost](
 		}
 	}
 	let contract = world.own.functions[key]?.clone() ?? return Ty::Unknown
-	if contract.fails_with.len() > 0 && state.flow.guarded != null {
+	// **An entry's call fails as a written call does** (`NK2605`, #1216): the
+	// parse of a whole input ends in the call. A `@stream` entry's call is a
+	// sequence, whose steps fail where it is walked.
+	if !grammar_a_stream_entry_named(world, key) {
+		state.may_fail_here(world, host, key, contract, span)
+	} else if contract.fails_with.len() > 0 && state.flow.guarded != null {
 		let held: CheckGuarded? = state.flow.guarded?.clone()
 		let mut guarded = held ?? CheckGuarded::nothing()
 		guarded.fallible = true

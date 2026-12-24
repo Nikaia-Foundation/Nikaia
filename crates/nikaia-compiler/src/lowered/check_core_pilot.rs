@@ -170,7 +170,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-    if !contract.fails_with.is_empty() && state.flow.guarded.is_some() {
+    if !grammar_a_stream_entry_named(world, key) { state.may_fail_here(world, host, key, &contract, span); } else if !contract.fails_with.is_empty() && state.flow.guarded.is_some() {
         let held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

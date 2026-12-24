@@ -1,0 +1,27 @@
+error[NK2605]: This function can fail, because `P::n` can fail.
+   --> tests/a_grammar_entry_called_without_throws_is_refused.nika:11:2
+    |
+ 11 | 	let v = P::n("1")
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: `P::n` can fail with `ParseError`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `bound`, or handle it at the call: `… catch { … }`.
+error[NK2605]: This function can fail, because `P::sum` can fail.
+   --> tests/a_grammar_entry_called_without_throws_is_refused.nika:16:2
+    |
+ 16 | 	return P::sum(s)
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: `P::sum` can fail with `ParseError`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `returned`, or handle it at the call: `… catch { … }`.
+error[NK2701]: This function can fail, because a step of what `collect` walks can fail.
+   --> tests/a_grammar_entry_called_without_throws_is_refused.nika:28:2
+    |
+ 28 | 	return xs.iter().map(fn(x) { P::n(x) }).collect()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `collect` asks the sequence for every element, and this sequence reads as it goes, so a read can fail.
+    = help: Add `throws` to `in_a_lambda`, or handle it at the call: `… catch { … }`.
+3 places that can fail without saying so
