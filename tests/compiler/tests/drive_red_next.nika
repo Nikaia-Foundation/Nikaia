@@ -77,7 +77,7 @@ fn main() throws {
 		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
 	}
 	let publish = ["origin/develop", "--publish"]
-	check(bench, "a red check", "--lib", "", publish)
+	check(bench, "a red check", "--std", "", publish)
 	check(bench, "green, without --publish", "", "", ["origin/develop"])
 	check(bench, "HEAD moves during the check", "", "git commit -q --allow-empty -m 'a commit beside it'", publish)
 	sh(work, "git reset -q --hard HEAD~1")

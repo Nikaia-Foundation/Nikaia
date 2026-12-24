@@ -260,7 +260,8 @@ several runs: take as much of its *To build* as the run holds, in order.
   CI runs it on every push.
 * **Unit tests of what you changed.** A change to a file under
   `crates/*/src/` also runs that crate's unit tests of the module:
-  `cargo test --profile fast -p <crate> --lib <module>::` (a skipped
+  `cargo test --profile fast -p <crate> --lib <module>::`; for crate `nikaia`
+  they are in `tests/it/units/`: `-p nikaia --test it -- units::<module>::` (a skipped
   `project::tests` turned `develop` red after #834).
 * **Small reads.** Before reading a large file, `nikaia run scripts/where.nika
   -- NAME` (where NAME is defined, who calls it) and `-- --outline FILE` (each

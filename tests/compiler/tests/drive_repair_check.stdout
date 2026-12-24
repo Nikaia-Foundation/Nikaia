@@ -4,7 +4,7 @@ LOCAL GREEN nikaia test of the changed tests, scripts and areas
 CHECK green
 
 exit 0, steps run: 3
-== red: --lib
+== red: --std
 LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
 LOCAL GREEN nikaia test of the changed tests, scripts and areas
 CHECK green

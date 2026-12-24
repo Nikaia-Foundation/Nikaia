@@ -8,6 +8,8 @@ tethered positions: 3
 refused:
   benches/brc/fast-unsafe.nika: error[NK1302]
   benches/brc/fast.nika: error[NK1302]
+  benches/wasm/nikaia/trees/main.nika: error[NK1238] error[NK1238] error[NK1238]
+  benches/wasm/nikaia/vcf/main.nika: error[NK1135] error[NK1238] error[NK1135] error[NK1238] error[NK1131] error[NK1117] error[NK1131] error[NK1117] error[NK1238] error[NK1131] error[NK1117] error[NK2202] error[NK2202] error[NK2202]
   examples/foreign-runtime/crossing/src/main.nika: error[NK2502]
   examples/foreign-runtime/smuggled/src/main.nika: error[NK2502]
   examples/fortunes/src/main.nika: error[NK1245] error[NK1245]
