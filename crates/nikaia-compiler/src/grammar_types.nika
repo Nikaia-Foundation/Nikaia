@@ -1,9 +1,12 @@
 // **A rule that takes types is copied once per list of type arguments**
 // ([ADR-grammar-typed-read-v2](../../../docs/specification/adr/adr-grammar-typed-read-v2.md) D1,
-// Part II 10.8, *A rule may take types*). Right after parsing, the parser's
-// host (`crates/nikaia/src/parser/mod.rs`, `expand_grammar_types`) rewrites
-// each call `G::read[i64](input)` to the copy's name, `G::read__i64(input)`,
-// and hands the calls here: every rule the copies reach with types,
+// Part II 10.8, *A rule may take types*). Once every file of a package is
+// parsed, the parser's host (`crates/nikaia/src/parser/mod.rs`,
+// `complete_package`) has each file say what it declares
+// (`grammar_types_read`), rewrites each call `G::read[i64](input)` in any of
+// them to the copy's name, `G::read__i64(input)` (`grammar_types_call`), and
+// has the file that declares `G` make the copies those calls ask for
+// (`grammar_types_copy`, #3583): every rule the copies reach with types,
 // `Value[A]`, is copied too, under the same spelling of its types
 // (`check_specialised`, ADR-type-kinds-v1 D2), and shared between the calls that reach
 // it with the same list. The generic rule itself is not kept (ADR-304 D6), so
@@ -103,57 +106,407 @@ struct GrammarTypesWork {
 	impls: collections::BTreeSet[String],
 	/// Each declared struct's type parameters and fields, which a
 	/// `members[S]` builds (ADR-grammar-typed-read-v2 D3).
-	structs: collections::BTreeMap[String, (Vec[GenericParam], Vec[FieldDef])],
+	structs: collections::BTreeMap[String, GrammarTypesStruct],
 	from: i64,
 	path: Vec[String],
 	/// Each id a copy's node took, with the one it had in the rule.
 	again: Vec[(u32, u32)],
 }
 
-/// **The items with each grammar's rules that take types replaced by the
-/// copies `calls` reach**, and each `match` on a kind by the arm its copy's
-/// type takes. A grammar with neither is returned as it was.
-fn grammar_types_expand(
-	mut items: Vec[Spanned[Item]],
-	calls: ref Vec[GrammarTypesCall],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-) -> GrammarTypesExpanded {
-	let none: Vec[String] = []
-	let mut work = GrammarTypesWork {
-		queue: [],
-		refused: [],
+/// **A struct a `members[S]` may build**, as the package's files share it:
+/// its type parameters by name and its fields, each type spelled in the
+/// package's words.
+pub struct GrammarTypesStruct {
+	pub params: Vec[String],
+	pub fields: Vec[GrammarTypesField],
+}
+
+pub struct GrammarTypesField {
+	pub name: String,
+	pub ty: Type,
+}
+
+/// **One call of a rule that takes types, as the package's files share it**:
+/// the grammar and rule by name, the types in the package's words, the file
+/// the call stands in and its id there, where a refusal of its copy points.
+pub struct GrammarTypesShared {
+	pub owner: String,
+	pub rule: String,
+	pub types: Vec[Type],
+	pub file: i64,
+	pub id: u32,
+}
+
+/// **What the files of one package say to each other about rules that take
+/// types** (ADR-grammar-typed-read-v2 D1, #3583): the rules by grammar and
+/// name, whether a `match` on a kind or a `members[S]` asks for the copying
+/// too, the declared shapes, traits, `impl`s and structs, and every call.
+/// Each file has words of its own, so the types here are spelled in words
+/// the package shares.
+pub struct GrammarTypesPackage {
+	pub rules: collections::BTreeSet[(String, String)],
+	pub chooses: bool,
+	pub shapes: collections::BTreeMap[String, String],
+	pub traits: collections::BTreeSet[String],
+	pub impls: collections::BTreeSet[String],
+	pub structs: collections::BTreeMap[String, GrammarTypesStruct],
+	/// Every name the package declares, which a copy of one of its grammars
+	/// in another package writes by the package's path.
+	pub declared: collections::BTreeSet[String],
+	/// Those of them that are there only while the program is built, so that
+	/// a copy takes them along (`grammar_packages_taken`): each `comptime` and
+	/// each function with a build-time parameter.
+	pub made: collections::BTreeSet[String],
+	/// The entries that take types of its `pub` grammars, by grammar and
+	/// name: what another package may call.
+	pub offered: collections::BTreeSet[(String, String)],
+	pub asked: Vec[GrammarTypesShared],
+}
+
+/// A package none of whose files has been read.
+pub fn grammar_types_package() -> GrammarTypesPackage {
+	return GrammarTypesPackage {
+		rules: collections::BTreeSet(),
+		chooses: false,
 		shapes: collections::BTreeMap(),
 		traits: collections::BTreeSet(),
 		impls: collections::BTreeSet(),
 		structs: collections::BTreeMap(),
-		from: -1,
-		path: none,
-		again: [],
+		declared: collections::BTreeSet(),
+		made: collections::BTreeSet(),
+		offered: collections::BTreeSet(),
+		asked: [],
+	}
+}
+
+/// Whether any file of the package needs the copying: none, and every file
+/// stays as it was parsed.
+pub fn grammar_types_needed(package: ref GrammarTypesPackage) -> bool {
+	return package.rules.len() > 0 || package.chooses
+}
+
+/// **A type said in other words**: `words` resolves its names, `intern` gives
+/// each the symbol of the file or package it goes to, and a name this file
+/// writes by an alias is written by what the alias stands for.
+fn grammar_types_reworded(
+	ty: ref Type,
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Type {
+	let mut copy = ty.clone()
+	copy.name = intern(unaliased_in(aliases, words.resolve(ty.name)))
+	let mut generics: Vec[Type] = []
+	for arg in ty.generics {
+		generics.push(grammar_types_reworded(arg, words, aliases, intern))
+	}
+	copy.generics = generics
+	let written: Code? = ty.code?.clone()
+	if written != null {
+		let mut code: Code = written ?? return copy
+		let handed: Type? = code.result?.clone()
+		if handed != null {
+			code.result = grammar_types_reworded(handed ?? return copy, words, aliases, intern)
+		}
+		let mut names: Vec[winnow_grammar::Symbol?] = []
+		for name in code.param_names {
+			match name {
+				null => names.push(null),
+				one => names.push(intern(words.resolve(one))),
+			}
+		}
+		code.param_names = names
+		let mut from: Vec[winnow_grammar::Symbol] = []
+		for name in code.result_from {
+			from.push(intern(words.resolve(name)))
+		}
+		code.result_from = from
+		copy.code = code
+	}
+	return copy
+}
+
+/// **What a package a file may name says to the package the file is in**
+/// (#3583): the entries it offers, under the grammar's path (`toml::Toml`),
+/// and its shapes, structs, traits and `impl`s, each by its path, as a type of
+/// a call or a field names it. `called` is the word the file's package has
+/// for it.
+pub fn grammar_types_beside(
+	mut package: GrammarTypesPackage,
+	theirs: ref GrammarTypesPackage,
+	called: String,
+	words: ref winnow_grammar::InternerContext,
+	share: fn(ref String) -> winnow_grammar::Symbol sync,
+) {
+	if theirs.offered.len() == 0 {
+		return
+	}
+	for (named, rule) in theirs.offered {
+		package.rules.insert((f"{called}::{named}", rule.clone()))
+	}
+	for (name, shape) in theirs.shapes {
+		package.shapes.insert(f"{called}::{name}", shape.clone())
+	}
+	for name in theirs.traits {
+		package.traits.insert(f"{called}::{name}")
+	}
+	for written in theirs.impls {
+		let (one, target) = written.split_once(" for ") ?? continue
+		let of = grammar_types_theirs(one, theirs, called)
+		let to = grammar_types_theirs(target, theirs, called)
+		package.impls.insert(f"{of} for {to}")
+	}
+	for (name, declared) in theirs.structs {
+		let mut fields: Vec[GrammarTypesField] = []
+		for field in declared.fields {
+			fields.push(GrammarTypesField {
+				name: field.name.clone(),
+				ty: grammar_types_by_path(field.ty, theirs, called, words, share),
+			})
+		}
+		package.structs.insert(
+			f"{called}::{name}",
+			GrammarTypesStruct { params: declared.params.clone(), fields: fields },
+		)
+	}
+}
+
+/// A name `theirs` declares, by its path from another package.
+fn grammar_types_theirs(name: String, theirs: ref GrammarTypesPackage, called: String) -> String {
+	if theirs.declared.contains(name) {
+		return f"{called}::{name}"
+	}
+	return name.clone()
+}
+
+/// A type of `theirs` as another package writes it.
+fn grammar_types_by_path(
+	ty: ref Type,
+	theirs: ref GrammarTypesPackage,
+	called: String,
+	words: ref winnow_grammar::InternerContext,
+	share: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Type {
+	let mut copy = ty.clone()
+	copy.name = share(grammar_types_theirs(words.resolve(ty.name).clone(), theirs, called))
+	let mut generics: Vec[Type] = []
+	for arg in ty.generics {
+		generics.push(grammar_types_by_path(arg, theirs, called, words, share))
+	}
+	copy.generics = generics
+	return copy
+}
+
+/// **What one file declares, said to its package**: each grammar's rules that
+/// take types and whether one chooses by a kind, each `struct` with its
+/// fields, each `enum`, each `trait` and `impl`.
+pub fn grammar_types_read(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut package: GrammarTypesPackage,
+) {
+	for (name, _) in declared_at(words, items) {
+		package.declared.insert(name.clone())
 	}
 	for item in items {
 		match item.node {
+			Item::Comptime { name, .. } => {
+				package.declared.insert(f"{words.resolve(name)}")
+				package.made.insert(f"{words.resolve(name)}")
+			},
+			Item::Fn { name, receiver, args, .. } => {
+				let called = name ?? continue
+				if receiver == null && grammar_packages_made(args, words, aliases) {
+					package.made.insert(f"{words.resolve(called)}")
+				}
+			},
+			Item::Grammar(def) => {
+				for rule in def.rules.iter().filter(fn(r) { r.generics.len() > 0 }) {
+					let named = (f"{words.resolve(def.name)}", f"{words.resolve(rule.name)}")
+					if def.public && rule.is_entry {
+						package.offered.insert(named.clone())
+					}
+					package.rules.insert(named)
+				}
+				package.chooses = grammar_types_wanted(def) || package.chooses
+			},
 			Item::Struct { name, generics, fields, .. } => {
-				work.shapes.insert(f"{words.resolve(name)}", "Struct")
-				work.structs.insert(f"{words.resolve(name)}", (generics.clone(), fields.clone()))
+				package.shapes.insert(f"{words.resolve(name)}", "Struct")
+				let mut params: Vec[String] = []
+				for parameter in generics {
+					params.push(f"{words.resolve(parameter.name)}")
+				}
+				let mut shared: Vec[GrammarTypesField] = []
+				for field in fields {
+					shared.push(GrammarTypesField {
+						name: f"{words.resolve(field.name)}",
+						ty: grammar_types_reworded(field.ty, words, aliases, share),
+					})
+				}
+				package.structs.insert(
+					f"{words.resolve(name)}",
+					GrammarTypesStruct { params: params, fields: shared },
+				)
 			},
 			Item::Enum { name, .. } => {
-				work.shapes.insert(f"{words.resolve(name)}", "Enum")
+				package.shapes.insert(f"{words.resolve(name)}", "Enum")
 			},
 			Item::Trait { name, .. } => {
-				work.traits.insert(f"{words.resolve(name)}")
+				package.traits.insert(f"{words.resolve(name)}")
 			},
 			Item::Impl { trait_name, target, .. } => {
 				if trait_name != null {
 					let named: winnow_grammar::Symbol = trait_name ?? target.name
-					work.impls.insert(f"{words.resolve(named)} for {words.resolve(target.name)}")
+					package.impls.insert(f"{words.resolve(named)} for {words.resolve(target.name)}")
 				}
 			},
 			else => {},
 		}
 	}
+}
+
+/// **Every call of a rule that takes types in one file made the call of its
+/// copy** (ADR-grammar-typed-read-v2 D1): `G::read[i64](input)` becomes
+/// `G::read__i64(input)`, whichever file of the package declares `G`, and the
+/// copy is asked for in `package`. A value in the brackets is `NK1230`, as a
+/// value where a type belongs is, handed back at the part that is one.
+pub fn grammar_types_call(
+	mut items: Vec[Spanned[Item]],
+	file: i64,
+	spans: ref collections::BTreeMap[u32, Span],
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	share: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut package: GrammarTypesPackage,
+) -> GrammarTypesRefusal? {
+	if package.rules.len() == 0 {
+		return null
+	}
+	let mut walk = GrammarTypesWalk {
+		putting: false,
+		bound: collections::BTreeMap(),
+		rules: package.rules.clone(),
+		aliases: aliases.clone(),
+		calls: [],
+		call_ids: [],
+		refused_at: null,
+		refused_callee: "",
+	}
+	for mut item in items {
+		grammar_types_walk_item(item.node, words, intern, walk)
+	}
+	if walk.refused_at != null {
+		let at = parsed_span_of(spans, walk.refused_at ?? 0) ?? Span { start: 0, end: 0 }
+		return grammar_types_value_refused(walk.refused_callee, at)
+	}
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (call, id) in walk.calls.iter().zip(walk.call_ids.iter()) {
+		let mut types: Vec[Type] = []
+		for ty in call.types {
+			types.push(grammar_types_reworded(ty, words, none, share))
+		}
+		package.asked.push(GrammarTypesShared {
+			owner: f"{words.resolve(call.owner)}",
+			rule: f"{words.resolve(call.rule)}",
+			types: types,
+			file: file,
+			id: id,
+		})
+	}
+	return null
+}
+
+/// The name of the item that is the grammar `owner` where it is called:
+/// `Toml` for the package's own, `toml__Toml` for the copy of `toml::Toml`.
+fn grammar_types_item_name(owner: String) -> String {
+	let (package, named) = owner.split_once("::") ?? return owner.clone()
+	return grammar_packages_copied(package, named)
+}
+
+/// **The grammars of `package` this package calls**, by their names there:
+/// what is taken from its files (`grammar_packages_taken`).
+pub fn grammar_types_asked_of_package(
+	package: ref GrammarTypesPackage,
+	called: String,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for asked in package.asked {
+		let (from, named) = asked.owner.split_once("::") ?? continue
+		if from == called {
+			out.insert(named.clone())
+		}
+	}
+	return out
+}
+
+/// **The items of one file with each grammar's rules that take types replaced
+/// by the copies the package's calls reach**, and each `match` on a kind by
+/// the arm its copy's type takes. A refusal names the call that asked for the
+/// copy by its place in `package.asked`; one no call asked for stands at the
+/// pattern it is about. A grammar with neither is returned as it was.
+pub fn grammar_types_copy(
+	items: Vec[Spanned[Item]],
+	package: ref GrammarTypesPackage,
+	shared: ref winnow_grammar::InternerContext,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> GrammarTypesExpanded {
+	let mut wanted = false
+	for item in items {
+		match item.node {
+			Item::Grammar(def) => {
+				wanted = grammar_types_wanted(def) || wanted
+			},
+			else => {},
+		}
+	}
+	if !wanted {
+		return GrammarTypesExpanded { items: items, refused: [], again: [] }
+	}
+	let plain: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut calls: Vec[GrammarTypesCall] = []
+	for asked in package.asked {
+		let mut types: Vec[Type] = []
+		for ty in asked.types {
+			types.push(grammar_types_reworded(ty, shared, plain, intern))
+		}
+		calls.push(GrammarTypesCall {
+			owner: intern(grammar_types_item_name(asked.owner)),
+			rule: intern(asked.rule),
+			types: types,
+		})
+	}
+	let mut structs: collections::BTreeMap[String, GrammarTypesStruct] = collections::BTreeMap()
+	for (name, declared) in package.structs {
+		let mut fields: Vec[GrammarTypesField] = []
+		for field in declared.fields {
+			fields.push(GrammarTypesField {
+				name: field.name.clone(),
+				ty: grammar_types_reworded(field.ty, shared, plain, intern),
+			})
+		}
+		structs.insert(
+			name.clone(),
+			GrammarTypesStruct { params: declared.params.clone(), fields: fields },
+		)
+	}
+	let none: Vec[String] = []
+	let mut work = GrammarTypesWork {
+		queue: [],
+		refused: [],
+		shapes: package.shapes.clone(),
+		traits: package.traits.clone(),
+		impls: package.impls.clone(),
+		structs: structs,
+		from: -1,
+		path: none,
+		again: [],
+	}
 	let mut out: Vec[Spanned[Item]] = []
-	for item in items.drain() {
+	for item in items {
 		let mut kept = item.clone()
 		match item.node {
 			Item::Grammar(def) => {
@@ -164,6 +517,38 @@ fn grammar_types_expand(
 		out.push(kept)
 	}
 	return GrammarTypesExpanded { items: out, refused: work.refused, again: work.again }
+}
+
+/// **The calls that shape a file's grammars, in words**: each call of a rule
+/// that takes types of a grammar `items` declares, `Toml::read[File]`. What
+/// the file lowers to depends on them, so a key of its lowering reads them
+/// beside its text (`sysroot.rs`, `lower-std`).
+pub fn grammar_types_asked_words(
+	items: ref Vec[Spanned[Item]],
+	package: ref GrammarTypesPackage,
+	shared: ref winnow_grammar::InternerContext,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let mut owned: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Grammar(def) => {
+				owned.insert(f"{words.resolve(def.name)}")
+			},
+			else => {},
+		}
+	}
+	let mut said: collections::BTreeSet[String] = collections::BTreeSet()
+	for asked in package.asked {
+		if owned.contains(asked.owner) {
+			said.insert(f"{asked.owner}::{grammar_types_called(shared, asked.rule, asked.types)}")
+		}
+	}
+	let mut lines: Vec[String] = []
+	for one in said {
+		lines.push(one.clone())
+	}
+	return lines.join("\n")
 }
 
 /// Whether a rule's alternatives hold a `match` on a kind.
@@ -267,7 +652,7 @@ fn grammar_types_def(
 	let mut index: i64 = 0
 	for call in calls {
 		if call.owner == owner {
-			let first = f"{words.resolve(owner)}::{grammar_types_called(words, words.resolve(call.rule), call.types)}"
+			let first = f"{grammar_packages_called(words.resolve(owner))}::{grammar_types_called(words, words.resolve(call.rule), call.types)}"
 			work.queue.push(GrammarTypesWanted { call: call.clone(), from: index, path: [first] })
 		}
 		index += 1
@@ -328,8 +713,164 @@ fn grammar_types_def(
 		))
 	}
 	let mut expanded = def.clone()
-	expanded.rules = rules
+	expanded.rules = grammar_types_pruned(def.rules, rules, words)
 	return expanded
+}
+
+/// **A `pub` grammar as another package has it copied** (ADR-specialization-1
+/// D9): without the entries that take no types, which stay the library's, and
+/// without the rules only those reach.
+fn grammar_types_offered_only(
+	def: ref GrammarDef,
+	words: ref winnow_grammar::InternerContext,
+) -> GrammarDef {
+	let kept = def.rules.iter().filter(fn(r) {
+		!r.is_entry || r.generics.len() > 0
+	}).cloned().collect()
+	let mut copy = def.clone()
+	copy.rules = grammar_types_pruned(def.rules, kept, words)
+	return copy
+}
+
+/// **The rules of `after` without those only a rule gone from it reached**: a
+/// rule `Digits` that a rule taking types called is of no use where no copy
+/// of that rule was asked for. One nothing reached in `before` either stays,
+/// and is warned about as written.
+fn grammar_types_pruned(
+	before: ref Vec[GrammarRule],
+	after: Vec[GrammarRule],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[GrammarRule] {
+	let mut left: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in after {
+		left.insert(f"{words.resolve(rule.name)}")
+	}
+	let mut gone: Vec[String] = []
+	for rule in before {
+		if !left.contains(words.resolve(rule.name)) {
+			gone.push(f"{words.resolve(rule.name)}")
+		}
+	}
+	let of_gone = grammar_types_reached(before, gone, words)
+	let mut seeds: Vec[String] = []
+	for rule in after {
+		let named = f"{words.resolve(rule.name)}"
+		if rule.is_entry || named == "WS" || !of_gone.contains(named) {
+			seeds.push(named)
+		}
+	}
+	let used = grammar_types_reached(after, seeds, words)
+	let mut out: Vec[GrammarRule] = []
+	for rule in after {
+		if used.contains(words.resolve(rule.name)) {
+			out.push(rule.clone())
+		}
+	}
+	return out
+}
+
+/// The rules `seeds` and every rule of `rules` reached from them.
+fn grammar_types_reached(
+	rules: ref Vec[GrammarRule],
+	seeds: Vec[String],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut calls: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for rule in rules {
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		for alt in rule.alts {
+			grammar_types_calls_in(alt.pattern.node, words, named)
+		}
+		calls.insert(f"{words.resolve(rule.name)}", named)
+	}
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut todo = seeds
+	while todo.len() > 0 {
+		let next = todo.pop() ?? break
+		if seen.contains(next) {
+			continue
+		}
+		let called = calls.get(next)?.clone() ?? collections::BTreeSet()
+		seen.insert(next)
+		for one in called {
+			todo.push(one.clone())
+		}
+	}
+	return seen
+}
+
+/// Every name a pattern may call a rule by, a rule handed on as a value too.
+fn grammar_types_calls_in(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				grammar_types_calls_in(part.node, words, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				grammar_types_calls_in(part.node, words, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => grammar_types_calls_in(pat.node, words, out),
+		Pattern::Repeat { pat, .. } => grammar_types_calls_in(pat.node, words, out),
+		Pattern::Group(inner) => grammar_types_calls_in(inner.node, words, out),
+		Pattern::Counted { pat, .. } => grammar_types_calls_in(pat.node, words, out),
+		Pattern::Ref { name, args, .. } => {
+			out.insert(f"{words.resolve(name)}")
+			for part in args {
+				grammar_types_calls_in(part.node, words, out)
+			}
+		},
+		Pattern::Call { name, args, .. } => {
+			out.insert(f"{words.resolve(name)}")
+			grammar_types_values_in(args, words, out)
+		},
+		Pattern::Fold(spec) => {
+			out.insert(f"{words.resolve(spec.rule)}")
+			grammar_types_values_in(spec.args, words, out)
+		},
+		Pattern::Choose { arms, .. } => {
+			for arm in arms {
+				for alt in arm.alts {
+					grammar_types_calls_in(alt.pattern.node, words, out)
+				}
+			}
+		},
+		Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
+			out.insert(f"{words.resolve(value)}")
+			for one in [on_null, on_unknown] {
+				let named = one ?? continue
+				out.insert(f"{words.resolve(named)}")
+			}
+			for field in fields {
+				out.insert(f"{words.resolve(field.value)}")
+			}
+			grammar_types_calls_in(key.node, words, out)
+			grammar_types_calls_in(sep.node, words, out)
+		},
+		else => {},
+	}
+}
+
+/// The names among a rule's arguments.
+fn grammar_types_values_in(
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for arg in args {
+		match arg {
+			Expr::Variable(name, _) => {
+				out.insert(f"{words.resolve(name)}")
+			},
+			else => {},
+		}
+	}
 }
 
 /// **A bound on a rule's type parameter, checked at the call** (`NK1164`,
@@ -761,32 +1302,30 @@ fn grammar_types_members(
 	mut work: GrammarTypesWork,
 ) -> Vec[GrammarMember] {
 	let mut out: Vec[GrammarMember] = []
-	let declared: (Vec[GenericParam], Vec[FieldDef])? = work.structs
-		.get(words.resolve(built.name))
-		?.clone()
+	let declared: GrammarTypesStruct? = work.structs.get(words.resolve(built.name))?.clone()
 	if declared == null {
 		let spelled = grammar_types_spelled(words, built)
 		grammar_types_refuse(
 			work,
 			"NK1164",
 			span.clone(),
-			f"`members[{spelled}]` builds a struct, and `{spelled}` isn't one this file declares.",
-			"`members[S]` reads the members of an object into the fields of the struct `S` (ADR-grammar-typed-read-v2 D3); its fields are known only for a struct declared beside the grammar.",
-			"Name a struct declared in the grammar's file.",
+			f"`members[{spelled}]` builds a struct, and `{spelled}` isn't one this package declares.",
+			"`members[S]` reads the members of an object into the fields of the struct `S` (ADR-grammar-typed-read-v2 D3); its fields are known only for a struct the grammar's package declares.",
+			"Name a struct declared in the grammar's package.",
 		)
 		return out
 	}
-	let (params, fields) = declared ?? return out
+	let known = declared ?? return out
 	let mut inner: collections::BTreeMap[String, Type] = collections::BTreeMap()
 	let mut index: i64 = 0
-	for parameter in params {
+	for parameter in known.params {
 		if index < built.generics.len() as i64 {
-			inner.insert(f"{words.resolve(parameter.name)}", built.generics[index].clone())
+			inner.insert(parameter.clone(), built.generics[index].clone())
 		}
 		index += 1
 	}
 	let called = words.resolve(value)
-	for field in fields {
+	for field in known.fields {
 		let fty = grammar_types_put(field.ty, inner, words)
 		let types: Vec[Type] = [fty.clone()]
 		let mut rule = value
@@ -800,7 +1339,7 @@ fn grammar_types_members(
 				path: path,
 			})
 		}
-		out.push(GrammarMember { name: field.name, ty: fty, value: rule })
+		out.push(GrammarMember { name: intern(field.name), ty: fty, value: rule })
 	}
 	return out
 }
@@ -1012,41 +1551,24 @@ fn grammar_types_pattern(
 					from: work.from,
 					path: path,
 				})
-				copy.node = Pattern::Ref { name: intern(copied), generics: [], args: parts, config: config.clone() }
+				copy.node = Pattern::Ref {
+					name: intern(copied),
+					generics: [],
+					args: parts,
+					config: config.clone(),
+				}
 			} else {
-				copy.node = Pattern::Ref { name: name, generics: types, args: parts, config: config.clone() }
+				copy.node = Pattern::Ref {
+					name: name,
+					generics: types,
+					args: parts,
+					config: config.clone(),
+				}
 			}
 		},
 		else => {},
 	}
 	return copy
-}
-
-/// **The rules that take types, and whether a rule chooses**: what the
-/// parser's host asks before it walks the program for the calls of a rule
-/// that takes types (ADR-grammar-typed-read-v2 D1-D3). Neither, and nothing is copied.
-pub struct GrammarTypesGeneric {
-	pub rules: collections::BTreeSet[(winnow_grammar::Symbol, winnow_grammar::Symbol)],
-	pub chooses: bool,
-}
-
-/// Each grammar's rules that take types, by grammar and rule, and whether a
-/// `match` on a kind or a `members[S]` asks for the copying too, also in a
-/// rule that takes no types (ADR-grammar-typed-read-v2 D2, D3).
-fn grammar_types_generic(items: ref Vec[Spanned[Item]]) -> GrammarTypesGeneric {
-	let mut found = GrammarTypesGeneric { rules: collections::BTreeSet(), chooses: false }
-	for item in items {
-		match item.node {
-			Item::Grammar(def) => {
-				for rule in def.rules.iter().filter(fn(r) { r.generics.len() > 0 }) {
-					found.rules.insert((def.name, rule.name))
-				}
-				found.chooses = grammar_types_wanted(def) || found.chooses
-			},
-			else => {},
-		}
-	}
-	return found
 }
 
 /// **What one call of a rule that takes types asks for**: the copy and the
@@ -1063,7 +1585,7 @@ pub struct GrammarTypesAsked {
 /// expression: what it asks for, or nothing for any other expression.
 fn grammar_types_asked(
 	expr: ref Expr,
-	generic: ref collections::BTreeSet[(winnow_grammar::Symbol, winnow_grammar::Symbol)],
+	walk: ref GrammarTypesWalk,
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> GrammarTypesAsked? {
@@ -1073,7 +1595,7 @@ fn grammar_types_asked(
 				Expr::Path(segments, _) => return grammar_types_asked_of(
 					segments,
 					index,
-					generic,
+					walk,
 					words,
 					intern,
 				),
@@ -1090,26 +1612,40 @@ fn grammar_types_asked(
 fn grammar_types_asked_of(
 	segments: ref Vec[winnow_grammar::Symbol],
 	index: ref Expr,
-	generic: ref collections::BTreeSet[(winnow_grammar::Symbol, winnow_grammar::Symbol)],
+	walk: ref GrammarTypesWalk,
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> GrammarTypesAsked? {
-	if segments.len() != 2 || !generic.contains((segments[0], segments[1])) {
+	if segments.len() != 2 && segments.len() != 3 {
 		return null
 	}
-	let owner = segments[0]
-	let rule = segments[1]
+	// `Toml::read`, or `toml::Toml::read` by the package's own name.
+	let mut named = f"{words.resolve(segments[0])}"
+	if segments.len() == 3 {
+		named = unaliased_in(walk.aliases, f"{named}::{words.resolve(segments[1])}")
+	}
+	let rule = segments[segments.len() - 1]
+	if !walk.rules.contains((named.clone(), words.resolve(rule).clone())) {
+		return null
+	}
+	let owner = intern(named)
 	let bracket = grammar_types_bracket(index, words, intern)
 	match bracket.value {
 		null => {},
 		value => {
 			let callee = f"{words.resolve(owner)}::{words.resolve(rule)}"
-			return GrammarTypesAsked { call: null, func: null, refused: value ?? 0, callee: callee }
+			return GrammarTypesAsked { call: null, func: null, refused: value, callee: callee }
 		},
 	}
-	let copy = grammar_types_copy_name(words, words.resolve(rule), bracket.types)
-	let func = Expr::Path([owner, intern(copy)], fresh_id())
-	let call = GrammarTypesCall { owner: owner, rule: rule, types: bracket.types }
+	// The types by what this file's aliases stand for: the file that makes
+	// the copy has aliases of its own.
+	let mut types: Vec[Type] = []
+	for ty in bracket.types {
+		types.push(grammar_types_reworded(ty, words, walk.aliases, intern))
+	}
+	let copy = grammar_types_copy_name(words, words.resolve(rule), types)
+	let func = Expr::Path([intern(grammar_types_item_name(named)), intern(copy)], fresh_id())
+	let call = GrammarTypesCall { owner: owner, rule: rule, types: types }
 	return GrammarTypesAsked { call: call, func: func, refused: 0, callee: "" }
 }
 
@@ -1235,68 +1771,6 @@ fn grammar_types_plain(
 	return null
 }
 
-/// **Every call of a rule that takes types made the call of its copy, and the
-/// copies made** (ADR-grammar-typed-read-v2 D1): what the parser does right after the
-/// grammar. Each call `G::read[i64](input)` becomes `G::read__i64(input)`, and
-/// the rules are copied once per list of type arguments, so no later reader
-/// sees a rule that takes types. A value in the brackets is `NK1230`, as a
-/// value where a type belongs is; it and every other refusal stand at the
-/// call that asked for the copy (by `spans`, the file's spans by id), and one
-/// no call asked for at the pattern it is about. Only the first refusal is
-/// said; a program with no rule that takes types and no `match` on a kind
-/// comes back as it was.
-pub fn grammar_types_whole(
-	items: Vec[Spanned[Item]],
-	spans: ref collections::BTreeMap[u32, Span],
-	words: ref winnow_grammar::InternerContext,
-	intern: fn(ref String) -> winnow_grammar::Symbol sync,
-) -> GrammarTypesExpanded {
-	let generic = grammar_types_generic(items)
-	let mut all = items
-	if generic.rules.len() == 0 && !generic.chooses {
-		return GrammarTypesExpanded { items: all, refused: [], again: [] }
-	}
-	let mut walk = GrammarTypesWalk {
-		putting: false,
-		bound: collections::BTreeMap(),
-		rules: generic.rules,
-		calls: [],
-		call_ids: [],
-		refused_at: null,
-		refused_callee: "",
-	}
-	for mut item in all {
-		grammar_types_walk_item(item.node, words, intern, walk)
-	}
-	if walk.refused_at != null {
-		let at = parsed_span_of(spans, walk.refused_at ?? 0) ?? Span { start: 0, end: 0 }
-		return GrammarTypesExpanded {
-			items: all,
-			refused: [grammar_types_value_refused(walk.refused_callee, at)],
-			again: [],
-		}
-	}
-	let mut expanded = grammar_types_expand(all, walk.calls, words, intern)
-	if expanded.refused.len() > 0 {
-		grammar_types_placed(expanded.refused[0], walk.call_ids, spans)
-	}
-	return expanded
-}
-
-/// A refusal of the copying put at the call that asked for the copy, where a
-/// call did and the parser kept where it stands.
-fn grammar_types_placed(
-	mut refusal: GrammarTypesRefusal,
-	call_ids: ref Vec[u32],
-	spans: ref collections::BTreeMap[u32, Span],
-) {
-	if refusal.call < 0 {
-		return
-	}
-	let id = call_ids.get(refusal.call) ?? return
-	refusal.span = parsed_span_of(spans, id) ?? return
-}
-
 /// **A copy's actions, guards and bounds with the rule's type parameters
 /// put in** (ADR-grammar-typed-read-v2 D1): a type written in them (`d as T`,
 /// `let x: T`), and a parameter standing as a value's head (`T::kind`,
@@ -1322,7 +1796,9 @@ fn grammar_types_put_block(
 struct GrammarTypesWalk {
 	putting: bool,
 	bound: collections::BTreeMap[String, Type],
-	rules: collections::BTreeSet[(winnow_grammar::Symbol, winnow_grammar::Symbol)],
+	rules: collections::BTreeSet[(String, String)],
+	/// What the file's aliases stand for, which a call's types are said by.
+	aliases: collections::BTreeMap[String, String],
 	calls: Vec[GrammarTypesCall],
 	call_ids: Vec[u32],
 	refused_at: u32?,
@@ -1335,6 +1811,7 @@ fn grammar_types_putting(bound: ref collections::BTreeMap[String, Type]) -> Gram
 		putting: true,
 		bound: bound.clone(),
 		rules: collections::BTreeSet(),
+		aliases: collections::BTreeMap(),
 		calls: [],
 		call_ids: [],
 		refused_at: null,
@@ -1353,6 +1830,7 @@ fn grammar_types_walk_item(
 		Item::Fn { body, .. } => grammar_types_walk_block(body, words, intern, walk),
 		Item::Test { body, .. } => grammar_types_walk_block(body, words, intern, walk),
 		Item::Bench { body, .. } => grammar_types_walk_block(body, words, intern, walk),
+		Item::Comptime { value, .. } => grammar_types_walk_expr(value, words, intern, walk),
 		Item::Impl { methods, .. } => {
 			for mut method in methods {
 				grammar_types_walk_item(method.node, words, intern, walk)
@@ -1386,15 +1864,18 @@ fn grammar_types_walk_stmt(
 			grammar_types_walk_expr(target, words, intern, walk)
 			grammar_types_walk_expr(value, words, intern, walk)
 		},
-		Stmt::For { iter, body, .. } => {
+		Stmt::Comptime { value, .. } => grammar_types_walk_expr(value, words, intern, walk),
+		Stmt::For { iter, body, handler, .. } => {
 			grammar_types_walk_expr(iter, words, intern, walk)
 			grammar_types_walk_block(body, words, intern, walk)
+			grammar_types_walk_else(handler, words, intern, walk)
 		},
 		Stmt::While { cond, body } => {
 			grammar_types_walk_expr(cond, words, intern, walk)
 			grammar_types_walk_block(body, words, intern, walk)
 		},
 		Stmt::Return(value) => grammar_types_walk_maybe(value, words, intern, walk),
+		Stmt::Emit(value) => grammar_types_walk_expr(value, words, intern, walk),
 		Stmt::Expr(value) => grammar_types_walk_expr(value, words, intern, walk),
 		else => {},
 	}
@@ -1496,6 +1977,25 @@ fn grammar_types_walk_expr(
 		Expr::Range { start, end, .. } => {
 			grammar_types_walk_expr(start, words, intern, walk)
 			grammar_types_walk_expr(end, words, intern, walk)
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			for mut part in parts {
+				match part {
+					FPart::Hole { expr: inner, .. } => grammar_types_walk_expr(
+						inner,
+						words,
+						intern,
+						walk,
+					),
+					FPart::Text(_) => {},
+				}
+			}
+		},
+		Expr::Select(arms, _, _, _, _, _) => {
+			for mut arm in arms {
+				grammar_types_walk_expr(arm.value, words, intern, walk)
+				grammar_types_walk_block(arm.body, words, intern, walk)
+			}
 		},
 		Expr::Tuple(items, _) => grammar_types_walk_all(items, words, intern, walk),
 		Expr::ListLit { items, .. } => grammar_types_walk_all(items, words, intern, walk),
@@ -1674,7 +2174,7 @@ fn grammar_types_ask(
 	mut walk: GrammarTypesWalk,
 ) {
 	let call_id = id_of(expr)
-	let asked = grammar_types_asked(expr, walk.rules, words, intern) ?? return
+	let asked = grammar_types_asked(expr, walk, words, intern) ?? return
 	if asked.call == null || asked.func == null {
 		if walk.refused_at == null {
 			walk.refused_at = asked.refused

@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1801 (Draft)
-**Date:** 2026-12-23
+**Version:** 0.0.1802 (Draft)
+**Date:** 2026-12-24
 
 ---
 
@@ -91,7 +91,7 @@ is built; a `comptime` must be. A `comptime` binding the compiler cannot
 evaluate is refused with `NK1127`. It is never evaluated at run time instead.
 
 **What an initialiser may hold:** an integer, a float, a `bool`, **text**, a **list**, an **`enum` variant**, a
-**pair**, a **struct**, or a **function that captures nothing** ([ADR-334](adr/adr-334.md); one that captures is `NK1127`): literals, `f"… {n} …"`, arithmetic and comparisons
+**pair**, a **struct**, or a **function that captures nothing** ([ADR-http-v1](adr/adr-http-v1.md); one that captures is `NK1127`): literals, `f"… {n} …"`, arithmetic and comparisons
 over them and over other constants, `+`, `==`, `.bytes.len()` and `.is_empty()` over text, `xs[i]`,
 `xs[i] = …`, `xs.push(…)` and `xs.len()` over a list, a struct literal and a
 field of one, an `if`, and a **call** to a function or a **method** that this
@@ -362,7 +362,7 @@ A type of `std` has the kind of what it is; it is `Opaque` only where `std`
 keeps its inside its own. A type of a Rust crate and a C `opaque type` are
 `Opaque`. A function type's kind is `Fn(F)`.
 
-**A function answers its parameters** ([ADR-332](adr/adr-332.md) D1). A type
+**A function answers its parameters** ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D1). A type
 parameter bound by `Fn` is a function - a lambda or a named one passed as a
 value - and `F::params` is its parameters in order, a list known while the
 program is built, walked as `T::fields` is. A reflected parameter answers
@@ -425,6 +425,42 @@ carried, and nothing reads them yet. A type's attributes and its fields'
 defaults are in the ledger, so a dependency's types are read as the package's
 own.
 
+**A program asks where it stands** ([ADR-source-place-v1](adr/adr-source-place-v1.md)).
+`meta::here()` is the place it is written at, a `meta::Place` the build fixes:
+
+| Field | Type | Holds |
+| :--- | :--- | :--- |
+| `file` | `String` | the file from its package's root, `src/net/client.nika`; never an absolute path |
+| `line`, `column` | `i64` | where the call begins, from 1 |
+| `function` | `String` | the named function around it, a method with its type, `Client::fetch`; empty at item level |
+| `module` | `String` | `net::client`; empty in the package's root |
+| `package` | `String` | the package's name; empty for a file run without a manifest |
+
+A `meta::Place` is an ordinary value, unlike a `meta::Field`: it is kept,
+returned and read while the program runs, and it copies.
+
+**As an option's whole default it is the place of the call** (Part I 5.1):
+
+```nika
+use std::meta
+
+fn line_file(at: meta::Place = meta::here()) -> String {
+    return f"Line {at.line} of file {at.file}"
+}
+
+fn main() throws {
+    println(line_file())    // Line 8 of file src/main.nika
+}
+```
+
+It reaches one call up; a wrapper hands its own `at` on, `line_file(at: at)`. A
+default that holds `meta::here()` as a part of a larger expression is refused
+with `NK1127`.
+
+`meta::package()` is the package it is written in, a `meta::Package` with `name`
+and `version` as the manifest writes them, both empty for a file run without
+one. As a default it is the declaring package's.
+
 **What cannot be read is printed.** `--comptime` (on `nikaia build` and `nikaia lower`) prints what was
 unrolled, once for the program, for the types actually used, as `--overlaps`,
 `--sharing`, `--tethers` and `--trust` print their own analyses. There is no
@@ -462,15 +498,15 @@ The `dsl` keyword embeds **foreign syntax** in a Nikaia file: SQL, HTML, regex, 
 
 **A statement's grammar returns a description of it** ([ADR-grammar-build-time-v1](adr/adr-grammar-build-time-v1.md) D8): its entry hands back a `meta::Statement { row, parameters }`, two `std::meta::Type`s (10.3), and the compiler writes the row type and the parameter type from them. A `meta::Type` is `Text`, `Maybe(String)` for `String?`, `List(i64)` for `Vec[i64]`, any kind whose parts the grammar can name, and `Record(fields)` for a struct the compiler writes ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D6-D7). A block whose entry returns a `meta::Statement` is a statement: what the program holds is the statement, never the description. A grammar names no type of the program; a block maps its rows onto one with `-> T`. A type crosses out of the grammar run as its full name. A message about a field of a type the compiler wrote names the block and the grammar that declared it, and `--comptime` prints the type of each block.
 
-**A grammar from a package is named with its package** ([ADR-database-v1](adr/adr-database-v1.md) D20): `dsl sqlite::Sql { … } eod`, as every name from a package is (Part I 9.2), with no short form. A grammar the program declares is named bare: `dsl Json { … } eod`. A block that names a package where a grammar stands is `NK1228`. **A block over a grammar with several entries names the one it runs**, as the call does: `dsl Json::value { … } eod`, `dsl json::Json::value { … } eod`. A grammar with one entry, or one marked `main entry rule`, needs no name; several entries and no `main` is `NK1242`, naming them, and two `main` entries is `NK1243`.
+**A grammar from a package is named with its package** ([ADR-database-v2](adr/adr-database-v2.md) D20): `dsl sqlite::Sql { … } eod`, as every name from a package is (Part I 9.2), with no short form. A grammar the program declares is named bare: `dsl Json { … } eod`. A block that names a package where a grammar stands is `NK1228`. **A block over a grammar with several entries names the one it runs**, as the call does: `dsl Json::value { … } eod`, `dsl json::Json::value { … } eod`. A grammar with one entry, or one marked `main entry rule`, needs no name; several entries and no `main` is `NK1242`, naming them, and two `main` entries is `NK1243`.
 
-**How a row's fields are named** ([ADR-database-v1](adr/adr-database-v1.md) D12, D13, D14, D22). The row is the record the grammar describes. A field whose type is a `Record` is a namespace, reached through it (`u.a.id`); a field one level down is also reached by its own name (`u.name`) where nothing else in the row answers to that name, and reading a shared short name is `NK1107`, whose help names the full paths. Deeper fields are reached only by their full path. A database driver gives each alias of the query, or its table, a namespace holding its columns, and a column named with `AS` a field of the row; a column whose name cannot be a field is refused at the query, asking for `AS`. The grammar reads the statement and the schema; it names no table, and the compiler knows records, not tables. The schema is a build-time argument of the block, `dsl sqlite::Sql(schema: APP) { … } eod`, resolved from a `comptime` value. A column the schema lacks is refused by the grammar at the query, while the program is built. The compiler does not understand SQL; the driver owns the grammar, and a vendor's database is a package.
+**How a row's fields are named** ([ADR-database-v2](adr/adr-database-v2.md) D12, D13, D14, D22). The row is the record the grammar describes. A field whose type is a `Record` is a namespace, reached through it (`u.a.id`); a field one level down is also reached by its own name (`u.name`) where nothing else in the row answers to that name, and reading a shared short name is `NK1107`, whose help names the full paths. Deeper fields are reached only by their full path. A database driver gives each alias of the query, or its table, a namespace holding its columns, and a column named with `AS` a field of the row; a column whose name cannot be a field is refused at the query, asking for `AS`. The grammar reads the statement and the schema; it names no table, and the compiler knows records, not tables. The schema is a build-time argument of the block, `dsl sqlite::Sql(schema: APP) { … } eod`, resolved from a `comptime` value. A column the schema lacks is refused by the grammar at the query, while the program is built. The compiler does not understand SQL; the driver owns the grammar, and a vendor's database is a package.
 
-**A block may name the struct its rows are** ([ADR-database-v1](adr/adr-database-v1.md) D15-D19): `dsl sqlite::Sql(schema: APP) -> Contact { … } eod`, and each row is a `Contact`. Columns match fields by name, never by position: a field of a scalar type matches the flat column of its name, a field of a struct type matches the namespace of its name, by the same rules. Every column needs a field (`NK1219`) and every field a column (`NK1220`); `extra_columns: true` leaves a column without a field unread, and `missing_fields: true` makes a `T?` field without a column `null`. Both are the compiler's, taken from any block with `-> T` and never handed to the grammar. A flat field whose name two tables' columns share is `NK1222`. A column that may be `NULL` goes only into a `T?` field (`NK1221`); one that cannot may go into either. A `NULL` that reaches a field that is not a `T?` while the program runs makes `execute` fail with an error naming the field, the column and its table. A field is a scalar, its `T?`, or a struct for a group; anything else is `NK1218`. These are the mapping rule of 10.8's `members[S]` with SQL's settings: the strictest, checked while building ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D9).
+**A block may name the struct its rows are** ([ADR-database-v2](adr/adr-database-v2.md) D15-D19): `dsl sqlite::Sql(schema: APP) -> Contact { … } eod`, and each row is a `Contact`. Columns match fields by name, never by position: a field of a scalar type matches the flat column of its name, a field of a struct type matches the namespace of its name, by the same rules. Every column needs a field (`NK1219`) and every field a column (`NK1220`); `extra_columns: true` leaves a column without a field unread, and `missing_fields: true` makes a `T?` field without a column `null`. Both are the compiler's, taken from any block with `-> T` and never handed to the grammar. A flat field whose name two tables' columns share is `NK1222`. A column that may be `NULL` goes only into a `T?` field (`NK1221`); one that cannot may go into either. A `NULL` that reaches a field that is not a `T?` while the program runs makes `execute` fail with an error naming the field, the column and its table. A field is a scalar, its `T?`, or a struct for a group; anything else is `NK1218`. These are the mapping rule of 10.8's `members[S]` with SQL's settings: the strictest, checked while building ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D9).
 
 **Example: Embedding SQL**
 SQL written in a `dsl` block is verified while the program is built, against the
-schema the connection is typed by ([ADR-database-v1](adr/adr-database-v1.md)).
+schema the connection is typed by ([ADR-database-v2](adr/adr-database-v2.md)).
 
 ```nika
 use sqlite                                // a driver package, not `std`
@@ -496,7 +532,7 @@ fn query_users(min_age: i32) throws {
 
 `execute` hands back a `Seq` of the derived row, so `u.email` is checked; a
 statement handed a connection opened for another schema is refused at the call
-([ADR-database-v1](adr/adr-database-v1.md) D7-D11). A database driver writes no `execute` of its
+([ADR-database-v2](adr/adr-database-v2.md) D7-D11). A database driver writes no `execute` of its
 own: it implements `db`'s `Connection` trait, and the compiler turns each
 row into the row type it derived (D8).
 

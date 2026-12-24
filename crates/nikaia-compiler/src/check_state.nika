@@ -289,6 +289,9 @@ pub struct CheckPendingCoalesce {
 	pub fallback: i64,
 	/// The fallback's type.
 	pub fallback_ty: Ty,
+	/// The `NK1131` of each side that is part of a list's element (#4597),
+	/// said where the `??` is taken.
+	pub elements: Vec[CheckFinding],
 }
 
 /// **A name of owned text beside a `+`** (ADR-081, #1324): its buffer is
@@ -1079,7 +1082,7 @@ pub struct CheckState {
 	/// by `S::f`, from one build-time run (#3607); null until the first
 	/// call asks, empty where the run did not answer.
 	pub member_batch: collections::BTreeMap[String, Vec[String?]]?,
-	/// **The option whose default is being computed** (ADR-318 D7): a
+	/// **The option whose default is being computed** (ADR-option-default-v1 D7): a
 	/// refusal's way out for it is a `T?`, not a `let` in place of a
 	/// `comptime` it never was.
 	pub computing_default: bool,

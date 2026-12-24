@@ -117,7 +117,7 @@ pub fn resolve(surface: &mut Surface) {
                     for name in names.iter() {
                         let offered_as = joined(&export.at, name);
                         if !surface.reachable.contains_key(nikaia_std::index::as_text(&(&offered_as))) {
-                            surface.reachable.insert(nikaia_std::block::Text::from(offered_as.to_string()), format!("{}::{}", base, name));
+                            surface.reachable.insert(offered_as, format!("{}::{}", base, name));
                             added = true;
                         }
                     }
@@ -237,7 +237,7 @@ pub(crate) fn walk(surface: &mut Surface, items: &[RustItem<'_>], at: &str, impo
     }
 }
 
-pub(crate) fn trait_of(g: &Group<'_, '_, '_, '_, '_, '_>, at: &str, imports: &collections::BTreeMap<String, String>) -> RustTrait {
+pub(crate) fn trait_of(g: &Group<'_, '_, '_, '_, '_>, at: &str, imports: &collections::BTreeMap<String, String>) -> RustTrait {
     #[allow(unused_mut)] let mut supers: Vec<String> = vec![];
     for written in split_bounds(g.supers) { supers.push(crate_path_of(&written, at, imports)); }
     let mut methods: Vec<RustMethod> = vec![];
@@ -322,7 +322,7 @@ pub(crate) fn function_of(f: &Fun<'_, '_, '_, '_, '_, '_>, imports: &collections
 }
 
 pub(crate) fn directly_under(path: &str, under: &str) -> Option<String> {
-    if !path.starts_with(AsRef::<str>::as_ref(under)) { return None; }
+    if !path.starts_with(::core::convert::AsRef::<str>::as_ref(under)) { return None; }
     let c: Vec<scalar> = nikaia_std::list::scalars(path.chars());
     let u: Vec<scalar> = nikaia_std::list::scalars(under.chars());
     let rest = between(&c, u.len() as i64, c.len() as i64);

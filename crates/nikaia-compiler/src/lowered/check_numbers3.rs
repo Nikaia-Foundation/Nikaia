@@ -172,6 +172,10 @@ impl CheckState {
             for member in members.iter() {
                 typed = typed || member.1.typed;
                 for cast in member.1.casts.iter() {
+                    if cast.1 == "i8" || cast.1 == "u16" || cast.1 == "i16" {
+                        self.facts.narrowing_casts.insert(cast.0, FactNarrowing::IntoLanes(nikaia_std::block::Text::from(cast.1.to_string())));
+                        continue;
+                    }
                     let from = Ty::Named { name: nikaia_std::block::Text::from(held.to_string()), args: vec![], view: false };
                     let into = Ty::Named { name: nikaia_std::block::Text::from(cast.1.to_string()), args: vec![], view: false };
                     self.record_cast(&from, &into, cast.0);

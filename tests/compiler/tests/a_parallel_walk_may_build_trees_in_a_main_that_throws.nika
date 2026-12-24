@@ -1,0 +1,24 @@
+// Known defect: par_iter().map(..).collect() over a function that builds a tree fails with NK1343 in a main that throws (#4639)
+enum Tree { Leaf, Node(Tree, Tree) }
+
+fn make(d: i64) -> Tree sync {
+	if d == 0 { return Tree::Leaf }
+	return Tree::Node(make(d - 1), make(d - 1))
+}
+
+fn check(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return check(left) + check(right) + 1 }
+	}
+}
+
+fn round(d: i64) -> i64 sync {
+	return check(make(d))
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2]
+	let ys: Vec[i64] = xs.par_iter().map(fn(one) { round(one) }).collect()
+	println(f"{ys.len()}")
+}

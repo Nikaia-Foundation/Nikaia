@@ -1,6 +1,6 @@
 //! **One poller, a registration each, and no worker in between**
 //! ([ADR-303](../../../../docs/specification/adr/adr-303.md) D3's readiness
-//! half, as [ADR-289](../../../../docs/specification/adr/adr-289.md) D6's socket
+//! half, as [ADR-net-serve-v1](../../../../docs/specification/adr/adr-net-serve-v1.md) D1's socket
 //! needs it).
 //!
 //! ## What this replaces, and why it is not about speed

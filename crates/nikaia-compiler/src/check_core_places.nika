@@ -811,6 +811,8 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		} else {
 			let v: ref Expr = value ?? return true
 			state.hands_over(world, v, given, to, span)
+			// **A name put whole into a boxed field may keep its box** (#4763).
+			state.a_box_moved_in(world, name, -1, field, v, given, want)
 		}
 	}
 	// **A handle on a shared value stored by value is duplicated**
@@ -2032,7 +2034,7 @@ fn check_pos_source_param(signature: ref Signature, at: i64) -> i64 sync {
 	if single >= 0 {
 		return single
 	}
-	let named: ref String = signature.params[at].0
+	let named = signature.params[at].0
 	for (position, source) in signature.pos_from {
 		if position == named {
 			return check_pos_param_named(signature.params, source)

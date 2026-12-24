@@ -1,6 +1,6 @@
 // A task NK2104 cannot check, because a call in it has touches nothing
 // describes, is warned with NK2127, naming the call (ADR-async-v7 D46, #3146).
-// `mem::usage` has no `touches` line in `std.contracts` (ADR-touch-kinds-v1 D6).
+// `mem::usage` has no `touches` line in `std.contracts` (ADR-touch-kinds-v2 D6).
 use std::mem
 
 fn look() -> i64 {

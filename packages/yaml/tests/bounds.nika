@@ -51,7 +51,7 @@ fn justified() -> Vec[(String, String)] {
 
 fn main() throws {
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let checked = process::command(
 		nikaia,
 		["check", "--bounds", "src/main.nika"],

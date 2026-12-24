@@ -11,11 +11,11 @@
 // as a value, options with defaults after the `;`, and `catch`.
 //
 // It speaks `GET` and `POST`, reads a body by `Content-Length`, and keeps a
-// connection open for the client's next request. There is no chunked transfer
-// and no TLS. The
-// socket is `std::net` and the request parsing is `std::http1`; this package
-// decides what a request means. A program hands it one handler function, not
-// a route table: the handler looks at the path and decides.
+// connection open for the client's next request. `listen(at; tls: ...)` serves
+// the same over HTTPS. There is no chunked transfer. The socket is `std::net`
+// and the request parsing is `std::http1`; this package decides what a request
+// means. A program hands it one handler function, not a route table: the
+// handler looks at the path and decides.
 
 use std::net
 use std::http1
@@ -24,7 +24,7 @@ use std::fs
 use std::time
 use std::task
 
-// Only two methods. `std::http1` answers `400` to any other method before a
+// Only two methods. The server answers `501` to any other method before a
 // handler runs, so a `match` over this covers every request a handler can get.
 pub enum Method {
     Get,
@@ -87,13 +87,18 @@ impl Request {
 }
 
 // What a handler gives back: a status, a content type and a body.
+//
+// The status is a number from 200 to 599, known to HTTP or not. A `204` and a
+// `304` are sent without their body, as HTTP says. An answer that cannot be
+// sent as it is (a status outside those numbers, a line break in the content
+// type) goes out as a plain `500`, and the server logs why.
 pub struct Response {
     pub status: i32,
     pub content_type: String,
     pub body: Body,
 }
 
-// What a response carries (ADR-289 D18, D22, D23): text the program made,
+// What a response carries (ADR-http-v1 D17, ADR-http-body-v1 D1, D2): text the program made,
 // bytes it holds, or a file it never read.
 pub enum Body {
     Text(String),
@@ -101,8 +106,8 @@ pub enum Body {
     File(File),
 }
 
-// **A file as a response body, which the program never reads** (ADR-289 D23,
-// D27, D28). The file is looked at when this is made: its size becomes the
+// **A file as a response body, which the program never reads** (ADR-http-body-v1
+// D2, D6, D7). The file is looked at when this is made: its size becomes the
 // `content-length`, a file that is not there is a `500`, and a name that
 // leaves the root is a `404`. Nothing is read until the answer is sent.
 pub struct File {
@@ -133,7 +138,7 @@ impl File {
     }
 
     // What the name's extension says the file is, and what is not named
-    // is bytes (ADR-289 D23).
+    // is bytes (ADR-http-body-v1 D2).
     pub fn content_type(self) -> String {
         let name = self.path.to_lowercase()
         if name.ends_with(".html") || name.ends_with(".htm") {
@@ -163,13 +168,13 @@ impl Response {
         return Response { status: 200, content_type: "text/plain", body: Body::Text(body) }
     }
 
-    // A `200` with bytes the program holds (ADR-289 D22).
+    // A `200` with bytes the program holds (ADR-http-body-v1 D1).
     pub fn bytes(keep body: Bytes) -> Response {
         return Response { status: 200, content_type: "application/octet-stream", body: Body::Bytes(body) }
     }
 
     // A file, answered as `File` decided: `200` with its type, or the status
-    // it already knows (ADR-289 D23, D27, D28).
+    // it already knows (ADR-http-body-v1 D2, D6, D7).
     pub fn file(keep file: File) -> Response {
         if file.status != 200 {
             let status = file.status
@@ -190,75 +195,180 @@ fn length_of(body: Body) -> i64 {
     match body {
         Body::Text(text) => text.bytes.len()
         Body::Bytes(bytes) => bytes.len()
-        Body::File(file) => file.size
+        Body::File(file) => file.size.max(0)
     }
+}
+
+// Whether HTTP gives an answer of this status no body, and no headers that
+// describe one.
+fn bodiless(status: i32) -> bool {
+    return status == 204 || status == 304
+}
+
+// Why an answer cannot be sent as the handler made it, or nothing where it
+// can. A line break in the content type would end the header there and start
+// one the program never wrote.
+fn unsendable(response: Response) -> String {
+    if response.status < 200 || response.status > 599 {
+        return f"{response.status} is not a status an answer can have"
+    }
+    if response.content_type.contains("\r") || response.content_type.contains("\n") {
+        return "the content type holds a line break"
+    }
+    return ""
+}
+
+// What goes out in place of an answer that cannot. It says nothing about the
+// reason, which is the server's business and in its log.
+fn broken() -> Response {
+    return Response { status: 500, content_type: "text/plain", body: Body::Text(status_line(500)) }
 }
 
 // The status line and the headers, as the text that goes on the wire before
 // the body.
 pub fn render_head(response: Response) -> String {
+    if !unsendable(response).is_empty() {
+        return head_text(broken(), false)
+    }
     return head_text(response, false)
 }
 
 // The head, and `connection: close` where this answer is the connection's last.
 fn head_text(response: Response, closing: bool) -> String {
     let status = status_line(response.status)
-    let length = length_of(response.body)
     let mut close = ""
     if closing {
         close = "connection: close\r\n"
     }
+    if bodiless(response.status) {
+        return f"HTTP/1.1 {status}\r\n{close}\r\n"
+    }
+    let length = length_of(response.body)
     return f"HTTP/1.1 {status}\r\ncontent-type: {response.content_type}\r\ncontent-length: {length}\r\n{close}\r\n"
 }
 
 // The head and a text body, as the text that goes on the wire. A body of
 // bytes or a file is written after the head by `send`.
 pub fn render(response: Response) -> String {
+    if !unsendable(response).is_empty() {
+        return render(broken())
+    }
     let head = render_head(response)
+    if bodiless(response.status) {
+        return head
+    }
     match response.body {
         Body::Text(text) => f"{head}{text}"
         else => head
     }
 }
 
-// The answer, written to the connection. What the client sees was settled by
-// the head: a file that fails to read after it closes the connection short,
-// and the failure is logged (ADR-289 D27).
+// The answer, written to the connection, or a `500` where it cannot be sent
+// as the handler made it.
 fn send(mut connection: net::Connection, response: Response, closing: bool) throws {
+    let why = unsendable(response)
+    if !why.is_empty() {
+        println(f"http: an answer was sent as a 500: {why}") catch {}
+        write_answer(connection, broken(), closing)
+        return
+    }
+    write_answer(connection, response, closing)
+}
+
+// What the client sees was settled by the head: a file that cannot be read
+// after it, or that gives fewer bytes than the head promised, fails here, so
+// the connection is closed short, and the failure is logged
+// (ADR-http-body-v1 D6).
+// Were it kept open, the client would read the next answer as the rest of the
+// file. A file that grew since it was looked at is cut where the head said.
+fn write_answer(mut connection: net::Connection, response: Response, closing: bool) throws {
     connection.write(head_text(response, closing))
+    if bodiless(response.status) {
+        return
+    }
     match response.body {
         Body::Text(text) => connection.write(text)
         Body::Bytes(bytes) => connection.write(bytes)
         Body::File(file) => {
             let read = fs::read(file.path, file.root) catch {
-                println(f"http: {file.path} could not be read after its head was sent: {error}")
+                println(f"http: {file.path} could not be read after its head was sent: {error}") catch {}
+                throw error
+            }
+            let length = file.size.max(0)
+            if read.len() > length {
+                connection.write(read[..<length])
                 return
             }
+            let given = read.len()
             connection.write(read)
+            if given < length {
+                let short = f"{file.path} gave {given} bytes where its head said {length}"
+                println(f"http: {short}") catch {}
+                throw io::IoError::Other(short)
+            }
         }
     }
 }
 
-// The reason phrase for each status this package sends.
+// The status and its reason phrase, as the first line of an answer writes
+// them. A code from 200 to 599 that HTTP does not name (RFC 9110, and 429 and
+// 431 of RFC 6585) keeps its number and has an empty phrase. No other code is
+// an answer's, and it is a `500`.
 pub fn status_line(status: i32) -> String {
-    if status == 200 {
-        return "200 OK"
-    } else if status == 404 {
-        return "404 Not Found"
-    } else if status == 400 {
-        return "400 Bad Request"
-    } else if status == 408 {
-        return "408 Request Timeout"
-    } else if status == 413 {
-        return "413 Content Too Large"
-    } else if status == 431 {
-        return "431 Request Header Fields Too Large"
-    } else {
+    if status < 200 || status > 599 {
         return "500 Internal Server Error"
     }
+    let phrase = match status {
+        200 => "OK"
+        201 => "Created"
+        202 => "Accepted"
+        203 => "Non-Authoritative Information"
+        204 => "No Content"
+        205 => "Reset Content"
+        206 => "Partial Content"
+        300 => "Multiple Choices"
+        301 => "Moved Permanently"
+        302 => "Found"
+        303 => "See Other"
+        304 => "Not Modified"
+        305 => "Use Proxy"
+        307 => "Temporary Redirect"
+        308 => "Permanent Redirect"
+        400 => "Bad Request"
+        401 => "Unauthorized"
+        402 => "Payment Required"
+        403 => "Forbidden"
+        404 => "Not Found"
+        405 => "Method Not Allowed"
+        406 => "Not Acceptable"
+        407 => "Proxy Authentication Required"
+        408 => "Request Timeout"
+        409 => "Conflict"
+        410 => "Gone"
+        411 => "Length Required"
+        412 => "Precondition Failed"
+        413 => "Content Too Large"
+        414 => "URI Too Long"
+        415 => "Unsupported Media Type"
+        416 => "Range Not Satisfiable"
+        417 => "Expectation Failed"
+        421 => "Misdirected Request"
+        422 => "Unprocessable Content"
+        426 => "Upgrade Required"
+        429 => "Too Many Requests"
+        431 => "Request Header Fields Too Large"
+        500 => "Internal Server Error"
+        501 => "Not Implemented"
+        502 => "Bad Gateway"
+        503 => "Service Unavailable"
+        504 => "Gateway Timeout"
+        505 => "HTTP Version Not Supported"
+        else => ""
+    }
+    return f"{status} {phrase}"
 }
 
-// How long a body may take before its rate counts (ADR-326 D7): a client's
+// How long a body may take before its rate counts (ADR-http-server-v1 D6): a client's
 // first bytes cross a slow network and the server's own scheduling, so the
 // rate is measured over at least this many milliseconds.
 fn body_start_millis() -> i64 {
@@ -268,7 +378,7 @@ fn body_start_millis() -> i64 {
 // The server. Each connection is served in a task of its own: read a request,
 // run the handler, send the answer, and wait for the next request on the same
 // connection. A slow client holds up only itself, and three limits decide how
-// long it keeps its own connection (ADR-326 D6, D7, D9):
+// long it keeps its own connection (ADR-http-server-v1 D5, D6, D7):
 //
 // * `head_timeout`, the time from a request's first byte to the end of its
 //   head;
@@ -280,11 +390,11 @@ fn body_start_millis() -> i64 {
 // The limits are options after the `;`, so a program names only the ones it
 // changes.
 //
-// `tls:` serves HTTPS (ADR-289 D34): `tls: net::Tls::files("cert.pem",
+// `tls:` serves HTTPS (ADR-net-serve-v1 D7): `tls: net::Tls::files("cert.pem",
 // "key.pem")`. Each connection's TLS handshake runs in its own task, and past
 // it a connection carries plaintext, so nothing below changes for it.
 //
-// The accepting is `std::net`'s (ADR-326 D10): bind first, so the address can
+// The accepting is `std::net`'s (ADR-net-serve-v1 D11): bind first, so the address can
 // be printed (port `0` picks any free one), then `serve` the listener. A
 // program that needs the address, or the moment the port is bound, binds it
 // itself and calls `serve` below. Nothing
@@ -329,7 +439,7 @@ pub fn serve(
 }
 
 // One connection, from its first byte to its close: one request after
-// another, in the order they came (ADR-326 D9). Bytes that arrived after a
+// another, in the order they came (ADR-http-server-v1 D7). Bytes that arrived after a
 // request start the next one, so pipelined requests are answered in order.
 //
 // `mut connection` in the signature lends the connection for changing. The
@@ -409,7 +519,14 @@ fn request(
     }
 
     let asked = buffer.head() catch {
-        refuse(connection, 400, f"{error}")
+        let why = f"{error}"
+        // `http1` starts its reason with the status: a method nobody answers
+        // is `501`, and every other head it refuses is `400`.
+        if why.starts_with("501 ") {
+            refuse(connection, 501, why)
+        } else {
+            refuse(connection, 400, why)
+        }
         return false
     }
 
@@ -422,13 +539,20 @@ fn request(
 
     // Read the rest of the body. Some of it may have arrived with the head,
     // so this counts from where the head ends. The body's clock starts at its
-    // first byte (ADR-326 D7): the bytes that came with the head, or else the
+    // first byte (ADR-http-server-v1 D6): the bytes that came with the head, or else the
     // first read after it. The wait for that read is a quiet connection's,
     // held to `idle_timeout` (D8). Each later read waits until the body would
     // fall below `body_bytes_per_second`, and not past it.
     let size = asked.size()
     let end = size + asked.length()
+    //
+    // A client that sent `expect: 100-continue` holds the body back until it is
+    // told to go on, and the length it announced is within the cap here.
     if buffer.len() == size && end > size {
+        let expected = asked.header("expect") ?? ""
+        if expected.to_lowercase() == "100-continue" {
+            connection.write("HTTP/1.1 100 Continue\r\n\r\n") catch { return false }
+        }
         let first = connection.read(within: idle_timeout) catch {
             match error {
                 task::TimedOut => refuse(connection, 408, "408 a body that never began"),
@@ -475,7 +599,7 @@ fn request(
     }
 
     // A handler that panics ends its own task, and the client, whose answer
-    // has not begun, is told `500` (ADR-326 D4). The server goes on.
+    // has not begun, is told `500` (ADR-net-serve-v1 D12). The server goes on.
     let staying = asked.keep_alive()
     let request = Request { head: asked, body: body }
     let running = async(detached) fn { handler(request) }

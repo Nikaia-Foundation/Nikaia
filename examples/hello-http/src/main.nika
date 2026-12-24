@@ -61,7 +61,9 @@ fn refresh(refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: SharedMut[
 
 fn serve(at: String, refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: SharedMut[i64]) throws {
     // One function answers every request and decides by method and path.
-    // Nothing is served that this function does not name.
+    // Nothing is served that this function does not name. It answers plain
+    // HTTP; `http::listen(at; tls: net::Tls::files("cert.pem", "key.pem"))`
+    // serves the same over HTTPS.
     http::listen(at) fn(request) {
         let path = request.path()
         if request.method() == http::Method::Post {
@@ -96,7 +98,7 @@ fn serve(at: String, refreshed: SharedMut[i64], asked: SharedMut[i64], crashed: 
             let times = crashed.get()
             return http::Response::text(f"{times}")
         }
-        // A file the program never reads (ADR-289 D23): looked at when the
+        // A file the program never reads (ADR-http-body-v1 D2): looked at when the
         // answer is made, read only when it is sent. Its name is resolved
         // under the directory the server runs in, and may not leave it.
         if path == "/source" {

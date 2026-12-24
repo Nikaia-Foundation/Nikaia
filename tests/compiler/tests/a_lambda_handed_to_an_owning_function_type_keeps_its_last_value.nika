@@ -10,11 +10,11 @@ fn main() throws {
 	println(apply(fn(_s) {
 		let t: String = "made"
 		t
-	}, g.clone()))
+	}, g))
 	println(apply(fn(s) {
 		let t: String = if s.bytes.len() > 3 { "long" } else { "short" }
 		t
-	}, g.clone()))
+	}, g))
 	let h: fn(s: String) -> String = fn(_s) {
 		let u: String = "let"
 		u

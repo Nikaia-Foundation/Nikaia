@@ -138,6 +138,12 @@ pub fn throws_infer(
 					ledger,
 					library,
 				),
+				// **A `par_iter` element over its budget is the call's failure**
+				// (ADR-async-v7 D28, ADR-327 D13): the checker says which
+				// lambdas run so where they place, `panics.nika` which place.
+				compiler::Expr::MethodCall { args, .. } if args.iter().any(fn(arg) {
+					return facts.budgeted_lambdas.contains(compiler::id_of(arg) as i64)
+				}) => over_budget(parsed, args, tasks, ledger, library),
 				else => contribution(parsed, expr, ledger, library, fatal, facts.thrown_types),
 			}
 		}, ledger, library, contracts::raw_sinks_are_warn(), graph)
@@ -181,6 +187,28 @@ fn crashed(
 	if can {
 		errors.push("task::Crashed")
 	}
+	if places {
+		errors.push("task::OverBudget")
+	}
+	return compiler::Contribution { call: null, given: [], errors: errors, fatal: [], result: null }
+}
+
+/// What a `par_iter` lambda's elements contribute beside what the lambda
+/// throws: `task::OverBudget` where it places an allocation in its block
+/// (ADR-async-v7 D28), nothing otherwise.
+fn over_budget(
+	parsed: ref Parsed,
+	args: ref Vec[compiler::Expr],
+	facts: ref compiler::PanicFacts,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::Contribution sync {
+	let places = args.iter().any(fn(lambda) {
+		return compiler::places_of_task(lambda, parsed.program.items, parsed.interner, fn(expr) {
+			return emit::literal_expressions(parsed, expr)
+		}, facts, own, library)
+	})
+	let mut errors: Vec[String] = []
 	if places {
 		errors.push("task::OverBudget")
 	}

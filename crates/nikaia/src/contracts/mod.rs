@@ -641,7 +641,7 @@ pub fn a_literal(expr: &Expr) -> bool {
     nikaia_compiler::ledger_items::a_literal(expr)
 }
 
-/// **A build-time value as the literal the ledger records** (ADR-318 D1-D3):
+/// **A build-time value as the literal the ledger records** (ADR-option-default-v1 D1-D3):
 /// an initialiser of literals is folded, and anything else is compiled and run
 /// where the build has a build-time directory (ADR-321 D1), as the checker computes the
 /// same value; a call is never interpreted (D19). `None` where it cannot be
@@ -747,7 +747,7 @@ fn infer_package_with<'a>(
     // each derived column and the defaults. What holds a view is computed
     // per unit here, by name (#544): a `Symbol` is interned by the parse
     // of one file, so a set of them means nothing to another.
-    let views: Vec<nikaia_compiler::parsed_view::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>> =
+    let views: Vec<nikaia_compiler::parsed_view::ParsedView<'_, '_, '_, '_, '_, '_, '_>> =
         units.iter().map(|parsed| parsed.view()).collect();
     let package_borrowing = package_borrowing(units);
     let borrowing: Vec<BTreeSet<String>> = units

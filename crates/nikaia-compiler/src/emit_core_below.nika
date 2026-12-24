@@ -641,14 +641,34 @@ impl EmitState {
 		}
 	}
 
-	/// Whether the channel a `catch` guards is a named error's. Only the
-	/// outermost call, and only a call by name.
+	/// **The callee whose channel a `catch` opens**: a call's by its name, a
+	/// method's by the key the checker resolved it to. Only the outermost
+	/// call, and a method only of this program's or a package's it uses:
+	/// `std`'s hands its error bare.
+	fn caught_callee(ref self, world: ref EmitWorld, expr: ref Expr) -> String? {
+		match expr {
+			Expr::MethodCall { receiver, .. } => {
+				let key = self.facts.method_callees.get(node_key(receiver)) ?? return null
+				return if self.own_contracts.functions.contains_key(key) { key.clone() } else {
+					null
+				}
+			},
+			Expr::Try(inner, _) => return self.caught_callee(world, inner),
+			Expr::Async(inner, _, _, _, _) => return self.caught_callee(world, inner),
+			else => return call_callee_name(world.words, world.aliases, expr),
+		}
+	}
+
+	/// Whether the channel a `catch` guards is a named error's.
 	fn caught_channel_is_named(ref self, world: ref EmitWorld, expr: ref Expr) -> bool {
 		let joined = self.emit_joined_set(world, expr)
 		if joined != null {
 			return self.named_error_of(world, joined ?? return false) != 0
 		}
-		let name = call_callee_name(world.words, world.aliases, expr) ?? return false
+		let name = self.caught_callee(world, expr) ?? return false
+		if self.answers_a_trait(world, name) {
+			return false
+		}
 		// A call of this program's hands its failure in an envelope whoever
 		// declared the error (ADR-280 D13); a call of `std`'s hands it bare,
 		// and so does a grammar's entry rule (ADR-grammar-syntax-v1 D5).
@@ -669,7 +689,10 @@ impl EmitState {
 			let sum = self.sums.get(joined ?? return null) ?? return null
 			return sum.clone()
 		}
-		let name = call_callee_name(world.words, world.aliases, expr) ?? return null
+		let name = self.caught_callee(world, expr) ?? return null
+		if self.answers_a_trait(world, name) {
+			return null
+		}
 		let contract = self.own_contracts.functions.get(name) ?? return null
 		let sum = self.sums.get(contract.fails_with) ?? return null
 		return sum.clone()
@@ -770,7 +793,7 @@ impl EmitState {
 	/// map's keys are owned (ADR-collections-v4 D12).
 	fn map_key(ref self, index: ref Expr, written: bool) -> FactKeyForm? {
 		let form = self.facts.map_keys.get((node_key(index), written)) ?? return null
-		return form.clone()
+		return form
 	}
 
 	/// Whether `place` is a `mut` parameter of `function`, or a field of one: a

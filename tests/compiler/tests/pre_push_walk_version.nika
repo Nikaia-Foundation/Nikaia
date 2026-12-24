@@ -51,23 +51,23 @@ fn main() throws {
 	let version = "crates/nikaia-compiler/src/bounds_proven.nika"
 	// As pre_push_generated.nika: this checkout's objects, HEAD's tree in
 	// the index, only the files the test changes written out.
-	let objects = sh(repo.clone(), "realpath $(git rev-parse --git-path objects)")
+	let objects = sh(repo, "realpath $(git rev-parse --git-path objects)")
 	sh(
 		tmp.path().to_text(),
 		f"git init -q -b develop work; echo {objects} > work/.git/objects/info/alternates",
 	)
 	sh(
-		dir.clone(),
+		dir,
 		f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md {walk} {version}; mkdir -p scripts; s=\"scripts/pre-push.nika scripts/slot.nika\"; for f in $s; do cp {repo}/$f $f; done; {id}; git add $s; git commit -q -m base",
 	)
-	sh(dir.clone(), "echo note >> README.md; git add README.md")
+	sh(dir, "echo note >> README.md; git add README.md")
 	println("a docs file staged:")
-	println(steps(nikaia.clone(), work))
-	sh(dir.clone(), f"echo '// a comment' >> {walk}; git add {walk}")
+	println(steps(nikaia, work))
+	sh(dir, f"echo '// a comment' >> {walk}; git add {walk}")
 	println("a walk file staged, its version as it was:")
-	println(steps(nikaia.clone(), work))
+	println(steps(nikaia, work))
 	sh(
-		dir.clone(),
+		dir,
 		f"v='pub comptime WALK_VERSION: ref String = \"9.9\"'; if grep -q '^pub comptime WALK_VERSION' {version}; then sed -i \"s/^pub comptime WALK_VERSION.*/$v/\" {version}; else echo \"$v\" >> {version}; fi; git add {version}",
 	)
 	println("a walk file staged with its version raised:")

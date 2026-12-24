@@ -1,0 +1,111 @@
+// `x = xs.iter()….collect()` builds what `x` holds, as a `let` that declares
+// it does: a field, a field of `self`, a name, an element (ADR-collections-v4
+// D35, #1173).
+use std::collections
+use std::text
+use std::time
+
+struct Inner {
+	names: Vec[String],
+}
+
+struct Bag {
+	xs: Vec[i64],
+	seen: collections::HashSet[i64],
+	squares: collections::BTreeMap[i64, i64],
+	words: collections::BTreeSet[String],
+	numbers: Vec[i64]?,
+	word: String,
+	inner: Inner,
+}
+
+fn halved(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x / 2
+}
+
+impl Bag {
+	fn refill(mut self, mut from: Vec[i64]) {
+		self.xs = from.drain().collect()
+	}
+
+	fn rename(mut self, mut from: Vec[String]) {
+		self.inner.names = from.drain().collect()
+	}
+
+	fn see(mut self) {
+		self.seen = self.xs.iter().map(fn(x) { x % 2 }).collect()
+	}
+
+	fn shift(mut self) {
+		self.seen = self.seen.iter().map(fn(x) { x + 10 }).collect()
+	}
+
+	fn see_halves(mut self) {
+		self.seen = self.xs.iter().map(fn(x) { halved(x) }).collect()
+	}
+
+	fn square(mut self) {
+		self.squares = self.xs.iter().map(fn(x) { (x, x * x) }).collect()
+	}
+
+	fn split(mut self, s: String) {
+		self.words = s.split(" ").map(fn(w) { w.clone() }).collect()
+	}
+
+	fn parse(mut self, words: ref Vec[String]) {
+		self.numbers = words.iter().map(fn(w) { text::parse_i64(w) }).collect()
+	}
+
+	fn spell(mut self, s: String) {
+		self.word = s.scalars.filter(fn(c) { c != 'a' }).collect()
+	}
+}
+
+fn main() throws {
+	let mut b = Bag {
+		xs: [],
+		seen: collections::HashSet(),
+		squares: collections::BTreeMap(),
+		words: collections::BTreeSet(),
+		numbers: null,
+		word: "",
+		inner: Inner { names: [] },
+	}
+	// Fields of `self`.
+	b.refill([1, 2, 3])
+	b.rename(["a", "b"])
+	println(f"{b.xs.len()} {b.xs[2]} {b.inner.names[1]}")
+	b.see()
+	println(f"{b.seen.len()} {b.seen.contains(1)}")
+	b.shift()
+	println(f"{b.seen.len()} {b.seen.contains(11)}")
+	b.see_halves()
+	println(f"{b.seen.len()} {b.seen.contains(11)}")
+	b.square()
+	println(f"{b.squares.len()} {b.squares[3] ?? 0}")
+	b.split("x y x")
+	println(f"{b.words.len()}")
+	b.parse(["1", "2"])
+	println(f"{b.numbers == null}")
+	b.parse(["1", "x"])
+	println(f"{b.numbers == null}")
+	b.spell("banana")
+	println(b.word)
+	// Fields of a local.
+	let from = [7, 8]
+	b.xs = from.iter().map(fn(x) { x + 1 }).collect()
+	b.seen = b.xs.iter().map(fn(x) { x * 2 }).collect()
+	println(f"{b.xs[1]} {b.seen.contains(18)}")
+	// A name, an element of a list and a slot of a map.
+	let mut odd: collections::HashSet[i64] = collections::HashSet()
+	println(f"{odd.len()}")
+	odd = from.iter().filter(fn(x) { x % 2 == 1 }).collect()
+	println(f"{odd.len()} {odd.contains(7)}")
+	let mut rows: Vec[collections::HashSet[i64]] = [collections::HashSet()]
+	rows[0] = from.iter().map(fn(x) { x % 2 }).collect()
+	println(f"{rows[0].len()}")
+	let mut by: collections::HashMap[i64, collections::HashSet[i64]] = collections::HashMap()
+	by[1] = from.iter().map(fn(x) { x % 2 }).collect()
+	println(f"{by[1]?.len() ?? 0}")
+}

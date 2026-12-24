@@ -1,0 +1,62 @@
+// An arm that reads a number off the part it binds leaves the part, and the parameter, lent (#4600)
+// ADR-views-v5 D1: `next => next.value` copies an `i64` out of the node, so
+// each list below is still the caller's after the call.
+struct Node { value: i64, next: Node? }
+struct Inner { value: i64, name: String }
+enum Tree { Leaf, Branch(Inner), Named { inner: Inner } }
+struct Holder { id: String, tree: Tree, pair: (Inner, i64) }
+
+fn second(list: Node) -> i64 sync {
+	return match list.next {
+		null => 0,
+		next => next.value,
+	}
+}
+
+fn bound(list: Node) -> i64 {
+	let found = match list.next { null => 0, next => { next.value } }
+	found
+}
+
+fn third(list: Node) -> i64 {
+	match list.next {
+		null => 0,
+		next => match next.next { null => 7, last => last.value },
+	}
+}
+
+fn of_a_variant(h: Holder) -> i64 {
+	match h.tree {
+		Tree::Branch(i) => i.value,
+		Tree::Named { inner } => inner.value,
+		else => 0,
+	}
+}
+
+fn of_a_tuple(h: Holder) -> i64 {
+	match h.pair { (i, _) => i.value }
+}
+
+// `name` moves, so this one takes the holder.
+fn named(h: Holder) -> String {
+	return match h.tree { Tree::Branch(i) => i.name, else => "none" }
+}
+
+fn main() throws {
+	let list = Node { value: 1, next: Node { value: 2, next: null } }
+	println(f"{list.value} {second(list)}")
+	println(second(list))
+	println(list.value)
+	println(bound(list))
+	println(third(list))
+	println(list.value)
+	let h = Holder {
+		id: "h",
+		tree: Tree::Branch(Inner { value: 3, name: "b" }),
+		pair: (Inner { value: 4, name: "p" }, 5),
+	}
+	println(of_a_variant(h))
+	println(of_a_tuple(h))
+	println(h.id)
+	println(named(h))
+}

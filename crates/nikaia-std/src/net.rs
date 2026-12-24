@@ -1,8 +1,8 @@
 //! `std::net` — the socket `std` lends, so a Nikaia package can speak a
 //! protocol over it
-//! ([ADR-289](../../../docs/specification/adr/adr-289.md) D6).
+//! ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D1).
 //!
-//! [ADR-289](../../../docs/specification/adr/adr-289.md) D2's subtraction,
+//! [ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md) D1's subtraction,
 //! carried one item further: what was pushed out of `std` is the *protocol and
 //! the framework*, and a socket is neither. It is an operating-system resource
 //! of exactly the kind `fs` and `io` already own, and the `http` package is
@@ -53,7 +53,7 @@ const CHUNK: i64 = 64 * 1024;
 /// A bound socket, waiting for connections.
 pub struct Listener {
     inner: Socket,
-    /// The server's TLS (ADR-289 D34): each accepted connection gets a
+    /// The server's TLS (ADR-net-serve-v1 D7): each accepted connection gets a
     /// session of it, its handshake run in the connection's task.
     tls: Option<std::sync::Arc<rustls::ServerConfig>>,
 }
@@ -74,7 +74,7 @@ impl std::fmt::Debug for Listener {
 /// wants the close at a named moment writes `close`.
 pub struct Connection {
     inner: Socket,
-    /// The TLS session where the connection has one (ADR-289 D34): `read`
+    /// The TLS session where the connection has one (ADR-net-serve-v1 D7): `read`
     /// and `write` carry plaintext through it.
     tls: Option<Session>,
 }
@@ -100,9 +100,9 @@ impl Drop for Connection {
 ///
 /// `"127.0.0.1:8080"` — the address is the caller's and this makes no choice
 /// about it. Which address a *server* binds when nobody says is
-/// [ADR-289](../../../docs/specification/adr/adr-289.md) D13's, one layer up.
+/// [ADR-http-server-v1](../../../docs/specification/adr/adr-http-server-v1.md) D2's, one layer up.
 ///
-/// With `tls:` (ADR-289 D34) every connection it accepts speaks TLS.
+/// With `tls:` (ADR-net-serve-v1 D7) every connection it accepts speaks TLS.
 pub async fn listen(address: &str, tls: Option<Tls>) -> Result<Listener, IoError> {
     let tls = tls.map(Tls::server).transpose()?;
     let inner = crate::runtime::net_listening(address).map_err(|thrown| thrown.split().0)?;
@@ -112,7 +112,7 @@ pub async fn listen(address: &str, tls: Option<Tls>) -> Result<Listener, IoError
 /// Connect to `address`.
 ///
 /// The thread is given up while the connect is in progress
-/// (ADR-net-syscalls-v1 D5). With `tls:` (ADR-289 D34) the handshake runs before this returns, and the
+/// (ADR-net-syscalls-v1 D5). With `tls:` (ADR-net-serve-v1 D7) the handshake runs before this returns, and the
 /// address's host is the name the server's certificate must carry.
 pub async fn connect(address: &str, tls: Option<Tls>) -> Result<Connection, IoError> {
     let session = tls.map(|tls| tls.client(address)).transpose()?;
@@ -216,7 +216,7 @@ impl Connection {
     }
 
     /// **[`Connection::read`] with a deadline on this one wait**
-    /// ([ADR-326](../../../docs/specification/adr/adr-326.md) D8): what a
+    /// ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D13): what a
     /// protocol bounds a read by, `conn.read(within: d)` in Nikaia.
     ///
     /// Bytes already there come back however little time is left; where there
@@ -303,7 +303,7 @@ impl Connection {
     }
 
     /// **The TLS handshake, where the connection has TLS and has not had it**
-    /// (ADR-289 D34); nothing on a plain one. `read` and `write` run it too.
+    /// (ADR-net-serve-v1 D7); nothing on a plain one. `read` and `write` run it too.
     pub async fn handshake(&mut self) -> Result<(), IoError> {
         match &mut self.tls {
             Some(session) => session.handshake(&self.inner).await,
@@ -465,7 +465,7 @@ impl winnow_grammar::rt::AsyncRefill for Stream {
 }
 
 /// **Accept connections at `address` and run `handler` on each, in a task of
-/// its own** ([ADR-326](../../../docs/specification/adr/adr-326.md) D1): the
+/// its own** ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D8): the
 /// one place a protocol accepts, and `http` is one of its users. It is
 /// `listen` followed by [`Listener::serve`] (D10).
 ///
@@ -492,7 +492,7 @@ pub async fn serve_on_pool(
 }
 
 impl Listener {
-    /// **[`serve`] on a listener already bound** (ADR-326 D10): a program that
+    /// **[`serve`] on a listener already bound** (ADR-net-serve-v1 D11): a program that
     /// must know the address before it serves - port `0`, the line a server
     /// prints - binds first and serves this.
     ///
@@ -561,7 +561,7 @@ async fn finished(started: Vec<crate::task::TaskHandle<()>>) {
 /// writes for a kept `fn(net::Connection) throws`.
 pub type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-/// **What `read(within:)` fails with** (ADR-326 D8): [`crate::io::ReadFailed`],
+/// **What `read(within:)` fails with** (ADR-net-serve-v1 D13): [`crate::io::ReadFailed`],
 /// which standard input's timed reads share without sockets (#3828).
 pub use crate::io::ReadFailed;
 
@@ -581,7 +581,7 @@ fn said(outcome: Outcome) {
 }
 
 /// **A connection past its TLS handshake**, run in the connection's own task
-/// before the handler (ADR-289 D34). A failed handshake closes the connection
+/// before the handler (ADR-net-serve-v1 D7). A failed handshake closes the connection
 /// and is said on standard error, as a handler's error is; the server goes on.
 async fn shaken(mut connection: Connection) -> Option<Connection> {
     match connection.handshake().await {
@@ -594,7 +594,7 @@ async fn shaken(mut connection: Connection) -> Option<Connection> {
 }
 
 /// The next connection, or `None` after a pause where the process is out of
-/// descriptors (ADR-326 D3): the connection waits in the system's queue, and
+/// descriptors (ADR-net-serve-v1 D10): the connection waits in the system's queue, and
 /// the server does not end for it.
 async fn accepted(listener: &Listener) -> Result<Option<Connection>, IoError> {
     loop {

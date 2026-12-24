@@ -172,7 +172,7 @@ pub(crate) fn emit_holes_ask_block<H: EmitHolesHost>(host: &H, words: &winnow_gr
     for expr in visited_in_block(body) {
         let site = id_of(expr);
         for (text, _) in emit_holes_template_texts(words, expr) {
-            match host.hole(site, &nikaia_std::block::Text::from(text.to_string())) {
+            match host.hole(site, &text) {
                 EmitHole::Refused(ref said) => { errors.insert((site as i64, nikaia_std::block::Text::from(text.to_string())), nikaia_std::block::Text::from(said.to_string())); },
                 EmitHole::Parsed(_) => { },
             }
@@ -218,7 +218,7 @@ pub(crate) fn emit_holes_fold_callees<H: EmitHolesHost>(host: &H, words: &winnow
         }
     }
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
-    names.extend(found.iter().cloned());
+    names.extend(found);
     names
 }
 

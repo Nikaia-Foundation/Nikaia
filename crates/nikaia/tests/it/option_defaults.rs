@@ -1,4 +1,4 @@
-//! **An option's default is a build-time value** (ADR-318, #374): any
+//! **An option's default is a build-time value** (ADR-option-default-v1, #374): any
 //! expression a `comptime` may hold, evaluated once where the function is
 //! declared, with the ledger recording its value; refused with a `comptime`'s
 //! codes where it cannot be computed. What a call receives is
@@ -67,7 +67,7 @@ fn a_default_that_cannot_run_at_build_time_is_refused() {
     assert_eq!(codes(source), vec!["NK1152".to_text()]);
 }
 
-/// **A default that needs itself is a ring** (ADR-318, `NK1168`), said once,
+/// **A default that needs itself is a ring** (ADR-option-default-v1, `NK1168`), said once,
 /// and not `NK1127`'s *it comes from a package* about a function of the
 /// program.
 #[test]
@@ -95,7 +95,7 @@ fn refused(source: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// **A list a `Vec` option would own is `NK1167`** (ADR-318 D4, D7), as a
+/// **A list a `Vec` option would own is `NK1167`** (ADR-option-default-v1 D4, D7), as a
 /// `comptime` of it is, and the refusal stands on the default.
 #[test]
 fn a_default_that_owns_memory_is_refused_at_the_default() {
@@ -155,7 +155,7 @@ const A_STRUCT: &str = "struct Point {\n\
      \x20   println(show(\"q\"; at: Point { x: 5, y: 6 }))\n\
      }\n";
 
-/// **A struct of literals is a default** (ADR-318 D3, D4): the ledger records
+/// **A struct of literals is a default** (ADR-option-default-v1 D3, D4): the ledger records
 /// its value as a struct literal.
 #[test]
 fn a_struct_default_is_recorded() {
@@ -202,7 +202,7 @@ fn a_struct_default_with_a_field_that_owns_memory_is_refused() {
     );
 }
 
-/// **Across packages** (ADR-318 D3, #374 step 4): a library's computed
+/// **Across packages** (ADR-option-default-v1 D3, #374 step 4): a library's computed
 /// default reaches a caller in another package as the value the library's
 /// build computed, and a struct in it under the name the caller writes the
 /// type with, `lib::Point`.
@@ -259,7 +259,7 @@ fn a_computed_default_reaches_another_package() {
     );
 }
 
-/// **A span of time as a default reaches another package** (ADR-318 D3-D5):
+/// **A span of time as a default reaches another package** (ADR-option-default-v1 D3-D5):
 /// the library's ledger records `time::Duration::new(30, 0)`, and a caller
 /// that leaves the option out reads it without the body.
 #[test]
@@ -343,7 +343,7 @@ fn a_refused_default_offers_an_optional_not_a_let() {
 }
 
 /// **A span of time computed while the program is built is its constructor
-/// over its parts** (ADR-318 D5, ADR-321 D1): `30.seconds()` runs from
+/// over its parts** (ADR-option-default-v1 D5, ADR-321 D1): `30.seconds()` runs from
 /// `std`'s Rust half, and the `const` is `time::Duration::new(30, 0)`. What
 /// the program reads is `tests/build-time/src/option_defaults.nika`.
 #[test]
@@ -365,7 +365,7 @@ fn a_duration_comptime_is_written_as_its_constructor() {
     );
 }
 
-/// **And an option's default of the type** (ADR-318 D3, D5): the ledger
+/// **And an option's default of the type** (ADR-option-default-v1 D3, D5): the ledger
 /// records the constructor; what a call that leaves the option out gets is
 /// `tests/build-time/src/option_defaults.nika`.
 #[test]
@@ -388,7 +388,7 @@ fn a_duration_default_is_recorded() {
     );
 }
 
-/// **A view of a list takes a list as its default** (ADR-318 D4): computed or
+/// **A view of a list takes a list as its default** (ADR-option-default-v1 D4): computed or
 /// written, recorded as `[…]`.
 #[test]
 fn a_view_of_a_list_takes_a_list_default() {

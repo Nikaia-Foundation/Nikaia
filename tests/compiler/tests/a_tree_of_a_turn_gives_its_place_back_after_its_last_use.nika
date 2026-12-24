@@ -1,0 +1,132 @@
+// **A tree of a turn gives its place back after its last use** (ADR-327 D21,
+// *Lives that nest take a mark*): `--sharing` says so of `early`, whose life
+// holds only scalars, calls that take scalars and lent trees, a loop, an
+// `if`, a `match`, a way out and the tree `inner`, which ends no later. In
+// `kept` a tree keeps its place to the turn's end, and its name says why:
+// what its life leaves would lie where the next value is cut. Only
+// `ends_later` gives its place back there, whose life `crossed` does not
+// begin in, and `crossed`, which it crosses, from a region of its own;
+// `ends_the_block` lies in that region after it.
+enum Tree { Leaf, Node(Tree, Tree) }
+
+struct Deep { at: i64 }
+impl Error for Deep { fn message(ref self) -> String { return f"deep {self.at}" } }
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn same(tree: Tree) -> ref Tree sync {
+	return tree
+}
+
+fn tally(tree: Tree, mut seen: Vec[i64]) sync {
+	seen.push(count(tree))
+}
+
+fn pausing(tree: Tree) -> i64 {
+	return count(tree)
+}
+
+fn risky(tree: Tree) -> i64 sync throws {
+	let nodes = count(tree)
+	if nodes > 1000 { throw Deep { at: nodes } }
+	return nodes
+}
+
+fn given_back() -> i64 throws {
+	let mut nodes = 0
+	for depth in 0..<6 {
+		let early = build(depth)
+		let once = count(early)
+		for _ in 0..<2 {
+			let inner = build(2)
+			nodes += count(inner)
+			nodes += once
+		}
+		if depth == 4 { continue }
+		match depth {
+			0 => { nodes += 1 }
+			else => { nodes += risky(early) }
+		}
+		let after = build(depth + 1)
+		nodes += count(after)
+	}
+	return nodes
+}
+
+fn kept() -> i64 throws {
+	let mut nodes = 0
+	let mut sizes: Vec[i64] = []
+	for depth in 1..<5 {
+		let viewed_after = build(depth)
+		let part = same(viewed_after)
+		let beside_the_view = build(depth)
+		nodes += count(part) + count(beside_the_view)
+
+		let list_grows = build(depth)
+		sizes.push(count(list_grows))
+
+		let text_lives_on = build(depth)
+		let word = f"{count(text_lives_on)}"
+		nodes += word.bytes.len()
+
+		let list_lives_on = build(depth)
+		let row = [count(list_lives_on), depth]
+		nodes += row[0]
+
+		let handed_beside_a_mut = build(depth)
+		tally(handed_beside_a_mut, sizes)
+
+		let crossed = build(depth)
+		let ends_later = build(depth + 1)
+		nodes += count(crossed)
+		nodes += count(ends_later)
+
+		let beside_a_changed_tree = build(depth)
+		let mut changed = build(1)
+		nodes += count(beside_a_changed_tree)
+		changed = Tree::Node(changed, Tree::Leaf)
+		nodes += count(changed)
+
+		let may_pause = build(depth)
+		nodes += pausing(may_pause)
+
+		let beside_a_lambda = build(depth)
+		let more = fn(n: i64) { n + 1 }
+		nodes += count(beside_a_lambda)
+		nodes += more(depth)
+
+		let ends_the_block = build(depth)
+		nodes += count(ends_the_block)
+	}
+	for size in sizes { nodes += size }
+	return nodes
+}
+
+fn beside_a_statement_task() -> i64 {
+	let mut nodes = 0
+	for depth in 1..<3 {
+		let beside_a_task = build(depth)
+		async note(depth)
+		nodes += count(beside_a_task)
+		nodes += depth
+	}
+	return nodes
+}
+
+fn note(_n: i64) {}
+
+fn main() throws {
+	println(f"{given_back()} given back")
+	println(f"{kept()} kept")
+	println(f"{beside_a_statement_task()} beside a task")
+}

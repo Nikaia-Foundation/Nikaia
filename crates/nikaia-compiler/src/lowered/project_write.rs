@@ -22,7 +22,7 @@ impl std::fmt::Display for ProjectWriteRefusal {
 }
 impl std::error::Error for ProjectWriteRefusal {}
 
-pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: bool, whole: &mut impl FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: bool, whole: &mut impl ::core::ops::FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     if !locked {
         let failed = match whole(path, ledger) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         return Err(nikaia_std::error::raise(ProjectWriteRefusal::Failed(failed), &"project_write_ledger"));
@@ -40,7 +40,7 @@ pub async fn project_write_settled(book: &ProofsBook, root: &std::path::Path, de
     proofs_book_as_recorded(book, root).await
 }
 
-pub async fn project_write_proofs(root: &std::path::Path, book: &ProofsBook, locked: bool, dependency: bool, whole: &mut impl FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
+pub async fn project_write_proofs(root: &std::path::Path, book: &ProofsBook, locked: bool, dependency: bool, whole: &mut impl ::core::ops::FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
     if dependency {
         if book.searched > 0 || !proofs_book_covered(book, root).await {
             if locked { return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book)), &"project_write_proofs")); }

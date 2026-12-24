@@ -13,19 +13,19 @@ pub enum __NikaiaThrows_io_IoError__task_TimedOut {
     io_IoError(nikaia_std::error::Thrown<nikaia_std::io::IoError>),
     task_TimedOut(nikaia_std::error::Thrown<nikaia_std::task::TimedOut>),
 }
-impl From<nikaia_std::error::Thrown<nikaia_std::io::IoError>> for __NikaiaThrows_io_IoError__task_TimedOut {
+impl ::core::convert::From<nikaia_std::error::Thrown<nikaia_std::io::IoError>> for __NikaiaThrows_io_IoError__task_TimedOut {
     fn from(error: nikaia_std::error::Thrown<nikaia_std::io::IoError>) -> __NikaiaThrows_io_IoError__task_TimedOut { __NikaiaThrows_io_IoError__task_TimedOut::io_IoError(error) }
 }
-impl From<nikaia_std::io::IoError> for __NikaiaThrows_io_IoError__task_TimedOut {
+impl ::core::convert::From<nikaia_std::io::IoError> for __NikaiaThrows_io_IoError__task_TimedOut {
     fn from(error: nikaia_std::io::IoError) -> __NikaiaThrows_io_IoError__task_TimedOut { __NikaiaThrows_io_IoError__task_TimedOut::io_IoError(nikaia_std::error::Thrown::from(error)) }
 }
-impl From<nikaia_std::error::Thrown<nikaia_std::task::TimedOut>> for __NikaiaThrows_io_IoError__task_TimedOut {
+impl ::core::convert::From<nikaia_std::error::Thrown<nikaia_std::task::TimedOut>> for __NikaiaThrows_io_IoError__task_TimedOut {
     fn from(error: nikaia_std::error::Thrown<nikaia_std::task::TimedOut>) -> __NikaiaThrows_io_IoError__task_TimedOut { __NikaiaThrows_io_IoError__task_TimedOut::task_TimedOut(error) }
 }
-impl From<nikaia_std::task::TimedOut> for __NikaiaThrows_io_IoError__task_TimedOut {
+impl ::core::convert::From<nikaia_std::task::TimedOut> for __NikaiaThrows_io_IoError__task_TimedOut {
     fn from(error: nikaia_std::task::TimedOut) -> __NikaiaThrows_io_IoError__task_TimedOut { __NikaiaThrows_io_IoError__task_TimedOut::task_TimedOut(nikaia_std::error::Thrown::from(error)) }
 }
-impl From<nikaia_std::io::ReadFailed> for __NikaiaThrows_io_IoError__task_TimedOut {
+impl ::core::convert::From<nikaia_std::io::ReadFailed> for __NikaiaThrows_io_IoError__task_TimedOut {
     fn from(error: nikaia_std::io::ReadFailed) -> __NikaiaThrows_io_IoError__task_TimedOut {
         match error {
             nikaia_std::io::ReadFailed::Io(e) => e.into(),
@@ -126,7 +126,7 @@ impl ByteStream {
         Ok(Some(Bytes(buf)))
     }
 }
-impl Iterator for ByteStream {
+impl ::core::iter::Iterator for ByteStream {
     type Item = Result<Bytes, nikaia_std::error::Thrown<nikaia_std::io::IoError>>;
     fn next(&mut self) -> Option<Result<Bytes, nikaia_std::error::Thrown<nikaia_std::io::IoError>>> { ByteStream::next(self).transpose() }
 }
@@ -150,7 +150,7 @@ impl TimedByteStream {
         Ok(Some(Bytes(buf)))
     }
 }
-impl Iterator for TimedByteStream {
+impl ::core::iter::Iterator for TimedByteStream {
     type Item = Result<Bytes, __NikaiaThrows_io_IoError__task_TimedOut>;
     fn next(&mut self) -> Option<Result<Bytes, __NikaiaThrows_io_IoError__task_TimedOut>> { TimedByteStream::next(self).transpose() }
 }

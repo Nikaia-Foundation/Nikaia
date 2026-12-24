@@ -341,7 +341,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target,
 					declared_by?.clone(),
 					bridged,
@@ -671,9 +671,9 @@ impl EmitState {
 					if !same.is_empty() {
 						compared = same.join(" && ")
 					}
-					out.push(f"impl{declares} PartialEq for {me}{applied} {{\n    fn eq(&self, other: &Self) -> bool {{ {compared} }}\n}}\n")
+					out.push(f"impl{declares} ::core::cmp::PartialEq for {me}{applied} {{\n    fn eq(&self, other: &Self) -> bool {{ {compared} }}\n}}\n")
 					if self.facts.compares_totally.contains(text) {
-						out.push(f"impl{declares} Eq for {me}{applied} {{}}\n")
+						out.push(f"impl{declares} ::core::cmp::Eq for {me}{applied} {{}}\n")
 					}
 				}
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
@@ -925,7 +925,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					public,
@@ -983,7 +983,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					null,
@@ -1000,7 +1000,7 @@ impl EmitState {
 			let mut send = ""
 			if host.overlaps_user_code() {
 				bridge = "CleanupSend"
-				send = " + Send"
+				send = " + ::core::marker::Send"
 			}
 			out.push(f"impl{declares} nikaia_std::cleanup::{bridge} for {target_name}{applied} {{\n    fn cleanup(&mut self) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {self.rust_result()}<(), ::std::string::String>>{send} + '_>> {{\n        std::boxed::Box::pin(async move {{ nikaia_std::cleanup::Outcome::reported({target_name}::cleanup(self){awaited}) }})\n    }}\n}}\n")
 			return
@@ -1023,7 +1023,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					public,
@@ -1032,11 +1032,11 @@ impl EmitState {
 			out.push("}\n")
 			let me = f"{target_name}{applied}"
 			if trait_text == "Eq" {
-				out.push(f"impl{declares} PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} Eq for {me} {{}}\n")
+				out.push(f"impl{declares} ::core::cmp::PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} ::core::cmp::Eq for {me} {{}}\n")
 			} else if trait_text == "Hash" {
 				out.push(f"impl{declares} std::hash::Hash for {me} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {target_name}::hash(self, state) }}\n}}\n")
 			} else {
-				out.push(f"impl{declares} PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
+				out.push(f"impl{declares} ::core::cmp::PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} ::core::cmp::Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
 			}
 			return
 		}
@@ -1088,7 +1088,7 @@ impl EmitState {
 					out,
 					host,
 					method,
-					lifetimes.clone(),
+					lifetimes,
 					target_name,
 					null,
 					public,
@@ -1110,12 +1110,12 @@ impl EmitState {
 				item = f"{self.rust_result()}<{item}, {channel}>"
 				stepped = ".transpose()"
 			}
-			out.push(f"impl{declares} Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
+			out.push(f"impl{declares} ::core::iter::Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
 			if words.contains("ends") {
-				out.push(f"impl{declares} DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
+				out.push(f"impl{declares} ::core::iter::DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
 			}
 			if sized {
-				out.push(f"impl{declares} ExactSizeIterator for {me} {{}}\n")
+				out.push(f"impl{declares} ::core::iter::ExactSizeIterator for {me} {{}}\n")
 			}
 			return
 		}
@@ -1160,7 +1160,7 @@ impl EmitState {
 						out,
 						host,
 						method,
-						lifetimes.clone(),
+						lifetimes,
 						target_name,
 						declared_by?.clone(),
 						public,
@@ -1212,7 +1212,7 @@ impl EmitState {
 						out,
 						host,
 						method,
-						lifetimes.clone(),
+						lifetimes,
 						target_name,
 						declared_by?.clone(),
 						null,
@@ -1244,7 +1244,7 @@ impl EmitState {
 				method,
 				target,
 				head_parts,
-				lifetimes.clone(),
+				lifetimes,
 				borrows,
 				hidden,
 			)
@@ -1330,7 +1330,7 @@ impl EmitState {
 				out,
 				host,
 				method,
-				lifetimes.clone(),
+				lifetimes,
 				target_name,
 				null,
 				null,
@@ -1781,10 +1781,10 @@ impl EmitState {
 		out.push(f"#[allow(non_camel_case_types, dead_code)]\nstruct {owner}(core::mem::ManuallyDrop<{list}>);\n")
 		out.push(f"impl core::ops::Deref for {owner} {{\n    type Target = {list};\n    fn deref(&self) -> &{list} {{\n        &self.0\n    }}\n}}\n")
 		out.push(f"impl core::ops::DerefMut for {owner} {{\n    fn deref_mut(&mut self) -> &mut {list} {{\n        &mut self.0\n    }}\n}}\n")
-		out.push(f"impl Drop for {owner} {{\n    fn drop(&mut self) {{\n        if self.0.capacity() != 0 {{\n            // SAFETY: memory of the place, which its release gives back.\n            let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(self.0.as_mut_ptr()) }};\n            let _ = unsafe {{ {release}({freed}) }};\n        }}\n    }}\n}}\n")
+		out.push(f"impl ::core::ops::Drop for {owner} {{\n    fn drop(&mut self) {{\n        if self.0.capacity() != 0 {{\n            // SAFETY: memory of the place, which its release gives back.\n            let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(self.0.as_mut_ptr()) }};\n            let _ = unsafe {{ {release}({freed}) }};\n        }}\n    }}\n}}\n")
 		out.push(f"impl Default for {owner} {{\n    fn default() -> {owner} {{\n        {owner}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n")
 		out.push(f"impl core::fmt::Debug for {owner} {{\n    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{\n        core::fmt::Debug::fmt(&**self.0, f)\n    }}\n}}\n")
-		out.push(f"impl From<Vec<{element}>> for {owner} {{\n    #[track_caller]\n    fn from(items: Vec<{element}>) -> {owner} {{\n        let mut list = {owner}::default();\n        list.extend_from_slice(&items);\n        list\n    }}\n}}\n")
+		out.push(f"impl ::core::convert::From<Vec<{element}>> for {owner} {{\n    #[track_caller]\n    fn from(items: Vec<{element}>) -> {owner} {{\n        let mut list = {owner}::default();\n        list.extend_from_slice(&items);\n        list\n    }}\n}}\n")
 		out.push(f"#[allow(dead_code)]\nimpl {owner} {{\n")
 		out.push(f"    #[track_caller]\n    fn push(&mut self, item: {element}) {{\n        self.0.push_in(item, {place})\n    }}\n")
 		out.push(f"    #[track_caller]\n    fn insert(&mut self, at: usize, item: {element}) {{\n        self.0.insert_in(at, item, {place})\n    }}\n")
@@ -2076,7 +2076,11 @@ fn emit_item_copied_field(
 	if ty == either {
 		return f"nikaia_std::either_text::EitherText::from(keep.copied(&{at}))"
 	}
-	let inner = emit_item_copied_inner(ty, "Option<") ?? emit_item_copied_inner(ty, "Vec<") ?? ""
+	// `rust_option` writes the path where the program has an `Option` of its own.
+	let inner = emit_item_copied_inner(ty, "Option<")
+		?? emit_item_copied_inner(ty, "::core::option::Option<")
+		?? emit_item_copied_inner(ty, "Vec<")
+		?? ""
 	if !inner.is_empty() {
 		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
 		let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }

@@ -677,7 +677,7 @@ pub enum Expr {
 	Dsl {
 		target: winnow_grammar::Symbol, // z.B. sql
 		/// `dsl sqlite::Sql`: the package a grammar comes from
-		/// ([ADR-database-v1](../../../docs/specification/adr/adr-database-v1.md) D20). `None`
+		/// ([ADR-database-v2](../../../docs/specification/adr/adr-database-v2.md) D20). `None`
 		/// for a grammar the program declares, and for `html`.
 		package: winnow_grammar::Symbol?,
 		context: winnow_grammar::Symbol?, // z.B. db (optional)
@@ -1417,10 +1417,10 @@ pub struct ConfigParam {
 	pub name: winnow_grammar::Symbol,
 	pub ty: Type,
 	/// Any expression a `comptime` may hold, evaluated once where the function
-	/// is declared (ADR-318); the ledger records its value.
+	/// is declared (ADR-option-default-v1); the ledger records its value.
 	pub default: Expr,
 	/// Where the default is written: a refusal of it points there
-	/// (ADR-318 D7), not at the body's first statement.
+	/// (ADR-option-default-v1 D7), not at the body's first statement.
 	pub default_span: Span,
 }
 

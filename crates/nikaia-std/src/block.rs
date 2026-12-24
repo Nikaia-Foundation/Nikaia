@@ -33,10 +33,10 @@
 pub use task_block::kani_thread_start;
 pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
 pub use task_block::{
-    AllocError, Allocator, BLOCK, Block, Boxed, Classes, Counting, Entered, Housed, List, Place,
-    Text, Turn, TurnMark, Where, count, count_nothing_outside, enter, extend, full, hand_over,
-    held, here, leftover, list, outside, place, push, raw_alloc, raw_free, reserve, take_over,
-    turn_mark, turn_reset, zeroed_list,
+    AllocError, Allocator, BLOCK, Block, Boxed, Classes, Counting, Entered, Housed, InRegion, List,
+    Lives, Place, Text, Turn, TurnMark, Where, count, count_nothing_outside, enter, extend, full,
+    hand_over, held, here, leftover, list, outside, place, push, raw_alloc, raw_free, region,
+    region_reset, reserve, take_over, turn_mark, turn_reset, zeroed_list,
 };
 
 use std::cell::Cell;
