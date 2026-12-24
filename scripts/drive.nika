@@ -5,6 +5,7 @@
 //     nikaia run scripts/drive.nika -- --queue-list
 //     nikaia run scripts/drive.nika -- --queue-merge DIR LANE...
 //     nikaia run scripts/drive.nika -- --land DIR
+//     nikaia run scripts/drive.nika -- --repair DIR
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
 //     nikaia run scripts/drive.nika -- --watch DIR [--focus] [the flags of a run]
 //
@@ -568,6 +569,7 @@ fn drive_restart_arg(arg: String) -> String throws {
 		"--no-bump" => "--no-bump",
 		"--integrate" => "--integrate",
 		"--land" => "--land",
+		"--repair" => "--repair",
 		"--max" => "--max",
 		"--lines" => "--lines",
 		else => "",
@@ -1168,11 +1170,24 @@ fn drive_push(dir: String, sha: String) -> String throws {
 fn drive_integrates() -> bool throws {
 	let mut args: Vec[String] = []
 	for a in cli::args() { args.push(a) }
-	if args.len() > 1 && args[1] == "--land" { return true }
+	if args.len() > 1 && (args[1] == "--land" || args[1] == "--repair") { return true }
 	for a in args {
 		if a == "--integrate" || a.trim_end_matches("/").ends_with("docs/briefs/red") { return true }
 	}
 	return false
+}
+
+// Whether this driver repairs a red develop (`--repair DIR`, or
+// `--repair-check BASE` for the tests): the user's tactic of 2026-12-23,
+// "when develop is red you risk much to get it green, when it is green you
+// risk little". A land of a repair runs, of the short checks, only the build
+// and the tests of what the repair touched (drive_watch_tests), no badges, no
+// ledger refresh and no warnings census (drive_launch), and pushes: CI checks
+// the rest, and a red develop held every lane's work.
+fn drive_repairing() -> bool throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	return args.len() > 1 && (args[1] == "--repair" || args[1] == "--repair-check")
 }
 
 // The name of lane DIR's queue ref, `queue/<name>`: DIR's last name
@@ -2259,6 +2274,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	drive_log(f"LOCAL tests {filters.join(" ")}")
 	said = drive_tests_run(tests)
 	drive_judged(reds, "nikaia test of the changed tests, scripts and areas", said == "", said, drive_tail(said, 400), began)
+	if drive_repairing() { return reds }
 	// The tests of `it` that read every file of the checkout: run each round,
 	// apart, so the verdict of the others can be kept (drive_step).
 	let walkers = drive_tree_tests()
@@ -2782,6 +2798,7 @@ fn drive_pin_scope(paths: Vec[String]) -> bool {
 // drive_scripts_only) or `full`.
 fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
 	if drive_docs_only(paths) { return "docs" }
+	if drive_repairing() { return "repair" }
 	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
 	if drive_scripts_only(paths) { return "scripts" }
 	return "full"
@@ -4568,14 +4585,14 @@ fn drive_launch(dir: String) throws {
 		drive_log(f"SUITE {drive_short(sha)} docs-only, no short checks")
 	} else if kind == "pinned" {
 		failed = drive_pin_tests(dir, sha)
-	} else if quick {
+	} else if quick && kind != "repair" {
 		failed = drive_local_tests(paths)
 	} else {
 		let base = drive_operand(process::command("git", ["merge-base", "HEAD", "origin/develop"]).run().stdout.trim().clone())
 		failed = drive_merge_check(base, sha)
 	}
 	// Beside red checks too, unless there is no compiler of this tree.
-	if kind != "docs" && !failed.starts_with("cargo build ") {
+	if kind != "docs" && kind != "repair" && !failed.starts_with("cargo build ") {
 		let warned = drive_warnings(paths)
 		if failed != "" && warned != "" { failed.push_str("\n\n") }
 		failed.push_str(warned)
@@ -9061,7 +9078,7 @@ fn main() throws {
 		drive_queue_list()
 		return
 	}
-	if (args.len() >= 4 && args[1] == "--queue-merge") || (args.len() >= 7 && args[1] == "--queue-merge-using") || (args.len() == 3 && (args[1] == "--land" || args[1] == "--queue-push")) {
+	if (args.len() >= 4 && args[1] == "--queue-merge") || (args.len() >= 7 && args[1] == "--queue-merge-using") || (args.len() == 3 && (args[1] == "--land" || args[1] == "--repair" || args[1] == "--queue-push")) {
 		let using = args[1] == "--queue-merge-using"
 		// Past the command: [LOWER BUILD BADGES] DIR LANE...
 		let mut rest: Vec[String] = []
@@ -9079,7 +9096,7 @@ fn main() throws {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
 			process::exit(2)
 		}
-		if args[1] == "--land" {
+		if args[1] == "--land" || args[1] == "--repair" {
 			let exe = drive_exe()
 			drive_suite(exe, false, lane)
 			drive_settle(exe, lane)
@@ -9530,7 +9547,7 @@ fn main() throws {
 	}
 	// The short checks of HEAD against BASE as a landing runs them, their
 	// verdict printed: nothing pushed, no lock taken.
-	if args.len() == 3 && args[1] == "--merge-check" {
+	if args.len() == 3 && (args[1] == "--merge-check" || args[1] == "--repair-check") {
 		let base = drive_operand(args[2].clone())
 		let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 		let failed = drive_merge_check(base, head)
