@@ -316,6 +316,7 @@ pub struct CheckWalkedProved {
 pub trait CheckWalkedPasses {
     fn dsl_findings(&self) -> Vec<CheckFinding>;
     fn nonnegative(&self, facts: &CheckFacts, nodes: &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>;
+    fn indices(&self, facts: &CheckFacts) -> collections::BTreeSet<i64>;
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self, lets: &collections::BTreeMap<i64, Ty>) -> Vec<CheckFinding>;
@@ -337,6 +338,7 @@ pub(crate) fn check_walked_prove<P: CheckWalkedPasses>(state: &mut CheckState, p
     let proved = passes.proved(&state.facts);
     state.findings.extend(proved.findings);
     check_walked_proved(state, proved.entries, proved.reaches, proved.published, &proved.std_claims, &proved.held, proved.outside);
+    check_walked_outside_ranges(state, passes);
     state.facts.summaries = proved.summaries;
     state.facts.raw_paths = proved.raw_paths;
 }

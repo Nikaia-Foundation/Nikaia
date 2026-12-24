@@ -1,0 +1,22 @@
+// `fn(S)` and `fn(mut S)` are different types (#3523): a lambda that says
+// `mut b` handed to a program's own `fn(Box)` is refused with NK1102, as
+// the reverse is, instead of reaching rustc.
+struct Box {
+	n: i64,
+}
+
+impl Box {
+	fn bump(ref mut self) -> i64 {
+		self.n += 1
+		return self.n
+	}
+}
+
+fn ask(f: fn(Box) -> i64) throws {
+	let b = Box { n: 1 }
+	println(f(b))
+}
+
+fn main() throws {
+	ask(fn(mut b) { b.bump() })
+}

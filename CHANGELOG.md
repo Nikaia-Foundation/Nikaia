@@ -10,7 +10,7 @@ has no heading here; `CLAUDE.md` draws the line.
 
 ## [0.0.1814] — 2026-12-24
 
-**A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453)**
+**A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453, #4920)**
 - A changing method called through `?.` (`v?.push(x)`) changes the value in place, also over several hops and behind an index; the receiver needs `mut` as with `.`, and a view made through `?.` that is still used refuses the change with NK2305 (#4764).
 - `packages/logic`: the solver checks its proof log while the search runs, so its memory stays small; `keep=0` keeps the whole log (#4453).
 - A `ParseError` answers where the parse stopped (`offset()`), what was expected (`expected()`, `also()`), what stood there (`found()`) and why a `fail` ended it (`reason()`); a guard's text is what was expected, not the reason (#4785, #4896).
@@ -21,6 +21,8 @@ has no heading here; `CLAUDE.md` draws the line.
 - The compiler's grammar written in Nikaia refuses with the same words and finds the same comments as the Rust one (#4783).
 - A choice or a sum of a literal and made text is lent from the kept text (Part of #4993).
 - `packages/logic`: the SAT search shrinks a learned clause per decision level (#4487), eliminates variables and works on its clauses between searches (Part of #4435), and `scripts/solver.nika judge` has its answers checked by drat-trim and VeriPB (#4993).
+- `nikaia test` in a package lowers the packages under it without their `test` blocks, so their committed ledgers and locks stay as they are (#4920).
+- A `std` or tools file with tests, and the proofs of a package's ledger, are worked out once instead of twice; what is printed does not change (Part of #727).
 
 ## [0.0.1813] — 2026-12-24
 

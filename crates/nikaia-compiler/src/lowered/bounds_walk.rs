@@ -4110,7 +4110,7 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             Expr::Variable(name, _) => {
                 let name = *name;
                 let text = words.resolve(name);
-                if facts.ints.contains(nikaia_std::index::as_text(&text)) && bounding_present(&walk, facts, text) { return Some(walk.arena.var(text)); }
+                if facts.ints.contains(nikaia_std::index::as_text(&text)) && (bounding_leaves(fallback) || bounding_present(&walk, facts, text)) { return Some(walk.arena.var(text)); }
             },
             Expr::MethodCall { .. } => { if bounding_leaves(fallback) { return bounding_lin(walk, held, facts, context, program, words); } },
             _ => { },
@@ -8835,6 +8835,7 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         let fact = bounding_each_guarded(walk, each);
         bounding_push(&walk, facts, fact);
     }
+    let held_before = facts.facts.copy_owned();
     rules_result_facts(walk, facts, &name, value, context, words);
     bounding_returned_facts(walk, facts, &name, unwrapped, context, words);
     bounding_relations_push(walk, facts, &name, &relations);
@@ -8855,6 +8856,7 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     }
     rules_element_facts(walk, facts, &name, value, words);
     rules_ascending_facts(walk, facts, &name, value, context, program, words, &mut &mut *ask);
+    if bounding_nullable_call(value, ty, context, words) { bounding_held_only(walk, facts, &name, &held_before); }
     if whole {
         facts.ints.insert(nikaia_std::block::Text::from(name.to_string()));
         if value_lin.is_some() {
