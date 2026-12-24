@@ -16,7 +16,7 @@ comptime ROWS: Array[Array[u32, 4], 3] = rows()
 fn lists() -> i64 {
 	let mut t: Vec[Vec[i64]] = [[1, 2], [3, 4], [5, 6]]
 	let mut sum: i64 = 0
-	for k in 1..2 {
+	for k in 1..2 { // the end included
 		for n in 0..<2 {
 			let c = t[k - 1][n]
 			sum += c.abs()
