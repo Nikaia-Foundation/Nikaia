@@ -102,6 +102,10 @@ pub struct Around {
 	/// The methods of this program that take their receiver `mut`: they
 	/// may change any field of it (ADR-prover-walk-v1 D3).
 	pub changing_receivers: collections::BTreeSet[String],
+	/// **The lists each function pushes one value onto and changes no
+	/// further** (`FnContract.lands`, ADR-views-v5 D37), by its name or by
+	/// `Type::method`: the places of those arguments.
+	pub lands: collections::BTreeMap[String, Vec[i64]],
 	/// What each function may write through `mut self` and its `mut`
 	/// parameters, by its name or by `Type::method` (ADR-prover-found-facts-v1 D12,
 	/// `bounds_frame.nika`): a call to one forgets only that.
