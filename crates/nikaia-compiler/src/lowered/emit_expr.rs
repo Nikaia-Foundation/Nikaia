@@ -76,7 +76,7 @@ impl EmitState {
                     let name = *name;
                     let copied_out = self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at);
                     out.push(&before);
-                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![] }, if copied_out { how + 64 } else { how }, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1 }, if copied_out { how + 64 } else { how }, false);
                     out.push(&after);
                     return Ok(());
                 },
@@ -173,7 +173,8 @@ impl EmitState {
         }
         let option = self.rust_option();
         let lent = if copied || other { format!("{}::as_ref(&", option) } else { format!("{}::as_deref(&", option) };
-        if !operand {
+        let base = out.begins_a_postfix();
+        if !operand && !base {
             if out.buf.ends_with("Some(&") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some(&"), || "").to_string());
                 out.push(&lent);
@@ -187,7 +188,7 @@ impl EmitState {
                 return;
             }
         }
-        if other && !given_up && out.buf.ends_with('&') && !out.buf.ends_with("&&") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix('&'), || "").to_string()); }
+        if other && !given_up && !base && out.buf.ends_with('&') && !out.buf.ends_with("&&") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix('&'), || "").to_string()); }
         out.append(&name);
         if given_up && path && !copied { out.push(".clone().unwrap()"); } else if copied || given_up { out.push(".unwrap()"); } else if path && !other { out.push(".as_deref().unwrap()"); } else { out.push(".as_ref().unwrap()"); }
     }
@@ -334,7 +335,10 @@ impl EmitState {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !self.facts.pushed_cuts.contains(&at) {
                     if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
+                    let outer = out.postfix_at;
+                    out.postfix_at = out.buf.as_bytes().len() as i64;
                     self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
+                    out.postfix_at = outer;
                     if self.facts.never_values.contains(&at) { out.push(".absurd()"); }
                     return Ok(());
                 }
@@ -350,10 +354,19 @@ impl EmitState {
     pub(crate) fn emit_expr_written_arms<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
+        let outer = out.postfix_at;
+        out.postfix_at = match node {
+            Expr::Field { .. } => out.buf.as_bytes().len() as i64,
+            Expr::Index { .. } => out.buf.as_bytes().len() as i64,
+            Expr::Call { .. } => out.buf.as_bytes().len() as i64,
+            Expr::MethodCall { .. } => out.buf.as_bytes().len() as i64,
+            _ => -1,
+        };
         match node {
             Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; self.emit_expr_method_call(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?; },
             _ => { self.emit_expr_other_form(world, walk, out, host, node, depth, flow, scope)?; },
         }
+        out.postfix_at = outer;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

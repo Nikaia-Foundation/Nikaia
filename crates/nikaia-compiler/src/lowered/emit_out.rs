@@ -39,10 +39,12 @@ pub struct EmitOut {
     pub entries: Vec<EmitMapEntry>,
     pub unsafe_depth: i64,
     pub checks: Vec<EmitCheck>,
+    pub postfix_at: i64,
 }
 
 impl EmitOut {
-    pub fn empty() -> EmitOut { EmitOut { buf: String::from(""), entries: vec![], unsafe_depth: 0, checks: vec![] } }
+    pub fn empty() -> EmitOut { EmitOut { buf: String::from(""), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1 } }
+    pub fn begins_a_postfix(&self) -> bool { self.postfix_at == self.buf.as_bytes().len() as i64 }
     pub fn push(&mut self, text: &str) { self.buf.push_str(text); }
     pub(crate) fn open_unsafe(&mut self, outer: i64) {
         if self.unsafe_depth == 0 && outer == 0 { self.buf.push_str("unsafe { "); }

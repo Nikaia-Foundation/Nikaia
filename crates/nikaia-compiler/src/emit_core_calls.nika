@@ -2284,6 +2284,7 @@ impl EmitState {
 							entries: [],
 							unsafe_depth: 0,
 							checks: [],
+							postfix_at: -1,
 						},
 						how,
 						false,

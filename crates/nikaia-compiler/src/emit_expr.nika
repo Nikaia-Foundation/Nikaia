@@ -150,6 +150,7 @@ impl EmitState {
 							entries: [],
 							unsafe_depth: 0,
 							checks: [],
+							postfix_at: -1,
 						},
 						if copied_out { how + 64 } else { how },
 						false,
@@ -305,7 +306,10 @@ impl EmitState {
 		// the slot asked for is already written, and its `)` follows.
 		let option = self.rust_option()
 		let lent = if copied || other { f"{option}::as_ref(&" } else { f"{option}::as_deref(&" }
-		if !operand {
+		// **The base of `b.xs`, `b[i]` or `b.m()` leaves what stands before
+		// it to the whole** (#3815): the `&` of `&b.xs` lends the field.
+		let base = out.begins_a_postfix()
+		if !operand && !base {
 			if out.buf.ends_with("Some(&") {
 				out.buf = (out.buf.strip_suffix("Some(&") ?? "").clone()
 				out.push(lent)
@@ -327,7 +331,7 @@ impl EmitState {
 		}
 		// Lent where a `&` asked for a reference: `as_ref` is that reference
 		// already.
-		if other && !given_up && out.buf.ends_with("&") && !out.buf.ends_with("&&") {
+		if other && !given_up && !base && out.buf.ends_with("&") && !out.buf.ends_with("&&") {
 			out.buf = (out.buf.strip_suffix("&") ?? "").clone()
 		}
 		out.append(name)
@@ -649,6 +653,8 @@ impl EmitState {
 						&& !self.emit_stmt_a_kept_name(world, walk, node) {
 						out.push("&")
 					}
+					let outer = out.postfix_at
+					out.postfix_at = out.buf.bytes.len()
 					self.emit_expr_method(
 						world,
 						walk,
@@ -663,6 +669,7 @@ impl EmitState {
 						flow,
 						scope,
 					)
+					out.postfix_at = outer
 					if self.facts.never_values.contains(at) {
 						out.push(".absurd()")
 					}
@@ -693,6 +700,14 @@ impl EmitState {
 		if self.facts.lent_reads.contains(at) && !self.emit_stmt_a_kept_name(world, walk, node) {
 			out.push("&")
 		}
+		let outer = out.postfix_at
+		out.postfix_at = match node {
+			Expr::Field { .. } => out.buf.bytes.len(),
+			Expr::Index { .. } => out.buf.bytes.len(),
+			Expr::Call { .. } => out.buf.bytes.len(),
+			Expr::MethodCall { .. } => out.buf.bytes.len(),
+			else => -1,
+		}
 		// **A method chain recurses through here**, so this frame and that of
 		// a method call stay apart from the other forms' (C-6).
 		match node {
@@ -712,6 +727,7 @@ impl EmitState {
 			),
 			else => self.emit_expr_other_form(world, walk, out, host, node, depth, flow, scope),
 		}
+		out.postfix_at = outer
 	}
 
 	/// The `MethodCall` arm of `emit_expr_written`.

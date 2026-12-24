@@ -68,12 +68,22 @@ pub struct EmitOut {
 	/// The checks written at `proven-*-checks:keep`, for the table of sites
 	/// (ADR-prover-checks-v2 D14).
 	pub checks: Vec[EmitCheck],
+	/// Where the field read, index or call being written begins in `buf`,
+	/// -1 outside one (#3815): a base written from there has text after it.
+	pub postfix_at: i64,
 }
 
 impl EmitOut {
 	/// An empty buffer and an empty map.
 	pub fn empty() -> EmitOut {
-		return EmitOut { buf: "", entries: [], unsafe_depth: 0, checks: [] }
+		return EmitOut { buf: "", entries: [], unsafe_depth: 0, checks: [], postfix_at: -1 }
+	}
+
+	/// Whether what is written next is the base of a field read, an index or a
+	/// call that begins here (#3815): a `&` or a `Some(` before it is that
+	/// whole form's, not the base's.
+	pub fn begins_a_postfix(ref self) -> bool {
+		return self.postfix_at == self.buf.bytes.len()
 	}
 
 	pub fn push(ref mut self, text: String) {
