@@ -73,7 +73,7 @@ pub(crate) fn parse_findings_said(what: &Expected) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn parse_findings_stops_at(source: &str) -> i64 {
     let words = winnow_grammar::InternerContext::new();
-    match nikaia_std::grammar::parse_in(&*Bytes(source.bytes().collect::<Vec<_>>()), &words, ParserGrammar::parse_program()) {
+    match nikaia_std::grammar::parse_bytes_in(&*Bytes(source.bytes().collect::<Vec<_>>()), &words, ParserGrammarOverBytes::parse_program()) {
         Ok(_) => {},
         Err(error) => { return parse_findings_char_of(source, error.offset()); },
     };

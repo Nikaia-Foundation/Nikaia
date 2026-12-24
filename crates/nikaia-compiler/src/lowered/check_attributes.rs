@@ -399,9 +399,17 @@ pub(crate) fn check_attributes_cold_written(words: &winnow_grammar::InternerCont
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn check_attributes_grammar_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    for item in world.here.items.iter() {
+    if check_attributes_grammar_text_in(&world.here, name) { return true; }
+    for view in world.beside.iter() { if check_attributes_grammar_text_in(view, name) { return true; } }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_attributes_grammar_text_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    for item in view.items.iter() {
         match &item.node {
-            Item::Grammar(def) => { if world.here.text(def.name) == name { for attribute in item.attributes.iter() { if world.here.text(attribute.name) == check_attributes_text_name() { return true; } } } },
+            Item::Grammar(def) => { if view.text(def.name) == name { for attribute in item.attributes.iter() { if view.text(attribute.name) == check_attributes_text_name() { return true; } } } },
             _ => { },
         }
     }

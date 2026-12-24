@@ -11038,6 +11038,14 @@ fn check_core_names_read_in(file: ref ParsedView) -> collections::BTreeSet[Strin
 	return read
 }
 
+/// **Whether `file` may read one of `names`** (#4977), by
+/// `check_core_names_read_in`: yes where it holds a grammar, whose code that
+/// walk does not read.
+fn check_core_names_any(file: ref ParsedView, names: ref collections::BTreeSet[String]) -> bool {
+	let read = check_core_names_read_in(file) ?? return true
+	return names.iter().any(fn(name) { read.contains(name) })
+}
+
 /// **What the files of a package read, counted once for all its file
 /// checks** (#2685, `CheckPackage::names_read`): each name by how many of
 /// `files` read it, and how many of them hold a grammar. `with_here` says

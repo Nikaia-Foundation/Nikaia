@@ -2506,14 +2506,22 @@ impl EmitState {
 				if args.len() != 1 {
 					return false
 				}
+				// **A `Bytes` enters the grammar's copy over bytes** (#4977,
+				// ADR-grammar-input-v1 D1), as from its own file.
+				let mut over = ""
+				let mut lowered: String = book.clone()
+				if self.facts.bytes_entries.contains(node_key(args[0])) {
+					over = "_bytes"
+					lowered = emit_bytes_grammar(book)
+				}
 				if pieces {
-					out.push("nikaia_std::grammar::parse_pieces(&*")
+					out.push(f"nikaia_std::grammar::parse{over}_pieces(&*")
 					self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 					// Spelled out: this file has no `par_fold` of its own, so the
 					// two names are not imported here.
 					let options = emit_fold_options(book, rule)
 					let claimed = host.parallelism() != "Parallelism::Off"
-					out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &{emit_grammar_context("")}, how)){question}")
+					out.push(f", {package}{options}(), {claimed}, |source, how| {package}{lowered}::parse_{rule}_pieces(source, &{emit_grammar_context("")}, how)){question}")
 					return true
 				}
 				// **The caller's table, where it hands one** (ADR-grammar-input-v1 D10,
@@ -2527,17 +2535,17 @@ impl EmitState {
 				}
 				match table {
 					words => {
-						out.push("nikaia_std::grammar::parse_in(&*")
+						out.push(f"nikaia_std::grammar::parse{over}_in(&*")
 						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 						out.push(", &")
 						self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					},
 					null => {
-						out.push("nikaia_std::grammar::parse(&*")
+						out.push(f"nikaia_std::grammar::parse{over}(&*")
 						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 					},
 				}
-				out.push(f", {package}{book}::parse_{rule}()){question}")
+				out.push(f", {package}{lowered}::parse_{rule}()){question}")
 				return true
 			},
 			else => return false,

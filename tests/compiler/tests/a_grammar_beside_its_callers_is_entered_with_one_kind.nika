@@ -1,0 +1,42 @@
+// #4977: `here` over text is a `text::Pos`, over a `Bytes` a `u32`
+// (ADR-text-positions-v3 D7), so a grammar that writes it takes one kind of
+// input from the whole package. Handed both by one other file, the second call
+// is `NK1187`; handed one kind each by two other files, the grammar is.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn checked(files: ref Vec[(String, String)]) throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"pk\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/scan.nika",
+		tmp,
+		"use std::winnow_grammar\n\ngrammar Marks {\n\tentry rule top -> i64 = alpha1 _at:here -> { 0 }\n}\n",
+	)
+	for (name, text) in files {
+		fs::write(f"src/{name}.nika", tmp, text)
+	}
+	let out = process::command(toolchain(), ["build"]).dir(tmp.path().to_text()).run()
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let text = "\tprintln(Marks::top(\"ab\"))\n"
+	let bytes = "\tprintln(Marks::top(Bytes([97, 98])))\n"
+	println("one file:")
+	checked([("main", f"fn main() throws {{\n{text}{bytes}}}\n")])
+	println("two files:")
+	checked([
+		("main", f"fn main() throws {{\n{text}\tother()\n}}\n"),
+		("other", f"pub fn other() throws {{\n{bytes}}}\n"),
+	])
+}
