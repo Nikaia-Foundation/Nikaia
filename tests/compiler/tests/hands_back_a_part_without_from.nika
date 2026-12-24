@@ -1,4 +1,5 @@
-// Known defect: A function that hands back its parameter or a part of it is refused or counts as keeping it, unless `from` is written (NK2105, NK1104, NK1343) (#4979)
+// A function that hands back its parameter, or a part of it, hands back a view
+// of it without `from` (ADR-views-v5 D8, D12): the caller goes on using it.
 struct Node {
 	name: String,
 	size: i64,

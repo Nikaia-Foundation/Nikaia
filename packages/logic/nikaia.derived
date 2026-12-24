@@ -9,7 +9,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 [sources]
 "logic_alethe.nika" = "f535b7c9f5c28e0a4edd184c52135ea7cdb02c92b917b9ef635cd70e9a4fcb68"
 "logic_horn.nika" = "21bd88dd0b159708cee48b0f1e8f3b1556b16ea3781d0e787a148de21814f2c1"
-"logic_lia.nika" = "2c7dd3c8129affd115b31a657514e297bfb31ec6b3e1d99861cc2a545e3a8f1b"
+"logic_lia.nika" = "f1683e53218f62f4024305f62f3a65c0c2f8dfec14e057d6200e5a8832457323"
 "logic_meaning.nika" = "cf92c4428514dc001375d2cb7812b3c168439d2ba4651a0d867489bcf39cb44c"
 "logic_normal.nika" = "8c70b1d82c52ac12a3a9eb6b654962e8c2220feb7758c82cb48b7b8571ac2edd"
 "logic_search.nika" = "14e8c72721537a73ebcfcabc96dd08afbdc4d509b44188d64671ab995f37b61c"
@@ -26,7 +26,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "sv_check.nika" = "5ca91a231537d0f7c78cf982664622ed88955a945ab7aeb5f10095364ed0bbd8"
 "sv_check_euf.nika" = "078eec9039b4d2299778086db444526abda130b033fee2c8addacf86bda5e22f"
 "sv_check_tests.nika" = "9c98c8d7d208c51fad458198263396965f3fbd669e0b2f81aed626aeaeced8d0"
-"sv_cnf.nika" = "582ddec51adaf4f3452b3495ceb17c6a7fb2a11426b8957c6f88d9fe54ec4ee3"
+"sv_cnf.nika" = "f7bd6bdebeb0b61ab5187b8c52787b94dd66bfed8a0a50335f1bd7a14e45deb7"
 "sv_dimacs.nika" = "9fa43956c1895c3369fab5d59819f8f9f17726ff933e4c9f26f4621569bd847d"
 "sv_egraph.nika" = "060b12d6ea66e1a57f20e39b55f2913322bcb3b5670c72dd5855f9981f79dea8"
 "sv_egraph_theory.nika" = "10bd7d2418c8ce8624ea34355bdce3c183fc6d504364e2ee3266d57dcc5460ea"
