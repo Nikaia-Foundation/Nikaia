@@ -69,12 +69,15 @@ fn gate_package_test() -> String { return "nikaia_test::the_compiler_test_packag
 fn gate_cargo(extra: Vec[String]) -> String throws {
     let mut args: Vec[String] = ["test", "--profile", "fast", "-p", "nikaia", "--test", "it", "--"]
     for a in extra { args.push(a.clone()) }
-    return gate_cargo_failed(args, "2G")
+    return gate_cargo_failed(args, "2G", "target/gate-tests-guards.log")
 }
 
 // The failed tests of one `cargo test` run, space-separated; "" when it passed.
-fn gate_cargo_failed(args: Vec[String], limit: String) -> String throws {
-    let out = process::command("cargo", args).env("NIKAIA_CACHE_LIMIT", limit).run()
+// Each test's line goes to `log` as it comes, so a run that is cut off still
+// says how far it got.
+fn gate_cargo_failed(args: Vec[String], limit: String, log: String) -> String throws {
+    process::command("mkdir", ["-p", "target"]).run()
+    let out = process::command("cargo", args).env("NIKAIA_CACHE_LIMIT", limit).stdout(process::Stream::Tee(log)).run()
     let mut failed: Vec[String] = []
     for line in (out.stdout + "\n" + out.stderr).split("\n") {
         let l = line.trim()
@@ -322,10 +325,19 @@ fn gate_nikaia_failed(passed: bool, text: String, log: String) -> String throws 
 }
 
 // tests/compiler at both settings, with the environment `it`'s test gives it:
-// its failed tests, "" when it passed.
+// its failed tests, "" when it passed. The log holds each line as it comes.
 fn gate_package_suite(exe: String, cache: String) -> String throws {
-    let out = process::command(exe, ["test", "--both-settings", "--project", "tests/compiler"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").run()
-    return gate_nikaia_failed(out.code == 0, out.stdout + "\n" + out.stderr, "target/gate-tests-compiler.log")
+    let log = "target/gate-tests-compiler.log"
+    let out = process::command(exe, ["test", "--both-settings", "--project", "tests/compiler"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").stdout(process::Stream::Tee(log.clone())).run()
+    let failed = gate_nikaia_failed(out.code == 0, out.stdout + "\n" + out.stderr, log)
+    gate_part("tests/compiler", failed)
+    return failed
+}
+
+// One finished part of the test step, printed at once: the step's own line
+// comes only after all of them.
+fn gate_part(name: String, failed: String) throws {
+    println(f"part {name}: " + if failed == "" { "green" } else { "red " + gate_cap(failed.clone()) })
 }
 
 // Removes each sandbox `nikaia-test-<pid>-<n>` of `nikaia test` in the temp
@@ -359,13 +371,15 @@ fn gate_test_all(dry: bool) -> String throws {
     let suite_exe = exe
     let suite_cache = cache.clone()
     let package = async(detached) fn { gate_package_suite(suite_exe, suite_cache) }
-    let cargo = gate_cargo_failed(["test", "--workspace", "--profile", "fast", "--no-fail-fast", "--", "--skip", skip], "4G")
+    let cargo = gate_cargo_failed(["test", "--workspace", "--profile", "fast", "--no-fail-fast", "--", "--skip", skip], "4G", "target/gate-tests-cargo.log")
+    gate_part("cargo test --workspace", cargo)
     if cargo != "" { red.push(cargo) }
     let compiler = package.join()
     if compiler != "" { red.push(f"tests/compiler: {compiler}") }
     // The soundness claims of logic's `st:` checker, built at warn outside
     // the compiler (ADR-270 D30, #4310); CI runs them beside `test --std`.
-    let sound = process::command("target/fast/nikaia", ["test", "--project", "packages/logic-sound"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").run()
+    let sound = process::command("target/fast/nikaia", ["test", "--project", "packages/logic-sound"]).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_CACHE_LIMIT", "4G").env_remove("CARGO_TARGET_DIR").env_remove("RUST_BACKTRACE").stdout(process::Stream::Tee("target/gate-tests-logic-sound.log")).run()
+    gate_part("packages/logic-sound", if sound.code == 0 { "" } else { "nikaia-test-error" })
     if sound.code != 0 { red.push("packages/logic-sound") }
     if red.len() == 0 { return "green" }
     return "red " + gate_cap(red.join(" "))
