@@ -1,0 +1,61 @@
+// **A name bound by a choice whose arms all read past a jump is a
+// reference** (#3399): `let one = if c { a.get(k) ?? return false } else
+// { b.get(k) ?? return false }`, or the same by a `match`, binds what the
+// element is kept by, so an option field of it past a jump is read in place
+// (ADR-279 D10), never moved out.
+use std::collections
+
+enum Entry {
+	Text(String),
+	Nothing,
+}
+
+struct Held {
+	entry: Entry?,
+	name: String?,
+}
+
+fn by_if(
+	held: ref collections::BTreeMap[String, Held],
+	other: ref collections::BTreeMap[String, Held],
+	key: String,
+	entry: ref Entry,
+) -> bool {
+	let one = if held.contains_key(key) {
+		held.get(key) ?? return false
+	} else {
+		other.get(key) ?? return false
+	}
+	let checked = one.entry ?? return false
+	return checked == entry
+}
+
+fn by_match(
+	held: ref Vec[Held],
+	other: ref Vec[Held],
+	which: i64,
+) -> i64 {
+	let one = match which {
+		0 => held.first() ?? return -1,
+		1 => other.last() ?? return -1,
+		else => return -2,
+	}
+	let name = one.name ?? return -3
+	return name.bytes.len()
+}
+
+fn main() throws {
+	let mut key = String()
+	key.push_str("k")
+	let mut text = String()
+	text.push_str("four")
+	let mut held: collections::BTreeMap[String, Held] = collections::BTreeMap()
+	let mut other: collections::BTreeMap[String, Held] = collections::BTreeMap()
+	other.insert(key.clone(), Held { entry: Entry::Text(text.clone()), name: null })
+	println(by_if(held, other, key, Entry::Text(text.clone())))
+	held.insert(key.clone(), Held { entry: Entry::Nothing, name: null })
+	println(by_if(held, other, key, Entry::Text(text.clone())))
+	let some = [Held { entry: null, name: text }]
+	let none = [Held { entry: null, name: null }]
+	println(f"{by_match(some, none, 0)} {by_match(some, none, 1)} {by_match(some, none, 2)}")
+}

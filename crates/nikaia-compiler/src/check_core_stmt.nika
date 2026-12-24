@@ -296,6 +296,45 @@ fn check_core_stmt_got_by_a_match(
 	return jumps && hands_back
 }
 
+/// **And a choice whose arms all bind it** (#3399): `if c { a.get(k) ??
+/// return } else { b.get(k) ?? return }` binds the reference either arm
+/// reads. The count of such arms, a jump none, or `-1` where an
+/// arm is anything else.
+fn check_core_stmt_got_in_arms(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> i64 sync {
+	let mut tails: Vec[ref Expr] = []
+	match value {
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				tails.push(arm.body)
+			}
+		}
+		Expr::If { then_branch, else_branch, .. } => {
+			tails.extend(block_tail(then_branch))
+			tails.extend(block_tail(else_branch ?? return -1))
+		}
+		Expr::Block(block, _) => tails.extend(block_tail(block)),
+		else => {
+			if check_core_stmt_got(state, world, value) {
+				return 1
+			}
+			return if state.jumps(world, value) { 0 } else { -1 }
+		},
+	}
+	let mut got = 0
+	for tail in tails {
+		let found = check_core_stmt_got_in_arms(state, world, tail)
+		if found < 0 {
+			return -1
+		}
+		got = got.saturating_add(found)
+	}
+	return got
+}
+
 /// An arm `x => x`: the value bound, handed back as it is.
 fn check_core_stmt_binds_and_hands_back(
 	world: ref CheckWorld,
@@ -1892,7 +1931,9 @@ fn check_core_stmt_let[H: CheckHost](
 	let element_read = check_core_stmt_element_read(state, world, value)
 	// **A value `get` hands back past a jump is a reference** (D30).
 	let got = check_core_stmt_got(state, world, value)
-	let got_by_a_match = !got && check_core_stmt_got_by_a_match(state, world, value)
+	let got_by_a_match = !got
+		&& (check_core_stmt_got_by_a_match(state, world, value)
+				|| check_core_stmt_got_in_arms(state, world, value) > 0)
 	for n in names {
 		let name: String = f"{world.words.resolve(n)}"
 		if got || got_by_a_match {

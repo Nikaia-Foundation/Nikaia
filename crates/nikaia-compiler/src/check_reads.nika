@@ -410,13 +410,17 @@ impl CheckState {
 	/// Whether `side`, of type `ty`, is a value below. A name bound out of a
 	/// `std` `get` with a jumping `??` is the `&T` below (#2886: `was ==
 	/// held` with `was` out of `m.get(k) ?? return false` and `held` a lent
-	/// `Vec` compared a `&List` with `*held`).
+	/// `Vec` compared a `&List` with `*held`). So is a `T?` proved set that is
+	/// read lent, and a name an arm binds out of a `get` (#3399: `a == b` of a
+	/// lent `a: E` and `b: E?` past `b == null` compared `*a` with a `&E`).
 	fn a_side_is_a_value(ref self, world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {
 		return !ty.is_open()
 			&& !ty.is_a_view()
 			&& !self.a_lent_name(world, side)
 			&& !self.a_side_is_lent(world, side, ty)
 			&& !check_core_stmt_got_compared(self, world, side, ty)
+			&& !self.a_narrowed_read_lent(side)
+			&& !self.a_lent_arm_part(world, side)
 	}
 
 	/// **A view compared with a value** (ADR-081 D1): `*op == UnaryOp::Neg` is

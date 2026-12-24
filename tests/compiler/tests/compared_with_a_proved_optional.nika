@@ -1,0 +1,91 @@
+// **A lent value beside a `T?` proved set is compared as it is** (#3399,
+// ADR-081 D1): past `b == null` the read of `b` is a reference below, as a
+// parameter lent, a `let` over a field and what a `get` hands back past a
+// jump or an arm binds out of it are, so neither side is read out of its reference.
+enum Entry {
+	Text(String),
+	Nothing,
+}
+
+struct Held {
+	entry: Entry,
+	name: String,
+	places: Vec[i64],
+}
+
+fn made(text: String) -> String {
+	let mut out = String()
+	out.push_str(text)
+	return out
+}
+
+fn entry_of(k: i64) -> Entry? {
+	if k == 0 {
+		return null
+	}
+	return Entry::Text(made("x"))
+}
+
+fn name_of(k: i64) -> String? {
+	if k == 0 {
+		return null
+	}
+	return made("x")
+}
+
+fn places_of(k: i64) -> Vec[i64]? {
+	if k == 0 {
+		return null
+	}
+	return [1, k]
+}
+
+fn entries(given: ref Entry, held: ref Vec[Held], k: i64) -> bool {
+	let mut found: Entry? = null
+	found = entry_of(k)
+	if found == null {
+		return false
+	}
+	let one = held.get(0) ?? return false
+	let kept = one.entry
+	return given == found && found == given && kept == found && found == kept
+}
+
+fn names(given: String, held: ref Vec[Held], k: i64) -> bool {
+	let mut found: String? = null
+	found = name_of(k)
+	if found == null {
+		return false
+	}
+	let one = held.get(0) ?? return false
+	let kept = one.name
+	return given == found && found == given && kept == found && found != ""
+}
+
+fn places(given: ref Vec[i64], all: ref Vec[Vec[i64]], k: i64) -> bool {
+	let mut found: Vec[i64]? = null
+	found = places_of(k)
+	if found == null {
+		return false
+	}
+	let got = all.get(0) ?? return false
+	return given == found && found == given && got == found && found == got
+}
+
+fn by_an_arm(given: ref Entry, all: ref Vec[Entry]) -> bool {
+	return match all.get(0) {
+		null => false,
+		one => given == one && one == given,
+	}
+}
+
+fn main() throws {
+	let held = [Held { entry: Entry::Text(made("x")), name: made("x"), places: [1, 2] }]
+	println(entries(Entry::Text(made("x")), held, 1))
+	println(entries(Entry::Nothing, held, 1))
+	println(names(made("x"), held, 1))
+	println(names(made("y"), held, 1))
+	println(places(held[0].places, [[1, 2]], 2))
+	println(places(held[0].places, [[1, 2]], 3))
+	println(by_an_arm(Entry::Nothing, [Entry::Nothing]))
+}

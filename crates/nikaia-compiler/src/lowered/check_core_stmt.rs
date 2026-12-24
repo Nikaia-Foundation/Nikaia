@@ -206,6 +206,32 @@ pub(crate) fn check_core_stmt_got_by_a_match(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_got_in_arms(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> i64 {
+    let mut tails: Vec<&Expr> = vec![];
+    match value {
+        Expr::Match { arms, .. } => { tails.reserve(arms.iter().size_hint().0); for arm in arms.iter() { tails.push(&arm.body); } },
+        Expr::If { then_branch, else_branch, .. } => {
+            tails.extend(block_tail(then_branch));
+            tails.extend(block_tail(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return -1 }));
+        },
+        Expr::Block(block, _) => { tails.extend(block_tail(block)); },
+        _ => {
+            if check_core_stmt_got(state, world, value) { return 1; }
+            return if state.jumps(world, value) { 0 } else { -1 };
+        },
+    }
+    let mut got: i64 = 0;
+    for tail in tails.iter() {
+        let tail = *tail;
+        let found = check_core_stmt_got_in_arms(state, world, tail);
+        if found < 0 { return -1; }
+        got = got.saturating_add(found);
+    }
+    got
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_binds_and_hands_back(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, body: &Expr) -> bool {
     let bound = match pattern {
         MatchPattern::Path(path) => {
@@ -1219,7 +1245,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let of_a_map = was_read && (check_core_stmt_a_map_read(&state, value) || check_core_stmt_arms_all_reads(&state, value));
     let element_read = check_core_stmt_element_read(&state, world, value);
     let got = check_core_stmt_got(&state, world, value);
-    let got_by_a_match = !got && check_core_stmt_got_by_a_match(&state, world, value);
+    let got_by_a_match = !got && (check_core_stmt_got_by_a_match(&state, world, value) || check_core_stmt_got_in_arms(&state, world, value) > 0);
     for n in names.iter() {
         let n = *n;
         let name: String = format!("{}", world.words.resolve(n));
