@@ -81,6 +81,7 @@ and, for the action of a grammar rule, the rule) and `nodes`.
 | `kind` | the name of the tree's variant (`Let`, `Call`, `Binary`), or of its struct where it has no variants (`Type`, `MatchArm`, `FnArg`) |
 | `name` | the name or operator it carries as written: `a`, `println`, `+`; else `null` |
 | `value` | the value of a literal, as text; else `null` |
+| `more` | the words, marks and further names written with it, else `null` (below) |
 | `node` | the parser's number for an expression (D5), else `null` |
 | `fn` | the function it belongs to, an index into `functions`, or `null` |
 | `line` | its line, from 1 |
@@ -98,6 +99,15 @@ the nodes are `Fn`, below it `Let` with the `Binary` `+` and its two `LitInt`,
 and the statement `Expr` with the `Call`, below which stand two `Variable`.
 
 A statement binding several names has them in `name`, joined by `, `.
+
+`more` holds what is written with a node and is neither a node nor its `name`
+or `value`: `pub`, `mut`, `sync`, `throws`, a type's `ref` and `?`, the alias
+of a `use`, the name after `catch`, the traits a type parameter is bound by. It
+is an object with the names of the tree's fields (D3), in the order the tree
+declares them, and holds only what is written: a word or mark is `true`, a name
+is text, several names are a list. `T: Hash` has `{"bounds": ["Hash"]}`, a
+`pub fn` that `throws` has `{"is_public": true, "can_throw": true}`. A field
+the compiler fills for itself, which nothing in the source says, is not in it.
 
 ### D3: `role` is the name of the field
 
@@ -127,6 +137,12 @@ The parser keeps no place for a type, a pattern and some of the parts. Such a
 node has `start` and `end` `null` and the `line` of the nearest node above it
 that has one, a pattern the line of its arm. The place can be filled in later
 without a new `format`.
+
+A grammar rule that takes a type (`rule Value[T] -> T`) is in it as the parser
+hands it on: one copy for each type it is used with, named like `Value__i64`,
+each with the place of the written rule. The written rule itself is not a node.
+The copies are what the type checker walks. The expressions in them were built
+by the compiler, so their `node` is `null` (D5).
 
 `test` and `bench` blocks are left out. They are set aside after parsing, and
 the numbers in `node` may have a gap where one stood. An option of its own may
@@ -167,3 +183,7 @@ file and not of the package.
   the tree does not build until the walk names it.
 * The Rust added is the two switches and what passes them on.
 * A compiler's tree this complete is large: several hundred bytes a node.
+* `more` (D2) and the copies of a rule that takes a type (D4) were decided when the
+  walk was built and met them (`docs/supervisor.md`, *Language decisions*;
+  #5054, #5053): D4 already had everything written in the tree, and the copies
+  are the only form of such a rule the parser keeps.
