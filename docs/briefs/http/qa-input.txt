@@ -1,0 +1,75 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/http/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 984 (ledger 978), overflow 1002 (ledger 998)
+  check_core_call.nika index 2 (ledger 1)
+  check_core_pilot.nika index 3 (ledger 0), overflow 4 (ledger 0)
+  emit_core_calls.nika index 14 (ledger 12)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+43b58aef16 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e8ef21c389 Builder facts: turns of an unrolled loop and listed calls (#4657)
+fd681aa860 Merge origin/develop into the http lane
+3ea9611cc0 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+51c9bb4ab9 A listed function is called with a lambda that gives each argument
+7f352198b6 Merge origin/develop into the http lane
+7e9ba79ec0 Merge origin/develop into the http lane
+1c8c112ee9 Merge origin/develop into the http lane
+d6e3bcd92c ADR-304 D6: a trait's method walks its own type parameter too (#4903)
+5722759b43 S::functions lists the public functions of a struct while building
+abf2d7fedf A function walks the shape of every type parameter it bounds, in methods too
+d25054d329 Builder facts: what the move of the HTTP/1.1 parser taught (#4656)
+79a787f242 Known defect: a function walks the shape of every type parameter it bounds, in methods too
+920260aec5 ADR-286 D21: a transitive package hides its name, not a value of its type (#4848)
+c94c879f62 drive: the short check runs the it suite with a 4 GiB cache limit
+e618f626e5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b19ebeb6d8 The HTTP/1.1 parser is the package `packages/http1` and leaves `std` (#4656)
+6b77a2f7fd A package is checked with what its ledger says of the packages beneath it (#4656)
+e45171891a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+554b6ca9f3 Merge origin/develop into the HTTP lane
+d44c055d51 `examples/http` is the official package `packages/http` (#4656)
+2d08ea7051 A field read through a loan is handed back as a view in every form (#4656)
+5ab3e55155 drive: a handover builds the solver program before the tests that run it
+db898e434c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a726331524 docs: five QA facts of the HTTP lane
+48600f5566 Merge origin/red/next into the HTTP lane
+b6af1c3cfa warnings: the new ones of the merged batch are fixed, and packages/logic-sound builds its tests
+8d1a0b8a1b docs: what the HTTP lane's QA round found out (Part of #4631)
+3262da77e7 checker: names' last segments and result packages are read without copies
+69dd234ba7 Merge origin/red/next into the HTTP lane
+a2cb4dc8c1 it: two type_rules programs break their rule with insert, which the prover does not follow
+e4713e1d2e tests: four programs start their processes with process::command
+ef2f222713 it: drop a constant no test reads after batch E's merge
+92751507c9 it: two prover tests ask what the stronger prover still leaves open
+6f10fe7047 Merge red/next (75984b2231) into the HTTP lane
+9e0f697a7b ledgers: regenerate for the tree under test
+0860411b61 compiler: guard three index reads of the HTTP lane, remove two uncalled functions
+95c32e6c0c Merge the newer red/next into the HTTP lane
+46b632f166 Builder facts from the HTTP lane's first two issues and its QA run
+37479d7c5d Merge red/next into the HTTP lane
+e1c9144671 tests: book probes ask what the cheap tier cannot decide, NK1308 help says root, check.drive digest
+d783dc60db proofs: an entry searched again on a worker replaces the stale one, so --locked takes the file the build wrote
+64f90f7ae1 ledgers: regenerate for the tree under test
+f9048e59df tests: the Referendum net test writes its inclusive ranges as ..<
+82ef609e67 spec: http::Server with options only has no leading semicolon; regenerate EXPECTED.txt
+631af4a7f9 tests: the proofs-file probe asks the solver again
+03c33819de tests: a method with a mut self receiver is typed fn(mut P, ..) as a value
+02cd8e1007 ledgers: regenerate for the tree under test
+b28ebe1750 A function's parameters answer their defaults and attributes, and F::result its result, while building
+4f3e77f8a7 A type parameter bound by `Fn` takes a function and answers its parameters while building
+0b82415aea fix: a text read past a jump is compared with a String through its reference
+54bc610d00 fix: a method handed over by its path is adapted as a free function is
+
+Briefs and reports of this batch (docs/briefs/http/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/http/issue-4711.md
+/home/user/Nikaia/docs/briefs/http/issue-4711.md.report.md
+/home/user/Nikaia/docs/briefs/http/issue-4657.md
+/home/user/Nikaia/docs/briefs/http/issue-4657.md.report.md
