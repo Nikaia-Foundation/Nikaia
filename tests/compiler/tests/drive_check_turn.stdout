@@ -1,0 +1,94 @@
+== owed: started
+CHECK <issue 1> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: red <issue 1> test
+marked: nothing
+== red: repaired first, then a new suite
+CHECK <issue 1> red, no mark: test
+CHECK <a repair> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+QA asked: The complete suite (gate.nika -- --all) of <issue 1>, this lane's work merged with develop, is red: test
+exit 0, result: red <a repair> test
+marked: nothing
+== red again: the second round
+CHECK <a repair> red, no mark: test
+CHECK <a repair> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+QA asked: The complete suite (gate.nika -- --all) of <a repair>, this lane's work merged with develop, is red: test
+exit 0, result: red <a repair> test
+marked: nothing
+== red a third time
+CHECK <a repair> red, no mark: test
+ESCALATE drive: the complete suite is red after 2 QA rounds: test (docs/briefs/lane/check.log)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the complete suite is red after 2 QA rounds: test (docs/briefs/lane/check.log)
+exit 2, result: red <a repair> test
+marked: nothing
+== the driver started again, HEAD as it was
+CHECK <a repair> red, no mark: test
+ESCALATE drive: the complete suite is red after 2 QA rounds: test (docs/briefs/lane/check.log)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the complete suite is red after 2 QA rounds: test (docs/briefs/lane/check.log)
+exit 2, result: red <a repair> test
+marked: nothing
+== HEAD moved
+CHECK <a repair> red, no mark: test
+CHECK <a repair> repaired by hand: HEAD moved
+CHECK <a repair by hand> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: green <a repair by hand>
+marked: checked-at/lane <checked lane <a repair by hand>> checked/lane <a repair by hand>
+== green: nothing left to do
+CHECK <a repair by hand> green: checked/lane
+exit 0, result: none
+marked: checked-at/lane <checked lane <a repair by hand>> checked/lane <a repair by hand>
+== owed again
+CHECK <issue 2> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: incomplete <issue 2> no last line of the gate (exit 0)
+marked: checked-at/lane <checked lane <a repair by hand>> checked/lane <a repair by hand>
+== incomplete: runs again
+CHECK <issue 2> incomplete, no mark: no last line of the gate (exit 0)
+CHECK <issue 2> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: incomplete <issue 2> no last line of the gate (exit 0)
+marked: checked-at/lane <checked lane <a repair by hand>> checked/lane <a repair by hand>
+== incomplete twice
+CHECK <issue 2> incomplete, no mark: no last line of the gate (exit 0)
+ESCALATE drive: the complete suite did not finish twice in a row: no last line of the gate (exit 0)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the complete suite did not finish twice in a row: no last line of the gate (exit 0)
+exit 2, result: none
+marked: checked-at/lane <checked lane <a repair by hand>> checked/lane <a repair by hand>
+== after the escalation
+CHECK <issue 2> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: green <issue 2>
+marked: checked-at/lane <checked lane <issue 2>> checked/lane <issue 2>
+== green, the mark's push refused
+CHECK <issue 2> green: checked/lane
+CHECK <issue 3> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: unmarked <issue 3> refused: checked-at/lane (pre-receive hook declined), checked/lane (pre-receive hook declined)
+marked: checked-at/lane <checked lane <issue 2>> checked/lane <issue 2>
+== marked without a second run
+CHECK <issue 3> green: checked/lane
+exit 0, result: none
+marked: checked-at/lane <checked lane <issue 3>> checked/lane <issue 3>
+== develop is red
+CHECK waits: develop red at <base>
+exit 0, result: none
+marked: checked-at/lane <checked lane <issue 3>> checked/lane <issue 3>
+== no room beside a builder
+CHECK waits: 5000 MB of memory free, 8192 needed
+exit 0, result: none
+marked: checked-at/lane <checked lane <issue 3>> checked/lane <issue 3>
+== no room, a day overdue
+ESCALATE drive: no room for the complete suite, due for a day: 5000 MB of memory free, 8192 needed
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: no room for the complete suite, due for a day: 5000 MB of memory free, 8192 needed
+exit 2, result: none
+marked: checked-at/lane <checked lane <issue 3>> checked/lane <issue 3>
+== develop red, a day overdue
+CHECK <issue 14> started: the complete suite, 11 issues, docs/briefs/lane/check.log
+exit 0, result: green <issue 14>
+marked: checked-at/lane <checked lane <issue 14>> checked/lane <issue 14>
+== a conflict with develop
+CHECK <issue 14> green: checked/lane
+CHECK <issue 15> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: conflict <issue 15> merging develop conflicts in notes
+marked: checked-at/lane <checked lane <issue 14>> checked/lane <issue 14>
+== the conflict is the supervisor's
+CHECK <issue 15> conflict, no mark: merging develop conflicts in notes
+ESCALATE drive: the complete suite of <issue 15> did not start: merging develop conflicts in notes
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the complete suite of <issue 15> did not start: merging develop conflicts in notes
+exit 2, result: conflict <issue 15> merging develop conflicts in notes
+marked: checked-at/lane <checked lane <issue 14>> checked/lane <issue 14>
