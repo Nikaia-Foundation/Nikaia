@@ -973,7 +973,9 @@ pub struct SysrootKeptLedger {
 /// after one more, what each function is found to return (`found`, #3840),
 /// a name and its row a line. `null` where a name holds a tab, a newline or
 /// a NUL, or a row a newline or a NUL, and where reading the text back does
-/// not give the same ledger and rows: kept only where it reads back.
+/// not give the same ledger and rows: kept only where it reads back. The
+/// last is a defect, since the next package then infers this ledger a second
+/// time, so it is said on stderr with what differs.
 pub fn sysroot_ledger_text(
 	ledger: ref Ledger,
 	provenance: Provenance,
@@ -1017,11 +1019,37 @@ pub fn sysroot_ledger_text(
 		rows += f"{name}\t{row}\n"
 	}
 	let text = f"{provenance.as_str()}\n{ledger_text(ledger)}\0{derived_text(ledger)}\0{by_value}\0{rows}"
-	let back = sysroot_ledger_read(text) ?? return null
+	let back = sysroot_ledger_read(text) ?? {
+		sysroot_ledger_not_kept("its text cannot be read")
+		return null
+	}
 	if back.ledger == ledger && back.found == found {
 		return text
 	}
+	sysroot_ledger_not_kept(sysroot_ledger_difference(ledger, back.ledger))
 	return null
+}
+
+/// Says on stderr that a ledger is not kept, and why (#4861).
+fn sysroot_ledger_not_kept(why: String) {
+	eprintln(f"lower-std: a package's ledger is not kept, so it is inferred again: {why}") catch {}
+}
+
+/// **Where a ledger and its text read back part** (#4861): the first
+/// function that differs or is missing on one side.
+fn sysroot_ledger_difference(ledger: ref Ledger, back: ref Ledger) -> String {
+	for (name, contract) in ledger.functions {
+		let read = back.functions.get(name) ?? return f"`{name}` is not read back"
+		if read != contract {
+			return f"`{name}` reads back otherwise"
+		}
+	}
+	for (name, _) in back.functions {
+		if !ledger.functions.contains_key(name) {
+			return f"`{name}` is read back and was not written"
+		}
+	}
+	return "its functions read back the same, something beside them does not"
 }
 
 /// `sysroot_ledger_text` read back; `null` for a text it did not write.
@@ -1185,6 +1213,8 @@ test "a kept ledger reads back as it was written" {
 	take.by_value = ["a"]
 	take.stores = ["a:b"]
 	take.held_whole = ["b"]
+	take.copies_whole = ["a:out:t"]
+	take.copies_run = ["a,#0,@b,", "a,@b,len,incl"]
 	take.rebuilds = ["a"]
 	take.lands = ["b:a"]
 	ledger.code_locks.insert("Pool.run", Lock::No)
@@ -1202,13 +1232,27 @@ test "a kept ledger reads back as it was written" {
 	assert(kept.provenance == Provenance::Untrusted)
 	assert(kept.found == found)
 	let tabbed: Vec[(String, String)] = [("a\tb", "row")]
-	assert(sysroot_ledger_text(ledger, Provenance::Trusted, tabbed) == null)
+	let tab_kept = sysroot_ledger_text(ledger, Provenance::Trusted, tabbed)
+	assert(tab_kept == null)
 	assert(text.contains("v\ttake\ta\n"))
 	assert(text.contains("s\ttake\ta:b\n"))
 	assert(text.contains("h\ttake\tb\n"))
+	assert(text.contains("copies_whole = [\"a:out:t\"]\n"))
+	assert(text.contains("copies_run = [\"a,#0,@b,\", \"a,@b,len,incl\"]\n"))
 	assert(text.contains("r\ttake\ta\n"))
 	assert(text.contains("d\ttake\tb:a\n"))
 	let unknown = text.replace("l\tPool.run\tno\n", "x\tPool.run\tno\n")
 	assert(unknown != text)
 	assert(sysroot_ledger_read(unknown) == null)
+	let mut other = ledger.clone()
+	let mut taken = other.functions["take"] ?? return
+	taken.by_value = ["a,b"]
+	let other_kept = sysroot_ledger_text(other, Provenance::Trusted, found)
+	assert(other_kept == null)
+	assert(sysroot_ledger_difference(other, ledger) == "`take` reads back otherwise")
+	assert(sysroot_ledger_difference(ledger, Ledger::blank()) == "`take` is not read back")
+	assert(sysroot_ledger_difference(
+		Ledger::blank(),
+		ledger,
+	) == "`take` is read back and was not written")
 }
