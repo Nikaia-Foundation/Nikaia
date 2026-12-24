@@ -2060,6 +2060,14 @@ pub struct FnContract {
 	/// run in place and is warned (`NK2310`). Worked out from the body for
 	/// this unit's own functions, with `keeps`; not spelled.
 	pub copies_run: Vec[String],
+	/// **The lent list its body rebuilds into its result** (ADR-views-v5 D36,
+	/// #4760): `xs` where the body walks `xs` once and hands back a list with
+	/// one element for each of its own, by a `for` that pushes or by
+	/// `xs.iter().map(…).collect()`. Such a function has an owned version
+	/// beside the lent one, which a call at the argument's last use takes
+	/// (`rebuilds_parameter`). Worked out from the body for this unit's own
+	/// functions, with `keeps`; not spelled.
+	pub rebuilds: Vec[String],
 	/// **The kept parameters only a value built in the body holds while it
 	/// stays there** (ADR-views-v5 D5, #3940): a struct, list or tuple
 	/// literal that never leaves the call. The Rust takes the value whole,
@@ -2209,6 +2217,7 @@ impl FnContract {
 			keeps: [],
 			copies_whole: [],
 			copies_run: [],
+			rebuilds: [],
 			held_whole: [],
 			at_once: [],
 			par_iter: [],
@@ -3498,7 +3507,9 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 	let mut keys: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (key, _) in ledger.functions {
 		// A bucket already made grows in place: no text for its name again.
-		let last = key.rsplit("::").next() ?? ""
+		// One character, not "::": the same last segment, with no string searcher
+		// set up for each key of the ledger.
+		let last = key.rsplit(':').next() ?? ""
 		if keys.contains_key(last) {
 			let mut held = keys.get(last) ?? continue
 			held.push(key.clone())
@@ -3515,7 +3526,7 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 fn method_keys(index: ref MethodIndex, method: String) -> Vec[String] {
 	// The last segment of `::{method}` is the method's own: no text is made
 	// for a name no key ends in (#727).
-	let last = method.rsplit("::").next() ?? ""
+	let last = method.rsplit(':').next() ?? ""
 	let bucket = index.keys[last] ?? return []
 	let suffix = f"::{method}"
 	let mut out: Vec[String] = []

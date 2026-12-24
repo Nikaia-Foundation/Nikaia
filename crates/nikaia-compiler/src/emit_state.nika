@@ -78,6 +78,9 @@ pub struct EmitState {
 	/// The names a loop of this file calls where at most two places call
 	/// them (#3208, `emit_holes_loop_callees`).
 	pub loop_callees: collections::BTreeSet[String],
+	/// **The package has other files**, which may call a function of this
+	/// one (ADR-views-v5 D36, `emit_owned_version`).
+	pub files_beside: bool,
 	/// The structs this file declares.
 	pub structs: collections::BTreeSet[String],
 	/// The structs the files beside it declare, by name.
@@ -439,6 +442,15 @@ pub struct EmitWalk {
 	/// `__here`** (#3865): a box is cut in it, and a call to another of
 	/// `here_functions` hands it on.
 	pub here_block: bool,
+	/// **The parameter the function being written takes by value**, where it
+	/// is an owned version (ADR-views-v5 D36, #4760); "" in every other.
+	pub owned_param: String,
+	/// **The arguments handed to an owned version by the calls being
+	/// written**, by their nodes (D36): each is moved, not lent.
+	pub owned_arguments: collections::BTreeSet[i64],
+	/// The result's node in the `push` that ends an owned version's walk,
+	/// which is written as what it pushes; `-1` elsewhere.
+	pub owned_push: i64,
 	/// **The call being written is a `par_iter` fold of failing elements**
 	/// (ADR-async-v7 D26, D29, #3104): `emit_core_args` wraps its three
 	/// lambdas to carry each element's `Result`; taken there.
@@ -745,6 +757,9 @@ impl EmitWalk {
 			boxed_placed: false,
 			boxed_turned: false,
 			here_block: false,
+			owned_param: "",
+			owned_arguments: collections::BTreeSet(),
+			owned_push: -1,
 			kept_fold: false,
 			method_callee: null,
 			dropped_value: -1,
