@@ -94,7 +94,9 @@ fn check_core_grammar_entered(
 /// (#4977): checked as the function its contract says, and what it is handed
 /// decides the copy it enters as in the grammar's own file
 /// (ADR-grammar-input-v1 D1). A harvest says so to the grammar's file, which
-/// compiles the copies (`check_program_grammars_beside`).
+/// compiles the copies and writes the walks of its `@stream` entries
+/// (`check_program_grammars_beside`); the kind is empty where the input is of
+/// neither.
 fn check_core_grammar_entered_beside(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -113,8 +115,8 @@ fn check_core_grammar_entered_beside(
 	let over_bytes = a_bytes && !text_format
 	let over_text = text_format || check_core_grammar_a_text(given)
 	check_core_grammar_entered(state, world, key, arg, given, over_bytes, over_text, span)
-	if state.flow.harvesting && (over_bytes || over_text) {
-		let kind = if over_bytes { "Bytes" } else { "String" }
+	if state.flow.harvesting {
+		let kind = if over_bytes { "Bytes" } else if over_text { "String" } else { "" }
 		state.facts.unrolled.insert((named, kind.clone()), [])
 	}
 }

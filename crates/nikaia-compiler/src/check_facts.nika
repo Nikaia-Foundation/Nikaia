@@ -1243,6 +1243,10 @@ pub struct CheckFacts {
 	/// is a `text::Pos` and its `span(p)` a `text::Match` of the input
 	/// (ADR-text-positions-v3 D7).
 	pub text_grammars: collections::BTreeSet[String],
+	/// **A grammar of this file another file of the package enters**, by its
+	/// name: the functions its `@stream` entries are walked through from there
+	/// are written beside it (#5073, `emit_stream_walks`).
+	pub grammars_entered_beside: collections::BTreeSet[String],
 	pub method_options: collections::BTreeMap[(i64, String), Vec[(String, String)]],
 	pub lent_args: collections::BTreeSet[i64],
 	/// **A rule's value it is lent** (ADR-grammar-actions-v1 D7), by
@@ -2028,6 +2032,7 @@ impl CheckFacts {
 			awaited_stream_rules: collections::BTreeSet(),
 			bytes_grammars: collections::BTreeSet(),
 			text_grammars: collections::BTreeSet(),
+			grammars_entered_beside: collections::BTreeSet(),
 			method_options: collections::BTreeMap(),
 			lent_args: collections::BTreeSet(),
 			lent_rule_values: collections::BTreeSet(),

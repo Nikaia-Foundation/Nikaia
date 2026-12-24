@@ -291,7 +291,8 @@ fn check_program_instantiations_beside[H: CheckHost](
 
 /// **What the package's other files enter this file's grammars with**
 /// (ADR-grammar-input-v1 D1, #4977): the copies of a grammar are written by
-/// the file that declares it, and which there are is decided at the call.
+/// the file that declares it, and which there are is decided at the call; so
+/// are the walks of its `@stream` entries (#5073).
 /// Only a file that names one of the grammars is walked for it. Two files that
 /// enter a grammar with `here` or `span(p)` with both kinds are refused at the
 /// grammar (ADR-text-positions-v3 D7), since neither call sees the other; a
@@ -329,9 +330,10 @@ fn check_program_grammars_beside[H: CheckHost](
 		let mut text: collections::BTreeSet[String] = collections::BTreeSet()
 		for ((name, kind), _) in host.instantiations_beside(at, state.modules) {
 			if mine.contains(name) {
+				state.facts.grammars_entered_beside.insert(name.clone())
 				if kind == "Bytes" {
 					bytes.insert(name)
-				} else {
+				} else if kind == "String" {
 					text.insert(name)
 				}
 			}

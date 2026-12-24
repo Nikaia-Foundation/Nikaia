@@ -1,0 +1,10 @@
+// A `for` over a `@stream` entry (ADR-grammar-typed-read-v2 D7) walks it from
+// any file of the package, whether or not the grammar is `pub` (#5073).
+use compiler_tests
+
+fn main() throws {
+	println(f"{compiler_tests::sizes_beside("ab\nc\n"):?}")
+	println(compiler_tests::first_long_beside("a\nbbb\ncc\n"))
+	println(f"{compiler_tests::rows_beside("ab\nc\n"):?}")
+	println(f"{compiler_tests::sizes_until_broken_beside("ab\nc"):?}")
+}

@@ -61,8 +61,8 @@ pub(crate) fn check_core_grammar_entered_beside(state: &mut CheckState, world: &
     let over_bytes = a_bytes && !text_format;
     let over_text = text_format || check_core_grammar_a_text(given);
     check_core_grammar_entered(state, world, key, arg, given, over_bytes, over_text, span);
-    if state.flow.harvesting && (over_bytes || over_text) {
-        let kind = if over_bytes { "Bytes" } else { "String" };
+    if state.flow.harvesting {
+        let kind = if over_bytes { "Bytes" } else if over_text { "String" } else { "" };
         state.facts.unrolled.insert((named, nikaia_std::block::Text::from(kind.to_string())), vec![]);
     }
 }

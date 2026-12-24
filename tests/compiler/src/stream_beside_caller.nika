@@ -1,0 +1,42 @@
+// The file that walks `LinesBeside`, declared in `stream_beside.nika`: over
+// text and over a `Bytes`, by the parser's own `for` (`sizes_beside`,
+// `first_long_beside`, `rows_beside`), and on the walk's thread, in a `for`
+// with a `catch`.
+
+pub fn sizes_beside(text: String) -> Vec[i64] throws {
+	let mut found: Vec[i64] = []
+	for n in LinesBeside::sizes(text) {
+		found.push(n)
+	}
+	for n in LinesBeside::sizes(Bytes(text.bytes().collect())) {
+		found.push(n)
+	}
+	return found
+}
+
+pub fn first_long_beside(text: String) -> i64 throws {
+	for n in LinesBeside::sizes(text) {
+		if n > 1 {
+			return n
+		}
+	}
+	return 0
+}
+
+pub fn rows_beside(text: String) -> Vec[String] throws {
+	let mut found: Vec[String] = []
+	for row in LinesBeside::rows(text) {
+		found.push(f"{row.name} {row.size}")
+	}
+	return found
+}
+
+pub fn sizes_until_broken_beside(text: String) -> Vec[i64] throws {
+	let mut found: Vec[i64] = []
+	for n in LinesBeside::sizes(text) {
+		found.push(n)
+	} catch {
+		found.push(-1)
+	}
+	return found
+}

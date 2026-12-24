@@ -209,7 +209,12 @@ pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState
         if at == world.here_at || !check_core_names_any(unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }, &mine) { continue; }
         let mut bytes: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut text: collections::BTreeSet<String> = collections::BTreeSet::new();
-        for ((name, kind), _) in host.instantiations_beside(at, &state.modules) { if mine.contains(nikaia_std::index::as_text(&name)) { if kind == "Bytes" { bytes.insert(name); } else { text.insert(name); } } }
+        for ((name, kind), _) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&name)) {
+                state.facts.grammars_entered_beside.insert(nikaia_std::block::Text::from(name.to_string()));
+                if kind == "Bytes" { bytes.insert(name); } else if kind == "String" { text.insert(name); }
+            }
+        }
         for name in bytes.iter() {
             if text.contains(nikaia_std::index::as_text(&name)) { said.insert(nikaia_std::block::Text::from(name.to_string())); }
             state.facts.bytes_grammars.insert(nikaia_std::block::Text::from(name.to_string()));

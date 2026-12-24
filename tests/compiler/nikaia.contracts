@@ -17,6 +17,18 @@ touches = []
 views = ["<result>: borrowed"]
 signature = "(ref self, id: i64) -> String from self"
 
+[fn."LinesBeside::rows"]
+sync = true
+throws = ["ParseError"]
+touches = []
+signature = "(input: ?) -> Seq[RowBeside] sync throws"
+
+[fn."LinesBeside::sizes"]
+sync = true
+throws = ["ParseError"]
+touches = []
+signature = "(input: ?) -> Seq[i64] sync throws"
+
 [fn."ListBesideMaker::list_beside_made"]
 pub = true
 sync = "inferred"
@@ -275,6 +287,14 @@ touches = []
 views = ["w: borrowed", "other: borrowed", "<result>: borrowed"]
 signature = "(w: ref FieldsWorld, other: String) -> String from w"
 
+[fn."first_long_beside"]
+pub = true
+sync = "inferred"
+throws = ["ParseError"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> i64"
+
 [fn."fmt_holds"]
 pub = true
 throws = ["?", "io::IoError"]
@@ -465,6 +485,14 @@ touches = []
 views = ["s: borrowed", "<result>: borrowed"]
 signature = "(s: String) -> Vec[Places]"
 
+[fn."rows_beside"]
+pub = true
+sync = "inferred"
+throws = ["ParseError"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[String]"
+
 [fn."same"]
 pub = true
 sync = "inferred"
@@ -496,6 +524,22 @@ panics = false
 touches = []
 views = ["shelf: borrowed", "name: borrowed", "<result>: borrowed"]
 signature = "(shelf: ref Shelf, name: String) -> (String, ref(shelf) Shelved)?"
+
+[fn."sizes_beside"]
+pub = true
+sync = "inferred"
+throws = ["ParseError"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[i64]"
+
+[fn."sizes_until_broken_beside"]
+pub = true
+sync = "inferred"
+throws = ["ParseError"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[i64]"
 
 [fn."slice_tail_first"]
 pub = true
@@ -810,6 +854,12 @@ compares = true
 equates = true
 hashes = true
 tethered = ["Str"]
+
+[type."RowBeside"]
+fields = ["size: i64", "name: String"]
+compares = true
+equates = true
+hashes = true
 
 [type."Shelf"]
 pub = true
