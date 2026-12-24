@@ -378,6 +378,21 @@ fn check_core_field_walked[H: CheckHost](
 		&& (field == "bytes" || field == "scalars" || field == "graphemes") {
 		state.a_pending_coalesce_is_lent(base)
 	}
+	// **`text.bytes` is a view of `text`** (ADR-views-v5 D9, #4866), as
+	// `text.trim()` is; read off a view field, of what the field views
+	// (D5, #3529).
+	if !safe
+		&& check_core_method_text_receiver(unviewed_type(on))
+		&& (field == "bytes" || field == "scalars" || field == "graphemes") {
+		state.facts.receiver_views.insert(id_of(expr) as i64)
+		let of_a_field = match base {
+			Expr::Field { .. } => true,
+			else => false,
+		}
+		if of_a_field && on.is_a_view() {
+			state.facts.receiver_views.insert(id_of(base) as i64)
+		}
+	}
 	// **A field of a call's owned result is moved out, not lent** (#1191).
 	let owned_result = match on {
 		Ty::Named { view, .. } => !view,

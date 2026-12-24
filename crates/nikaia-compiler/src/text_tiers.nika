@@ -6945,6 +6945,15 @@ struct TierLate {
 	/// Those among them whose literal is handed whole to a `std` parameter
 	/// that keeps its text (#2631): they are moved into it, not lent.
 	kept_parts: collections::BTreeSet[i64],
+	/// **The fields that read a text as numbers**, `bytes` and `scalars`
+	/// (#4866), without one a struct of this program declares: an element
+	/// of such a view is a number, which views nothing.
+	number_fields: collections::BTreeSet[String],
+	/// The bindings that are such a view, by `name serial`.
+	numbers: collections::BTreeSet[String],
+	/// The methods among `viewing_library` that hand back an element, or a
+	/// value made of elements, and not a sequence over the receiver.
+	element_methods: collections::BTreeSet[String],
 }
 
 /// The arms that are a name still read after their choice, or in a later turn
@@ -6985,6 +6994,14 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 		cut_pushes: collections::BTreeMap(),
 		literal_parts: collections::BTreeMap(),
 		kept_parts: collections::BTreeSet(),
+		number_fields: collections::BTreeSet(),
+		numbers: collections::BTreeSet(),
+		element_methods: collections::BTreeSet(),
+	}
+	late.number_fields.insert("bytes")
+	late.number_fields.insert("scalars")
+	for (key, _) in declared.fields {
+		late.number_fields.remove(key.1)
 	}
 	for (key, function) in declared.fns {
 		let result = function.result ?? continue
@@ -7013,6 +7030,7 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 		}
 		let mut from: collections::BTreeSet[i64] = collections::BTreeSet()
 		let mut every = true
+		let mut element = true
 		for key in keys {
 			let contract = ask.library.functions[key] ?? continue
 			let signature = contract.signature ?? continue
@@ -7021,16 +7039,21 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 			}
 			let mut one: collections::BTreeSet[i64] = collections::BTreeSet()
 			if sources_of_a_method(contract, one) {
+				element = false
 				for at in one {
 					from.insert(at)
 				}
 			} else if late_hands_back_an_element(signature) {
+				element = element && !late_hands_back_a_sequence(signature)
 				from.insert(-1)
 			} else {
 				every = false
 			}
 		}
 		if every && !from.is_empty() {
+			if element {
+				late.element_methods.insert(name.clone())
+			}
 			late.viewing_library.insert(name.clone(), from)
 		}
 	}
@@ -7116,6 +7139,7 @@ fn late_body(body: ref Block, names: Vec[String], ask: ref TierAsk, mut late: Ti
 	late.branches = 0
 	late.alone = []
 	late.views.clear()
+	late.numbers.clear()
 	late.viewers.clear()
 	late.held.clear()
 	late.temporaries.clear()
@@ -7177,6 +7201,15 @@ fn late_hands_back_an_element(signature: ref Signature) -> bool {
 	let mut named: Vec[String] = []
 	late_type_variables(result, named)
 	return named.iter().any(fn(one) { held.contains(one) })
+}
+
+/// Whether what a method hands back is a sequence over its receiver.
+fn late_hands_back_a_sequence(signature: ref Signature) -> bool {
+	let result = signature.result ?? return false
+	return match result {
+		Ty::Seq { .. } => true,
+		else => false,
+	}
 }
 
 /// The type parameters a type is written with (`Ty::Var`, as the ledger
@@ -7346,6 +7379,7 @@ fn late_stmt(stmt: ref Stmt, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
 		Stmt::Let { names, value, .. } => {
 			let sources = late_sources(value, ask, late)
 			let alias = late_alias(value, ask, late)
+			let numbers = late_numbers(value, ask, late)
 			late_lendable(value, ask, late)
 			late_expr(value, false, ask, late)
 			for name in names {
@@ -7353,6 +7387,9 @@ fn late_stmt(stmt: ref Stmt, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
 				late_viewing(ask.names.resolve(name), sources, alias, late)
 			}
 			if names.len() == 1 {
+				if numbers {
+					late.numbers.insert(f"{ask.names.resolve(names[0])} {late.serial}")
+				}
 				if late_made_text(value) {
 					late.made.insert(f"{ask.names.resolve(names[0])} {late.serial}")
 				}
@@ -7917,6 +7954,9 @@ fn late_sources(value: ref Expr, ask: ref TierAsk, late: ref TierLate) -> Vec[St
 				for arg in args {
 					late_given(arg, ask, late, out)
 				}
+			} else if late.element_methods.contains(name) && late_numbers(receiver, ask, late) {
+				// `text.bytes.first()` is a number (#4866).
+				return out
 			} else if late.viewing_library.contains_key(name) {
 				let from = late.viewing_library[name] ?? return out
 				if from.contains(-1) {
@@ -7948,9 +7988,48 @@ fn late_sources(value: ref Expr, ask: ref TierAsk, late: ref TierLate) -> Vec[St
 			}
 			late_read_off(value, ask, late, out)
 		}
+		// **`text.bytes` views `text`** (ADR-views-v5 D9, #4866), as the
+		// method `text.split(",")` does.
+		Expr::Field { base, name, .. } => {
+			if late_text_view(ask.names.resolve(name)) {
+				late_given(base, ask, late, out)
+			}
+			late_read_off(value, ask, late, out)
+		}
 		else => late_read_off(value, ask, late, out),
 	}
 	return out
+}
+
+/// Whether a field of this name reads a text without a copy (ADR-320 D3,
+/// D11).
+fn late_text_view(field: String) -> bool {
+	return field == "bytes" || field == "scalars" || field == "graphemes"
+}
+
+/// **Whether a value is a text read as numbers** (#4866): `text.bytes`, a cut
+/// or a sequence of it, or a binding of one. Its elements view nothing.
+fn late_numbers(value: ref Expr, ask: ref TierAsk, late: ref TierLate) -> bool {
+	return match value {
+		Expr::Field { name, .. } => late.number_fields.contains(ask.names.resolve(name)),
+		Expr::Variable(name, _) => {
+			let key = late_key(ask.names.resolve(name), late) ?? return false
+			late.numbers.contains(key)
+		}
+		Expr::Index { base, index, .. } => match index {
+			Expr::Range { .. } => late_numbers(base, ask, late),
+			else => false,
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			let called = ask.names.resolve(method)
+			(called == "iter" || called == "skip" || called == "take") && late_numbers(
+				receiver,
+				ask,
+				late,
+			)
+		}
+		else => false,
+	}
 }
 
 /// What a value handed to a call that may view it lends: the binding a name
@@ -7969,6 +8048,12 @@ fn late_given(arg: ref Expr, ask: ref TierAsk, late: ref TierLate, mut out: Vec[
 		Expr::MethodCall { .. } => late_given_sources(arg, ask, late, out),
 		Expr::Try(_, _) => late_given_sources(arg, ask, late, out),
 		Expr::Coalesce { .. } => late_given_sources(arg, ask, late, out),
+		Expr::Field { .. } => late_given_sources(arg, ask, late, out),
+		Expr::Index { index, .. } => match index {
+			// What is cut out of a text and handed on views it (#4866).
+			Expr::Range { .. } => late_given_sources(arg, ask, late, out),
+			else => {},
+		},
 		else => {},
 	}
 	late_read_off(arg, ask, late, out)
@@ -7986,7 +8071,17 @@ fn late_read_off(value: ref Expr, ask: ref TierAsk, late: ref TierLate, mut out:
 	// **A place read off a call's result** views what the result views
 	// (#1537): `u.split(" ").collect()[0]`.
 	match value {
-		Expr::Index { base, .. } => late_read_off_a_call(base, ask, late, out),
+		Expr::Index { base, index, .. } => {
+			let cut = match index {
+				Expr::Range { .. } => true,
+				else => false,
+			}
+			// `v[0]` of a `let v = text.bytes` is a number (#4866).
+			if !cut && late_numbers(base, ask, late) {
+				return
+			}
+			late_read_off_a_call(base, ask, late, out)
+		}
 		Expr::Field { base, .. } => late_read_off_a_call(base, ask, late, out),
 		Expr::SafeField { base, .. } => late_read_off_a_call(base, ask, late, out),
 		else => {},

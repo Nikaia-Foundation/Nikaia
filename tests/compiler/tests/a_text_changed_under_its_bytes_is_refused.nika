@@ -1,0 +1,45 @@
+// `.bytes`, `.scalars` and `.graphemes` point into the text they are read off,
+// also where that is a view made by a call (ADR-views-v5 D9, #4866).
+
+fn bytes() throws {
+	let mut text = f"ab{1}"
+	let v = text.bytes
+	text.push_str("c")
+	println(v.len())
+}
+
+fn scalars() throws {
+	let mut text = f"ab{1}"
+	let v = text.scalars
+	text.push_str("c")
+	println(v.count())
+}
+
+fn graphemes() throws {
+	let mut text = f"ab{1}"
+	let v = text.graphemes
+	text.push_str("c")
+	println(v.count())
+}
+
+fn chained() throws {
+	let mut text = f"ab{1}"
+	let v = text.trim().bytes
+	text.push_str("c")
+	println(v.len())
+}
+
+fn twice() throws {
+	let mut text = f"ab{1}"
+	let v = text.trim().trim_start()
+	text.push_str("c")
+	println(v)
+}
+
+fn main() throws {
+	bytes()
+	scalars()
+	graphemes()
+	chained()
+	twice()
+}

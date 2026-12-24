@@ -4281,10 +4281,16 @@ pub(crate) struct TierLate {
     pub(crate) cut_pushes: collections::BTreeMap<String, Vec<i64>>,
     pub(crate) literal_parts: collections::BTreeMap<String, Vec<i64>>,
     pub(crate) kept_parts: collections::BTreeSet<i64>,
+    pub(crate) number_fields: collections::BTreeSet<&'static str>,
+    pub(crate) numbers: collections::BTreeSet<String>,
+    pub(crate) element_methods: collections::BTreeSet<String>,
 }
 
 pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> TierLateFound {
-    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], alone: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new() };
+    let mut late = TierLate { bound: collections::BTreeMap::new(), frames: vec![], serial: 0, loops: 0, leaving: 0, leaves: vec![], pending: vec![], found: collections::BTreeSet::new(), args: collections::BTreeSet::new(), params: collections::BTreeSet::new(), params_from: 0, params_upto: 0, branch_args: vec![], alone: vec![], branches: 0, viewing: collections::BTreeSet::new(), viewing_methods: collections::BTreeSet::new(), viewing_library: collections::BTreeMap::new(), variants: collections::BTreeSet::new(), views: collections::BTreeMap::new(), viewers: collections::BTreeMap::new(), moved: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), text_fields: collections::BTreeSet::new(), held: collections::BTreeMap::new(), held_moves: collections::BTreeSet::new(), temporaries: collections::BTreeSet::new(), lendable: collections::BTreeSet::new(), lent: collections::BTreeSet::new(), cuts: collections::BTreeSet::new(), made: collections::BTreeSet::new(), cut_pushes: collections::BTreeMap::new(), literal_parts: collections::BTreeMap::new(), kept_parts: collections::BTreeSet::new(), number_fields: collections::BTreeSet::new(), numbers: collections::BTreeSet::new(), element_methods: collections::BTreeSet::new() };
+    late.number_fields.insert("bytes");
+    late.number_fields.insert("scalars");
+    for (key, _) in declared.fields.iter() { late.number_fields.remove(nikaia_std::index::as_text(&key.1)); }
     for (key, function) in declared.fns.iter() {
         let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if late_holds_text(result, declared, ask, 0) && !function.makes_its_text { late.viewing.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -4301,19 +4307,27 @@ pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAs
         if declared.methods.contains_key(nikaia_std::index::as_text(&name)) { continue; }
         let mut from: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut every = true;
+        let mut element = true;
         for key in keys.iter() {
             let contract = match *nikaia_std::index::get(&ask.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !signature.takes_a_receiver() { continue; }
             let mut one: collections::BTreeSet<i64> = collections::BTreeSet::new();
             if sources_of_a_method(contract, &mut one) {
+                element = false;
                 for at in one.iter() {
                     let at = *at;
                     from.insert(at);
                 }
-            } else if late_hands_back_an_element(signature) { from.insert(-1); } else { every = false; }
+            } else if late_hands_back_an_element(signature) {
+                element = element && !late_hands_back_a_sequence(signature);
+                from.insert(-1);
+            } else { every = false; }
         }
-        if every && !from.is_empty() { late.viewing_library.insert(nikaia_std::block::Text::from(name.to_string()), from); }
+        if every && !from.is_empty() {
+            if element { late.element_methods.insert(nikaia_std::block::Text::from(name.to_string())); }
+            late.viewing_library.insert(nikaia_std::block::Text::from(name.to_string()), from);
+        }
     }
     for (key, field) in declared.fields.iter() { if !field.ty.is_nullable && plain_string(ask.names, &field.ty) { late.text_fields.insert(format!("{}.{}", key.0, key.1)); } }
     for (key, _) in declared.variants.iter() { late.variants.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -4371,6 +4385,7 @@ pub(crate) fn late_body(body: &Block, names: &[String], ask: &TierAsk<'_, '_, '_
     late.branches = 0;
     late.alone = vec![];
     late.views.clear();
+    late.numbers.clear();
     late.viewers.clear();
     late.held.clear();
     late.temporaries.clear();
@@ -4416,6 +4431,11 @@ pub(crate) fn late_hands_back_an_element(signature: &Signature) -> bool {
     let mut named: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut held = held;
     late_type_variables(result, &mut named);
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { nikaia_std::list::contains(&held, &one) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn late_hands_back_a_sequence(signature: &Signature) -> bool {
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    matches!(result, Ty::Seq { .. })
 }
 
 pub(crate) fn late_type_variables(ty: &Ty, out: &mut Vec<String>) {
@@ -4516,6 +4536,7 @@ pub(crate) fn late_stmt(stmt: &Stmt, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
         Stmt::Let { names, value, .. } => {
             let sources = late_sources(value, ask, &late);
             let alias = late_alias(value, ask, &late); #[allow(clippy::redundant_locals)] let sources = sources;
+            let numbers = late_numbers(value, ask, &late);
             late_lendable(value, ask, late);
             late_expr(value, false, ask, late);
             for name in names.iter() {
@@ -4524,6 +4545,7 @@ pub(crate) fn late_stmt(stmt: &Stmt, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
                 late_viewing(ask.names.resolve(name), &sources, (alias).as_deref(), late);
             }
             if names.len() == 1 {
+                if numbers { late.numbers.insert(format!("{} {}", ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), late.serial)); }
                 if late_made_text(value) { late.made.insert(format!("{} {}", ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), late.serial)); }
                 late_held_view(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), value, ask, late);
                 late_holding(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), value, ask, late);
@@ -4889,7 +4911,7 @@ pub(crate) fn late_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
             if late.viewing_methods.contains(nikaia_std::index::as_text(&name)) {
                 late_given(receiver, ask, late, &mut out);
                 for arg in args.iter() { late_given(arg, ask, late, &mut out); }
-            } else if late.viewing_library.contains_key(nikaia_std::index::as_text(&name)) {
+            } else if late.element_methods.contains(nikaia_std::index::as_text(&name)) && late_numbers(receiver, ask, late) { return out; } else if late.viewing_library.contains_key(nikaia_std::index::as_text(&name)) {
                 let from = match *nikaia_std::index::get(&late.viewing_library, name) { Some(__nikaia_value) => __nikaia_value, None => return out };
                 if from.contains(&-1) { late_given(receiver, ask, late, &mut out); }
                 let mut at: i64 = 0;
@@ -4914,9 +4936,37 @@ pub(crate) fn late_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
             }
             late_read_off(value, ask, late, &mut out);
         },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            if late_text_view(ask.names.resolve(name)) { late_given(base, ask, late, &mut out); }
+            late_read_off(value, ask, late, &mut out);
+        },
         _ => { late_read_off(value, ask, late, &mut out); },
     }
     out
+}
+
+pub(crate) fn late_text_view(field: &str) -> bool { field == "bytes" || field == "scalars" || field == "graphemes" }
+
+pub(crate) fn late_numbers(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &TierLate) -> bool {
+    match value {
+        Expr::Field { name, .. } => { let name = *name; late.number_fields.contains(nikaia_std::index::as_text(&(ask.names.resolve(name)))) },
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let key = match late_key(ask.names.resolve(name), late) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            late.numbers.contains(nikaia_std::index::as_text(&key))
+        },
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
+            Expr::Range { .. } => late_numbers(base, ask, late),
+            _ => false,
+        } },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = ask.names.resolve(method);
+            (called == "iter" || called == "skip" || called == "take") && late_numbers(receiver, ask, late)
+        },
+        _ => false,
+    }
 }
 
 pub(crate) fn late_given(arg: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &TierLate, out: &mut Vec<String>) {
@@ -4930,6 +4980,11 @@ pub(crate) fn late_given(arg: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
         Expr::MethodCall { .. } => { late_given_sources(arg, ask, late, out); },
         Expr::Try(_, _) => { late_given_sources(arg, ask, late, out); },
         Expr::Coalesce { .. } => { late_given_sources(arg, ask, late, out); },
+        Expr::Field { .. } => { late_given_sources(arg, ask, late, out); },
+        Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); match index {
+            Expr::Range { .. } => { late_given_sources(arg, ask, late, out); },
+            _ => { },
+        }; },
         _ => { },
     }
     late_read_off(arg, ask, late, out);
@@ -4939,7 +4994,12 @@ pub(crate) fn late_given_sources(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_,
 
 pub(crate) fn late_read_off(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &TierLate, out: &mut Vec<String>) {
     match value {
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); late_read_off_a_call(base, ask, late, out); },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let cut = matches!(index, Expr::Range { .. });
+            if !cut && late_numbers(base, ask, late) { return; }
+            late_read_off_a_call(base, ask, late, out);
+        },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); late_read_off_a_call(base, ask, late, out); },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); late_read_off_a_call(base, ask, late, out); },
         _ => { },
@@ -9110,7 +9170,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_481253 = nikaia_std::tether::Keep::new();
+    let __keep_484598 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

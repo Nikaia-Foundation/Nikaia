@@ -188,6 +188,11 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     let field: String = format!("{}", world.words.resolve(name));
     let coalesced = matches!(base, Expr::Coalesce { .. });
     if coalesced && !safe && check_core_method_text_receiver(&unviewed_type(&on)) && (field == "bytes" || field == "scalars" || field == "graphemes") { state.a_pending_coalesce_is_lent(base); }
+    if !safe && check_core_method_text_receiver(&unviewed_type(&on)) && (field == "bytes" || field == "scalars" || field == "graphemes") {
+        state.facts.receiver_views.insert(id_of(expr) as i64);
+        let of_a_field = matches!(base, Expr::Field { .. });
+        if of_a_field && on.is_a_view() { state.facts.receiver_views.insert(id_of(base) as i64); }
+    }
     let owned_result = match on {
         Ty::Named { view, .. } => !view,
         _ => false,

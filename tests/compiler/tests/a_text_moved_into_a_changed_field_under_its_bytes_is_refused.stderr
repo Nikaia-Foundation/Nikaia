@@ -1,0 +1,14 @@
+error[NK2305]: `Named.text` gets `text`, but `v` still reads its text afterwards.
+   --> tests/a_text_moved_into_a_changed_field_under_its_bytes_is_refused.nika:9:22
+    |
+  8 | 	let v = text.bytes
+    |      - `v` is a view into `text`
+  9 | 	let mut n = Named { text: text }
+    |                      ^^^^ `Named.text` must hold text of its own
+ 10 | 	n.text.push_str("c")
+    |  - `n.text.push_str(..)` in `main` changes it in place
+ 11 | 	println(v.len())
+    |          - `v` is read here
+    |
+    = help: Hand over a copy: `Named { text: text.clone(), .. }`, or build the value first and take the view from its field: `let n = Named { text: text, .. }`.
+1 change to data a view still to be used may point into

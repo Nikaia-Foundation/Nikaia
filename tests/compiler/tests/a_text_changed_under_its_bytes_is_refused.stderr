@@ -1,0 +1,56 @@
+error[NK2305]: `text` is changed here, but `v` may point into its data and is used later.
+  --> tests/a_text_changed_under_its_bytes_is_refused.nika:7:2
+   |
+ 6 | 	let v = text.bytes
+   |      - `v` is a view into `text`
+ 7 | 	text.push_str("c")
+   |  ^^^^ `text` changes here
+ 8 | 	println(v.len())
+   |          - `v` is used here, after the change
+   |
+   = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+error[NK2305]: `text` is changed here, but `v` may point into its data and is used later.
+   --> tests/a_text_changed_under_its_bytes_is_refused.nika:14:2
+    |
+ 13 | 	let v = text.scalars
+    |      - `v` is a view into `text`
+ 14 | 	text.push_str("c")
+    |  ^^^^ `text` changes here
+ 15 | 	println(v.count())
+    |          - `v` is used here, after the change
+    |
+    = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+error[NK2305]: `text` is changed here, but `v` may point into its data and is used later.
+   --> tests/a_text_changed_under_its_bytes_is_refused.nika:21:2
+    |
+ 20 | 	let v = text.graphemes
+    |      - `v` is a view into `text`
+ 21 | 	text.push_str("c")
+    |  ^^^^ `text` changes here
+ 22 | 	println(v.count())
+    |          - `v` is used here, after the change
+    |
+    = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+error[NK2305]: `text` is changed here, but `v` may point into its data and is used later.
+   --> tests/a_text_changed_under_its_bytes_is_refused.nika:28:2
+    |
+ 27 | 	let v = text.trim().bytes
+    |      - `v` is a view into `text`
+ 28 | 	text.push_str("c")
+    |  ^^^^ `text` changes here
+ 29 | 	println(v.len())
+    |          - `v` is used here, after the change
+    |
+    = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+error[NK2305]: `text` is changed here, but `v` may point into its data and is used later.
+   --> tests/a_text_changed_under_its_bytes_is_refused.nika:35:2
+    |
+ 34 | 	let v = text.trim().trim_start()
+    |      - `v` is a view into `text`
+ 35 | 	text.push_str("c")
+    |  ^^^^ `text` changes here
+ 36 | 	println(v)
+    |          - `v` is used here, after the change
+    |
+    = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+5 changes to data a view still to be used may point into

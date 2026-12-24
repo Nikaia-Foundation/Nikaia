@@ -724,8 +724,10 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             if !cut && !ask.lent.contains(&(at.start as i64)) { return None; }
             return vc_place_view(at, name, value, outer, ask);
         },
-        Expr::Field { .. } => {
+        Expr::Field { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, value, outer, ask); }
+            if ask.receiver_views.contains(&(id_of(value) as i64)) { return vc_text_view(at, name, base, outer, ask); }
             if !ask.lent.contains(&(at.start as i64)) { return None; }
             return vc_place_view(at, name, value, outer, ask);
         },
@@ -774,8 +776,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if ask.names.resolve(method) == "get" { return vc_got_view(at, name, value, outer, ask); }
             if !ask.receiver_views.contains(&(id_of(value) as i64)) { return None; }
-            if ask.receiver_views.contains(&(id_of(receiver) as i64)) { return vc_field_view(at, name, receiver, outer, ask); }
-            return vc_place_view(at, name, receiver, outer, ask);
+            return vc_text_view(at, name, receiver, outer, ask);
         },
         Expr::StructLit { fields, .. } => return vc_fields_view(at, name, fields, None, outer, ask),
         Expr::With { base, fields, .. } => {
@@ -783,6 +784,25 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             return vc_fields_view(at, name, fields, vc_base_view(at, name, base, fields, outer, ask), outer, ask);
         },
         _ => return None,
+    }
+}
+
+pub(crate) fn vc_text_view(at: &Span, name: &str, text: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
+    let called = matches!(text, Expr::MethodCall { .. });
+    if called || vc_reads_a_text(text, ask) { return vc_view_of(at, name, text, outer, ask); }
+    if ask.receiver_views.contains(&(id_of(text) as i64)) { return vc_field_view(at, name, text, outer, ask); }
+    vc_place_view(at, name, text, outer, ask)
+}
+
+pub(crate) fn vc_reads_a_text(receiver: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    if !ask.receiver_views.contains(&(id_of(receiver) as i64)) { return false; }
+    match receiver {
+        Expr::Field { name, .. } => {
+            let name = *name;
+            let field = ask.names.resolve(name);
+            (field == "bytes" || field == "scalars" || field == "graphemes") && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ask.own.types.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match one.1.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |declared| { declared.name == field }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+        },
+        _ => false,
     }
 }
 

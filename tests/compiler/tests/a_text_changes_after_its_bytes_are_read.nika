@@ -1,0 +1,10 @@
+// A length and a single byte are numbers, not views, so the text may change
+// after them (ADR-views-v5 D5, #4866).
+
+fn main() throws {
+	let mut grown = f"ab{2}"
+	let n = grown.bytes.len()
+	let first = grown.bytes[0]
+	grown.push_str("c")
+	println(f"{n} {first} {grown}")
+}

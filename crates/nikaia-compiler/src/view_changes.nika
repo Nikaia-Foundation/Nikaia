@@ -1322,9 +1322,13 @@ fn vc_view_of(
 			}
 			return vc_place_view(at, name, value, outer, ask)
 		}
-		Expr::Field { .. } => {
+		Expr::Field { base, .. } => {
 			if ask.mut_viewed.contains(id_of(value) as i64) {
 				return vc_mut_view(at, name, value, outer, ask)
+			}
+			// **`text.bytes` points into `text`** (ADR-views-v5 D9, #4866).
+			if ask.receiver_views.contains(id_of(value) as i64) {
+				return vc_text_view(at, name, base, outer, ask)
 			}
 			if !ask.lent.contains(at.start as i64) {
 				return null
@@ -1431,10 +1435,7 @@ fn vc_view_of(
 			if !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
-			if ask.receiver_views.contains(id_of(receiver) as i64) {
-				return vc_field_view(at, name, receiver, outer, ask)
-			}
-			return vc_place_view(at, name, receiver, outer, ask)
+			return vc_text_view(at, name, receiver, outer, ask)
 		}
 		// **A struct literal holds the views its fields are given** (#1478):
 		// `Line { text: s.trim(), at: n }` points into `s`. A field that
@@ -1454,6 +1455,46 @@ fn vc_view_of(
 			)
 		}
 		else => return null,
+	}
+}
+
+/// The view read off the text `text`: of what another call or `.bytes` views
+/// (`text.trim().bytes`), of what a view field views, else of the place itself.
+fn vc_text_view(
+	at: ref Span,
+	name: String,
+	text: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	let called = match text {
+		Expr::MethodCall { .. } => true,
+		else => false,
+	}
+	if called || vc_reads_a_text(text, ask) {
+		return vc_view_of(at, name, text, outer, ask)
+	}
+	if ask.receiver_views.contains(id_of(text) as i64) {
+		return vc_field_view(at, name, text, outer, ask)
+	}
+	return vc_place_view(at, name, text, outer, ask)
+}
+
+/// Whether a marked receiver is `text.bytes`, `.scalars` or `.graphemes` and
+/// not a view field of the program that has such a name.
+fn vc_reads_a_text(receiver: ref Expr, ask: ref VcAsk) -> bool {
+	if !ask.receiver_views.contains(id_of(receiver) as i64) {
+		return false
+	}
+	return match receiver {
+		Expr::Field { name, .. } => {
+			let field = ask.names.resolve(name)
+			(field == "bytes" || field == "scalars" || field == "graphemes")
+				&& !ask.own.types.iter().any(fn(one) {
+					one.1.fields.iter().any(fn(declared) { declared.name == field })
+				})
+		}
+		else => false,
 	}
 }
 
