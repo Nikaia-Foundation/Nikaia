@@ -645,10 +645,92 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub fn only_requires_changed(before: &Ledger, now: &Ledger) -> Option<collections::BTreeSet<String>> {
+    if before.types != now.types || (before.functions.len() as i64) != now.functions.len() as i64 { return None; }
+    let mut changed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (key, new) in now.functions.iter() {
+        let old = match before.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if old == new { continue; }
+        let mut same = old.clone();
+        same.lands = new.lands.copy_owned();
+        same.requires = new.requires.copy_owned();
+        same.from = new.from.copy_owned();
+        if same != *new { return None; }
+        if old.requires != new.requires || old.from != new.from { changed.insert(nikaia_std::block::Text::from(key.to_string())); }
+    }
+    Some(changed)
+}
+
+pub fn outside_alike_where_named(before: &collections::BTreeMap<String, String>, now: &collections::BTreeMap<String, String>, methods: &collections::BTreeMap<i64, String>, words: &mut impl ::core::ops::FnMut() -> collections::BTreeSet<String>) -> bool {
+    #[allow(unused_mut)] let mut other: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (key, source) in before.iter() { if nikaia_std::index::or(now.get(nikaia_std::index::as_text(&key)), || "") != source || !now.contains_key(nikaia_std::index::as_text(&key)) { other.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
+    for key in now.keys() { if !before.contains_key(nikaia_std::index::as_text(&key)) { other.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
+    if other.is_empty() { return true; }
+    let called: collections::BTreeSet<String> = methods.values().cloned().collect(); #[allow(unused_mut, clippy::redundant_locals)] let mut other = other;
+    let known = words(); #[allow(unused_mut, clippy::redundant_locals)] let mut other = other;
+    !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match other.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { called.contains(nikaia_std::index::as_text(&key)) || key.split("::").all(|part| { known.contains(nikaia_std::index::as_text(&part)) }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut before = Ledger::blank();
+    before.functions.insert(String::from("a"), FnContract::empty());
+    before.functions.insert(String::from("b"), FnContract::empty());
+    let nothing = nikaia_std::index::or(match only_requires_changed(&before, &before).as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+        None => None,
+    }, || -1);
+    if !(nothing == 0) { nikaia_std::abort::assertion_failed("assert(nothing == 0)", None, &[("nothing", (&&nikaia_std::abort::Operand(&(nothing))).shown()), ]) };
+    let mut now = before.clone();
+    let mut stated = FnContract::empty();
+    stated.requires = vec![String::from("n > 0")];
+    now.functions.insert(String::from("a"), stated.clone());
+    let changed = nikaia_std::index::or(only_requires_changed(&before, &now), || collections::BTreeSet::new().into());
+    if !(changed.len() == 1) { nikaia_std::abort::assertion_failed("assert(changed.len() == 1)", None, &[("changed.len()", (&&nikaia_std::abort::Operand(&(changed.len() as i64))).shown()), ]) };
+    if !(changed.contains("a")) { nikaia_std::abort::assertion_failed("assert(changed.contains(\"a\"))", None, &[]) };
+    stated.ensures = vec![String::from("result > 0")];
+    now.functions.insert(String::from("a"), stated);
+    if !(only_requires_changed(&before, &now).is_none()) { nikaia_std::abort::assertion_failed("assert(only_requires_changed(before, now) == null)", None, &[("only_requires_changed(before, now)", (&&nikaia_std::abort::Operand(&(only_requires_changed(&before, &now)))).shown()), ]) };
+    let mut more = before.clone();
+    more.functions.insert(String::from("c"), FnContract::empty());
+    if !(only_requires_changed(&before, &more).is_none()) { nikaia_std::abort::assertion_failed("assert(only_requires_changed(before, more) == null)", None, &[("only_requires_changed(before, more)", (&&nikaia_std::abort::Operand(&(only_requires_changed(&before, &more)))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut before: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    before.insert(String::from("Row::read"), String::from("io"));
+    let mut now = before.copy_owned();
+    now.insert(String::from("Row::next"), String::from("io"));
+    let mut methods: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
+    let mut next: collections::BTreeSet<String> = collections::BTreeSet::new();
+    next.insert(String::from("Row"));
+    next.insert(String::from("next"));
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    read.insert(String::from("Row"));
+    read.insert(String::from("read"));
+    let same = outside_alike_where_named(&before, &before, &methods, &mut || { next.copy_owned() });
+    if !(same) { nikaia_std::abort::assertion_failed("assert(same)", None, &[]) };
+    let unnamed = outside_alike_where_named(&before, &now, &methods, &mut || { read.copy_owned() });
+    if !(unnamed) { nikaia_std::abort::assertion_failed("assert(unnamed)", None, &[]) };
+    let named = outside_alike_where_named(&before, &now, &methods, &mut || { next.copy_owned() });
+    if !(!named) { nikaia_std::abort::assertion_failed("assert(!named)", None, &[]) };
+    let gone = outside_alike_where_named(&now, &before, &methods, &mut || { next.copy_owned() });
+    if !(!gone) { nikaia_std::abort::assertion_failed("assert(!gone)", None, &[]) };
+    now.insert(String::from("Row::read"), String::from("env"));
+    let other = outside_alike_where_named(&before, &now, &methods, &mut || { read.copy_owned() });
+    if !(!other) { nikaia_std::abort::assertion_failed("assert(!other)", None, &[]) };
+    methods.insert(1, String::from("Row::next"));
+    let called = outside_alike_where_named(&before, &now, &methods, &mut || { collections::BTreeSet::new() });
+    if !(!called) { nikaia_std::abort::assertion_failed("assert(!called)", None, &[]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn panics_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("panics::the_per_function_panics_entry_gives_the_whole_package_column", __nikaia_test_0),
+        ("panics::a_kept_proof_stands_where_only_a_precondition_changed", __nikaia_test_1),
+        ("panics::a_result_from_outside_counts_where_the_unit_can_name_it", __nikaia_test_2),
     ]
 }
