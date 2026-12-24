@@ -1,0 +1,61 @@
+// The VCF counter as a library (#4750), native and for WebAssembly: the
+// counting is nikaia-vcf's own (`benches/vcf/nikaia-vcf/src/main.nika`
+// without its `main`, which `wasm.nika` puts beside this file as
+// `count.nika`), fed in chunks, since a `wasm32-unknown` module reads no
+// standard input (guide/web-library.md).
+use std::bytes
+
+pub struct Bench {
+	tail: Vec[u8],
+	stats: Stats,
+}
+
+impl Bench {
+	pub extern fn new() -> Bench sync {
+		return Bench {
+			tail: [],
+			stats: Stats {
+				samples: 0,
+				records: 0,
+				no_alts: 0,
+				snps: 0,
+				mnps: 0,
+				indels: 0,
+				others: 0,
+				multi: 0,
+				multi_snp: 0,
+			},
+		}
+	}
+
+	/// Counts each line the chunk ends and keeps the rest for the next one.
+	pub extern fn feed(ref mut self, chunk: Bytes) sync {
+		let mut start = 0
+		for end in chunk.find_all(bytes::ByteSet(['\n']); scan: bytes::Scan::AfterHit) {
+			if self.tail.is_empty() {
+				count_line(chunk[start..<end], self.stats)
+			} else {
+				self.tail.extend(chunk[start..<end])
+				let line = Bytes(self.tail)
+				self.tail = []
+				count_line(line, self.stats)
+			}
+			start = end + 1
+		}
+		self.tail.extend(chunk[start..<chunk.len()])
+	}
+
+	/// The nine counts, as nikaia-vcf prints them.
+	pub extern fn report(ref mut self) -> String sync {
+		if !self.tail.is_empty() {
+			let line = Bytes(self.tail)
+			self.tail = []
+			count_line(line, self.stats)
+		}
+		let s = self.stats
+		let mut out = f"samples\t{s.samples}\nrecords\t{s.records}\nno-ALTs\t{s.no_alts}\n"
+		out.push_str(f"SNPs\t{s.snps}\nMNPs\t{s.mnps}\nindels\t{s.indels}\nothers\t{s.others}\n")
+		out.push_str(f"multiallelic sites\t{s.multi}\nmultiallelic SNP sites\t{s.multi_snp}\n")
+		return out
+	}
+}

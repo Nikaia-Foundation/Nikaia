@@ -94,9 +94,10 @@ pub(crate) struct EmitStmtKept {
     pub(crate) holding: Option<i64>,
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
+    pub(crate) optional: bool,
 }
 
-pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false } }
+pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false, optional: false } }
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
@@ -646,7 +647,8 @@ impl EmitState {
         let packed = nikaia_std::index::or(plan.tethered.get(nikaia_std::index::as_text(&bound)), || -1) == at;
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
-        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at) }
+        let optional = put.is_some() && plan.optional_puts.contains(&at);
+        EmitStmtKept { put, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), optional }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -895,7 +897,7 @@ impl EmitState {
                 let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed") && either_keep.is_none();
                 let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
                 out.push(&format!(" let {}{} = Some({});", mut_word, local, view));
-            }
+            } else if kept.optional && either_keep.is_none() { out.push(&format!(" let {}{} = {}.as_deref();", mut_word, local, local)); }
             return Ok(());
         }
         let held_keeps = self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound);
@@ -1666,6 +1668,7 @@ impl EmitState {
                 return Ok(());
             }
         }
+        if self.emit_owned_for(world, walk, out, host, bindings, iter, body, id_of(iter) as i64, depth, flow, scope)? { return Ok(()); }
         let deferred_at = nikaia_std::index::or(self.facts.stream_let_loops.get(&at), || -1);
         match walk.deferred_streams.remove(&deferred_at) {
             None => { },

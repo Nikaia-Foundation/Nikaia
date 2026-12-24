@@ -220,7 +220,8 @@ with two bounds on `until`:
 longer field no match, and the line falls to the next alternative. A
 `#CHROM` line of 300 MiB through `cat file |` counts 134217706 samples, the
 same as nikaia-vcf, then reads the 100 records after it, at 527 MB peak RSS
-(nikaia-vcf 515 MB). From the file itself, without the pipe, a line over
+(nikaia-vcf 515 MB;
+258 MB in 0.34 s from the file since #4531, 2026-12-23). From the file itself, without the pipe, a line over
 600 MiB reaches about 1 GB: still bounded, one window doubling higher. On the
 200,000 records above the output is unchanged, at 151208864 instructions
 against 149994821 without the bounds (+0.8 %, six instructions a record).
