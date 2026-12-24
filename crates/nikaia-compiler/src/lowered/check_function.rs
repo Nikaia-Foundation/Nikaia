@@ -709,6 +709,9 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         }
         let outer_either = state.flow.expected_either;
         state.flow.expected_either = nikaia_std::index::or(rule.ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false);
+        let mut copied_for: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for one in rule.copied_for.iter() { clone_type_names(&host.type_of(one), &mut copied_for); }
+        state.flow.copied_for = copied_for;
         let outer_current: Option<String> = match state.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -745,12 +748,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
                     };
                     state.flow.guarded = Some(CheckGuarded::nothing());
                     let changed_from = state.changed.len() as i64;
-                    let said = state.findings.len() as i64;
                     check_function_action(state, world, host, action, (expected).as_ref(), frame);
-                    if world.words.resolve(rule.name).contains("__") {
-                        let mut each = said;
-                        while each >= 0 && each < state.findings.len() as i64 { if unsafe { nikaia_std::proven::read(&state.findings, (each) as usize) }.code == "NK1350" { state.findings.remove(nikaia_std::count::of(each)); } else { each = unsafe { nikaia_std::proven::add::<i64>(each, 1) }; } }
-                    }
                     check_function_changed_bindings(state, &bound_here, changed_from, &format!("{}::{}#{}", named, world.words.resolve(rule.name), alt_at - 1));
                     let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -771,6 +769,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         state.emitting = outer_emitting;
         state.flow.expected_either = outer_either;
     }
+    state.flow.copied_for = collections::BTreeSet::new();
     for refused in grammar_never_tried(world, gram, &rules, &acting) { state.findings.push(refused); }
 }
 
