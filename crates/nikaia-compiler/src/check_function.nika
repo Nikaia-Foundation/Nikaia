@@ -1327,6 +1327,15 @@ fn check_function_frame[H: CheckHost](
 		if copy != null && (receiver?.maybe_comptime ?? false) {
 			subject.built = copy?.values?.get("self")?.clone()
 		}
+		// **`self` changes only with `mut`** (ADR-views-v5 D3, #3883), as any
+		// other parameter does. A receiver has no span of its own.
+		if !(receiver?.is_mut ?? false) {
+			subject.without_mut = CheckImmutable {
+				at: Span { start: 0, end: 0 },
+				kind: CheckKind::Receiver,
+				over: if receiver?.is_keep ?? false { "keep" } else { "" },
+			}
+		}
 		frame.push(subject)
 	}
 	let mut at = 0

@@ -467,7 +467,10 @@ impl CheckState {
 			span,
 			f"You can't give away `{read}` here: it is {whose} of `{list}`, which keeps it.",
 			notes,
-			f"Write `{read}.clone()` for a copy.",
+			// An option's `clone` is reached with `?.` (`NK1125`).
+			if check_reference_nullable(ty) { f"Write `{read}?.clone()` for a copy." } else {
+				f"Write `{read}.clone()` for a copy."
+			},
 		)
 	}
 

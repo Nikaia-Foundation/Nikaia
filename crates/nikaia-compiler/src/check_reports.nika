@@ -169,8 +169,40 @@ impl CheckState {
 	) sync {
 		self.a_change_noted(name)
 		let local = self.binding(name) ?? return
-		let without_mut = local.without_mut ?? return
-		let declared = without_mut.at.start as i64
+		// **A `let mut` over a place that may not be changed is a view of it**
+		// (ADR-views-v5 D18, #3883): a change through the name would land in
+		// the place, so it is the place's root that has to say `mut`.
+		if local.without_mut == null {
+			let through = self.flow.read_only_views.get(local.id)?.clone() ?? return
+			let id = local.id
+			self.a_change_refused(
+				through.root.clone(),
+				id,
+				through.fixed.clone(),
+				through,
+				how,
+				changed_at,
+			)
+			return
+		}
+		let without_mut = local.without_mut?.clone() ?? return
+		self.a_change_refused(name, local.id, without_mut, null, how, changed_at)
+	}
+
+	/// The refusal of `a_changed_binding_says_mut`, of the name `name` bound
+	/// as `without_mut` says, changed directly or `through` a view of it.
+	fn a_change_refused(
+		ref mut self,
+		name: String,
+		id: i64,
+		without_mut: ref CheckImmutable,
+		through: ref CheckReadOnlyView?,
+		how: String,
+		changed_at: Span,
+	) sync {
+		// A receiver has no place of its own to remember: its binding is it.
+		let receiver = without_mut.kind == CheckKind::Receiver
+		let declared = if receiver { -1 - id } else { without_mut.at.start as i64 }
 		if self.said_mut.contains(declared) {
 			return
 		}
@@ -209,18 +241,55 @@ impl CheckState {
 			notes.push(f"A parameter declared `mut {name}` is changed in place, so the caller sees the change too.")
 			help = f"Write `mut {name}` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut {name}_own = {name}`."
 		}
-		self.said_mut.insert(declared)
-		let there = CheckLabel {
-			span: without_mut.at,
-			word: name.clone(),
-			text: declared_text,
-			main: false,
+		if receiver {
+			code = "NK1138"
+			message = "You're changing `self`, but this method takes it without `mut`."
+			notes.push("A method declared with `mut self` changes its subject in place, so the caller sees the change too.")
+			help = "Write `mut self` in the parameter list."
+			if without_mut.over == "keep" {
+				notes = ["`keep self` hands the value to this method, but its name can't be changed."]
+				help = "Change it under a name of its own: `let mut own = self`."
+			}
 		}
+		let mut word: String = name.clone()
+		if through != null {
+			let view: ref CheckReadOnlyView = through ?? return
+			let changed = view.name.clone()
+			let copied = f"change a copy instead: `let mut {changed} = {view.copy}`."
+			notes.insert(
+				0,
+				f"`{changed}` is a view of `{view.place}`, so a change through it would reach `{name}` (ADR-views-v5 D18).",
+			)
+			message = f"You're changing `{name}` through `{changed}`, but `{name}` wasn't declared as mutable."
+			help = match without_mut.kind {
+				CheckKind::Parameter => f"Write `mut {name}` in the parameter list. If the caller's value should stay as it was, {copied}",
+				CheckKind::Receiver => f"Write `mut self` in the parameter list. If `self` should stay as it was, {copied}",
+				CheckKind::Let => f"Add `mut` where it's declared: `let mut {name}`. If `{name}` should stay as it was, {copied}",
+				CheckKind::Loop => if without_mut.over != "" {
+					f"To change `{without_mut.over}`, write `for mut {name} in {without_mut.over}`. For a change meant for this turn only, {copied}"
+				} else {
+					f"To keep `{name}` as it is, {copied}"
+				}
+				else => f"To keep `{name}` as it is, {copied}",
+			}
+			word = changed
+		}
+		self.said_mut.insert(declared)
 		let here = CheckLabel {
 			span: changed_at,
-			word: name.clone(),
+			word: word,
 			text: how.clone(),
 			main: true,
+		}
+		let mut labels: Vec[CheckLabel] = [here]
+		if !receiver {
+			let there = CheckLabel {
+				span: without_mut.at,
+				word: name.clone(),
+				text: declared_text,
+				main: false,
+			}
+			labels.insert(0, there)
 		}
 		self.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
@@ -229,7 +298,7 @@ impl CheckState {
 			message: message,
 			notes: notes,
 			help: help,
-			labels: [there, here],
+			labels: labels,
 			edit: null,
 		})
 	}
@@ -288,9 +357,9 @@ impl CheckState {
 		kind: CheckKind,
 		span: ref Span,
 	) sync {
-		let mut way_out: String = f"Declare it `mut` where it's declared: `let mut {list}`, or walk a copy of your own: `for {head} in {list}.clone()`."
-		if kind == CheckKind::Parameter {
-			way_out = f"Write `mut {list}` in the parameter list, or walk a copy of your own: `for {head} in {list}.clone()`."
+		let mut way_out: String = f"Declare it `mut` where it's declared: `let mut {a_root_segment(list)}`, or walk a copy of your own: `for {head} in {list}.clone()`."
+		if kind == CheckKind::Parameter || kind == CheckKind::Receiver {
+			way_out = f"Write `mut {a_root_segment(list)}` in the parameter list, or walk a copy of your own: `for {head} in {list}.clone()`."
 		}
 		// A `comptime` has no place to change (#3707): only a copy can be.
 		if kind == CheckKind::Comptime {

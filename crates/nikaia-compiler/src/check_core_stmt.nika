@@ -335,6 +335,28 @@ fn check_core_stmt_read_through_a_jump(
 	}
 }
 
+/// A read through the brackets whose fallback is a block that ends in a jump:
+/// `m[k] ?? { n += 1; continue }`.
+fn check_core_stmt_a_block_jump(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Coalesce { value: read, fallback, .. } => check_core_stmt_an_index(read)
+			&& state.leaves(world, fallback),
+		else => false,
+	}
+}
+
+/// A list's `first()` or `last()` past a `??`.
+fn check_core_stmt_a_list_end(state: ref CheckState, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Coalesce { value: read, .. } => state.flow.list_ends.contains(id_of(read) as i64),
+		else => false,
+	}
+}
+
 /// A list's `get`, `first` or `last` of a tuple, whose fallback jumps.
 fn check_core_stmt_a_lent_list_read(
 	state: ref CheckState,
@@ -457,7 +479,8 @@ fn check_core_stmt_mut_view(
 				// The same entry read by a `std` list's or map's `get` (#952,
 				// ADR-collections-v4 D12): `get_mut`, whose receiver Rust lends itself.
 				Expr::MethodCall { receiver, .. } => {
-					if state.flow.std_gets.contains(id_of(read) as i64) {
+					if state.flow.std_gets.contains(id_of(read) as i64)
+						|| state.flow.list_ends.contains(id_of(read) as i64) {
 						let path = dotted_path(world, receiver) ?? return
 						let parts: Vec[ref String] = path.split(".").collect()
 						let root = parts[0]
@@ -533,11 +556,11 @@ fn check_core_stmt_mut_view_of_an_element(
 				}
 				return
 			}
-			let path = dotted_path(world, base) ?? return
-			let parts: Vec[ref String] = path.split(".").collect()
-			let root = parts[0]
+			// Through any run of brackets and fields: `m[0][1]`, `rows[0].cells[1]`.
+			let root = state.rooted_at(world, base) ?? return
 			let found = state.binding(root) ?? return
-			if found.without_mut == null {
+			if found.without_mut == null
+				&& !state.flow.read_only_views.contains_key(found.id) {
 				state.facts.mut_view_reads.insert(id_of(value) as i64, "")
 				check_narrow_written_through(state, value)
 			}
@@ -2865,7 +2888,10 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A read through the brackets that jumps where nothing is there binds
 	// what the container holds**, unless it reads a number, a `bool` or a
 	// `char` (#456).
+	// **A block that ends in a jump is a jump under a `let mut` too** (#3883):
+	// the name is the `&mut` of the entry, as past a bare `return`.
 	let jumped = check_core_stmt_read_through_a_jump(state, world, value)
+		|| mutable && check_core_stmt_a_block_jump(state, world, value)
 	let copied_read = a_copy_by_value(bound)
 		&& check_core_stmt_a_read_that_leaves(state, world, value)
 	if copied_read {
@@ -2897,39 +2923,57 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	let read_through_a_jump = jumped && !copied_read && !copied_word
 	let mut named_lent = false
+	// **A written type changes nothing about the view** (ADR-views-v5 D5, as
+	// #4540): `let mut v: Vec[i64] = m[0]` is the view `let mut v = m[0]` is.
+	// A type of the package that copies is copied where it is written.
+	let typed_element = ty != null
+		&& check_core_stmt_an_index(value)
+		&& bound == found
+		&& !is_text_type(bound)
+		&& state.takes_away(world, bound)
+		&& !state.a_package_copy(world, bound)
 	let got_a_view = got
 		&& !a_copy_by_value(bound)
 		&& !copies_as_a_view(bound)
 		&& !(state.a_package_copy(world, bound) && check_core_stmt_a_named(bound))
-	if mutable
-		&& (read_through_a_jump || got_a_view || check_core_stmt_a_field_jump(
+	// The element read by `first()` or `last()` is the list's, as `get`'s is.
+	let past_a_jump = read_through_a_jump
+		|| got_a_view
+		|| (check_core_stmt_a_list_end(state, value) && !a_copy_by_value(bound))
+		|| check_core_stmt_a_field_jump(state, world, value)
+	let one_name = names.len() == 1 && shape.len() == 0
+	// So is a tuple a list holds, where it is lent and not copied.
+	let over_a_tuple = check_core_stmt_a_tuple(bound)
+		&& check_core_stmt_an_index(value)
+		&& state.takes_away(world, bound)
+	let over_an_element = mutable
+		&& (ty == null || typed_element)
+		&& one_name
+		&& (check_core_stmt_a_named(bound) || over_a_tuple)
+		&& !a_copy_by_value(bound)
+	if mutable && past_a_jump {
+		check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(bound))
+		// **Bound as the `&mut` of its place, the name is lent** (#3929):
+		// the lowering writes the `&mut` itself, so the emitter lends
+		// nothing more (`lent_lets` stays without it).
+		if one_name
+			&& check_core_stmt_a_choice(value)
+			&& check_core_stmt_a_place(state, value)
+			&& state.takes_away(world, found) {
+			check_core_stmt_lent_names(state, world, names)
+			named_lent = true
+		}
+	} else if over_an_element || viewed_struct_field {
+		check_core_stmt_mut_view_of_an_element(
 			state,
 			world,
 			value,
-		)) {
-			check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(bound))
-			// **Bound as the `&mut` of its place, the name is lent** (#3929):
-			// the lowering writes the `&mut` itself, so the emitter lends
-			// nothing more (`lent_lets` stays without it).
-			if names.len() == 1
-				&& shape.len() == 0
-				&& check_core_stmt_a_choice(value)
-				&& check_core_stmt_a_place(state, value)
-				&& state.takes_away(world, found) {
-				check_core_stmt_lent_names(state, world, names)
-				named_lent = true
-			}
-		} else if mutable && ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_a_named(bound) && !a_copy_by_value(bound) || viewed_struct_field {
-			check_core_stmt_mut_view_of_an_element(
-				state,
-				world,
-				value,
-				state.a_package_copy(world, bound)
-					&& !state.flow.kept_names.contains(world.words.resolve(names[0]))
-					|| viewed_struct_field,
-				span,
-			)
-		}
+			state.a_package_copy(world, bound)
+				&& !state.flow.kept_names.contains(world.words.resolve(names[0]))
+				|| viewed_struct_field,
+			span,
+		)
+	}
 	// **A `let mut` of an entry's `or_insert` is the `&mut` Rust hands back**
 	// (#974): the binding is never reassigned, so it takes no `mut`.
 	if mutable && state.flow.std_entry_views.contains(id_of(value) as i64) {
@@ -3095,6 +3139,8 @@ fn check_core_stmt_let[H: CheckHost](
 	// parameter, it is lent on again.
 	if mutable && state.facts.mut_view_reads.contains_key(id_of(value) as i64) {
 		state.flow.mut_view_bindings.insert(id)
+	} else if mutable && names.len() == 1 && shape.len() == 0 && !handing_refused {
+		check_core_stmt_a_read_only_view(state, world, value, names[0], id, span)
 	}
 	// **A `let mut` of a view of a `String` slot writes owned text through
 	// it** (#1388), whatever the one text view it is typed says.
@@ -3109,6 +3155,72 @@ fn check_core_stmt_let[H: CheckHost](
 		state.flow.either_bindings.insert(id)
 	}
 	return check_core_stmt_unit()
+}
+
+/// A cut of a list or an array, `v[a..<b]`.
+fn check_core_stmt_a_cut(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Index { index, .. } => match index {
+			Expr::Range { .. } => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// **A `let mut` over a place that may not be changed is a read-only view of
+/// it** (ADR-views-v5 D5, D18, #3883): `let mut v = b[0]` of a parameter
+/// without `mut` is lowered `&b[0]` (`lent_lets`), and `let mut v = row` of a
+/// name that is a view already is that view. Recorded, so that a change
+/// through the name is refused where it stands (`a_changed_binding_says_mut`).
+/// Text is its tiers', which copy what a `let mut` grows.
+fn check_core_stmt_a_read_only_view(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	bound: winnow_grammar::Symbol,
+	id: i64,
+	span: ref Span,
+) sync {
+	let name: String = world.words.resolve(bound).clone()
+	let local = state.binding(name) ?? return
+	// A cut is a view by its type, `v[0..<2]`.
+	let cut = check_core_stmt_a_cut(value)
+	if is_text_type(local.ty.unseen())
+		|| local.ty.is_unknown()
+		|| !cut && !state.takes_away(world, unviewed_type(local.ty)) {
+		return
+	}
+	let root = state.rooted_at(world, value) ?? return
+	let whole = cut || check_core_stmt_a_name(value)
+	if whole {
+		if !cut && !state.lent_here(root) {
+			return
+		}
+	} else if !state.facts.lent_lets.contains(span.start as i64) {
+		return
+	}
+	let place: String = arith_shown(written_expression(world.words, value))
+	let owner = state.binding_view(root) ?? return
+	// A view of a view: what the first may not change, the second may not.
+	let above = state.flow.read_only_views.get(owner.id)?.clone()
+	let mut fixed: CheckImmutable? = owner.without_mut?.clone()
+	let mut from: String = root.clone()
+	if above != null {
+		fixed = above?.fixed?.clone()
+		from = above?.root?.clone() ?? root
+	}
+	state.flow.read_only_views.insert(
+		id,
+		CheckReadOnlyView {
+			root: from,
+			fixed: fixed ?? return,
+			name: name,
+			place: place.clone(),
+			copy: f"{place}.clone()",
+			whole: whole,
+		},
+	)
 }
 
 /// **`NK1331`: an `immutable` whose value can change** (ADR-389 D2): the
@@ -3762,7 +3874,14 @@ fn check_core_stmt_assign[H: CheckHost](
 			let how: String = if check_core_stmt_a_name(target) { "changed here" } else {
 				"one of its parts is changed here"
 			}
-			state.a_changed_binding_says_mut(root, how, Span { start: span.start, end: span.end })
+			// A name bound to a view may be bound to another one.
+			if !(check_core_stmt_a_name(target) && state.a_renamed_view(root)) {
+				state.a_changed_binding_says_mut(
+					root,
+					how,
+					Span { start: span.start, end: span.end },
+				)
+			}
 			state.a_shared_name_changed_in_parallel(root, span)
 		}
 	}
@@ -5259,7 +5378,15 @@ fn check_core_stmt_for[H: CheckHost](
 			let parts: Vec[ref String] = written.split(".").collect()
 			let found = state.binding(parts[0]) ?? return check_core_stmt_unit()
 			match found.without_mut {
-				null => {
+				null => if state.flow.read_only_views.contains_key(found.id) {
+					// The list is itself a view of a place that may not be
+					// changed (#3883).
+					state.a_changed_binding_says_mut(
+						f"{parts[0]}",
+						"its elements are changed by this `for mut`",
+						span.clone(),
+					)
+				} else {
 					mut_view = true
 					state.facts.mut_view_reads.insert(
 						id_of(iter) as i64,

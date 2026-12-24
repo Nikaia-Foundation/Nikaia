@@ -32,6 +32,10 @@ pub enum CheckKind {
 	/// so a change to it, a `mut` hand-over of it and
 	/// `raw::address_mut` of it are `NK1139`.
 	Comptime,
+	/// **A method's `self` without `mut`** (ADR-views-v5 D3, #3883): a
+	/// parameter whose way out is `mut self`, `NK1138`; `over` is `keep`
+	/// where the method takes `keep self`, and is changed in a name of its own.
+	Receiver,
 }
 
 /// A binding that did not say `mut`: where it was written, and which kind it is.
@@ -41,6 +45,23 @@ pub struct CheckImmutable {
 	/// For a `for` binding over a list or an array, the list as written: the
 	/// help writes `for mut x in xs` (ADR-views-v5 D31). Empty otherwise.
 	pub over: String,
+}
+
+/// **A `let mut` that is lowered as a read-only view** (ADR-views-v5 D18,
+/// #3883): the place it views may not be changed, so neither may what is
+/// reached through the name.
+pub struct CheckReadOnlyView {
+	/// The name the place starts from, and how that name was bound.
+	pub root: String,
+	pub fixed: CheckImmutable,
+	/// The name the `let mut` binds.
+	pub name: String,
+	/// The place as written, `b[0]`, and the copy the help writes of it.
+	pub place: String,
+	pub copy: String,
+	/// The value is a name bound to a view already (`let mut v = row`), or a
+	/// cut (`v[0..<2]`): the name itself may be bound to another view.
+	pub whole: bool,
 }
 
 /// A name in scope: what it is called, the type it holds, and - where this

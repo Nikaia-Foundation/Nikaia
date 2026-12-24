@@ -879,6 +879,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
                 None => None,
             };
         }
+        if !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { subject.without_mut = Some(CheckImmutable { at: Span { start: 0, end: 0 }, kind: CheckKind::Receiver, over: if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false) { String::from("keep") } else { String::from("") } }); }
         frame.push(subject);
     }
     let mut at: i64 = 0;

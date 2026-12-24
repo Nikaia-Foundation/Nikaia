@@ -831,6 +831,10 @@ impl EmitState {
         let kept = self.emit_stmt_kept(&walk, &scope.function, at, &bound);
         walk.holding = kept.holding;
         let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, &count, kept.put.is_some() || kept.packed);
+        if ty.is_some() && self.facts.mut_view_reads.contains_key(&node_key(value)) {
+            let lent = annotation.strip_prefix(": &");
+            if lent.is_some() && !annotation.starts_with(": &mut ") { annotation = format!(": &mut {}", nikaia_std::index::or(lent, || "")); }
+        }
         walk.holding = None;
         if ty.is_some() {
             let received = self.received_held_type(world, &walk, &scope.function, value);

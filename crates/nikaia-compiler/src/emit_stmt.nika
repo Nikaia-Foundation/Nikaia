@@ -1651,6 +1651,14 @@ impl EmitState {
 			count,
 			kept.put != null || kept.packed,
 		)
+		// **A view through which the place is changed is a `&mut`**, whatever
+		// type its `let` writes (ADR-views-v5 D5, D18, #3883).
+		if ty != null && self.facts.mut_view_reads.contains_key(node_key(value)) {
+			let lent = annotation.strip_prefix(": &")
+			if lent != null && !annotation.starts_with(": &mut ") {
+				annotation = f": &mut {lent ?? ""}"
+			}
+		}
 		walk.holding = null
 		// **An item received on a stream's channel is the `Held` it was
 		// sent as** (ADR-stream-buffers-v1 D2, ADR-views-v5 D5, #3050),

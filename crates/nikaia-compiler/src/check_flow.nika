@@ -366,6 +366,9 @@ pub struct CheckFlow {
 	/// The bindings a `let mut` made a mutable view of a place, by their id:
 	/// the `&mut` already, lent on to a `mut` parameter as `&mut *x` (#975).
 	pub mut_view_bindings: collections::BTreeSet[i64],
+	/// The bindings a `let mut` made a view of a place that may not be
+	/// changed, by their id (#3883).
+	pub read_only_views: collections::BTreeMap[i64, CheckReadOnlyView],
 	/// **The bindings a `let` gave views and text of its own**, by their id
 	/// (ADR-text-representation-v2 D14, #1310): typed as the view they may be, they hold
 	/// `EitherText`, which a read-only `String` parameter is lent (`&x`).
@@ -894,6 +897,7 @@ impl CheckFlow {
 			view_reads: collections::BTreeSet(),
 			std_entry_views: collections::BTreeSet(),
 			mut_view_bindings: collections::BTreeSet(),
+			read_only_views: collections::BTreeMap(),
 			either_bindings: collections::BTreeSet(),
 			text_slot: false,
 			text_walk: false,

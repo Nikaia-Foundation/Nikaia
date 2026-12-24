@@ -81,6 +81,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_renamed_view(&self, name: &str) -> bool {
+        let found = match self.binding_view(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        nikaia_std::index::or(self.flow.read_only_views.get(&found.id).map(|__nikaia_it| __nikaia_it.whole), || false)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_mut_view_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Variable(symbol, _) => {

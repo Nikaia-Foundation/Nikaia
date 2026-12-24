@@ -123,6 +123,13 @@ impl CheckState {
 		}
 	}
 
+	/// Whether the name is a `let mut` bound to another name's view
+	/// (`let mut last = row`), which may come to view something else.
+	fn a_renamed_view(ref self, name: String) -> bool sync {
+		let found = self.binding_view(name) ?? return false
+		return self.flow.read_only_views.get(found.id)?.whole ?? false
+	}
+
 	/// Whether the expression is a name a `let mut` bound to a mutable view
 	/// of a place (#975), which is the `&mut` already.
 	fn a_mut_view_name(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {

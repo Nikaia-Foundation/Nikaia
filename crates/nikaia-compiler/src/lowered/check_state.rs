@@ -8,6 +8,7 @@ pub enum CheckKind {
     Loop,
     Immutable,
     Comptime,
+    Receiver,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -15,6 +16,16 @@ pub struct CheckImmutable {
     pub at: Span,
     pub kind: CheckKind,
     pub over: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckReadOnlyView {
+    pub root: String,
+    pub fixed: CheckImmutable,
+    pub name: String,
+    pub place: String,
+    pub copy: String,
+    pub whole: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

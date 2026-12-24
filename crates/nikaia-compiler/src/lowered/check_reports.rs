@@ -93,8 +93,26 @@ impl CheckState {
     pub(crate) fn a_changed_binding_says_mut(&mut self, name: &str, how: &str, changed_at: Span) {
         self.a_change_noted(name);
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let without_mut = match local.without_mut { Some(__nikaia_value) => __nikaia_value, None => return };
-        let declared = without_mut.at.start as i64;
+        if local.without_mut.is_none() {
+            let through = match match self.flow.read_only_views.get(&local.id) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return };
+            let id = local.id;
+            self.a_change_refused(&nikaia_std::block::Text::from(through.root.to_string()), id, &through.fixed.clone(), Some(&through), how, changed_at);
+            return;
+        }
+        let without_mut = match match local.without_mut.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.a_change_refused(name, local.id, &without_mut, None, how, changed_at);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_change_refused(&mut self, name: &str, id: i64, without_mut: &CheckImmutable, through: Option<&CheckReadOnlyView>, how: &str, changed_at: Span) {
+        let receiver = without_mut.kind == CheckKind::Receiver;
+        let declared = if receiver { -1 - id } else { without_mut.at.start as i64 };
         if self.said_mut.contains(&declared) { return; }
         let mut code: String = String::from("NK1139");
         let mut message: String = format!("You're changing `{}`, but it wasn't declared as mutable.", name);
@@ -131,10 +149,40 @@ impl CheckState {
             notes.push(format!("A parameter declared `mut {}` is changed in place, so the caller sees the change too.", name));
             help = format!("Write `mut {}` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut {}_own = {}`.", name, name, name);
         }
+        if receiver {
+            code = String::from("NK1138");
+            message = String::from("You're changing `self`, but this method takes it without `mut`.");
+            notes.push(String::from("A method declared with `mut self` changes its subject in place, so the caller sees the change too."));
+            help = String::from("Write `mut self` in the parameter list.");
+            if without_mut.over == "keep" {
+                notes = vec![String::from("`keep self` hands the value to this method, but its name can't be changed.")];
+                help = String::from("Change it under a name of its own: `let mut own = self`.");
+            }
+        }
+        let mut word: String = nikaia_std::block::Text::from(name.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+        if through.is_some() {
+            let view: &CheckReadOnlyView = match through { Some(__nikaia_value) => __nikaia_value, None => return };
+            let changed = nikaia_std::block::Text::from(view.name.to_string());
+            let copied = format!("change a copy instead: `let mut {} = {}`.", changed, view.copy);
+            notes.insert(0, format!("`{}` is a view of `{}`, so a change through it would reach `{}` (ADR-views-v5 D18).", changed, view.place, name));
+            message = format!("You're changing `{}` through `{}`, but `{}` wasn't declared as mutable.", name, changed, name);
+            help = match without_mut.kind {
+                CheckKind::Parameter => format!("Write `mut {}` in the parameter list. If the caller's value should stay as it was, {}", name, copied),
+                CheckKind::Receiver => format!("Write `mut self` in the parameter list. If `self` should stay as it was, {}", copied),
+                CheckKind::Let => format!("Add `mut` where it's declared: `let mut {}`. If `{}` should stay as it was, {}", name, name, copied),
+                CheckKind::Loop => if without_mut.over != "" { format!("To change `{}`, write `for mut {} in {}`. For a change meant for this turn only, {}", without_mut.over, name, without_mut.over, copied) } else { format!("To keep `{}` as it is, {}", name, copied) },
+                _ => format!("To keep `{}` as it is, {}", name, copied),
+            };
+            word = changed;
+        }
         self.said_mut.insert(declared);
-        let there = CheckLabel { span: without_mut.at, word: nikaia_std::block::Text::from(name.to_string()), text: declared_text, main: false };
-        let here = CheckLabel { span: changed_at, word: nikaia_std::block::Text::from(name.to_string()), text: nikaia_std::block::Text::from(how.to_string()), main: true };
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: changed_at, code, message, notes, help: Some(help), labels: vec![there, here], edit: None });
+        let here = CheckLabel { span: changed_at, word, text: nikaia_std::block::Text::from(how.to_string()), main: true };
+        let mut labels: Vec<CheckLabel> = vec![here];
+        if !receiver {
+            let there = CheckLabel { span: without_mut.at, word: nikaia_std::block::Text::from(name.to_string()), text: declared_text, main: false };
+            labels.insert(0, there);
+        }
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: changed_at, code, message, notes, help: Some(help), labels, edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -166,8 +214,8 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_for_mut_over_a_list_not_mut(&mut self, list: &str, head: &str, kind: &CheckKind, span: &Span) {
-        let mut way_out: String = format!("Declare it `mut` where it's declared: `let mut {}`, or walk a copy of your own: `for {} in {}.clone()`.", list, head, list);
-        if *kind == CheckKind::Parameter { way_out = format!("Write `mut {}` in the parameter list, or walk a copy of your own: `for {} in {}.clone()`.", list, head, list); }
+        let mut way_out: String = format!("Declare it `mut` where it's declared: `let mut {}`, or walk a copy of your own: `for {} in {}.clone()`.", a_root_segment(list), head, list);
+        if *kind == CheckKind::Parameter || *kind == CheckKind::Receiver { way_out = format!("Write `mut {}` in the parameter list, or walk a copy of your own: `for {} in {}.clone()`.", a_root_segment(list), head, list); }
         if *kind == CheckKind::Comptime { way_out = format!("`{}` is a `comptime`, which never changes: walk a copy of your own, `for {} in {}.clone()`.", list, head, list); }
         let label = CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(list.to_string()), text: String::from("can't be changed here"), main: true };
         self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1139"), message: format!("`for {}` changes the elements of `{}`, but `{}` wasn't declared as mutable.", head, list, list), notes: vec![String::from("A `for mut` binding is the element of the list itself, so a change to it reaches the list.")], help: Some(way_out), labels: vec![label], edit: None });

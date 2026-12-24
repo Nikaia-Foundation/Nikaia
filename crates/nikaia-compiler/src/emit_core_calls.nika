@@ -4002,6 +4002,9 @@ impl EmitState {
 			// **A `let mut` past a jump is a mutable view of the entry**
 			// (#952), as `m[k]`'s is (#816).
 			written = "get_mut"
+		} else if (name == "first" || name == "last") && args.len() == 0 && self.facts.mut_view_gets.contains(on_node) {
+			// So is a list's first or last element (#3883).
+			written = f"{name}_mut"
 		} else if name == "set" && witness.len() > 0 {
 			written = "set_after"
 		} else if name == "join" && args.len() == 0 && limit.len() == 0 && self.facts.handed_joins.contains(on_node) {
