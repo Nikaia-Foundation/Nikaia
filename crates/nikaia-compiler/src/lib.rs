@@ -336,5 +336,5 @@ pub fn file(
     };
     Rust::parse_file()
         .parse_next(&mut stream)
-        .map_err(|error| nikaia_std::grammar::ParseError::of(error.render(text)))
+        .map_err(|error| nikaia_std::grammar::failed(error.render(text), error))
 }

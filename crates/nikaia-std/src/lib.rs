@@ -359,7 +359,7 @@ pub mod runtime {
         };
         Http1::parse_head()
             .parse_next(&mut stream)
-            .map_err(|error| crate::grammar::ParseError::of(error.render(text)))
+            .map_err(|error| crate::grammar::failed(error.render(text), error))
     }
 }
 
@@ -460,7 +460,7 @@ pub mod prelude {
     pub use crate::fixed::Fixed;
     // **How `Ord`'s `compare` answers** (ADR-traits-order-v1 D1): the standard library's
     // own, bare, so `Ordering::Less` resolves where the program wrote it.
-    pub use crate::grammar::ParseError;
+    pub use crate::grammar::{Expected, ParseError};
     pub use crate::hash::{TrustedMap, TrustedSet};
     // `bigint::BigInt::of(7)` after `use std::bigint` (Part I 2.2, #2706).
     pub use crate::bigint;

@@ -575,7 +575,7 @@ impl EmitState {
 			false,
 		)
 		out.push(f"let __wg_parsed = {name}::parse_{rule_name}_reader_each(reader, &mut {emit_grammar_context("")}, winnow_grammar::rt::Reading::default(), {each}); ")
-		out.push("if let Err(__wg_error) = __wg_parsed { let _ = __wg_tx.send(Err(nikaia_std::grammar::ParseError::of(__wg_error.render_excerpt()))); } }); __wg_rx.into_iter() }\n")
+		out.push("if let Err(__wg_error) = __wg_parsed { let _ = __wg_tx.send(Err(nikaia_std::grammar::failed(__wg_error.render_excerpt(), __wg_error))); } }); __wg_rx.into_iter() }\n")
 	}
 
 	/// **Another package's walk of a `@stream` entry** (ADR-grammar-typed-read-v2 D7,
@@ -651,7 +651,7 @@ impl EmitState {
 				self.facts.emitting_entries.contains(f"{name}::{rule_name}"),
 				true,
 			)
-			out.push(f"let __wg_parsed = match &__wg_source {{ Ok(__wg_text) => {name}::parse_{rule_name}_str_each(__wg_text, &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {name}::parse_{rule_name}_slice_each(&__wg_bytes[..], &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(&__wg_bytes[..])) }}; ")
+			out.push(f"let __wg_parsed = match &__wg_source {{ Ok(__wg_text) => {name}::parse_{rule_name}_str_each(__wg_text, &mut __wg_context, {handed}{each}).map_err(|__wg_error| nikaia_std::grammar::failed(__wg_error.render(__wg_text), __wg_error)), Err(__wg_bytes) => {name}::parse_{rule_name}_slice_each(&__wg_bytes[..], &mut __wg_context, {handed}{each}).map_err(|__wg_error| nikaia_std::grammar::failed(__wg_error.render(&__wg_bytes[..]), __wg_error)) }}; ")
 			out.push(emit_stream_batched_end("__wg_error"))
 			out.push(" }\n")
 		}
@@ -680,7 +680,7 @@ impl EmitState {
 		if self.facts.emitting_entries.contains(f"{name}::{rule_name}") {
 			each = f"|__wg_item: &::std::option::Option<{emit_renamed_lifetime(item, "'a", "'_")}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => __wg_each(__wg_one), ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}"
 		}
-		out.push(f"match match __wg_source {{ Ok(__wg_text) => {name}::parse_{rule_name}_str_each(__wg_text, &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(__wg_text)), Err(__wg_bytes) => {name}::parse_{rule_name}_slice_each(__wg_bytes, &mut __wg_context, {handed}{each}).map_err(|__wg_error| __wg_error.render(__wg_bytes)) }} {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error)) }} }}\n")
+		out.push(f"match match __wg_source {{ Ok(__wg_text) => {name}::parse_{rule_name}_str_each(__wg_text, &mut __wg_context, {handed}{each}).map_err(|__wg_error| nikaia_std::grammar::failed(__wg_error.render(__wg_text), __wg_error)), Err(__wg_bytes) => {name}::parse_{rule_name}_slice_each(__wg_bytes, &mut __wg_context, {handed}{each}).map_err(|__wg_error| nikaia_std::grammar::failed(__wg_error.render(__wg_bytes), __wg_error)) }} {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(__wg_error) }} }}\n")
 	}
 
 	/// **The options a `par_fold` entry names after its `;`** (ADR-372 D6),
@@ -1759,9 +1759,10 @@ fn emit_stream_batched_start() -> String {
 
 /// **The end of a batched walk's thread** (`emit_stream_batched_start`): the
 /// error after the items before it, the last batch, and the flattening
-/// iterator. `rendered` is the failure rendered against the input.
-fn emit_stream_batched_end(rendered: String) -> String {
-	return f"if let Err(__wg_error) = __wg_parsed {{ __wg_batch.push(Err(nikaia_std::grammar::ParseError::of({rendered}))); }} if !__wg_batch.is_empty() {{ let _ = __wg_tx.send(__wg_batch); }} }}); __wg_rx.into_iter().flatten()"
+/// iterator. `failed` is the failure as a `ParseError`, made from the parser's
+/// error `__wg_error`.
+fn emit_stream_batched_end(failed: String) -> String {
+	return f"if let Err(__wg_error) = __wg_parsed {{ __wg_batch.push(Err({failed})); }} if !__wg_batch.is_empty() {{ let _ = __wg_tx.send(__wg_batch); }} }}); __wg_rx.into_iter().flatten()"
 }
 
 /// **A walk over an `io::Stream` hands its items over before each read**
@@ -1780,8 +1781,8 @@ fn emit_stream_refilled_start() -> String {
 
 /// **The end of a walk over an `io::Stream`** (`emit_stream_refilled_start`):
 /// the batch taken back from the reader, then the end of a batched walk.
-fn emit_stream_refilled_end(rendered: String) -> String {
-	return f"let mut __wg_batch = __wg_batch.into_inner(); {emit_stream_batched_end(rendered)}"
+fn emit_stream_refilled_end(failed: String) -> String {
+	return f"let mut __wg_batch = __wg_batch.into_inner(); {emit_stream_batched_end(failed)}"
 }
 
 /// **The `@stream` entries a Rust user reads with a reader** (ADR-grammar-typed-read-v2

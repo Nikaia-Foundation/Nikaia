@@ -1,0 +1,58 @@
+// A caught `ParseError` answers in parts what its printed text says
+// (ADR-grammar-actions-v1 D5, Part II 10.8, #4785): the byte the parse
+// stopped at, what could have stood there, what could have continued what was
+// read, what was found and the text of a `fail`.
+grammar Setting {
+	rule WS = multispace0 -> { }
+	entry rule literal -> i64 = "(" ")" eof -> { 1 }
+	entry rule named -> i64 = "=" number eof -> { 1 }
+	entry rule labelled -> i64 = "=" name eof -> { 1 }
+	entry rule signed -> i64 = "(" sign eof -> { 1 }
+	entry rule flag -> i64 = "=" truth eof -> { 1 }
+	entry rule tick -> i64 = "=" "a`b" eof -> { 1 }
+	entry rule many -> i64 = "[" item* "]" eof -> { 1 }
+	entry rule refused -> i64 = "=" fail("a setting takes no value here") -> { 1 }
+	entry rule text -> i64 = "äö" ")" -> { 1 }
+	rule number -> i64 = digit+ -> { 1 }
+	rule name -> i64 # "a name" = alpha1 -> { 1 }
+	// The words the engine gives a `bool`: two literals, so a name.
+	rule truth -> i64 # "`true` or `false`" = "true" -> { 1 }
+		| "false" -> { 0 }
+	// A label written whole in backticks is a literal.
+	rule sign -> i64 # "`=>`" = "=" ">" -> { 1 }
+	rule item -> i64 = "x" -> { 1 }
+}
+
+fn shown(parts: Vec[Expected]) -> String {
+	return parts
+		.iter()
+		.map(fn(e) {
+			match e {
+				Expected::Literal(text) => f"literal <{text}>",
+				Expected::Rule(name) => f"rule <{name}>",
+			}
+		})
+		.collect[Vec[String]]()
+		.join(", ")
+}
+
+fn told(name: String, error: ParseError) throws {
+	println(f"{name}: offset {error.offset()}")
+	println(f"  expected [{shown(error.expected())}]")
+	println(f"  also [{shown(error.also())}]")
+	println(f"  found {error.found() ?? "null"}")
+	println(f"  reason {error.reason() ?? "null"}")
+}
+
+fn main() throws {
+	Setting::literal("(]") catch { ParseError => told("a literal", error) }
+	Setting::named("=x") catch { ParseError => told("a rule", error) }
+	Setting::labelled("=1") catch { ParseError => told("a label", error) }
+	Setting::signed("(x") catch { ParseError => told("a quoted label", error) }
+	Setting::flag("=x") catch { ParseError => told("a truth value", error) }
+	Setting::tick("=x") catch { ParseError => told("a backtick", error) }
+	Setting::many("[x") catch { ParseError => told("the end", error) }
+	Setting::refused("=3") catch { ParseError => told("a fail", error) }
+	Setting::literal("ä(") catch { ParseError => told("at the start", error) }
+	Setting::text("äö1") catch { ParseError => told("bytes", error) }
+}
