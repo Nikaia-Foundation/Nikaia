@@ -1,0 +1,32 @@
+// Known defect: A function that puts one child of its tree back as it is allocates a new box for every node it rebuilds (#4983)
+
+use std::mem
+
+enum T { Leaf, Node(T, i64, T) }
+
+fn build(d: i64) -> T {
+	if d == 0 { return T::Leaf }
+	return T::Node(build(d - 1), d, build(d - 1))
+}
+
+fn grow(t: T, d: i64) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => if d == 0 { T::Node(l, v, r) } else { T::Node(grow(l, d - 1), v + 1, r) },
+	}
+}
+
+fn total(t: T) -> i64 {
+	return match t {
+		T::Leaf => 0,
+		T::Node(l, v, r) => total(l) + v + total(r),
+	}
+}
+
+fn main() throws {
+	let t = build(10)
+	let before = mem::allocations()
+	let u = grow(t, 9)
+	println(mem::allocations() - before)
+	println(total(u))
+}

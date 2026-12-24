@@ -1,0 +1,29 @@
+// Known defect: A copied number an arm binds, put into a new value, counts as keeping the parameter (NK2105) (#4981)
+
+struct W { n: i64 }
+
+enum Ex { Num(i64), Txt(String) }
+
+fn wrap(e: Ex) -> W {
+	return match e {
+		Ex::Num(n) => W { n: n },
+		Ex::Txt(_) => W { n: 0 },
+	}
+}
+
+fn into(e: Ex, mut out: Vec[i64]) {
+	match e {
+		Ex::Num(n) => out.push(n),
+		Ex::Txt(_) => {},
+	}
+}
+
+fn main() throws {
+	let e = Ex::Num(4)
+	println(wrap(e).n)
+	println(wrap(e).n)
+	let mut out: Vec[i64] = []
+	into(e, out)
+	into(e, out)
+	println(out.len())
+}

@@ -255,12 +255,11 @@ impl CheckState {
 		match ret_type {
 			written => {
 				let result = host.type_of(written)
-				if self.copy_holds_a_view(result, 0) {
+				if self.copy_holds_a_view(result) {
 					return false
 				}
 				if !a_copied_part(result, self.copies_in_the_package) && self.copy_holds_a_view(
 					Ty::Named { name: owner.clone(), args: [], view: false },
-					0,
 				) {
 					return false
 				}
@@ -352,30 +351,59 @@ impl CheckState {
 
 	/// **Whether a copy holds a view anywhere in its parts** (#3938): a
 	/// result that does could view a by-value `self`, whose fields end with
-	/// the call. `true` where a part is not known, as the safe answer.
-	fn copy_holds_a_view(ref self, ty: ref Ty, depth: i64) -> bool sync {
-		if depth > 8 {
-			return true
-		}
-		return match ty {
-			Ty::Named { view: true, .. } => true,
-			Ty::Pointed { .. } => true,
+	/// the call. A type that holds itself, as a tree does, is asked once: its
+	/// parts within hold nothing the first ones do not (#577).
+	fn copy_holds_a_view(ref self, ty: ref Ty) -> bool sync {
+		let mut asked: collections::BTreeSet[String] = collections::BTreeSet()
+		return self.copy_views_within(ty, asked)
+	}
+
+	fn copy_views_within(
+		ref self,
+		ty: ref Ty,
+		mut asked: collections::BTreeSet[String],
+	) -> bool sync {
+		match ty {
+			Ty::Named { view: true, .. } => return true,
+			Ty::Pointed { .. } => return true,
 			Ty::Named { name, args, .. } => {
-				if args.iter().any fn(arg) { self.copy_holds_a_view(arg, depth + 1) } {
-					return true
+				for arg in args {
+					if self.copy_views_within(arg, asked) {
+						return true
+					}
 				}
-				if self.enum_payloads.contains_key(name) {
-					let payloads = self.enum_payloads.get(name) ?? return true
-					return payloads.iter().any fn(part) { self.copy_holds_a_view(part, depth + 1) }
+				if !asked.insert(name.clone()) {
+					return false
+				}
+				match self.enum_payloads.get(name) {
+					null => {},
+					payloads => {
+						for part in payloads {
+							if self.copy_views_within(part, asked) {
+								return true
+							}
+						}
+						return false
+					},
 				}
 				let fields = self.structs.get(name) ?? return false
-				fields.iter().any fn(field) { self.copy_holds_a_view(field.ty, depth + 1) }
+				for field in fields {
+					if self.copy_views_within(field.ty, asked) {
+						return true
+					}
+				}
+				return false
 			},
-			Ty::Tuple(parts) => parts.iter().any fn(part) {
-				self.copy_holds_a_view(part, depth + 1)
+			Ty::Tuple(parts) => {
+				for part in parts {
+					if self.copy_views_within(part, asked) {
+						return true
+					}
+				}
+				return false
 			},
-			Ty::Nullable(inner) => self.copy_holds_a_view(inner, depth + 1),
-			else => false,
+			Ty::Nullable(inner) => return self.copy_views_within(inner, asked),
+			else => return false,
 		}
 	}
 

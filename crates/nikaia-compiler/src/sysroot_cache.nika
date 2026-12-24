@@ -966,8 +966,8 @@ pub struct SysrootKeptLedger {
 /// not hold, one entry a line: the parameters a function takes by value
 /// (`v`, `FnContract.by_value`), what it keeps in a parameter's place (`s`,
 /// `FnContract.stores`), which parameters it holds whole (`h`,
-/// `FnContract.held_whole`) and which it rebuilds (`r`,
-/// `FnContract.rebuilds`), which the ledger's file does not say, a function
+/// `FnContract.held_whole`), which it rebuilds (`r`, `FnContract.rebuilds`)
+/// and which it pushes onto a list (`d`, `FnContract.lands`), which the ledger's file does not say, a function
 /// field's lock (`l`, `code_locks`) and what it throws (`t`, `code_throws`);
 /// the three split by a NUL; then,
 /// after one more, what each function is found to return (`found`, #3840),
@@ -994,6 +994,9 @@ pub fn sysroot_ledger_text(
 		}
 		if !contract.rebuilds.is_empty() {
 			by_value += f"r\t{name}\t{contract.rebuilds.join(",")}\n"
+		}
+		if !contract.lands.is_empty() {
+			by_value += f"d\t{name}\t{contract.lands.join(",")}\n"
 		}
 	}
 	for (name, lock) in ledger.code_locks {
@@ -1089,6 +1092,10 @@ pub fn sysroot_ledger_read(text: String) -> SysrootKeptLedger? {
 			"r" => {
 				let mut contract = ledger.functions[name] ?? return null
 				contract.rebuilds = list
+			},
+			"d" => {
+				let mut contract = ledger.functions[name] ?? return null
+				contract.lands = list
 			},
 			"l" => {
 				let lock = match said {
@@ -1209,6 +1216,7 @@ test "a kept ledger reads back as it was written" {
 	take.copies_whole = ["a:out:t"]
 	take.copies_run = ["a,#0,@b,", "a,@b,len,incl"]
 	take.rebuilds = ["a"]
+	take.lands = ["b:a"]
 	ledger.code_locks.insert("Pool.run", Lock::No)
 	ledger.code_locks.insert("Pool.stop", Lock::Holds)
 	ledger.code_locks.insert("Pool.wait", Lock::Undecided)
@@ -1232,6 +1240,7 @@ test "a kept ledger reads back as it was written" {
 	assert(text.contains("copies_whole = [\"a:out:t\"]\n"))
 	assert(text.contains("copies_run = [\"a,#0,@b,\", \"a,@b,len,incl\"]\n"))
 	assert(text.contains("r\ttake\ta\n"))
+	assert(text.contains("d\ttake\tb:a\n"))
 	let unknown = text.replace("l\tPool.run\tno\n", "x\tPool.run\tno\n")
 	assert(unknown != text)
 	assert(sysroot_ledger_read(unknown) == null)

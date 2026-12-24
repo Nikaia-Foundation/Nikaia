@@ -452,7 +452,7 @@ pub(crate) fn check_core_places_tail_into<H: CheckHost>(state: &CheckState, worl
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: &[FieldContract], value: Option<&Expr>, field: &str, given: &Ty, bound: &mut collections::BTreeMap<String, Ty>, span: &Span) -> bool {
+pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: &[FieldContract], value: Option<&Expr>, key: i64, field: &str, given: &Ty, bound: &mut collections::BTreeMap<String, Ty>, span: &Span) -> bool {
     let mut at: i64 = -1;
     let mut i: i64 = 0;
     while i < declared.len() as i64 {
@@ -520,20 +520,27 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         Ty::Named { ref name, ref args, view } => view && args.is_empty() && (name == TEXT_VIEW || type_last_segment(name) == "String"),
         _ => false,
     };
-    if value.is_some() && text_view && owned_text {
-        let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
-        if state.facts.lent_fields.contains(&(id_of(v) as i64)) { found = want.clone(); }
-    }
-    if value.is_some() && !owned_text {
-        let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
-        if state.facts.lent_fields.contains(&(id_of(v) as i64)) && check_core_places_a_local_lent(&state, world, v) && check_core_places_viewed_as(&found, &want) { found = want.clone(); }
+    if text_view && owned_text && state.facts.lent_fields.contains(&key) { found = want.clone(); }
+    if !owned_text {
+        let local = match value {
+            None => state.binding(field).is_some(),
+            Some(v) => check_core_places_a_local_lent(&state, world, v),
+        };
+        if state.facts.lent_fields.contains(&key) && local && check_core_places_viewed_as(&found, &want) { found = want.clone(); }
         let plain = !matches!(want, Ty::Nullable(_));
-        if plain && state.facts.lent_fields.contains(&(id_of(v) as i64)) && check_core_stmt_element_view(&state, world, v, &found, &want) == 1 { found = want.clone(); }
+        let read = match value {
+            None => false,
+            Some(v) => plain && check_core_stmt_element_view(&state, world, v, &found, &want) == 1,
+        };
+        if read && state.facts.lent_fields.contains(&key) { found = want.clone(); }
         let opening = check_core_places_opening(&found, &want);
-        let placed = check_core_places_a_local_lent(&state, world, v) || check_core_stmt_a_place(&state, v);
+        let placed = match value {
+            None => local,
+            Some(v) => local || check_core_stmt_a_place(&state, v),
+        };
         if !opening.is_empty() && placed {
-            state.facts.lent_fields.insert(id_of(v) as i64);
-            state.facts.opened_fields.insert(id_of(v) as i64, opening);
+            state.facts.lent_fields.insert(key);
+            state.facts.opened_fields.insert(key, opening);
             found = want.clone();
         }
     }
@@ -558,7 +565,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: Option<&Vec<FieldContract>>, init: &FieldInit, bound: &mut collections::BTreeMap<String, Ty>, seen: &mut collections::BTreeSet<String>, span: &Span) -> bool {
+pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: Option<&Vec<FieldContract>>, init: &FieldInit, key: i64, bound: &mut collections::BTreeMap<String, Ty>, seen: &mut collections::BTreeSet<String>, span: &Span) -> bool {
     let field: String = format!("{}", world.words.resolve(init.name));
     if seen.contains(nikaia_std::index::as_text(&field)) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
     let mut code_field = false;
@@ -590,14 +597,11 @@ pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckS
     if check_core_places_a_closure((init.value).as_ref()) || made_here { state.flow.lambda_expected = expected; }
     let given = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
     state.flow.lambda_expected = None;
-    if init.value.is_some() && check_core_places_lent_field(&field_ty, &given) {
-        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-        state.facts.lent_fields.insert(id_of(v) as i64);
-    }
+    if check_core_places_lent_field(&field_ty, &given) { state.facts.lent_fields.insert(key); }
     if code_field { check_core_places_stored(state, world, host, (init.value).as_ref(), &format!("{}.{}", name, field)); }
     if declared.is_none() { return true; }
     let d: &[FieldContract] = match declared { Some(__nikaia_value) => __nikaia_value, None => return true };
-    check_core_places_a_declared_field(state, world, host, expr, name, d, (init.value).as_ref(), &field, &given, bound, span)
+    check_core_places_a_declared_field(state, world, host, expr, name, d, (init.value).as_ref(), key, &field, &given, bound, span)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -647,7 +651,7 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut misspelled = false;
-    for init in fields.iter() { if !check_core_places_a_literal_field(state, world, host, expr, &name, (declared).as_ref(), init, &mut bound, &mut seen, span) { misspelled = true; } }
+    for init in fields.iter() { if !check_core_places_a_literal_field(state, world, host, expr, &name, (declared).as_ref(), init, field_key(expr, fields, init), &mut bound, &mut seen, span) { misspelled = true; } }
     if declared.is_some() && !misspelled {
         let d = match declared { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let mut missing: Vec<String> = vec![];
