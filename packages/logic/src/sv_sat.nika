@@ -28,6 +28,8 @@
 //   levels of a learned clause, at its learning): at a restart once enough
 //   conflicts passed, half of the learned clauses of glue above two go, the
 //   worst glue first, and the arena is compacted once half of it is dead.
+// * **Inprocessing** (`sv_inproc.nika`): at a restart, at growing intervals,
+//   a round simplifies the clauses at level zero.
 // * **The log**: a literal fixed at level zero has a unit clause in the log -
 //   an input, a learned unit, or learned at once from its reason and the
 //   units of the reason's other literals; a learned clause's hints are the
@@ -201,6 +203,8 @@ pub struct SvSat {
 	/// The pseudo-Boolean constraints (`sv_pb.nika`, #4075); empty
 	/// without them.
 	pub pb: SvPb,
+	/// Inprocessing between restarts (`sv_inproc.nika`, #4435).
+	pub inproc: SvInproc,
 }
 
 /// How many reasons deep a minimization walk goes before it keeps the
@@ -326,6 +330,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		next_reduce: 2000,
 		gauss: sv_gauss(),
 		pb: sv_pb(),
+		inproc: sv_inproc(),
 	}
 	let mut v: u32 = 0
 	while v < vars {
@@ -1130,7 +1135,8 @@ impl SvSat {
 	/// conflicts and decides by the target phases, and from then on the
 	/// modes take turns, both modes of a round given the same search ticks.
 	/// The stable mode rephases at restarts, every `rephase_int` conflicts
-	/// times the rephasings so far plus one.
+	/// times the rephasings so far plus one. A restart where inprocessing is
+	/// due runs one round of it (`sv_inproc.nika`).
 	pub fn solve(ref mut self, budget: i64) -> SvSatAnswer sync {
 		let mut restart: i64 = 0
 		if self.stats.reductions == 0 {
@@ -1180,6 +1186,9 @@ impl SvSat {
 					self.compact()
 				}
 				self.rewatch()
+			}
+			if self.inproc_due() {
+				self.inprocess()
 			}
 		}
 	}

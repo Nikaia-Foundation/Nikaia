@@ -11,7 +11,7 @@ stats: decisions 143, propagations 3625, conflicts 116, restarts 0, mode switche
 the same, no concatenation: sat
 stats: decisions 125, propagations 3443, conflicts 108, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 184, row additions 11610, implied 6033, conflicts 52; log steps 911; learned 459, learned literals 1336, minimized literals 186, shrinkable literals 241, shrunken literals 0
 the same, no elimination: sat
-stats: decisions 2524, propagations 73458, conflicts 2339, restarts 3, mode switches 2, stable restarts 1, rephases 0, reductions 1; xor: gathered 0, eliminated 6, dense rows 0, plain rows 94, pivots 0, row additions 0, implied 7202, conflicts 179; log steps 9507; learned 5930, learned literals 40022, minimized literals 8817, shrinkable literals 14178, shrunken literals 70
+stats: decisions 3107, propagations 94364, conflicts 2923, restarts 4, mode switches 3, stable restarts 1, rephases 0, reductions 1; xor: gathered 0, eliminated 6, dense rows 0, plain rows 94, pivots 0, row additions 0, implied 12438, conflicts 298; log steps 13896; learned 8678, learned literals 52265, minimized literals 10539, shrinkable literals 21859, shrunken literals 63; inprocessing rounds 2, satisfied clauses dropped 0
 planted 400 variables, 200 XORs of 3, no clause: sat
 stats: decisions 200, propagations 200, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 200, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 276; learned 0, learned literals 0, minimized literals 0, shrinkable literals 0, shrunken literals 0
 planted, a contradicting triangle added: unsat

@@ -1,0 +1,184 @@
+// packages/logic/src/sv_inproc.nika
+//
+// **Inprocessing in the SAT search** (#4435): between restarts, at level
+// zero, `solve` (`sv_sat.nika`) hands the irredundant clauses to a round
+// that simplifies them.
+//
+// * **When.** The first round is due after `first` conflicts, the next one
+//   `step * n * log10(n + 9)^2` conflicts after the `n`-th: kissat 4.0.5's
+//   `eliminateinit` and `eliminateint` (500 each) and its `NLOG2N` growth.
+// * **How long.** Reading a clause is a tick. A round spends at most the
+//   propagations of the search since the last round, and may always spend
+//   `effort`, so that it stays a bounded share of the run.
+// * **The log.** A clause leaves the arena marked deleted, as `reduce`
+//   does, with a `Delete` step; one that joins is a `Learn` step with its
+//   hints. The watch lists are stale inside a round and built again at its
+//   end; units found inside it are propagated by the search after it.
+
+/// The state of inprocessing: its knobs, when it is due, what it did.
+pub struct SvInproc {
+	/// Whether `solve` runs rounds.
+	pub on: bool,
+	/// Conflicts before the first round, and the unit of the growing
+	/// interval between two.
+	pub first: i64,
+	pub step: i64,
+	/// The ticks a round may always spend.
+	pub effort: i64,
+	/// The conflicts where the next round is due (`0` before `solve`), and
+	/// the propagations at the end of the last one.
+	next: i64,
+	propagated: i64,
+	/// Rounds run, and clauses a level-zero literal satisfied dropped.
+	pub rounds: i64,
+	pub satisfied: i64,
+}
+
+/// Inprocessing with kissat's intervals.
+fn sv_inproc() -> SvInproc {
+	return SvInproc {
+		on: true,
+		first: 500,
+		step: 500,
+		effort: 1000000,
+		next: 0,
+		propagated: 0,
+		rounds: 0,
+		satisfied: 0,
+	}
+}
+
+/// `log10(x)` times 1024, for `x >= 1`: the binary logarithm, straight
+/// between two powers of two, times `log10(2)`.
+fn sv_inproc_log10(x: i64) -> i64 {
+	let mut bits: i64 = 0
+	let mut power: i64 = 1
+	while power * 2 <= x {
+		power = power * 2
+		bits += 1
+	}
+	let log2 = bits * 1024 + (x - power) * 1024 / power
+	return log2 * 30103 / 100000
+}
+
+/// The conflicts from round `n` (from one) to the next: `step * n *
+/// log10(n + 9)^2`.
+fn sv_inproc_interval(step: i64, n: i64) -> i64 {
+	let log = sv_inproc_log10(n + 9)
+	return step * n * (log * log / 1024) / 1024
+}
+
+impl SvSat {
+	/// Whether a round is due. The pseudo-Boolean constraints imply
+	/// literals that no clause shows, so a search with them runs none.
+	fn inproc_due(ref self) -> bool {
+		if !self.inproc.on || self.pb.on {
+			return false
+		}
+		let next = if self.inproc.next == 0 { self.inproc.first } else { self.inproc.next }
+		return self.stats.conflicts >= next
+	}
+
+	/// One round, at level zero: the units propagated, then the clauses
+	/// they satisfy dropped.
+	fn inprocess(ref mut self) {
+		let conflict = self.propagate()
+		if self.refuted {
+			return
+		}
+		if conflict >= 0 {
+			self.refute(conflict)
+			return
+		}
+		// The written explanations of XOR rows look irredundant in the
+		// arena, but are not the query's.
+		self.xor_purge()
+		self.inproc.rounds += 1
+		self.inproc_drop_satisfied()
+		self.inproc_settle()
+		self.inproc.next = self.stats.conflicts
+			+ sv_inproc_interval(self.inproc.step, self.inproc.rounds)
+		self.inproc.propagated = self.stats.propagations
+	}
+
+	/// Marks clause `c` deleted, in the arena and in the log. The watch
+	/// lists still name it.
+	fn inproc_delete(ref mut self, c: i64) {
+		self.arena[c + 1] = self.arena[c + 1] | 2
+		self.wasted += self.arena[c] as i64 + 3
+		self.book.log.delete(self.clause_id(c))
+		self.stats.deleted += 1
+	}
+
+	/// Deletes every clause, learned or not, that a literal true at level
+	/// zero satisfies.
+	fn inproc_drop_satisfied(ref mut self) {
+		let mut c: i64 = 0
+		while c < self.arena.len() {
+			let size = self.arena[c] as i64
+			if (self.arena[c + 1] & 2) == 0 {
+				let mut k = 0
+				while k < size {
+					if self.lit_value(self.arena[c + 3 + k]) > 0 {
+						self.inproc_delete(c)
+						self.inproc.satisfied += 1
+						break
+					}
+					k += 1
+				}
+			}
+			c += size + 3
+		}
+	}
+
+	/// Ends a round: the deleted clauses leave the learned list, or the
+	/// arena where half of it is dead, and the watch lists are built again.
+	fn inproc_settle(ref mut self) {
+		if self.wasted * 2 > self.arena.len() {
+			self.compact()
+		} else {
+			let mut kept: Vec[u32] = []
+			for c in self.learnts {
+				if (self.arena[c as i64 + 1] & 2) == 0 {
+					kept.push(c)
+				}
+			}
+			self.learnts = kept
+		}
+		self.rewatch()
+	}
+}
+
+test "the interval between rounds grows like n log10(n + 9)^2" {
+	assert(sv_inproc_log10(1) == 0 && sv_inproc_log10(1024) == 3082)
+	let mut last = 0
+	for n in 1..<50 {
+		let next = sv_inproc_interval(500, n)
+		assert(next >= 470 * n && next > last)
+		last = next
+	}
+	// 91 rounds: log10(100) is 2.
+	let far = sv_inproc_interval(500, 91)
+	assert(far > 175000 && far <= 182000)
+}
+
+test "a round propagates the units and drops what they satisfy" {
+	// x0; -x0 | x1; x1 | x2 | x3; -x1 | x2 | x3.
+	let q = sv_sat_test_query(4, [
+		[sv_sat_test_neg(0), sv_sat_test_pos(1)],
+		[sv_sat_test_pos(1), sv_sat_test_pos(2), sv_sat_test_pos(3)],
+		[sv_sat_test_neg(1), sv_sat_test_pos(2), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(0)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	assert(!s.inproc_due())
+	s.stats.conflicts = 500
+	assert(s.inproc_due())
+	s.inprocess()
+	assert(!s.inproc_due() && s.decision_level() == 0)
+	assert(s.holds(sv_sat_test_pos(1)))
+	assert(s.inproc.rounds == 1 && s.inproc.satisfied == 2)
+	let answer = s.solve(1000)
+	assert(answer == SvSatAnswer::Sat)
+	assert(sv_sat_test_satisfied(q, s) == 4)
+}

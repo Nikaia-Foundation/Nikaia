@@ -217,6 +217,10 @@ pub fn sv_dimacs_line_set(
 			out = out
 				+ f"; bva definitions {a.defined}, clauses replaced {a.replaced}, clauses added {a.added}"
 		}
+		if s.inproc.rounds > 0 {
+			out = out
+				+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+		}
 		if g.switched_off > 0 {
 			out = out
 				+ f"; xor switched off: {g.switched_off} of {s.xor_dense_components()} dense components, {g.checks} checks, {g.hits} propagated or conflicted"

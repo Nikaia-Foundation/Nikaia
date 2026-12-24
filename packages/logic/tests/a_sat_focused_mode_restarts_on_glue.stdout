@@ -1,5 +1,5 @@
 pigeonhole 7-into-6: unsat
-stats: decisions 2780, propagations 17481, conflicts 983, restarts 219, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1146; learned 1013, learned literals 6362, minimized literals 3175, shrinkable literals 3376, shrunken literals 1099
+stats: decisions 2780, propagations 17481, conflicts 983, restarts 219, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1561; learned 1013, learned literals 6362, minimized literals 3175, shrinkable literals 3376, shrunken literals 1099; inprocessing rounds 1, satisfied clauses dropped 415
 random 3-SAT 100/426 seed 2: unsat
 stats: decisions 856, propagations 13464, conflicts 576, restarts 33, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1056; learned 630, learned literals 3175, minimized literals 1018, shrinkable literals 1197, shrunken literals 66
 random 3-SAT 100/426 seed 5: sat
