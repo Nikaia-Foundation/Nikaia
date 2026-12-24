@@ -1124,7 +1124,7 @@ jobs:
         if: matrix.shard == 'ledgers'
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: '22'
 
       - name: The Java binding prints what use.c prints

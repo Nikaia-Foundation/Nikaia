@@ -6808,10 +6808,11 @@ signature = "(n: i64) -> u32"
 
 [fn."sv_dimacs_model_holds"]
 sync = "inferred"
+keeps = ["s"]
 panics = true
 touches = []
 views = ["whole: borrowed", "s: borrowed"]
-signature = "(whole: ref SvQuery?, s: ref SvSat) -> bool"
+signature = "(whole: ref SvQuery?, keep s: ref SvSat) -> bool"
 
 [fn."sv_dimacs_read"]
 pub = true

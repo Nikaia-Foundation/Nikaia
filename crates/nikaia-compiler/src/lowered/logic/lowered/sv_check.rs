@@ -79,7 +79,7 @@ pub struct SvChecker {
 }
 
 pub(crate) fn sv_checker(query: &SvQuery, whole: bool) -> SvChecker {
-    let mut replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![], euf: sv_euf_index(&query.apps, query.columns) };
+    let replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![], euf: sv_euf_index(&query.apps, query.columns) };
     let mut failed: Option<SvVerdict> = None;
     for atom in query.atoms.iter() {
         let why = replay.row_known(&atom.row);

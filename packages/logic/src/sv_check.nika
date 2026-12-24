@@ -136,7 +136,7 @@ pub struct SvChecker {
 /// A checker for a log over `query` that took no step yet; `whole` as in
 /// `SvChecker`.
 fn sv_checker(query: ref SvQuery, whole: bool) -> SvChecker {
-	let mut replay = SvReplay {
+	let replay = SvReplay {
 		atoms: query.atoms.clone(),
 		entries: [],
 		columns: query.columns,
