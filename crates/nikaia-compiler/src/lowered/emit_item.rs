@@ -931,7 +931,7 @@ impl EmitState {
         let list = format!("nikaia_std::block::List<{}>", element);
         let layout = "core::alloc::Layout";
         let refused = "nikaia_std::block::AllocError";
-        let made = format!("Result<core::ptr::NonNull<[u8]>, {}>", refused);
+        let made = format!("::core::result::Result<core::ptr::NonNull<[u8]>, {}>", refused);
         let mut from_nothing = format!("let _ = layout;\n        Err({})", refused);
         let mut grows = format!("Err({})", refused);
         match method.ret_grown {
@@ -967,7 +967,7 @@ impl EmitState {
         out.push(&format!("impl core::ops::Deref for {} {{\n    type Target = {};\n    fn deref(&self) -> &{} {{\n        &self.0\n    }}\n}}\n", owner, list, list));
         out.push(&format!("impl core::ops::DerefMut for {} {{\n    fn deref_mut(&mut self) -> &mut {} {{\n        &mut self.0\n    }}\n}}\n", owner, list));
         out.push(&format!("impl ::core::ops::Drop for {} {{\n    fn drop(&mut self) {{\n        if self.0.capacity() != 0 {{\n            // SAFETY: memory of the place, which its release gives back.\n            let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(self.0.as_mut_ptr()) }};\n            let _ = unsafe {{ {}({}) }};\n        }}\n    }}\n}}\n", owner, release, freed));
-        out.push(&format!("impl Default for {} {{\n    fn default() -> {} {{\n        {}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n", owner, owner, owner));
+        out.push(&format!("impl ::core::default::Default for {} {{\n    fn default() -> {} {{\n        {}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n", owner, owner, owner));
         out.push(&format!("impl core::fmt::Debug for {} {{\n    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{\n        core::fmt::Debug::fmt(&**self.0, f)\n    }}\n}}\n", owner));
         out.push(&format!("impl ::core::convert::From<Vec<{}>> for {} {{\n    #[track_caller]\n    fn from(items: Vec<{}>) -> {} {{\n        let mut list = {}::default();\n        list.extend_from_slice(&items);\n        list\n    }}\n}}\n", element, owner, element, owner, owner));
         out.push(&format!("#[allow(dead_code)]\nimpl {} {{\n", owner));
@@ -975,7 +975,7 @@ impl EmitState {
         out.push(&format!("    #[track_caller]\n    fn insert(&mut self, at: usize, item: {}) {{\n        self.0.insert_in(at, item, {})\n    }}\n", element, place));
         out.push(&format!("    #[track_caller]\n    fn reserve(&mut self, more: usize) {{\n        self.0.reserve_in(more, {})\n    }}\n", place));
         out.push(&format!("    #[track_caller]\n    fn reserve_exact(&mut self, more: usize) {{\n        self.0.reserve_in(more, {})\n    }}\n", place));
-        out.push(&format!("    #[track_caller]\n    fn extend<I: IntoIterator<Item = {}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n", element));
+        out.push(&format!("    #[track_caller]\n    fn extend<I: ::core::iter::IntoIterator<Item = {}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n", element));
         out.push(&format!("    #[track_caller]\n    fn extend_from_slice(&mut self, run: &[{}]) {{\n        self.0.extend_from_slice_in(run, {})\n    }}\n", element, place));
         out.push(&format!("    #[track_caller]\n    fn resize(&mut self, len: usize, item: {}) {{\n        self.0.resize_in(len, item, {})\n    }}\n", element, place));
         out.push(&format!("    #[track_caller]\n    fn append(&mut self, other: &mut {}) {{\n        self.extend_from_slice(other);\n        other.clear()\n    }}\n", list));
