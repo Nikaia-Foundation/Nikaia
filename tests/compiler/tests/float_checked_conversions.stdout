@@ -1,0 +1,21 @@
+1
+true
+true
+true
+4294967295
+true
+i32 -1 2147483647 true
+i32 -2147483648 true
+i64 9223372036854774784 true
+i64 -9223372036854775808 true
+u8 0 255 true
+u32 0 4294967295 true
+u64 18446744073709549568 true true
+inf true true true
+nan true true true true
+2 4 3
+7 -1
+1 1
+0 99
+1 256 256
+true 5000000000 1

@@ -1243,6 +1243,7 @@ grammar ParserGrammar {
 				args: [],
 				config: [],
 				generics: [],
+				copied_for: [],
 			}
 		}
 		| range:span(stream_attr frame_attr? KW_RULE fail("Only an entry can be `@stream`: its items are handed to the program's `for`, and only an entry is called by the program. Write `@stream entry rule`.")) -> {
@@ -1258,6 +1259,7 @@ grammar ParserGrammar {
 				args: [],
 				config: [],
 				generics: [],
+				copied_for: [],
 			}
 		}
 		| range:span(stream_attr frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_stream_alts) -> {
@@ -1274,6 +1276,7 @@ grammar ParserGrammar {
 				args: values.args,
 				config: values.config,
 				generics: generics ?? [],
+				copied_for: [],
 			}
 		}
 		| range:span(frame:frame_attr? entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" alts:g_alts) -> {
@@ -1290,6 +1293,7 @@ grammar ParserGrammar {
 				args: values.args,
 				config: values.config,
 				generics: generics ?? [],
+				copied_for: [],
 			}
 		}
 

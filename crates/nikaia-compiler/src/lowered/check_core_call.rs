@@ -1081,7 +1081,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         return check_core_grammar_call(state, world, host, &entered_path, args, config, span);
     }
     if !filled { check_core_an_instantiation(state, world, host, name, id_of(func) as i64, args, span); }
-    if !config.is_empty() && args.is_empty() && state.declares_a_type(world, name) && !check_core_a_constructor_with_options(world, name) {
+    if !config.is_empty() && args.is_empty() && state.a_type_with_a_literal(world, name) && !check_core_a_constructor_with_options(world, name) {
         state.a_literal_written_like_a_call(world, name, config, span);
         for option in config.iter() { check_core_expr(state, world, host, &option.value, span); }
         return check_core_call_named(name);
