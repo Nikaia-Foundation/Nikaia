@@ -1,0 +1,31 @@
+// Known defect: A tree written as a struct with optional children allocates a new box for every node it rebuilds (#5019)
+use std::mem
+
+struct Node { value: i64, left: Node?, right: Node? }
+
+fn build(d: i64) -> Node? {
+	if d == 0 { return null }
+	return Node { value: d, left: build(d - 1), right: build(d - 1) }
+}
+
+fn inc(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.value + 1, left: inc(n.left), right: inc(n.right) },
+	}
+}
+
+fn total(t: Node?) -> i64 {
+	return match t {
+		null => 0,
+		n => n.value + total(n.left) + total(n.right),
+	}
+}
+
+fn main() throws {
+	let t = build(4)
+	let before = mem::allocations()
+	let u = inc(t)
+	println(mem::allocations() - before)
+	println(total(u))
+}
