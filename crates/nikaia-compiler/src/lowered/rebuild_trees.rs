@@ -488,7 +488,7 @@ pub(crate) fn rebuild_only_lent(state: &CheckState, world: &CheckWorld<'_, '_, '
                 for arg in args.iter() {
                     if check_core_is_the_name(world, arg, name) {
                         if !state.facts.lent_args.contains(&node_key(arg)) { return false; }
-                        lent += 1;
+                        lent = lent.wrapping_add(1);
                     }
                 }
             },
@@ -695,10 +695,9 @@ pub(crate) fn rebuild_open_boxes<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let func = nikaia_std::boxed::open(func);
             if !config.is_empty() { return; }
             for at in rebuild_own_parts(&world.here, tree, func) {
-                if at < args.len() as i64 {
-                    open.push((&args[nikaia_std::index::at(at)]));
-                    rebuild_open_boxes(world, tree, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, open);
-                }
+                let part = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                open.push(match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue });
+                rebuild_open_boxes(world, tree, &part, open);
             }
         },
         _ => { },
@@ -742,7 +741,7 @@ impl EmitState {
                     if used.contains(&at) { taken.push(&format!("mut {}", held)); } else if looks_in { taken.push(&held); }
                     if looks_in {
                         { use ::core::fmt::Write as _; let _ = views.write_fmt(format_args!("let __nikaia_box{} = &{}; ", nest, held)); };
-                        nest += 1;
+                        nest = nest.wrapping_add(1);
                         continue;
                     }
                     if !used.contains(&at) { nest = self.emit_core_pattern_written(world, walk, &mut taken, host, part, false, -1, true, nest, depth, flow, scope)?; }

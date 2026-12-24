@@ -1018,7 +1018,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             if over_a_list && emit_match_is_otherwise(&arm.pattern) { out.push("#[allow(unreachable_patterns)] "); }
             let key = node_key(&arm.body);
             if self.facts.tree_arms.contains_key(&key) && self.emit_owned_subject(world, &walk, value) {
-                self.emit_owned_arm(world, walk, out, host, value, arm, depth + 1, flow, scope)?;
+                self.emit_owned_arm(world, walk, out, host, value, arm, depth.wrapping_add(1), flow, scope)?;
                 continue;
             }
             if arm.guard.is_none() && self.facts.taking_arms.contains_key(&key) {

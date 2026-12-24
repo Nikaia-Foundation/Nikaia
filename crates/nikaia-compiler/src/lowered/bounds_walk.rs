@@ -10653,7 +10653,8 @@ pub(crate) fn bounding_by_frame<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     let mut landed: collections::BTreeSet<String> = collections::BTreeSet::new();
     for at in nikaia_std::index::or(lands, || &[][..]) {
         let at = *at;
-        if at < handed.len() as i64 { landed.insert(nikaia_std::block::Text::from(match (&handed[nikaia_std::index::at(at)]).as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string())); }
+        let name = match nikaia_std::index::flat(handed.get(nikaia_std::count::of(at))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        landed.insert(nikaia_std::block::Text::from(name.to_string()));
     }
     let mut grown: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for name in changed.lengths.iter() {
