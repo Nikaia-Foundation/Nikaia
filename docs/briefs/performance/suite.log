@@ -1,0 +1,24 @@
+Gate: red short-checks
+2 steps red: nikaia run scripts/unproved.nika -- --check; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: overflow 999 (ledger 998)
+  bounds_walk.nika overflow 136 (ledger 135)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from 0e7fc2ddbd
+PERF check.gate 1137712358 1062689445 +7.06 per token 39204.42 37740.23 +3.88 counted again with the release build
+PERF check.chain 479666149 505379362 -5.09 per token 18237.56 19803.26 -7.91
+PERF brc.nikaia 16051067 16120481 -0.43
+PERF fannkuch-redux-v3.nikaia 23178934 23270516 -0.39
+PERF reverse-complement-v3.nikaia 4743533 4838225 -1.96
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 0e7fc2ddbd
+PERF check.gate 1132615334 1062689445 +6.58 per token 39028.78 37740.23 +3.41 over 2%
+Perf: red check.gate
+
+2 steps red: nikaia run scripts/unproved.nika -- --check; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
