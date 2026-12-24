@@ -182,7 +182,12 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
     if mine.is_empty() { return; }
     for at in 0..world.beside.len() as i64 {
         if at == world.here_at { continue; }
-        for (key, fields) in host.instantiations_beside(at, &state.modules) { if mine.contains(nikaia_std::index::as_text(&key.0)) { state.facts.unrolled.entry(key).or_insert(fields); } }
+        for (key, fields) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&key.0)) {
+                check_core_instantiate(state, world, &key.0, -1, &parse(&key.1), false);
+                state.facts.unrolled.entry(key).or_insert(fields);
+            }
+        }
     }
 }
 
