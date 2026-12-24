@@ -87,8 +87,8 @@ pub(crate) fn check_spread_arguments<H: CheckHost>(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 pub(crate) fn check_spread_noted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, before: i64) {
     let made = match world.here.spreads.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return };
-    let first = made.at + 1;
-    let last = made.at + made.width;
+    let first = made.at.saturating_add(1);
+    let last = made.at.saturating_add(made.width);
     let note = format!("The spread `..{}` passes {} values: arguments {} to {}.", written_expression(world.words, &made.value), made.width, first, last);
     let mut at: i64 = 0;
     for finding in state.findings.iter_mut() {

@@ -151,7 +151,7 @@ fn spread_names_before(expr: ref Expr) -> i64 {
 fn spread_names_of(items: ref Vec[Expr]) -> i64 {
 	let mut names = 0
 	for item in items {
-		names += spread_names_before(item)
+		names = names.saturating_add(spread_names_before(item))
 	}
 	return names
 }
@@ -162,10 +162,10 @@ pub fn spread_names(receiver: ref Expr, args: ref Vec[Expr], at: i64, value: ref
 	if spread_in_place(value) {
 		return 0
 	}
-	let mut names = 1 + spread_names_before(receiver)
+	let mut names = spread_names_before(receiver).saturating_add(1)
 	for (i, arg) in args.iter().enumerate() {
 		if i < at {
-			names += spread_names_before(arg)
+			names = names.saturating_add(spread_names_before(arg))
 		}
 	}
 	return names
@@ -239,7 +239,7 @@ pub fn spread_written(
 	let called = if binds { spread_bound(plan, receiver, true, span, lets) } else { receiver }
 	let mut i = -1
 	for arg in args.drain() {
-		i += 1
+		i = i.saturating_add(1)
 		if i < at && binds {
 			out.push(spread_bound(plan, arg, false, span, lets))
 		} else if i == at {

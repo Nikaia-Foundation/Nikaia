@@ -104,16 +104,16 @@ pub(crate) fn spread_names_before(expr: &Expr) -> i64 {
 
 pub(crate) fn spread_names_of(items: &[Expr]) -> i64 {
     let mut names: i64 = 0;
-    for item in items.iter() { names += spread_names_before(item); }
+    for item in items.iter() { names = names.saturating_add(spread_names_before(item)); }
     names
 }
 
 pub fn spread_names(receiver: &Expr, args: &[Expr], at: i64, value: &Expr) -> i64 {
     if spread_in_place(value) { return 0; }
-    let mut names = 1 + spread_names_before(receiver);
+    let mut names = spread_names_before(receiver).saturating_add(1);
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-        if i < at { names += spread_names_before(arg); }
+        if i < at { names = names.saturating_add(spread_names_before(arg)); }
     } } } }
     names
 }
@@ -179,7 +179,7 @@ pub fn spread_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, at: i6
     let called = if binds { spread_bound(plan, receiver, true, span, &mut lets) } else { receiver };
     let mut i: i64 = -1;
     for arg in args.into_iter() {
-        i += 1;
+        i = i.saturating_add(1);
         if i < at && binds { out.push(spread_bound(plan, arg, false, span, &mut lets)); } else if i == at {
             let items = spread_items(&spread);
             if !items.is_empty() {

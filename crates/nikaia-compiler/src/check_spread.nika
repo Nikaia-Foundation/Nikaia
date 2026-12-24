@@ -162,8 +162,8 @@ fn check_spread_noted(
 	before: i64,
 ) sync {
 	let made = world.here.spreads.get(node_key(expr)) ?? return
-	let first = made.at + 1
-	let last = made.at + made.width
+	let first = made.at.saturating_add(1)
+	let last = made.at.saturating_add(made.width)
 	let note = f"The spread `..{written_expression(world.words, made.value)}` passes {made.width} values: arguments {first} to {last}."
 	let mut at = 0
 	for mut finding in state.findings {
