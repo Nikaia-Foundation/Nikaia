@@ -42,12 +42,16 @@ exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <de
 CHECK <a still lane> started: queue/still merged with develop, the short checks, target/check-branch/still/check.log
 CHECKED still <merge of a still lane>: queue/still <a still lane> merged with develop, the short checks green
 exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/still <merge of a still lane>, other refs as they were
+== a branch whose std is older than the script
+CHECK <old work> started: claude/old merged with develop, the short checks, target/check-branch/old/check.log
+CHECKED old <merge of old work>: claude/old <old work> merged with develop, the short checks green
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
 == no such branch
 refused: claude/none not fetched: fatal: couldn't find remote ref refs/heads/claude/none
-exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/still <merge of a still lane>, other refs as they were
+exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
 == no name
 refused: a/b is no lane name (letters, digits, ., - and _)
-exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/still <merge of a still lane>, other refs as they were
+exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
 == another check runs
 CHECK waits: another check runs in this checkout
-exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/still <merge of a still lane>, other refs as they were
+exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were

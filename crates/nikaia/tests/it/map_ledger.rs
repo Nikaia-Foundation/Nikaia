@@ -33,7 +33,7 @@ fn ledger_of(
         },
     )
     .expect("the package reads");
-    (dir, program.contracts)
+    (dir, (*program.contracts).clone())
 }
 
 fn maps_of(ledger: &nikaia::testing::contracts::Ledger, function: &str) -> Vec<String> {

@@ -27,7 +27,7 @@ impl CheckSteps {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_steps_enter(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> i64 {
+pub(crate) fn check_steps_enter(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> i64 {
     let id = id_of(expr);
     let node = id as i64;
     let place = nikaia_std::index::or(match world.here.spans.get(&id) {

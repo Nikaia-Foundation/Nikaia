@@ -25,7 +25,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_thrown_type_with_no_error(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, thrown: &Ty, span: &Span) {
+    pub(crate) fn a_thrown_type_with_no_error(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, thrown: &Ty, span: &Span) {
         let name: String = match thrown {
             Ty::Named { name, view, .. } => { let view = *view; if view { String::from("") } else { nikaia_std::block::Text::from(name.to_string()) } },
             _ => String::from(""),
@@ -53,7 +53,7 @@ impl CheckState {
     pub(crate) fn a_handle_is_not_made_here(&mut self, handle: &str, span: &Span) { self.findings.push(check_refusal("NK1160", span, format!("You can't make a `{}` yourself: it's a handle a C library gives you.", handle), vec![format!("`{}` is declared `opaque`: only a C function can hand one out.", handle)], Some(format!("Call the function in the `extern \"C\"` block that returns a `{}`.", handle)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_length_that_may_not_fit(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, written: &str, buffer: &Expr, span: &Span) {
+    pub(crate) fn a_length_that_may_not_fit(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, buffer: &Expr, span: &Span) {
         let named = match buffer {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
             _ => String::from("the buffer"),
@@ -104,7 +104,7 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_parameter_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+pub(crate) fn check_literals_parameter_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     let mut releases: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for item in world.here.items.iter() {
         match &item.node {
@@ -138,12 +138,12 @@ pub(crate) fn check_literals_parameter_words(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_no_ref_word(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) { for arg in args.iter() { if arg.is_ref { state.a_ref_word_out_of_place(&world.here.text(arg.name), &arg.span); } } }
+pub(crate) fn check_literals_no_ref_word(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) { for arg in args.iter() { if arg.is_ref { state.a_ref_word_out_of_place(&world.here.text(arg.name), &arg.span); } } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_literals_declared_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declared: &TraitMethod) {
+pub(crate) fn check_literals_declared_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declared: &TraitMethod) {
     let declaration = world.here.text(declared.name);
     for arg in declared.args.iter() {
         let parameter = world.here.text(arg.name);
@@ -164,21 +164,21 @@ pub(crate) fn check_literals_declared_words(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_a_whole_number(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+pub(crate) fn check_literals_a_whole_number(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     let name = world.here.text(ty.name);
     !ty.is_view && !ty.is_nullable && ty.generics.is_empty() && nikaia_std::list::contains(&vec!["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "int"], &name)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_an_address(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+pub(crate) fn check_literals_an_address(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     let name = world.here.text(ty.name);
     !ty.is_view && ty.generics.len() == 1 && (name == "raw::PointerMut" || name == "raw::Pointer" || name == "PointerMut" || name == "Pointer")
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_crosses_by_value(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+pub(crate) fn check_literals_crosses_by_value(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     if ty.is_view || ty.is_nullable || !ty.generics.is_empty() { return false; }
     let name = world.here.text(ty.name);
     if nikaia_std::list::contains(&vec!["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "int", "f32", "f64", "float", "bool", "scalar"], &name) { return true; }
@@ -194,14 +194,14 @@ pub(crate) fn check_literals_crosses_by_value(world: &CheckWorld<'_, '_, '_, '_,
     false
 }
 
-pub(crate) fn check_literals_declaration_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, declarations: &[Spanned<TraitMethod>], named: &str) -> Option<TraitMethod> {
+pub(crate) fn check_literals_declaration_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declarations: &[Spanned<TraitMethod>], named: &str) -> Option<TraitMethod> {
     for other in declarations.iter() { if world.here.text(other.node.name) == named { return Some(other.node.clone()); } }
     None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, a_list: bool) -> bool {
+pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, a_list: bool) -> bool {
     let declaration = world.here.text(declared.node.name);
     let mut misfit: Option<String> = None;
     if !a_list { misfit = Some(nikaia_std::block::Text::from("`released by` and `grown by` are written after a result that is not a `Vec[T]`: they name how memory the caller owns is given back and grown.")); } else if declared.node.ret_of.is_some() { misfit = Some(nikaia_std::block::Text::from("`of` is written after a `Vec[T]` result: memory the caller owns is no view of a handle.")); } else if declared.node.ret_released.is_none() { misfit = Some(format!("`{}` hands back a `Vec[T]` without saying how its memory is given back: `released by` names the declaration that frees it.", declaration)); } else if declared.node.ret_len.is_none() { misfit = Some(format!("`{}` hands back a `Vec[T]` without saying how many elements it holds: `len` says where the length comes from.", declaration)); }
@@ -249,11 +249,11 @@ pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_a_handle_parameter(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, arg: &FnArg) -> bool { !arg.ty.is_view && releases.contains_key(nikaia_std::index::as_text(&(world.here.text(arg.ty.name)))) }
+pub(crate) fn check_literals_a_handle_parameter(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, arg: &FnArg) -> bool { !arg.ty.is_view && releases.contains_key(nikaia_std::index::as_text(&(world.here.text(arg.ty.name)))) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_a_constant(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn check_literals_a_constant(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in world.here.items.iter() {
         match &item.node {
             Item::Comptime { name: constant, .. } => {
@@ -269,7 +269,7 @@ pub(crate) fn check_literals_a_constant(world: &CheckWorld<'_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>) {
+pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>) {
     let declaration = world.here.text(declared.node.name);
     let mut a_run = false;
     match &declared.node.ret_type {
@@ -316,7 +316,7 @@ pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_literals_length_source(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, source: &Expr) {
+pub(crate) fn check_literals_length_source(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, source: &Expr) {
     let declaration = world.here.text(declared.node.name);
     let shown = written_expression(world.words, source);
     let mut why: Option<String> = Some(format!("`len {}` is none of the four sources a length is taken from.", shown));
