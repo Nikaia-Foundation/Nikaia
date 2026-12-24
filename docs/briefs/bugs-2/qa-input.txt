@@ -1,0 +1,112 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+   |
+help: consider removing the workspace dependency `thiserror`
+
+running 2795 tests
+i...................................................................................... 87/2795
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2795
+....................................................................................... 261/2795
+....................................................................................... 348/2795
+....................................................................................... 435/2795
+....................................................................................... 522/2795
+....................................................................................... 609/2795
+....................................................................................... 696/2795
+.................................................................................iii... 783/2795
+..................................................................ii................... 870/2795
+....................................................................................... 957/2795
+....................................................................................... 1044/2795
+....................................................................................... 1131/2795
+.........................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.............................................................. 1218/2795
+....................................................................................... 1305/2795
+.test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+...................................................................................... 1392/2795
+................iiiii.................................................................. 1479/2795
+....................................................................................... 1566/2795
+....................................................................................... 1653/2795
+....i.................................................................................. 1740/2795
+....................................................................................... 1827/2795
+....................................................................................... 1914/2795
+........................................ 1954/2795
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2042/2795
+....................................................................................... 2129/2795
+....................................................................................... 2216/2795
+....................................................................................... 2303/2795
+....................................................................................... 2390/2795
+....................................................................................... 2477/2795
+....................................................................................... 2564/2795
+....................................................................................... 2651/2795
+....................................................................................... 2738/2795
+.........................................................
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (2373) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_throw_through_a_module_alias_raises_the_module_s_error.nika:40: for n in 1..2 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2782 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 431.70s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+6e23c1c34c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d2ca5c9426 a pattern over a struct of a module or package types the fields it binds
+7ba5976312 a throw through a use ... as alias raises the module's error, and a thrown module struct its own type
+a0c6b6e07c known defect: a throw through a use ... as alias raises the alias's name, not the module's error
+fad9cc676b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4ff977e68c a pattern through a use ... as alias names the module the alias stands for
+0a04dee140 an enum of one variant is written by its type's name in a hole, a comptime, a race arm and a grammar too
+db2b2ba990 a match over a whole for mut element or let mut view changes its parts in place, as over a mut parameter
+b2553c052f known defect: a pattern through a use ... as alias lowers the alias into Rust
+0837c477e5 ledgers: regenerate for the tree under test
+06f5131aaf lowered: the fixed point on develop
+1022b948a2 tests: pre_push_generated shows standard error when pre-push panics
+cbce34e491 check, emit: the literals of a range or list written into a `for` carry the type its uses decided
+9601b27fdc Kani mode: a `for` over an inclusive range is unwound, not contracted
+2cefa7a739 check: a `??` beside borrowed text takes an `if` or a `match` of literals as its fallback
+52d216feff tests: known defects, a range between literals in a `for` carries no type
+ad6643e346 check, emit, std: a std method written in Nikaia is handed code as another package's function is, and io::stdout().whole
+130f98f4ba Regenerate the lowered index and the proof book on red/next (batch E)
+ece4b74b8b tests: three tests start their processes with process::command
+3764a8785a tests: a handler reads the message of its parameter of code's failure and passes it on
+e447dc4bc0 check, emit: throw error passes several errors on to the catch around it, and a pausing par_iter for_each fails with every failure
+e771de8c71 tests: known defects, several errors passed on to a catch, a pausing for_each that fails, an error with a view
+deb5c7eeb9 emit: a throw in a lambda handed to a step fails in the lambda's own channel, with its site
+2a26bd34a9 tests: known defect, a throw in a lambda handed to a sequence's step
+ce0a341fee ledgers: regenerate for the tree under test
+9555797cf9 Regenerate the lowered index, the proof books and the lock files on red/next
+9df702b0ac tests: a method's error read in its catch, a parameter's failure passed on, a claim against null
+39264e0052 tests: a stale entry a worker searched again is written
+b4779f8316 ledgers: regenerate for the tree under test
+8fb424a04c throws: a method's parameter of code is a place, and its ledger says from(p)
+1a32502431 emit: a method's failure is caught and handed on in its own channel
+509bb5a248 tests: known defects, a method's failure channel and its parameter of code
+c9cbdf6d3c Regenerate the lowered index and the proof book on red/next
+8f037fd5a2 emit: a handler passes a function value's failure on into a sum
+581ab81865 tests: known defect, a handler passes a function value's failure on into a sum
+977891ad88 A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+
+Briefs and reports of this batch (docs/briefs/bugs-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4034.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4034.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4035.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4035.md.report.md
