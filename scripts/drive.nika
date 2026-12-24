@@ -8,6 +8,7 @@
 //     nikaia run scripts/drive.nika -- --land DIR
 //     nikaia run scripts/drive.nika -- --repair DIR
 //     nikaia run scripts/drive.nika -- --check DIR
+//     nikaia run scripts/drive.nika -- --check-branch BRANCH NAME
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
 //     nikaia run scripts/drive.nika -- --watch DIR [--focus] [the flags of a run]
 //
@@ -181,7 +182,9 @@
 // that skipped a step, was stopped or lost its end is incomplete and runs
 // again. The lane directory holds `check-result.txt` (what the next turn
 // handles) and `check.log`. `--check DIR` takes one such turn without a
-// driver. NIKAIA_DRIVE_CHECK_LIMIT_MIN (240), NIKAIA_DRIVE_CHECK_POLL (10
+// driver. `--check-branch BRANCH NAME` is the collector's: it tests a
+// stranded branch the same way and sets `checked/<NAME>`, of the kind
+// `collected`; it never pushes the branch (drive_check_branch). NIKAIA_DRIVE_CHECK_LIMIT_MIN (240), NIKAIA_DRIVE_CHECK_POLL (10
 // seconds) and NIKAIA_DRIVE_CHECK_MEM_MB (fakes the free memory) are for tests.
 //
 // **Builders commit, the driver checks and pushes straight to develop**
@@ -5682,6 +5685,99 @@ fn drive_check_repair(exe: String, dir: String, sha: String, verdict: String, wh
 	drive_append(f"{dir}/unpushed.txt", qa)
 }
 
+// `--check-branch BRANCH NAME`, the collector's tool (#4838; owner,
+// 2026-12-24): tests the branch BRANCH of origin alone as a lane's driver
+// tests its lane (merged with develop, the complete suite) and sets
+// `checked/<NAME>` when it is green, so stranded work gets the same mark by
+// the same code. It pushes nothing else, the branch least of all. Waits for
+// the suite; called again it goes on with one that runs, and with a mark
+// whose push failed. The log is in `target/check-branch/<NAME>/check.log`.
+// Exit 0 when the branch is marked, 1 when it is red or does not merge with
+// develop, 3 when no result was had (no room, another suite, incomplete).
+fn drive_check_branch(branch: String, name: String) throws {
+	drive_lane_name(name)
+	let from = f"refs/heads/{branch}"
+	if !process::is_operand(branch) || !process::command("git", ["check-ref-format", from.clone()]).run().ok {
+		println(f"refused: {branch} is no branch name")
+		process::exit(2)
+	}
+	// `checked/<lane>` is that lane's own mark.
+	if branch != f"queue/{name}" && process::command("git", ["ls-remote", "origin", f"refs/heads/queue/{name}"]).run().stdout.trim() != "" {
+		println(f"refused: {name} is a lane (queue/{name}); its mark is its driver's, take another name")
+		process::exit(2)
+	}
+	let fetched = process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+{from}:refs/remotes/origin/{branch}"]).run()
+	if !fetched.ok {
+		println(f"refused: {branch} not fetched: {fetched.stderr.trim()}")
+		process::exit(2)
+	}
+	for space in ["checked", "checked-at"] {
+		process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+refs/heads/{space}/{name}:refs/remotes/origin/{space}/{name}"]).run()
+	}
+	let sha = drive_operand(process::command("git", ["rev-parse", f"refs/remotes/origin/{branch}"]).run().stdout.trim().clone())
+	let (marked, _, _) = drive_check_marked(name)
+	if marked != "" && process::command("git", ["merge-base", "--is-ancestor", sha.clone(), drive_operand(marked.clone())]).run().ok {
+		println(f"CHECKED {name} {drive_short(marked)}: holds {branch} {drive_short(sha)} already")
+		return
+	}
+	let dir = f"target/check-branch/{name}"
+	process::command("mkdir", ["-p", dir.clone()]).run()
+	drive_check_gone()
+	let result = f"{dir}/check-result.txt"
+	if fs::exists(drive_check_claim(), drive_here()) {
+		let run: Vec[String] = drive_read(f"{drive_check_claim()}/run").trim().split(" ").collect()
+		if run.len() != 4 || run[3] != dir {
+			println("CHECK waits: another complete suite runs in this checkout")
+			process::exit(3)
+		}
+		println(f"CHECK {drive_short(run[0])} runs already, {dir}/check.log")
+	} else if !drive_read(result).starts_with("unmarked ") {
+		process::command("rm", ["-f", result.clone()]).run()
+		let state = drive_develop_state()
+		if state.starts_with("red ") { println(f"develop {drive_develop_said(state)}: its failure would be {name}'s too") }
+		let room = drive_check_room(drive_exe(), dir)
+		if room != "" {
+			println(f"CHECK waits: {room}")
+			process::exit(3)
+		}
+		let why = drive_check_start(sha, name, "collected", dir)
+		if why != "" {
+			println(f"CHECK not started: {why}")
+			process::exit(3)
+		}
+		println(f"CHECK {drive_short(sha)} started: the complete suite of {branch}, {dir}/check.log")
+	}
+	while fs::exists(drive_check_claim(), drive_here()) {
+		process::command("sleep", ["1"]).run()
+		drive_check_gone()
+	}
+	let words: Vec[String] = drive_read(result).trim().splitn(3, " ").collect()
+	let verdict = words[0].clone()
+	let tested = if words.len() > 1 { words[1].clone() } else { "" }
+	let what = if words.len() > 2 { words[2].clone() } else { "" }
+	// Only what holds the branch as it is now says something about it.
+	if (verdict == "green" || verdict == "unmarked")
+		&& !process::command("git", ["merge-base", "--is-ancestor", sha.clone(), drive_operand(tested.clone())]).run().ok {
+		process::command("rm", ["-f", result]).run()
+		println(f"CHECK {drive_short(tested)} {verdict}, but {branch} has moved to {drive_short(sha)}: call it again")
+		process::exit(3)
+	}
+	if verdict == "unmarked" {
+		let why = drive_check_mark(tested, name, "collected")
+		if why != "" {
+			println(f"CHECK {drive_short(tested)} green, not marked: {why}; call it again")
+			process::exit(3)
+		}
+	}
+	process::command("rm", ["-f", result]).run()
+	if verdict == "green" || verdict == "unmarked" {
+		println(f"CHECKED {name} {drive_short(tested)}: {branch} {drive_short(sha)} merged with develop, the complete suite green")
+		return
+	}
+	println(f"CHECK {drive_short(sha)} {if verdict == "" { "incomplete" } else { verdict }}, no mark: {what} ({dir}/check.log)")
+	process::exit(if verdict == "red" || verdict == "conflict" { 1 } else { 3 })
+}
+
 // The red log text of CI run ID: per job matching the jq condition FILTER
 // what failed and its last 200 lines, then `Gate: red <job names>`.
 fn drive_ci_red(
@@ -10151,6 +10247,12 @@ fn main() throws {
 	}
 	if args.len() == 2 && args[1] == "--check-wait" {
 		drive_check_wait()
+		return
+	}
+	// `--check-branch BRANCH NAME`: the collector's, a foreign branch tested
+	// and marked as a lane's work is.
+	if args.len() == 4 && args[1] == "--check-branch" {
+		drive_check_branch(args[2].clone(), args[3].clone())
 		return
 	}
 	if args.len() == 2 && args[1] == "--queue-list" {
