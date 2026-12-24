@@ -1,0 +1,66 @@
+two functions
+f a
+f b
+g n
+f n
+g a
+g b
+f a
+f b
+g a
+g b
+fn(i64, i64) -> i64, then fn(i64) -> i64: -42
+struct and function
+x 1
+y 2
+a
+b
+name Ada
+age 3
+n
+two structs
+x 1
+y 2
+name Ada
+age 3
+name Ada
+age 3
+x 1
+y 2
+x 1
+y 2
+x 1
+y 2
+x=1 name=Ada
+x=1 age=3
+y=2 name=Ada
+y=2 age=3
+name Ada
+age 3
+x 1
+y 2
+struct and enum
+x 1
+y 2
+Blue
+not the first
+x 1
+y 2
+methods
+r a
+r b
+r n
+r x 1
+r y 2
+r name Ada
+r age 3
+42
+2
+r x 1
+r y 2
+r n
+made name
+made age
+held a
+held b
+Point

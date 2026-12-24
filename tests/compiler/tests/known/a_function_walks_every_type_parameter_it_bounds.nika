@@ -1,0 +1,185 @@
+// Known defect: A function walks the shape of every type parameter it bounds, in methods too (#4711)
+//
+// ADR-304 D4, ADR-type-kinds-v1 D11, ADR-function-reflection-v1 D1: a type
+// parameter bound by `Struct`, `Enum` or `Fn` is walked wherever it stands,
+// several in one function, in a free function and in a method.
+struct User {
+	name: String,
+	age: i64,
+}
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+enum Shade {
+	Red,
+	Blue,
+}
+
+fn add(a: i64, b: i64) -> i64 {
+	return a + b
+}
+
+fn neg(n: i64) -> i64 {
+	return -n
+}
+
+// Two functions, both walked and both called.
+fn two_functions[F: Fn, G: Fn](f: F, g: G) throws {
+	for p in F::params {
+		println(f"f {p.name}")
+	}
+	for p in G::params {
+		println(f"g {p.name}")
+	}
+}
+
+fn chained[F: Fn, G: Fn](f: F, g: G) throws {
+	println(f"{F::name}, then {G::name}: {g(f(20, 22))}")
+}
+
+// A struct and a function.
+fn struct_and_function[T: Struct, F: Fn](v: T, f: F) throws {
+	for field in T::fields {
+		println(f"{field.name} {field.of(v)}")
+	}
+	for p in F::params {
+		println(p.name)
+	}
+}
+
+// Two structs, one loop after the other and one inside the other.
+fn two_structs[T: Struct, U: Struct](v: ref T, w: ref U) throws {
+	for field in T::fields {
+		println(f"{field.name} {field.of(v)}")
+	}
+	for field in U::fields {
+		println(f"{field.name} {field.of(w)}")
+	}
+}
+
+fn crossed[T: Struct, U: Struct](v: ref T, w: ref U) throws {
+	for a in T::fields {
+		for b in U::fields {
+			println(f"{a.name}={a.of(v)} {b.name}={b.of(w)}")
+		}
+	}
+}
+
+fn struct_and_enum[T: Struct, E: Enum](v: ref T, e: ref E) throws {
+	for field in T::fields {
+		println(f"{field.name} {field.of(v)}")
+	}
+	for one in E::variants {
+		if one.is(e) {
+			println(one.name)
+		}
+	}
+}
+
+// The walked parameter is not the first one.
+fn second[A, T: Struct](a: A, v: ref T) throws {
+	for field in T::fields {
+		println(f"{field.name} {field.of(v)}")
+	}
+}
+
+// Both handed on, the other way round.
+fn outer[A: Struct, B: Struct](a: ref A, b: ref B) throws {
+	two_structs(b, a)
+}
+
+struct Runner {
+	label: String,
+	count: i64,
+}
+
+impl Runner {
+	fn run[F: Fn](ref self, f: F) throws {
+		for p in F::params {
+			println(f"{self.label} {p.name}")
+		}
+	}
+
+	fn show[T: Struct](ref self, v: ref T) throws {
+		for field in T::fields {
+			println(f"{self.label} {field.name} {field.of(v)}")
+		}
+	}
+
+	fn tally[F: Fn](mut self, f: F) -> i64 {
+		for p in F::params {
+			self.count += 1
+		}
+		return f(20, 22)
+	}
+
+	fn both[T: Struct, F: Fn](ref self, v: ref T, f: F) throws {
+		for field in T::fields {
+			println(f"{self.label} {field.name} {field.of(v)}")
+		}
+		for p in F::params {
+			println(f"{self.label} {p.name}")
+		}
+	}
+
+	fn made[T: Struct](v: ref T) throws {
+		for field in T::fields {
+			println(f"made {field.name}")
+		}
+	}
+}
+
+struct Holder[T] {
+	item: T,
+}
+
+impl Holder[T] {
+	fn run[F: Fn](ref self, f: F) throws {
+		for p in F::params {
+			println(f"held {p.name}")
+		}
+	}
+
+	fn tell(ref self) throws {
+		println(T::name)
+	}
+}
+
+fn main() throws {
+	let p = Point { x: 1, y: 2 }
+	let u = User { name: "Ada", age: 3 }
+	println("two functions")
+	two_functions(add, neg)
+	two_functions(neg, add)
+	two_functions(add, add)
+	chained(add, neg)
+	println("struct and function")
+	struct_and_function(Point { x: 1, y: 2 }, add)
+	struct_and_function(User { name: "Ada", age: 3 }, neg)
+	println("two structs")
+	two_structs(p, u)
+	two_structs(u, p)
+	two_structs(p, p)
+	crossed(p, u)
+	outer(p, u)
+	println("struct and enum")
+	struct_and_enum(p, Shade::Blue)
+	println("not the first")
+	second(1, p)
+	println("methods")
+	let mut r = Runner { label: "r", count: 0 }
+	r.run(add)
+	r.run(neg)
+	r.show(p)
+	r.show(u)
+	println(r.tally(add))
+	println(r.count)
+	r.both(p, neg)
+	Runner::made(u)
+	let h = Holder { item: Point { x: 1, y: 2 } }
+	h.run(add)
+	h.tell()
+}
