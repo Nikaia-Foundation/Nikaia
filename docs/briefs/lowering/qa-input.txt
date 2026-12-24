@@ -1,0 +1,152 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/lowering/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+3 steps red: nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+nikaia run scripts/ledgers.nika -- --check
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+warning: the build cache could not be updated: failed to create cache directory /tmp/nikaia-scratch-10392-0-71647226/packages/parser-generator/target/nikaia/cache/47: No space left on device (os error 28)
+Error: making /tmp/nikaia-scratch-10392-0-71647226/packages/parser-generator/target/nikaia/publish: /tmp/nikaia-scratch-10392-0-71647226/packages/parser-generator/target/nikaia/publish: No space left on device (os error 28)
+
+packages/yaml: build failed
+warning: the build cache could not be updated: failed to create cache directory /tmp/nikaia-scratch-10392-0-71647226/packages/yaml/target/nikaia/cache/0f: No space left on device (os error 28)
+Error: making /tmp/nikaia-scratch-10392-0-71647226/packages/yaml/target/nikaia/publish: /tmp/nikaia-scratch-10392-0-71647226/packages/yaml/target/nikaia/publish: No space left on device (os error 28)
+
+tests/build-time: ledger current
+tests/compiler: build failed
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+tests/language: ledger current
+tests/page-examples: ledger current
+(the work gate not run: it needs the log of a green check)
+
+cargo clippy --all-targets
+   |
+help: consider removing the workspace dependency `thiserror`
+error: failed to write to `/home/user/Nikaia/target/debug/build/nikaia-compiler/4a59ac77783ed730/out/rmetapMEY0C/full.rmeta`: No space left on device (os error 28)
+
+error: could not compile `nikaia-compiler` (lib) due to 1 previous error
+error: couldn't create a temp dir: No space left on device (os error 28) at path "/home/user/Nikaia/target/debug/build/nikaia-compiler/426253e89f378607/out/rmetan1GUSo"
+
+error: could not compile `nikaia-compiler` (lib test) due to 1 previous error
+warning: unused dependency `hashbrown`
+  --> benches/fallible/Cargo.toml:15:1
+   |
+15 | hashbrown = { version = "0.17", default-features = false, features = ["allocator-api2", "inline-more"] }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `hashbrown`
+warning: unused dependency `crc32c`
+   --> crates/nikaia-std/Cargo.toml:120:1
+    |
+120 | crc32c = { path = "../unsafe/crc32c" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `crc32c`
+warning: unused dependency `float-lanes`
+   --> crates/nikaia-std/Cargo.toml:114:1
+    |
+114 | float-lanes = { path = "../unsafe/float-lanes" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `float-lanes`
+warning: unused dependency `low-bits`
+   --> crates/nikaia-std/Cargo.toml:111:1
+    |
+111 | low-bits = { path = "../unsafe/low-bits" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `low-bits`
+warning: unused dependency `sha256-ni`
+   --> crates/nikaia-std/Cargo.toml:122:1
+    |
+122 | sha256-ni = { path = "../unsafe/sha256-ni" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `sha256-ni`
+warning: unused dependency `single-lock`
+  --> crates/nikaia-std/Cargo.toml:98:1
+   |
+98 | single-lock = { path = "../unsafe/single-lock" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `single-lock`
+warning: unused dependency `which`
+  --> crates/orchestrator/Cargo.toml:16:1
+   |
+16 | which = "6.0"
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `which`
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: error nikaia build of benches/game/fannkuch-redux/speed.nika (log in /home/user/Nikaia/target/perfgate/fannkuch-redux-v3/build.log)
+
+3 steps red: nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+15de3ef1a badges: regenerate for the tree under test
+372832a4e Merge origin/develop into the lowering lane
+1408bd7c5 panics: a unit's result summaries come from its requires proof where that still holds
+e520d341f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6c19dcb1d panics: each file's offered derivations are worked out on every core
+
+Briefs and reports of this batch (docs/briefs/lowering/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/lowering/issue-5017.md
+/home/user/Nikaia/docs/briefs/lowering/issue-5017.md.report.md
+/home/user/Nikaia/docs/briefs/lowering/issue-5018.md
+/home/user/Nikaia/docs/briefs/lowering/issue-5018.md.report.md
