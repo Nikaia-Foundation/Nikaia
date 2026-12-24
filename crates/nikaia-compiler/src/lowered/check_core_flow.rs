@@ -1282,9 +1282,11 @@ pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &C
 #[inline(always)]
 pub(crate) fn check_core_flow_retype_error(state: &mut CheckState, ty: &Ty) {
     for frame in (nikaia_std::range::span(0, state.scope.len() as i64)).rev() {
-        for at in (nikaia_std::range::span(0, (*(&state.scope[nikaia_std::index::at(frame)])).len() as i64)).rev() {
-            if (&unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }[nikaia_std::index::at(at)]).name == "error" {
-                (*unsafe { nikaia_std::proven::slot(&mut state.scope, (frame) as usize) })[nikaia_std::index::at(at)].ty = ty.clone();
+        if frame < 0 || frame >= state.scope.len() as i64 { continue; }
+        for at in (nikaia_std::range::span(0, (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64)).rev() {
+            if at < 0 || at >= (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64 { continue; }
+            if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.name == "error" {
+                (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (frame) as usize)), (at) as usize) }).ty = ty.clone();
                 return;
             }
         }

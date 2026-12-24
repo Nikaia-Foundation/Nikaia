@@ -220,7 +220,12 @@ pub fn parser_compare_piece(files: &[(String, String)], piece: &str) -> Vec<Stri
 #[inline(always)]
 pub(crate) fn parser_compare_comments(source: &str) -> Result<String, __NikaiaThrows_ParseError__io_IoError> {
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for span in pg_comments(source)? { lines.push_in(nikaia_std::block::Text::from(nikaia_std::bytes::text_of_a_cut(&*source, nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(span.start as i64..span.end as i64)))?.to_string()), nikaia_std::block::place::Block); }
+    for span in pg_comments(source)? {
+        let start = span.start as i64;
+        let end = span.end as i64;
+        if start < 0 || start > end || end > source.as_bytes().len() as i64 { continue; }
+        lines.push_in(nikaia_std::block::Text::from(nikaia_std::bytes::text_of_a_cut(&*source, unsafe { nikaia_std::proven::cut(&source.as_bytes(), (start) as usize, (end) as usize) })?.to_string()), nikaia_std::block::place::Block);
+    }
     Ok(nikaia_std::block::Text::from(lines.join("\n")))
 }
 

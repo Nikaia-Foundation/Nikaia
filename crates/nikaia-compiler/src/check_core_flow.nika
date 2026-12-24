@@ -2053,7 +2053,13 @@ fn check_core_flow_error_in_its_arm(
 /// Gives the innermost `error` the type `ty`.
 fn check_core_flow_retype_error(mut state: CheckState, ty: ref Ty) sync {
 	for frame in (0..<state.scope.len()).rev() {
+		if frame < 0 || frame >= state.scope.len() {
+			continue
+		}
 		for at in (0..<state.scope[frame].len()).rev() {
+			if at < 0 || at >= state.scope[frame].len() {
+				continue
+			}
 			if state.scope[frame][at].name == "error" {
 				state.scope[frame][at].ty = ty.clone()
 				return

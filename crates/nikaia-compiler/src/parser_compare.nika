@@ -170,7 +170,13 @@ pub fn parser_compare_piece(files: Vec[(String, String)], piece: String) -> Vec[
 fn parser_compare_comments(source: String) -> String throws {
 	let mut lines: Vec[String] = []
 	for span in pg_comments(source) {
-		lines.push(source.bytes[span.start as i64..<span.end as i64].text().clone())
+		let start = span.start as i64
+		let end = span.end as i64
+		// A comment's span lies inside the source it was found in.
+		if start < 0 || start > end || end > source.bytes.len() {
+			continue
+		}
+		lines.push(source.bytes[start..<end].text().clone())
 	}
 	return lines.join("\n")
 }
