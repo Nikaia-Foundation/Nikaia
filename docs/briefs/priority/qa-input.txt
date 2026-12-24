@@ -1,0 +1,34 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+PERF check.gate 1120060904 1062689445 +5.40 per token 38596.17 37740.23 +2.27 counted again with the release build
+PERF check.chain 481631827 505379362 -4.70 per token 18312.30 19803.26 -7.53
+PERF brc.nikaia 16010739 16120481 -0.68
+PERF fannkuch-redux-v3.nikaia 24718386 23270516 +6.22 counted again with the release build
+PERF reverse-complement-v3.nikaia 4866261 4838225 +0.58 counted again with the release build
+Perf: basis callgrind-x86_64
+PERF check.gate 1120426438 1062689445 +5.43 per token 38608.76 37740.23 +2.30 over 2%
+PERF fannkuch-redux-v3.nikaia 24736110 23270516 +6.30 over 1%
+PERF reverse-complement-v3.nikaia 4866261 4838225 +0.58
+Perf: red check.gate fannkuch-redux-v3.nikaia
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from this tree\nPerf: compiler /home/user/Nikaia/target/release/nikaia built from this tree\n
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+c1e6ac2c40 ledgers: regenerate for the tree under test
+babdb7ba12 Merge remote-tracking branch 'origin/develop' into queue-priority
+0dbea45a0a Merge batch H (6f967920cc) into queue-priority
+aeea986470 The index of a generic copy's source item is guarded where it arrives
+8315f32bd8 The official package toml: read[T] and write[T], taken in by its first use
+2f3e0a8e10 A generic function of a package may hand its type to a grammar, or walk its shape, for a type only the caller declares
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
