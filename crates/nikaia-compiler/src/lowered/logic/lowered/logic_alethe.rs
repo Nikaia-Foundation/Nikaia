@@ -336,7 +336,7 @@ pub(crate) fn lg_bound_of(formula: &LgFormula) -> Option<LgLin> {
 
 pub(crate) fn lg_walk_atom(w: &mut LgWalked, lin: &LgLin, held: &LgHolding) -> Vec<LgItem> {
     w.held.push(LgHolding { step: nikaia_std::block::Text::from(held.step.to_string()), lits: held.lits.copy_owned() });
-    w.indexed.atom(lin.clone())
+    vec![w.indexed.atom(lin.clone())]
 }
 
 pub(crate) fn lg_walk(shown: &LgShown, held: &LgHolding, w: &mut LgWalked, ex: &mut LgExporting) -> Vec<LgItem> {
