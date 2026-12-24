@@ -212,14 +212,7 @@ impl SvSat {
 	/// round's ticks last.
 	fn inproc_eliminate(ref mut self) {
 		let nvars = self.var_count()
-		while self.inproc.gone.len() < nvars {
-			self.inproc.gone.push(false)
-			self.inproc.tried.push(false)
-			self.inproc.occurs.push([])
-			self.inproc.occurs.push([])
-			self.inproc.marked.push(false)
-			self.inproc.marked.push(false)
-		}
+		self.inproc_reserve(nvars)
 		let spent = self.stats.propagations - self.inproc.propagated
 		let budget = if spent > self.inproc.effort { spent } else { self.inproc.effort }
 		self.inproc.ticks = 0
@@ -259,6 +252,18 @@ impl SvSat {
 			self.inproc_forget_learned()
 			let gone = self.inproc.gone.clone()
 			self.heap_keep_out(gone)
+		}
+	}
+
+	/// Makes room for the state of `nvars` variables.
+	fn inproc_reserve(ref mut self, nvars: i64) {
+		while self.inproc.gone.len() < nvars {
+			self.inproc.gone.push(false)
+			self.inproc.tried.push(false)
+			self.inproc.occurs.push([])
+			self.inproc.occurs.push([])
+			self.inproc.marked.push(false)
+			self.inproc.marked.push(false)
 		}
 	}
 

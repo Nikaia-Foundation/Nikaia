@@ -1309,6 +1309,12 @@ panics = true
 touches = []
 signature = "(ref mut self, c: i64, on: bool)"
 
+[fn."SvSat::inproc_reserve"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref mut self, nvars: i64)"
+
 [fn."SvSat::inproc_resolve"]
 sync = "inferred"
 panics = true
@@ -7093,6 +7099,19 @@ panics = true
 places = true
 views = ["g: borrowed"]
 signature = "(g: ref SvGate) -> SvPoly"
+
+[fn."sv_gates_test_holds"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(clauses: ref Vec[Vec[u32]], bits: i64) -> bool"
+
+[fn."sv_gates_test_resolvents"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut s: SvSat, gated: bool) -> Vec[Vec[u32]]"
 
 [fn."sv_gauss"]
 sync = "inferred"
