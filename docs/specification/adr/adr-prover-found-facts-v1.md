@@ -248,7 +248,12 @@ Two questions the walk left open, decided the way D2 is, *only found*:
   D12 and, like it, never published (D14). A call
   in a cycle (a recursive `find`) takes the bound as D1's third pass takes a
   loop's: assumed, then proved at every return under the assumption. A
-  written `ensures` is read as it always was.
+  written `ensures` is read as it always was. **Of a result that may be
+  `null` it holds only where it is a value** (amended 2026-12-24): of `let at
+  = find(xs, 3)` the caller's walk knows `at == null || at < xs.len()`, and
+  the bound alone once `at` is known to be there (`at != null`, `at ??
+  return`). Held without the guard it said, on the path where the search
+  found nothing, that `xs` has an element.
 * **Two lists as long as each other** (`row_value[a]` beside `atoms[a]`): a
   found relation between two lists of one value or one body, holding where
   every change of the one's length is matched by the same change of the

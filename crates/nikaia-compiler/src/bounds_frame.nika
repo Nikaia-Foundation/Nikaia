@@ -235,6 +235,7 @@ fn frame_context(
 		whole_loops: collections::BTreeMap(),
 		whole_parts: collections::BTreeMap(),
 		whole_arms: collections::BTreeMap(),
+		null_calls: collections::BTreeSet(),
 		array_lengths: collections::BTreeMap(),
 		through_loops: false,
 		kani: false,
