@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+        ),
+        labels: [
+            CheckLabel {
+                span: Span {
+                    start: 382,
+                    end: 416,
+                },
+                word: "rebuilt",
+                text: "can fail while the part is out",
+                main: true,
+            },
+            CheckLabel {
+                span: Span {
+                    start: 382,
+                    end: 416,
+                },
+                word: "b",
+                text: "taken out of `e` here",
+                main: false,
+            },
+        ],
+        edit: None,
+    },
+    CheckFinding {
+        severity: Error,
+        span: Span {
+            start: 393,
+            end: 403,
+        },
+        code: "NK1106",
+        message: "`E::Add` holds an `E` of its own, but you're giving it a view of an `E`.",
+        notes: [],
+        help: Some(
+            "Write `.clone()` to turn this view into a value of its own.",
+        ),
+        labels: [],
+        edit: None,
+    },
+]
+  left: ["NK2108", "NK1106"]
+ right: ["NK2108"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (24883) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_variable_given_back_beside_a_shadowing_name_is_read_again.nika:67: for i in 0..2 {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_shadowing_name_gives_the_outer_variable_nothing_back.nika:47: for i in 0..2 {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_part_of_a_variant_takes_what_a_field_takes.nika:150: for which in 0..7 {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_value_given_out_of_a_block_is_the_blocks_own.nika:83: for i in 0..2 {
+
+
+failures:
+    mut_parameter_parts::a_failing_call_inside_the_value_that_is_assigned_back_is_between
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 396.11s
+
+error: test failed, to rerun pass `-p nikaia --test it`
