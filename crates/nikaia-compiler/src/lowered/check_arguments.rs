@@ -622,7 +622,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 continue;
             }
         }
-        let view_into_option = kept && check_arguments_a_plain_string_option(&want) && a_plain_str_view(&found_here);
+        let text_into_option = kept && check_arguments_a_plain_string_option(&want) && a_plain_str_view(&found_here);
+        let view_into_option = text_into_option || kept && check_core_places_a_view_into_an_option(&state, world, &found_here, &want);
         let mut how: Option<FactWrap> = None;
         if !view_into_option { how = check_widened_slot(state, world, host, &found_here, &want, given_here, span); }
         if how.is_some() {
@@ -685,7 +686,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))];
         let mut help: String = way_out_of_a_mismatch(&found_here, &want); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-        let kept_into: Ty = if view_into_option { string } else { want.clone() };
+        let kept_into: Ty = if text_into_option { string } else { want.clone() };
         let why = state.a_view_kept(&found_here, &kept_into, (named).as_deref(), &keeper);
         let mut said_kept = false;
         if why.is_some() {
@@ -694,7 +695,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             help = nikaia_std::block::Text::from(kept_why.help.to_string());
             said_kept = true;
         } else if found_here.is_a_view() && unviewed_type(&found_here).fits(&want) {
-            notes.push(format!("This is a view: it points into a `{}` that something else owns.", want.shown()));
+            let viewed = if view_into_option { unviewed_type(&found_here) } else { want.clone() };
+            notes.push(format!("This is a view: it points into a `{}` that something else owns.", viewed.shown()));
             notes.push(format!("{}, so it needs one of its own.", capitalised(&keeper)));
             help = format!("Write `.clone()` to hand `{}` a copy of its own.", key);
             said_kept = true;
