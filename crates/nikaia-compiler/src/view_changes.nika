@@ -358,13 +358,13 @@ fn vc_rooted(expr: ref Expr, name: String, ask: ref VcAsk) -> bool {
 
 /// The place a read names, down its fields (`walk.state.summaries` for
 /// `walk.state.summaries[k]`): an element is read as part of its container.
-fn vc_path_of(expr: ref Expr, ask: ref VcAsk) -> String {
+fn vc_path_of(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> String {
 	return match expr {
-		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
-		Expr::Field { base, name, .. } => f"{vc_path_of(base, ask)}.{ask.names.resolve(name)}",
-		Expr::Index { base, .. } => vc_path_of(base, ask),
-		Expr::SafeField { base, .. } => vc_path_of(base, ask),
-		Expr::Unary { expr, .. } => vc_path_of(expr, ask),
+		Expr::Variable(name, _) => names.resolve(name).clone(),
+		Expr::Field { base, name, .. } => f"{vc_path_of(base, names)}.{names.resolve(name)}",
+		Expr::Index { base, .. } => vc_path_of(base, names),
+		Expr::SafeField { base, .. } => vc_path_of(base, names),
+		Expr::Unary { expr, .. } => vc_path_of(expr, names),
 		else => "",
 	}
 }
@@ -547,12 +547,12 @@ fn vc_call_at(
 			}
 			// An argument made in the call is read before the receiver is
 			// lent; a place read or a lambda is read while it is (#1300).
-			let path = vc_path_of(receiver, ask)
+			let path = vc_path_of(receiver, ask.names)
 			let mut receiver_read: Vec[i64] = []
 			if path != "" {
 				for j in 0..<args.len() {
 					let bound_ahead = made_in_the_call(args[j]) && !emit_arg_is_closure(args[j])
-					if !bound_ahead && vc_reads_path(args[j], path, ask, holes_of) {
+					if !bound_ahead && vc_reads_path(args[j], path, ask.names, holes_of) {
 						receiver_read.push(j)
 					}
 				}
@@ -588,7 +588,7 @@ fn vc_call_at(
 				if !vc_lent_mut(callee, i, ask) {
 					continue
 				}
-				let path = vc_path_of(args[i], ask)
+				let path = vc_path_of(args[i], ask.names)
 				lent_mut.push((root.clone(), path.clone()))
 				lent_at.push(i)
 				// An argument before it is read before the `&mut` is made,
@@ -597,7 +597,7 @@ fn vc_call_at(
 				// read or a lambda after it reads `root` under the `&mut`.
 				for j in i + 1..<args.len() {
 					let bound_ahead = made_in_the_call(args[j]) && !emit_arg_is_closure(args[j])
-					if !bound_ahead && vc_reads_path(args[j], path, ask, holes_of) {
+					if !bound_ahead && vc_reads_path(args[j], path, ask.names, holes_of) {
 						lent_and_read.push(root.clone())
 						break
 					}
@@ -921,7 +921,7 @@ fn vc_changes_argument(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 fn vc_reads_path(
 	expr: ref Expr,
 	path: String,
-	ask: ref VcAsk,
+	names: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	let place = match expr {
@@ -931,64 +931,79 @@ fn vc_reads_path(
 		Expr::Index { .. } => true,
 		else => false,
 	}
-	let read = vc_path_of(expr, ask)
+	let read = vc_path_of(expr, names)
 	if place && read != "" && !read.starts_with(".") {
 		if read == path || read.starts_with(f"{path}.") || path.starts_with(f"{read}.") {
 			return true
 		}
-		// The index of an element is read as well: `w[v[0]]`.
-		match expr {
-			Expr::Index { index, .. } => return vc_reads_path(index, path, ask, holes_of),
-			else => return false,
-		}
+		// The index of each element on the way is read as well: `w[v[0]]`,
+		// `w[v[0]].name`.
+		return vc_indices_read_path(expr, path, names, holes_of)
 	}
 	if check_visit_has_holes(expr) {
 		for hole in holes_of(expr) {
-			if vc_reads_path(hole, path, ask, holes_of) {
+			if vc_reads_path(hole, path, names, holes_of) {
 				return true
 			}
 		}
 	}
 	for child in check_visit_children(expr) {
-		if vc_reads_path(child, path, ask, holes_of) {
+		if vc_reads_path(child, path, names, holes_of) {
 			return true
 		}
 	}
 	// A lambda's body runs under the `&mut`, an arm's block as well.
 	for block in check_visit_expr_blocks(expr) {
-		if vc_block_reads_path(block, path, ask, holes_of) {
+		if vc_block_reads_path(block, path, names, holes_of) {
 			return true
 		}
 	}
 	return false
 }
 
+/// Whether an index written on the way to the place `expr` reads `path`.
+fn vc_indices_read_path(
+	expr: ref Expr,
+	path: String,
+	names: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	return match expr {
+		Expr::Index { base, index, .. } => vc_reads_path(index, path, names, holes_of)
+			|| vc_indices_read_path(base, path, names, holes_of),
+		Expr::Field { base, .. } => vc_indices_read_path(base, path, names, holes_of),
+		Expr::SafeField { base, .. } => vc_indices_read_path(base, path, names, holes_of),
+		Expr::Unary { expr, .. } => vc_indices_read_path(expr, path, names, holes_of),
+		else => false,
+	}
+}
+
 fn vc_block_reads_path(
 	block: ref Block,
 	path: String,
-	ask: ref VcAsk,
+	names: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	for each in block.stmts {
 		let read = match each.node {
-			Stmt::Let { value, .. } => vc_reads_path(value, path, ask, holes_of),
-			Stmt::Comptime { value, .. } => vc_reads_path(value, path, ask, holes_of),
-			Stmt::Assign { target, value, .. } => vc_reads_path(target, path, ask, holes_of)
-				|| vc_reads_path(value, path, ask, holes_of),
-			Stmt::For { iter, .. } => vc_reads_path(iter, path, ask, holes_of),
-			Stmt::While { cond, .. } => vc_reads_path(cond, path, ask, holes_of),
+			Stmt::Let { value, .. } => vc_reads_path(value, path, names, holes_of),
+			Stmt::Comptime { value, .. } => vc_reads_path(value, path, names, holes_of),
+			Stmt::Assign { target, value, .. } => vc_reads_path(target, path, names, holes_of)
+				|| vc_reads_path(value, path, names, holes_of),
+			Stmt::For { iter, .. } => vc_reads_path(iter, path, names, holes_of),
+			Stmt::While { cond, .. } => vc_reads_path(cond, path, names, holes_of),
 			Stmt::Return(value) => match value {
 				null => false,
-				returned => vc_reads_path(returned, path, ask, holes_of),
+				returned => vc_reads_path(returned, path, names, holes_of),
 			},
-			Stmt::Expr(expr) => vc_reads_path(expr, path, ask, holes_of),
+			Stmt::Expr(expr) => vc_reads_path(expr, path, names, holes_of),
 			else => false,
 		}
 		if read {
 			return true
 		}
 		for inner in check_visit_stmt_blocks(each.node) {
-			if vc_block_reads_path(inner, path, ask, holes_of) {
+			if vc_block_reads_path(inner, path, names, holes_of) {
 				return true
 			}
 		}
@@ -1355,7 +1370,7 @@ fn vc_view_of(
 				// A field given (`parse(c.input)`) is the part read: a change
 				// to `c.pos` leaves the view alone (#944). Any other argument
 				// under the root reads it whole.
-				let path = vc_path_of(args[index], ask)
+				let path = vc_path_of(args[index], ask.names)
 				if path == "" {
 					parts.insert(root.clone())
 				} else {
@@ -1454,7 +1469,7 @@ fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 		else => return null,
 	}
 	let root = root_of(ask.names, iter) ?? return null
-	let path = vc_path_of(iter, ask)
+	let path = vc_path_of(iter, ask.names)
 	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 	roots.insert(root.clone())
 	let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1497,7 +1512,7 @@ fn vc_place_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	let root = root_of(ask.names, place) ?? return null
-	let (roots, parts) = vc_through(root, vc_path_of(place, ask), outer)
+	let (roots, parts) = vc_through(root, vc_path_of(place, ask.names), outer)
 	return VcView {
 		name: name.clone(),
 		roots: roots,
@@ -1570,17 +1585,17 @@ fn vc_reads_expr(
 	match expr {
 		Expr::Variable(_, _) => {
 			if vc_rooted(expr, root, ask) {
-				return vc_watches(view, root, vc_path_of(expr, ask))
+				return vc_watches(view, root, vc_path_of(expr, ask.names))
 			}
 		}
 		Expr::Field { .. } => {
 			if vc_rooted(expr, root, ask) {
-				return vc_watches(view, root, vc_path_of(expr, ask))
+				return vc_watches(view, root, vc_path_of(expr, ask.names))
 			}
 		}
 		Expr::Index { index, .. } => {
 			if vc_rooted(expr, root, ask) {
-				return vc_watches(view, root, vc_path_of(expr, ask))
+				return vc_watches(view, root, vc_path_of(expr, ask.names))
 					|| vc_reads_expr(index, view, root, ask, holes_of)
 			}
 		}
@@ -1934,7 +1949,7 @@ fn vc_stored_in(
 		for part in parts {
 			let root = root_of(ask.names, part) ?? continue
 			let mut base = root.clone()
-			let mut path = vc_path_of(part, ask)
+			let mut path = vc_path_of(part, ask.names)
 			let walked = loops[root]
 			if walked != null {
 				let (of, place) = walked ?? continue
@@ -1975,7 +1990,7 @@ fn vc_stored_in(
 				for binding in bindings {
 					inner_loops.insert(
 						ask.names.resolve(binding).clone(),
-						(walked.clone(), vc_path_of(iter, ask)),
+						(walked.clone(), vc_path_of(iter, ask.names)),
 					)
 				}
 			}
@@ -2324,7 +2339,7 @@ fn vc_assign(
 	}
 	let viewer = vc_first_viewing(views, root)
 	if (whole && vc_looped_over(views, root))
-		|| (!whole && vc_any_watches(views, root, vc_path_of(target, ask))) {
+		|| (!whole && vc_any_watches(views, root, vc_path_of(target, ask.names))) {
 		vc_refuse(root, at, views, walk)
 	} else if whole && viewer >= 0 && declared.contains_key(root) {
 		// Given up (D3): the old data lives on under the old binding, the

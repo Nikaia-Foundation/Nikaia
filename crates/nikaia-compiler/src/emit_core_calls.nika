@@ -2633,7 +2633,7 @@ impl EmitState {
 		if in_scope != "" {
 			out.push(f"{{ #[allow(unused_imports)] use nikaia_std::{in_scope} as _; ")
 		}
-		self.emit_core_method_call_hoisted(
+		self.emit_core_method_call_placed(
 			world,
 			walk,
 			out,
@@ -2650,6 +2650,180 @@ impl EmitState {
 		if in_scope != "" {
 			out.push(" }")
 		}
+	}
+
+	/// **An index of the element a method changes is worked out before the
+	/// element is lent** (#1206): `w[w.len() - 1].push(x)` reads `w` while
+	/// Rust lends it for the element, `rustc`'s E0502 about a file
+	/// nobody wrote. So it is `({ let i = w.len() - 1; w[i].push(x) })`. And
+	/// an index that does something, or reads what an argument changes, is
+	/// bound before the arguments that are bound, as it is written before them.
+	fn emit_core_method_call_placed[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		receiver: ref Expr?,
+		on_node: i64,
+		method: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let mut lets = EmitOut::empty()
+		let mut bound: Vec[i64] = []
+		match receiver {
+			on => {
+				let lent = self.emit_place_lent(world, on)
+				if lent != "" {
+					let hoisted = self.emit_method_hoisted(world, host, receiver, args)
+					self.emit_core_bind_indices(
+						world,
+						walk,
+						lets,
+						host,
+						on,
+						lent,
+						args,
+						hoisted.len() > 0,
+						bound,
+						depth,
+						flow,
+						scope,
+					)
+				}
+			},
+			null => {},
+		}
+		if bound.len() > 0 {
+			out.push("({ ")
+			out.append(lets)
+		}
+		self.emit_core_method_call_hoisted(
+			world,
+			walk,
+			out,
+			host,
+			receiver,
+			on_node,
+			method,
+			args,
+			config,
+			depth,
+			flow,
+			scope,
+		)
+		if bound.len() > 0 {
+			out.push(" })")
+		}
+		for key in bound {
+			walk.held.remove(key)
+		}
+	}
+
+	/// The indices of the place `at`, the innermost base first, each bound to
+	/// a name where `emit_core_method_call_placed` says. `lent` is the place
+	/// the element is reached through, `ahead` whether an argument is bound
+	/// before the call. A key of a map and a part's range stay as they are.
+	fn emit_core_bind_indices[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut lets: EmitOut,
+		host: ref H,
+		at: ref Expr,
+		lent: String,
+		args: ref Vec[Expr],
+		ahead: bool,
+		mut bound: Vec[i64],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match at {
+			Expr::Field { base, .. } => self.emit_core_bind_indices(
+				world,
+				walk,
+				lets,
+				host,
+				base,
+				lent,
+				args,
+				ahead,
+				bound,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Index { base, index, .. } => {
+				self.emit_core_bind_indices(
+					world,
+					walk,
+					lets,
+					host,
+					base,
+					lent,
+					args,
+					ahead,
+					bound,
+					depth,
+					flow,
+					scope,
+				)
+				let key = node_key(index)
+				if only_literals(index)
+					|| self.slices(index)
+					|| self.map_key(index, true) != null
+					|| walk.held.contains_key(key) {
+					return
+				}
+				let mut first = self.emit_reads_place(world, host, index, lent)
+				if ahead && !first {
+					first = made_in_the_call(index)
+						|| self.emit_holes_names_read(world, host, index).iter().any(fn(name) {
+							args.iter().any(fn(arg) { self.emit_lends_mut(world, arg, name) })
+						})
+				}
+				if !first {
+					return
+				}
+				let name = f"__nikaia_held_{walk.held.len()}"
+				lets.push(f"let {name} = ")
+				self.emit_core_index_expr(world, walk, lets, host, index, depth, flow, scope)
+				lets.push("; ")
+				walk.held.insert(key, name)
+				bound.push(key)
+			},
+			else => {},
+		}
+	}
+
+	/// The place Rust borrows to reach the element `on`, where a method
+	/// changes it: `self.w` for `self.w[a].push(x)` and `ps` for
+	/// `ps[0].l.push(x)`; `""` where the method changes no element.
+	fn emit_place_lent(ref self, world: ref EmitWorld, on: ref Expr) -> String {
+		if !self.facts.changed_elements.contains(node_key(on)) {
+			return ""
+		}
+		let lent = emit_indexed_path(world, on)
+		return if lent.starts_with(".") { "" } else { lent }
+	}
+
+	/// Whether `expr` reads the place `path`, a part of it, or a value it is
+	/// part of.
+	fn emit_reads_place[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		host: ref H,
+		expr: ref Expr,
+		path: String,
+	) -> bool sync {
+		return vc_reads_path(expr, path, world.words, fn(literal) {
+			self.emit_holes_of(world, host, literal)
+		})
 	}
 
 	/// `emit_core_method_call`, its arguments bound first where they lend the
@@ -2798,7 +2972,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		let hoisted = self.emit_method_hoisted(world, receiver, args)
+		let hoisted = self.emit_method_hoisted(world, host, receiver, args)
 		if hoisted.len() == 0 {
 			walk.hoisted_args = null
 			self.emit_core_method_call_body(
@@ -2853,14 +3027,21 @@ impl EmitState {
 	/// parameter or mentions that earlier argument's local. Then every
 	/// argument up to the last such one that is made in the call, is not code
 	/// and is not itself lent to a `mut` parameter.
-	fn emit_method_hoisted(
+	///
+	/// **And one that reads the list whose element the method changes**
+	/// (#1206), a place too: Rust lends `w` for `w[0]` before it reads the
+	/// argument, so `w[0].push(w[1][1])` is `({ let a = w[1][1];
+	/// w[0].push(a) })`.
+	fn emit_method_hoisted[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
+		host: ref H,
 		receiver: ref Expr?,
 		args: ref Vec[Expr],
-	) -> Vec[i64] {
+	) -> Vec[i64] sync {
 		let on = receiver ?? return []
-		if !emit_pure_place(on) {
+		let lent = self.emit_place_lent(world, on)
+		if !emit_pure_place(on) && lent == "" {
 			return []
 		}
 		let mut last = -1
@@ -2898,11 +3079,26 @@ impl EmitState {
 			}
 			i += 1
 		}
+		let mut reading: Vec[i64] = []
+		if lent != "" {
+			let mut j = 0
+			for arg in args {
+				if !emit_arg_is_closure(arg)
+					&& !self.facts.mut_args.contains(node_key(arg))
+					&& self.emit_reads_place(world, host, arg, lent) {
+					reading.push(j)
+					if j > last {
+						last = j
+					}
+				}
+				j += 1
+			}
+		}
 		let mut hoisted: Vec[i64] = []
 		let mut k = 0
 		for arg in args {
 			if k <= last
-				&& made_in_the_call(arg)
+				&& (made_in_the_call(arg) || reading.contains(k))
 				&& !emit_arg_is_closure(arg)
 				&& !self.facts.mut_args.contains(node_key(arg)) {
 					hoisted.push(k)
@@ -3079,7 +3275,7 @@ impl EmitState {
 	) sync throws {
 		match copy {
 			Expr::MethodCall { receiver: source, .. } => {
-				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+				self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
 				out.push(".extend(")
 				self.emit_core_postfix_base(world, walk, out, host, source, depth, flow, scope)
 				out.push(".iter().cloned()")
@@ -3676,8 +3872,20 @@ impl EmitState {
 		// **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v4
 		// D4): the elements are the copy, and no list is built in between. Into
 		// a mixed list the tier pass wraps the copy in `either_items()` (#4345),
-		// which then follows the `cloned()`.
-		if name == "extend" && args.len() == 1 && receiver != null {
+		// which then follows the `cloned()`. One that reads what is extended,
+		// or the list it is an element of (`emit_method_hoisted`), is the
+		// copy it is written as.
+		let copies_itself = name == "extend"
+			&& args.len() == 1
+			&& match receiver {
+			on => self.emit_reads_place(world, host, args[0], vc_path_of(on, world.words)),
+			null => false,
+		}
+		if name == "extend"
+			&& args.len() == 1
+			&& receiver != null
+			&& !copies_itself
+			&& walk.hoisted_args == null {
 			let target = receiver ?? return
 			if self.facts.collection_clones.contains(node_key(args[0])) {
 				self.emit_core_extend_copy(
@@ -3723,7 +3931,8 @@ impl EmitState {
 		// is lent `mut`.
 		if (name == "push" || name == "extend") && args.len() == 1 && receiver != null {
 			let target = receiver ?? return
-			let copied = name == "push" || self.facts.slice_extends.contains(node_key(args[0]))
+			let copied = name == "push"
+				|| walk.hoisted_args == null && self.facts.slice_extends.contains(node_key(args[0]))
 			if copied
 				&& self.proven_indices.contains(node_key(target))
 				&& self.emit_core_proven_append(
@@ -3744,11 +3953,15 @@ impl EmitState {
 		// **A `reserve` whose count is proved not negative**
 		// (ADR-collections-v4 D45, ADR-prover-checks-v2 D13): the count is
 		// converted without the check `count::of` makes.
-		if name == "reserve" && args.len() == 1 && receiver != null && !only_literals(args[0]) {
+		if name == "reserve"
+			&& args.len() == 1
+			&& receiver != null
+			&& walk.hoisted_args == null
+			&& !only_literals(args[0]) {
 			let target = receiver ?? return
 			if self.proven_indices.contains(node_key(target)) {
 				let grown = self.grown_place(on_node)
-				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+				self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
 				out.push(if grown != "" { ".reserve_in((" } else { ".reserve((" })
 				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 				out.push(if grown != "" { f") as usize, nikaia_std::block::place::{grown})" } else {
@@ -3763,72 +3976,78 @@ impl EmitState {
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
+			&& walk.hoisted_args == null
 			&& self.facts.slice_extends.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				let grown = self.grown_place(on_node)
-				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
-				// A written-out list is an array and a cut a run of the list or
-				// of a `Bytes`: lent, either reads as a slice.
-				out.push(if grown != "" { ".extend_from_slice_in(&" } else {
-					".extend_from_slice(&"
-				})
-				// Written as it reads: the items are copied, so a cut of a `Bytes`
-				// is its slice and not a `Bytes` made to hold it.
-				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
-				out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
-				return
-			}
+			let target = receiver ?? return
+			let grown = self.grown_place(on_node)
+			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
+			// A written-out list is an array and a cut a run of the list or
+			// of a `Bytes`: lent, either reads as a slice.
+			out.push(if grown != "" { ".extend_from_slice_in(&" } else {
+				".extend_from_slice(&"
+			})
+			// Written as it reads: the items are copied, so a cut of a `Bytes`
+			// is its slice and not a `Bytes` made to hold it.
+			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
+			return
+		}
 		// **`m.extend(other.clone())` of a map** (ADR-collections-v4 D6, D4):
 		// each pair is the copy, and no map is built in between.
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
+			&& !copies_itself
+			&& walk.hoisted_args == null
 			&& self.facts.map_clones.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				let grown = self.grown_place(on_node)
-				match args[0] {
-					Expr::MethodCall { receiver: source, .. } => {
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							target,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(if grown != "" { ".extend_in(" } else { ".extend(" })
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							source,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(".iter().map(|(key, value)| (key.clone(), value.clone()))")
-						out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
-						return
-					},
-					else => {},
-				}
+			let target = receiver ?? return
+			let grown = self.grown_place(on_node)
+			match args[0] {
+				Expr::MethodCall { receiver: source, .. } => {
+					self.emit_core_receiver(
+						world,
+						walk,
+						out,
+						host,
+						target,
+						depth,
+						flow,
+						scope,
+						false,
+					)
+					out.push(if grown != "" { ".extend_in(" } else { ".extend(" })
+					self.emit_core_postfix_base(
+						world,
+						walk,
+						out,
+						host,
+						source,
+						depth,
+						flow,
+						scope,
+					)
+					out.push(".iter().map(|(key, value)| (key.clone(), value.clone()))")
+					out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else {
+						")"
+					})
+					return
+				},
+				else => {},
 			}
+		}
 		// **`s.extend(NAMES)` of a `comptime` array of text into owned text**
 		// (#966): the constant is `[&str; N]`, each item becomes a `String`.
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
 			&& self.facts.text_extends.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
-				out.push(".extend(")
-				self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
-				out.push(f".iter().map(|item| {block_text_open(self.on_block_types())}item.to_string(){block_text_close(self.on_block_types())}))")
-				return
-			}
+			let target = receiver ?? return
+			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
+			out.push(".extend(")
+			self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
+			out.push(f".iter().map(|item| {block_text_open(self.on_block_types())}item.to_string(){block_text_close(self.on_block_types())}))")
+			return
+		}
 		// **A copy of a struct of views kept past its scope is a buffer of
 		// its own** (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): its
 		// text is copied into the keep the plan names (ADR-tether-v1 D9-D11,
@@ -8728,6 +8947,19 @@ impl EmitState {
 		let on = receiver ?? return false
 		let callee = self.facts.method_callees[node_key(on)] ?? return false
 		return self.own_contracts.functions.contains_key(callee)
+	}
+}
+
+/// The place the first index on the way to `expr` is written on: `self.w` for
+/// `self.w[a].l[b]`, `""` where there is none.
+fn emit_indexed_path(world: ref EmitWorld, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Index { base, .. } => {
+			let before = emit_indexed_path(world, base)
+			if before == "" { vc_path_of(base, world.words) } else { before }
+		},
+		Expr::Field { base, .. } => emit_indexed_path(world, base),
+		else => "",
 	}
 }
 
