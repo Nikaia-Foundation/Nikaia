@@ -444,16 +444,11 @@ impl EmitState {
 		return false
 	}
 
-	/// Whether the function is a grammar's entry in a package: it fails with
-	/// the parse error and takes the input first.
+	/// Whether the function is a grammar's entry in a package
+	/// (`a_grammar_entry`).
 	fn a_package_grammar_entry(ref self, key: String) -> bool {
 		let contract = self.own_contracts.functions.get(key) ?? return false
-		if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
-			return false
-		}
-		let signature = contract.signature?.clone() ?? return false
-		// The values after the input are an entry's too (ADR-grammar-syntax-v1 D12, #1512).
-		return signature.params.len() >= 1 && signature.params[0].0 == "input"
+		return a_grammar_entry(contract)
 	}
 
 	/// **Whether a copy writes the type it is made for in place of its

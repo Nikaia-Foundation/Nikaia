@@ -241,12 +241,7 @@ impl EmitState {
     }
     pub(crate) fn a_package_grammar_entry(&self, key: &str) -> bool {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if contract.fails_with.len() != 1 || !a_grammar_error(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }) { return false; }
-        let signature = match match contract.signature.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "input"
+        a_grammar_entry(contract)
     }
     pub(crate) fn copy_substitutes(&self, on: &str) -> bool {
         let kind = match self.facts.type_kinds.get(nikaia_std::index::as_text(&on)) { Some(__nikaia_value) => __nikaia_value, None => return true };

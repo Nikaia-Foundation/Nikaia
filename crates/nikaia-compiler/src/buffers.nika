@@ -2112,11 +2112,7 @@ fn stream_entry_read(
 	}
 	let named = written_callee(ask.names, func, unaliased) ?? return null
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
-	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
-		return null
-	}
-	let signature = contract.signature ?? return null
-	if signature.params.len() == 0 || signature.params[0].0 != "input" {
+	if !a_grammar_entry(contract) {
 		return null
 	}
 	// An item that owns its text views no buffer, and nothing is followed.
@@ -5902,7 +5898,10 @@ fn made_arguments(
 	}
 	let copying: Vec[ref Ledger] = [ask.own, ask.library]
 	for k in 0..<args.len() {
-		let lent = lends_in(contract, k, copying) || (k == 0 && a_grammar_entry_input(contract))
+		// **A grammar entry's input is lent** (Part II 10.6, #2496): the parse
+		// reads it in place, and what the entry hands back may view it, so an
+		// input made in the call - `J::read[Line](Bytes(…))` - is kept beside it.
+		let lent = lends_in(contract, k, copying) || (k == 0 && a_grammar_entry(contract))
 		if !makes_a_source(args[k]) || !lent || buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
@@ -5934,18 +5933,6 @@ fn made_arguments(
 // A struct literal made in the call `id` keys (#3394), by its node.
 fn note_made_struct(id: (i64, String), name: String, node: i64, mut walk: BufferWalk) {
 	walk.made_structs.insert(node, (id, name.clone()))
-}
-
-/// **A grammar entry's input is lent** (Part II 10.6, #2496): the parse
-/// reads it in place, and what the entry hands back may view it, so an input
-/// made in the call - `J::read[Line](Bytes(…))` - is kept beside the call.
-/// Its type is `String` or `Bytes`, written `?` in the contract.
-fn a_grammar_entry_input(contract: ref FnContract) -> bool {
-	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
-		return false
-	}
-	let signature = contract.signature ?? return false
-	return signature.params.len() >= 1 && signature.params[0].0 == "input"
 }
 
 // **An argument made in the call whose view the callee keeps in another

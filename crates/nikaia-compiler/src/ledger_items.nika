@@ -912,6 +912,25 @@ pub fn a_grammar_error(name: String) -> bool {
 	return name == grammar_error_short() || name == grammar_error_qualified()
 }
 
+/// **Whether `contract` is a grammar's entry rule**: it fails with the parse
+/// error alone and takes `input` first, whose type is the parser's to say and
+/// so written `?`. A function of the program that hands its own parameter
+/// named `input` to a grammar fails with the same error, but declares that
+/// parameter's type, and is called as any other function (#5072).
+pub fn a_grammar_entry(contract: ref FnContract) -> bool {
+	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	if signature.params.len() == 0 || signature.params[0].0 != "input" {
+		return false
+	}
+	return match signature.params[0].1 {
+		Ty::Unknown => true,
+		else => false,
+	}
+}
+
 /// **The keys of the functions `units` declare**, which only the item loop
 /// writes: what `ledger_infer_package` holds of them, without the passes
 /// after it (#3112, the tethers report asks it of each file).

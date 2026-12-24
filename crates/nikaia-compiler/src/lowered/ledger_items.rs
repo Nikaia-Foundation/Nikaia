@@ -490,6 +490,13 @@ pub fn grammar_error_qualified() -> String { String::from("grammar::ParseError")
 
 pub fn a_grammar_error(name: &str) -> bool { name == grammar_error_short() || name == grammar_error_qualified() }
 
+pub fn a_grammar_entry(contract: &FnContract) -> bool {
+    if contract.fails_with.len() != 1 || !a_grammar_error(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if signature.params.is_empty() || unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 != "input" { return false; }
+    matches!(unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, Ty::Unknown)
+}
+
 pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], ledger: &mut Ledger) -> collections::BTreeSet<String> {
     let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { collections::BTreeSet::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     declare_items(units, &borrowing, ledger);

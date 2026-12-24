@@ -75,14 +75,12 @@ fn grammar_a_stream_entry(
 		}
 	}
 	let contract = world.own.functions.get(check_core_call_joined(world, segments)) ?? return false
-	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
+	if !a_grammar_entry(contract) {
 		return false
 	}
 	let signature = contract.signature ?? return false
 	let result = signature.result ?? return false
-	return signature.params.len() >= 1
-		&& signature.params[0].0 == "input"
-		&& a_sequence_type(result)
+	return a_sequence_type(result)
 }
 
 /// **Whether `key`, `G::rule`, names a `@stream` entry of this file or one
