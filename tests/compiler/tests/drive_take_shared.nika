@@ -1,13 +1,12 @@
 // scripts/drive.nika --take-shared DIR STATE LOWER BUILD BADGES (owner,
 // 2026-12-23): what a lane's driver takes before its next issue, in a temp
-// repository with a bare remote. `origin/red/next` comes whatever develop's CI
-// state is, `origin/develop` only while it is green; a lane without own
-// commits fast-forwards and regenerates nothing, one with own commits merges
-// and regenerates; one that holds only the driver's merges beyond the new
-// state moves onto it; a conflict in a source wakes the session once and leaves the lane as it was.
+// repository with a bare remote. `origin/develop` comes only while its CI
+// state is green or pending; a lane without own commits fast-forwards and
+// regenerates nothing, one with own commits merges and regenerates; one that
+// holds only the driver's merges beyond develop moves onto it; a conflict in
+// a source wakes the session once and leaves the lane as it was.
 // `--landing DIR` then says what the lane's landing brings and checks: its own
-// files, not those the shared states brought. LOWER is a stub that notes each
-// run.
+// files, not those develop brought. LOWER is a stub that notes each run.
 use std::env
 use std::fs
 use std::process
@@ -50,7 +49,7 @@ fn named(work: String, said: String) -> String throws {
 	return lines.join("\n")
 }
 
-// The lane takes the shared state with develop's CI in STATE; then its HEAD,
+// The lane takes develop with its CI in STATE; then its HEAD,
 // how often LOWER ran, and what its landing would bring.
 fn take(base: String, title: String, state: String) throws {
 	let lane = f"{base}/lane"
@@ -62,9 +61,9 @@ fn take(base: String, title: String, state: String) throws {
 	println(drive(lane, ["--landing", "briefs/bugs"]))
 }
 
-// The integrator's clone pushes a commit SUBJECT made by SCRIPT on REF.
-fn publish(base: String, git_ref: String, subject: String, script: String) throws {
-	sh(f"{base}/red", f"git fetch -q origin; git checkout -q --detach origin/{git_ref}; {script}; git add -A; git diff --cached --quiet || git commit -q -m '{subject}'; git push -q origin HEAD:refs/heads/{git_ref}")
+// The integrator's clone pushes a commit SUBJECT made by SCRIPT on develop.
+fn publish(base: String, subject: String, script: String) throws {
+	sh(f"{base}/red", f"git fetch -q origin; git checkout -q --detach origin/develop; {script}; git add -A; git diff --cached --quiet || git commit -q -m '{subject}'; git push -q origin HEAD:refs/heads/develop")
 }
 
 fn main() throws {
@@ -77,40 +76,31 @@ fn main() throws {
 	sh(base, f"git clone -q -b develop origin.git red; cd red; {id}")
 	sh(lane, "echo local > notes.txt")
 
-	publish(base, "develop", "a first change on develop", "echo one > one.md")
-	take(base, "no red/next: develop alone, as before", "green")
+	publish(base, "a first change on develop", "echo one > one.md")
+	take(base, "no own commits, develop green", "green")
 
-	sh(f"{base}/red", "git fetch -q origin; git push -q origin origin/develop:refs/heads/red/next")
-	publish(base, "red/next", "batch 1", "echo batch > crates/src/b.nika; echo batch > crates/nikaia-compiler/src/lowered/a.rs; echo new > scripts/x.nika")
-	take(base, "no own commits, develop red", "red")
+	publish(base, "batch 1", "echo batch > crates/src/b.nika; echo batch > crates/nikaia-compiler/src/lowered/a.rs; echo new > scripts/x.nika")
+	take(base, "develop red", "red")
+	take(base, "no own commits, develop pending, a script brought", "pending")
 
 	sh(lane, "echo lane > crates/src/c.nika; git commit -q -m 'the lane work' -- crates/src/c.nika")
 	let work = sh(lane, "git rev-parse HEAD")
-	publish(base, "red/next", "batch 2", "echo batch2 > crates/src/b.nika; echo batch2 > crates/nikaia-compiler/src/lowered/a.rs")
-	take(base, "own commits, develop red", "red")
-	take(base, "nothing new", "red")
+	publish(base, "batch 2", "echo batch2 > crates/src/b.nika; echo batch2 > crates/nikaia-compiler/src/lowered/a.rs")
+	take(base, "own commits", "green")
+	take(base, "nothing new", "green")
 
 	// The lane queued its commit before that merge, and batch 3 holds it.
 	sh(lane, f"git push -q origin {work}:refs/heads/queue/bugs")
-	publish(base, "red/next", "batch 3", "git fetch -q origin queue/bugs; git merge -q --no-edit FETCH_HEAD; echo batch3 > crates/src/b.nika")
-	take(base, "only the driver's merge beyond red/next, which holds the lane's commit", "red")
-
-	publish(base, "develop", "a repair", "echo repair > crates/src/d.nika")
-	take(base, "a repair on develop alone, develop red", "red")
-	take(base, "a repair on develop alone, develop green", "green")
-	sh(lane, "git merge-base --is-ancestor origin/develop HEAD; git merge-base --is-ancestor origin/red/next HEAD")
-
-	publish(base, "red/next", "batch 4", "git merge -q --no-edit origin/develop; echo batch4 > crates/src/b.nika")
-	take(base, "red/next holds the repair too", "green")
+	publish(base, "batch 3", "git fetch -q origin queue/bugs; git merge -q --no-edit FETCH_HEAD; echo batch3 > crates/src/b.nika")
+	take(base, "only the driver's merge beyond develop, which holds the lane's commit", "green")
 
 	sh(lane, "echo lane > crates/src/a.nika; git commit -q -m 'the lane changes a' -- crates/src/a.nika")
-	publish(base, "red/next", "batch 5", "echo batch5 > crates/src/a.nika")
-	publish(base, "develop", "a note", "echo two > two.md")
-	take(base, "a conflict in a source: develop still comes", "green")
+	publish(base, "batch 4", "echo batch4 > crates/src/a.nika")
+	take(base, "a conflict in a source", "green")
 	take(base, "the same conflict again", "green")
 	println(sh(lane, "test -f .git/MERGE_HEAD && echo merge open || echo no merge open; cat crates/src/a.nika"))
 
 	println("== the integrator's landing counts from develop")
-	sh(f"{base}/red", "git checkout -q --detach origin/red/next; git fetch -q origin")
+	sh(f"{base}/red", "git fetch -q origin; git checkout -q --detach origin/develop; echo more > crates/src/d.nika; git add -A; git commit -q -m 'batch 5'")
 	println(drive(f"{base}/red", ["--landing", "docs/briefs/red"]))
 }
