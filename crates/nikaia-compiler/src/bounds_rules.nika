@@ -2826,7 +2826,7 @@ fn rules_literal_holds(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking || name == "Self" {
 		return
@@ -3167,7 +3167,7 @@ fn rules_settle(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut reads: collections::BTreeMap[String, collections::BTreeSet[i64]],
 ) -> collections::BTreeMap[String, Vec[BoundsRule]] {
@@ -3420,7 +3420,7 @@ fn rules_holding(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut reads: collections::BTreeSet[i64],
 	mut lost: Vec[(BoundsRule, String)],
@@ -3510,7 +3510,7 @@ fn rules_round(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut why: RulesWhy,
 ) -> collections::BTreeSet[i64] {
@@ -3682,7 +3682,7 @@ fn rules_holding_why(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut why: RulesWhy,
 	seeded: bool,
@@ -3854,7 +3854,7 @@ pub fn rules_report(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[String] {
 	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
 	for rule in context.around.rules {
@@ -4215,7 +4215,7 @@ fn rules_check_once(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	mut failed: collections::BTreeSet[i64],
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut lost: Vec[(BoundsRule, String)],
@@ -4374,7 +4374,7 @@ fn rules_check(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 	mut failed: collections::BTreeSet[i64],
 	mut lost: Vec[(BoundsRule, String)],
 ) -> (collections::BTreeSet[String],
@@ -4880,7 +4880,7 @@ fn rules_capped_holds(
 	facts: ref BoundsFacts,
 	rule: ref BoundsRule,
 	root: String,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let element = bounding_element_of(f"{root}.{rule.a}")
 	let length = length_of(f"{root}.{rule.b}")
@@ -4917,7 +4917,7 @@ fn rules_field_holds(
 	facts: ref BoundsFacts,
 	rule: ref BoundsRule,
 	root: String,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let name = f"{root}.{rule.a}"
 	let length = if rule.kind == "atmost" { f"{root}.{rule.b}" } else {
@@ -5135,7 +5135,7 @@ fn rules_element_inside(
 	index: ref Expr,
 	facts: ref BoundsFacts,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let base = match index {
 		Expr::Index { base, .. } => base,
@@ -5172,7 +5172,7 @@ fn rules_exit(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	// What the function is found to return (ADR-prover-found-facts-v1 D4).
 	bounding_returned(walk, facts, returned, throwing, context, program, words, ask)
@@ -5244,7 +5244,7 @@ fn rules_handed_whole(
 	mut walk: BoundsWalk,
 	name: String,
 	facts: ref BoundsFacts,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if walk.checking
 		&& (name == "self" || walk.rule_built.contains(name))
@@ -5261,7 +5261,7 @@ fn rules_places_hold(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	whole: String,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking {
 		return
@@ -5313,7 +5313,7 @@ fn rules_lengths_hold(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	root: String,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	let owner = walk.rule_roots.get(root)?.clone() ?? return
 	for (at, rule) in walk.rules.clone().iter().enumerate() {
@@ -5350,7 +5350,7 @@ fn rules_same_length(
 	facts: ref BoundsFacts,
 	rule: ref BoundsRule,
 	root: String,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let a = walk.arena.var(length_of(f"{root}.{rule.a}"))
 	let b = walk.arena.var(length_of(f"{root}.{rule.b}"))
@@ -5419,7 +5419,7 @@ fn rules_position(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let called = rules_called(walk, value, context, words)
 	if called != null {
@@ -5520,7 +5520,7 @@ fn rules_up_to(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let v = bounding_lin(walk, value, facts, context, program, words) ?? return false
 	let zero = walk.arena.int(0)
@@ -5543,7 +5543,7 @@ fn rules_at_least_each(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let v = bounding_lin(walk, value, facts, context, program, words) ?? return false
 	let each = walk.arena.var(bounding_element_of(list))
@@ -5567,7 +5567,7 @@ fn rules_ascending_facts(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.rules.iter().any(fn(r) { r.kind == "ascending" }) {
 		return
@@ -5667,7 +5667,7 @@ fn rules_truncated(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	if method != "truncate"
@@ -5711,7 +5711,7 @@ fn rules_element_write(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking {
 		return
@@ -5807,7 +5807,7 @@ fn rules_positions(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let items = match value {
 		Expr::ListLit { items, .. } => items,
@@ -5886,7 +5886,7 @@ fn rules_loop_entry(
 	changed: ref BoundsChanged,
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[(String, i64)] {
 	let mut kept: Vec[(String, i64)] = []
 	if !walk.checking {
@@ -5966,7 +5966,7 @@ fn rules_loop_give(
 fn rules_turn_end(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking || walk.rule_loops.is_empty() {
 		return
@@ -5997,7 +5997,7 @@ fn rules_holds_here(
 	facts: ref BoundsFacts,
 	rule: ref BoundsRule,
 	root: String,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	if rule.kind == "length" {
 		return rules_same_length(walk, facts, rule, root, ask)
@@ -6026,7 +6026,7 @@ fn rules_at_call(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if !walk.checking {
 		return
@@ -6809,7 +6809,7 @@ fn rules_pair_holds(
 	facts: ref BoundsFacts,
 	root: String,
 	rule: ref BoundsRule,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let (h, w) = rules_pair_hole(walk, facts, root, rule) ?? return false
 	let none = walk.arena.int(-1)
@@ -6829,7 +6829,7 @@ fn rules_pair_find(
 	facts: ref BoundsFacts,
 	t: i64,
 	avoid: ref collections::BTreeSet[String],
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> String? {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for fact in facts.facts {
@@ -7030,7 +7030,7 @@ fn rules_pair_write(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.pair_pending.clear()
 	walk.pair_extra.clear()
@@ -7125,7 +7125,7 @@ fn rules_pair_put(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> (i64, i64)? {
 	let xs = f"{root}.{rule.a}"
 	let ys = f"{root}.{rule.b}"
@@ -7191,7 +7191,7 @@ fn rules_pair_point(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> (i64, i64)? {
 	let xs = f"{root}.{rule.a}"
 	let ys = f"{root}.{rule.b}"
@@ -7288,7 +7288,7 @@ fn rules_pair_call(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	walk.pair_pending.clear()
 	walk.pair_extra.clear()
@@ -7369,7 +7369,7 @@ fn rules_pair_grow(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> (i64, i64)? {
 	let xs = f"{root}.{rule.a}"
 	let ys = f"{root}.{rule.b}"
@@ -7430,7 +7430,7 @@ fn rules_pair_entry(
 	changed: ref BoundsChanged,
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> Vec[(String, i64)] {
 	let mut kept: Vec[(String, i64)] = []
 	// The rules do not change while a walk goes on: copied once, not
@@ -7519,7 +7519,7 @@ fn rules_pair_moving(
 	facts: ref BoundsFacts,
 	xs: String,
 	changed: ref BoundsChanged,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> String {
 	let len_x = walk.arena.var(length_of(xs))
 	let zero = walk.arena.int(0)
@@ -7566,7 +7566,7 @@ fn rules_pair_turn(
 	facts: ref BoundsFacts,
 	encoded: String,
 	rule: ref BoundsRule,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
 	let parts: Vec[ref String] = encoded.split("|").collect()
 	if parts.len() != 3 {
@@ -7591,7 +7591,7 @@ fn rules_pair_join(
 	mut facts: BoundsFacts,
 	then_facts: ref BoundsFacts,
 	else_facts: ref BoundsFacts,
-	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
 	if walk.rules.is_empty() {
 		return
