@@ -1,0 +1,93 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+   |
+help: consider removing the workspace dependency `thiserror`
+
+running 2829 tests
+i...................................................................................... 87/2829
+....................................................................................... 174/2829
+...............test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+........................................................................ 261/2829
+....................................................................................... 348/2829
+....................................................................................... 435/2829
+....................................................................................... 522/2829
+....................................................................................... 609/2829
+....................................................................................... 696/2829
+.................................................................................iii... 783/2829
+..................................................................ii................... 870/2829
+....................................................................................... 957/2829
+....................................................................................... 1044/2829
+....................................................................................... 1131/2829
+....................................................................................... 1218/2829
+....................................................................................... 1305/2829
+........test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+............................................................................... 1392/2829
+................iiiii.................................................................. 1479/2829
+....................................................................................... 1566/2829
+....................................................................................... 1653/2829
+....i.................................................................................. 1740/2829
+....................................................................................... 1827/2829
+....................................................................................... 1914/2829
+....................................... 1953/2829
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2041/2829
+....................................................................................... 2128/2829
+....................................................................................... 2215/2829
+....................................................................................... 2302/2829
+....................................................................................... 2389/2829
+....................................................................................... 2476/2829
+....................................................................................... 2563/2829
+....................................................................................... 2650/2829
+....................................................................................... 2737/2829
+....................................................................................... 2824/2829
+.....
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (23156) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_build_time_loop_over_a_range_indexes_by_a_computed_place.nika:19: for k in 1..2 {
+/home/user/Nikaia/crates/nikaia/../../packages/gzip/src/main.nika:1116: for length in 1..root {
+/home/user/Nikaia/crates/nikaia/../../packages/gzip/src/main.nika:1129: for length in root + 1..15 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 337.08s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+4b9605350a A parameter thrown whole is kept by the function that throws it
+807065a85b tests: known defects, a parameter thrown whole is NK1343
+ef94dfeb9b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/priority
+28316b309e The official package gzip: gzip and bgzip decompressed, chunk by chunk, natively and for WebAssembly
+ea247e5ae4 Six forms the package gzip needs reach rustc as they were meant
+8ce8bbc8cb Merge branches 'develop' and 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/priority
+c88c32e542 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue-priority
+822280bbbd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue-priority
+441b2b7f38 ledgers: regenerate for the tree under test
+32879d8753 Merge remote-tracking branch 'origin/develop' into queue-priority
+b1c080d8ff Merge remote-tracking branch 'origin/develop' into queue-priority
+c1e6ac2c40 ledgers: regenerate for the tree under test
+babdb7ba12 Merge remote-tracking branch 'origin/develop' into queue-priority
+0dbea45a0a Merge batch H (6f967920cc) into queue-priority
+aeea986470 The index of a generic copy's source item is guarded where it arrives
+8315f32bd8 The official package toml: read[T] and write[T], taken in by its first use
+2f3e0a8e10 A generic function of a package may hand its type to a grammar, or walk its shape, for a type only the caller declares
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/priority/issue-4749.md
+/home/user/Nikaia/docs/briefs/priority/issue-4749.md.report.md
+/home/user/Nikaia/docs/briefs/priority/issue-5043.md
+/home/user/Nikaia/docs/briefs/priority/issue-5043.md.report.md
