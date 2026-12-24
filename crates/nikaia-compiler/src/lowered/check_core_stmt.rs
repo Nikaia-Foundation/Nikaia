@@ -296,6 +296,7 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
                         let found = match state.binding(root) { Some(__nikaia_value) => __nikaia_value, None => return };
                         if found.without_mut.is_none() {
                             state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
+                            check_narrow_written_through(state, read);
                             state.facts.boxed_moves.remove(&(id_of(read) as i64));
                         } else { state.a_changed_binding_says_mut(root, "a mutable view of the field is taken here", span.clone()); }
                     }
@@ -310,6 +311,7 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
                         if found.without_mut.is_none() {
                             state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
                             state.facts.mut_view_gets.insert(id_of(receiver) as i64);
+                            check_narrow_written_through(state, receiver);
                         } else { state.a_changed_binding_says_mut(root, "a mutable view of the entry is taken here", span.clone()); }
                     }
                 },
@@ -323,6 +325,7 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
                         let mut lend: String = String::from("&mut ");
                         if parts.len() == 1 && state.a_mut_parameter_place(world, base).is_some() { lend = String::from(""); }
                         state.facts.mut_view_reads.insert(id_of(value) as i64, lend);
+                        check_narrow_written_through(state, base);
                     } else { state.a_changed_binding_says_mut(&root, "a mutable view of the entry is taken here", span.clone()); }
                 },
                 _ => { },
@@ -346,7 +349,10 @@ pub(crate) fn check_core_stmt_mut_view_of_an_element(state: &mut CheckState, wor
             let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
             let root = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
             let found = match state.binding(root) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if found.without_mut.is_none() { state.facts.mut_view_reads.insert(id_of(value) as i64, String::from("")); }
+            if found.without_mut.is_none() {
+                state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
+                check_narrow_written_through(state, value);
+            }
         },
         Expr::Field { .. } => {
             if !viewed { return; }
@@ -354,7 +360,10 @@ pub(crate) fn check_core_stmt_mut_view_of_an_element(state: &mut CheckState, wor
             let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
             let root = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
             let found = match state.binding(root) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if found.without_mut.is_none() { state.facts.mut_view_reads.insert(id_of(value) as i64, String::from("")); }
+            if found.without_mut.is_none() {
+                state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
+                check_narrow_written_through(state, value);
+            }
         },
         _ => { },
     }
@@ -2938,6 +2947,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                 None => {
                     mut_view = true;
                     state.facts.mut_view_reads.insert(id_of(iter) as i64, if value_only { String::from("map") } else { String::from("") });
+                    check_narrow_written_through(state, iter);
                     state.a_change_noted(&format!("{}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }));
                 },
                 Some(ref kept) => { state.a_for_mut_over_a_list_not_mut(&written, &head, &kept.kind, span); },

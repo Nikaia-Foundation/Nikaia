@@ -166,7 +166,7 @@ impl EmitState {
                 out.append(&name);
                 out.push(".as_mut().unwrap())");
             } else {
-                if !out.begins_a_postfix() { out.take_lend(); }
+                if !out.begins_a_postfix() { if out.buf.ends_with("&mut ") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("&mut "), || "").to_string()); } else { out.take_lend(); } }
                 out.append(&name);
                 out.push(".as_mut().unwrap()");
             }

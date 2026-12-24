@@ -1,10 +1,10 @@
-// Known defect: a `let mut` view through a proved `T?` borrows it shared (#3816)
 // A `let mut` over a part of a `mut` place is a view of it (ADR-views-v5 D18),
 // also where the way to it goes through a `T?` a test proved not `null`
-// (ADR-382 D4): a change through the name reaches the place. It drew rustc's
+// (ADR-382 D4, #3816): a change through the name reaches the place. It drew rustc's
 // NK1343, and over the proved value whole it changed a copy.
 struct Point { pub x: i64, pub y: i64 }
-struct Box { pub xs: Vec[i64], pub name: String, pub at: Point, pub next: Point? }
+struct Box { pub xs: Vec[i64], pub name: String, pub at: Point, pub next: Note? }
+struct Note { pub text: String }
 struct Holder { pub b: Box?, pub p: Point?, pub all: Shelf? }
 struct Shelf { pub boxes: Vec[Box] }
 
@@ -46,8 +46,8 @@ fn parts() throws {
 		let mut at = h.b.at
 		at.x = 5
 		let mut next = h.b.next
-		next = Point { x: 8, y: 9 }
-		println(f"{h.b.name} {h.b.at.x} {h.b.next?.y ?? 0}")
+		next = Note { text: "noted" }
+		println(f"{h.b.name} {h.b.at.x} {h.b.next?.text ?? "none"}")
 	}
 }
 

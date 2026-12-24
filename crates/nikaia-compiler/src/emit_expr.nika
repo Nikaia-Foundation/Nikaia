@@ -299,8 +299,14 @@ impl EmitState {
 			} else {
 				// `as_mut` is the reference a `&` asked for, and a `&` of it
 				// a temporary's (`xs[i] += v` reads the element first).
+				// So is it the `&mut` a `let mut` over the proved value asked
+				// for (#3816).
 				if !out.begins_a_postfix() {
-					out.take_lend()
+					if out.buf.ends_with("&mut ") {
+						out.buf = (out.buf.strip_suffix("&mut ") ?? "").clone()
+					} else {
+						out.take_lend()
+					}
 				}
 				out.append(name)
 				out.push(".as_mut().unwrap()")

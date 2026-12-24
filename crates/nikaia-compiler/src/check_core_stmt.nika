@@ -440,6 +440,7 @@ fn check_core_stmt_mut_view(
 						let found = state.binding(root) ?? return
 						if found.without_mut == null {
 							state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+							check_narrow_written_through(state, read)
 							// **A mutable view of a boxed field is one through its
 							// box** (ADR-246 D2, #3855): the field stays in place,
 							// so `??` does not take it out (ADR-327 D16).
@@ -464,6 +465,7 @@ fn check_core_stmt_mut_view(
 						if found.without_mut == null {
 							state.facts.mut_view_reads.insert(id_of(value) as i64, "")
 							state.facts.mut_view_gets.insert(id_of(receiver) as i64)
+							check_narrow_written_through(state, receiver)
 						} else {
 							state.a_changed_binding_says_mut(
 								root,
@@ -484,6 +486,7 @@ fn check_core_stmt_mut_view(
 							lend = ""
 						}
 						state.facts.mut_view_reads.insert(id_of(value) as i64, lend)
+						check_narrow_written_through(state, base)
 					} else {
 						state.a_changed_binding_says_mut(
 							root,
@@ -503,7 +506,8 @@ fn check_core_stmt_mut_view(
 /// ADR-text-representation-v2 D7, Part I 6.5): the same view `let mut e = v[i] ?? continue` is,
 /// written `&mut v[i]`. A struct is not a word by its kind, so a struct of
 /// numbers is no copy either. A place the function may not change keeps the
-/// copy it was.
+/// copy it was. A `T?` on the way that a test proved not `null` is lent `mut`
+/// out of its option (#3816), as where the place itself is written.
 fn check_core_stmt_mut_view_of_an_element(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -535,6 +539,7 @@ fn check_core_stmt_mut_view_of_an_element(
 			let found = state.binding(root) ?? return
 			if found.without_mut == null {
 				state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+				check_narrow_written_through(state, value)
 			}
 		},
 		// The same for a field of a `mut` place (#962) that holds a struct
@@ -550,6 +555,7 @@ fn check_core_stmt_mut_view_of_an_element(
 			let found = state.binding(root) ?? return
 			if found.without_mut == null {
 				state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+				check_narrow_written_through(state, value)
 			}
 		},
 		else => {},
@@ -5259,6 +5265,7 @@ fn check_core_stmt_for[H: CheckHost](
 						id_of(iter) as i64,
 						if value_only { "map" } else { "" },
 					)
+					check_narrow_written_through(state, iter)
 					// **The list is changed through its elements**: an arm's
 					// part walked so is opened `mut` (#734).
 					state.a_change_noted(f"{parts[0]}")
