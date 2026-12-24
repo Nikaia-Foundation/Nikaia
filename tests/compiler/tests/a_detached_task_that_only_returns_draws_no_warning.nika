@@ -1,0 +1,34 @@
+// **A detached task whose body only leaves by `return` or `throw` draws no
+// "Unreachable expression" warning** (#4072, the fix for #3540): a plain
+// `return`, one after a pause, one in every branch, and a `throw`.
+use std::time
+
+struct Bad { n: i64 }
+
+impl Error for Bad {
+	fn message(ref self) -> String { return f"bad {self.n}" }
+}
+
+fn main() throws {
+	let plain = async(detached) fn { return 1 }
+	println(f"{plain.join()}")
+	let pauses = async(detached) fn {
+		time::sleep(1.millis())
+		return 2
+	}
+	println(f"{pauses.join()}")
+	let n = 4
+	let branches = async(detached) fn {
+		if n > 3 { return n } else { return 7 }
+	}
+	println(f"{branches.join()}")
+	let arms = async(detached) fn {
+		match n {
+			4 => { return "four" },
+			else => { return "other" },
+		}
+	}
+	println(f"{arms.join()}")
+	let throws_it = async(detached) fn { throw Bad { n: 1 } }
+	throws_it.join() catch { println("caught") }
+}
