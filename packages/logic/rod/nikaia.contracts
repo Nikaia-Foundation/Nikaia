@@ -6020,11 +6020,25 @@ places = true
 views = ["arena: borrowed", "facts: borrowed", "reals: borrowed", "apps: borrowed", "unames: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, reals: ref collections::BTreeSet[String], apps: ref Vec[logic::SvUfTerm], unames: ref collections::BTreeSet[String], mut why: logic::LgWhy) -> logic::SvCnf?"
 
+[fn."logic::sv_cnf_fast_so_far"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["t: borrowed"]
+signature = "(t: ref logic::SvTseitin, from: i64) -> bool"
+
 [fn."logic::sv_cnf_not"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(l: i64) -> i64"
+
+[fn."logic::sv_cnf_of"]
+sync = "inferred"
+panics = true
+places = true
+views = ["arena: borrowed", "facts: borrowed", "reals: borrowed", "apps: borrowed", "unames: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, reals: ref collections::BTreeSet[String], apps: ref Vec[logic::SvUfTerm], unames: ref collections::BTreeSet[String], mut why: logic::LgWhy, units: bool) -> logic::SvCnf?"
 
 [fn."logic::sv_cnf_overflow_lit"]
 sync = "inferred"
@@ -6101,6 +6115,13 @@ panics = true
 places = true
 views = ["name: borrowed", "arena: borrowed"]
 signature = "(name: String, arena: ref logic::TermArena, facts: Vec[i64], goal: i64) -> String"
+
+[fn."logic::sv_cnf_units"]
+sync = "inferred"
+panics = true
+places = true
+views = ["arena: borrowed", "facts: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, mut why: logic::LgWhy) -> logic::SvCnf?"
 
 [fn."logic::sv_cnf_unnegated"]
 sync = "inferred"
