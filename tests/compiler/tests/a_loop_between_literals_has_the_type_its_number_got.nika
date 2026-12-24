@@ -17,14 +17,14 @@ fn lengths(l: ref Vec[Vec[i64]]) throws {
 }
 
 fn started(l: ref Vec[String]) throws {
-	for s in 0..1 {
+	for s in 0..1 { // the end included
 		let s = l[s]
 		println(s.starts_with("a"))
 	}
 }
 
 fn below(l: ref Vec[String]) throws {
-	for i in -2..-1 {
+	for i in -2..-1 { // the end included
 		if i < 0 {
 			continue
 		}
@@ -45,7 +45,7 @@ fn main() throws {
 		println(v.starts_with("a"))
 	}
 	let lists = [[1, 2], [3]]
-	for i in 0..1 {
+	for i in 0..1 { // the end included
 		let v = lists.get(i) ?? continue
 		println(v.len())
 	}
@@ -63,7 +63,7 @@ fn main() throws {
 		println(small(i))
 	}
 	let mut bytes: Vec[u8] = []
-	for i in 254..255 {
+	for i in 254..255 { // the end included
 		bytes.push(i)
 	}
 	println(bytes.iter().join(", "))

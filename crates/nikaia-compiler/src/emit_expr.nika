@@ -2062,7 +2062,16 @@ impl EmitState {
 				else => "",
 			}
 			if folded != "" {
-				let wide = if flow.widen { "i64" } else { "" }
+				// The type the number got, as a literal without a sign carries
+				// it (ADR-285 D4, #4988): `for i in -2..<0`.
+				let own = (self.facts.unsigned_literals.get(node_key(operand)) ?? "").clone()
+				let wide = if own != "" {
+					own
+				} else if flow.widen {
+					"i64"
+				} else {
+					""
+				}
 				out.push(f"-{folded}{wide}")
 				return
 			}

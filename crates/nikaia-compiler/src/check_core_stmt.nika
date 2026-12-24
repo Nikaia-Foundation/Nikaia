@@ -4336,7 +4336,8 @@ fn check_core_stmt_for_a_range(
 			if open.len() > 0 && frame.len() > 0 {
 				frame[0].open_number = state.open_root(open[0])
 			}
-			// **Between two literals the binding is a number of its own** (D1, D3).
+			// **Between two literals the binding is a number of its own** (D1, D3),
+			// and the range is written with its type (D4, #4988).
 			if open.len() == 0
 				&& state.number_shaped(world, start)
 				&& state.number_shaped(world, end)
@@ -4348,6 +4349,7 @@ fn check_core_stmt_for_a_range(
 					check_core_stmt_open_number(first, false, span),
 				)
 				frame[0].open_number = span.start as i64
+				state.flow.open_literal_loops.insert(span.start as i64)
 				state.open_number_given(world, span.start as i64, start, span)
 				state.open_number_given(world, span.start as i64, end, span)
 			}

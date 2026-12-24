@@ -214,6 +214,7 @@ impl CheckState {
                     }
                     let in_place = self.flow.open_literal_lists.contains(&member.0);
                     if !self.flow.open_map_parts.contains_key(&member.0) && !in_place { self.facts.number_lets.insert(member.1.at.start as i64, written); }
+                    let of_a_loop = self.flow.open_literal_loops.contains(&member.0);
                     for site in member.1.sites.iter() {
                         let site = *site;
                         self.facts.arithmetic.insert(site, nikaia_std::block::Text::from(ty.to_string()));
@@ -224,7 +225,7 @@ impl CheckState {
                             let literal = *literal;
                             if !integer_fits(&literal.1, "i32") { suffixed = true; }
                         }
-                        if ty != "i64" && suffixed || in_place {
+                        if ty != "i64" && suffixed || in_place || of_a_loop {
                             for literal in put.1.iter() {
                                 let literal = *literal;
                                 self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string()));

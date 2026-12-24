@@ -11,7 +11,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(first == supervisor::Next::Immediate) { nikaia_std::abort::assertion_failed("assert(first == supervisor::Next::Immediate)", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ("supervisor::Next::Immediate", (&&nikaia_std::abort::Operand(&(supervisor::Next::Immediate))).shown()), ]) };
     let ceiling = 30i32.seconds();
     let mut last = 0i32.seconds();
-    for n in 0..12 {
+    for n in 0i64..12i64 {
         let next = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(unsafe { nikaia_std::proven::add::<i64>(n, 2) }, 0i32.seconds(), n.seconds())) };
         match next {
             supervisor::Next::Delay(d) => {

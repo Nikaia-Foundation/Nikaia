@@ -230,7 +230,7 @@ pub(crate) fn sv_nl_candidates<'k>(defs: &[SvNl], values: &collections::BTreeMap
         }
         if t.op == "*" {
             out.push(sv_lemma("square", i));
-            for k in 0..3 {
+            for k in 0i64..3i64 {
                 let mut z = sv_lemma("zero", i);
                 z.sa = k;
                 out.push(z);
@@ -249,7 +249,7 @@ pub(crate) fn sv_nl_candidates<'k>(defs: &[SvNl], values: &collections::BTreeMap
                     out.push(tg);
                 }
             }
-            for k in 1..3 {
+            for k in 1i64..3i64 {
                 let mut pt = sv_lemma("point", i);
                 pt.sa = k;
                 pt.a = if k == 1 { a } else { b };
