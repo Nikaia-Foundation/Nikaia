@@ -80,8 +80,30 @@ pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &wi
             },
             _ => { },
         }
+        raw_sink_publish(walk);
     }
     if !walk.state.collecting { raw_sink_carried_checks(walk); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn raw_sink_publish(walk: &mut ProverWalk) {
+    if !walk.state.collecting { return; }
+    for (function, found) in walk.state.sinks.iter() {
+        if walk.state.sinks_read.contains(nikaia_std::index::as_text(&function)) && !same_found(walk.state.known_sinks.get(nikaia_std::index::as_text(&function)), found) { walk.state.sinks_stale = true; }
+        walk.state.known_sinks.insert(nikaia_std::block::Text::from(function.to_string()), found.copy_owned());
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn same_found(known: Option<&Vec<ParamSink>>, found: &[ParamSink]) -> bool {
+    let earlier = match known { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if (earlier.len() as i64) != found.len() as i64 { return false; }
+    for (one, other) in found.iter().zip(earlier.iter()) { if !one.same(other) { return false; } }
+    true
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -3192,6 +3214,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
     if scope.locals.contains(nikaia_std::index::as_text(&callee)) { return; }
+    walk.state.sinks_read.insert(nikaia_std::block::Text::from(callee.to_string()));
     let sinks = match match *nikaia_std::index::get(&walk.state.known_sinks, callee) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
