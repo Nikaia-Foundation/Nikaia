@@ -1,0 +1,82 @@
+// #4806: only an assignment to the variable that was handed over gives it a
+// value again. A `let` of the same name in an inner block makes another
+// variable, and so does an assignment to that one, or to a part of it.
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn sum(t: Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => { return 0 }
+		Tree::Node(l, v, r) => { return sum(l) + v + sum(r) }
+	}
+}
+
+fn tree(v: i64) -> Tree sync {
+	return Tree::Node(Tree::Leaf, v, Tree::Leaf)
+}
+
+struct Lists {
+	t: Vec[i64],
+}
+
+fn by_a_let() -> i64 {
+	let n = tree(1)
+	let pair = (n, 1)
+	if pair.1 == 1 {
+		let n = 5
+		return n
+	}
+	return sum(pair.0) + sum(n)
+}
+
+fn by_an_assignment() -> i64 {
+	let n = tree(1)
+	let pair = (n, 1)
+	let six = {
+		let mut n = 5
+		n = 6
+		n
+	}
+	return sum(pair.0) + sum(n) + six
+}
+
+fn in_a_loop() -> i64 {
+	let n = tree(1)
+	let mut all: Vec[Tree] = []
+	let mut total = 0
+	for i in 0..2 {
+		all.push(n)
+		let mut n = 5
+		n = i
+		total += n
+	}
+	return total + all.len()
+}
+
+// The caller's list would come back empty.
+fn a_part_of_a_mut_parameter(mut n: Lists) -> i64 {
+	let pair = (n.t, 1)
+	let other = {
+		let mut n = Lists { t: [1] }
+		n.t = [2, 3]
+		n.t.len()
+	}
+	return other + pair.0.len()
+}
+
+fn by_a_task() throws {
+	let n = tree(1)
+	async(detached) fn() { println(f"{sum(n)}") catch {} }
+	if true {
+		let n = 5
+		println(f"{n}")
+	}
+	println(f"{sum(n)}")
+}
+
+fn main() throws {
+	println(f"{by_a_let()} {by_an_assignment()} {in_a_loop()}")
+	let mut lists = Lists { t: [1, 2] }
+	println(f"{a_part_of_a_mut_parameter(lists)} {lists.t.len()}")
+	by_a_task()
+}

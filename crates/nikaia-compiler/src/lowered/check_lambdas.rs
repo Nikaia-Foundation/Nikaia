@@ -183,7 +183,7 @@ impl CheckState {
                 if is_a_handle(&ty) || !self.takes_away(world, &ty) { continue; }
                 owned.push(nikaia_std::block::Text::from(name.to_string()));
                 self.taken_by_a_task_in_a_loop(name, &ty, who, span);
-                self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), ty, span.end as i64, nikaia_std::block::Text::from(who.to_string())));
+                self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), ty, span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }
         if pauses && !owned.is_empty() { self.facts.kept_owned.insert(id_of(value) as i64, owned); }
@@ -222,7 +222,7 @@ impl CheckState {
                 }
                 if !self.takes_away(world, &local.ty) { continue; }
                 self.taken_by_a_task_in_a_loop(name, &local.ty, who, span);
-                self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), local.ty.clone(), span.end as i64, nikaia_std::block::Text::from(who.to_string())));
+                self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), local.ty.clone(), span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }
     }

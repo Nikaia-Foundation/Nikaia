@@ -706,6 +706,7 @@ impl CheckState {
 				}
 			}
 		}
+		let subject_binding = self.binding_id_around(a_root_segment(path))
 		let mut any = false
 		for (part, binding) in found {
 			let mut at = handed_from
@@ -723,6 +724,7 @@ impl CheckState {
 				subject: path.clone(),
 				part: part.clone(),
 				binding: binding,
+				subject_binding: subject_binding,
 				handed: at,
 				view: "",
 				frame: -1,

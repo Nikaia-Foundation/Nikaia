@@ -274,7 +274,7 @@ impl CheckState {
         }
         if best < 0 { return None; }
         let used = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.at;
-        for written in self.written_at.iter() { if a_path_revives(&written.0, &taken.path) && written.1 >= taken.from && written.1 <= used && !self.given_on_another_path(&written.0, written.1, taken) { return None; } }
+        for give in self.gives.iter() { if a_path_revives(&give.path, &taken.path) && give.binding == taken.binding && give.at >= taken.from && give.at <= used && !choices_apart(&give.choices, &taken.choices) { return None; } }
         Some(CheckUse { at: used, path: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.path.to_string()) })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -324,6 +324,18 @@ impl CheckState {
     pub(crate) fn binding_id(&self, name: &str) -> Option<i64> {
         let found = match self.binding_view(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(found.id)
+    }
+    pub(crate) fn binding_id_around(&self, name: &str) -> Option<i64> {
+        let mut frame_at = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) };
+        while frame_at > 0 {
+            frame_at = unsafe { nikaia_std::proven::sub::<i64>(frame_at, 1) };
+            let mut at = (*unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }).len() as i64;
+            while at > 0 {
+                at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
+                if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.scope, (frame_at) as usize), (at) as usize) }.name == name { return Some(unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.scope, (frame_at) as usize), (at) as usize) }.id); }
+            }
+        }
+        None
     }
     pub(crate) fn frame_of(&self, name: &str) -> i64 {
         let mut frame_at = self.scope.len() as i64;
@@ -508,7 +520,7 @@ impl CheckState {
             view = self.a_view_described(root);
             frame = self.frame_of(root);
         }
-        self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(root.to_string()), part: nikaia_std::block::Text::from(path.to_string()), binding: local.id, handed, view, frame, ends: -1, from: -1, choices: vec![] });
+        self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(root.to_string()), part: nikaia_std::block::Text::from(path.to_string()), binding: local.id, subject_binding: Some(local.id), handed, view, frame, ends: -1, from: -1, choices: vec![] });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -636,13 +648,6 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn given_on_another_path(&self, path: &str, at: i64, taken: &CheckTaken) -> bool {
-        for give in self.gives.iter() { if give.at == at && give.path == path { return choices_apart(&give.choices, &taken.choices); } }
-        false
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn assigned_read(&self, taken: &CheckTaken) -> i64 {
         let mut first: i64 = -1;
         for written in self.written_at.iter() { if written.1 == taken.from && a_path_overlaps(&written.0, &taken.path) { for read in self.reads_on_paths.iter() { if read.binding == taken.binding && read.at == taken.from && read.path == written.0 && (first < 0 || read.seq < first) { first = read.seq; } } } }
@@ -740,13 +745,13 @@ impl CheckState {
         self.read_at = vec![];
         self.written_at = vec![];
         let mut found: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        found.reserve_in(moved.iter().size_hint().0, nikaia_std::block::place::Block); for (name, ty, at, who) in moved.iter() {
-            let at = *at;
+        found.reserve_in(moved.iter().size_hint().0, nikaia_std::block::place::Block); for (name, ty, at, who, binding) in moved.iter() {
+            let at = *at;let binding = *binding;
             let mut used: i64 = -1;
-            for seen in read.iter() { if seen.0 == *name && seen.1 >= at && (used < 0 || seen.1 < used) { used = seen.1; } }
+            for seen in read.iter() { if seen.0 == *name && seen.2 == binding && seen.1 >= at && (used < 0 || seen.1 < used) { used = seen.1; } }
             if used < 0 { continue; }
             let mut given_back = false;
-            for when in written.iter() { if when.0 == *name && when.1 >= at && when.1 <= used { given_back = true; } }
+            for when in written.iter() { if when.0 == *name && when.2 == binding && when.1 >= at && when.1 <= used { given_back = true; } }
             if given_back { continue; }
             let mut first: String = format!("A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `{}` is a `{}`, so it went to the task.", name, ty.shown());
             if who != "a detached task" && who != "a background task" { first = format!("A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `{}` is a `{}`, so it went to the function.", name, ty.shown()); }
@@ -794,7 +799,7 @@ impl CheckState {
                 let mut choices: Vec<(i64, i64)> = vec![];
                 if position.2 >= 0 { choices = (&ways[nikaia_std::index::at(position.2)]).choices.copy_owned(); }
                 let mut held: Vec<Vec<(i64, i64)>> = vec![];
-                for give in gives.iter() { if give.at >= from && give.at < position.0 && (a_path_revives(&give.path, &out.subject) || give.path == out.part) { held.push(give.choices.copy_owned()); } }
+                for give in gives.iter() { if give.at >= from && give.at < position.0 && (give.binding == out.subject_binding && a_path_revives(&give.path, &out.subject) || give.path == out.part && nikaia_std::index::or(give.binding, || -1) == out.binding) { held.push(give.choices.copy_owned()); } }
                 let mut base = taking_choices.copy_owned();
                 base.extend(choices);
                 let given_back = gives_cover(&held, &base, &self.flow.choice_arms);

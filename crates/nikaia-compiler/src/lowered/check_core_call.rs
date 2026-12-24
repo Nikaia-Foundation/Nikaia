@@ -143,7 +143,7 @@ pub(crate) fn check_core_call_kept_by_code(state: &mut CheckState, world: &Check
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, args: &[Expr], name: &str, params: &[Ty], gives: &Ty, is_sync: bool, fails: bool, span: &Span) -> Ty {
-    state.read_at.push((nikaia_std::block::Text::from(name.to_string()), span.start as i64));
+    state.read_at.push((nikaia_std::block::Text::from(name.to_string()), span.start as i64, nikaia_std::index::or(state.binding_id(name), || -1)));
     let found = check_core_arguments_to_code(state, world, host, args, &unlent_each(params), name, span);
     check_core_call_lent(state, world, args, params, &found, name, span);
     state.kept_arguments_are_its_own(world, args, params);
