@@ -1,0 +1,117 @@
+// A `let mut` past a jump over an optional `mut` parameter is a view of what
+// the parameter holds (ADR-views-v5 D18, #3017, #4157), as one over its field
+// is: a change through it reaches the caller's value, and the `mut` is needed.
+// A number is no view and stays a copy.
+
+use std::collections
+
+struct Book { at: collections::BTreeSet[String] }
+
+struct T { name: i64, gens: Vec[i64], view: bool }
+
+struct O { s: String? }
+
+fn insert(mut b: Book?, go: bool) -> i64 {
+	let mut book = b ?? return 0
+	if go {
+		book.at.insert("x")
+	}
+	return 2
+}
+
+fn mark(mut ty: T?, want: i64) {
+	let mut t = ty ?? return
+	if t.name == want && t.gens.len() == 0 {
+		t.view = true
+	}
+}
+
+fn blocked(mut ty: T?) -> i64 {
+	let mut t = ty ?? {
+		return -1
+	}
+	t.name += 1
+	return t.name
+}
+
+fn turns(mut ty: T?) {
+	for i in 0..<3 {
+		let mut t = ty ?? continue
+		t.gens.push(i)
+	}
+}
+
+fn whole(mut ty: T?) {
+	let mut t = ty ?? return
+	t = T { name: 9, gens: [], view: false }
+}
+
+fn rename(mut t: T) {
+	t.name = 7
+}
+
+fn handed_on(mut ty: T?) {
+	let mut t = ty ?? return
+	rename(t)
+}
+
+fn grown(mut xs: Vec[i64]?) {
+	let mut held = xs ?? return
+	held.push(4)
+}
+
+fn text(mut s: String?) {
+	let mut t = s ?? return
+	t.push_str("x")
+	t += "y"
+}
+
+fn text_of_a_field(mut o: O) {
+	let mut t = o.s ?? return
+	t.push_str("x")
+}
+
+fn number(mut n: i64?) -> i64 {
+	let mut m = n ?? return 0
+	m += 4
+	return m
+}
+
+fn read(mut n: i64?) -> i64 {
+	let m = n ?? return 0
+	n = 7
+	return m + 1
+}
+
+fn main() throws {
+	let mut b: Book? = Book { at: collections::BTreeSet() }
+	println(f"{insert(b, true)} {b?.at?.len() ?? -1}")
+	let mut none: Book? = null
+	println(f"{insert(none, true)}")
+
+	let mut t: T? = T { name: 1, gens: [], view: false }
+	mark(t, 1)
+	println(f"{t?.view ?? false}")
+	println(f"{blocked(t)} {t?.name ?? 0}")
+	turns(t)
+	println(f"{t?.gens?.len() ?? 0}")
+	handed_on(t)
+	println(f"{t?.name ?? 0}")
+	whole(t)
+	println(f"{t?.name ?? 0} {t?.gens?.len() ?? -1}")
+
+	let mut xs: Vec[i64]? = [1]
+	grown(xs)
+	println(f"{xs?.len() ?? 0}")
+
+	let mut s: String? = "q"
+	text(s)
+	println(s ?? "none")
+	let mut o = O { s: "q" }
+	text_of_a_field(o)
+	println(o.s ?? "none")
+
+	let mut n: i64? = 1
+	println(f"{number(n)} {n ?? 0}")
+	println(f"{read(n)} {n ?? 0}")
+}

@@ -667,7 +667,7 @@ impl EmitState {
         if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {
             if self.facts.mut_view_reads.contains_key(&node_key(node)) {
                 match value {
-                    Expr::Field { .. } => {
+                    Expr::Field { .. } | Expr::Variable(..) => {
                         out.push("match ");
                         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
                         out.push(".as_mut() { Some(__nikaia_value) => __nikaia_value, None => ");

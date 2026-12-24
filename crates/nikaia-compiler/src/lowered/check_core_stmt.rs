@@ -249,6 +249,39 @@ pub(crate) fn check_core_stmt_a_field_jump(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_parameter_jump(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); check_core_stmt_a_mut_parameter(state, world, read) && state.leaves(world, fallback) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_mut_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::index::or(state.binding(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_text_slot_jump(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    if !check_core_stmt_a_parameter_jump(state, world, value) && !check_core_stmt_a_field_jump(state, world, value) { return false; }
+    let read = check_core_stmt_slot_read(value);
+    let path = match dotted_path(world, read) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let local = match state.binding(&a_root_segment(&path)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if local.without_mut.is_some() { return false; }
+    let held = match check_core_ops_place_type(state, world, read) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match held {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); check_core_ops_plain_text(inner) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_field(value: &Expr) -> bool { matches!(value, Expr::Field { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -300,6 +333,7 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
                         } else { state.a_changed_binding_says_mut(root, "a mutable view of the field is taken here", span.clone()); }
                     }
                 },
+                Expr::Variable(_, _) => { if !copies && check_core_stmt_a_mut_parameter(&state, world, read) { state.facts.mut_view_reads.insert(id_of(value) as i64, String::from("")); } },
                 Expr::MethodCall { receiver, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver);
                     if state.flow.std_gets.contains(&(id_of(read) as i64)) {
@@ -1157,6 +1191,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     state.flow.lending_let = !mutable;
     let found = check_core_expr(state, world, host, value, span);
+    if mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_a_text_slot_jump(&state, world, value) { state.flow.text_slot_views.insert(id_of(check_core_stmt_slot_read(value)) as i64); }
     state.flow.lending_let = false;
     state.flow.lambda_expected = None;
     state.flow.views_wanted = outer_views;
@@ -1669,7 +1704,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if copied_word { state.a_map_read_assigned(world, &bound, value, span); }
     let read_through_a_jump = jumped && !copied_read && !copied_word;
     let got_a_view = got && !a_copy_by_value(&bound) && !copies_as_a_view(&bound) && !(state.a_package_copy(world, &bound) && check_core_stmt_a_named(&bound));
-    if mutable && (read_through_a_jump || got_a_view || check_core_stmt_a_field_jump(&state, world, value)) {
+    if mutable && (read_through_a_jump || got_a_view || check_core_stmt_a_field_jump(&state, world, value) || check_core_stmt_a_parameter_jump(&state, world, value)) {
         check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(&bound));
         if names.len() == 1 && shape.is_empty() && check_core_stmt_a_choice(value) && check_core_stmt_a_place(&state, value) && state.takes_away(world, &found) { check_core_stmt_lent_names(state, world, names); }
     } else if mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_a_named(&bound) && !a_copy_by_value(&bound) || viewed_struct_field { ({ let __nikaia_arg3 = state.a_package_copy(world, &bound) && !state.flow.kept_names.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) || viewed_struct_field; check_core_stmt_mut_view_of_an_element(state, world, value, __nikaia_arg3, span) }); }

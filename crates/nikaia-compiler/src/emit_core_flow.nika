@@ -1300,7 +1300,8 @@ impl EmitState {
 				// (#816): `get_mut`, and the answer is the `&mut` itself.
 				if self.facts.mut_view_reads.contains_key(node_key(node)) {
 					match value {
-						Expr::Field { .. } => {
+						// A field, or a `mut` parameter that is the option (#3017).
+						Expr::Field { .. } | Expr::Variable(..) => {
 							out.push("match ")
 							self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 							out.push(".as_mut() { Some(__nikaia_value) => __nikaia_value, None => ")

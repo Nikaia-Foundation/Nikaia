@@ -1377,9 +1377,15 @@ fn check_core_ops_coalesce[H: CheckHost](
 			// the reference.
 			return a_view_of_type(inner) ?? inner
 		}
-	// **A loan on the left and a jump on the right is a view** (ADR-279 D10).
+	// **A number a `mut` parameter holds is read out of it** (#3017): the
+	// parameter is the `&mut` of the option, so its name is dereferenced.
+	if nullable && a_copy_by_value(inner) && check_core_stmt_a_mut_parameter(state, world, value) {
+		state.facts.view_derefs.insert(node_key(value))
+	}
+	// **A loan on the left and a jump on the right is a view** (ADR-279 D10),
+	// a block that ends in the jump as well (#3017).
 	if place
-		&& state.jumps(world, fallback)
+		&& (state.jumps(world, fallback) || jumps_at_the_end(fallback))
 		&& nullable
 		&& state.takes_away(world, inner.unseen())
 		&& (check_core_ops_lent_root(
