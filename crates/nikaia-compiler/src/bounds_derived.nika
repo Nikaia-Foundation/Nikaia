@@ -199,14 +199,75 @@ fn no_derived() -> Derived {
 	}
 }
 
-/// **The candidates and their call sites** in `program`; `beside` is what
-/// the package's other files say (`bounds_beside`): a name met there is a
+/// **What the package's other files say of this file's functions**
+/// (`derived_met`, `bounds_offered`), by name: a name of theirs that is no
+/// function of this file is in neither set, since nothing asks for it.
+struct DerivedMet {
+	/// Met there only as the callee of a call.
+	called: collections::BTreeSet[String],
+	/// Met there as anything else: a value.
+	valued: collections::BTreeSet[String],
+}
+
+/// The names of `program`'s functions and methods.
+fn derived_defined(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let named = name ?? continue
+				names.insert(words.resolve(named).clone())
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let named = name ?? continue
+							names.insert(words.resolve(named).clone())
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return names
+}
+
+/// [`DerivedMet`] of `program`, asked of each file in `beside`.
+fn derived_met(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedMet {
+	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
+	for name in derived_defined(program, words) {
+		for other in beside {
+			if !other.names.contains(name) {
+				continue
+			}
+			if other.called.contains(name) {
+				met.called.insert(name.clone())
+			} else {
+				met.valued.insert(name.clone())
+			}
+		}
+	}
+	return met
+}
+
+/// **The candidates and their call sites** in `program`; `met` is what
+/// the package's other files say of its functions: a name met there is a
 /// call this file's walk does not see, gathered only where `taken` says
 /// what every call there proved (#1402). `foreign` are the other files'
 /// candidates (`bounds_offered`), asked at this file's calls.
 fn derived_of(
 	program: ref Program,
-	beside: ref Vec[ref BoundsBeside],
+	met: ref DerivedMet,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	words: ref winnow_grammar::InternerContext,
@@ -246,14 +307,9 @@ fn derived_of(
 	let own_values = everywhere.values.clone()
 	// **A name another file meets only as a callee** (#1402) is a call
 	// there, which its walk answers; any other mention is a value.
-	for other in beside {
-		for name in other.names {
-			if other.called.contains(name) {
-				everywhere.beside.insert(name.clone())
-			} else {
-			everywhere.values.insert(name.clone())
-		}
-	}
+	everywhere.beside = met.called.clone()
+	for name in met.valued {
+		everywhere.values.insert(name.clone())
 	}
 	everywhere.taken = taken.clone()
 	everywhere.reads = derived_guards(program, words)
@@ -422,23 +478,58 @@ fn derived_of(
 	return derived
 }
 
+/// **How many of a package's files mention each name** (`bounds_mentions`),
+/// counted once for all its files: what the files beside one say of a name
+/// is the count without the file's own.
+pub struct BoundsMentions {
+	/// The files that name it only as a callee (`BoundsBeside.called`).
+	called: collections::BTreeMap[String, i64],
+	/// The files that name it as anything else.
+	valued: collections::BTreeMap[String, i64],
+}
+
+/// [`BoundsMentions`] of a package's files.
+pub fn bounds_mentions(files: ref Vec[ref BoundsBeside]) -> BoundsMentions {
+	let mut called: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut valued: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for file in files {
+		for name in file.called {
+			called.insert(name.clone(), (called[name] ?? 0) + 1)
+		}
+		for name in file.names {
+			if !file.called.contains(name) {
+				valued.insert(name.clone(), (valued[name] ?? 0) + 1)
+			}
+		}
+	}
+	return BoundsMentions { called, valued }
+}
+
 /// **This file's candidates another file of the package calls**
 /// (ADR-prover-found-facts-v1 D11, #1402): their claims, which that file's
-/// walk asks at its calls (`derived_across`). `beside` are the package's
-/// other files.
+/// walk asks at its calls (`derived_across`). `own` is what this file says
+/// itself, `mentions` what all files of the package do, this one among them.
 pub fn bounds_offered(
 	program: ref Program,
-	beside: ref Vec[ref BoundsBeside],
+	own: ref BoundsBeside,
+	mentions: ref BoundsMentions,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[DerivedFunction] {
 	let mut taken: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-	for other in beside {
-		for name in other.called {
+	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
+	for name in derived_defined(program, words) {
+		let calls_it = own.called.contains(name)
+		let values_it = !calls_it && own.names.contains(name)
+		if (mentions.called[name] ?? 0) > (if calls_it { 1 } else { 0 }) {
+			met.called.insert(name.clone())
 			taken.insert(name.clone(), [])
+		}
+		if (mentions.valued[name] ?? 0) > (if values_it { 1 } else { 0 }) {
+			met.valued.insert(name.clone())
 		}
 	}
 	let none: Vec[ref DerivedFunction] = []
-	let derived = derived_of(program, beside, none, taken, words)
+	let derived = derived_of(program, met, none, taken, words)
 	let mut out: Vec[DerivedFunction] = []
 	for (name, function) in derived.functions {
 		if taken.contains_key(name) {
