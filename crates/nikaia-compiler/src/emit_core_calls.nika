@@ -3037,6 +3037,16 @@ impl EmitState {
 		return true
 	}
 
+	/// Whether the call is a list's `get` whose index is written through
+	/// `count::of` (`emit_core_args`): a literal goes as it is.
+	fn emit_call_get_by_count(ref self, on_node: i64, args: ref Vec[Expr]) -> bool {
+		if (self.facts.method_callees[on_node] ?? "") != "Vec::get" || args.len() != 1 {
+			return false
+		}
+		return self.facts.count_args.contains(node_key(args[0]))
+			&& !(only_literals(args[0]) && a_size_as_written(args[0]))
+	}
+
 	/// **The copy a method call on `on_node` goes to** (ADR-specialization-1
 	/// D1, #4115): inside a copy, the one for that copy's values.
 	fn emit_call_method_copy(ref self, walk: ref EmitWalk, on_node: i64) -> String? {
@@ -4463,6 +4473,13 @@ impl EmitState {
 			if summed != "" {
 				out.push(f"::<{summed}>")
 			}
+		}
+		// **A list's `get` by a count names its index type** (#4204): the `i`
+		// of `for i in 0..<3` is an integer Rust has not settled yet, so what
+		// `count::of(i)` is, and with it what `get` hands back, is unknown
+		// where the next line reads the element.
+		if kind == 0 && self.emit_call_get_by_count(on_node, args) {
+			out.push("::<usize>")
 		}
 		// **The type arguments the call names** (Part I 5, #3610):
 		// `p.cast[U]()` is `.cast::<U>()`.

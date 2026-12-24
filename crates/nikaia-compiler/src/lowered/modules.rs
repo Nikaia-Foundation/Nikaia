@@ -851,8 +851,8 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
     for at in from..to {
         let parsed = host.unit_parsed(at);
         let words = host.unit_words(at);
-        let callees = match inferred.callees.get(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(at, from) })) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let path = match paths.get(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(at, from) })) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let callees = match inferred.callees.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(at, from) })) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let path = match paths.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(at, from) })) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let calls = source_calls(host.unit_program(at), words, library, &callees, &mut |e| { emit_holes_literal(parsed, words, e) });
         let file = nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(path)).as_ref() {
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
@@ -904,7 +904,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
         if from < 0 || to <= from || to > packages.len() as i64 { continue; }
         if (*(&packages[nikaia_std::index::at(from)])).is_some() { continue; }
         let units = to - from;
-        let renamed = match renames.get(nikaia_std::count::of(from)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let renamed = match renames.get::<usize>(nikaia_std::count::of(from)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         own_groups += 1;
         let mut beside: Vec<i64> = vec![];
         for at in 0..packages.len() as i64 { if (at < from || at >= to) && (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_some() { beside.push(at); } }

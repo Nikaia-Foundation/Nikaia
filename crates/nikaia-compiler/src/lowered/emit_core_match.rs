@@ -586,7 +586,7 @@ impl EmitState {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }), nikaia_std::block::place::Block);
-                let part: String = nikaia_std::index::or(match parts.get(nikaia_std::count::of(at)) {
+                let part: String = nikaia_std::index::or(match parts.get::<usize>(nikaia_std::count::of(at)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || nikaia_std::block::Text::from(ty.to_string()).into());

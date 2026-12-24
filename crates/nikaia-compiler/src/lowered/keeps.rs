@@ -166,7 +166,7 @@ pub(crate) fn keeps_statement(stmt: &Stmt, interner: &winnow_grammar::InternerCo
                 walk.literals.remove(nikaia_std::index::as_text(&(interner.resolve(*bound))));
                 walk.bytes_of.remove(nikaia_std::index::as_text(&(interner.resolve(*bound))));
                 walk.held.remove(nikaia_std::index::as_text(&(interner.resolve(*bound))));
-                match held.get(nikaia_std::count::of(k)) {
+                match held.get::<usize>(nikaia_std::count::of(k)) {
                     Some(found) => { if !found.is_empty() { walk.held.insert(nikaia_std::block::Text::from(interner.resolve(*bound).to_string()), found.copy_owned()); } },
                     None => { },
                 }
@@ -213,7 +213,7 @@ pub(crate) fn keeps_statement(stmt: &Stmt, interner: &winnow_grammar::InternerCo
             }
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, bound) = __nikaia_item; 
-                match viewed.get(nikaia_std::count::of(k)) {
+                match viewed.get::<usize>(nikaia_std::count::of(k)) {
                     Some(found) => { if !found.is_empty() { alias(nikaia_std::block::Text::from(interner.resolve(*bound).to_string()), found, &mut walk.views); } },
                     None => { },
                 }

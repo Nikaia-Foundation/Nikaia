@@ -37,7 +37,7 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
     let mut wraps: collections::BTreeMap<i64, winnow_grammar::Symbol> = collections::BTreeMap::new();
     for (at, hand) in decided.wraps.iter() {
         let at = *at;let hand = *hand;
-        let symbol = match into.get(nikaia_std::count::of(hand_number(&hand))).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let symbol = match into.get::<usize>(nikaia_std::count::of(hand_number(&hand))).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
         wraps.insert(at, symbol);
     }
     for (at, held) in decided.hole_wraps.iter() {
@@ -47,7 +47,7 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
         let mut one: Vec<(i64, winnow_grammar::Symbol)> = vec![];
         one.reserve(nodes.iter().size_hint().0); for (node, hand) in nodes.iter() {
             let node = *node;let hand = *hand;
-            let symbol = match into.get(nikaia_std::count::of(hand)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let symbol = match into.get::<usize>(nikaia_std::count::of(hand)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
             one.push((node, symbol));
         }
         refined.hole_wraps.insert(u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), one);

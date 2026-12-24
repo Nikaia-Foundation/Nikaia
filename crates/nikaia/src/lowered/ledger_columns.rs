@@ -152,7 +152,7 @@ pub(crate) fn argument_name(parsed: &Parsed, expr: &compiler::Expr, position: Op
         compiler::Expr::Call { args, .. } => args,
         _ => return None,
     };
-    let arg = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let arg = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     match arg {
         compiler::Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(parsed.interner.resolve(name).to_string())) },
         _ => None,
