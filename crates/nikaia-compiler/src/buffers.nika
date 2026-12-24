@@ -39,6 +39,10 @@ pub enum Source {
 	/// An argument made in the call, lent to a callee that hands back a view
 	/// (ADR-tether-v1 D24): the view may point into it.
 	Argument { at: i64, callee: String, index: i64, span: Span },
+	/// **The value a method is called on, made in the call** (ADR-tether-v1
+	/// D24, #3829): `make(t).name()`, where what `name` hands back views its
+	/// receiver, by the receiver's node. Found as `self@<node>`.
+	Receiver { at: i64, node: i64, method: String, span: Span },
 	/// **A copy of a struct of views** (owner, 2026-12-02,
 	/// ADR-grammar-typed-read-v2 D7): `e.clone()` at the statement `at`, by
 	/// the receiver's node. The copy is a buffer of its own, as a copy of
@@ -3481,7 +3485,7 @@ fn let_statement(
 			// a view of its text field does (`lent_origins`); the
 			// struct moved or a field of another type taken is no view of it.
 			if names.len() == 1 {
-				let held = struct_made_by(value, ask, unaliased) ?? struct_made_here(value, ask)
+				let held = struct_made(value, ask, unaliased, walk)
 				if held != null {
 					let no_callee: String = ""
 					let id = (at, no_callee)
@@ -3951,6 +3955,11 @@ fn struct_made_by(
 		Expr::TryCatch { expr, .. } => return struct_made_by(expr, ask, unaliased),
 		else => return null,
 	}
+	return struct_answered_by(named, ask)
+}
+
+// The struct of its own, holding text of its own, that `named` hands back.
+fn struct_answered_by(named: String, ask: ref BufferAsk) -> String? {
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
 	if takes_a_keep(contract) {
 		return null
@@ -4000,6 +4009,38 @@ fn std_chain_type(
 			name.clone()
 		} else {
 			null
+		},
+		else => null,
+	}
+}
+
+// The struct holding text of its own that `value` makes: what a call hands
+// back, a struct literal, or **what a method of the program's hands back**
+// (#3829), found by the struct it is called on: `let c = v.copy()`.
+fn struct_made(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	let known = struct_made_by(value, ask, unaliased) ?? struct_made_here(value, ask)
+	if known != null {
+		return known
+	}
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => {
+			let of = match receiver {
+				Expr::Variable(name, _) => {
+					let named = ask.names.resolve(name)
+					let holds = match local_of(named, walk) {
+						null => null,
+						local => walk.holders[local.at]?.clone(),
+					}
+					holds ?? written_type_of(named, ask, walk) ?? return null
+				},
+				else => struct_made(receiver, ask, unaliased, walk) ?? return null,
+			}
+			struct_answered_by(f"{of}::{ask.names.resolve(method)}", ask)
 		},
 		else => null,
 	}
@@ -4279,6 +4320,49 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 		Expr::Field { base, name, .. } => held_text_field(base, ask.names.resolve(name), ask, walk)
 			!= null,
 		else => copies_text(receiver, ask, walk),
+	}
+}
+
+// **Whether a call hands back text, a view of it or its own** (#3829): a
+// `clone` of it, `v.cut().clone()` or `cut(v).clone()`, is text of its own and
+// points into nothing the call was given. Of a method, every one by that name.
+fn answers_text(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	return match value {
+		Expr::Call { func, .. } => {
+			let named = written_callee(ask.names, func, unaliased) ?? return false
+			let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return false
+			a_text_result(contract)
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			let named = ask.names.resolve(method)
+			if buffers_a_trim(named, ask) {
+				return answers_text(receiver, ask, unaliased)
+			}
+			let mut any = false
+			for (ledger, index) in [(ask.own, ask.own_methods), (ask.library, ask.library_methods)] {
+				for key in method_keys(index, named) {
+					if !a_text_result(ledger.functions[key] ?? return false) {
+						return false
+					}
+					any = true
+				}
+			}
+			any
+		},
+		else => false,
+	}
+}
+
+fn a_text_result(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	return match result {
+		Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.is_empty(),
+		else => false,
 	}
 }
 
@@ -5606,7 +5690,11 @@ fn method_origins(
 	// that name hands back such a result, `into.add(length)` points nowhere,
 	// and a number it answers kept nothing of `length` alive.
 	if hands_back_its_own(method)
-		|| (method == "clone" && clones_text(receiver, ask, walk))
+		|| (method == "clone" && (clones_text(receiver, ask, walk) || answers_text(
+			receiver,
+			ask,
+			unaliased,
+		)))
 		|| (keeping == null && !on_std && owned_by_every_method(ask.own, ask.own_methods, method)) {
 			for arg in args {
 				origins_of(arg, ask, holes_of, unaliased, walk)
@@ -5623,6 +5711,7 @@ fn method_origins(
 	if named == null || (named?.contains(-1) ?? true) {
 		add_all(of_receiver, out)
 	}
+	viewed_receiver(receiver, method, ask, unaliased, out, walk)
 	let mut position = 0
 	for arg in args {
 		let of = lent_origins(arg, ask, holes_of, unaliased, walk)
@@ -5633,6 +5722,51 @@ fn method_origins(
 	}
 	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
+}
+
+/// **A struct of its own a method is called on**, whose contract says the
+/// result views it (ADR-tether-v1 D24, ADR-views-v5 D9, #3829): `v.name()`
+/// points into `v`, and `make(t).name()` into what `make` made, as `name(v)`
+/// and `name(make(t))` do (`held_whole`, `made_arguments`). A method that
+/// changes its receiver needs the place itself, which a keep lends read-only,
+/// so there the receiver is no source.
+fn viewed_receiver(
+	receiver: ref Expr,
+	method: String,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	mut out: collections::BTreeSet[(i64, String)],
+	mut walk: BufferWalk,
+) {
+	let whole = held_whole(receiver, ask, walk)
+	let held = match whole {
+		null => struct_made(receiver, ask, unaliased, walk) ?? return,
+		place => walk.holders[place.0]?.clone() ?? return,
+	}
+	let key = f"{held}::{method}"
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return
+	if !contract.borrows.iter().any(fn(b) { b == "self" || b.starts_with("self.") }) {
+		return
+	}
+	if contract.mutates {
+		return
+	}
+	if whole != null {
+		out.insert(whole?.clone() ?? return)
+		return
+	}
+	let node = node_key(receiver)
+	let id = (walk.statement, f"self@{node}")
+	if !walk.sources.contains_key(id) {
+		let source = Source::Receiver {
+			at: walk.statement,
+			node: node,
+			method: method.clone(),
+			span: Span { start: walk.statement as u32, end: walk.statement as u32 },
+		}
+		walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
+	}
+	out.insert(id)
 }
 
 /// **What a method of this package keeps in another argument's place**
@@ -6698,6 +6832,11 @@ fn decide_source(
 				keep = KeepAt::Local(held)
 				plan.local_keeps.insert(held)
 			}
+			Source::Receiver { at, .. } => {
+				let held = walk.hoisted.get(at) ?? at
+				keep = KeepAt::Local(held)
+				plan.local_keeps.insert(held)
+			}
 			// A copy nothing keeps past its scope copies nothing: it stays
 			// the view it is (`.clone()` of the struct).
 			Source::Copy { .. } => return,
@@ -6718,6 +6857,9 @@ fn decide_source(
 		}
 		Source::Argument { at, callee, index, .. } => {
 			plan.calls.insert((at, f"{callee}#{index}"), keep)
+		}
+		Source::Receiver { at, node, .. } => {
+			plan.calls.insert((at, f"self@{node}"), keep)
 		}
 		// Filed as it was found: `clone@<node>` for a copy, `held@<node>`
 		// for a call bound first (#1922).
@@ -6766,6 +6908,7 @@ fn source_at(source: ref Source) -> i64 {
 		Source::Buffer { at, .. } => at,
 		Source::Call { at, .. } => at,
 		Source::Argument { at, .. } => at,
+		Source::Receiver { at, .. } => at,
 		Source::Copy { at, .. } => at,
 	}
 }
@@ -6868,6 +7011,7 @@ fn source_named(source: ref Source) -> String {
 		Source::Buffer { name, ty, .. } => f"`{name}` (a `{ty}` this body reads)",
 		Source::Call { callee, .. } => f"what `{callee}` returns",
 		Source::Argument { callee, index, .. } => f"the argument {index + 1} made in the call to `{callee}`",
+		Source::Receiver { method, .. } => f"the value `{method}` is called on",
 		Source::Copy { .. } => "the copy `.clone()` makes",
 	}
 }
@@ -6882,6 +7026,7 @@ fn source_refusal(
 		Source::Buffer { span, .. } => span.clone(),
 		Source::Call { span, .. } => span.clone(),
 		Source::Argument { span, .. } => span.clone(),
+		Source::Receiver { span, .. } => span.clone(),
 		Source::Copy { span, .. } => span.clone(),
 	}
 	let named = capitalised(source_named(source))

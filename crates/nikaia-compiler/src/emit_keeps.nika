@@ -466,6 +466,22 @@ impl EmitState {
 		return plan.calls.get((statement, f"held@{node}"))?.clone()
 	}
 
+	/// **The keep the value a method is called on goes into** (ADR-tether-v1
+	/// D24, #3829): the receiver at `node`, made in the call, which what the
+	/// method hands back views.
+	fn receiver_keep(
+		ref self,
+		walk: ref EmitWalk,
+		function: String,
+		statement: i64,
+		node: i64,
+	) -> String? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		let keep = plan.calls.get((statement, f"self@{node}")) ?? return null
+		return emit_keep_expr(keep, true)
+	}
+
 	/// The keep a call to `callee` at the statement is handed.
 	fn keep_handed(
 		ref self,

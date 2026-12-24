@@ -24,6 +24,20 @@ impl V {
 		}
 		return null
 	}
+
+	fn copy(self) -> V {
+		return make(self.s)
+	}
+}
+
+trait Named {
+	fn name(self) -> String from self
+}
+
+impl Named for V {
+	fn name(self) -> String from self {
+		return self.s
+	}
 }
 
 fn make(t: String) -> V {
@@ -64,12 +78,23 @@ fn optional(t: String) -> String {
 
 fn listed(t: String) -> String {
 	let mut xs: Vec[String] = []
-	for i in 0..<2 {
+	for _i in 0..<2 {
 		let v = make(t)
 		xs.push(v.cut())
 		xs.push(make(t).into_s())
 	}
 	return xs.join("-")
+}
+
+fn copied(t: String) -> String {
+	let v = make(t)
+	let c = v.copy()
+	return c.into_s()
+}
+
+fn through_a_trait(t: String) -> String {
+	let v = make(t)
+	return v.name()
 }
 
 fn read_later(t: String) -> i64 {
@@ -88,5 +113,7 @@ fn main() throws {
 	println(f"[{changed(s.clone())}]")
 	println(f"[{optional(s)}]")
 	println(f"[{listed(s)}]")
+	println(f"[{copied(s)}]")
+	println(f"[{through_a_trait(s)}]")
 	println(read_later(s))
 }
