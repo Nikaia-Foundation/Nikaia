@@ -1,0 +1,55 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/library/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 987 (ledger 985)
+  check_core_args.nika index 17 (ledger 15)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+031ab0a83f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+41342dfb45 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+91fa6e8b2e grammar: an action may end in `s.bytes` or, in a `String?` rule, a view
+9d95fc95a4 grammar: `return` in an action ends it with the rule's value
+c53d1db40b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+6be577d42c checker: a list literal is the array its place asks for, inside [v; n] and at a tail, an assignment and a method's argument (ADR-152 D4, ADR-362 D3)
+a44b660755 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+8957b6f39f Merge origin/red/next into queue/library (the warnings census)
+40b6e5a143 warnings: the new NK1350 and NK1308 sites of batch E in scripts, tools and tests are fixed
+29d95a02a8 Merge origin/red/next into queue/library
+1098b53feb compiler: two functions no caller is left for go; the refused trait arm is asked again
+4ea6c312e4 Merge origin/red/next into queue/library
+3b72937a34 compiler: guard the element of a C list and take the NK25 family off the tally whole, so no check is left unproved
+e34def49ef Merge origin/red/next into queue/library
+38c32690d1 std: checked_i32, _i64, _u8, _u32 and _u64 out of an f64 (ADR-285 D13)
+977da342ef emit: a conversion after `?.` takes the number the reach found, not a reference to it
+e07e9148b6 ledgers: regenerate for the tree under test
+b455082f53 tests: the proofs-file probe as the bugs-2 lane words it (afcb90c19)
+cf3579b2fb proofs: an entry a worker searched again replaces the one that does not check
+b3b8faa88d ledgers: regenerate for the tree under test
+41de292cf2 tests: the proofs-file probe without a loop asks a question the cheap tier cannot decide
+5f10caba86 tests: the Referendum net's ranges are written `..<`, as the tree's range guard asks
+41897a1459 ledgers: regenerate for the tree under test
+cc6f03d5ed NK1350 says nothing of a clone whose type the grammar rule takes
+394dcb7c0f HashSet takes room ahead as a constructor option, capacity: n
+3d525d9a1a Tests: a grammar entry on a temporary, unlike alternatives whose values are unused
+f6ba3d45d1 Specification: rules in traits, bound arms and enums read by shape (ADR-grammar-typed-read-v2 D12, D13, D16, D17); the library lane
+48a271f464 Merge the C boundary builds (ADR-c-boundary-v2) into the library lane
+f596d36df0 C boundary: memory a C function hands back for the caller to own is a list in a place of the declaration's own (ADR-c-boundary-v2 D16-D18)
+1b3ead6944 examples/sqlite reads a blob through sqlite3_column_blob of stmt len sqlite3_column_bytes(stmt, column) (ADR-c-boundary-v2 D15, D19)
+9b17a94bb2 C boundary: memory a C function hands back is declared with its length, and memory a handle owns is a view of the handle (ADR-c-boundary-v2 D15, D19)
+e8ed5867f4 C boundary: every handle parameter of an extern declaration says ref or mut (ADR-c-boundary-v2 D20)
+4c1fd45449 specification: baselines for the blocks ADR-c-boundary-v2 added to Part III 15.1
+2394c5ee2b ADR-c-boundary-v2: memory C hands back with its length, views of a handle, ref or mut on every handle parameter
+
+Briefs and reports of this batch (docs/briefs/library/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/library/issue-643.md
+/home/user/Nikaia/docs/briefs/library/issue-643.md.report.md
+/home/user/Nikaia/docs/briefs/library/issue-1040.md
+/home/user/Nikaia/docs/briefs/library/issue-1040.md.report.md
