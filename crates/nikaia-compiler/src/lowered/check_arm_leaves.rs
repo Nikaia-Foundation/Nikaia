@@ -453,6 +453,11 @@ impl CheckState {
             _ => { },
         }
         self.a_narrowed_read_given_up(value);
+        let ended = self.ended_binding_read(value);
+        if ended.is_some() {
+            self.hands_over_what_ended(world, value, ty, to, span, nikaia_std::index::or(ended, || -1));
+            return;
+        }
         if self.an_element_taken_out(world, value, ty, to, span) || self.an_element_given_away(world, value, ty, to, span) { return; }
         check_core_ops_a_boxed_move(&mut *self, world, value, ty);
         let at = match self.flow.read_index.get(&(node_key(value), read_at)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
@@ -460,6 +465,33 @@ impl CheckState {
         let path = nikaia_std::block::Text::from((&self.reads_on_paths[nikaia_std::index::at(at)]).path.to_string());
         let seq = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.seq;
         self.hands_over_path_of(world, node_key(value), &path, ty, seq, to, span);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn ended_binding_read(&self, value: &Expr) -> Option<i64> {
+        match value {
+            Expr::Variable(_, _) => match self.facts.declared.get(&node_key(value)) {
+                None => None,
+                Some(CheckDeclared::Binding(id)) => { let id = *id; if self.in_scope(id) { None } else { Some(id) } },
+                _ => None,
+            },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.ended_binding_read(base) },
+            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.ended_binding_read(base) },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.ended_binding_read(base) },
+            _ => None,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn in_scope(&self, id: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.scope.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |frame| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match frame.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |local| { local.id == id }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn hands_over_what_ended(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span, id: i64) {
+        if self.an_element_given_away(world, value, ty, to, span) || !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) || !a_name_or_a_field(value) { return; }
+        let path = match dotted_path(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let mut taken = self.taken(path, ty.clone(), self.read_seq, to, span);
+        taken.binding = Some(id);
+        self.handed.push(taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -476,7 +508,7 @@ impl CheckState {
     pub(crate) fn a_text_bytes_view(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         if self.facts.text_bytes.contains(&node_key(value)) { return true; }
         match value {
-            Expr::Variable(name, _) => { let name = *name; self.flow.text_bytes_reads.contains(&node_key(value)) || self.a_text_bytes_name(world.words.resolve(name)) },
+            Expr::Variable(name, _) => { let name = *name; self.flow.text_bytes_reads.contains(&node_key(value)) || self.ended_binding_read(value).is_none() && self.a_text_bytes_name(world.words.resolve(name)) },
             _ => false,
         }
     }

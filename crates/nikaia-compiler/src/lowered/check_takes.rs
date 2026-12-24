@@ -193,7 +193,7 @@ impl CheckState {
             _ => { return None; },
         }
         let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !to_a_fallback && (root == "self" || self.lent_here(&root)) { return None; }
+        if !to_a_fallback && self.ended_binding_read(element).is_none() && (root == "self" || self.lent_here(&root)) { return None; }
         let element_read = format!("{}[{}]", list, at);
         let read = format!("{}{}", element_read, fields);
         let whose = if fields == "" { "an element" } else { "part of an element" };

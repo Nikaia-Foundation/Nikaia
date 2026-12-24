@@ -790,6 +790,11 @@ impl CheckState {
 			else => {},
 		}
 		self.a_narrowed_read_given_up(value)
+		let ended = self.ended_binding_read(value)
+		if ended != null {
+			self.hands_over_what_ended(world, value, ty, to, span, ended ?? -1)
+			return
+		}
 		if self.an_element_taken_out(world, value, ty, to, span)
 			|| self.an_element_given_away(world, value, ty, to, span) {
 			return
@@ -805,6 +810,53 @@ impl CheckState {
 		let path = self.reads_on_paths[at].path.clone()
 		let seq = self.reads_on_paths[at].seq
 		self.hands_over_path_of(world, node_key(value), path, ty, seq, to, span)
+	}
+
+	/// **The binding `value` was read from, where its block has ended**
+	/// (#4806): a value a block or an arm comes to is handed over after its
+	/// names are gone, and an outer variable of the same name is another
+	/// one. `null` where the name still means what was read.
+	fn ended_binding_read(ref self, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Variable(_, _) => match self.facts.declared.get(node_key(value)) {
+				null => null,
+				CheckDeclared::Binding(id) => if self.in_scope(id) { null } else { id },
+				else => null,
+			},
+			Expr::Field { base, .. } => self.ended_binding_read(base),
+			Expr::SafeField { base, .. } => self.ended_binding_read(base),
+			Expr::Index { base, .. } => self.ended_binding_read(base),
+			else => null,
+		}
+	}
+
+	/// Whether the binding `id` still stands in a frame around here.
+	fn in_scope(ref self, id: i64) -> bool sync {
+		return self.scope.iter().any(fn(frame) { frame.iter().any(fn(local) { local.id == id }) })
+	}
+
+	/// **A value read from the ended binding `id`, handed over** (#4806):
+	/// the taking is that binding's, and nothing after it can read it again.
+	/// An element of a list is still not given away by value.
+	fn hands_over_what_ended(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+		id: i64,
+	) sync {
+		if self.an_element_given_away(world, value, ty, to, span)
+			|| self.task_bindings.len() > 0
+			|| !self.takes_away(world, ty.unseen())
+			|| !a_name_or_a_field(value) {
+			return
+		}
+		let path = dotted_path(world, value) ?? return
+		let mut taken = self.taken(path, ty.clone(), self.read_seq, to, span)
+		taken.binding = id
+		self.handed.push(taken)
 	}
 
 	/// The tail of a block, handed over; its read stands at its statement.
@@ -834,7 +886,8 @@ impl CheckState {
 		}
 		return match value {
 			Expr::Variable(name, _) => self.flow.text_bytes_reads.contains(node_key(value))
-				|| self.a_text_bytes_name(world.words.resolve(name)),
+				|| (self.ended_binding_read(value) == null
+						&& self.a_text_bytes_name(world.words.resolve(name))),
 			else => false,
 		}
 	}

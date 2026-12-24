@@ -1,0 +1,19 @@
+error[NK2105]: You're using `n` again, but it was put into a tuple.
+   --> tests/a_block_that_gives_out_the_outer_variable_hands_it_over.nika:19:2
+    |
+ 19 | 	println(f"{sum(pair.0)} {sum(n)}")
+    |  ^
+    |
+    = note: `n` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `n.clone()`.
+error[NK2105]: You're using `k` again, but it was put into a variant.
+   --> tests/a_block_that_gives_out_the_outer_variable_hands_it_over.nika:22:2
+    |
+ 22 | 	let other = Tree::Node(if pair.1 > 0 {
+    |  ^
+    |
+    = note: `k` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `k.clone()`.
+
