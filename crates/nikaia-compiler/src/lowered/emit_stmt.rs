@@ -1668,6 +1668,7 @@ impl EmitState {
                 return Ok(());
             }
         }
+        if self.emit_owned_for(world, walk, out, host, bindings, iter, body, id_of(iter) as i64, depth, flow, scope)? { return Ok(()); }
         let deferred_at = nikaia_std::index::or(self.facts.stream_let_loops.get(&at), || -1);
         match walk.deferred_streams.remove(&deferred_at) {
             None => { },
