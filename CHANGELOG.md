@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1804] — 2026-12-24
+
+**A function that rebuilds its list writes into the list's own memory, and the performance lane's bench work (#4760, #4531, #4534, #4750)**
+- A function that rebuilds a list, element by element with a `for` that pushes or with `iter().map(…).collect()`, writes its result into the list's own memory where the caller is done with it: one allocation fewer per call, with nothing to write in the program (ADR-views-v5 D36). A list that is read again is lent, as before. (#4760)
+- `io::byte_lines` and `io::read_line` take time linear in a line's length: a 300 MiB line past a 256 MiB `line_cap:` is read in 0.34 s instead of 36 s, and in 258 MB instead of 514 MB, since `LineTooLong`'s head is a view of the buffer and no longer a copy (#4531)
+- A library's entry point no longer copies the `Bytes` it only reads: the caller's buffer is lent to the function, native and in WebAssembly; one that keeps its bytes still has a copy of its own (#4750)
+- `simd::select` of sixteen byte lanes is one instruction from x86-64-v2 on; fannkuch-redux counts 20 % fewer instructions, and `speed.nika` splits its permutations finer: within 1.07x of C gcc #6 in wall time, from 1.29x (#4534)
+- `benches/wasm` counts the VCF counter and binary-trees in WebAssembly beside their native figures, Nikaia against Rust (#4750)
+- A static link that fails on a library its `.pc` omits is linked again dynamically, with NK1266 (ADR-static-link-v1 D2, #4597)
+- `xs[i].field ?? other` reads the text a list's element holds, and is NK1131 where it would move the field out; a mapped file handed to a method that reads its `Bytes` is lent, and a result from a lent list and a struct handed over names one lifetime (all were NK1343)
+
 ## [0.0.1803] — 2026-12-24
 
 **lower-std keeps every file's walk under its walker's digest (#4715)**
