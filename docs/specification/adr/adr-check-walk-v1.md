@@ -71,13 +71,19 @@ grammar rule, the rule) and `walks`.
 
 ### D2: Every visit is a step
 
-A **walk** is one pass of the checker over the file. The checker makes several:
-to infer what the functions promise, to find the types a function is used with,
-and to check. Each stands in `walks` in the order they ran, with `for` saying
-which it is.
+A **walk** is one pass of the checker over the file. The checker makes several,
+and each stands in `walks` in the order they began. Its `for` says what the pass
+was made for:
 
-A walk holds `steps`. A step is one entry into an expression, in the order of
-entry. An expression entered again is another step; nothing is merged.
+| `for` | What the pass does |
+| :--- | :--- |
+| `ledger` | works out what each function promises its callers: what it may throw, whether it pauses, what it borrows |
+| `instantiations` | finds the types each generic function is used with |
+| `propagation` | finds the calls whose errors are passed on to the caller |
+| `check` | checks the types and reports the findings |
+
+Beside `for` a walk has `worker`, `began` and `ended` (D7), and it holds
+`steps`. A step is one entry into an expression, in the order of entry. An expression entered again is another step; nothing is merged.
 
 | Field | What it says |
 | :--- | :--- |
@@ -127,3 +133,33 @@ gate stay within their limit.
 
 A field, a `calc` kind or a `for` may be added. A reader skips what it does not
 know. The names of `kind` follow the compiler's tree and change with it.
+
+### D7: Which passes ran at the same time
+
+The checker hands whole files to several workers, the largest first, and a
+worker that is done takes the next one. Within a walk one step follows another;
+two walks may run at the same time. A walk says so with three numbers:
+
+| Field | What it says |
+| :--- | :--- |
+| `worker` | who made the walk, counted from 0; two walks of one worker never overlap |
+| `began`, `ended` | its place in the order of the whole command: one count, raised each time a walk begins or ends |
+
+Two walks ran at the same time where each began before the other ended. The
+count is an order and no time: how long a walk was is seen in its steps. The
+three numbers depend on the machine and may differ from run to run; the walks of
+a file, their order and their steps do not. A program checked by one worker has
+the same fields, with `worker` 0 throughout.
+
+### D8: The compiler's own package
+
+`nikaia check` does not check the compiler's `.nika` files; `nikaia lower-std`
+does, each file right before it is lowered, on the same worker.
+`nikaia lower-std --walk` prints the same document for that package: every walk
+made on the way, the check's and the lowering's. It answers no file from a cache
+and writes no file. `node` counts as in D4, so a tree of the same source fits
+both commands.
+
+A step has no `code` here. The package is large and the source of an outer
+expression repeats that of every inner one; `start` and `end` cut it from the
+file.
