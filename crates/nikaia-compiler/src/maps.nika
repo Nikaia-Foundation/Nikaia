@@ -1058,6 +1058,30 @@ impl MpBody {
 		return self.shape_follows(known, own, args, into)
 	}
 
+	/// **A value put into a list of values that hold maps**
+	/// (`walk.kept.push(one)`): the list has one type of element, so the
+	/// value's maps are joined to the list's, position by position. Which
+	/// argument it is, -1 where nothing is joined: a declared method of that
+	/// name puts nothing in that is known here.
+	fn part_put_in(ref mut self, receiver: ref Expr, method: String, args: ref Vec[Expr]) -> i64 {
+		let puts = match method {
+			"push" | "insert" | "extend" | "append" | "push_back" | "push_front" => true,
+			else => false,
+		}
+		if !puts || args.is_empty() {
+			return -1
+		}
+		let own = self.roots_of(receiver) ?? return -1
+		let last = args.len() - 1
+		let put = self.roots_of(args[last]) ?? return -1
+		let suffix = f"::{method}"
+		if own.len() != put.len() || self.callees.keys().any(fn(key) { key.ends_with(suffix) }) {
+			return -1
+		}
+		self.join_all(own, put)
+		return last
+	}
+
 	/// The joins a callee's groups make between the roots of its receiver,
 	/// its arguments and the places its result goes to.
 	fn shape_follows(
@@ -1252,6 +1276,7 @@ impl MpBody {
 			},
 			Expr::MethodCall { receiver, method, args, config, .. } => {
 				let name = mp_text(self.words, method)
+				let mut joined = -1
 				let root = self.place(receiver)
 				if root != null && self.inner_of.contains_key(root ?? 0) {
 					self.held_maps_call(root ?? 0, name, args)
@@ -1276,10 +1301,15 @@ impl MpBody {
 					}
 					return
 				} else {
-					self.field_or(receiver)
+					joined = self.part_put_in(receiver, name, args)
+					if joined < 0 {
+						self.field_or(receiver)
+					}
 				}
-				for a in args {
-					self.expr(a)
+				for i in 0..<args.len() {
+					if i as i64 != joined {
+						self.expr(args[i])
+					}
 				}
 				for c in config {
 					self.expr(c.value)
@@ -1748,15 +1778,24 @@ fn mp_lines(
 			param_names.push(p.name.clone())
 		}
 	}
-	// The groups the lowering declares: the joins the body makes, or, where it
-	// was not read to its end, the positions of one written type.
+	// The groups the lowering declares: the joins the body makes, and, where it
+	// was not read to its end, the positions of one written type with them: a
+	// join that was read holds whatever the rest of the body does.
+	if !exact {
+		let mut written: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for at in 0..<positions.len() {
+			let group = positions[at].group.clone()
+			match written[group] {
+				other => b.union(at, other),
+				null => {
+					written.insert(group, at)
+				},
+			}
+		}
+	}
 	let mut keys: Vec[String] = []
 	for at in 0..<positions.len() {
-		if exact {
-			keys.push(f"{b.find(at)}")
-		} else {
-			keys.push(positions[at].group.clone())
-		}
+		keys.push(f"{b.find(at)}")
 	}
 	// The first position of a group, but a position of the `impl`'s own type
 	// first where there is one: its parameter is the type's, and the others
