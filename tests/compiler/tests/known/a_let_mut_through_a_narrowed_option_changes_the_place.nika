@@ -1,0 +1,108 @@
+// Known defect: a `let mut` view through a proved `T?` borrows it shared (#3816)
+// A `let mut` over a part of a `mut` place is a view of it (ADR-views-v5 D18),
+// also where the way to it goes through a `T?` a test proved not `null`
+// (ADR-382 D4): a change through the name reaches the place. It drew rustc's
+// NK1343, and over the proved value whole it changed a copy.
+struct Point { pub x: i64, pub y: i64 }
+struct Box { pub xs: Vec[i64], pub name: String, pub at: Point, pub next: Point? }
+struct Holder { pub b: Box?, pub p: Point?, pub all: Shelf? }
+struct Shelf { pub boxes: Vec[Box] }
+
+fn a_box(n: i64) -> Box {
+	return Box { xs: [n], name: f"n{n}", at: Point { x: n, y: n }, next: null }
+}
+
+fn made() -> Holder {
+	return Holder {
+		b: a_box(1),
+		p: Point { x: 1, y: 2 },
+		all: Shelf { boxes: [a_box(2), a_box(3)] },
+	}
+}
+
+impl Holder {
+	fn add(ref mut self) {
+		if self.b == null {
+			return
+		}
+		let mut xs = self.b.xs
+		xs.push(3)
+		xs.push(4)
+	}
+}
+
+fn grow(mut h: Holder) {
+	if h.b != null {
+		let mut xs = h.b.xs
+		xs.push(2)
+	}
+}
+
+fn parts() throws {
+	let mut h = made()
+	if h.b != null {
+		let mut name = h.b.name
+		name.push_str("x")
+		let mut at = h.b.at
+		at.x = 5
+		let mut next = h.b.next
+		next = Point { x: 8, y: 9 }
+		println(f"{h.b.name} {h.b.at.x} {h.b.next?.y ?? 0}")
+	}
+}
+
+// The proved value itself, changed and assigned.
+fn whole() throws {
+	let mut h = made()
+	if h.b != null {
+		let mut b = h.b
+		b.name = "new"
+		println(h.b.name)
+	}
+	if h.p != null {
+		let mut p = h.p
+		p.x = 6
+		println(f"{h.p.x} {h.p.y}")
+	}
+	if h.p != null {
+		let mut p = h.p
+		p = Point { x: 7, y: 7 }
+	}
+	println(f"{h.p?.x ?? 0}")
+}
+
+fn elements() throws {
+	let mut h = made()
+	if h.all != null {
+		let mut first = h.all.boxes[0]
+		first.name = "first"
+		let mut second = h.all.boxes.get(1) ?? return
+		second.name = "second"
+		for mut each in h.all.boxes {
+			each.at.y = 30
+		}
+		println(f"{h.all.boxes[0].name} {h.all.boxes[1].name} {h.all.boxes[1].at.y}")
+	}
+}
+
+fn a_local() throws {
+	let mut b: Box? = made().b
+	if b != null {
+		let mut xs = b.xs
+		xs.push(2)
+		println(f"{b.xs.len()}")
+	}
+}
+
+fn main() throws {
+	let mut h = made()
+	h.add()
+	grow(h)
+	if h.b != null {
+		println(f"{h.b.xs.len()}")
+	}
+	parts()
+	whole()
+	elements()
+	a_local()
+}
