@@ -1,0 +1,76 @@
+// A lambda handed to a method that changes a list reads what lies apart from
+// it: another field, a copy taken before, and a name of its own that is called
+// as the list is (#4922).
+use std::collections
+
+struct S {
+	a: Vec[i64],
+	n: i64,
+}
+
+impl S {
+	fn thin(mut self) {
+		self.a.retain fn(x) { x != self.n }
+	}
+
+	fn add(mut self, f: fn(i64) -> i64) {
+		self.a.push(f(self.n))
+	}
+}
+
+fn bump(mut v: Vec[i64], f: fn(i64) -> i64) {
+	v.push(f(1))
+}
+
+fn some(n: i64) -> i64? {
+	return if n > 1 { n } else { null }
+}
+
+fn main() throws {
+	let mut s = S { a: [1, 2, 3], n: 1 }
+	s.thin()
+	s.add fn(s) { s + 6 }
+	println(f"{s.a.len()} {s.a[2]}")
+
+	let mut w: Vec[i64] = [1, 2, 3, 4, 5]
+	let first = w[0]
+	let last = w.get(4) ?? 0
+	w.retain fn(x) { x != first && x != last }
+	println(f"{w.len()}")
+	bump(w, fn(w) { w + 5 })
+	println(f"{w[3]}")
+	w.retain fn(w) { w != 2 }
+	w.retain fn(x) {
+		let w = 3
+		x != w
+	}
+	println(f"{w.len()}")
+	w.retain fn(x) {
+		let mut n = 0
+		for w in 0..3 {
+			n += w
+		}
+		x != n
+	}
+	println(f"{w.len()}")
+	w.retain fn(x) {
+		match some(x) {
+			null => false,
+			w => w == 4,
+		}
+	}
+	println(f"{w.len()} {w[0]}")
+
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	m.insert(1, 2)
+	let n = m.len()
+	m.entry(3).or_insert_with fn() { n }
+	println(f"{m.len()}")
+
+	let mut texts: Vec[String] = [f"{n} a", f"{n} b"]
+	let v = texts[1].trim()
+	println(v)
+	let v = "1 a"
+	texts.retain fn(x) { x != v }
+	println(f"{texts.len()}")
+}
