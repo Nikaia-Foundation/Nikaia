@@ -25,7 +25,7 @@ fn pigeons(p: i64, h: i64) -> String {
 }
 
 fn answer(source: String, steps: i64, bva: i64, keep: i64) -> String {
-	return logic::sv_dimacs_line_set(source, 100000, 300, 5, 12, steps, true, 0, bva, 1, keep, true)
+	return logic::sv_dimacs_line_set(source, 100000, 300, 5, 12, steps, true, 0, bva, 2, keep, true)
 }
 
 fn both(name: String, source: String, steps: i64, bva: i64) throws {

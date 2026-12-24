@@ -175,7 +175,7 @@ pub fn sv_dimacs_line_limited(
 		true,
 		0,
 		0,
-		1,
+		2,
 		SV_DIMACS_KEEP,
 		stats,
 	)
@@ -191,8 +191,9 @@ pub comptime SV_DIMACS_KEEP: i64 = 1048576
 /// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
 /// #4448) and products of clauses replaced by fresh atoms within `bva`
 /// work (`0`: none, #4447) and variables eliminated between restarts
-/// (`elim`, `0`: none, #4435) and the proof log checked and dropped each time
-/// it holds `keep` numbers (`0`: kept whole and checked at the end, #4453).
+/// (`elim`, `0`: none, `1`: without their gate definitions, #4435) and the
+/// proof log checked and dropped each time it holds `keep` numbers (`0`: kept
+/// whole and checked at the end, #4453).
 pub fn sv_dimacs_line_set(
 	source: String,
 	budget: i64,
@@ -254,7 +255,7 @@ pub fn sv_dimacs_line_set(
 		}
 		if s.inproc.eliminated > 0 {
 			out = out
-				+ f"; variables eliminated {s.inproc.eliminated}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
+				+ f"; variables eliminated {s.inproc.eliminated}, by a gate {s.inproc.gates}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
 		}
 		if g.switched_off > 0 {
 			out = out

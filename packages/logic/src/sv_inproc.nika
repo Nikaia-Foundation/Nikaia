@@ -18,6 +18,8 @@
 //   clauses and clauses of at most `size_limit` literals; one that failed
 //   is tried again once a clause of it went. The bound starts at zero and
 //   is raised (1, 2, 4, 8, 16) by a round that left nothing to try.
+// * **Gates.** Where some clauses of `v` define it (`sv_gates.nika`), only
+//   the pairs with one of them are resolved.
 // * **What stays.** A variable of an XOR that no clauses spell out is
 //   never eliminated, for the clauses alone do not say what it must hold.
 //   The XORs gathered from clauses follow from them, so any value the
@@ -26,10 +28,10 @@
 //   the unit of the other one. `Sat` replays the stack backwards: a clause
 //   that does not hold makes its first literal, `v`'s, true.
 // * **The log.** A resolvent is a `Learn` step whose hints are the units of
-//   the literals left out and its two clauses. A clause leaves the arena marked deleted, as `reduce`
-//   does, with a `Delete` step; one that joins is a `Learn` step with its
-//   hints. The watch lists are stale inside a round and built again at its
-//   end; units found inside it are propagated by the search after it.
+//   the literals left out and its two clauses. A clause that goes is marked
+//   deleted in the arena, as `reduce` does, with a `Delete` step. The watch
+//   lists are stale inside a round and built again at its end; units found
+//   inside it are propagated by the search after it.
 
 /// The state of inprocessing: its knobs, when it is due, what it did.
 pub struct SvInproc {
@@ -48,7 +50,8 @@ pub struct SvInproc {
 	/// Rounds run, and clauses a level-zero literal satisfied dropped.
 	pub rounds: i64,
 	pub satisfied: i64,
-	/// Whether rounds eliminate variables.
+	/// Whether rounds eliminate variables: `0` no, `1` by distribution
+	/// alone, `2` by their gate definitions where they have one.
 	pub elim: i64,
 	/// The resolvents allowed beyond the clauses they replace, and the most
 	/// the bound is raised to.
@@ -72,12 +75,16 @@ pub struct SvInproc {
 	/// each its two clauses and where its literals end.
 	made: Vec[u32],
 	made_of: Vec[(u32, u32, i64)],
+	/// Where the variable tried now has a gate: per clause of its positive
+	/// and of its negated literal, whether it is part of the definition.
+	gate: Vec[Vec[bool]],
 	/// The reconstruction stack: the literals, and where each clause starts.
 	stack: Vec[u32],
 	stack_at: Vec[i64],
-	/// Variables eliminated, the clauses that went with them and the
-	/// resolvents that came.
+	/// Variables eliminated, those of them by a gate, the clauses that went
+	/// with them and the resolvents that came.
 	pub eliminated: i64,
+	pub gates: i64,
 	pub removed: i64,
 	pub resolvents: i64,
 }
@@ -93,7 +100,7 @@ fn sv_inproc() -> SvInproc {
 		propagated: 0,
 		rounds: 0,
 		satisfied: 0,
-		elim: 1,
+		elim: 2,
 		bound: 0,
 		bound_limit: 16,
 		occ_limit: 2000,
@@ -105,9 +112,11 @@ fn sv_inproc() -> SvInproc {
 		marked: [],
 		made: [],
 		made_of: [],
+		gate: [],
 		stack: [],
 		stack_at: [],
 		eliminated: 0,
+		gates: 0,
 		removed: 0,
 		resolvents: 0,
 	}
@@ -203,14 +212,7 @@ impl SvSat {
 	/// round's ticks last.
 	fn inproc_eliminate(ref mut self) {
 		let nvars = self.var_count()
-		while self.inproc.gone.len() < nvars {
-			self.inproc.gone.push(false)
-			self.inproc.tried.push(false)
-			self.inproc.occurs.push([])
-			self.inproc.occurs.push([])
-			self.inproc.marked.push(false)
-			self.inproc.marked.push(false)
-		}
+		self.inproc_reserve(nvars)
 		let spent = self.stats.propagations - self.inproc.propagated
 		let budget = if spent > self.inproc.effort { spent } else { self.inproc.effort }
 		self.inproc.ticks = 0
@@ -250,6 +252,18 @@ impl SvSat {
 			self.inproc_forget_learned()
 			let gone = self.inproc.gone.clone()
 			self.heap_keep_out(gone)
+		}
+	}
+
+	/// Makes room for the state of `nvars` variables.
+	fn inproc_reserve(ref mut self, nvars: i64) {
+		while self.inproc.gone.len() < nvars {
+			self.inproc.gone.push(false)
+			self.inproc.tried.push(false)
+			self.inproc.occurs.push([])
+			self.inproc.occurs.push([])
+			self.inproc.marked.push(false)
+			self.inproc.marked.push(false)
 		}
 	}
 
@@ -360,11 +374,13 @@ impl SvSat {
 		}
 		self.inproc.made.truncate(0)
 		self.inproc.made_of.truncate(0)
+		let mut gated = false
 		if np > 0 && nn > 0 {
 			if !short_p || !short_n || np + nn > self.inproc.occ_limit {
 				return
 			}
-			if !self.inproc_resolve(p, np + nn + self.inproc.bound) {
+			gated = self.inproc.elim > 1 && self.gate_find(p)
+			if !self.inproc_resolve(p, np + nn + self.inproc.bound, gated) {
 				return
 			}
 		}
@@ -383,22 +399,30 @@ impl SvSat {
 		}
 		self.inproc.gone[v] = true
 		self.inproc.eliminated += 1
+		if gated {
+			self.inproc.gates += 1
+		}
 	}
 
 	/// Collects the resolvents on literal `p` that are no tautology, without
 	/// the literals false at level zero; whether they are at most `limit`,
-	/// none too long.
-	fn inproc_resolve(ref mut self, p: i64, limit: i64) -> bool {
+	/// none too long. Where the variable is `gated`, one of the two clauses
+	/// is of its definition.
+	fn inproc_resolve(ref mut self, p: i64, limit: i64, gated: bool) -> bool {
 		let mut few = true
 		let mut i = 0
 		while few && i < self.inproc.occurs[p].len() {
 			let c = self.inproc.occurs[p][i] as i64
+			let defines = !gated || self.inproc.gate[0][i]
 			i += 1
 			self.inproc_mark(c, true)
 			let mut j = 0
 			while few && j < self.inproc.occurs[p + 1].len() {
 				let d = self.inproc.occurs[p + 1][j] as i64
 				j += 1
+				if !defines && !self.inproc.gate[1][j - 1] {
+					continue
+				}
 				self.inproc.ticks += 1
 				if self.inproc_clashes(d, p as u32 + 1) {
 					continue

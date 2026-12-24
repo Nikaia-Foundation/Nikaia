@@ -1174,7 +1174,8 @@ noise. The average length at 30,000 conflicts explains it: 95.7, 42.9 and
 30.9 literals on three files, against 97.5, 59.7 and 36.3 before it and 27,
 24 and 28 in kissat. Shrinking dropped 4.5 %, 8.4 % and 2.6 % of the minimised
 literals. What keeps the first file's clauses three times as long as kissat's
-is not found yet; the search without inprocessing (#4435) is the suspect.
+was not found here; the search without inprocessing (#4435) was the suspect
+and explains half of it (§7.8).
 
 ### 7.6 Bounded variable addition proved by Define steps (#4447)
 
@@ -1231,6 +1232,81 @@ Times are beyond the compile of the program (9 to 11 s), measured by
 and 653,936 log steps, in 3 min 27 s. Not measured: a Booth multiplier and
 the QF_BV multiplier files, since the bit-blaster (#4249) is not on this
 lane, and the engine is not yet routed from the strategy layer.
+
+### 7.8 Variables eliminated between restarts (#4435)
+
+Measured 2026-12-24 on 46bee3e1ae. `sv_inproc.nika` runs a round of bounded
+variable elimination at a restart, first after 500 conflicts. `elim=1`
+resolves every pair of clauses of a variable (plain distribution); `elim=2`,
+the default, first looks for a gate that defines the variable and then
+resolves only pairs with a clause of the gate in them. `elim=0` is the search
+without elimination. Resolvents are logged as RUP steps and `sv_check`
+accepts them.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128
+files of §7, ours only, `--settings elim=N`, one run each. No answer
+disagrees with the database status.
+
+| elimination | solved | wrong | PAR-2 | peak MiB (median) |
+| :--- | ---: | ---: | ---: | ---: |
+| none | 17 | 0 | 106.2 s | 1706 (636) |
+| plain distribution | 20 | 0 | 103.7 s | 2014 (557) |
+| gates (default) | **23** | 0 | 101.9 s | 1700 (552) |
+
+Families that moved (solved, PAR-2), the ones that got worse last:
+
+| family | files | none | plain | gates |
+| :--- | ---: | ---: | ---: | ---: |
+| ktf | 1 | 0, 120.0 s | 1, 3.2 s | 1, 3.9 s |
+| maximum-constraint-partition | 1 | 0, 120.0 s | 1, 15.9 s | 1, 19.3 s |
+| purdom-instances | 2 | 0, 120.0 s | 1, 65.1 s | 2, 36.4 s |
+| termination-analysis | 1 | 0, 120.0 s | 1, 43.0 s | 1, 43.6 s |
+| ensemble-computation | 1 | 0, 120.0 s | 1, 42.0 s | 1, 58.7 s |
+| cryptography-simon | 2 | 0, 120.0 s | 0, 120.0 s | 1, 60.4 s |
+| polynomial-multiplication | 2 | 1, 61.2 s | 2, 43.3 s | 2, 23.0 s |
+| school-timetabling | 2 | 0, 120.0 s | 1, 67.3 s | 1, 86.3 s |
+| crafted-cec | 2 | 0, 120.0 s | 0, 120.0 s | 1, 88.3 s |
+| multiplier-circuits | 2 | 1, 89.8 s | 1, 80.5 s | 1, 73.7 s |
+| multiplier-verification | 2 | 2, 29.9 s | 1, 60.4 s | 1, 60.3 s |
+| influence-maximization | 2 | 1, 72.2 s | 0, 120.0 s | 0, 120.0 s |
+| hamiltonian | 2 | 2, 8.6 s | 1, 60.1 s | 1, 60.3 s |
+| summle | 1 | 1, 34.2 s | 0, 120.0 s | 0, 120.0 s |
+
+Files within 10 % of the limit, and the files lost, ran twice more, among
+only these eight files (`T` is a timeout):
+
+| file | none | plain | gates |
+| :--- | :--- | :--- | :--- |
+| crafted-cec/0876c518 | T, T, T | T, T, T | 48 s to T (solved in 2 of 3) |
+| ensemble-computation/67aa1a25 | T, T, T | 42 to 49 s | 47 s to T (2 of 3) |
+| purdom-instances/e318e2ac | T, T, T | T, T, T | 53 to 59 s |
+| multiplier-circuits/362d153b | 52 to 60 s | 41 to 49 s | 27 to 41 s |
+| multiplier-verification/3ec81fca | 59 s to T (1 of 3) | T, T, T | T, T, T |
+| influence-maximization/931621d9 | 22 to 32 s | T, T, T | T, T, T |
+| hamiltonian/22df1827 | 17 to 19 s | T, T, T | T, T, T |
+| summle/6ef090a1 | 34 to 38 s | T, T, T | T, T, T |
+
+So the files solved in every run are 16 without elimination and 21 with
+gates (the files not run again count by their one run). The last three
+losses are not noise: elimination takes these files from about half the limit
+to beyond it. Why is not found.
+
+**Average learned-clause length** at 30,000 conflicts
+(`--stats "xor:budget=30000,elim=N"`), after minimising and shrinking,
+without the resolvents, which the counter `learned` also holds. kissat's
+figures are §7.5's, before its own elimination:
+
+| file | none | plain | gates | kissat |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector/9b5f767e | 99.7 | 78.9 | 62.9 | 27 |
+| hardware-verification/d672bdbc | 44.6 | 42.9 | 38.0 | 24 |
+| termination-analysis/ad9eb96b | 34.2 | 26.8 | 26.7 | 28 |
+
+The missing elimination, §7.5's suspect, explains half of the gap on the
+first file (9323 variables eliminated, 9165 of them by a gate) and all of it
+on the third. The rest of the first file's gap, 62.9 against 27, is open.
+The runs are in `target/research/issue-4435-elim{0,1,2}.rec` and
+`near-{0,1,2}-{2,3}.rec`, which are not committed.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
