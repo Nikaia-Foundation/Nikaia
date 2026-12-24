@@ -141,10 +141,6 @@ pub struct ResultPackage {
 	// package that its ledger says it does not keep (#1152): a local struct
 	// handed there is read, not handed on.
 	pub read_by_free: collections::BTreeSet[String],
-	// `method#position` for each parameter that no method of that name lets a
-	// view out through (#5051): a method called on a receiver whose type the
-	// walk does not know. `std` has none by the name.
-	pub read_by_method: collections::BTreeSet[String],
 }
 
 /// The package's `ResultPackage`, from the ledgers alone.
@@ -152,7 +148,6 @@ pub fn result_package(asked: ref Asked) -> ResultPackage {
 	return ResultPackage {
 		owned_results: owned_result_methods(asked),
 		read_by_free: read_by_free_functions(asked),
-		read_by_method: read_by_methods(asked),
 	}
 }
 
@@ -197,46 +192,34 @@ fn a_receiver_with_a_view(asked: ref Asked, ty: ref Ty) -> bool {
 	}
 }
 
-// The keys of `ResultPackage::read_by_method`.
-fn read_by_methods(asked: ref Asked) -> collections::BTreeSet[String] {
-	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut not: collections::BTreeSet[String] = collections::BTreeSet()
-	// A method with no signature says nothing of any position.
-	let mut unknown: collections::BTreeSet[String] = collections::BTreeSet()
-	for (key, contract) in asked.own.functions {
-		if !key.contains("::") {
-			continue
-		}
-		let name = key.rsplit("::").next() ?? continue
-		if contract.signature == null {
-			unknown.insert(name.clone())
-			continue
-		}
-		let signature = contract.signature?.clone() ?? continue
-		if !signature.takes_a_receiver() {
-			continue
-		}
-		for i in 1..<signature.params.len() {
-			let at = f"{name}#{i - 1}"
-			if lent_only(asked, contract, i - 1) {
-				read.insert(at)
-			} else {
-				not.insert(at)
-			}
-		}
-	}
+// Whether every method named `called` only reads or changes its argument
+// number `at` (#5051): for a receiver whose type the walk does not know. `std`
+// has none by the name, and a method with no signature says nothing. Asked at
+// the call that needs it: few calls hand a struct of views on.
+fn every_method_reads(asked: ref Asked, called: ref str, at: i64) -> bool {
+	let method = f"::{called}"
 	for (key, _) in asked.library.functions {
-		if key.contains("::") {
-			unknown.insert((key.rsplit("::").next() ?? "").clone())
+		if key.ends_with(method) {
+			return false
 		}
 	}
-	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	for at in read {
-		if !not.contains(at) && !unknown.contains(at.split("#").next() ?? "") {
-			out.insert(at.clone())
+	// The receiver stands first among a signature's parameters.
+	let position = at.checked_add(1) ?? return false
+	let mut read = false
+	for (key, contract) in asked.own.functions {
+		if !key.ends_with(method) {
+			continue
 		}
+		let signature = contract.signature?.clone() ?? return false
+		if !signature.takes_a_receiver() || position >= signature.params.len() {
+			continue
+		}
+		if !lent_only(asked, contract, at) {
+			return false
+		}
+		read = true
 	}
-	return out
+	return read
 }
 
 // The keys of `ResultPackage::read_by_free`.
@@ -1646,7 +1629,7 @@ fn read_by_the_method(
 	if contract != null {
 		return lent_only(asked, contract ?? return false, at)
 	}
-	return unit.package.read_by_method.contains(f"{called}#{at}")
+	return every_method_reads(asked, called, at)
 }
 
 /// **A struct bound at statement `at` and read only through its fields, or

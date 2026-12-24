@@ -56,10 +56,9 @@ pub(crate) fn plain_unit(package: &ResultPackage, borrowing: collections::BTreeS
 pub struct ResultPackage {
     pub owned_results: collections::BTreeSet<String>,
     pub read_by_free: collections::BTreeSet<String>,
-    pub read_by_method: collections::BTreeSet<String>,
 }
 
-pub fn result_package(asked: &Asked<'_, '_, '_>) -> ResultPackage { ResultPackage { owned_results: owned_result_methods(asked), read_by_free: read_by_free_functions(asked), read_by_method: read_by_methods(asked) } }
+pub fn result_package(asked: &Asked<'_, '_, '_>) -> ResultPackage { ResultPackage { owned_results: owned_result_methods(asked), read_by_free: read_by_free_functions(asked) } }
 
 #[inline(always)]
 pub(crate) fn lent_only(asked: &Asked<'_, '_, '_>, contract: &FnContract, at: i64) -> bool {
@@ -82,31 +81,23 @@ pub(crate) fn a_receiver_with_a_view(asked: &Asked<'_, '_, '_>, ty: &Ty) -> bool
     }
 }
 
-pub(crate) fn read_by_methods(asked: &Asked<'_, '_, '_>) -> collections::BTreeSet<String> {
-    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut not: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut unknown: collections::BTreeSet<String> = collections::BTreeSet::new();
+#[inline(always)]
+pub(crate) fn every_method_reads(asked: &Asked<'_, '_, '_>, called: &str, at: i64) -> bool {
+    let method = format!("::{}", called);
+    for (key, _) in asked.library.functions.iter() { if key.ends_with(&*method) { return false; } }
+    let position = match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut read = false;
     for (key, contract) in asked.own.functions.iter() {
-        if !key.contains("::") { continue; }
-        let name = match key.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if contract.signature.is_none() {
-            unknown.insert(nikaia_std::block::Text::from(name.to_string()));
-            continue;
-        }
+        if !key.ends_with(&*method) { continue; }
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        } { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if !signature.takes_a_receiver() { continue; }
-        for i in 1..signature.params.len() as i64 {
-            let at = format!("{}#{}", name, unsafe { nikaia_std::proven::sub::<i64>(i, 1) });
-            if lent_only(asked, contract, unsafe { nikaia_std::proven::sub::<i64>(i, 1) }) { read.insert(at); } else { not.insert(at); }
-        }
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !signature.takes_a_receiver() || position >= signature.params.len() as i64 { continue; }
+        if !lent_only(asked, contract, at) { return false; }
+        read = true;
     }
-    for (key, _) in asked.library.functions.iter() { if key.contains("::") { unknown.insert(nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string())); } }
-    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for at in read.iter() { if !not.contains(nikaia_std::index::as_text(&at)) && !unknown.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(at.split('#').next(), || "")))) { out.insert(nikaia_std::block::Text::from(at.to_string())); } }
-    out
+    read
 }
 
 pub(crate) fn read_by_free_functions(asked: &Asked<'_, '_, '_>) -> collections::BTreeSet<String> {
@@ -922,7 +913,7 @@ pub(crate) fn read_by_the_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
     let owner = nikaia_std::index::or(local, || nikaia_std::index::or(text_of(asked, (type_of(unit, asked, here, receiver)).as_ref()), || "".into()).into());
     let contract = *nikaia_std::index::get(&asked.own.functions, &(format!("{}::{}", owner, called)));
     if contract.is_some() { return lent_only(asked, match contract { Some(__nikaia_value) => __nikaia_value, None => return false }, at); }
-    unit.package.read_by_method.contains(nikaia_std::index::as_text(&(format!("{}#{}", called, at))))
+    every_method_reads(asked, called, at)
 }
 
 pub(crate) fn local_struct_handed_back(names: &winnow_grammar::InternerContext, block: &Block, at: i64, name: &str) -> i64 {
