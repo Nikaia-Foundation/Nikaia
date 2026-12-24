@@ -2660,9 +2660,13 @@ fn vc_let(
 		}
 	}
 	// **A move into a position that must hold text of its own** while a view
-	// of the text is still used (D9): refused at the move.
+	// of the text is still used (D9): refused at the move. A `ref` field
+	// is lent the name and takes nothing over (D5, #4863).
 	let mut refused: collections::BTreeSet[String] = collections::BTreeSet()
 	for (moved, node, head) in vc_literal_moves(value, ask) {
+		if ask.lent_fields.contains(node) {
+			continue
+		}
 		let refusal = ask.refused[node] ?? continue
 		if vc_refuse_move(moved, name, head, refusal, at, views, walk) {
 			refused.insert(moved)
@@ -2757,10 +2761,10 @@ fn vc_let(
 fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String, String, i64)] {
 	let mut out: Vec[(String, String, i64)] = []
 	match value {
-		Expr::StructLit { fields, .. } => vc_moved_in_fields(name, fields, ask, out),
+		Expr::StructLit { fields, .. } => vc_moved_in_fields(name, value, fields, ask, out),
 		Expr::With { base, fields, .. } => {
 			out.extend(vc_moved_parts(name, base, ask))
-			vc_moved_in_fields(name, fields, ask, out)
+			vc_moved_in_fields(name, value, fields, ask, out)
 		}
 		Expr::Tuple(items, _) => {
 			for item in items {
@@ -2777,9 +2781,12 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 	return out
 }
 
-/// `vc_moved_parts` of the fields of a struct literal or a `with`.
+/// `vc_moved_parts` of the fields of `value`, a struct literal or a `with`. A
+/// `ref` field is lent what it is given (D5): `vc_stored_views` watches the new
+/// local as a view of it, and it takes no part of it over (#4863).
 fn vc_moved_in_fields(
 	name: String,
+	value: ref Expr,
 	fields: ref Vec[FieldInit],
 	ask: ref VcAsk,
 	mut out: Vec[(String, String, i64)],
@@ -2787,9 +2794,18 @@ fn vc_moved_in_fields(
 	for field in fields {
 		let label = ask.names.resolve(field.name).clone()
 		match field.value {
-			null => out.push((label.clone(), f"{name}.{label}", -1)),
+			// The shorthand has no node of its own: `field_key` tells
+			// whether the field is lent it (Part I 4.1).
+			null => {
+				if !ask.lent_fields.contains(field_key(value, fields, field)) {
+					out.push((label.clone(), f"{name}.{label}", -1))
+				}
+			}
 			given => {
 				let item = given
+				if ask.lent_fields.contains(node_key(item)) {
+					continue
+				}
 				out.push((
 					vc_variable(item, ask) ?? continue,
 					f"{name}.{label}",

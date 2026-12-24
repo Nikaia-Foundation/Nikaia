@@ -1,0 +1,29 @@
+struct Tree { name: String, n: i64 }
+
+struct Seen { tree: ref Tree }
+
+struct Keeps { tree: Tree }
+
+// The second value owns its tree, and the first still reads it.
+fn handed_over() throws {
+	let tree = Tree { name: "oak".repeat(2), n: 1 }
+	let one = Seen { tree: tree }
+	let two = Keeps { tree: tree }
+	println(tree.n)
+	println(f"{one.tree.name} {two.tree.name}")
+}
+
+// Both values only view the tree, so it is not changed under them.
+fn changed() throws {
+	let mut tree = Tree { name: "elm".repeat(2), n: 1 }
+	let one = Seen { tree: tree }
+	let two = Seen { tree: tree }
+	println(two.tree.n)
+	tree.n = 5
+	println(one.tree.n)
+}
+
+fn main() throws {
+	handed_over()
+	changed()
+}

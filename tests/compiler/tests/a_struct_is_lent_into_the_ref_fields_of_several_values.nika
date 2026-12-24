@@ -1,0 +1,19 @@
+struct Tree { name: String }
+
+struct Seen { tree: ref Tree, at: i64 }
+
+fn main() throws {
+	let tree = Tree { name: "oak".repeat(2) }
+	let other = Tree { name: "elm".repeat(2) }
+	let one = Seen { tree: tree, at: 1 }
+	let mut two = Seen { tree: tree, at: 2 }
+	let three = Seen { tree, at: 3 }
+	let four = Seen { tree: other, at: 4 } with { tree: tree }
+	// The number of its own changes; the tree it views is not touched.
+	two.at = 5
+	println(f"{one.tree.name} {one.at}")
+	println(f"{two.tree.name} {two.at}")
+	println(f"{three.tree.name} {three.at}")
+	println(f"{four.tree.name} {four.at}")
+	println(f"{tree.name} {other.name}")
+}

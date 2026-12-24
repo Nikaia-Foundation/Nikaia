@@ -1455,6 +1455,7 @@ pub(crate) fn vc_let(name: &str, value: &Expr, at: &Span, views: &mut Vec<VcView
     }
     let mut refused: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (moved, node, head) in vc_literal_moves(value, ask) {
+        if ask.lent_fields.contains(&node) { continue; }
         let refusal = match *nikaia_std::index::get(&ask.refused, &node) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if vc_refuse_move(&moved, name, &head, refusal, at, &views, walk) { refused.insert(moved); }
     }
@@ -1500,11 +1501,11 @@ pub(crate) fn vc_let(name: &str, value: &Expr, at: &Span, views: &mut Vec<VcView
 pub(crate) fn vc_moved_parts(name: &str, value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<(String, String, i64)> {
     let mut out: Vec<(String, String, i64)> = vec![];
     match value {
-        Expr::StructLit { fields, .. } => { vc_moved_in_fields(name, fields, ask, &mut out); },
+        Expr::StructLit { fields, .. } => { vc_moved_in_fields(name, value, fields, ask, &mut out); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             out.extend(vc_moved_parts(name, base, ask));
-            vc_moved_in_fields(name, fields, ask, &mut out);
+            vc_moved_in_fields(name, value, fields, ask, &mut out);
         },
         Expr::Tuple(items, _) => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::Text::from(name.to_string()), node_key(item))); } },
         Expr::ListLit { items, .. } => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::block::Text::from(name.to_string()), node_key(item))); } },
@@ -1513,13 +1514,14 @@ pub(crate) fn vc_moved_parts(name: &str, value: &Expr, ask: &VcAsk<'_, '_, '_, '
     out
 }
 
-pub(crate) fn vc_moved_in_fields(name: &str, fields: &[FieldInit], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<(String, String, i64)>) {
+pub(crate) fn vc_moved_in_fields(name: &str, value: &Expr, fields: &[FieldInit], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<(String, String, i64)>) {
     for field in fields.iter() {
         let label = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
         match &field.value {
-            None => { out.push((nikaia_std::block::Text::from(label.to_string()), format!("{}.{}", name, label), -1)); },
+            None => { if !ask.lent_fields.contains(&field_key(value, fields, field)) { out.push((nikaia_std::block::Text::from(label.to_string()), format!("{}.{}", name, label), -1)); } },
             Some(given) => {
                 let item = given;
+                if ask.lent_fields.contains(&node_key(item)) { continue; }
                 out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, format!("{}.{}", name, label), node_key(item)));
             },
         }

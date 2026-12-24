@@ -1,0 +1,34 @@
+error[NK2305]: `Keeps.tree` gets `tree`, but `one` still reads its text afterwards.
+   --> tests/a_struct_viewed_by_a_ref_field_is_not_handed_over_or_changed.nika:11:20
+    |
+ 10 | 	let one = Seen { tree: tree }
+    |      --- `one` keeps a view into `tree` here
+ 11 | 	let two = Keeps { tree: tree }
+    |                    ^^^^ `Keeps.tree` must hold text of its own
+    ...
+ 13 | 	println(f"{one.tree.name} {two.tree.name}")
+    |             --- `one` is read here
+    |
+    = help: Hand over a copy: `Keeps { tree: tree.clone(), .. }`, or build the value first and take the view from its field: `let two = Keeps { tree: tree, .. }`.
+error[NK2105]: You're using `tree.n`, but `tree` was stored in `Keeps.tree`.
+   --> tests/a_struct_viewed_by_a_ref_field_is_not_handed_over_or_changed.nika:12:2
+    |
+ 12 | 	println(tree.n)
+    |  ^
+    |
+    = note: `tree` is a `Tree`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `tree.clone()`.
+error[NK2305]: `tree` is changed here, but `one` may point into its data and is used later.
+   --> tests/a_struct_viewed_by_a_ref_field_is_not_handed_over_or_changed.nika:22:2
+    |
+ 19 | 	let one = Seen { tree: tree }
+    |      --- `one` keeps a view into `tree` here
+    ...
+ 22 | 	tree.n = 5
+    |  ^^^^ `tree` changes here
+ 23 | 	println(one.tree.n)
+    |          --- `one` is used here, after the change
+    |
+    = help: Use `one` before this change, or put a copy of the text into it with `.clone()`.
+2 changes to data a view still to be used may point into
