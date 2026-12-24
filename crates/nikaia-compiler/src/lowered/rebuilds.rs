@@ -218,24 +218,28 @@ pub(crate) fn rebuilds_plain_block(words: &winnow_grammar::InternerContext, body
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn rebuilds_only_measured(words: &winnow_grammar::InternerContext, body: &Block, end: i64, list: &str) -> bool {
     for at in 0..end {
-        let seen = visited_in_stmt(&(&body.stmts[(at) as usize]).node);
-        let mut measured: i64 = 0;
-        for expr in seen.iter() {
-            let expr = *expr;
-            match expr {
-                Expr::MethodCall { receiver, method, args, .. } => {
-                    let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                    let named = words.resolve(method);
-                    if args.is_empty() && (named == "len" || named == "is_empty") && copy_run_variable(words, receiver) == list { measured += 1; }
-                },
-                _ => { },
-            }
-        }
+        if ((at) as usize) >= body.stmts.len() { break; }
+        let seen = visited_in_stmt(&unsafe { nikaia_std::proven::read(&body.stmts, (at) as usize) }.node);
+        let measured = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match seen.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, move |&expr| { rebuilds_measures(words, expr, list) }) as i64; } __nikaia_count } } });
         if rebuilds_mentions_in(words, &seen, list) != measured { return false; }
     }
     true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn rebuilds_measures(words: &winnow_grammar::InternerContext, expr: &Expr, list: &str) -> bool {
+    match expr {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let named = words.resolve(method);
+            args.is_empty() && (named == "len" || named == "is_empty") && copy_run_variable(words, receiver) == list
+        },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -245,26 +249,27 @@ pub(crate) fn rebuilds_names(words: &winnow_grammar::InternerContext, stmt: &Stm
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rebuilds_mentions_in(words: &winnow_grammar::InternerContext, exprs: &[&Expr], name: &str) -> i64 {
-    let mut count: i64 = 0;
+    let mut mentions: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut hidden = false;
     for expr in exprs.iter() {
         let expr = *expr;
         match expr {
             Expr::Variable(word, _) => {
                 let word = *word;
-                if words.resolve(word) == name { count += 1; }
+                if words.resolve(word) == name { mentions.push_in(true, nikaia_std::block::place::Block); }
             },
-            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { count += 1; } } },
-            Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { count += 1; } } },
-            Expr::Dsl { .. } => { count += 1000; },
-            Expr::Asm { .. } => { count += 1000; },
-            Expr::Spawn { .. } => { count += 1000; },
-            Expr::Async(_, _, _, _, _) => { count += 1000; },
-            Expr::AsyncGroup(_, _, _, _, _) => { count += 1000; },
-            Expr::Select(_, _, _, _, _, _) => { count += 1000; },
+            Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
+            Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && words.resolve(field.name) == name { mentions.push_in(true, nikaia_std::block::place::Block); } } },
+            Expr::Dsl { .. } => { hidden = true; },
+            Expr::Asm { .. } => { hidden = true; },
+            Expr::Spawn { .. } => { hidden = true; },
+            Expr::Async(_, _, _, _, _) => { hidden = true; },
+            Expr::AsyncGroup(_, _, _, _, _) => { hidden = true; },
+            Expr::Select(_, _, _, _, _, _) => { hidden = true; },
             _ => { },
         }
     }
-    count
+    if hidden { 1000000 } else { mentions.len() as i64 }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -304,8 +309,8 @@ impl CheckState {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         if parameter == "" || (given.len() as i64) != found.len() as i64 || (given.len() as i64) != signature.params.len() as i64 { return; }
         let at = copy_run_param_at(signature, &parameter);
-        if at < 0 || !rebuilds_handed_fits((&found[nikaia_std::index::at(at)]), &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1) { return; }
-        let list = (&signature.params[nikaia_std::index::at(at)]).1.clone();
+        if at < 0 || at >= found.len() as i64 || at >= signature.params.len() as i64 || !rebuilds_handed_fits(unsafe { nikaia_std::proven::read(&found, (at) as usize) }, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1) { return; }
+        let list = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.clone();
         if self.copy_holds_a_view(&list, 0) || self.cleanup_of(world, &list).is_some() { return; }
         let node = id_of(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) as i64;
         match unsafe { nikaia_std::proven::read(&given, (at) as usize) } {
@@ -321,7 +326,7 @@ impl CheckState {
             Expr::MethodCall { method, .. } => {
                 let method = *method;
                 let bytes = match list {
-                    Ty::Named { ref args, .. } => *(&args[0]) == Ty::Named { name: String::from("u8"), args: vec![], view: false },
+                    Ty::Named { ref args, .. } => !args.is_empty() && *unsafe { nikaia_std::proven::read(&args, (0) as usize) } == Ty::Named { name: String::from("u8"), args: vec![], view: false },
                     _ => true,
                 };
                 if world.words.resolve(method) == "collect" && !bytes { self.a_rebuilding_call_takes(key, node, "the list made for it", span); }

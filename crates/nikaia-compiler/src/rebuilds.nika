@@ -348,26 +348,35 @@ fn rebuilds_only_measured(
 	list: String,
 ) -> bool sync {
 	for at in 0..<end {
-		let seen = visited_in_stmt(body.stmts[at].node)
-		let mut measured = 0
-		for expr in seen {
-			match expr {
-				Expr::MethodCall { receiver, method, args, .. } => {
-					let named = words.resolve(method)
-					if args.is_empty()
-						&& (named == "len" || named == "is_empty")
-						&& copy_run_variable(words, receiver) == list {
-						measured += 1
-					}
-				},
-				else => {},
-			}
+		if at >= body.stmts.len() {
+			break
 		}
+		let seen = visited_in_stmt(body.stmts[at].node)
+		let measured = seen.iter().filter(fn(expr) {
+			rebuilds_measures(words, expr, list)
+		}).count()
 		if rebuilds_mentions_in(words, seen, list) != measured {
 			return false
 		}
 	}
 	return true
+}
+
+/// Whether `expr` is `list.len()` or `list.is_empty()`.
+fn rebuilds_measures(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	list: String,
+) -> bool sync {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let named = words.resolve(method)
+			args.is_empty()
+				&& (named == "len" || named == "is_empty")
+				&& copy_run_variable(words, receiver) == list
+		},
+		else => false,
+	}
 }
 
 /// Whether a statement names `name` anywhere.
@@ -386,38 +395,39 @@ fn rebuilds_mentions_in(
 	exprs: ref Vec[ref Expr],
 	name: String,
 ) -> i64 sync {
-	let mut count = 0
+	let mut mentions: Vec[bool] = []
+	let mut hidden = false
 	for expr in exprs {
 		match expr {
 			Expr::Variable(word, _) => {
 				if words.resolve(word) == name {
-					count += 1
+					mentions.push(true)
 				}
 			},
 			Expr::StructLit { fields, .. } => {
 				for field in fields {
 					if field.value == null && words.resolve(field.name) == name {
-						count += 1
+						mentions.push(true)
 					}
 				}
 			},
 			Expr::With { fields, .. } => {
 				for field in fields {
 					if field.value == null && words.resolve(field.name) == name {
-						count += 1
+						mentions.push(true)
 					}
 				}
 			},
-			Expr::Dsl { .. } => { count += 1000 },
-			Expr::Asm { .. } => { count += 1000 },
-			Expr::Spawn { .. } => { count += 1000 },
-			Expr::Async(_, _, _, _, _) => { count += 1000 },
-			Expr::AsyncGroup(_, _, _, _, _) => { count += 1000 },
-			Expr::Select(_, _, _, _, _, _) => { count += 1000 },
+			Expr::Dsl { .. } => { hidden = true },
+			Expr::Asm { .. } => { hidden = true },
+			Expr::Spawn { .. } => { hidden = true },
+			Expr::Async(_, _, _, _, _) => { hidden = true },
+			Expr::AsyncGroup(_, _, _, _, _) => { hidden = true },
+			Expr::Select(_, _, _, _, _, _) => { hidden = true },
 			else => {},
 		}
 	}
-	return count
+	return if hidden { 1000000 } else { mentions.len() }
 }
 
 // --- Which calls take the owned version ---
@@ -483,7 +493,8 @@ impl CheckState {
 			return
 		}
 		let at = copy_run_param_at(signature, parameter)
-		if at < 0 || !rebuilds_handed_fits(found[at], signature.params[at].1) {
+		if at < 0 || at >= found.len() || at >= signature.params.len()
+			|| !rebuilds_handed_fits(found[at], signature.params[at].1) {
 			return
 		}
 		// **A cleanup the program wrote runs where the caller's block ends**
@@ -515,7 +526,7 @@ impl CheckState {
 			},
 			Expr::MethodCall { method, .. } => {
 				let bytes = match list {
-					Ty::Named { args, .. } => args[0]
+					Ty::Named { args, .. } => !args.is_empty() && args[0]
 						== Ty::Named { name: "u8", args: [], view: false },
 					else => true,
 				}

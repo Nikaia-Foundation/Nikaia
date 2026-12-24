@@ -144,6 +144,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	if units.is_empty() {
 		return null
 	}
+	let first = units[0]
 	let words = units[0].words
 	let items = units[0].items
 	let tables = emit_tables_items(words, items)
@@ -334,7 +335,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		carries_input: host.carries_input(own_contracts),
 		fold_callees: fold_callees,
 		loop_callees: loop_callees,
-		files_beside: beside.iter().any(fn(other) { !emit_contracts_same_file(other, units[0]) }),
+		files_beside: beside.iter().any(fn(other) { !emit_contracts_same_file(other, first) }),
 		by_name: tables.by_name,
 		grammars: tables.grammars,
 		methods: tables.methods,
