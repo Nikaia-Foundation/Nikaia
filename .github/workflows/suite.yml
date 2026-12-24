@@ -171,6 +171,7 @@ jobs:
       # binaries they start are built in one cargo run, at release, and share
       # every library. Only the `cfg(test)` copies of the crates that still
       # have unit tests come on top; `std` has none (`test = false`, #2082),
+      # nor has `nikaia`, whose unit tests are `units::` of `it`,
       # and `--tests` builds exactly the targets with `test = true` (`--lib`
       # would build `std`'s harness all the same). Before, the unit
       # tests were built at `dev` beside it, so every library they needed was

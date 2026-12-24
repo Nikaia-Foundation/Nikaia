@@ -13,8 +13,14 @@ default = []
 # expansion checks this feature, so it must exist here too.
 trace = ["winnow-grammar/trace", "nikaia-compiler/trace"]
 
+# No test harness of the library: it would compile the whole crate a second
+# time, a quarter of the tests' build. Its tests are `tests/it/units/`.
+[lib]
+test = false
+
 [[bin]]
 name = "nikaia"
+test = false
 
 # One integration-test binary: one link instead of 267 (#793). Files are
 # modules of tests/it/main.rs.
