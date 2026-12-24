@@ -1,0 +1,12 @@
+// Known defect: A struct moved into another struct while a view of its field is still read is an internal compiler error (#5145)
+
+struct Tree { n: i64, names: Vec[String] }
+struct Keeps { tree: Tree }
+
+fn main() throws {
+	let tree = Tree { n: 1, names: [f"a{1}"] }
+	let v = tree.names[0]
+	let k = Keeps { tree: tree }
+	println(v)
+	println(k.tree.n)
+}
