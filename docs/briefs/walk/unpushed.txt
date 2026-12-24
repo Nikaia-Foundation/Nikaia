@@ -1,0 +1,2 @@
+docs/briefs/walk/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/walk/issue-5036.md
