@@ -22,6 +22,9 @@ The rules every session and agent needs. What only the main session does
 * **Agents commit, the supervisor pushes.** A builder or QA agent
   commits locally; the driver or the main session tests and pushes
   (`docs/supervisor.md`). A lane pushes only its queue ref `queue/<lane>`;
+  its driver, never a person or agent by hand, also sets `checked/<lane>` and
+  `checked-at/<lane>` on the commit a green complete suite tested (#4838; owner,
+  2026-12-24);
   the integrator alone lands the queue on `develop` (#3826; owner,
   2026-12-23), the red lane pushes there only the repair of a red one. The solver
   session integrates its sub-lanes on `queue/solver` and hands blocking fixes
@@ -154,6 +157,8 @@ The rules every session and agent needs. What only the main session does
 * **The disk is shared and small.** Delete `target/` of a worktree you no
   longer use; keep `target/nikaia-project-tests` (the tests' cache, pruned by
   the compiler to `NIKAIA_CACHE_LIMIT`). Never run the full suite locally by hand
-  (about 45 minutes; a driver runs it per batch): CI runs it on every push to `develop`.
+  (about 45 minutes): a lane's driver runs it after 10 finished issues, at the
+  latest a day after the oldest (`docs/supervisor.md`, *The checked mark*), and CI
+  on every push to `develop`.
 * The working rules for a move (slices, patterns, syntax gaps, lowered types,
   `lower-std`) are in `docs/builder-facts-lookup.md`.
