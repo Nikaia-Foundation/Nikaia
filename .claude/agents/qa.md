@@ -13,7 +13,7 @@ you too where this file says nothing else.
 
 * **Start from the driver's input**: `qa-input.txt` in the driver's directory
   (named in your task) holds the red steps, the tail of `suite.log` (`check.log` of the check for the mark), the
-  lane's unpushed commits (`git log HEAD ^origin/develop ^origin/red/next`; the
+  lane's unpushed commits (`git log HEAD ^origin/develop`; the
   other lanes' merged ones are not among them) and the paths of the briefs
   and reports behind them. Read the failing lines first, then only the brief
   and report of the commit that touched the failing area.

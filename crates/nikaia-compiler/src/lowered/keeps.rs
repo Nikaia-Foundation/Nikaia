@@ -419,7 +419,7 @@ pub(crate) fn reached_of(expr: &Expr, interner: &winnow_grammar::InternerContext
             let aliased = match *nikaia_std::index::get(&walk.aliases, &name) { Some(__nikaia_value) => __nikaia_value, None => return found };
             found.extend(aliased.iter().cloned());
         },
-        Expr::Field { base, name, .. } => {
+        Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             if through_calls { found.extend(keeps_viewed_of(base, interner, context, own, library, walk)); }
             let aliased = match base {
@@ -434,6 +434,10 @@ pub(crate) fn reached_of(expr: &Expr, interner: &winnow_grammar::InternerContext
             for one in aliased.iter() {
                 let copies = if of_a_part { copied } else { a_field_that_copies(one, interner.resolve(name), context) };
                 if one != "self" && !copies { found.insert(nikaia_std::block::Text::from(one.to_string())); }
+            }
+            match base {
+                Expr::SafeField { .. } => { if !keeps_a_copied_scalar(&keeps_place_type(expr, interner, context, own, library, &walk.parts)) { found.extend(reached_of(base, interner, context, own, library, walk, false)); } },
+                _ => { },
             }
             let parameter = match parameter_named(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return found };
             if parameter != "self" && !a_field_that_copies(&parameter, interner.resolve(name), context) { found.insert(parameter); }
@@ -471,7 +475,7 @@ pub(crate) fn keeps_viewed_of(expr: &Expr, interner: &winnow_grammar::InternerCo
             let viewing = match *nikaia_std::index::get(&walk.views, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return found };
             found.extend(viewing.iter().cloned());
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return keeps_viewed_of(base, interner, context, own, library, walk); },
+        Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return keeps_viewed_of(base, interner, context, own, library, walk); },
         Expr::If { then_branch, else_branch, .. } => {
             viewed_by_last(then_branch, interner, context, own, library, walk, &mut found);
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return found };
@@ -717,18 +721,15 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             let of = interner.resolve(name);
             for field in fields.iter() {
                 let viewing = keeps_a_view_field(of, interner.resolve(field.name), own);
-                if field.value.is_none() {
-                    let named = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
-                    keep_viewed_name(&named, walk);
-                    let lent_here = viewing && keeps_lendable(&named, context) || keeps_held_by_a_literal(&named, context);
-                    if context.parameters.contains(nikaia_std::index::as_text(&named)) && !keeps_a_lent_text(&named, context) && !lent_here { walk.uses.kept.insert(named); }
-                } else {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    let lent = parameter_named(value, interner, context);
-                    let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || keeps_held_by_a_literal(nikaia_std::index::or(lent.as_deref(), || ""), context) || keeps_bytes_of_text(of, interner.resolve(field.name), value, interner, context, own, &walk);
-                    if !lent_here && (lent.is_none() || !keeps_a_lent_text(nikaia_std::index::or(lent.as_deref(), || ""), context)) { keep_part(Option::as_ref(&field.value), interner, context, own, library, walk); }
-                    keep_lambda(Option::as_ref(&field.value), interner, &mut *holes_of, context, walk);
-                }
+                let shorthand = Expr::Variable(field.name, fresh_id());
+                let value = match &field.value {
+                    None => &shorthand,
+                    Some(given) => given,
+                };
+                let lent = parameter_named(value, interner, context);
+                let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || keeps_held_by_a_literal(nikaia_std::index::or(lent.as_deref(), || ""), context) || keeps_bytes_of_text(of, interner.resolve(field.name), value, interner, context, own, &walk);
+                if !lent_here && (lent.is_none() || !keeps_a_lent_text(nikaia_std::index::or(lent.as_deref(), || ""), context)) { keep_part(Some(value), interner, context, own, library, walk); }
+                keep_lambda(Some(value), interner, &mut *holes_of, context, walk);
             }
         },
         Expr::ListLit { items, .. } => {
@@ -748,18 +749,19 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             if !keeps_a_scalar_literal(fallback) { walk.uses.kept.extend(keeps_handed_as(value, interner, context, own, library, &walk, false)); }
         },
-        Expr::SafeField { base, name, .. } => {
-            let base = nikaia_std::boxed::open(base); let name = *name;
-            if nikaia_std::list::contains(&vec!["bytes", "scalars", "graphemes"], &interner.resolve(name)) && keeps_a_text_parameter(base, interner, context) { return; }
-            let parameter = parameter_named(base, interner, context);
-            if parameter.is_none() || !a_field_that_copies(nikaia_std::index::or(parameter.as_deref(), || ""), interner.resolve(name), context) { keep_named(base, interner, context, own, library, walk); }
-        },
         Expr::Try(value, _) => { let value = nikaia_std::boxed::open(value); keep_named(value, interner, context, own, library, walk); },
         Expr::Async(value, _, _, _, _) => { let value = nikaia_std::boxed::open(value); keep_named(value, interner, context, own, library, walk); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             keep_named(base, interner, context, own, library, walk);
-            for field in fields.iter() { if field.value.is_some() { keep_part(Option::as_ref(&field.value), interner, context, own, library, walk); } }
+            for field in fields.iter() {
+                let shorthand = Expr::Variable(field.name, fresh_id());
+                let value = match &field.value {
+                    None => &shorthand,
+                    Some(given) => given,
+                };
+                keep_part(Some(value), interner, context, own, library, walk);
+            }
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
@@ -871,7 +873,7 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
             }
             for one in keeps_viewed_of(receiver, interner, context, own, library, &walk) { viewed.push(one); }
         },
-        Expr::Field { .. } => {
+        Expr::Field { .. } | Expr::SafeField { .. } => {
             let root = match keeps_field_root(receiver, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return };
             if keeps_text_view(receiver, interner, context) { return; }
             let owner = keeps_field_owner(receiver, method, interner, context, own, library);
@@ -902,7 +904,7 @@ pub(crate) fn keeps_literal_owner(literal: Option<&str>, method: &str, own: &Led
 
 pub(crate) fn keeps_text_view(receiver: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>) -> bool {
     match receiver {
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; return keeps_view_of_a_text(base, interner.resolve(name), interner, context) },
+        Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; return keeps_view_of_a_text(base, interner.resolve(name), interner, context) },
         _ => return false,
     }
 }
@@ -925,7 +927,7 @@ pub(crate) fn keeps_a_text_parameter(base: &Expr, interner: &winnow_grammar::Int
 
 pub(crate) fn keeps_field_root(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>) -> Option<String> {
     match expr {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return keeps_field_root(base, interner, context) },
+        Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return keeps_field_root(base, interner, context) },
         Expr::Variable(ident, _) => {
             let ident = *ident;
             if context.parameters.contains(nikaia_std::index::as_text(&(interner.resolve(ident)))) { return Some(nikaia_std::block::Text::from(interner.resolve(ident).to_string())); }
@@ -1041,7 +1043,7 @@ pub(crate) fn keeps_owner_of(receiver: &Expr, method: &str, interner: &winnow_gr
 
 pub(crate) fn keeps_field_owner(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger) -> Option<String> {
     match receiver {
-        Expr::Field { base, name, .. } => {
+        Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let root = match base {
                 Expr::Variable(ident, _) => { let ident = *ident; interner.resolve(ident) },
@@ -1246,20 +1248,15 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
             let of = interner.resolve(name);
             for field in fields.iter() {
                 let at = interner.resolve(field.name);
-                let bytes = match &field.value {
-                    Some(value) => keeps_bytes_of_text(of, at, value, interner, context, own, walk),
-                    None => false,
+                let shorthand = Expr::Variable(field.name, fresh_id());
+                let value = match &field.value {
+                    None => &shorthand,
+                    Some(given) => given,
                 };
-                let held = match &field.value {
-                    Some(value) => keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(value, interner, context), || "".into()), context),
-                    None => keeps_held_by_a_literal(at, context),
-                };
+                let bytes = keeps_bytes_of_text(of, at, value, interner, context, own, walk);
+                let held = keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(value, interner, context), || "".into()), context);
                 if !bytes && !held && !keeps_a_view_field(of, at, own) { continue; }
-                let mut root = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
-                if field.value.is_some() {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    root = match keeps_bytes_text_of(value, interner, context, walk) { Some(__nikaia_value) => __nikaia_value, None => match keeps_place_root(value, interner) { Some(__nikaia_value) => __nikaia_value, None => continue } };
-                }
+                let root = match keeps_bytes_text_of(value, interner, context, walk) { Some(__nikaia_value) => __nikaia_value, None => match keeps_place_root(value, interner) { Some(__nikaia_value) => __nikaia_value, None => continue } };
                 if keeps_lendable(&root, context) && !context.lent.contains(nikaia_std::index::as_text(&root)) { found.insert(root); }
             }
         },
@@ -1279,7 +1276,7 @@ pub(crate) fn keeps_held_by_a_literal(name: &str, context: &KeepsBody<'_, '_, '_
 pub(crate) fn keeps_place_root(expr: &Expr, interner: &winnow_grammar::InternerContext) -> Option<String> {
     match expr {
         Expr::Variable(ident, _) => { let ident = *ident; Some(nikaia_std::block::Text::from(interner.resolve(ident).to_string())) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); keeps_place_root(base, interner) },
+        Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); keeps_place_root(base, interner) },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); keeps_place_root(base, interner) },
         _ => None,
     }
@@ -1306,9 +1303,11 @@ pub(crate) fn keeps_handed_as(expr: &Expr, interner: &winnow_grammar::InternerCo
         },
         _ => { },
     }
-    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
-    let part = part_of_a_parameter(expr, interner, context); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-    if part.is_some() { names.push(nikaia_std::index::or(part, || "".into())); }
+    let mut names: Vec<String> = vec![];
+    if viewed || !keeps_text_view_of_an_option(expr, interner, context, own, library, &walk.parts) {
+        let part = part_of_a_parameter(expr, interner, context);
+        if part.is_some() { names.push(nikaia_std::index::or(part, || "".into())); }
+    }
     match kept_cut_of_bytes(expr, interner, context) {
         Some(cut) => { names.push(cut); },
         None => { },
@@ -1333,6 +1332,25 @@ pub(crate) fn keeps_handed_as(expr: &Expr, interner: &winnow_grammar::InternerCo
         _ => { },
     }
     names
+}
+
+pub(crate) fn keeps_text_view_of_an_option(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, parts: &collections::BTreeMap<String, Ty>) -> bool {
+    match expr {
+        Expr::SafeField { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            if !nikaia_std::list::contains(&vec!["bytes", "scalars", "graphemes"], &interner.resolve(name)) { return false; }
+            return keeps_a_text(&keeps_place_type(base, interner, context, own, library, parts));
+        },
+        _ => return false,
+    }
+}
+
+pub(crate) fn keeps_a_text(ty: &Ty) -> bool {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); keeps_a_text(inner) },
+        Ty::Named { name, .. } => name == "String" || name == "str",
+        _ => false,
+    }
 }
 
 pub(crate) fn parameter_named(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>) -> Option<String> {
@@ -1393,7 +1411,7 @@ pub(crate) fn a_method_that_lends(method: &str, context: &KeepsBody<'_, '_, '_>,
 
 pub(crate) fn part_of_a_parameter(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>) -> Option<String> {
     match expr {
-        Expr::Field { base, name, .. } => {
+        Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             if parameter_named(base, interner, context).is_none() {
                 let deeper = match part_of_a_parameter(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1432,7 +1450,7 @@ pub(crate) fn kept_cut_of_bytes(expr: &Expr, interner: &winnow_grammar::Interner
 pub(crate) fn field_root(expr: &Expr, interner: &winnow_grammar::InternerContext) -> Option<String> {
     match expr {
         Expr::Variable(ident, _) => { let ident = *ident; Some(nikaia_std::block::Text::from(interner.resolve(ident).to_string())) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); field_root(base, interner) },
+        Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); field_root(base, interner) },
         _ => None,
     }
 }
@@ -1521,7 +1539,7 @@ pub(crate) fn keeps_place_type(place: &Expr, interner: &winnow_grammar::Interner
                 None => None,
             }, || Ty::Unknown);
         },
-        Expr::Field { base, name, .. } => {
+        Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let field = interner.resolve(name);
             match parameter_named(base, interner, context) {
@@ -1543,6 +1561,7 @@ pub(crate) fn keeps_place_type(place: &Expr, interner: &winnow_grammar::Interner
 
 pub(crate) fn keeps_field_type(ty: &Ty, field: &str, own: &Ledger, library: &Ledger) -> Ty {
     match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return keeps_field_type(inner, field, own, library) },
         Ty::Named { name, .. } => {
             let ours = own.types.contains_key(nikaia_std::index::as_text(&name));
             let contract = match *nikaia_std::index::get(&own.types, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown } };
@@ -1700,7 +1719,7 @@ pub(crate) fn names_a_pattern_binds(pattern: &MatchPattern, interner: &winnow_gr
 pub(crate) fn hands_on_a_bound_name(value: &Expr, interner: &winnow_grammar::InternerContext, bound: &collections::BTreeSet<String>, own: &Ledger, library: &Ledger, types: &collections::BTreeMap<String, Ty>) -> bool {
     match value {
         Expr::Variable(ident, _) => { let ident = *ident; bound.contains(nikaia_std::index::as_text(&(interner.resolve(ident)))) && !keeps_a_copied_scalar(&keeps_part_place(value, interner, own, library, types)) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); hands_on_a_bound_name(base, interner, bound, own, library, types) && !keeps_a_copied_scalar(&keeps_part_place(value, interner, own, library, types)) },
+        Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); hands_on_a_bound_name(base, interner, bound, own, library, types) && !keeps_a_copied_scalar(&keeps_part_place(value, interner, own, library, types)) },
         Expr::Return(held, _) => { let held = nikaia_std::boxed::open(held); match held {
             None => false,
             Some(one) => hands_on_a_bound_name(one, interner, bound, own, library, types),
@@ -1721,7 +1740,7 @@ pub(crate) fn keeps_part_place(place: &Expr, interner: &winnow_grammar::Interner
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Ty::Unknown) },
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; keeps_field_type(&keeps_part_place(base, interner, own, library, types), interner.resolve(name), own, library) },
+        Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; keeps_field_type(&keeps_part_place(base, interner, own, library, types), interner.resolve(name), own, library) },
         _ => Ty::Unknown,
     }
 }
@@ -2002,6 +2021,7 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
     keeps_copies_whole(ledger, units);
     keeps_copies_run(ledger, units);
     keeps_rebuilds(ledger, units);
+    keeps_lands(ledger, units);
     keeps_held_whole(ledger, units, library, &indexes, resolved, &mut *holes_of, &graph);
     column
 }

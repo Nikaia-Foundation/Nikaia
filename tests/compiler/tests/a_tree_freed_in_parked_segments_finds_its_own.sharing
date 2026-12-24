@@ -2,3 +2,4 @@ no `Shared` value here, so there is nothing to choose.
 
 Boxes of recursive types (ADR-327 D16):
     build: `Tree::Node` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    main: `long_lived` is not dropped box by box: once built it is only lent, and the task's end gives it back whole (ADR-327 D18)

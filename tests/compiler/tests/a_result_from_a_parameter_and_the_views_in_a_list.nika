@@ -1,0 +1,50 @@
+// #4773: a result that views a parameter and the elements of a list of views
+// names one lifetime for both, `fn both<'r>(w: &'r Whole, some: &[&'r Whole])
+// -> Vec<&'r Part>`; the list itself is lent for the call. Rust refused the
+// signature written without one.
+
+struct Part {
+	n: i64,
+	s: String,
+}
+
+struct Whole {
+	parts: Vec[Part],
+}
+
+fn both(w: ref Whole, some: ref Vec[ref Whole]) -> Vec[ref Part] sync {
+	let mut out: Vec[ref Part] = []
+	for p in w.parts {
+		out.push(p)
+	}
+	for s in some {
+		for q in s.parts {
+			out.push(q)
+		}
+	}
+	return out
+}
+
+fn refs(list: ref Vec[Whole]) -> Vec[ref Whole] sync {
+	let mut out: Vec[ref Whole] = []
+	for w in list {
+		out.push(w)
+	}
+	return out
+}
+
+// The list of views ends here, and what it viewed does not.
+fn picked(w: ref Whole, list: ref Vec[Whole]) -> Vec[ref Part] sync {
+	let some = refs(list)
+	return both(w, some)
+}
+
+fn main() throws {
+	let a = Whole { parts: [Part { n: 1, s: "q" }, Part { n: 5, s: "r" }] }
+	let list = [Whole { parts: [Part { n: 2, s: "t" }] }]
+	let some = refs(list)
+	println(both(a, some).len())
+	for p in picked(a, list) {
+		println(f"{p.n} {p.s}")
+	}
+}

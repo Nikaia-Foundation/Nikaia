@@ -611,6 +611,13 @@ impl EmitState {
                 _ => { },
             }
         }
+        if walk.owned_tree && walk.owned_arguments.contains(&node_key(arg)) {
+            let taken = nikaia_std::index::or(self.facts.tree_takes.get(&node_key(arg)), || "");
+            if taken != "" {
+                out.push(taken);
+                return Ok(());
+            }
+        }
         if walk.held_options.contains(&node_key(arg)) && walk.held.contains_key(&node_key(arg)) {
             out.push("&");
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&node_key(arg)), || "").to_string()));
@@ -622,7 +629,8 @@ impl EmitState {
         }
         let boxed_here = ((i) as usize) < boxed_mask.len() && *unsafe { nikaia_std::proven::read(&boxed_mask, (i) as usize) } && !self.facts.boxes_kept.contains(&node_key(arg));
         let boxed_in = boxed_here && walk.here_block && boxed_built != "new";
-        if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
+        let reused = if boxed_here && walk.owned_tree { nikaia_std::index::or(self.facts.tree_slots.get(&node_key(arg)), || -1) } else { -1 };
+        if reused >= 0 { out.push("{ let __nikaia_fresh = "); } else if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);
         if i == 0 && self.facts.lookup_keys.contains(&node) {
             let looser = emit_arg_binds_looser_than_a_borrow(arg);
@@ -781,7 +789,7 @@ impl EmitState {
         if !count { out.push(&after); }
         let copied = copies && !lend && !change && !self.facts.kept_args.contains(&node);
         if duplicate || copied { out.push(".clone()"); }
-        if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
+        if reused >= 0 { out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused)); } else if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
         Ok(())
     }
     pub(crate) fn emit_arg_a_map_read(&self, arg: &Expr) -> bool {
@@ -1332,7 +1340,7 @@ impl EmitState {
         if value_copy.is_some() { out.push(nikaia_std::index::or(value_copy.as_deref(), || "")); }
         let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
-        let owned = if routed.is_none() && value_copy.is_none() && path_types == "" && read_into.is_none() && deadline.is_empty() { self.emit_owned_argument(args) } else { -1 };
+        let owned = if routed.is_none() && value_copy.is_none() && path_types == "" && read_into.is_none() && deadline.is_empty() { self.emit_owned_argument(&walk, args) } else { -1 };
         if owned >= 0 {
             out.push(REBUILDS_OWNED);
             walk.owned_arguments.insert(owned);

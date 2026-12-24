@@ -1,0 +1,12 @@
+// Known defect: A change of a list under a list of views filled by `push` is an internal compiler error (#4982)
+
+struct P { n: String }
+
+fn main() throws {
+	let mut own = [P { n: f"a{1}" }]
+	let mut views: Vec[ref P] = []
+	views.push(own[0])
+	own = [P { n: "c" }]
+	println(views[0].n)
+	println(own[0].n)
+}

@@ -39,7 +39,9 @@ fn emit_ends_in_a_jump(world: ref EmitWorld, facts: ref CheckFacts, stmt: ref St
 		Stmt::Return(..) => true,
 		// **A `match` or an `if` that leaves on every path** (#3803) has left
 		// too: an `Ok(())` after it is *unreachable expression*.
-		Stmt::Expr(expr) => jumps(expr) || never_a_value(expr) || emit_never_returns(world, facts, expr),
+		Stmt::Expr(expr) => jumps(expr)
+			|| never_a_value(expr)
+			|| emit_never_returns(world, facts, expr),
 		Stmt::While { cond, body } => emit_is_literal_true(cond) && !breaks(body, world.words),
 		else => false,
 	}
@@ -378,6 +380,7 @@ impl EmitState {
 			out.push(self.emit_stmt_late_puts(walk, scope.function, stmt.span.start as i64))
 			self.emit_view_list_drops(out, stmt.span.start as i64)
 			self.emit_view_list_rebinds(out, stmt.span.start as i64)
+			self.emit_unwalked_after(out, stmt.span.start as i64)
 			out.push("\n")
 			if framed && i < last && walk.async_rests.len() > base {
 				// Its tasks wait in a line of their own, whose cells die

@@ -5,11 +5,10 @@
 //
 //     nikaia run scripts/queue_clash.nika -- [--no-fetch] [--with REF]... [LANE...]
 //
-// It fetches develop, `queue/*` and `red/next` (not with `--no-fetch`) and
+// It fetches develop and `queue/*` (not with `--no-fetch`) and
 // compares every pair of live queues, one ahead of `origin/develop`. With
-// LANE... it compares only the pairs one of them is in. `red/next` counts as
-// a queue while it is ahead of develop (the batch being landed), and so does
-// each `--with REF` (another batch, `origin/red/batchE`).
+// LANE... it compares only the pairs one of them is in. Each
+// `--with REF` (a batch, `origin/red/batchE`) counts as a queue too.
 //
 // Each queue is first merged onto develop (`git merge-tree`), and two of
 // these merges are then merged with each other: what conflicts is what the
@@ -256,18 +255,16 @@ fn main() throws {
 			"origin",
 			"+refs/heads/develop:refs/remotes/origin/develop",
 			"+refs/heads/queue/*:refs/remotes/origin/queue/*",
-			"+refs/heads/red/next*:refs/remotes/origin/red/next*",
 		])
 	}
 	let develop = clash_operand(clash_git(["rev-parse", "origin/develop"]))
 
-	// The live queues: ahead of develop, `red/next` and `--with` among them.
+	// The live queues: ahead of develop, `--with` among them.
 	let mut names: Vec[String] = []
 	for r in clash_git([
 		"for-each-ref",
 		"--format=%(refname:short)",
 		"refs/remotes/origin/queue/",
-		"refs/remotes/origin/red/next",
 	]).lines() {
 		names.push(r.clone())
 	}
