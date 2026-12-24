@@ -1,0 +1,369 @@
+// crates/nikaia-compiler/src/landed.nika
+//
+// **A value pushed onto a list and read again is read where it landed**
+// (ADR-views-v5 D37, owner 2026-12-23, #4773). `team.push(p)` moves `p` into
+// `team`; a read of `p` after it is the element at the position the push gave
+// it, as long as nothing but pushes at the end changed the list between.
+//
+// Three parts: what a function's body says of its own push (`lands`, worked
+// out beside the inferred keeps, so a caller and the bounds walk read it
+// without the body), where a block's reads of a pushed name are reads of the
+// element and what ends that, and what the emitter writes for both.
+//
+// **In doubt, the push is a hand-over as any other**: the read is refused
+// (`NK2105`), which costs a `.clone()`; a landed read that is not one reads
+// another value.
+
+use std::collections
+
+// --- What the body says ---
+
+/// **The one push at a list's end each function's body makes** (D37):
+/// `lands` of every function and method of the unit, `team:p` where the only
+/// change of its `mut` parameter `team` is one push of its kept parameter `p`,
+/// on every path that returns. A body that hands both to such a function is
+/// one too, so this runs until a round adds nothing.
+pub fn keeps_lands(mut ledger: Ledger, units: ref Vec[ParsedView]) {
+	while true {
+		let mut found: collections::BTreeMap[String, String] = collections::BTreeMap()
+		for view in units {
+			for item in view.items {
+				match item.node {
+					Item::Fn { .. } => lands_of(view, item.node, "", ledger, found),
+					Item::Impl { target, methods, .. } => {
+						let owner = f"{view.words.resolve(target.name)}::"
+						for method in methods {
+							lands_of(view, method.node, owner, ledger, found)
+						}
+					},
+					else => {},
+				}
+			}
+		}
+		if found.is_empty() {
+			return
+		}
+		for (key, pair) in found {
+			let mut contract = ledger.functions[key] ?? continue
+			contract.lands.push(pair.clone())
+		}
+	}
+}
+
+fn lands_of(
+	view: ref ParsedView,
+	item: ref Item,
+	owner: String,
+	ledger: ref Ledger,
+	mut found: collections::BTreeMap[String, String],
+) {
+	match item {
+		Item::Fn { name, args, spread, body, .. } => {
+			let key = f"{owner}{view.text(name ?? return)}"
+			let contract = ledger.functions.get(key) ?? return
+			if spread != null || !contract.lands.is_empty() {
+				return
+			}
+			let signature = contract.signature ?? return
+			for list in args {
+				let onto = view.text(list.name)
+				let element = lands_element(signature, onto) ?? continue
+				for value in args {
+					let p = view.text(value.name)
+					if value.mutable
+						|| p == onto
+						|| !contract.keeps.contains(p)
+						|| (lands_param_type(signature, p) ?? continue) != element {
+						continue
+					}
+					if lands_once(view.words, body, ledger, onto, p) {
+						found.insert(key, f"{onto}:{p}")
+						return
+					}
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+fn lands_param_type(signature: ref Signature, name: String) -> Ty? sync {
+	let at = copy_run_param_at(signature, name)
+	if at < 0 {
+		return null
+	}
+	return signature.params[at].1.clone()
+}
+
+/// The element's type of the `mut` parameter `name`, where it is a `Vec`.
+fn lands_element(signature: ref Signature, name: String) -> Ty? sync {
+	if !signature.mutable.contains(name) {
+		return null
+	}
+	return lands_list_element(lands_param_type(signature, name) ?? return null)
+}
+
+/// `T` of an owned `Vec[T]`.
+fn lands_list_element(ty: ref Ty) -> Ty? sync {
+	return match ty {
+		Ty::Named { name, args, view } => if name == "Vec" && !view && args.len() == 1 {
+			args[0].clone()
+		} else {
+			null
+		},
+		else => null,
+	}
+}
+
+/// **Whether every path of `body` that returns pushes `p` onto `list` once,
+/// and nothing else in it changes `list`**: one statement of the body itself
+/// is that push, no `return` stands before it, and every other place that
+/// names the list only reads it.
+fn lands_once(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	ledger: ref Ledger,
+	list: String,
+	p: String,
+) -> bool sync {
+	let mut at = -1
+	for i in 0..<body.stmts.len() as i64 {
+		if lands_statement(words, body.stmts[i].node, ledger, list, p) {
+			at = i
+			break
+		}
+	}
+	if at < 0 || rebinds(body, list, words) || rebinds(body, p, words) {
+		return false
+	}
+	for before in 0..<at {
+		if lands_may_return(body.stmts[before].node) {
+			return false
+		}
+	}
+	let all = visited_in_block(body)
+	// The push itself, then every place that only reads the list.
+	let mut reads = 1
+	for expr in all {
+		if lands_changes(words, expr, ledger, list) {
+			return false
+		}
+		reads += lands_reads(words, expr, ledger, list)
+	}
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Assign { target, .. } => {
+					if lands_root(words, target) == list {
+						return false
+					}
+				},
+				Stmt::Let { mutable, mut_names, value, .. } => {
+					if (mutable || mut_names.iter().any(fn(marked) { marked }))
+						&& lands_root(words, value) == list {
+						return false
+					}
+				},
+				Stmt::For { mutable, mut_names, iter, .. } => {
+					let changes = mutable || mut_names.iter().any(fn(marked) { marked })
+					if lands_root(words, iter) == list {
+						if changes {
+							return false
+						}
+						if copy_run_variable(words, iter) == list {
+							reads += 1
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return rebuilds_mentions_in(words, all, list) == reads
+}
+
+/// Whether a statement of the body is the push: `list.push(p)`, or a call of
+/// a function that makes it, also as `let x = f(list, p)` or `return f(list, p)`.
+fn lands_statement(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	ledger: ref Ledger,
+	list: String,
+	p: String,
+) -> bool sync {
+	let mut call = match stmt {
+		Stmt::Expr(value) => value.clone(),
+		Stmt::Let { value, .. } => value.clone(),
+		Stmt::Return(value) => (value ?? return false).clone(),
+		else => return false,
+	}
+	match call {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			return words.resolve(method) == "push"
+				&& args.len() == 1
+				&& config.is_empty()
+				&& copy_run_variable(words, receiver) == list
+				&& copy_run_variable(words, args[0]) == p
+		},
+		Expr::Call { func, args, .. } => {
+			let contract = ledger.functions.get(copy_run_function_key(words, func)) ?? return false
+			for (onto, value) in lands_places(contract, args.len() as i64) {
+				if copy_run_variable(words, args[onto]) == list
+					&& copy_run_variable(words, args[value]) == p {
+					return true
+				}
+			}
+			return false
+		},
+		else => return false,
+	}
+}
+
+/// **Which arguments of a call of `contract` with `given` of them its body
+/// pushes, and onto which**: the list's place and the value's, counted without
+/// the receiver.
+pub fn lands_places(contract: ref FnContract, given: i64) -> Vec[(i64, i64)] sync {
+	let mut out: Vec[(i64, i64)] = []
+	if contract.lands.is_empty() {
+		return out
+	}
+	let signature = contract.signature ?? return out
+	let before = if signature.takes_a_receiver() { 1 } else { 0 }
+	if given != signature.params.len() as i64 - before {
+		return out
+	}
+	for pair in contract.lands {
+		let cut = pair.find(":") ?? continue
+		let onto = copy_run_param_at(signature, pair.before(cut.start)) - before
+		let value = copy_run_param_at(signature, pair.after(cut.end)) - before
+		if onto >= 0 && value >= 0 {
+			out.push((onto, value))
+		}
+	}
+	return out
+}
+
+/// Whether a `return` stands anywhere in the statement.
+fn lands_may_return(stmt: ref Stmt) -> bool sync {
+	match stmt {
+		Stmt::Return(_) => return true,
+		else => {},
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		for block in check_visit_blocks_within(inner) {
+			for one in block.stmts {
+				match one.node {
+					Stmt::Return(_) => return true,
+					else => {},
+				}
+			}
+		}
+	}
+	return visited_in_stmt(stmt).iter().any(fn(expr) {
+		match expr {
+			Expr::Return(_, _) => true,
+			else => false,
+		}
+	})
+}
+
+/// Whether an expression may change an element of `list` through a place of
+/// it: a method called on one, a `match` over one, or one handed to what may
+/// take it `mut`.
+fn lands_changes(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	ledger: ref Ledger,
+	list: String,
+) -> bool sync {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			return (copy_run_variable(words, receiver) == ""
+					&& lands_root(words, receiver) == list
+					&& !lands_only_reads(words.resolve(method)))
+				|| lands_hands_a_part(words, args, list)
+		},
+		Expr::SafeMethod { receiver, args, .. } => {
+			return lands_root(words, receiver) == list || lands_hands_a_part(words, args, list)
+		},
+		Expr::Match { value, .. } => return lands_root(words, value) == list,
+		Expr::Call { func, args, .. } => {
+			let key = copy_run_function_key(words, func)
+			if key == "println" || key == "print" || key == "eprintln" || key == "assert" {
+				return false
+			}
+			let signature = ledger.functions.get(key)?.signature
+				?? return lands_hands_a_part(words, args, list)
+			for i in 0..<args.len() as i64 {
+				if copy_run_variable(words, args[i]) == ""
+					&& lands_root(words, args[i]) == list
+					&& (i >= signature.params.len() as i64
+							|| signature.mutable.contains(signature.params[i].0)) {
+								return true
+							}
+			}
+			return false
+		},
+		else => return false,
+	}
+}
+
+fn lands_hands_a_part(
+	words: ref winnow_grammar::InternerContext,
+	args: ref Vec[Expr],
+	list: String,
+) -> bool sync {
+	return args.iter().any(fn(arg) {
+		copy_run_variable(words, arg) == "" && lands_root(words, arg) == list
+	})
+}
+
+/// The name a place starts at, "" where it is none.
+fn lands_root(words: ref winnow_grammar::InternerContext, place: ref Expr) -> String sync {
+	return root_of(words, place) ?? ""
+}
+
+/// The methods of a list, and of an element, that change nothing.
+fn lands_only_reads(method: String) -> bool sync {
+	return method == "len" || method == "is_empty" || method == "contains" || method == "iter"
+}
+
+/// How often an expression names `list` in a way that only reads it: a
+/// reading method, an element by its position, or an argument that is lent.
+fn lands_reads(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	ledger: ref Ledger,
+	list: String,
+) -> i64 sync {
+	match expr {
+		Expr::MethodCall { receiver, method, .. } => {
+			if copy_run_variable(words, receiver) == list
+				&& lands_only_reads(words.resolve(method)) {
+				return 1
+			}
+			return 0
+		},
+		Expr::Index { base, .. } => {
+			return if copy_run_variable(words, base) == list { 1 } else { 0 }
+		},
+		Expr::Call { func, args, .. } => {
+			let contract = ledger.functions.get(copy_run_function_key(words, func)) ?? return 0
+			let signature = contract.signature ?? return 0
+			if signature.params.len() != args.len() {
+				return 0
+			}
+			let mut count = 0
+			for i in 0..<args.len() as i64 {
+				let named = signature.params[i].0.clone()
+				if copy_run_variable(words, args[i]) == list
+					&& !signature.mutable.contains(named)
+					&& !contract.keeps.contains(named) {
+					count += 1
+				}
+			}
+			return count
+		},
+		else => return 0,
+	}
+}
