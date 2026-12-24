@@ -61,7 +61,12 @@ fn main() throws {
     // written and deleted again (13 000 files, the most of this test's time).
     let objects = sh(repo, "realpath $(git rev-parse --git-path objects)")
     sh(tmp.path().to_text(), f"git init -q -b develop work; echo {objects} > work/.git/objects/info/alternates")
-    sh(work.path().to_text(), f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md {tool}; mkdir -p scripts; s=\"scripts/pre-push.nika scripts/slot.nika scripts/check-adr-refs.nika scripts/bump.py scripts/badges.py scripts/self_hosting.py\"; for f in $s; do cp {repo}/$f $f; done; {id}; git add $s; git commit -q -m base")
+    sh(work.path().to_text(), f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md {tool}; mkdir -p scripts; s=\"scripts/pre-push.nika scripts/slot.nika scripts/check-adr-refs.nika scripts/bump.py scripts/badges.py scripts/self_hosting.py\"; for f in $s; do cp {repo}/$f $f; done; {id}; git add $s")
+    // The base's badges are drawn from its own tree: HEAD's are the driver's to
+    // redraw, so on a branch that moves the self-hosting share they are stale
+    // before the test changes anything, and the unstaged run was red for that.
+    // Only what scripts/badges.py reads is written out for it.
+    sh(work.path().to_text(), "git ls-files -z -- crates packages scripts docs/specification/10-nikaia-light.md | git checkout-index -z --stdin --prefix=../drawn/; python3 ../drawn/scripts/badges.py; mkdir -p assets; cp -r ../drawn/assets/badges assets/; git add assets/badges; git commit -q -m base")
     sh(work.path().to_text(), f"for i in $(seq 5000); do echo \"fn grown_$i() -> i64 {{ $i }}\"; done >> {tool}; echo note >> README.md; git add README.md")
     println("unstaged tools move, a docs file staged:")
     println(steps(nikaia, work, true))
