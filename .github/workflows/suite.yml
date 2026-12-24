@@ -237,17 +237,18 @@ jobs:
       # whose environment holds the cache service's token; the token never
       # reaches `$GITHUB_ENV`. Each save writes `NAME.log` and, when it
       # ends, `NAME.done`; "Wait for the background saves" prints them.
-      # **The big caches are saved on `develop` and `stage` only** (#2087):
-      # every other branch restores, never saves. `stage` (stage.yml) runs
-      # the ARM tests that `develop` leaves to it, and a branch restores no
-      # other branch's entries but `main`'s, so it keeps its own. One run wrote about 3.5 GB (both
-      # arches), the repository holds 10 GB, and the `ci/*` runs saved theirs
-      # like a `develop` run, so `develop`'s own entries were evicted before
-      # the next commit could restore them (x64 missed in most runs). GitHub
-      # lets a branch restore only its own and the default branch's entries,
-      # so a `ci/*` run's saves served nobody but its own next run.
+      # **The big caches are saved on `ci/integrator` and `stage` only**
+      # (#2087, #795; owner, 2026-12-24): every other branch restores, never
+      # saves. Each package is tested on `ci/integrator` and lands on
+      # `develop` without a second run, so an entry of `develop` would serve
+      # nobody, while a package restores what the last package's run saved
+      # (a branch restores only its own and the default branch's entries).
+      # `stage` (stage.yml) runs the ARM tests and keeps its own. The
+      # repository holds 10 GB and evicts the least recently used: the x64
+      # set is about 4.5 GB, `stage`'s ARM set 4.3 GB, the ARM build of
+      # build-and-perf 0.75 GB (measured 2026-12-24), so no third branch fits.
       - name: Write the background saver
-        if: inputs.tests && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage')
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
         run: |
           d="$RUNNER_TEMP/cache-saver"
           mkdir -p "$d"
@@ -287,7 +288,7 @@ jobs:
       # this one, so every shard missed. Once per `Cargo.lock`; a key that
       # exists already is not written again. Filled by the builds above.
       - name: Save the cargo registry for the shards, in the background
-        if: inputs.tests && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage')
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
         uses: actions/github-script@v7
         env:
           SAVE_NAME: registry
@@ -305,7 +306,7 @@ jobs:
       # the hash of the path list). It overlaps the solver build, about
       # 100 s, instead of following the artifact.
       - name: Save the build for the next commit, in the background
-        if: inputs.tests && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage')
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
         uses: actions/github-script@v7
         env:
           SAVE_NAME: build
@@ -417,7 +418,7 @@ jobs:
       # 49328237859). A test with a new setting builds its tree in its
       # shard, which says so ("The program std came from the build job").
       - name: Build the program std of every tree the tests use
-        if: ${{ inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
         continue-on-error: true
         run: |
           export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
@@ -452,7 +453,7 @@ jobs:
       # recently used past the repository's 10 GB, or unused for 7 days);
       # the size of a saved tree is printed here.
       - name: Keep only the std of this run
-        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
         run: |
           names=$(for m in crates/nikaia-std/Cargo.toml crates/unsafe/*/Cargo.toml; do
             sed -n 's/^name = "\(.*\)"$/\1/p;T;q' "$m"; done)
@@ -483,7 +484,7 @@ jobs:
       # In the background of the packing and the upload, as the store below;
       # the rlibs are not in the artifact, the shards restore them.
       - name: Save the program std, in the background
-        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
         uses: actions/github-script@v7
         env:
           SAVE_NAME: rlib
@@ -492,10 +493,10 @@ jobs:
         with:
           script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
 
-      # On `develop` only, as the build (#2087). In the background of the
+      # Saved where the build is (#2087). In the background of the
       # packing and the upload (#3241); the store is not in the artifact.
       - name: Save the solver's rustc store, in the background
-        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
         uses: actions/github-script@v7
         env:
           SAVE_NAME: solver-store
@@ -539,7 +540,7 @@ jobs:
       # save overlaps the solver build. A save that failed is a warning, as
       # `actions/cache/save` makes it, never a red job.
       - name: Wait for the background saves
-        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
         timeout-minutes: 15
         run: |
           d="$RUNNER_TEMP/cache-saver"
@@ -554,7 +555,7 @@ jobs:
           done
 
       - name: Drop the solver's store of the earlier run
-        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
         uses: ./.github/actions/drop-cache
         with:
           old: ${{ steps.solver-store.outputs.cache-matched-key }}
@@ -566,7 +567,7 @@ jobs:
       # commits pushed out the entries the next ones would restore. The entry
       # this job restored from is replaced by the one just saved and dropped.
       - name: Drop the build of the earlier commit
-        if: inputs.tests && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage')
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
         uses: ./.github/actions/drop-cache
         with:
           old: ${{ steps.incr.outputs.cache-matched-key }}
@@ -602,14 +603,14 @@ jobs:
           CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
           target/release/nikaia run scripts/perfgate.nika
 
-      # **`develop` keeps its ARM build warm without the ARM tests**: they run
-      # on `stage` (stage.yml), so on `develop` this build-and-perf job is the
-      # only ARM job, and without a save here every push would restore an
-      # ever older tree. Saved after the count (nothing in the job waits for
+      # **`ci/integrator` keeps its ARM build warm without the ARM tests**:
+      # they run on `stage` (stage.yml), so there this build-and-perf job is
+      # the only ARM job, and without a save here every package would build
+      # cold. Saved after the count (nothing in the job waits for
       # it), pruned as "Keep the newest incremental session" does, and the
       # entry restored from is dropped as below.
       - name: Keep the newest incremental session (build and perf)
-        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/develop'
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/ci/integrator'
         run: |
           rm -rf target/debug
           for d in target/release/incremental/*/; do
@@ -621,7 +622,7 @@ jobs:
           rustc --print sysroot >target/release/rustc-sysroot
 
       - name: Save the build for the next commit (build and perf)
-        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/develop'
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/ci/integrator'
         uses: actions/cache/save@v4
         with:
           # The restore's path list, or the version differs and nothing hits.
@@ -635,7 +636,7 @@ jobs:
           key: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
       - name: Drop the build of the earlier commit (build and perf)
-        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/develop'
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/ci/integrator'
         uses: ./.github/actions/drop-cache
         with:
           old: ${{ steps.incr.outputs.cache-matched-key }}
@@ -644,12 +645,12 @@ jobs:
   # **The performance gate beside the shards** (#3158). At the end of
   # `build` it held every ARM shard back by its 105 s (perf installed 23 s,
   # counted 82 s, run 47193203994): `needs` waits for the whole job. Here it
-  # restores the build `build` just saved for this commit (on `develop`; elsewhere
+  # restores the build `build` just saved for this commit (on `ci/integrator`; elsewhere
   # the newest earlier one, as `build` does) and dates the sources back, so the
   # baseline's `cargo build` lines find the compiler fresh. Not from the
   # artifact: it leaves out cargo's bookkeeping, and cargo would compile
-  # everything again. Not on `stage` (`stage.yml`): `develop` counted that
-  # commit already.
+  # everything again. Not on `stage` (`stage.yml`): `ci/integrator` counted
+  # that commit already.
   perf:
     needs: build
     if: inputs.arch == 'arm64' && inputs.tests && !cancelled() && needs.build.result == 'success' && github.ref != 'refs/heads/stage'
@@ -716,45 +717,6 @@ jobs:
         run: |
           CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
           target/release/nikaia run scripts/perfgate.nika
-
-      # **`develop` keeps its ARM build warm without the ARM tests**: they run
-      # on `stage` (stage.yml), so on `develop` this build-and-perf job is the
-      # only ARM job, and without a save here every push would restore an
-      # ever older tree. Saved after the count (nothing in the job waits for
-      # it), pruned as "Keep the newest incremental session" does, and the
-      # entry restored from is dropped as below.
-      - name: Keep the newest incremental session (build and perf)
-        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/develop'
-        run: |
-          rm -rf target/debug
-          for d in target/release/incremental/*/; do
-            ls -dt "$d"s-*/ 2>/dev/null | tail -n +2 | while read -r old; do
-              rm -rf "$old" "${old%/}.lock"
-            done
-          done
-          rustc -V >target/release/rustc-version
-          rustc --print sysroot >target/release/rustc-sysroot
-
-      - name: Save the build for the next commit (build and perf)
-        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/develop'
-        uses: actions/cache/save@v4
-        with:
-          # The restore's path list, or the version differs and nothing hits.
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/*
-            !target/nikaia-project-tests
-            !target/solver-rod
-            !target/shards
-          key: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-
-      - name: Drop the build of the earlier commit (build and perf)
-        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/develop'
-        uses: ./.github/actions/drop-cache
-        with:
-          old: ${{ steps.incr.outputs.cache-matched-key }}
-          new: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
   # The `unsafe` crates' own tests on ARM, natively, beside the build (the
   # memory-model check; lints and Miri run on x86 in nikaia.yml).
@@ -1105,17 +1067,19 @@ jobs:
           path: target/nikaia-project-tests/test-times
           key: test-times-${{ inputs.arch }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # On `develop` only, as the build (#2087). The test times stay per run
-      # and branch: a few KB per shard.
+      # Saved where the build is (#2087), on `ci/integrator` for x64 only: the
+      # ARM shards run there only when a workflow changed, and their 3 GB would
+      # evict the rest. The test times stay per run and branch: a few KB per
+      # shard.
       - name: Save the rustc store
-        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && ((github.ref == 'refs/heads/ci/integrator' && inputs.arch == 'x64') || github.ref == 'refs/heads/stage') }}
         uses: actions/cache/save@v4
         with:
           path: target/nikaia-project-tests/rustc
           key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Drop the rustc store of the earlier run
-        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/stage') }}
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && ((github.ref == 'refs/heads/ci/integrator' && inputs.arch == 'x64') || github.ref == 'refs/heads/stage') }}
         uses: ./.github/actions/drop-cache
         with:
           old: ${{ steps.rustc-store.outputs.cache-matched-key }}
