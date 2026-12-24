@@ -138,7 +138,7 @@ pub(crate) fn sv_xor_line(source: &str, settings: &str, stats: bool) -> String {
     let mut minimize = true;
     let mut sym: i64 = 0;
     let mut bva: i64 = 0;
-    let mut elim: i64 = 1;
+    let mut elim: i64 = 2;
     if settings != "" {
         for item in settings.split(',') {
             let at = match nikaia_std::text::find_first(&item, &"=") { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {})", settings) };
@@ -207,8 +207,8 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_15577 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_15577) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let __keep_15624 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_15624) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = nl.run.clone();
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }

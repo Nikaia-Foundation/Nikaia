@@ -950,6 +950,86 @@ impl SvSat {
 		return out
 	}
 
+	/// Resolves the reason `c` of a variable of `level` for `shrink_block`:
+	/// its literals on the level join `met`, the others are at level zero,
+	/// marked or `redundant`. Returns how many joined, -1 where another
+	/// literal stays below the level.
+	fn shrink_reason(
+		ref mut self,
+		c: i64,
+		level: i64,
+		levels: i64,
+		mut met: Vec[i64],
+		mut zero: Vec[i64],
+		mut removed: Vec[i64],
+		mut poisoned: Vec[i64],
+	) -> i64 {
+		let size = self.arena[c] as i64
+		let mut more = 0
+		let mut k = 0
+		while k < size {
+			let w = sv_sat_var(self.arena[c + 3 + k])
+			k += 1
+			if self.block[w] {
+				continue
+			}
+			if self.level[w] == level {
+				self.block[w] = true
+				met.push(w)
+				more += 1
+			} else if self.seen[w] {
+				continue
+			} else if self.level[w] == 0 {
+				self.seen[w] = true
+				zero.push(w)
+			} else if self.poison[w]
+				|| self.reason[w] < 0
+				|| (levels & (1 << (self.level[w] % 63))) == 0
+				|| !self.redundant(w, levels, zero, removed, poisoned) {
+					return -1
+				} else {
+					self.seen[w] = true
+					removed.push(w)
+				}
+		}
+		return more
+	}
+
+	/// The literals `shrink_block` leaves for its implication point `point`:
+	/// marks the variables of `met`, whose first `own` are the clause's.
+	fn shrink_marks(
+		ref mut self,
+		point: u32,
+		met: Vec[i64],
+		own: i64,
+		mut removed: Vec[i64],
+	) -> Vec[u32] {
+		let u = sv_sat_var(point)
+		// The first variables met are the clause's own, marked `seen` but
+		// not in `removed`; a later one marked `seen` is there already.
+		let mut out: Vec[u32] = []
+		let mut i = 0
+		while i < met.len() {
+			let v = met[i]
+			if v == u {
+				if i < own || !self.seen[u] {
+					out.push(point ^ 1)
+				}
+				if !self.seen[u] {
+					// New to the analysis: bumped as kissat bumps it
+					// (`kissat_push_analyzed`).
+					self.seen[u] = true
+					self.bump_var(u)
+				}
+			} else if i < own || !self.seen[v] {
+				self.seen[v] = true
+				removed.push(v)
+			}
+			i += 1
+		}
+		return out
+	}
+
 	/// The literals that stand for `block`, all the clause's literals of
 	/// `level`: resolves their reasons from the end of the level back while
 	/// each other literal of a reason is on the level (then it is resolved
@@ -990,37 +1070,12 @@ impl SvSat {
 				failed = true
 				break
 			}
-			let size = self.arena[c] as i64
-			let mut k = 0
-			while k < size && !failed {
-				let w = sv_sat_var(self.arena[c + 3 + k])
-				k += 1
-				if self.block[w] {
-					continue
-				}
-				if self.level[w] == level {
-					self.block[w] = true
-					met.push(w)
-					open += 1
-				} else if self.seen[w] {
-					continue
-				} else if self.level[w] == 0 {
-					self.seen[w] = true
-					zero.push(w)
-				} else if self.poison[w]
-					|| self.reason[w] < 0
-					|| (levels & (1 << (self.level[w] % 63))) == 0
-					|| !self.redundant(w, levels, zero, removed, poisoned) {
-					failed = true
-				} else {
-					self.seen[w] = true
-					removed.push(w)
-				}
-			}
-			if failed {
+			let more = self.shrink_reason(c, level, levels, met, zero, removed, poisoned)
+			if more < 0 {
+				failed = true
 				break
 			}
-			open -= 1
+			open += more - 1
 		}
 		for v in met {
 			self.block[v] = false
@@ -1028,31 +1083,7 @@ impl SvSat {
 		if failed {
 			return block
 		}
-		let point = self.trail[t]
-		let u = sv_sat_var(point)
-		// The first variables met are the clause's own, marked `seen` but
-		// not in `removed`; a later one marked `seen` is there already.
-		let mut out: Vec[u32] = []
-		let mut i = 0
-		while i < met.len() {
-			let v = met[i]
-			if v == u {
-				if i < block.len() || !self.seen[u] {
-					out.push(point ^ 1)
-				}
-				if !self.seen[u] {
-					// New to the analysis: bumped as kissat bumps it
-					// (`kissat_push_analyzed`).
-					self.seen[u] = true
-					self.bump_var(u)
-				}
-			} else if i < block.len() || !self.seen[v] {
-				self.seen[v] = true
-				removed.push(v)
-			}
-			i += 1
-		}
-		return out
+		return self.shrink_marks(self.trail[t], met, block.len(), removed)
 	}
 
 	/// Undoes every level above `target`, saving the phases.

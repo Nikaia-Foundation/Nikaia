@@ -14,6 +14,7 @@
 //   nikaia run scripts/solver.nika -- compare [--timeout S] [--instructions] [--tsv] [--runs FILE] [--record FILE] --files DIR|FILE...
 //   nikaia run scripts/solver.nika -- fetch-sat [DIR]
 //   nikaia run scripts/solver.nika -- compare --sat [--timeout S] [--jobs N] [--runs FILE] [--record FILE] [--settings S] --files DIR|FILE...
+//   nikaia run scripts/solver.nika -- judge [--timeout S] [--jobs N] DIR|FILE...
 //   nikaia run scripts/solver.nika -- build
 //
 // A target of `run`, `compare` or `oracle` is a whole path: one that does
@@ -26,6 +27,17 @@
 // that is not stops the script with exit 2. Run by hand outside the
 // repository's own build (a `git archive` copy), the script takes its
 // `nikaia` from `$NIKAIA`.
+//
+// `judge` (#4993) has every answer of the competition program
+// (`packages/logic/competition`, built first, or the program
+// `$NIKAIA_SOLVER`) to the `.cnf` files checked by programs that are not
+// ours, once for each form of proof it writes: a refutation by `drat-trim`
+// (`$DRAT_TRIM` or the path) and by VeriPB (`$VERIPB` or the path), a model
+// against the file's clauses by this script. It prints one line per
+// file and form, `proof` or `model` for an answer that holds, `open` where
+// nothing could be judged, `FAULT` (exit 1) for a rejected proof, a wrong
+// model or a broken run, then the counts per form. The program has S seconds
+// per file (default 60), a checker ten times that.
 //
 // `build` builds the program `run` answers with (see `solver_build`) and
 // prints the kept binary's path: CI runs it before the tests (#2023), so the
@@ -2732,6 +2744,210 @@ fn solver_compare_sat(repo: String, nikaia: String, args: Vec[String]) throws {
 	}
 }
 
+// What `judge` found on one file with one form of proof: `kind` is `proof`
+// (refuted, the outside checker accepted the proof), `model` (satisfiable,
+// the model makes every clause true), `open` (nothing to judge: no answer,
+// no time left, or a file the checkers do not read) or `fault` (a proof
+// rejected, a model wrong, a run that broke off).
+struct SolverVerdict { kind: String, note: String }
+
+fn solver_verdict(kind: String, note: String) -> SolverVerdict {
+	return SolverVerdict { kind: kind, note: note }
+}
+
+// The line a checker prints for a refutation it accepts, whole: VeriPB also
+// says `s VERIFIED NO CONCLUSION`, with exit code 0, of a proof that shows
+// nothing.
+fn solver_accepts(form: String, stdout: String) -> bool {
+	let want = if form == "drat" { "s VERIFIED" } else { "s VERIFIED UNSATISFIABLE" }
+	for line in stdout.lines() {
+		if line.trim() == want { return true }
+	}
+	return false
+}
+
+// Why the `v` lines of `stdout` are no model of the DIMACS text `cnf`, "" if
+// they are one. Read here and not by the solver, so that an error of its
+// reader shows: a clause may run over several lines, a line `%` ends the
+// clauses. A variable the model leaves out makes no literal true.
+fn solver_model_fault(cnf: String, stdout: String) -> String {
+	let mut truth: Vec[i64] = []
+	let mut ended = false
+	for raw in stdout.lines() {
+		let line = raw.trim()
+		if !line.starts_with("v ") { continue }
+		for word in (line.strip_prefix("v ") ?? "").split_whitespace() {
+			let lit = text::parse_i64(word) ?? return f"the model holds `{word}`"
+			if ended { return "the model goes on after its 0" }
+			if lit == 0 {
+				ended = true
+				continue
+			}
+			let v = if lit < 0 { -lit } else { lit }
+			if v > 100000000 { return f"the model holds `{word}`" }
+			while truth.len() <= v { truth.push(0) }
+			if truth[v] == -lit { return f"the model holds {v} and -{v}" }
+			truth[v] = lit
+		}
+	}
+	if !ended { return "the model has no closing 0" }
+	let mut clause = 0
+	let mut holds = false
+	let mut open = false
+	for raw in cnf.lines() {
+		let line = raw.trim()
+		if line == "%" { break }
+		if line.starts_with("c") || line.starts_with("p") { continue }
+		for word in line.split_whitespace() {
+			let lit = text::parse_i64(word) ?? return f"the file holds `{word}`"
+			if lit != 0 {
+				let v = if lit < 0 { -lit } else { lit }
+				if v < truth.len() && truth[v] == lit { holds = true }
+				open = true
+				continue
+			}
+			clause += 1
+			if !holds { return f"clause {clause} is false" }
+			holds = false
+			open = false
+		}
+	}
+	if open && !holds { return f"clause {clause + 1} is false" }
+	return ""
+}
+
+// The program's answer to the file `path` with a proof in `form`, judged.
+// Every run writes its proof into a directory of its own, so that no proof
+// of an earlier run can stand in for a missing one.
+fn solver_judge_one(
+	program: String,
+	checker: String,
+	form: String,
+	path: String,
+	timeout: i64,
+) -> SolverVerdict throws {
+	if !process::is_operand(path) { process::exit(2) }
+	let cnf = fs::read_to_string(path, fs::Root::Dir("."))
+	if cnf.lines().any(fn(line) { line.starts_with("x") }) {
+		return solver_verdict("open", "XOR lines, which the checkers do not read")
+	}
+	let dir = fs::scratch().path().to_text()
+	let out = process::command(
+		program,
+		[path.clone(), dir.clone(), form.clone()],
+	).within(timeout.seconds()).run()
+	if out.timed_out { return solver_verdict("open", "timeout") }
+	let mut said = ""
+	let mut why = ""
+	let mut work = ""
+	for raw in out.stdout.lines() {
+		let line = raw.trim()
+		if line.starts_with("s ") { said = f"{line.strip_prefix("s ") ?? ""}" }
+		if line.starts_with("c no proof") { why = f"{line.strip_prefix("c ") ?? ""}" }
+		if line.starts_with("c conflicts ") { work = f"{line.strip_prefix("c ") ?? ""}" }
+	}
+	if said == "UNKNOWN" && out.code == 0 {
+		return solver_verdict("open", if why == "" { "unknown" } else { why })
+	}
+	if said == "SATISFIABLE" && out.code == 10 {
+		let fault = solver_model_fault(cnf, out.stdout)
+		return if fault == "" { solver_verdict("model", work) } else {
+			solver_verdict("fault", fault)
+		}
+	}
+	if said != "UNSATISFIABLE" || out.code != 20 {
+		return solver_verdict("fault", f"answer `{said}` with exit code {out.code}")
+	}
+	let proof = f"{dir}/proof.out"
+	let args = if form == "drat" { [path, proof, "-t", f"{timeout * 10}"] } else {
+		["--cnf", path, proof]
+	}
+	let seen = process::command(checker, args).within((timeout * 10).seconds()).run()
+	if seen.timed_out || seen.stdout.contains("s TIMEOUT") {
+		return solver_verdict("open", "the checker ran out of time")
+	}
+	if solver_accepts(form, seen.stdout) { return solver_verdict("proof", work) }
+	return solver_verdict("fault", "the checker rejects the proof")
+}
+
+// `judge` (#4993), described at the head of this file.
+fn solver_judge(repo: String, nikaia: String, args: Vec[String]) throws {
+	let mut timeout = 60
+	let mut jobs = 1
+	let mut targets: Vec[String] = []
+	let mut i = 0
+	while i < args.len() {
+		let a = args[i].clone()
+		if a == "--timeout" && i + 1 < args.len() {
+			timeout = text::parse_i64(args[i + 1]) ?? 60
+			i += 2
+			continue
+		}
+		if a == "--jobs" && i + 1 < args.len() {
+			jobs = text::parse_i64(args[i + 1]) ?? 1
+			i += 2
+			continue
+		}
+		targets.push(a)
+		i += 1
+	}
+	if jobs < 1 { jobs = 1 }
+	let files = solver_targets_of(targets, ".cnf")
+	if files.len() == 0 {
+		eprintln("no .cnf files")
+		process::exit(2)
+	}
+	let drat = solver_exe(env::var("DRAT_TRIM") ?? "drat-trim")
+	let veripb = solver_exe(env::var("VERIPB") ?? "veripb")
+	if drat == "" { eprintln("drat-trim is not on the path (nor $DRAT_TRIM)") }
+	if veripb == "" { eprintln("veripb is not on the path (nor $VERIPB)") }
+	if drat == "" || veripb == "" { process::exit(2) }
+	let mut program = env::var("NIKAIA_SOLVER") ?? ""
+	if program == "" {
+		let home = f"{repo}/packages/logic/competition"
+		let built = process::command(nikaia, ["build"]).dir(home).run()
+		if !built.ok {
+			eprintln(built.stderr)
+			process::exit(1)
+		}
+		program = f"{home}/target/nikaia/bin/nikaia_solver"
+	}
+	let forms: Vec[(String, String)] = [
+		("drat", drat),
+		("veripb", veripb.clone()),
+		("veripb-sym", veripb),
+	]
+	let rows: Vec[Vec[SolverVerdict]] = files.par_iter(limit: jobs).map fn(entry) {
+		let mut row: Vec[SolverVerdict] = []
+		for (form, checker) in forms {
+			row.push(solver_judge_one(program, checker, form, entry.1.clone(), timeout))
+		}
+		row
+	}.collect()
+	let mut faults = 0
+	for k in 0..<forms.len() {
+		let mut proofs = 0
+		let mut models = 0
+		let mut open = 0
+		let mut wrong = 0
+		for j in 0..<files.len() {
+			// One row per file, in the files' order (`par_iter`, Part II 12.6).
+			if j >= rows.len() || k >= rows[j].len() { break }
+			let v = rows[j][k]
+			if v.kind == "proof" { proofs += 1 }
+			if v.kind == "model" { models += 1 }
+			if v.kind == "open" { open += 1 }
+			if v.kind == "fault" { wrong += 1 }
+			let word = if v.kind == "fault" { "FAULT" } else { v.kind }
+			let note = if v.note == "" { "" } else { f": {v.note}" }
+			println(f"{word} {forms[k].0} {files[j].1}{note}")
+		}
+		println(f"{forms[k].0}: {rows.len()} files, {proofs} proofs accepted, {models} models hold, {open} not judged, {wrong} faults")
+		faults += wrong
+	}
+	if faults > 0 { process::exit(1) }
+}
+
 fn main() throws {
 	// The program's name, the command, and what the command reads.
 	let mut command: String = ""
@@ -2769,12 +2985,14 @@ fn main() throws {
 		solver_compare_sat(repo, nikaia, rest)
 	} else if command == "compare" {
 		solver_compare(repo, nikaia, rest)
+	} else if command == "judge" {
+		solver_judge(repo, nikaia, rest)
 	} else if command == "build" {
 		let bin = solver_build(repo, nikaia)
 		if bin == "" { process::exit(1) }
 		println(bin)
 	} else {
-		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|search|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
+		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|search|fetch|fetch-sat|sample|compare|judge|build ... (see the head of scripts/solver.nika)")
 		process::exit(2)
 	}
 }

@@ -57,6 +57,10 @@ fn solve_cnf(path: String, dir: String, form: String) -> i64 throws {
 	let run = logic::sv_cnf_run(source, BUDGET, !drat, sym)
 	if run.answer == "unknown" {
 		println(f"c {run.why}")
+	} else {
+		println(
+			f"c conflicts {run.conflicts}, inprocessing rounds {run.rounds}, variables eliminated {run.eliminated}",
+		)
 	}
 	if run.answer == "unsat" && dir != "" {
 		let refused = write_proof(run, f"{dir}/proof.out", drat)
