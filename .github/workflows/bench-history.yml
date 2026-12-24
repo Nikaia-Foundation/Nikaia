@@ -18,7 +18,9 @@ name: bench-history
 # rows are kept there as `rust.tsv`, whose first line names the
 # `benches/game/Cargo.lock` and the `rustc --version` they were counted with;
 # while both are the same the entries are not counted again
-# (`--rust-from`). It runs on its own, not in promote.
+# (`--rust-from`). Every key of such a file begins with how the Rust programs
+# are linked (`static`, #4602), so a change of that counts them again. It
+# runs on its own, not in promote.
 #
 # Then `benches/yaml/bench.nika -- 1 --tsv` counts the yaml package against
 # the Rust YAML libraries (#3291) at the 1 MB size; its Rust rows are kept
@@ -64,7 +66,8 @@ name: bench-history
 # the figure of the `self-hosted` badge). `page` draws them as
 # `progress.html`, which `scripts/site-build.sh` takes into the home page,
 # each from the newest day it was counted: a failed count leaves the other
-# rows in, and the page its last figure with its older date.
+# rows in, and the page its last figure with its older date; the run
+# then ends red, naming the counts that failed.
 #
 # Last, after the counts, the wall time of the game's programs relative to
 # the fastest of the same run (#3746; `docs/measuring.md`: time is never a
@@ -161,7 +164,7 @@ jobs:
           # The C and C++ entries' rows are kept too (#3744), keyed on their
           # sources and the gcc and g++ versions.
           entries="$(cat benches/game/Cargo.lock benches/game/*/c-*.c benches/game/*/cpp-*.cpp | sha256sum | cut -d' ' -f1)"
-          key="# $entries $(rustc --version) $(gcc --version | head -1) $(g++ --version | head -1)"
+          key="# static $entries $(rustc --version) $(gcc --version | head -1) $(g++ --version | head -1)"
           from=""
           if [ -f "$H/rust.tsv" ] && [ "$(head -1 "$H/rust.tsv")" = "$key" ]; then
             cp "$H/rust.tsv" target/bench-history/rust-from.tsv
@@ -174,11 +177,12 @@ jobs:
           { echo "$key"; grep -P '^[^\t]*\t[^\t]*\t(rust(-safe)?|c|cpp)\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
 
       - name: Count the yaml package
+        id: yaml
         continue-on-error: true
         run: |
           set -eu
           H=target/bench-history/branch
-          key="# $(cat benches/yaml/Cargo.lock benches/yaml/facade/Cargo.toml | sha256sum | cut -d' ' -f1) $(rustc --version) 1 MB"
+          key="# static $(cat benches/yaml/Cargo.lock benches/yaml/facade/Cargo.toml | sha256sum | cut -d' ' -f1) $(rustc --version) 1 MB"
           from=""
           if [ -f "$H/rust-yaml.tsv" ] && [ "$(head -1 "$H/rust-yaml.tsv")" = "$key" ]; then
             cp "$H/rust-yaml.tsv" target/bench-history/rust-yaml-from.tsv
@@ -195,12 +199,13 @@ jobs:
           cat target/bench-history/yaml.tsv >> target/bench-history/run.tsv
 
       - name: Count 1BRC
+        id: brc
         continue-on-error: true
         run: |
           set -eu
           H=target/bench-history/branch
           sources="$(find Cargo.lock benches/brc/Cargo.toml benches/brc/src benches/brc/human -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)"
-          key="# $sources $(rustc --version) $(g++ --version | head -1) 1000000 rows"
+          key="# static $sources $(rustc --version) $(g++ --version | head -1) 1000000 rows"
           from=""
           if [ -f "$H/rust-brc.tsv" ] && [ "$(head -1 "$H/rust-brc.tsv")" = "$key" ]; then
             cp "$H/rust-brc.tsv" target/bench-history/rust-brc-from.tsv
@@ -217,6 +222,7 @@ jobs:
           cat target/bench-history/brc.tsv >> target/bench-history/run.tsv
 
       - name: Count the VCF reader
+        id: vcf
         continue-on-error: true
         run: |
           set -eu
@@ -246,6 +252,7 @@ jobs:
           echo "CVC5=$RUNNER_TEMP/$CVC5_ASSET/bin/cvc5" >>"$GITHUB_ENV"
 
       - name: Count the solver against z3 and cvc5
+        id: solver
         continue-on-error: true
         run: |
           set -eu
@@ -272,6 +279,7 @@ jobs:
 
       # The counts of the home page's bars (#3658), each failing on its own.
       - name: Count the benchmarks Nikaia leads
+        id: leading
         continue-on-error: true
         run: |
           set -eu
@@ -281,6 +289,7 @@ jobs:
           cat target/bench-history/leading.tsv >> target/bench-history/run.tsv
 
       - name: Count the checks the compiler proves in its own code
+        id: proved
         continue-on-error: true
         timeout-minutes: 45
         run: |
@@ -294,6 +303,7 @@ jobs:
           cat target/bench-history/proved.tsv >> target/bench-history/run.tsv
 
       - name: Count the compiler's lines in Nikaia
+        id: selfhosted
         continue-on-error: true
         run: |
           set -eu
@@ -313,6 +323,7 @@ jobs:
           for c in go javac dotnet python3 gnatmake; do command -v $c || echo "no $c"; done
 
       - name: Time the benchmark game
+        id: time
         continue-on-error: true
         timeout-minutes: 45
         env:
@@ -382,3 +393,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run website.yml --ref main
+
+      # A count that failed leaves the other rows in and the page its last
+      # figure with its older date, so the run goes on past it; but the run
+      # is red at its end, naming the counts, so a stale figure on the home
+      # page is seen the day it goes stale.
+      - name: Fail when a count failed
+        if: always()
+        env:
+          OUTCOMES: >-
+            yaml=${{ steps.yaml.outcome }}
+            1brc=${{ steps.brc.outcome }}
+            vcf=${{ steps.vcf.outcome }}
+            solver=${{ steps.solver.outcome }}
+            leading=${{ steps.leading.outcome }}
+            proved=${{ steps.proved.outcome }}
+            self-hosted=${{ steps.selfhosted.outcome }}
+            time=${{ steps.time.outcome }}
+        run: |
+          set -eu
+          failed=""
+          for o in $OUTCOMES; do
+            case "$o" in *=failure) failed="$failed ${o%=failure}" ;; esac
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::these counts failed, their figures stay at an older day:$failed"
+            exit 1
+          fi

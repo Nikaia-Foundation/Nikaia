@@ -125,7 +125,9 @@
 // invocation to put where the counted process runs (a `RUSTC` shim that
 // counts only the program's crate, docs/measuring.md #2016). Every counted
 // process of the row is summed. A counted command sees none of the gate's own
-// environment but the few variables `bare_env` keeps. A `count` line holds a row's count on a basis
+// environment but the few variables `bare_env` keeps. Every row is counted
+// with an empty user cache, `{work}/cache` (`NIKAIA_CACHE_DIR`), so a count
+// does not depend on what the caller's cache holds. A `count` line holds a row's count on a basis
 // other than the first. `on <basis>` before a `build`, `nikaia` or `row`
 // line keeps that line to the one basis: the Rust references whose x86 SIMD
 // builds on x86 only are counted on `callgrind-x86_64` and skipped elsewhere.
@@ -446,12 +448,17 @@ fn count(
 ) -> Counted throws {
 	let out = f"{work}/out/{row.name}"
 	sh(f"rm -f {out}.*.callgrind {out}.perf {out}.stdout {out}.log")
+	// An empty user cache of the row's own: a `check` that adds an entry to the
+	// caller's may walk all of it (`cache_settle`), counted with the row, and
+	// the next run of the same commit finds the entry and does not (#4593).
+	let cache = f"{work}/cache"
+	sh(f"rm -rf '{cache}' && mkdir -p '{cache}'")
 	let wrap = counter(perf, tool, out)
 	let parts = split_env(command)
 	let run = if command.contains("$PERFGATE_CALLGRIND") {
-		f"export PERFGATE_CALLGRIND='{wrap}'; {command}"
+		f"export NIKAIA_CACHE_DIR='{cache}' PERFGATE_CALLGRIND='{wrap}'; {command}"
 	} else {
-		f"{parts[0]} {wrap} {parts[1]}"
+		f"NIKAIA_CACHE_DIR='{cache}' {parts[0]} {wrap} {parts[1]}"
 	}
 	// Every walk afresh (ADR-prover-loops-v1 D19): a walk the user cache
 	// kept from an earlier run is not counted.

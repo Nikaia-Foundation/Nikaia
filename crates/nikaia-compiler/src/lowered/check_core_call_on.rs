@@ -948,6 +948,13 @@ pub(crate) fn check_core_call_on_receiver_offset(contract: &FnContract) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool) -> bool {
+    if own { return lends_in_own(contract, at, &vec![world.library]); }
+    lends_in(contract, at, &vec![world.library])
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
     let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
@@ -967,6 +974,7 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
             state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor);
             continue;
         }
+        if mapped_as_bytes(have, want) && check_core_call_on_lends(world, contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, own) { continue; }
         let how = check_widened_slot(state, world, host, have, want, Some(given), span);
         if how.is_some() {
             state.facts.nullable_args.insert(id_of(given) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue });
