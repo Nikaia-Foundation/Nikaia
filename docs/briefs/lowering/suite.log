@@ -1,0 +1,201 @@
+Gate: red short-checks
++    = note: the following crate versions were found:
++ crate `cfg_if`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/cfg-if/712d95c07d5a05ef/out/libcfg_if-712d95c07d5a05ef.rmeta
++ crate `cfg_if`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/cfg-if/712d95c07d5a05ef/out/libcfg_if-712d95c07d5a05ef.rlib
++ crate `cfg_if`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcfg_if-3f78c2c1d6f4bf9b.rmeta
++ crate `cfg_if`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcfg_if-3f78c2c1d6f4bf9b.rlib
++ crate `nikaia_run_bundle_3cb71dd4f77edfc3`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/libnikaia_run_bundle_3cb71dd4f77edfc3.so
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:7 (no Nikaia source maps to this)
++    = note: rustc output: can't find crate for `nikaia_std`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
+- regress/20220307-SMPT-Diffusion2D-PT-D50N010-RC-00.smt2 refuted 1/walk
+- regress/20220307-SMPT-Referendum-PT-0200-RF-00.smt2 proved 102/walk+pre:l1204f804
+- regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2 refuted 2208/pre:l1954f840
+- regress/20220307-SMPT-SharedMemory-PT-000020-RF-00.smt2 proved 102/walk+pre:l1743f244
+- regress/20231117-c_inference-30_30_86_7_sat.smt2 refuted 76/walk
+- regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 2215/walk+pre:l1007f128
+- regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
+- regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1038/pre:l36f0
+- regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
+- regress/spider_benchmarks-current_frame.base.smt2 proved 959
+- regress: 10 files, solved 9 (proved 6, refuted 3), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 799.7, certificates checked 6, models evaluated 3
+- regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
+- regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
+
+--- program "solver_run" (tests/solver_run.nika)
+standard output (- expected, + printed):
++ 
++ inner run `nikaia run scripts/solver.nika -- run --engine fm tests/solver/smoke` exited 101, stderr:
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:3346 (no Nikaia source maps to this)
++    = note: rustc output: found possibly newer version of crate `cfg_if` which `nikaia_run_bundle_3cb71dd4f77edfc3` depends on
++    = note: perhaps that crate needs to be recompiled?
++    = note: the following crate versions were found:
++ crate `cfg_if`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/cfg-if/712d95c07d5a05ef/out/libcfg_if-712d95c07d5a05ef.rmeta
++ crate `cfg_if`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/cfg-if/712d95c07d5a05ef/out/libcfg_if-712d95c07d5a05ef.rlib
++ crate `cfg_if`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcfg_if-3f78c2c1d6f4bf9b.rmeta
++ crate `cfg_if`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcfg_if-3f78c2c1d6f4bf9b.rlib
++ crate `nikaia_run_bundle_3cb71dd4f77edfc3`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/libnikaia_run_bundle_3cb71dd4f77edfc3.so
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:7 (no Nikaia source maps to this)
++    = note: rustc output: can't find crate for `nikaia_std`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ 
++ inner run `nikaia run scripts/solver.nika -- run --engine fm --summary tests/solver/stress` exited 101, stderr:
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:3346 (no Nikaia source maps to this)
++    = note: rustc output: found possibly newer version of crate `memchr` which `nikaia_run_bundle_3cb71dd4f77edfc3` depends on
++    = note: perhaps that crate needs to be recompiled?
++    = note: the following crate versions were found:
++ crate `memchr`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/memchr/d425aef42925a1b2/out/libmemchr-d425aef42925a1b2.rmeta
++ crate `memchr`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-1fec00c701673c1f.rmeta
++ crate `memchr`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-1fec00c701673c1f.rlib
++ crate `nikaia_run_bundle_3cb71dd4f77edfc3`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/libnikaia_run_bundle_3cb71dd4f77edfc3.so
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:7 (no Nikaia source maps to this)
++    = note: rustc output: can't find crate for `nikaia_std`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ 
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/smoke` exited 101, stderr:
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:3346 (no Nikaia source maps to this)
++    = note: rustc output: found possibly newer version of crate `memchr` which `nikaia_run_bundle_3cb71dd4f77edfc3` depends on
++    = note: perhaps that crate needs to be recompiled?
++    = note: the following crate versions were found:
++ crate `memchr`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/memchr/d425aef42925a1b2/out/libmemchr-d425aef42925a1b2.rmeta
++ crate `memchr`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-1fec00c701673c1f.rmeta
++ crate `memchr`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-1fec00c701673c1f.rlib
++ crate `nikaia_run_bundle_3cb71dd4f77edfc3`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/libnikaia_run_bundle_3cb71dd4f77edfc3.so
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:7 (no Nikaia source maps to this)
++    = note: rustc output: can't find crate for `nikaia_std`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ 
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/pre` exited 101, stderr:
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:3346 (no Nikaia source maps to this)
++    = note: rustc output: found possibly newer version of crate `memchr` which `nikaia_run_bundle_3cb71dd4f77edfc3` depends on
++    = note: perhaps that crate needs to be recompiled?
++    = note: the following crate versions were found:
++ crate `memchr`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/memchr/d425aef42925a1b2/out/libmemchr-d425aef42925a1b2.rmeta
++ crate `memchr`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/memchr/d425aef42925a1b2/out/libmemchr-d425aef42925a1b2.rlib
++ crate `memchr`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-1fec00c701673c1f.rmeta
++ crate `memchr`: /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-1fec00c701673c1f.rlib
++ crate `nikaia_run_bundle_3cb71dd4f77edfc3`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/libnikaia_run_bundle_3cb71dd4f77edfc3.so
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:7 (no Nikaia source maps to this)
++    = note: rustc output: can't find crate for `nikaia_std`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ 
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/malformed` exited 101, stderr:
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:3346 (no Nikaia source maps to this)
++    = note: rustc output: found possibly newer version of crate `allocator_api2` which `nikaia_run_bundle_3cb71dd4f77edfc3` depends on
++    = note: perhaps that crate needs to be recompiled?
++    = note: the following crate versions were found:
++ crate `allocator_api2`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/allocator-api2/e7b6c49a3c52a0b5/out/liballocator_api2-e7b6c49a3c52a0b5.rmeta
++ crate `allocator_api2`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/allocator-api2/e7b6c49a3c52a0b5/out/liballocator_api2-e7b6c49a3c52a0b5.rlib
++ crate `nikaia_run_bundle_3cb71dd4f77edfc3`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/libnikaia_run_bundle_3cb71dd4f77edfc3.so
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:7 (no Nikaia source maps to this)
++    = note: rustc output: can't find crate for `nikaia_std`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ 
++ inner run `nikaia run scripts/solver.nika -- run tests/solver/exact` exited 101, stderr:
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:3346 (no Nikaia source maps to this)
++    = note: rustc output: found possibly newer version of crate `allocator_api2` which `nikaia_run_bundle_3cb71dd4f77edfc3` depends on
++    = note: perhaps that crate needs to be recompiled?
++    = note: the following crate versions were found:
++ crate `allocator_api2`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/allocator-api2/e7b6c49a3c52a0b5/out/liballocator_api2-e7b6c49a3c52a0b5.rmeta
++ crate `allocator_api2`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/build/allocator-api2/e7b6c49a3c52a0b5/out/liballocator_api2-e7b6c49a3c52a0b5.rlib
++ crate `nikaia_run_bundle_3cb71dd4f77edfc3`: /root/.cache/nikaia/rlib/4f5e82b28037485cc491ed169bc25cca188f24b803d0a186bcfb1230c4fffdd5/x86_64-unknown-linux-gnu/debug/libnikaia_run_bundle_3cb71dd4f77edfc3.so
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/run/solver-716ea509ef8caa3f/target/nikaia/gen:7 (no Nikaia source maps to this)
++    = note: rustc output: can't find crate for `nikaia_std`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
+- smoke/refused-function.smt2 unknown (theory) 0
+- smoke/sat-dotted-symbol.smt2 refuted 1
+- smoke/sat-interval.smt2 refuted 2
+- smoke/unsat-bounds.smt2 proved 1
+- smoke: 4 files, solved 3 (proved 1, refuted 2), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 513.0, certificates checked 1, models evaluated 2
+- stress/blank: 12 files, solved 0 (proved 0, refuted 0), unknown 12 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 2048.0, certificates checked 0, models evaluated 0
+- stress/disjunctions: 12 files, solved 12 (proved 6, refuted 6), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 4.0, certificates checked 6, models evaluated 6
+- stress/guards: 12 files, solved 6 (proved 6, refuted 0), unknown 6 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1024.5, certificates checked 6, models evaluated 0
+- stress/parity: 11 files, solved 5 (proved 0, refuted 5), unknown 6 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1120.7, certificates checked 0, models evaluated 5
+- stress/steps: 12 files, solved 12 (proved 6, refuted 6), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 4.5, certificates checked 6, models evaluated 6
+- all: 59 files, solved 35 (proved 18, refuted 17), unknown 24 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 835.5, certificates checked 18, models evaluated 17
+- smoke/refused-function.smt2 refuted 2
+- smoke/sat-dotted-symbol.smt2 refuted 1/interval
+- smoke/sat-interval.smt2 refuted 3/pre:l2f0
+- smoke/unsat-bounds.smt2 proved 3/difference
+- smoke: 4 files, solved 4 (proved 1, refuted 3), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 2.2, certificates checked 1, models evaluated 3
+- pre/sat-tighten.smt2 refuted 7/pre:l3f0
+- pre/unsat-fixed.smt2 proved 1/pre:l3f4
+- pre/unsat-gcd.smt2 proved 0/pre
+- pre/unsat-repeated-unit.smt2 proved 0/pre
+- pre/unsat-tighten.smt2 proved 0/pre:l3f0
+- pre: 5 files, solved 5 (proved 4, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1.6, certificates checked 4, models evaluated 1
+- malformed/pysmt-issue_159.smt2 refused (a is unbound: a parallel let binds its names only in its body, in assertion 1) 0
+- malformed/regress0-parser-issue10813-1.smt2 refused (the literal 5/0 has a zero denominator, in assertion 3) 0
+- malformed: 2 files, solved 2 (proved 0, refuted 0, refused 2), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 0.0, certificates checked 0, models evaluated 0
+- exact/sat-seeds-unbd-sage2.smt2 refuted 226770/walk+lineality
+- exact/sat-sum-of-fractions.smt2 refuted 2
+- exact/unsat-seeds-cut_lemma_03_011.smt2 proved 2724/walk
+- exact/unsat-sum-of-fractions.smt2 proved 0
+- exact: 4 files, solved 4 (proved 2, refuted 2), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 57374.0, certificates checked 2, models evaluated 2
+
+--- program "warnings_census_holds_the_count" (tests/warnings_census_holds_the_count.nika)
+standard output (- expected, + printed):
+  b.nika at its count:
++ exit 101
+- warnings green: 1 in 1 file counted, none above the census
+- exit 0
+  a second warning in b.nika:
++ exit 101
+- warnings red: 1 more than the census in 1 file counted
+-   b.nika NK1261: 2, the census says 1
+-     b.nika:1  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+-     b.nika:5  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+- fix each new warning; never add it to the census
+- exit 1
+  its warnings removed:
++ exit 101
+- warnings green: 0 in 1 file counted, none above the census
+-   b.nika NK1261: 0, the census says 1
+- lower the census with --update (the same paths) and commit docs/warnings.baseline
+- exit 0
+  the same with --update:
++ exit 101
++ # census
++ b.nika NK1261 1
+- warnings green: 0 in 1 file counted, none above the census
+-   b.nika NK1261: 0, the census says 1
+- census lowered: docs/warnings.baseline
+- exit 0
+- # The Nikaia warnings of the repository, per file and code (#4361):
+- # `nikaia run scripts/warnings.nika` is red where a count rises above its line.
+- # Fix a new warning; never add it here. `--update` writes lower counts back.
+  a package's file staged, a warning in its other file:
++ exit 101
+- warnings red: 1 more than the census in 2 files counted
+-   pkg/src/x.nika NK1261: 1, the census says 0
+-     pkg/src/x.nika:1  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+- fix each new warning; never add it to the census
+- exit 1
+  the compiler's package from a report:
++ exit 101
+- warnings green: 1 in 2 files counted, none above the census
+-   crates/nikaia-compiler/src/c.nika NK1261: 1, the census says 2
+- lower the census with --update (the same paths) and commit docs/warnings.baseline
+- exit 0
+
+test result: FAILED. 61 passed; 6 failed
