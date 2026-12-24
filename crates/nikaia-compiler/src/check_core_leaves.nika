@@ -1168,8 +1168,11 @@ fn check_core_lambda_leave(
 	}
 	state.flow.lambda_lent_tail = false
 	state.flow.last_lambda_returns = returns.clone()
-	let mut ends_in_a_return = false
-	if body.stmts.len() > 0 {
+	// **A last statement that leaves on every path is no value** (ADR-276
+	// D20, ADR-never-v1 D4): an `if` or a `match` whose branches all
+	// `return`, a `panic` or an endless loop beside a `return`.
+	let mut ends_in_a_return = returns.len() > 0 && (tail.is_never() || a_body_never_ends(body))
+	if !ends_in_a_return && body.stmts.len() > 0 {
 		ends_in_a_return = match body.stmts[body.stmts.len() - 1].node {
 			Stmt::Return(_) => true,
 			else => false,
@@ -1279,6 +1282,11 @@ fn check_core_lambda_plain(ty: ref Ty) -> bool {
 fn check_core_lambda_results_agree(a: ref Ty, b: ref Ty) -> bool {
 	let x = a.unseen()
 	let y = b.unseen()
+	// **An open number is some number**, so it is no text and no truth value.
+	if x.is_open_integer() && check_core_lambda_no_number(y)
+		|| y.is_open_integer() && check_core_lambda_no_number(x) {
+			return false
+		}
 	if !wholly_known(x)
 		|| !wholly_known(y)
 		|| check_core_lambda_a_unit(x)
@@ -1291,6 +1299,12 @@ fn check_core_lambda_results_agree(a: ref Ty, b: ref Ty) -> bool {
 	let vx = view_of_type(check_core_lambda_held(x))
 	let vy = view_of_type(check_core_lambda_held(y))
 	return vx == vy
+}
+
+/// A type no number stands for: text, its nullable, or `bool`.
+fn check_core_lambda_no_number(ty: ref Ty) -> bool {
+	let held = check_core_lambda_held(ty)
+	return is_text_type(held) || held.text() == "bool"
 }
 
 /// A unit, written either way.

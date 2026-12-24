@@ -684,8 +684,8 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
     if state.flow.lambda_lent_tail { tail = walked.as_a_view(); }
     state.flow.lambda_lent_tail = false;
     state.flow.last_lambda_returns = returns.copy_owned();
-    let mut ends_in_a_return = false;
-    if !body.stmts.is_empty() { ends_in_a_return = matches!(unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node, Stmt::Return(_)); }
+    let mut ends_in_a_return = !returns.is_empty() && (tail.is_never() || a_body_never_ends(body));
+    if !ends_in_a_return && !body.stmts.is_empty() { ends_in_a_return = matches!(unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node, Stmt::Return(_)); }
     let mut first: Option<Ty> = None;
     let mut seen: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if !ends_in_a_return { seen.push_in(tail.clone(), nikaia_std::block::place::Block); }
@@ -725,11 +725,17 @@ pub(crate) fn check_core_lambda_plain(ty: &Ty) -> bool { wholly_known(ty) && !ch
 pub(crate) fn check_core_lambda_results_agree(a: &Ty, b: &Ty) -> bool {
     let x = a.unseen();
     let y = b.unseen();
+    if x.is_open_integer() && check_core_lambda_no_number(&y) || y.is_open_integer() && check_core_lambda_no_number(&x) { return false; }
     if !wholly_known(&x) || !wholly_known(&y) || check_core_lambda_a_unit(&x) || check_core_lambda_a_unit(&y) { return true; }
     if integer_named(&x).is_some() && integer_named(&y).is_some() { return true; }
     let vx = view_of_type(&check_core_lambda_held(&x));
     let vy = view_of_type(&check_core_lambda_held(&y));
     vx == vy
+}
+
+pub(crate) fn check_core_lambda_no_number(ty: &Ty) -> bool {
+    let held = check_core_lambda_held(ty);
+    is_text_type(&held) || held.text() == "bool"
 }
 
 pub(crate) fn check_core_lambda_a_unit(ty: &Ty) -> bool {

@@ -1,0 +1,13 @@
+// **A lambda's `return`s are of one type** (NK1104), also where one is a
+// number literal whose type is still open: an internal error before.
+fn main() throws {
+	let f = fn(n: i64) {
+		if n > 3 { return "a" }
+		return 2
+	}
+	println(f"{f(4)}")
+	let g = fn(n: i64) {
+		if n > 3 { return 1 } else { return true }
+	}
+	println(f"{g(4)}")
+}

@@ -369,8 +369,9 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
     if !then_leaves { check_core_flow_arm_type(state, then_branch, then); }
     if !other_leaves { check_core_flow_arm_type(state, otherwise, &other); }
-    if *then == other || other_leaves && !then_leaves { return then.clone(); }
-    if then_leaves && !other_leaves { return other; }
+    if then_leaves && other_leaves { return Ty::Never; }
+    if *then == other || other_leaves { return then.clone(); }
+    if then_leaves { return other; }
     let nothing = Ty::Tuple(vec![]);
     if *then == nothing || other == nothing { return nothing; }
     let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), &other, span);
