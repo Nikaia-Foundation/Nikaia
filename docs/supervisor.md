@@ -1158,6 +1158,10 @@ own driver run:
   file, `nikaia registry check`, `nikaia publish`, the index repository's
   workflows, the pages on packages.nikaia-lang.org), in the order of their
   `Needs`. The secrets and the write access are the owner's to plug in.
+* **Walk lane, `docs/briefs/walk/`** (owner, 2026-12-24): the issues
+  labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
+  way through a program as JSON, for the website's landscape. It raises no
+  version (`--no-bump`).
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.

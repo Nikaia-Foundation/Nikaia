@@ -231,6 +231,60 @@ pub struct TierAsk {
 	/// `.name` (`tier_beside_views`, #585): a call of one in another file on
 	/// a lent receiver hands back a view of it, as one of this file's does.
 	pub beside_views: ref collections::BTreeSet[String],
+	/// **The structs a `members[S]` of the package's grammars fills**
+	/// (`tier_beside_members`): each field is given text of its own there
+	/// (ADR-text-representation-v2 D12, D13).
+	pub members: ref collections::BTreeSet[String],
+}
+
+/// **The structs the grammars of a package's files fill by `members[S]`**
+/// (ADR-grammar-typed-read-v2 D3, #4619), by name: the struct may stand in
+/// another file than the grammar, whose walk does not see it filled.
+pub fn tier_beside_members(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Grammar(def) => {
+					for rule in def.rules {
+						for alt in rule.alts {
+							tier_members_in(alt.pattern.node, file, out)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// The structs the `members[S]` in a pattern fill.
+fn tier_members_in(
+	pattern: ref Pattern,
+	file: ref ParsedView,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Members { ty, .. } => {
+			out.insert(file.text(ty.name).clone())
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Repeat { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Counted { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Group(inner) => tier_members_in(inner.node, file, out),
+		else => {},
+	}
 }
 
 /// **The functions of the package's files declared to hand back a list of
@@ -10399,8 +10453,13 @@ fn walk_unit(
 			fresh_tier_frame(walk)
 			kept_unseen(value, ask, walk)
 		},
-		Item::Struct { fields, .. } => {
+		Item::Struct { name, fields, .. } => {
 			fresh_tier_frame(walk)
+			// A `members[S]` gives each field text of its own (#4619).
+			let filled = ask.names.resolve(name)
+			if ask.members.contains(filled) {
+				own_text_of(filled, ask, walk)
+			}
 			for field in fields {
 				let given = field.default ?? continue
 				kept_unseen(given.value, ask, walk)
@@ -10704,7 +10763,11 @@ fn bind_rule_value(
 /// (`emit_stream_thread_refused`).
 fn own_stream_items(ret_type: ref Type?, ask: ref TierAsk, mut walk: TierWalk) {
 	let ty = ret_type ?? return
-	let item = ask.names.resolve(ty.name).clone()
+	own_text_of(ask.names.resolve(ty.name), ask, walk)
+}
+
+/// The text a value of the type `item` holds is text of its own.
+fn own_text_of(item: String, ask: ref TierAsk, mut walk: TierWalk) {
 	let mut owners: Vec[(TextOwner, Type)] = []
 	let prefix = f"{item}::"
 	for (key, field) in walk.declared.fields {

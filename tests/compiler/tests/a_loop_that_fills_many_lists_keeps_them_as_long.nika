@@ -1,0 +1,114 @@
+// Twelve lists one loop fills together are as long as each other past it
+// (#4737): the head of the loop states each beside one of them, so the
+// number of the relations grows with the lists, not with their pairs.
+struct Pb {
+	degree: Vec[i64],
+	slack: Vec[i64],
+	most: Vec[i64],
+	sign: Vec[i64],
+	size: Vec[i64],
+	full: Vec[i64],
+	glue: Vec[i64],
+	next: Vec[i64],
+	xa: Vec[i64],
+	xb: Vec[i64],
+	xc: Vec[i64],
+	xd: Vec[i64],
+	occ: Vec[Vec[i64]],
+}
+
+struct Sat {
+	pb: Pb,
+	n: i64,
+}
+
+impl Sat {
+	fn add(ref mut self, v: i64) {
+		self.pb.degree.push(v)
+		self.pb.slack.push(v)
+		self.pb.most.push(v)
+		self.pb.sign.push(v)
+		self.pb.size.push(v)
+		self.pb.full.push(v)
+		self.pb.glue.push(v)
+		self.pb.next.push(v)
+		self.pb.xa.push(v)
+		self.pb.xb.push(v)
+		self.pb.xc.push(v)
+		self.pb.xd.push(v)
+	}
+	fn reduce(ref mut self, gone: ref Vec[bool]) {
+		let n = self.pb.degree.len()
+		let mut degree: Vec[i64] = []
+		let mut slack: Vec[i64] = []
+		let mut most: Vec[i64] = []
+		let mut sign: Vec[i64] = []
+		let mut size: Vec[i64] = []
+		let mut full: Vec[i64] = []
+		let mut glue: Vec[i64] = []
+		let mut next: Vec[i64] = []
+		let mut xa: Vec[i64] = []
+		let mut xb: Vec[i64] = []
+		let mut xc: Vec[i64] = []
+		let mut xd: Vec[i64] = []
+		for k in 0..<n {
+			if gone[k] {
+				continue
+			}
+			degree.push(self.pb.degree[k])
+			slack.push(self.pb.slack[k])
+			most.push(self.pb.most[k])
+			sign.push(self.pb.sign[k])
+			size.push(self.pb.size[k])
+			full.push(self.pb.full[k])
+			glue.push(self.pb.glue[k])
+			next.push(self.pb.next[k])
+			xa.push(self.pb.xa[k])
+			xb.push(self.pb.xb[k])
+			xc.push(self.pb.xc[k])
+			xd.push(self.pb.xd[k])
+		}
+		self.pb.degree = degree
+		self.pb.slack = slack
+		self.pb.most = most
+		self.pb.sign = sign
+		self.pb.size = size
+		self.pb.full = full
+		self.pb.glue = glue
+		self.pb.next = next
+		self.pb.xa = xa
+		self.pb.xb = xb
+		self.pb.xc = xc
+		self.pb.xd = xd
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.pb.degree.len() {
+			return 0
+		}
+		return self.pb.slack[i]
+	}
+}
+
+fn main() throws {
+	let mut s = Sat {
+		pb: Pb {
+			degree: [],
+			slack: [],
+			most: [],
+			sign: [],
+			size: [],
+			full: [],
+			glue: [],
+			next: [],
+			xa: [],
+			xb: [],
+			xc: [],
+			xd: [],
+			occ: [],
+		},
+		n: 0,
+	}
+	s.add(1)
+	s.reduce([false])
+	println(f"{s.read(0)}")
+}

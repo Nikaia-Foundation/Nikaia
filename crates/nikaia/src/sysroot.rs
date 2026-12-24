@@ -1317,26 +1317,21 @@ fn lower_package_in_book(
         };
         // A file lowered with its tests as functions holds functions the
         // package's graphs were not drawn over, so its own are drawn.
-        let file_graphs = tests.is_none().then(|| graphs.clone());
+        let file_graphs = tests.is_none().then_some(&graphs);
         // The package's map seeds, read by the first file the cache does not
         // answer; a file lowered with its tests reads its own in the emitter.
         let file_seeds = tests.is_none().then(|| {
-            seeds
-                .get_or_init(|| {
-                    crate::emit::seeds::Seeds::read_with(
-                        &units,
-                        &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
-                    )
-                })
-                .clone()
+            seeds.get_or_init(|| {
+                crate::emit::seeds::Seeds::read_with(
+                    &units,
+                    &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
+                )
+            })
         });
         // The package's index of `own`'s methods, made once with its check
         // facts (#4388); a file lowered with a pausing test has a ledger of
         // its own (#4396).
-        let file_methods = own_keys
-            .then_some(package_facts)
-            .flatten()
-            .map(|package| &package.own_methods);
+        let file_facts = own_keys.then_some(package_facts).flatten();
         let lowered = crate::emit::emit_std_items_against_at(
             unit,
             &beside,
@@ -1345,9 +1340,12 @@ fn lower_package_in_book(
             build,
             provenance,
             facts,
-            file_graphs,
-            file_seeds,
-            file_methods,
+            crate::emit::PackageTables {
+                graphs: file_graphs,
+                seeds: file_seeds,
+                own_methods: file_facts.map(|package| &package.own_methods),
+                results: file_facts.map(|package| &package.results),
+            },
         )
         .map(|lowered| {
             let rust = format!("{}{wrappers}", lowered.rust);

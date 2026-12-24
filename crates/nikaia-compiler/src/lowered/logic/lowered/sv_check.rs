@@ -899,7 +899,7 @@ pub(crate) fn sv_substitute_why(atoms: &[SvAtom], entries: &[SvEntry], lits: &[u
             let what = if ((at) as usize) < entries.len() { format!("entry {}", at) } else { String::from("the clause") };
             return format!("the image of {} does not follow", what);
         }
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     String::from("")
 }

@@ -653,7 +653,7 @@ impl EmitState {
         let wants_a_size = self.takes_a_size(world, callee, i) || self.facts.count_args.contains(&node);
         let count = wants_a_size && !(only_literals(arg) && a_size_as_written(arg));
         let lent_path = self.facts.lent_args.contains(&node) && emit_arg_made_a_path(&self.facts.nullable_args, node);
-        let mut lend = self.facts.lent_args.contains(&node) && !walk.owned_arguments.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
+        let mut lend = self.a_reflected_read(world, &walk, arg) && self.a_slot_lends(callee, i) || self.facts.lent_args.contains(&node) && !walk.owned_arguments.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
         let changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
         if changing_code == 3 { out.push("&mut &*"); } else if changing_code == 4 || changing_code == 6 {
@@ -2361,13 +2361,9 @@ impl EmitState {
             }
             if self.emit_call_walks(world, func, &copy) {
                 out.push(&format!("{}(", copy));
-                let mut at = 0;
-                for arg in args.iter() {
-                    if at > 0 { out.push(", "); }
-                    at += 1;
-                    if self.a_copy_lends(arg) { out.push("&"); }
-                    self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
-                }
+                let takes = self.takes_a_handle_at(world, func);
+                let written = self.emit_call_callee(world, func);
+                self.emit_core_args(world, walk, out, host, &written, args, &takes, depth, flow, scope)?;
                 out.push(")");
                 return Ok(true);
             }
@@ -2440,23 +2436,28 @@ impl EmitState {
             copy = check_specialised(&callee, &on);
         }
         out.push(&format!("{}(", copy));
-        let mut first = true;
-        let mut at: i64 = 0;
-        for arg in args.iter() {
-            if at != slot {
-                if !first { out.push(", "); }
-                first = false;
-                if self.a_copy_lends(arg) { out.push("&"); }
-                self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
-            }
-            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        }
+        walk.comptime_skipped = Some(vec![slot]);
+        let takes = self.takes_a_handle_at(world, func);
+        self.emit_core_args(world, walk, out, host, &callee, args, &takes, depth, flow, scope)?;
         out.push(")");
         Ok(true)
     }
-    pub(crate) fn a_copy_lends(&self, arg: &Expr) -> bool {
-        let node = node_key(arg);
-        self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node))
+    pub(crate) fn a_reflected_read(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, arg: &Expr) -> bool {
+        match arg {
+            Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; emit_text(world, method) == "of" && match receiver {
+                Expr::Variable(name, _) => { let name = *name; walk.field_names.contains_key(nikaia_std::index::as_text(&(emit_text(world, name)))) },
+                _ => false,
+            } },
+            _ => false,
+        }
+    }
+    pub(crate) fn a_slot_lends(&self, callee: &str, at: i64) -> bool {
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let params = match match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.params) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        at >= 0 && ((at) as usize) < params.len() && !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&params, (at) as usize) }.0)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

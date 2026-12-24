@@ -431,6 +431,9 @@ pub struct CheckFacts {
 	/// the arm's body, with their types (#3309): the bounds walk reads each
 	/// as a number of the arm, as it reads a `let`'s.
 	pub whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
+	/// **The calls whose result may be `null`**, by node: what the bounds
+	/// walk is told of such a result holds only where it is a value.
+	pub null_calls: collections::BTreeSet[i64],
 	/// **Each `let` of one name without a written type whose value is a whole
 	/// number**, by the statement's start, with the type (#1358): the prover
 	/// reads the name as a whole number, as it reads `let n: i64`. A list, a
@@ -1806,6 +1809,7 @@ impl CheckFacts {
 			whole_loops: collections::BTreeMap(),
 			whole_parts: collections::BTreeMap(),
 			whole_arms: collections::BTreeMap(),
+			null_calls: collections::BTreeSet(),
 			whole_lets: collections::BTreeMap(),
 			zero_divisors: collections::BTreeSet(),
 			unfit_numbers: collections::BTreeSet(),

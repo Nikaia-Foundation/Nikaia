@@ -27,8 +27,9 @@ pub mod bounds_report {
 
 pub mod check {
     pub use crate::check::{
-        Checked, CodeOps, Finding, HULLS, Kept, Label, MethodCalls, MultiLock, Newly, Severity,
-        check, check_against, check_program, common_integer, propagation_against, value_node,
+        Checked, CodeOps, Finding, HULLS, Kept, Label, MethodCalls, MultiLock, Newly, PackageFacts,
+        Severity, check, check_against, check_against_in, check_program, common_integer,
+        propagation_against, value_node,
     };
 }
 
@@ -39,7 +40,7 @@ pub mod comptime_run {
 pub mod contracts {
     pub use crate::contracts::{
         FnContract, INFERENCE, Ledger, LedgerOps, Lock, Provenance, STD, Signature, Sync,
-        TypeContract,
+        TypeContract, infer_package_parallel,
     };
     pub use nikaia_compiler::contracts_core::{contracts_arguments, contracts_sync_from};
     pub use nikaia_compiler::ledger::signature_of;
