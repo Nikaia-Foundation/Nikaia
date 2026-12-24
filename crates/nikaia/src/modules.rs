@@ -307,10 +307,10 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
     Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
 }
 
-/// **Whether the package at `root` offers an entry that takes types**: a
-/// program that calls it holds a copy of the grammar (ADR-specialization-1
-/// D9), which reaches what the grammar reaches, so the package is lowered for
-/// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
+/// **Whether the package at `root` holds a grammar that takes types, or a
+/// function that walks a type's shape**: a program that calls it holds a copy
+/// (ADR-specialization-1 D9), which reaches what the library's own item
+/// reaches, so the package is lowered for it with every item `pub`, as for the package's own tests (ADR-403 D4). The
 /// refusal of a private name stays the checker's.
 pub fn offers_typed_rules(root: &Path) -> bool {
     let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
@@ -319,7 +319,11 @@ pub fn offers_typed_rules(root: &Path) -> bool {
     paths.iter().any(|path| {
         std::fs::read_to_string(path)
             .ok()
-            .filter(|text| text.contains("grammar"))
+            .filter(|text| {
+                ["grammar", "::fields", "::variants", "::kind", "::name"]
+                    .iter()
+                    .any(|word| text.contains(word))
+            })
             .and_then(|text| parser::parse_unrefined(&text).ok())
             .is_some_and(|parsed| parser::offers_typed_rules(&parsed))
     })
