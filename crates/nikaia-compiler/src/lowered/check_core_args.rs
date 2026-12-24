@@ -711,7 +711,12 @@ pub(crate) fn check_core_args_fn_element(declared: Option<&Ty>) -> Option<Ty> {
 pub(crate) fn check_core_args_code_element(declared: Option<&Ty>) -> Option<Ty> {
     let ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     match ty {
-        Ty::Named { args, .. } => if holds_kept_code(ty) { Some((*(&args[0])).clone()) } else { None },
+        Ty::Named { args, .. } => if holds_kept_code(ty) {
+            match args.get(0) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        } else { None },
         _ => None,
     }
 }

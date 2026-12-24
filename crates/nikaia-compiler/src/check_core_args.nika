@@ -1393,7 +1393,7 @@ fn check_core_args_fn_element(declared: ref Ty?) -> Ty? {
 fn check_core_args_code_element(declared: ref Ty?) -> Ty? sync {
 	let ty = declared ?? return null
 	return match ty {
-		Ty::Named { args, .. } => if holds_kept_code(ty) { args[0].clone() } else { null },
+		Ty::Named { args, .. } => if holds_kept_code(ty) { args.get(0)?.clone() } else { null },
 		else => null,
 	}
 }

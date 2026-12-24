@@ -2155,7 +2155,9 @@ impl EmitState {
 				let mut place = EmitOut::empty()
 				self.emit_expr(world, walk, place, host, value, depth, flow, scope)
 				let mut place_text = place.buf.clone()
-				if !emit_match_is_variable(value) {
+				// A `for mut` element is read `*w`, and a `mut` parameter is the
+				// `&mut` itself.
+				if !emit_match_is_variable(value) || place.buf.starts_with("*") {
 					place_text = f"&mut {place.buf}"
 				}
 				let mut bound = EmitOut::empty()
