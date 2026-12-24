@@ -8,6 +8,8 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 
 [sources]
 "associated_type_of_a_package.nika" = "d3dfd346af958ba9b5b1b864ea376a563d2ec76f9135a57ac9d025e5a74ae1ce"
+"bytes_grammar_beside.nika" = "217dcd7eb2a349f49ae376f9ce271ab738e2f56d06f6d6e884c4b908bfe352ee"
+"bytes_grammar_beside_caller.nika" = "7ecf70d0f836c8b44d198dfa63b86e012c9a43f40bcc6f66bce11e6550c52d5d"
 "code_beside.nika" = "1f4344b0055f9e3e40570934fcc4506c49f94c7d558b88987cdd641b1d2b362c"
 "code_beside_caller.nika" = "3e58b5436a3c187d5f245b86356b407299f3f54fbcd8fc07bc9830ce5826a6e4"
 "cycle_beside.nika" = "4f4deeacf4f286e9fc66b175b410ce5b9dcd436081a93adc8c451c867bd24d9f"

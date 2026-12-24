@@ -25,6 +25,12 @@ touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
 
+[fn."MarksBeside::marks"]
+sync = true
+throws = ["ParseError"]
+touches = []
+signature = "(input: ?) -> Vec[String]"
+
 [fn."MutLentColumns::diff"]
 pub = true
 sync = "inferred"
@@ -374,6 +380,14 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "()"
+
+[fn."marks_beside"]
+pub = true
+sync = "inferred"
+throws = ["ParseError"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[String]"
 
 [fn."mirrored"]
 pub = true
