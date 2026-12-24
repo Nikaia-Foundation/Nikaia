@@ -1008,7 +1008,7 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
         Ty::Named { ref name, .. } => a_number_name(name),
         _ => false,
     };
-    if numbers || have.fits(&want) { return; }
+    if numbers || check_steps_fits(state, &have, &want) { return; }
     let at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at, code: String::from("NK1102"), message: spoken_in(&format!("`{}` expects elements of `{}` here, but you're passing elements of `{}`.", key, want.text(), have.text()), &want, Some(&have)), notes: vec![], help: Some(shown_in(&way_out_of_a_mismatch(&have, &want), &want, Some(&have))), labels: vec![], edit: None });
 }
@@ -1163,7 +1163,9 @@ pub(crate) fn check_core_call_on_member_one(state: &mut CheckState, world: &Chec
         state.findings.push(check_refusal("NK1102", &number_at, message, vec![String::from("A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.")], Some(help)));
         return;
     }
-    if check_core_call_on_may_fit(&have, &want) { return; }
+    let fits = check_core_call_on_may_fit(&have, &want);
+    if state.facts.walk.on { check_steps_compared(state, &have, &want, fits); }
+    if fits { return; }
     let at_span = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, span);
     state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: at_span, code: String::from("NK1102"), message: spoken_in(&format!("`{}` expects `{}` here, but you're passing `{}`.", key, want.text(), have.text()), &want, Some(&have)), notes: vec![], help: Some(shown_in(&way_out_of_a_mismatch(&have, &want), &want, Some(&have))), labels: vec![], edit: None });
 }
@@ -2175,7 +2177,7 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         let generic = matches!(unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.1, Ty::Var { .. });
         if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && check_core_call_on_holds_a_view(want) { check_core_call_on_part_outlived(state, world, receiver, written, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, have, want, span); }
-        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !have.fits(want) && have.fits(&check_core_call_on_its_own(want)) {
+        if generic && nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }.0) && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !check_steps_fits(state, have, want) && check_steps_fits(state, have, &check_core_call_on_its_own(want)) {
             let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), have, Some(want));
             state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them."))));
         }

@@ -146,10 +146,12 @@ pub(crate) fn type_arguments(ty: &Ty) -> Vec<Ty> {
     }
 }
 
-pub(crate) fn a_pair_of(held: &Ty, key: &Ty, value: &Ty) -> bool {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_pair_of(state: &mut CheckState, held: &Ty, key: &Ty, value: &Ty) -> bool {
     match held {
         Ty::Unknown | Ty::OpenInteger => true,
-        Ty::Tuple(parts) => parts.len() == 2 && (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).fits(key) && (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).fits(value),
+        Ty::Tuple(parts) => parts.len() == 2 && check_steps_fits(state, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, key) && check_steps_fits(state, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, value),
         _ => false,
     }
 }
@@ -183,14 +185,14 @@ impl CheckState {
         if is_fixed(want) {
             let args = type_arguments(want);
             if !a_growable_list(found) || args.len() != 2 { return CheckCrossing::Other; }
-            if !a_pair_of(&list_element(found), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { return CheckCrossing::Other; }
+            if !a_pair_of(&mut *self, &list_element(found), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { return CheckCrossing::Other; }
             if kind == 1 { return CheckCrossing::Fits; }
             return CheckCrossing::Unanswered;
         }
         let element = slice_element(want);
         if element.is_some() {
             if !a_growable_list(found) { return CheckCrossing::Other; }
-            if !list_element(found).fits(nikaia_std::index::or(element.as_ref(), || &Ty::Unknown)) { return CheckCrossing::Other; }
+            if !check_steps_fits(&mut *self, &list_element(found), nikaia_std::index::or(element.as_ref(), || &Ty::Unknown)) { return CheckCrossing::Other; }
             if kind == 1 { return CheckCrossing::Fits; }
             return CheckCrossing::Unanswered;
         }
@@ -211,7 +213,7 @@ impl CheckState {
             self.findings.push(a_list_the_wrong_length_for_its_array(length, count, span, true));
             return CheckCrossing::Said;
         }
-        if !list_element(found).fits(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { return CheckCrossing::Other; }
+        if !check_steps_fits(&mut *self, &list_element(found), unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { return CheckCrossing::Other; }
         CheckCrossing::Fits
     }
 }

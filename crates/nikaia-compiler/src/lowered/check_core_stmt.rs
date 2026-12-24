@@ -1245,7 +1245,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if check_core_stmt_a_name_or_field(value) && ty.is_some() {
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         let want = written_ty(world.words, world.here.aliases, t);
-        seen_through = !found.fits(&want) && state.fits_through_deref(world, &found, &want);
+        seen_through = !check_steps_fits(state, &found, &want) && state.fits_through_deref(world, &found, &want);
         seen_through = seen_through || check_core_stmt_a_whole_run_viewed(&found, &want);
     }
     let mut element_view: i64 = 0;

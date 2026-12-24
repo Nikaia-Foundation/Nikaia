@@ -206,7 +206,7 @@ pub(crate) fn check_steps_file(path: &str, source: &str, unit: i64, all: &CheckW
     let starts = constructs_line_starts(source);
     for (_, at) in order.iter() {
         let at = *at;
-        let walk = (&all.walks[nikaia_std::index::at(at)]);
+        let walk = match all.walks.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut places: Vec<i64> = vec![];
         places.reserve(walk.made.functions.iter().size_hint().0); for (name, rule) in walk.made.functions.iter() {
             let key = (nikaia_std::block::Text::from(name.to_string()), match rule {

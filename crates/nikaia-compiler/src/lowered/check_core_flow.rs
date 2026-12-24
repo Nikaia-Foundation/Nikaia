@@ -1683,20 +1683,20 @@ pub(crate) fn check_core_flow_handler_text(state: &mut CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_widened_by_null(value: &Ty, answers: &Ty) -> bool {
+pub(crate) fn check_core_flow_widened_by_null(state: &mut CheckState, value: &Ty, answers: &Ty) -> bool {
     let guarded = answers.unseen();
     let given = value.unseen();
     let already = matches!(guarded, Ty::Nullable(_));
     if guarded.is_open() || already { return false; }
     match given {
-        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() || inner.fits(&guarded) },
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() || check_steps_fits(state, inner, &guarded) },
         _ => false,
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_plain_beside_nullable(value: &Ty, answers: &Ty) -> bool {
+pub(crate) fn check_core_flow_plain_beside_nullable(state: &mut CheckState, value: &Ty, answers: &Ty) -> bool {
     let guarded = answers.unseen();
     let given = value.unseen();
     let inner = match guarded {
@@ -1706,7 +1706,7 @@ pub(crate) fn check_core_flow_plain_beside_nullable(value: &Ty, answers: &Ty) ->
     if inner.is_open() || given.is_unknown() || given.is_never() { return false; }
     match given {
         Ty::Nullable(_) => false,
-        _ => given.fits(&inner),
+        _ => check_steps_fits(state, &given, &inner),
     }
 }
 
@@ -1967,7 +1967,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
                 match answers {
                     Ty::Named { ref name, ref args, .. } => {
                         if a_handle_name(name) && !args.is_empty() {
-                            if !state.block_leaves(world, handler) && !(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() && value.text() != "()" && !value.fits(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { state.expect_type(world, &value.owned(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span, "catch", &mut |found, wanted| { format!("This fallback hands back `{}`, but the task's value is `{}`.", found, wanted) }); }
+                            if !state.block_leaves(world, handler) && !(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() && value.text() != "()" && !check_steps_fits(state, &value, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { state.expect_type(world, &value.owned(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span, "catch", &mut |found, wanted| { format!("This fallback hands back `{}`, but the task's value is `{}`.", found, wanted) }); }
                             let raw: collections::BTreeSet<String> = nikaia_std::index::or(match task_set.as_ref() {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
@@ -1988,11 +1988,11 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         },
         _ => { },
     }
-    if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(&value, &answers) {
+    if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(state, &value, &answers) {
         state.facts.nullable_catches.insert(node_key(guarded_expr));
         return Ty::Nullable(nikaia_std::block::Boxed::new(answers.clone()));
     }
-    if !state.block_leaves(world, handler) && check_core_flow_plain_beside_nullable(&value, &answers) {
+    if !state.block_leaves(world, handler) && check_core_flow_plain_beside_nullable(state, &value, &answers) {
         match tail_value_of(handler) {
             Some(tail) => {
                 state.some_at_the_tails(tail);
@@ -2006,7 +2006,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         return value;
     }
     if answers.is_never() && !state.block_leaves(world, handler) { return value; }
-    if state.block_leaves(world, handler) || value.is_unknown() || value.fits(&answers) {
+    if state.block_leaves(world, handler) || value.is_unknown() || check_steps_fits(state, &value, &answers) {
         if a_type_variable(&answers) && a_plain_string(&value) {
             state.facts.owned_catches.insert(node_key(guarded_expr));
             return value;

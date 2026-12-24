@@ -326,7 +326,7 @@ fn check_steps_file(path: String, source: String, unit: i64, all: ref CheckWalks
 	let mut walks = ""
 	let starts = constructs_line_starts(source)
 	for (_, at) in order {
-		let walk = all.walks[at]
+		let walk = all.walks.get(at) ?? continue
 		let mut places: Vec[i64] = []
 		for (name, rule) in walk.made.functions {
 			let key = (name.clone(), rule?.clone())

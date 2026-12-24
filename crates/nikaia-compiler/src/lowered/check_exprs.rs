@@ -347,7 +347,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn expect_bool(&mut self, found: &Ty, span: &Span, why: &str) {
         let wanted = Ty::Named { name: String::from("bool"), args: vec![], view: false };
-        if found.fits(&wanted) { return; }
+        if check_steps_fits(&mut *self, found, &wanted) { return; }
         let help: String = String::from("Compare it to get a `bool`: `x != 0`, `text != \"\"`, `xs.len() > 0`.");
         self.findings.push(check_refusal("NK1108", span, spoken_in(&format!("A condition has to be `true` or `false`, but this is `{}`.", found.text()), found, None), vec![nikaia_std::block::Text::from(why.to_string())], Some(help)));
     }

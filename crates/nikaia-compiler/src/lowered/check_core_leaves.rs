@@ -973,7 +973,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             continue;
         }
-        let not_text = is_a_literal_other_than(&option.value, "text") || !given.is_unknown() && !given.fits(&owned) && !given.fits(&viewed);
+        let not_text = is_a_literal_other_than(&option.value, "text") || !given.is_unknown() && !check_steps_fits(state, &given, &owned) && !check_steps_fits(state, &given, &viewed);
         if not_text {
             let mut said: String = String::from("An `assert`'s `message:` has to be text, but this is a literal of another type.");
             if !given.is_unknown() { said = format!("An `assert`'s `message:` has to be text, but this is `{}`.", given.shown()); }

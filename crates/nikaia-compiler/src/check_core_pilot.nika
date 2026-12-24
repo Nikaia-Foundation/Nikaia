@@ -1552,7 +1552,7 @@ fn check_reflect_match[H: CheckHost](
 		// back the matched type, is that type again.
 		let handed: Ty = state.expected?.clone() ?? Ty::Unknown
 		let as_handed: Ty? = state.kind_narrowed(handed)
-		if as_handed != null && got.fits(as_handed ?? Ty::Unknown) {
+		if as_handed != null && check_steps_fits(state, got, as_handed ?? Ty::Unknown) {
 			state.a_value_takes_the_arms_type(handed)
 			state.kind_test_hands_back(handed, arm.body)
 			got = handed

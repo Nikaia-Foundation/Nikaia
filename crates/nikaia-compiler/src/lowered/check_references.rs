@@ -138,19 +138,19 @@ impl CheckState {
         self.a_clone_to_change(world, given_expr);
         if check_reference_written(given_expr) && !takes_a_receiver && !found.is_unknown() {
             let mut under = false;
-            for owned in viewed_from_type(found) { if owned.fits(want) || self.fits_through_deref(world, &owned, want) { under = true; } }
+            for owned in viewed_from_type(found) { if self.fits_through_deref(world, &owned, want) { under = true; } }
             if under {
                 self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: check_span_at(world, given_expr, span), code: String::from("NK1137"), message: String::from("You don't need the `ref` here: the compiler lends where it's needed."), notes: vec![format!("`{}` changes this argument in place, so it's passed `ref mut` already. The `mut` in the declaration says so, not the call.", written)], help: Some(String::from("Remove the `ref`.")), labels: vec![], edit: None });
                 return true;
             }
         }
-        if self.borrowing_self && check_references_is_self(world, given_expr) && unviewed_type(found).fits(want) {
+        if self.borrowing_self && check_references_is_self(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want) {
             self.facts.mut_args.insert(id_of(given_expr) as i64);
             self.facts.reborrowed_args.insert(id_of(given_expr) as i64);
             return true;
         }
         let viewed = self.a_mut_view_name(world, given_expr);
-        if !(found.fits(want) || self.fits_through_deref(world, found, want) || viewed && unviewed_type(found).fits(want) || hands_a_run(found, want)) { return false; }
+        if !(self.fits_through_deref(world, found, want) || viewed && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return false; }
         if !viewed && self.a_name_that_changes(world, given_expr) {
             check_narrow_written_through(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);
@@ -225,17 +225,17 @@ impl CheckState {
             let lent: Option<Ty> = a_view_of_type(found);
             if lent.is_some() {
                 let viewed = nikaia_std::index::or(lent, || Ty::Unknown);
-                fits = viewed.fits(want) || self.fits_through_deref(world, &viewed, want);
+                fits = self.fits_through_deref(world, &viewed, want);
             } else {
                 let owned = unviewed_type(want);
-                fits = found.fits(&owned) || self.fits_through_deref(world, found, &owned);
+                fits = self.fits_through_deref(world, found, &owned);
             }
         } else {
-            fits = found.fits(want) || self.fits_through_deref(world, found, want);
-            if !fits && wrote_a_reference { for owned in viewed_from_type(found) { if owned.fits(want) || self.fits_through_deref(world, &owned, want) { fits = true; } } }
+            fits = self.fits_through_deref(world, found, want);
+            if !fits && wrote_a_reference { for owned in viewed_from_type(found) { if self.fits_through_deref(world, &owned, want) { fits = true; } } }
             if !fits && !wrote_a_reference && found.is_a_view() && !check_reference_a_plain_text_view(found) {
                 let owned = unviewed_type(found);
-                if owned.fits(want) || self.fits_through_deref(world, &owned, want) {
+                if self.fits_through_deref(world, &owned, want) {
                     already_a_view = true;
                     fits = true;
                 }
@@ -244,7 +244,7 @@ impl CheckState {
                 let through: Option<Ty> = self.seen_through(world, found);
                 if through.is_some() {
                     let seen = match through { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    fits = seen.is_a_view() && unviewed_type(&seen).fits(want);
+                    fits = seen.is_a_view() && check_steps_fits(&mut *self, &unviewed_type(&seen), want);
                 }
             }
         }

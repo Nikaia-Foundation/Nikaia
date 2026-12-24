@@ -876,7 +876,7 @@ pub(crate) fn check_core_expr_unary<H: CheckHost>(state: &mut CheckState, world:
     state.reading_only = outer;
     match op {
         UnaryOp::Neg => { state.a_unary_operator_on_the_wrong_type(world, true, &found, span); },
-        UnaryOp::Not => { if !found.fits(&check_core_expr_named("bool")) { state.a_unary_operator_on_the_wrong_type(world, false, &found, span); } },
+        UnaryOp::Not => { if !check_steps_fits(state, &found, &check_core_expr_named("bool")) { state.a_unary_operator_on_the_wrong_type(world, false, &found, span); } },
         _ => { },
     }
     match op {
@@ -892,7 +892,7 @@ pub(crate) fn check_core_expr_unary<H: CheckHost>(state: &mut CheckState, world:
         UnaryOp::Not => {
             let boolean = check_core_expr_named("bool");
             let value = value_of_a_copy(&found.unseen());
-            if found.is_open_integer() { Ty::OpenInteger } else if integer_named(&value).is_some() || !check_simd_kind(&value).is_empty() && !check_simd_float_vector(&value) { value } else if found.fits(&boolean) { boolean } else { Ty::Unknown }
+            if found.is_open_integer() { Ty::OpenInteger } else if integer_named(&value).is_some() || !check_simd_kind(&value).is_empty() && !check_simd_float_vector(&value) { value } else if check_steps_fits(state, &found, &boolean) { boolean } else { Ty::Unknown }
         },
         UnaryOp::Ref => view_of_type(&found),
     }

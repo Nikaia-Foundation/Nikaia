@@ -923,7 +923,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         }, || Ty::Unknown);
         let as_handed: Option<Ty> = state.kind_narrowed(&handed);
-        if as_handed.is_some() && got.fits(nikaia_std::index::or(as_handed.as_ref(), || &Ty::Unknown)) {
+        if as_handed.is_some() && check_steps_fits(state, &got, nikaia_std::index::or(as_handed.as_ref(), || &Ty::Unknown)) {
             state.a_value_takes_the_arms_type(&handed);
             state.kind_test_hands_back(&handed, &arm.body);
             got = handed;

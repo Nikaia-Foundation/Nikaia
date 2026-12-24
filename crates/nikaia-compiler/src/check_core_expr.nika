@@ -1435,7 +1435,7 @@ fn check_core_expr_unary[H: CheckHost](
 	match op {
 		UnaryOp::Neg => state.a_unary_operator_on_the_wrong_type(world, true, found, span),
 		UnaryOp::Not => {
-			if !found.fits(check_core_expr_named("bool")) {
+			if !check_steps_fits(state, found, check_core_expr_named("bool")) {
 				state.a_unary_operator_on_the_wrong_type(world, false, found, span)
 			}
 		},
@@ -1471,7 +1471,7 @@ fn check_core_expr_unary[H: CheckHost](
 			} else if integer_named(value) != null
 				|| (!check_simd_kind(value).is_empty() && !check_simd_float_vector(value)) {
 					value
-				} else if found.fits(boolean) {
+				} else if check_steps_fits(state, found, boolean) {
 					boolean
 				} else {
 					Ty::Unknown

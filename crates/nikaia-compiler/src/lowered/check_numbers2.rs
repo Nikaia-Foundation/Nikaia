@@ -282,7 +282,10 @@ impl CheckState {
         let parts = named_arguments_of(&into);
         let base = type_last_segment(&wanted_name);
         let mut fits = false;
-        if optional && base == "Vec" && parts.len() == 1 { fits = item.fits(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if (base == "HashMap" || base == "BTreeMap" || base == "TrustedMap") && parts.len() == 2 { fits = { let __nikaia_value = item.fits(&Ty::Tuple(vec![(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).clone()])); __nikaia_value }; } else if (base == "HashSet" || base == "BTreeSet" || base == "TrustedSet") && parts.len() == 1 { fits = item.fits(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if base == "String" && parts.is_empty() { fits = a_type_named(&item, "char", false) || a_type_named(&item, "scalar", false) || a_type_named(&item, "str", true) || a_type_named(&item, "String", false); }
+        if optional && base == "Vec" && parts.len() == 1 { fits = check_steps_fits(&mut *self, &item, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if (base == "HashMap" || base == "BTreeMap" || base == "TrustedMap") && parts.len() == 2 {
+            let pair = Ty::Tuple(vec![(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).clone()]);
+            fits = check_steps_fits(&mut *self, &item, &pair);
+        } else if (base == "HashSet" || base == "BTreeSet" || base == "TrustedSet") && parts.len() == 1 { fits = check_steps_fits(&mut *self, &item, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); } else if base == "String" && parts.is_empty() { fits = a_type_named(&item, "char", false) || a_type_named(&item, "scalar", false) || a_type_named(&item, "str", true) || a_type_named(&item, "String", false); }
         if !fits { return None; }
         self.facts.collected_into.insert(number_key(*unsafe { nikaia_std::proven::read(&receiver, (0) as usize) }));
         Some(want.clone())

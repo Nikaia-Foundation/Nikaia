@@ -98,4 +98,18 @@ fn main() throws {
 		"type variables",
 		"struct Shelf[T] {\n\tfirst: T\n}\n\nimpl Shelf[T] {\n\tfn swapped(self, other: T) -> bool {\n\t\treturn true\n\t}\n}\n\ntrait Store[T] {\n\tfn holds(self, one: T) -> bool\n}\n\nimpl Store[T] for Shelf[T] {\n\tfn holds(self, one: T) -> bool {\n\t\treturn true\n\t}\n}\n\nfn size[S: Store[T], T](s: S) -> i64 {\n\treturn 1\n}\n\nfn main() throws {\n\tlet shelf = Shelf { first: \"a\" }\n\tlet mut held: Vec[i64] = []\n\theld.push(3)\n\tprintln(f\"{shelf.swapped(\"b\")} {size(shelf)}\")\n}\n",
 	)
+	// An argument, a `return` and a `let` with a written type, each fitting
+	// and not; the last two stand in no step, so the value holds them.
+	worked_out(
+		scratch,
+		nikaia,
+		"types that fit",
+		"fn half(n: i64) -> i64 {\n\treturn n\n}\n\nfn main() throws {\n\tlet a: bool = true\n\tprintln(half(4 + 4))\n}\n",
+	)
+	worked_out(
+		scratch,
+		nikaia,
+		"types that do not fit",
+		"fn half(n: i64) -> i64 {\n\treturn true\n}\n\nfn main() throws {\n\tlet a: bool = 1.5\n\tlet mut held: Vec[i64] = []\n\theld.push(\"b\")\n\tprintln(half(\"a\"))\n}\n",
+	)
 }

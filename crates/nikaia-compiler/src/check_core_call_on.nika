@@ -1754,7 +1754,7 @@ fn check_core_call_on_extended(
 		Ty::Named { name, .. } => a_number_name(name),
 		else => false,
 	}
-	if numbers || have.fits(want) {
+	if numbers || check_steps_fits(state, have, want) {
 		return
 	}
 	let at = check_span_at(world, args[0], span)
@@ -2051,7 +2051,11 @@ fn check_core_call_on_member_one(
 		))
 		return
 	}
-	if check_core_call_on_may_fit(have, want) {
+	let fits = check_core_call_on_may_fit(have, want)
+	if state.facts.walk.on {
+		check_steps_compared(state, have, want, fits)
+	}
+	if fits {
 		return
 	}
 	let at_span = check_span_at(world, args[at], span)
@@ -3953,8 +3957,8 @@ fn check_core_call_on_own_kept_as_a_view(
 			&& !check_core_call_on_a_view_given(state, world, args[i])
 			&& check_core_call_on_holds_a_text_view(want)
 			&& !have.is_unknown()
-			&& !have.fits(want)
-			&& have.fits(check_core_call_on_its_own(want)) {
+			&& !check_steps_fits(state, have, want)
+			&& check_steps_fits(state, have, check_core_call_on_its_own(want)) {
 			let said = spoken_in(
 				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
 				have,

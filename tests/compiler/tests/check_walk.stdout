@@ -1,10 +1,10 @@
 == a.nika: exit 0
 {"files": [
 {"file": "a.nika", "functions": [{"name": "same"}, {"name": "main"}], "walks": [{"for": "ledger", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 73, "end": 77, "line": 6, "code": "true", "kind": "LitBool", "fn": 0, "type": "bool", "calc": []},
-{"step": 1, "up": null, "pass": 1, "node": 1, "start": 109, "end": 123, "line": 10, "code": "Point { x: 2 }", "kind": "StructLit", "fn": 1, "type": "Point", "calc": []},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 73, "end": 77, "line": 6, "code": "true", "kind": "LitBool", "fn": 0, "type": "bool", "calc": [{"is": "compare", "after": 1, "found": "bool", "expected": "bool", "fits": true}, {"is": "compare", "after": 1, "found": "?", "expected": "bool", "fits": true}]},
+{"step": 1, "up": null, "pass": 1, "node": 1, "start": 109, "end": 123, "line": 10, "code": "Point { x: 2 }", "kind": "StructLit", "fn": 1, "type": "Point", "calc": [{"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 2, "up": 1, "pass": 1, "node": 2, "start": 120, "end": 121, "line": 10, "code": "2", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
-{"step": 3, "up": null, "pass": 1, "node": 3, "start": 133, "end": 166, "line": 11, "code": "if p.x > 1 { p.x + 1 } else { 0 }", "kind": "If", "fn": 1, "type": "i64", "calc": [{"is": "join", "after": 13, "types": ["i64", "i64"], "result": "i64"}]},
+{"step": 3, "up": null, "pass": 1, "node": 3, "start": 133, "end": 166, "line": 11, "code": "if p.x > 1 { p.x + 1 } else { 0 }", "kind": "If", "fn": 1, "type": "i64", "calc": [{"is": "compare", "after": 8, "found": "bool", "expected": "bool", "fits": true}, {"is": "join", "after": 13, "types": ["i64", "i64"], "result": "i64"}]},
 {"step": 4, "up": 3, "pass": 1, "node": 4, "start": 136, "end": 143, "line": 11, "code": "p.x > 1", "kind": "Binary", "fn": 1, "type": "bool", "calc": [{"is": "operator", "after": 8, "left": "i64", "operator": ">", "right": "i64", "result": "bool"}]},
 {"step": 5, "up": 4, "pass": 1, "node": 5, "start": 136, "end": 139, "line": 11, "code": "p.x", "kind": "Field", "fn": 1, "type": "i64", "calc": [{"is": "field", "after": 7, "of": "Point", "name": "x", "type": "i64"}]},
 {"step": 6, "up": 5, "pass": 1, "node": 6, "start": 136, "end": 137, "line": 11, "code": "p", "kind": "Variable", "fn": 1, "type": "Point", "calc": []},
@@ -14,7 +14,7 @@
 {"step": 10, "up": 9, "pass": 1, "node": 10, "start": 146, "end": 147, "line": 11, "code": "p", "kind": "Variable", "fn": 1, "type": "Point", "calc": []},
 {"step": 11, "up": 8, "pass": 1, "node": 11, "start": 152, "end": 153, "line": 11, "code": "1", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 12, "up": 3, "pass": 1, "node": 12, "start": 163, "end": 164, "line": 11, "code": "0", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
-{"step": 13, "up": null, "pass": 1, "node": 13, "start": 168, "end": 196, "line": 12, "code": "println(f\"{same(n, 7)} {n}\")", "kind": "Call", "fn": 1, "type": "()", "calc": []},
+{"step": 13, "up": null, "pass": 1, "node": 13, "start": 168, "end": 196, "line": 12, "code": "println(f\"{same(n, 7)} {n}\")", "kind": "Call", "fn": 1, "type": "()", "calc": [{"is": "compare", "after": 19, "found": "String", "expected": "?", "fits": true}, {"is": "compare", "after": 19, "found": "String", "expected": "?", "fits": true}]},
 {"step": 14, "up": 13, "pass": 1, "node": 15, "start": 176, "end": 195, "line": 12, "code": "f\"{same(n, 7)} {n}\"", "kind": "LitInterpolated", "fn": 1, "type": "String", "calc": [{"is": "text", "after": 19, "parts": ["bool", "i64"]}]},
 {"step": 15, "up": 14, "pass": 1, "node": 16, "start": 179, "end": 189, "line": 12, "code": "same(n, 7)", "kind": "Call", "fn": 1, "type": "bool", "calc": [{"is": "bind", "after": 18, "variable": "T", "type": "i64"}]},
 {"step": 16, "up": 15, "pass": 1, "node": 18, "start": 184, "end": 185, "line": 12, "code": "n", "kind": "Variable", "fn": 1, "type": "i64", "calc": []},
@@ -22,10 +22,10 @@
 {"step": 18, "up": 14, "pass": 1, "node": 20, "start": 192, "end": 193, "line": 12, "code": "n", "kind": "Variable", "fn": 1, "type": "i64", "calc": []}
 ]},
 {"for": "check", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 73, "end": 77, "line": 6, "code": "true", "kind": "LitBool", "fn": 0, "type": "bool", "calc": []},
-{"step": 1, "up": null, "pass": 1, "node": 1, "start": 109, "end": 123, "line": 10, "code": "Point { x: 2 }", "kind": "StructLit", "fn": 1, "type": "Point", "calc": []},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 73, "end": 77, "line": 6, "code": "true", "kind": "LitBool", "fn": 0, "type": "bool", "calc": [{"is": "compare", "after": 1, "found": "bool", "expected": "bool", "fits": true}, {"is": "compare", "after": 1, "found": "?", "expected": "bool", "fits": true}]},
+{"step": 1, "up": null, "pass": 1, "node": 1, "start": 109, "end": 123, "line": 10, "code": "Point { x: 2 }", "kind": "StructLit", "fn": 1, "type": "Point", "calc": [{"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 2, "up": 1, "pass": 1, "node": 2, "start": 120, "end": 121, "line": 10, "code": "2", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
-{"step": 3, "up": null, "pass": 1, "node": 3, "start": 133, "end": 166, "line": 11, "code": "if p.x > 1 { p.x + 1 } else { 0 }", "kind": "If", "fn": 1, "type": "i64", "calc": [{"is": "join", "after": 13, "types": ["i64", "i64"], "result": "i64"}]},
+{"step": 3, "up": null, "pass": 1, "node": 3, "start": 133, "end": 166, "line": 11, "code": "if p.x > 1 { p.x + 1 } else { 0 }", "kind": "If", "fn": 1, "type": "i64", "calc": [{"is": "compare", "after": 8, "found": "bool", "expected": "bool", "fits": true}, {"is": "join", "after": 13, "types": ["i64", "i64"], "result": "i64"}]},
 {"step": 4, "up": 3, "pass": 1, "node": 4, "start": 136, "end": 143, "line": 11, "code": "p.x > 1", "kind": "Binary", "fn": 1, "type": "bool", "calc": [{"is": "operator", "after": 8, "left": "i64", "operator": ">", "right": "i64", "result": "bool"}]},
 {"step": 5, "up": 4, "pass": 1, "node": 5, "start": 136, "end": 139, "line": 11, "code": "p.x", "kind": "Field", "fn": 1, "type": "i64", "calc": [{"is": "field", "after": 7, "of": "Point", "name": "x", "type": "i64"}]},
 {"step": 6, "up": 5, "pass": 1, "node": 6, "start": 136, "end": 137, "line": 11, "code": "p", "kind": "Variable", "fn": 1, "type": "Point", "calc": []},
@@ -35,7 +35,7 @@
 {"step": 10, "up": 9, "pass": 1, "node": 10, "start": 146, "end": 147, "line": 11, "code": "p", "kind": "Variable", "fn": 1, "type": "Point", "calc": []},
 {"step": 11, "up": 8, "pass": 1, "node": 11, "start": 152, "end": 153, "line": 11, "code": "1", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 12, "up": 3, "pass": 1, "node": 12, "start": 163, "end": 164, "line": 11, "code": "0", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
-{"step": 13, "up": null, "pass": 1, "node": 13, "start": 168, "end": 196, "line": 12, "code": "println(f\"{same(n, 7)} {n}\")", "kind": "Call", "fn": 1, "type": "()", "calc": []},
+{"step": 13, "up": null, "pass": 1, "node": 13, "start": 168, "end": 196, "line": 12, "code": "println(f\"{same(n, 7)} {n}\")", "kind": "Call", "fn": 1, "type": "()", "calc": [{"is": "compare", "after": 19, "found": "String", "expected": "?", "fits": true}, {"is": "compare", "after": 19, "found": "String", "expected": "?", "fits": true}]},
 {"step": 14, "up": 13, "pass": 1, "node": 15, "start": 176, "end": 195, "line": 12, "code": "f\"{same(n, 7)} {n}\"", "kind": "LitInterpolated", "fn": 1, "type": "String", "calc": [{"is": "text", "after": 19, "parts": ["bool", "i64"]}]},
 {"step": 15, "up": 14, "pass": 1, "node": 16, "start": 179, "end": 189, "line": 12, "code": "same(n, 7)", "kind": "Call", "fn": 1, "type": "bool", "calc": [{"is": "bind", "after": 18, "variable": "T", "type": "i64"}]},
 {"step": 16, "up": 15, "pass": 1, "node": 18, "start": 184, "end": 185, "line": 12, "code": "n", "kind": "Variable", "fn": 1, "type": "i64", "calc": []},
@@ -46,28 +46,28 @@
 == twice.nika: exit 0
 {"files": [
 {"file": "twice.nika", "functions": [{"name": "times"}, {"name": "main"}], "walks": [{"for": "ledger", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}]},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 3, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 1, "start": 51, "end": 52, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 0, "pass": 1, "node": 2, "start": 55, "end": 56, "line": 2, "code": "k", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
-{"step": 3, "up": null, "pass": 1, "node": 3, "start": 80, "end": 100, "line": 6, "code": "println(times(3, 4))", "kind": "Call", "fn": 1, "type": "()", "calc": []},
-{"step": 4, "up": 3, "pass": 1, "node": 5, "start": 88, "end": 99, "line": 6, "code": "times(3, 4)", "kind": "Call", "fn": 1, "type": "i64", "calc": []},
+{"step": 3, "up": null, "pass": 1, "node": 3, "start": 80, "end": 100, "line": 6, "code": "println(times(3, 4))", "kind": "Call", "fn": 1, "type": "()", "calc": [{"is": "compare", "after": 8, "found": "i64", "expected": "?", "fits": true}, {"is": "compare", "after": 8, "found": "i64", "expected": "?", "fits": true}]},
+{"step": 4, "up": 3, "pass": 1, "node": 5, "start": 88, "end": 99, "line": 6, "code": "times(3, 4)", "kind": "Call", "fn": 1, "type": "i64", "calc": [{"is": "compare", "after": 6, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 8, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 8, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 5, "up": 4, "pass": 1, "node": 7, "start": 94, "end": 95, "line": 6, "code": "3", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 6, "up": 4, "pass": 2, "node": 7, "start": 94, "end": 95, "line": 6, "code": "3", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 7, "up": 4, "pass": 1, "node": 8, "start": 97, "end": 98, "line": 6, "code": "4", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
-{"step": 8, "up": null, "pass": 2, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 11, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}]},
+{"step": 8, "up": null, "pass": 2, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 11, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 11, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 11, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 9, "up": 8, "pass": 2, "node": 1, "start": 51, "end": 52, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 10, "up": 8, "pass": 2, "node": 2, "start": 55, "end": 56, "line": 2, "code": "k", "kind": "Variable", "fn": 0, "type": "i64", "calc": []}
 ]},
 {"for": "check", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}]},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 3, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 1, "start": 51, "end": 52, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 0, "pass": 1, "node": 2, "start": 55, "end": 56, "line": 2, "code": "k", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
-{"step": 3, "up": null, "pass": 1, "node": 3, "start": 80, "end": 100, "line": 6, "code": "println(times(3, 4))", "kind": "Call", "fn": 1, "type": "()", "calc": []},
-{"step": 4, "up": 3, "pass": 1, "node": 5, "start": 88, "end": 99, "line": 6, "code": "times(3, 4)", "kind": "Call", "fn": 1, "type": "i64", "calc": []},
+{"step": 3, "up": null, "pass": 1, "node": 3, "start": 80, "end": 100, "line": 6, "code": "println(times(3, 4))", "kind": "Call", "fn": 1, "type": "()", "calc": [{"is": "compare", "after": 8, "found": "i64", "expected": "?", "fits": true}, {"is": "compare", "after": 8, "found": "i64", "expected": "?", "fits": true}]},
+{"step": 4, "up": 3, "pass": 1, "node": 5, "start": 88, "end": 99, "line": 6, "code": "times(3, 4)", "kind": "Call", "fn": 1, "type": "i64", "calc": [{"is": "compare", "after": 6, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 8, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 8, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 5, "up": 4, "pass": 1, "node": 7, "start": 94, "end": 95, "line": 6, "code": "3", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 6, "up": 4, "pass": 2, "node": 7, "start": 94, "end": 95, "line": 6, "code": "3", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 7, "up": 4, "pass": 1, "node": 8, "start": 97, "end": 98, "line": 6, "code": "4", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
-{"step": 8, "up": null, "pass": 2, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 11, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}]},
+{"step": 8, "up": null, "pass": 2, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 11, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 11, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 11, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 9, "up": 8, "pass": 2, "node": 1, "start": 51, "end": 52, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 10, "up": 8, "pass": 2, "node": 2, "start": 55, "end": 56, "line": 2, "code": "k", "kind": "Variable", "fn": 0, "type": "i64", "calc": []}
 ]}]}
@@ -107,12 +107,12 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
 {"step": 6, "up": null, "pass": 1, "node": 10, "start": 197, "end": 210, "line": 9, "code": "t.bytes.len()", "kind": "MethodCall", "fn": 0, "type": "i64", "calc": []},
 {"step": 7, "up": 6, "pass": 1, "node": 11, "start": 197, "end": 204, "line": 9, "code": "t.bytes", "kind": "Field", "fn": 0, "type": "Bytes", "calc": [{"is": "field", "after": 9, "of": "String", "name": "bytes", "type": "Bytes"}]},
 {"step": 8, "up": 7, "pass": 1, "node": 12, "start": 197, "end": 198, "line": 9, "code": "t", "kind": "Variable", "fn": 0, "type": "String", "calc": []},
-{"step": 9, "up": null, "pass": 1, "node": 13, "start": 212, "end": 231, "line": 10, "code": "println(f\"{a + b}\")", "kind": "Call", "fn": 0, "type": "()", "calc": []},
+{"step": 9, "up": null, "pass": 1, "node": 13, "start": 212, "end": 231, "line": 10, "code": "println(f\"{a + b}\")", "kind": "Call", "fn": 0, "type": "()", "calc": [{"is": "compare", "after": 14, "found": "String", "expected": "?", "fits": true}, {"is": "compare", "after": 14, "found": "String", "expected": "?", "fits": true}]},
 {"step": 10, "up": 9, "pass": 1, "node": 15, "start": 220, "end": 230, "line": 10, "code": "f\"{a + b}\"", "kind": "LitInterpolated", "fn": 0, "type": "String", "calc": [{"is": "text", "after": 14, "parts": ["i64"]}]},
 {"step": 11, "up": 10, "pass": 1, "node": 16, "start": 223, "end": 228, "line": 10, "code": "a + b", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 14, "left": "i64", "operator": "+", "right": "i64", "result": "i64"}]},
 {"step": 12, "up": 11, "pass": 1, "node": 17, "start": 223, "end": 224, "line": 10, "code": "a", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 13, "up": 11, "pass": 1, "node": 18, "start": 227, "end": 228, "line": 10, "code": "b", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
-{"step": 14, "up": null, "pass": 1, "node": 0, "start": 84, "end": 104, "line": 3, "code": "d.bytes.len() as i64", "kind": "Cast", "fn": 1, "type": "i64", "calc": []},
+{"step": 14, "up": null, "pass": 1, "node": 0, "start": 84, "end": 104, "line": 3, "code": "d.bytes.len() as i64", "kind": "Cast", "fn": 1, "type": "i64", "calc": [{"is": "compare", "after": 18, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 15, "up": 14, "pass": 1, "node": 1, "start": 84, "end": 97, "line": 3, "code": "d.bytes.len()", "kind": "MethodCall", "fn": 1, "type": "i64", "calc": []},
 {"step": 16, "up": 15, "pass": 1, "node": 2, "start": 84, "end": 91, "line": 3, "code": "d.bytes", "kind": "Field", "fn": 1, "type": "Bytes", "calc": [{"is": "field", "after": 18, "of": "String", "name": "bytes", "type": "Bytes"}]},
 {"step": 17, "up": 16, "pass": 1, "node": 3, "start": 84, "end": 85, "line": 3, "code": "d", "kind": "Variable", "fn": 1, "type": "String", "calc": []}
@@ -127,12 +127,12 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
 {"step": 6, "up": null, "pass": 1, "node": 10, "start": 197, "end": 210, "line": 9, "code": "t.bytes.len()", "kind": "MethodCall", "fn": 0, "type": "i64", "calc": []},
 {"step": 7, "up": 6, "pass": 1, "node": 11, "start": 197, "end": 204, "line": 9, "code": "t.bytes", "kind": "Field", "fn": 0, "type": "Bytes", "calc": [{"is": "field", "after": 9, "of": "String", "name": "bytes", "type": "Bytes"}]},
 {"step": 8, "up": 7, "pass": 1, "node": 12, "start": 197, "end": 198, "line": 9, "code": "t", "kind": "Variable", "fn": 0, "type": "String", "calc": []},
-{"step": 9, "up": null, "pass": 1, "node": 13, "start": 212, "end": 231, "line": 10, "code": "println(f\"{a + b}\")", "kind": "Call", "fn": 0, "type": "()", "calc": []},
+{"step": 9, "up": null, "pass": 1, "node": 13, "start": 212, "end": 231, "line": 10, "code": "println(f\"{a + b}\")", "kind": "Call", "fn": 0, "type": "()", "calc": [{"is": "compare", "after": 14, "found": "String", "expected": "?", "fits": true}, {"is": "compare", "after": 14, "found": "String", "expected": "?", "fits": true}]},
 {"step": 10, "up": 9, "pass": 1, "node": 15, "start": 220, "end": 230, "line": 10, "code": "f\"{a + b}\"", "kind": "LitInterpolated", "fn": 0, "type": "String", "calc": [{"is": "text", "after": 14, "parts": ["i64"]}]},
 {"step": 11, "up": 10, "pass": 1, "node": 16, "start": 223, "end": 228, "line": 10, "code": "a + b", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 14, "left": "i64", "operator": "+", "right": "i64", "result": "i64"}]},
 {"step": 12, "up": 11, "pass": 1, "node": 17, "start": 223, "end": 224, "line": 10, "code": "a", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 13, "up": 11, "pass": 1, "node": 18, "start": 227, "end": 228, "line": 10, "code": "b", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
-{"step": 14, "up": null, "pass": 1, "node": 0, "start": 84, "end": 104, "line": 3, "code": "d.bytes.len() as i64", "kind": "Cast", "fn": 1, "type": "i64", "calc": []},
+{"step": 14, "up": null, "pass": 1, "node": 0, "start": 84, "end": 104, "line": 3, "code": "d.bytes.len() as i64", "kind": "Cast", "fn": 1, "type": "i64", "calc": [{"is": "compare", "after": 18, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 15, "up": 14, "pass": 1, "node": 1, "start": 84, "end": 97, "line": 3, "code": "d.bytes.len()", "kind": "MethodCall", "fn": 1, "type": "i64", "calc": []},
 {"step": 16, "up": 15, "pass": 1, "node": 2, "start": 84, "end": 91, "line": 3, "code": "d.bytes", "kind": "Field", "fn": 1, "type": "Bytes", "calc": [{"is": "field", "after": 18, "of": "String", "name": "bytes", "type": "Bytes"}]},
 {"step": 17, "up": 16, "pass": 1, "node": 3, "start": 84, "end": 85, "line": 3, "code": "d", "kind": "Variable", "fn": 1, "type": "String", "calc": []}
@@ -141,20 +141,20 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
 == two/src/main.nika: exit 0
 {"files": [
 {"file": "two/src/main.nika", "functions": [{"name": "main"}], "walks": [{"for": "ledger", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 13, "end": 21, "line": 2, "code": "twice(2)", "kind": "Call", "fn": 0, "type": "i64", "calc": []},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 13, "end": 21, "line": 2, "code": "twice(2)", "kind": "Call", "fn": 0, "type": "i64", "calc": [{"is": "compare", "after": 2, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 2, "start": 19, "end": 20, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}
 ]},
 {"for": "check", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 13, "end": 21, "line": 2, "code": "twice(2)", "kind": "Call", "fn": 0, "type": "i64", "calc": []},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 13, "end": 21, "line": 2, "code": "twice(2)", "kind": "Call", "fn": 0, "type": "i64", "calc": [{"is": "compare", "after": 2, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 2, "start": 19, "end": 20, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}
 ]}]},
 {"file": "two/src/other.nika", "functions": [{"name": "twice"}], "walks": [{"for": "ledger", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 34, "end": 39, "line": 2, "code": "n * 2", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}]},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 34, "end": 39, "line": 2, "code": "n * 2", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 3, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 1, "start": 34, "end": 35, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 0, "pass": 1, "node": 2, "start": 38, "end": 39, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}
 ]},
 {"for": "check", "steps": [
-{"step": 0, "up": null, "pass": 1, "node": 0, "start": 34, "end": 39, "line": 2, "code": "n * 2", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}]},
+{"step": 0, "up": null, "pass": 1, "node": 0, "start": 34, "end": 39, "line": 2, "code": "n * 2", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 3, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 1, "start": 34, "end": 35, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 0, "pass": 1, "node": 2, "start": 38, "end": 39, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}
 ]}]}

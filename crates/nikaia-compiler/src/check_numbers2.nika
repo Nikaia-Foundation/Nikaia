@@ -472,15 +472,16 @@ impl CheckState {
 		let base = type_last_segment(wanted_name)
 		let mut fits = false
 		if optional && base == "Vec" && parts.len() == 1 {
-			fits = item.fits(parts[0])
+			fits = check_steps_fits(self, item, parts[0])
 		} else if (base == "HashMap"
 				|| base == "BTreeMap"
 				|| base == "TrustedMap") && parts.len() == 2 {
-					fits = item.fits(Ty::Tuple([parts[0].clone(), parts[1].clone()]))
+					let pair = Ty::Tuple([parts[0].clone(), parts[1].clone()])
+					fits = check_steps_fits(self, item, pair)
 				} else if (base == "HashSet"
 						|| base == "BTreeSet"
 						|| base == "TrustedSet") && parts.len() == 1 {
-							fits = item.fits(parts[0])
+							fits = check_steps_fits(self, item, parts[0])
 						} else if base == "String" && parts.len() == 0 {
 							fits = a_type_named(item, "char", false)
 								|| a_type_named(item, "scalar", false)

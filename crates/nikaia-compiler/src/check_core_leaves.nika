@@ -1738,7 +1738,9 @@ fn check_core_an_assert[H: CheckHost](
 			continue
 		}
 		let not_text = is_a_literal_other_than(option.value, "text")
-			|| (!given.is_unknown() && !given.fits(owned) && !given.fits(viewed))
+			|| (!given.is_unknown()
+				&& !check_steps_fits(state, given, owned)
+				&& !check_steps_fits(state, given, viewed))
 		if not_text {
 			let mut said: String = "An `assert`'s `message:` has to be text, but this is a literal of another type."
 			if !given.is_unknown() {

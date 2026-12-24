@@ -2028,7 +2028,7 @@ fn check_core_ops_written_fits(
 	given: ref Ty,
 	span: ref Span,
 ) sync {
-	if !wholly_known(given) || !wholly_known(written) || given.fits(written) {
+	if !wholly_known(given) || !wholly_known(written) || check_steps_fits(state, given, written) {
 		return
 	}
 	let was = written.text()

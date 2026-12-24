@@ -1,5 +1,11 @@
 == the probe: exit 0
+0 "true"
+	{"is": "compare", "after": 1, "found": "bool", "expected": "bool", "fits": true}
+	{"is": "compare", "after": 1, "found": "?", "expected": "bool", "fits": true}
+1 "Point { x: 2 }"
+	{"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}
 3 "if p.x > 1 { p.x + 1 } else { 0 }"
+	{"is": "compare", "after": 8, "found": "bool", "expected": "bool", "fits": true}
 	{"is": "join", "after": 13, "types": ["i64", "i64"], "result": "i64"}
 4 "p.x > 1"
 	{"is": "operator", "after": 8, "left": "i64", "operator": ">", "right": "i64", "result": "bool"}
@@ -9,6 +15,9 @@
 	{"is": "operator", "after": 12, "left": "i64", "operator": "+", "right": "i64", "result": "i64"}
 9 "p.x"
 	{"is": "field", "after": 11, "of": "Point", "name": "x", "type": "i64"}
+13 "println(f\"{same(n, 7)} {n}\")"
+	{"is": "compare", "after": 19, "found": "String", "expected": "?", "fits": true}
+	{"is": "compare", "after": 19, "found": "String", "expected": "?", "fits": true}
 14 "f\"{same(n, 7)} {n}\""
 	{"is": "text", "after": 19, "parts": ["bool", "i64"]}
 15 "same(n, 7)"
@@ -16,12 +25,26 @@
 == a maybe field: exit 0
 0 "p?.x"
 	{"is": "field", "after": 2, "of": "Point?", "name": "x", "type": "i64?"}
+2 "if q.x != null {\n\t\treturn q.x\n\t}"
+	{"is": "compare", "after": 7, "found": "bool", "expected": "bool", "fits": true}
+	{"is": "compare", "after": 9, "found": "i64", "expected": "i64", "fits": true}
 3 "q.x != null"
 	{"is": "operator", "after": 7, "left": "i64?", "operator": "!=", "right": "??", "result": "bool"}
 4 "q.x"
 	{"is": "field", "after": 6, "of": "Point", "name": "x", "type": "i64?"}
 7 "q.x"
 	{"is": "field", "after": 9, "of": "Point", "name": "x", "type": "i64"}
+9 "0"
+	{"is": "compare", "after": 10, "found": "i64", "expected": "i64", "fits": true}
+	{"is": "compare", "after": 10, "found": "?", "expected": "i64", "fits": true}
+10 "println(of(null, Point { x: 1 }))"
+	{"is": "compare", "after": 15, "found": "i64", "expected": "?", "fits": true}
+	{"is": "compare", "after": 15, "found": "i64", "expected": "?", "fits": true}
+11 "of(null, Point { x: 1 })"
+	{"is": "compare", "after": 15, "found": "??", "expected": "Point?", "fits": true}
+	{"is": "compare", "after": 15, "found": "??", "expected": "Point?", "fits": true}
+	{"is": "compare", "after": 15, "found": "Point", "expected": "Point", "fits": true}
+	{"is": "compare", "after": 15, "found": "Point", "expected": "Point", "fits": true}
 == sides that do not go together: exit 1
 1 "a * true"
 	{"is": "operator", "after": 4, "left": "f64", "operator": "*", "right": "bool", "result": null}
@@ -29,24 +52,59 @@ error[NK1191]: You can't use `*` on `bool`.
 == arms that meet: exit 0
 0 "match n {\n\t\t1 => \"one\",\n\t\t2 => \"two\",\n\t\telse => \"many\",\n\t}"
 	{"is": "join", "after": 5, "types": ["String", "String", "String"], "result": "String"}
+	{"is": "compare", "after": 5, "found": "String", "expected": "String", "fits": true}
+	{"is": "compare", "after": 5, "found": "?", "expected": "String", "fits": true}
 5 "match n {\n\t\t0 => return 5,\n\t\t1 => 10,\n\t\telse => 20,\n\t}"
 	{"is": "join", "after": 11, "types": ["never", "i64", "i64"], "result": "i64"}
+7 "return 5"
+	{"is": "compare", "after": 9, "found": "i64", "expected": "i64", "fits": true}
 11 "if a > 10 { a } else { return 1 }"
+	{"is": "compare", "after": 15, "found": "bool", "expected": "bool", "fits": true}
+	{"is": "compare", "after": 17, "found": "i64", "expected": "i64", "fits": true}
 	{"is": "join", "after": 17, "types": ["i64", "never"], "result": "i64"}
 12 "a > 10"
 	{"is": "operator", "after": 15, "left": "i64", "operator": ">", "right": "i64", "result": "bool"}
+17 "b"
+	{"is": "compare", "after": 18, "found": "i64", "expected": "i64", "fits": true}
+	{"is": "compare", "after": 18, "found": "?", "expected": "i64", "fits": true}
+18 "println(f\"{named(1)} {left(2)}\")"
+	{"is": "compare", "after": 24, "found": "String", "expected": "?", "fits": true}
+	{"is": "compare", "after": 24, "found": "String", "expected": "?", "fits": true}
 19 "f\"{named(1)} {left(2)}\""
 	{"is": "text", "after": 24, "parts": ["String", "i64"]}
+20 "named(1)"
+	{"is": "compare", "after": 22, "found": "i64", "expected": "i64", "fits": true}
+22 "left(2)"
+	{"is": "compare", "after": 24, "found": "i64", "expected": "i64", "fits": true}
 == arms that do not meet: exit 1
 1 "if c { 1 } else { \"one\" }"
+	{"is": "compare", "after": 3, "found": "bool", "expected": "bool", "fits": true}
 	{"is": "join", "after": 5, "types": ["i64", "String"], "result": null}
 5 "match c {\n\t\ttrue => 1.5,\n\t\tfalse => \"one\",\n\t}"
 	{"is": "join", "after": 9, "types": ["f64", "String"], "result": null}
 error[NK1245]: The arms of this `if` are a view of a `String` and a number, so the compiler can't tell what type its value is.
 error[NK1245]: The arms of this `match` are `f64` and a view of a `String`, so the compiler can't tell what type its value is.
 == type variables: exit 0
+0 "true"
+	{"is": "compare", "after": 1, "found": "bool", "expected": "bool", "fits": true}
+	{"is": "compare", "after": 1, "found": "?", "expected": "bool", "fits": true}
+1 "true"
+	{"is": "compare", "after": 2, "found": "bool", "expected": "bool", "fits": true}
+	{"is": "compare", "after": 2, "found": "?", "expected": "bool", "fits": true}
+2 "1"
+	{"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}
+	{"is": "compare", "after": 3, "found": "?", "expected": "i64", "fits": true}
+3 "Shelf { first: \"a\" }"
+	{"is": "compare", "after": 5, "found": "String", "expected": "$T", "fits": true}
+5 "[]"
+	{"is": "compare", "after": 6, "found": "Vec[?]", "expected": "Vec[i64]", "fits": true}
 6 "held.push(3)"
 	{"is": "bind", "after": 8, "variable": "T", "type": "i64"}
+	{"is": "compare", "after": 9, "found": "i64", "expected": "$T", "fits": true}
+	{"is": "compare", "after": 9, "found": "i64", "expected": "i64", "fits": true}
+9 "println(f\"{shelf.swapped(\"b\")} {size(shelf)}\")"
+	{"is": "compare", "after": 16, "found": "String", "expected": "?", "fits": true}
+	{"is": "compare", "after": 16, "found": "String", "expected": "?", "fits": true}
 10 "f\"{shelf.swapped(\"b\")} {size(shelf)}\""
 	{"is": "text", "after": 16, "parts": ["bool", "i64"]}
 11 "shelf.swapped(\"b\")"
@@ -54,3 +112,37 @@ error[NK1245]: The arms of this `match` are `f64` and a view of a `String`, so t
 14 "size(shelf)"
 	{"is": "bind", "after": 16, "variable": "S", "type": "Shelf[String]"}
 	{"is": "bind", "after": 16, "variable": "T", "type": "String"}
+== types that fit: exit 0
+0 "n"
+	{"is": "compare", "after": 1, "found": "i64", "expected": "i64", "fits": true}
+	{"is": "compare", "after": 1, "found": "?", "expected": "i64", "fits": true}
+1 "true"
+	{"is": "compare", "after": 2, "found": "bool", "expected": "bool", "fits": true}
+2 "println(half(4 + 4))"
+	{"is": "compare", "after": 7, "found": "i64", "expected": "?", "fits": true}
+	{"is": "compare", "after": 7, "found": "i64", "expected": "?", "fits": true}
+3 "half(4 + 4)"
+	{"is": "compare", "after": 7, "found": "i64", "expected": "i64", "fits": true}
+4 "4 + 4"
+	{"is": "operator", "after": 7, "left": "i64", "operator": "+", "right": "i64", "result": "i64"}
+== types that do not fit: exit 1
+0 "true"
+	{"is": "compare", "after": 1, "found": "bool", "expected": "i64", "fits": false}
+	{"is": "compare", "after": 1, "found": "?", "expected": "i64", "fits": true}
+1 "1.5"
+	{"is": "compare", "after": 2, "found": "f64", "expected": "bool", "fits": false}
+2 "[]"
+	{"is": "compare", "after": 3, "found": "Vec[?]", "expected": "Vec[i64]", "fits": true}
+3 "held.push(\"b\")"
+	{"is": "bind", "after": 5, "variable": "T", "type": "i64"}
+	{"is": "compare", "after": 6, "found": "String", "expected": "$T", "fits": true}
+	{"is": "compare", "after": 6, "found": "String", "expected": "i64", "fits": false}
+6 "println(half(\"a\"))"
+	{"is": "compare", "after": 9, "found": "i64", "expected": "?", "fits": true}
+	{"is": "compare", "after": 9, "found": "i64", "expected": "?", "fits": true}
+7 "half(\"a\")"
+	{"is": "compare", "after": 9, "found": "String", "expected": "i64", "fits": false}
+error[NK1104]: You're returning `bool`, but the function is declared to return `i64`.
+error[NK1103]: This value is `f64`, but the `let` declares `bool`.
+error[NK1102]: `Vec::push` expects `i64` here, but you're passing `String`.
+error[NK1102]: `half` expects `n` to be `i64`, but you're passing a view of a `String`.
