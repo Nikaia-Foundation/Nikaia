@@ -11,6 +11,9 @@
 // (`--queue-merge` refreshed the merged batch before it): the second
 // `--ledgers` on the same tree runs no compiler, a committed change after it
 // refreshes again, and a refresh that failed settles nothing.
+//
+// Only a merge refreshes without building the programs (`--unbuilt`): a
+// refresh before a suite is not told to, though the script knows the flag.
 use std::env
 use std::fs
 use std::process
@@ -51,7 +54,7 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, committed
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     let src = "crates/nikaia-compiler/src/bounds_a.nika"
     sh(tmp.path().to_text(), f"git init -q -b develop {work}")
-    sh(work, f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
+    sh(work, f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-1 > examples/a/nikaia.proofs; echo '// --unbuilt' > scripts/ledgers.nika; printf 'target/\\nbin/\\n' > .git/info/exclude; git add -A; git commit -q -m base")
     fs::write(f"{name.replace(" ", "-")}/bin/cargo", tmp, stub_cargo())
     sh(work, "chmod +x bin/cargo")
     if committed {
@@ -76,11 +79,11 @@ fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
     sh(tmp.path().to_text(), f"git init -q -b develop {work}")
     sh(
         work,
-        f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-0 > examples/a/nikaia.proofs; echo stub > scripts/ledgers.nika; printf 'target/\\nbin/\\nruns\\nred\\n' > .git/info/exclude; git add -A; git commit -q -m base",
+        f"{id}; mkdir -p crates/nikaia-compiler/src examples/a scripts bin; echo walk-1 > {src}; echo walk-0 > examples/a/nikaia.proofs; echo '// --unbuilt' > scripts/ledgers.nika; printf 'target/\\nbin/\\nruns\\ntold\\nred\\n' > .git/info/exclude; git add -A; git commit -q -m base",
     )
     let counted = stub_cargo().replace(
         "#!/bin/sh\\nf=",
-        f"#!/bin/sh\\necho run >> {work}/runs; [ ! -e {work}/red ] || exit 1\\nf=",
+        f"#!/bin/sh\\necho run >> {work}/runs; echo \"$*\" >> {work}/told; [ ! -e {work}/red ] || exit 1\\nf=",
     )
     fs::write("again/bin/cargo", tmp, counted)
     sh(work, "chmod +x bin/cargo")
@@ -98,6 +101,7 @@ fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
         process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "true"]).dir(work).envs([("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())]).run()
         println(f"{step}: {sh(work, "grep -c run runs || true")} runs, ledger {sh(work, "git show HEAD:examples/a/nikaia.proofs")}")
     }
+    println(f"told to build no program: {sh(work, "grep -c -e --unbuilt told || true")} of {sh(work, "grep -c -e --refresh told")}")
 }
 
 fn main() throws {
