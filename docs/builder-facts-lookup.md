@@ -717,7 +717,7 @@ A topic section as above: files, measure, latest figures with date and commit.
 * Figures (2026-11-21, 5651724e, ADR-prover-loops-v1 D16): `packages/logic` ledger parallel first search 179.9 G -> 493.9 G Ir (through loops), lowering's second proof 352.2 G -> 45.1 G, total 554.5 G -> 565.0 G. (#2451)
 
 * Bounds prover measure: `valgrind --tool=callgrind target/fast/nikaia check --bounds scripts/gate.nika`, cold as below; its figures are in the table of the next point. On 2026-12-06 (warm caches, dd9082cb8) `clone_subtree<Text,Set|i64|Text>` made 164,540 allocations, and `ProverScope::clone` ran 1,446 times (8.50M Ir inclusive): 1,068 at if/match arms, of which 162 joins had both arms alive (`ProverScope::rebind`); the rest were thrown away in `prover_for`, `prover_calls_in`, `prover_a_call` and `prover_block`. Left as they are for now ("The prover's scope copies at if and match arms", #3329). Further copies: `outside_fills_block`/`outside_fills` make 3,696 set copies (1.30M Ir), and `ProverWhere::inside` copies params 2,220 times (0.56M Ir). There are about 195 scope writes in `prover_walk.nika`. (issue-3323)
-* **Where the time of `check --bounds` goes, by layer** (#4013, counted 2026-12-18 on 087fddda1's binary). Cold: `NIKAIA_NO_CACHE=1` (no answer cache), a fresh empty `XDG_CACHE_HOME` (else `~/.cache/nikaia/walks` hands back whole walks and the walk asks 156 questions instead of 319,604), `target/` removed, and `NIKAIA_RUNTIME_CONFIG` naming a file with `io-method = "blocking"` (else callgrind hangs in `io_cqring_wait` after about 15 CPU minutes, `docs/measuring.md`). Commands: `check --bounds src/sv_simplex.nika` in a copy of `packages/logic` (it checks the whole package; 35 s natively, 40 min under callgrind) and `check --bounds scripts/gate.nika` from the root. Inclusive Ir of the lowered functions (`nikaia_compiler::<file>_lowered::<fn>`); rows nest, so they do not add up:
+* **Where the time of `check --bounds` goes, by layer** (#4013, counted 2026-12-18 on 087fddda1's binary; the simplex column is out of date, the next point has newer totals). Cold: `NIKAIA_NO_CACHE=1` (no answer cache), a fresh empty `XDG_CACHE_HOME` (else `~/.cache/nikaia/walks` hands back whole walks and the walk asks 156 questions instead of 319,604), `target/` removed, and `NIKAIA_RUNTIME_CONFIG` naming a file with `io-method = "blocking"` (else callgrind hangs in `io_cqring_wait` after about 15 CPU minutes, `docs/measuring.md`). Commands: `check --bounds src/sv_simplex.nika` in a copy of `packages/logic` (it checks the whole package; 35 s natively, 40 min under callgrind) and `check --bounds scripts/gate.nika` from the root. Inclusive Ir of the lowered functions (`nikaia_compiler::<file>_lowered::<fn>`); rows nest, so they do not add up:
 
   | Layer (function) | simplex | gate |
   | :--- | ---: | ---: |
@@ -755,7 +755,26 @@ A topic section as above: files, measure, latest figures with date and commit.
   | indexes proved / checked | 358 / 75 | 391 / 81 |
   | operations proved / checked | 59 / 93 | 63 / 102 |
 
-  No walk only the lowering needs shows in this measure, before or after: `proven_for_lowering` runs once, inside `panics::infer`, and `proven_taken` hands its proof on (0.01 G). `bounds::proven_run` has two more callers, both the report's: `bounds_report::unproved` (2.07 G before, 2.19 G after) and `proven_opened` (under 1 M). For `packages/logic` the count is open: natively, cold, `check --bounds src/sv_simplex.nika` took 107 s wall (312.6 s user) before (44 files, 2212 proved, 2093 checked) and 134 s (421.0 s user) after (51 files, 2909 proved, 2722 checked), against 35 s on 087fddda1, so one callgrind run now takes hours. (#4044)
+  No walk only the lowering needs shows in this measure, before or after: `proven_for_lowering` runs once, inside `panics::infer`, and `proven_taken` hands its proof on (0.01 G). `bounds::proven_run` has two more callers, both the report's: `bounds_report::unproved` (2.07 G before, 2.19 G after) and `proven_opened` (under 1 M). `proven_opened` is the second walk ADR-prover-found-facts-v1 D3 asks for, not a repeated one.
+
+  The same two binaries on `packages/logic` (`check --bounds src/sv_simplex.nika`, each with its commit's `nikaia.proofs`); the package grew from 44 files and 35,222 lines to 51 files and 44,074 lines between them, so the total per line fell from 43.2 M to 34.3 M Ir:
+
+  | Layer (function) | before | after |
+  | :--- | ---: | ---: |
+  | whole run | 1,522.2 G | 1,512.1 G (-0.7 %) |
+  | found walk, `bp_pre_walks` | 728.8 G | 914.0 G |
+  | proof kept for report and lowering, `bounds::proven_for_lowering` | 549.2 G | 255.2 G |
+  | of it handed to the lowering, `bounds::proven_taken` | 1.0 G | 2.1 G |
+  | report's check, `bounds_report::report_keeping` | 119.8 G | 171.2 G |
+  | of it `bounds::proven_opened` | 96.8 G | 121.1 G |
+  | a question, `bounding_asked` | 1,160.7 G | 925.8 G |
+  | the book, `proofs_ask_as` | 1,110.6 G | 948.8 G |
+  | cheap solver, `proofs_cheap` / search `proofs_search` | 937.8 G / 0.3 G | 298.9 G / 466.5 G |
+  | Fourier-Motzkin `lg_check` | 868.7 G | 263.2 G |
+  | normal form `proofs_normal` | 119.4 G | 132.5 G |
+  | indexes and operations proved / checked | 2,212 / 2,093 | 2,909 / 2,722 |
+
+  Here too the lowering walks nothing of its own, before or after. The total is about seven times the 203.48 G of the point above (087fddda1: 30 files, 22,511 lines) and was so before #4044; the package is twice as long, the rest is not explained. Most of it is solving: the solver, 0.27 % of the run then, is the largest part now (`proofs_cheap` before; `proofs_search` and `proofs_cheap` after). (#4044)
 * Lock touches are named per parameter in `touch.nika` (`lock_doors`, `TouchPass`, `passed_on`) and compared by argument binding in `order.nika` `a_call_reaches` (ADR-288 D23 as amended 2026-11-30). `access_all`/`update_all`, `SafeMethod` doors and recursive units still give an unnamed `lock` touch, which collides with every lock (conservative). (edcbe9dd, #2953)
 * `MethodsCalled.resolved` keys carry no receiver: a per-receiver touch re-walks the body (`lock_doors`). Further work on per-lock touches starts in touch.nika `unit_touches`/`touches_of_unit`/`absorb`/`methods_reach`, order.nika `a_call_reaches`/`argument_named`/`OneCall` and foreign.nika `Seen::Call`. (issue-2953)
 
