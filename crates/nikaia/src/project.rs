@@ -1664,6 +1664,12 @@ fn check_unit_of(
             before,
         )
     })
+    // What a library's copied file warns of (#5012), the library's own check
+    // says already, under the names it writes.
+    .map(|warned| match unit.parsed.copied_from {
+        Some(_) => String::new(),
+        None => warned,
+    })
 }
 
 impl LowerHost<'_> {

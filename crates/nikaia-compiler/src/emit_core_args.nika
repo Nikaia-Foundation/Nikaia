@@ -5218,8 +5218,9 @@ impl EmitState {
 			Expr::Variable(name, _) => emit_text(world, name).clone(),
 			else => return false,
 		}
-		let slot = emit_slot_of(world, callee)
-		if slot < 0 || slot >= args.len() as i64 {
+		let slots = emit_slots_of(self.own_contracts, callee)
+		let slot = slots.first() ?? return false
+		if slot >= args.len() as i64 {
 			return false
 		}
 		let mut copy: String = self.copy_called(walk, node_key(func)) ?? ""
@@ -5246,7 +5247,6 @@ impl EmitState {
 		out.push(f"{copy}(")
 		let mut first = true
 		let mut at: i64 = 0
-		let slots = emit_slots_of(world, callee)
 		for arg in args {
 			if !slots.contains(at) {
 				if !first {
@@ -5459,7 +5459,7 @@ impl EmitState {
 			Expr::Variable(name, _) => emit_text(world, name).clone(),
 			else => return false,
 		}
-		if !emit_generic_fn(world, callee) {
+		if !emit_generic_fn(world, self.own_contracts, callee) {
 			return false
 		}
 		let written = self.emit_filled_copy(world, walk, callee, base, index)
@@ -5497,11 +5497,23 @@ impl EmitState {
 			Expr::Variable(name, _) => emit_text(world, name).clone(),
 			else => return null,
 		}
-		if !emit_generic_fn(world, callee)
+		if !emit_generic_fn(world, self.own_contracts, callee)
 			|| self.facts.plain_bracket_calls.contains(node_key(base))
 			|| self.emit_filled_copy(world, walk, callee, base, index) != "" {
 			return null
 		}
+		return self.emit_call_types_written(world, walk, host, index)
+	}
+
+	/// **The types in a call's brackets**, `::<T>` as the callee's name takes
+	/// them; `null` where one of them says no type.
+	fn emit_call_types_written[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		index: ref Expr,
+	) -> String? {
 		let mut types: Vec[String] = []
 		let parts: Vec[Expr] = match index {
 			Expr::Tuple(parts, _) => parts.clone(),
@@ -5576,33 +5588,7 @@ impl EmitState {
 		if signature_type_variables(signature).len() != 1 {
 			return null
 		}
-		let parts: Vec[Expr] = match index {
-			Expr::Tuple(parts, _) => parts.clone(),
-			else => [index.clone()],
-		}
-		let mut types: Vec[String] = []
-		for part in parts {
-			match part {
-				Expr::Variable(name, _) => types.push(self.type_argument_named(
-					emit_text(world, name).clone(),
-					host.overlaps_user_code(),
-				)),
-				Expr::Path(named, _) => types.push(unaliased_in(
-					world.aliases,
-					emit_arg_joined(world, named),
-				)),
-				Expr::TypeArgument(ty, _) => types.push(self.emit_core_ty(
-					world,
-					walk,
-					host.crossings_are_possible(),
-					host.overlaps_user_code(),
-					ty,
-					EmitLifetimes::Elided,
-				)),
-				else => return null,
-			}
-		}
-		return f"::<{types.join(", ")}>"
+		return self.emit_call_types_written(world, walk, host, index)
 	}
 
 	/// **A type argument written as a bare name** (`f[Res](…)`,

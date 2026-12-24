@@ -1449,14 +1449,26 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_type_parameters(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+    let found = check_core_call_type_parameters_in(&world.here, name);
+    if !found.is_empty() { return found; }
+    for other in world.beside.iter() {
+        let theirs = check_core_call_type_parameters_in(other, name);
+        if !theirs.is_empty() { return theirs; }
+    }
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_type_parameters_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
     let mut found: Vec<String> = vec![];
-    for item in world.here.items.iter() {
+    for item in file.items.iter() {
         match &item.node {
             Item::Fn { name: written, generics, .. } => {
                 let written = *written;
                 let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if world.here.text(called) == name {
-                    found.reserve(generics.iter().size_hint().0); for generic in generics.iter() { found.push(nikaia_std::block::Text::from(world.here.text(generic.name).to_string())); }
+                if file.text(called) == name {
+                    found.reserve(generics.iter().size_hint().0); for generic in generics.iter() { found.push(nikaia_std::block::Text::from(file.text(generic.name).to_string())); }
                     return found;
                 }
             },

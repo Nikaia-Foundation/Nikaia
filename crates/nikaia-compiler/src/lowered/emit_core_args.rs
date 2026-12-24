@@ -2487,11 +2487,12 @@ impl EmitState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
             _ => return Ok(false),
         };
-        let slot = emit_slot_of(world, &callee);
-        if slot < 0 || slot >= args.len() as i64 { return Ok(false); }
+        let slots = emit_slots_of(&self.own_contracts, &callee);
+        let slot = match slots.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        if slot >= args.len() as i64 { return Ok(false); }
         let mut copy: String = nikaia_std::index::or(self.copy_called(&walk, node_key(func)), || "".into());
         if copy == "" {
-            let on: String = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
+            let on: String = match (&args[nikaia_std::index::at(slot)]) {
                 Expr::Variable(name, _) => { let name = *name; self.type_named(world, &walk, &emit_text(world, name)) },
                 Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::index::or(self.reflected_field_type(world, &walk, base, name, "ty"), || "".into()) },
                 Expr::Path(segments, _) if segments.len() == 2 => self.type_asked(world, &walk, segments),
@@ -2503,7 +2504,6 @@ impl EmitState {
         out.push(&format!("{}(", copy));
         let mut first = true;
         let mut at: i64 = 0;
-        let slots = emit_slots_of(world, &callee);
         for arg in args.iter() {
             if !slots.contains(&at) {
                 if !first { out.push(", "); }
@@ -2632,7 +2632,7 @@ impl EmitState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
             _ => return Ok(false),
         };
-        if !emit_generic_fn(world, &callee) { return Ok(false); }
+        if !emit_generic_fn(world, &self.own_contracts, &callee) { return Ok(false); }
         let written = self.emit_filled_copy(world, &walk, &callee, base, index);
         if written == "" { return Ok(false); }
         out.push(&format!("{}(", written));
@@ -2651,7 +2651,10 @@ impl EmitState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
             _ => return None,
         };
-        if !emit_generic_fn(world, &callee) || self.facts.plain_bracket_calls.contains(&node_key(base)) || self.emit_filled_copy(world, &walk, &callee, base, index) != "" { return None; }
+        if !emit_generic_fn(world, &self.own_contracts, &callee) || self.facts.plain_bracket_calls.contains(&node_key(base)) || self.emit_filled_copy(world, &walk, &callee, base, index) != "" { return None; }
+        self.emit_call_types_written(world, walk, host, index)
+    }
+    pub(crate) fn emit_call_types_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, index: &Expr) -> Option<String> {
         let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let parts: Vec<Expr> = match index {
             Expr::Tuple(parts, _) => parts.copy_owned(),
@@ -2704,20 +2707,7 @@ impl EmitState {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
         if signature_type_variables(&signature).len() != 1 { return None; }
-        let parts: Vec<Expr> = match index {
-            Expr::Tuple(parts, _) => parts.copy_owned(),
-            _ => vec![index.clone()],
-        };
-        let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for part in parts.iter() {
-            match part {
-                Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(nikaia_std::block::Text::from(emit_text(world, name).to_string()), host.overlaps_user_code()), nikaia_std::block::place::Block); },
-                Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
-                Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
-                _ => { return None; },
-            }
-        }
-        Some(format!("::<{}>", nikaia_std::block::Text::from(types.join(", "))))
+        self.emit_call_types_written(world, walk, host, index)
     }
     pub(crate) fn type_argument_named(&self, name: String, overlaps: bool) -> String {
         if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) { return format!("{}<{}>", emit_cleaned(overlaps), name); }

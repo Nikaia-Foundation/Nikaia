@@ -343,7 +343,10 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 							}
 							// A `comptime? self` alone marks it too, with no slot.
 							if slots.len() > 0 || (receiver?.maybe_comptime ?? false) {
-								state.comptime_params.insert(f"{owner}::{world.here.text(called)}", slots)
+								state.comptime_params.insert(
+									f"{owner}::{world.here.text(called)}",
+									slots,
+								)
 							}
 						}
 						else => {}
@@ -719,6 +722,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 	// different question at a cost the asking unit has already paid for
 	// itself (ADR-304 D6).
 	if harvesting {
+		check_program_slot_calls_said(state, world)
 		return
 	}
 	// **The calls that stand in the program's other files**, before the turns

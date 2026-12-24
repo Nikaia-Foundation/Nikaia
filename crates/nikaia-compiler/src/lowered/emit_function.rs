@@ -905,7 +905,10 @@ impl EmitState {
                     out.push(&pad);
                 }
                 if walk.specialising.is_some() {
-                    out.push("#[allow(non_snake_case, dead_code, unreachable_code, unused_variables)]\n");
+                    out.push("#[allow(non_snake_case, dead_code, unreachable_code, unused_variables, private_interfaces)]\n");
+                    out.push(&pad);
+                } else if self.a_copy {
+                    out.push("#[allow(non_snake_case, dead_code)]\n");
                     out.push(&pad);
                 } else if walk.instance || walk.value_copy.is_some() || owned_version {
                     out.push("#[allow(non_snake_case)]\n");

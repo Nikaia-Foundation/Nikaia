@@ -1,0 +1,80 @@
+// #5012: a function that loops over `S::fields` or `S::functions` is called
+// from another package, with a type only the caller declares. It exists only
+// as copies, so the calling package holds the copy (ADR-specialization-1 D9),
+// which reaches there what it reaches at home: a private function, struct,
+// `comptime` and shape walk, `T::kind`, a `comptime` parameter. A function of
+// `mid` that hands its own type parameter on is copied too, and so is what it
+// calls of `walks`. The package is called by its name and by an alias, from
+// two files and from a `test` block. What is private stays private to the
+// calling code.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/mid/src", f"{at}/app/src"]).run()
+	fs::write(
+		"lib/nikaia.toml",
+		tmp,
+		"[package]\nname = \"walks\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"comptime OPEN: String = \"<\"\n\nstruct Mark { n: i64, }\n\nfn mark(k: i64) -> Mark { return Mark { n: k + 1 } }\n\nfn made[T](word: String) -> String throws {\n\treturn match T::kind {\n\t\tI64 => f\"number {word}\",\n\t\telse => f\"other {word}\",\n\t}\n}\n\npub fn dispatch[S: Struct](_service: ref S) throws {\n\tfor f in S::fields {\n\t\tprintln(made[f.ty](f.name))\n\t}\n}\n\npub fn names[S: Struct](_s: ref S) -> String {\n\tlet mut out = OPEN.clone()\n\tfor f in S::fields { out.push_str(f.name) }\n\treturn f\"{out}{mark(1).n}\"\n}\n\nfn secret[S: Struct](_s: ref S) -> i64 {\n\tlet mut n = 0\n\tfor _f in S::fields { n += 1 }\n\treturn n\n}\n",
+	)
+	fs::write(
+		"lib/src/more.nika",
+		tmp,
+		"pub fn twice[S: Struct](s: ref S) -> String { return f\"{names(s)} {names(s)} {secret(s)}\" }\n\npub fn label[T](T) -> String { return T::name.clone() }\n\nfn times(comptime n: i64, v: i64) -> i64 { return n * v }\n\npub fn thrice[S: Struct](_s: ref S) -> i64 {\n\tlet mut n = 0\n\tfor _f in S::fields { n = times(3, n) + 1 }\n\treturn n\n}\n\npub fn asked[S: Struct](service: ref S) -> String {\n\tlet mut out = \"\"\n\tfor f in S::functions {\n\t\tlet word = f.call(service) fn(p) { p.name }\n\t\tout.push_str(f\"{f.name}={word};\")\n\t}\n\treturn out\n}\n",
+	)
+	fs::write(
+		"mid/nikaia.toml",
+		tmp,
+		"[package]\nname = \"mid\"\nversion = \"0.1.0\"\n\n[dependencies]\nwalks = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"mid/src/main.nika",
+		tmp,
+		"use walks as w\n\nstruct Own { deep: i64, }\n\nfn around(text: String) -> String { return f\"({text})\" }\n\npub fn own() -> String { return w::names(Own { deep: 1 }) }\n\npub fn through[S: Struct](s: ref S) -> String { return around(w::twice(s)) }\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nwalks = { path = \"../lib\" }\nmid = { path = \"../mid\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use walks\nuse mid\n\npub struct Books { pub shelf: String, pub count: i64, }\n\nimpl Books {\n\tpub fn shown(ref self) -> String { return f\"on {self.shelf}\" }\n\n\tpub fn counted(ref self) -> i64 { return self.count }\n}\n\nfn main() throws {\n\tlet books = Books { shelf: \"north\", count: 1 }\n\twalks::dispatch(books)\n\tprintln(walks::names(books))\n\tprintln(walks::twice(books))\n\tprintln(f\"{walks::label(Books)} {walks::thrice(books)}\")\n\tprintln(walks::asked(books))\n\tprintln(f\"{mid::own()} {mid::through(books)}\")\n\tprintln(beside(books))\n}\n\ntest \"a test block calls it\" {\n\tlet word = walks::names(Books { shelf: \"s\", count: 2 })\n\tassert(word == \"<shelfcount2\")\n\tlet both = beside(Books { shelf: \"s\", count: 2 })\n\tassert(both == \"<shelfcount2 <ink2\")\n}\n",
+	)
+	fs::write(
+		"app/src/other.nika",
+		tmp,
+		"use walks as w\n\nstruct Pens { ink: i64, }\n\nfn beside(books: ref Books) -> String { return f\"{w::names(books)} {w::names(Pens { ink: 1 })}\" }\n",
+	)
+	said(tmp, "run")
+	said(tmp, "test")
+	fs::write(
+		"app/src/other.nika",
+		tmp,
+		"use walks\n\nstruct Pens { ink: i64, }\n\nfn beside(_books: ref Books) -> i64 { return walks::secret(Pens { ink: 1 }) }\n",
+	)
+	said(tmp, "run")
+}

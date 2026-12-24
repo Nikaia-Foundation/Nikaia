@@ -255,28 +255,20 @@ fn emit_field_copy_name(function: String, on: String, field: String) -> String {
 	return check_specialised(function, f"{on}::{field}")
 }
 
-/// Every place in the parameter list of the function `name` of this unit that
-/// holds a type (ADR-type-kinds-v1 D1): none of them is an argument of a copy.
-fn emit_slots_of(world: ref EmitWorld, name: String) -> Vec[i64] {
+/// Every place in the parameter list of the function `name` of this package
+/// that holds a type (ADR-type-kinds-v1 D1): none of them is an argument of a
+/// copy. Its contract says so, as the checker reads it (`check_core_slots`),
+/// since the function may stand in another file.
+fn emit_slots_of(contracts: ref Ledger, name: String) -> Vec[i64] {
 	let mut out: Vec[i64] = []
-	for item in world.items {
-		match item.node {
-			Item::Fn { name: written, args, .. } => {
-				let called = written ?? continue
-				if emit_text(world, called) != name {
-					continue
-				}
-				let mut at: i64 = 0
-				for each in args {
-					if emit_text(world, each.name) == "" {
-						out.push(at)
-					}
-					at += 1
-				}
-				return out
-			},
-			else => {},
+	let contract = contracts.functions.get(name) ?? return out
+	let signature = contract.signature ?? return out
+	let mut at: i64 = 0
+	for param in signature.params {
+		if param.0 == "" {
+			out.push(at)
 		}
+		at += 1
 	}
 	return out
 }
@@ -299,24 +291,9 @@ fn emit_copy_own_name(copy: String) -> String {
 	return last
 }
 
-/// [`emit_slot_in`] for the function of this unit called `name`.
-fn emit_slot_of(world: ref EmitWorld, name: String) -> i64 {
-	for item in world.items {
-		match item.node {
-			Item::Fn { name: written, .. } => {
-				let called = written ?? continue
-				if emit_text(world, called) == name {
-					return emit_slot_in(world, item.node)
-				}
-			},
-			else => {},
-		}
-	}
-	return -1
-}
-
-/// Whether `name` is a function of this file with type parameters.
-fn emit_generic_fn(world: ref EmitWorld, name: String) -> bool {
+/// Whether `name` is a function of this package with type parameters: this
+/// file's, or another's by its contract.
+fn emit_generic_fn(world: ref EmitWorld, contracts: ref Ledger, name: String) -> bool {
 	for item in world.items {
 		match item.node {
 			Item::Fn { name: written, generics, .. } => {
@@ -328,7 +305,9 @@ fn emit_generic_fn(world: ref EmitWorld, name: String) -> bool {
 			else => {},
 		}
 	}
-	return false
+	let contract = contracts.functions.get(name) ?? return false
+	let signature = contract.signature ?? return false
+	return signature_type_variables(signature).len() > 0
 }
 
 fn emit_field_type(contract: ref FieldContract?) -> Ty {

@@ -15,7 +15,6 @@ pub(crate) fn emit_local_name(comptimes: &collections::BTreeSet<String>, name: &
 
 pub(crate) fn opaque_type_text(name: &str, release: &str) -> String { format!("#[repr(transparent)]\n#[derive(Debug)]\n// A C type keeps the name its header gives it, which is not the\n// shape Rust's own lint expects (Part III, C.1: what `rustc` would\n// say here is about a file nobody wrote).\n#[allow(non_camel_case_types)]\npub struct {}(core::ptr::NonNull<core::ffi::c_void>);\n\n#[allow(dead_code)]\nimpl {} {{\n    /// What a declaration that says `-> {}` hands back\n    /// (ADR-c-boundary-v2 D12): the address, or an abort naming the\n    /// declaration that claimed it would be one.\n    #[track_caller]\n    fn from_c(declaration: &str, address: *mut core::ffi::c_void) -> {} {{\n        match core::ptr::NonNull::new(address) {{\n            Some(address) => {}(address),\n            None => nikaia_std::foreign::nothing_came_back(declaration),\n        }}\n    }}\n\n    /// The same, where the declaration **does** say `?` (D1).\n    fn maybe(address: *mut core::ffi::c_void) -> ::core::option::Option<{}> {{\n        core::ptr::NonNull::new(address).map({})\n    }}\n\n    /// The same address, without giving the handle away\n    /// (ADR-c-boundary-v2 D7): what a C function is handed is the\n    /// pointer, and this handle stays the caller's to close.\n    fn lent(&self) -> {} {{\n        {}(self.0)\n    }}\n\n    /// The same, lent to a declaration that says `mut` (D20): the call\n    /// changes what the handle holds, so it takes it `&mut`.\n    fn lent_mut(&mut self) -> {} {{\n        {}(self.0)\n    }}\n}}\n\nimpl ::core::ops::Drop for {} {{\n    fn drop(&mut self) {{\n        let _released = unsafe {{ {}(self.lent()) }};\n    }}\n}}\n\n", name, name, name, name, name, name, name, name, name, name, name, name, release) }
 
-#[inline(always)]
 pub(crate) fn emit_slot_in(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, item: &Item) -> i64 {
     match item {
         Item::Fn { args, .. } => {
@@ -132,23 +131,14 @@ pub(crate) fn emit_field_slot_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, 
 
 pub(crate) fn emit_field_copy_name(function: &str, on: &str, field: &str) -> String { check_specialised(function, &format!("{}::{}", on, field)) }
 
-pub(crate) fn emit_slots_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<i64> {
+pub(crate) fn emit_slots_of(contracts: &Ledger, name: &str) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
-    for item in world.items.iter() {
-        match &item.node {
-            Item::Fn { name: written, args, .. } => {
-                let written = *written;
-                let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if emit_text(world, called) != name { continue; }
-                let mut at: i64 = 0;
-                for each in args.iter() {
-                    if emit_text(world, each.name) == "" { out.push(at); }
-                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                }
-                return out;
-            },
-            _ => { },
-        }
+    let contract = match contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
+    let mut at: i64 = 0;
+    for param in signature.params.iter() {
+        if param.0 == "" { out.push(at); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
 }
@@ -164,21 +154,7 @@ pub(crate) fn emit_copy_own_name(copy: &str) -> String {
     last
 }
 
-pub(crate) fn emit_slot_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
-    for item in world.items.iter() {
-        match &item.node {
-            Item::Fn { name: written, .. } => {
-                let written = *written;
-                let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if emit_text(world, called) == name { return emit_slot_in(world, &item.node); }
-            },
-            _ => { },
-        }
-    }
-    -1
-}
-
-pub(crate) fn emit_generic_fn(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn emit_generic_fn(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, contracts: &Ledger, name: &str) -> bool {
     for item in world.items.iter() {
         match &item.node {
             Item::Fn { name: written, generics, .. } => {
@@ -189,7 +165,9 @@ pub(crate) fn emit_generic_fn(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, nam
             _ => { },
         }
     }
-    false
+    let contract = match contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !signature_type_variables(signature).is_empty()
 }
 
 pub(crate) fn emit_field_type(contract: Option<&FieldContract>) -> Ty {

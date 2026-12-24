@@ -237,6 +237,15 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
         let written = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return None };
         result = Some(written_ty(names, aliases, written).parameterise(&parameters));
     }
+    for generic in generics.iter() {
+        if !generic.bounds.is_empty() { continue; }
+        let named = nikaia_std::block::Text::from(names.resolve(generic.name).to_string());
+        let said = a_variable_in(&nikaia_std::index::or(match result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown), &named) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { a_variable_in(&param.1, &named) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if !said { bounds.push((named, vec![])); }
+    }
     let mut sync_claim = Sync::No;
     if is_sync { sync_claim = Sync::Asserted; } else if !sync_by.is_empty() {
         let mut lambdas: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

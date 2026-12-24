@@ -341,22 +341,23 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
     Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
 }
 
-/// **Whether the package at `root` offers an entry that takes types**: a
-/// program that calls it holds a copy of the grammar (ADR-specialization-1
-/// D9), which reaches what the grammar reaches, so the package is lowered for
+/// **Whether the package at `root` offers what is copied where it is called**:
+/// a grammar's entry that takes types, or a function that exists only as
+/// copies (#5012). A program that calls it holds the copy (ADR-specialization-1
+/// D9), which reaches what the original reaches, so the package is lowered for
 /// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
 /// refusal of a private name stays the checker's.
 pub fn offers_typed_rules(root: &Path) -> bool {
     let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
         return false;
     };
-    paths.iter().any(|path| {
-        std::fs::read_to_string(path)
-            .ok()
-            .filter(|text| text.contains("grammar"))
-            .and_then(|text| parser::parse_unrefined(&text).ok())
-            .is_some_and(|parsed| parser::offers_typed_rules(&parsed))
-    })
+    let files: Vec<Parsed> = paths
+        .iter()
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .filter(|text| nikaia_compiler::grammar_types::grammar_types_may_be_copied(text))
+        .filter_map(|text| parser::parse_unrefined(&text).ok())
+        .collect();
+    !files.is_empty() && parser::offers_typed_rules(&files)
 }
 
 /// A refusal of one file as it was parsed or completed, rendered here where

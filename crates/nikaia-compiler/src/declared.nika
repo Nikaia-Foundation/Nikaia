@@ -422,8 +422,8 @@ fn declared_function(
 			reads.push(arg_name)
 		}
 	}
-	// **The bounds, where the declaration writes them** (ADR-295 D18): only a
-	// parameter with one, since every reader of this list asks for a bound.
+	// **The bounds, where the declaration writes them** (ADR-295 D18), and
+	// below a parameter without one that only the brackets say.
 	let mut bounds: Vec[(String, Vec[String])] = []
 	for generic in generics {
 		if generic.bounds.len() == 0 {
@@ -448,6 +448,21 @@ fn declared_function(
 	if ret_type != null {
 		let written = ret_type ?? return null
 		result = written_ty(names, aliases, written).parameterise(parameters)
+	}
+	// **One only the brackets say** (ADR-pointers-v1 D16, `made[T](said:
+	// String)`) is kept without a bound too, as the ledger's reader keeps it:
+	// no parameter and no result names it, and a call from another package
+	// fills it from its brackets, which this list alone tells.
+	for generic in generics {
+		if generic.bounds.len() > 0 {
+			continue
+		}
+		let named = names.resolve(generic.name).clone()
+		let said = a_variable_in(result?.clone() ?? Ty::Unknown, named)
+			|| params.iter().any(fn(param) { a_variable_in(param.1, named) })
+		if !said {
+			bounds.push((named, []))
+		}
 	}
 	// `sync(f)` is the source's promise that only `f`'s lambda may make it
 	// pause (ADR-288 D4).

@@ -252,14 +252,14 @@ fn check_program_instantiations_beside[H: CheckHost](
 	if state.flow.harvesting || world.beside.len() == 0 {
 		return
 	}
-	let mut mine: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut writes = false
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name, .. } => {
 				let written = name ?? continue
 				let spelled = world.here.text(written)
 				if state.walks_fields.contains_key(spelled) {
-					mine.insert(spelled)
+					writes = true
 				}
 			},
 			Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
@@ -269,7 +269,7 @@ fn check_program_instantiations_beside[H: CheckHost](
 							let written = name ?? continue
 							let key = f"{world.here.text(target.name)}::{world.here.text(written)}"
 							if state.walks_fields.contains_key(key) {
-								mine.insert(key)
+								writes = true
 							}
 						},
 						else => {},
@@ -279,14 +279,38 @@ fn check_program_instantiations_beside[H: CheckHost](
 			else => {},
 		}
 	}
-	if mine.len() == 0 {
+	if !writes {
 		return
 	}
 	// **This unit's own calls win**, because they were typed by the walk that
 	// also holds the spans: the two agree, and a harvest that disagreed would
-	// be a second answer to a question already answered.
-	for (key, fields) in host.instantiations_beside(state.modules, mine) {
-		state.facts.unrolled.entry(key).or_insert(fields)
+	// be a second answer to a question already answered. A copy of another
+	// file's walk is kept too: it may call one of this unit's (#5012).
+	for said in host.instantiations_beside(state.modules) {
+		for (key, fields) in said.unrolled {
+			state.facts.unrolled.entry(key.clone()).or_insert(fields.clone())
+		}
+		state.facts.copies_through.extend(said.copies_through.clone())
+		state.facts.slot_calls.extend(said.slot_calls.clone())
+	}
+}
+
+/// What this unit's shape walks hand on, for the other files' units.
+fn check_program_slot_calls_said(mut state: CheckState, world: ref CheckWorld) sync {
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let written = world.here.text(name ?? continue)
+				if !state.walks_fields.contains_key(written) {
+					continue
+				}
+				let said = check_program_slot_calls(state, world, written)
+				if said.len() > 0 {
+					state.facts.slot_calls.insert(written.clone(), said)
+				}
+			},
+			else => {},
+		}
 	}
 }
 
@@ -729,7 +753,8 @@ fn check_program_field_copies[H: CheckHost](
 /// writes a type the body holds, `schema(field.ty)` or `schema(it)`, needs a
 /// copy for each type that one may stand for, which is the copy's own type
 /// and every type it is made of, its parts and its fields' types, as far as
-/// they reach. Only a function of this unit, which writes its copies.
+/// they reach. What the walks of the other files call is asked too, since one
+/// of their copies may call one this unit writes (#5012).
 fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) sync {
 	let mut pending: Vec[(String, String)] = []
 	for (key, _) in state.facts.unrolled {
@@ -773,7 +798,9 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 			}
 			held_types.extend(of_fields)
 		}
-		for (called, by_a_binding) in check_program_slot_calls(state, world, next.0) {
+		let mut handed_on = check_program_slot_calls(state, world, next.0)
+		handed_on.extend(state.facts.slot_calls.get(next.0)?.clone() ?? collections::BTreeMap())
+		for (called, by_a_binding) in handed_on {
 			// One that walks several is copied for the types its call hands on
 			// together, above (#4711), never for one alone.
 			if check_walk_names(state.walks_fields.get(called)?.clone() ?? "").len() > 1 {
@@ -867,7 +894,7 @@ fn check_program_slot_call(
 	out.insert(callee.clone(), so_far && binding)
 }
 
-/// The functions of this unit with a type in their parameter list that the
+/// The functions of the package with a type in their parameter list that the
 /// body of `name` calls with a type it holds rather than one it names; `true`
 /// where every such call hands on the type a loop's binding holds, `p.ty`.
 fn check_program_slot_calls(
@@ -897,15 +924,15 @@ fn check_program_slot_calls(
 										else => continue,
 									}
 									if check_core_a_held_type(world, index)
-										&& state.walks_fields.contains_key(called)
-										&& check_program_declares(world, called) {
+										&& state.walks_fields.contains_key(called) {
 										check_program_slot_call(out, called, true)
 									}
 									continue
 								},
 								else => continue,
 							}
-							if !check_program_declares(world, callee) {
+							if !state.walks_fields.contains_key(callee)
+								&& !check_program_declares(world, callee) {
 								continue
 							}
 							for slot in check_core_slots(world, callee) {
@@ -966,7 +993,25 @@ fn check_program_declares(world: ref CheckWorld, name: String) -> bool {
 /// the result (`CheckWorld::package`) instead of working it out again over
 /// the files beside it.
 pub fn check_program_package(files: ref Vec[ParsedView]) -> CheckPackage {
-	let mut walks_fields: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let walks_fields = check_program_walks(files, none)
+	let mut boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	item_contain_themselves(files, boxed_members)
+	return CheckPackage {
+		names_read: check_core_names_read(files, true),
+		walks_fields: walks_fields,
+		boxed_members: boxed_members,
+	}
+}
+
+/// **The shape walks of a package** (ADR-304 D4, ADR-type-kinds-v1 D1, D2 and
+/// D11) and what each walks, over its every file; `beside` holds the same of
+/// the functions other packages hand it a copy of (ADR-specialization-1 D9).
+pub fn check_program_walks(
+	files: ref Vec[ParsedView],
+	beside: ref collections::BTreeMap[String, String],
+) -> collections::BTreeMap[String, String] {
+	let mut walks_fields = beside.clone()
 	for file in files {
 		check_function_field_walks(file, walks_fields)
 	}
@@ -980,11 +1025,5 @@ pub fn check_program_package(files: ref Vec[ParsedView]) -> CheckPackage {
 			changed = check_function_methods_through(file, walks_fields) || changed
 		}
 	}
-	let mut boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-	item_contain_themselves(files, boxed_members)
-	return CheckPackage {
-		names_read: check_core_names_read(files, true),
-		walks_fields: walks_fields,
-		boxed_members: boxed_members,
-	}
+	return walks_fields
 }

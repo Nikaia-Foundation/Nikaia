@@ -49,6 +49,9 @@ struct GrammarPackagesWalk {
 	made: collections::BTreeSet[String],
 	bound: Vec[winnow_grammar::Symbol],
 	read: collections::BTreeSet[String],
+	/// The library's own copies of a third package's functions, each with the
+	/// path this package calls the function by (`grammar_types_handed_on`).
+	on: collections::BTreeMap[String, String],
 }
 
 impl GrammarPackagesWalk {
@@ -71,7 +74,7 @@ impl GrammarPackagesWalk {
 	}
 }
 
-/// **Whether a function exists only as copies**, one per build-time value it
+/// **Whether a function is copied where it is called**, one per build-time value it
 /// is given (ADR-specialization-1 D1, ADR-333 D3): a `comptime` or `comptime?`
 /// parameter, or one of a reflected field.
 pub fn grammar_packages_made(
@@ -94,13 +97,15 @@ pub fn grammar_packages_made(
 /// `pub` grammar, `comptime` and copied function of `wanted`, named
 /// `grammar_packages_copied` and with the library's `names` written by
 /// `package`, those in `made` by their copies' names, and the file's `use`s,
-/// which they are written under. The copied names they reach go into `read`.
+/// which they are written under. The copied names they reach go into `read`,
+/// and the third packages' functions of `on` they call, by their paths.
 pub fn grammar_packages_taken(
 	items: ref Vec[Spanned[Item]],
 	wanted: ref collections::BTreeSet[String],
 	package: String,
 	names: ref collections::BTreeSet[String],
 	made: ref collections::BTreeSet[String],
+	on: ref collections::BTreeMap[String, String],
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 	mut read: collections::BTreeSet[String],
@@ -112,6 +117,7 @@ pub fn grammar_packages_taken(
 		made: made.clone(),
 		bound: [],
 		read: collections::BTreeSet(),
+		on: on.clone(),
 	}
 	for item in items {
 		walk.bound = []
@@ -656,7 +662,12 @@ fn grammar_packages_expr(
 					let path: Vec[winnow_grammar::Symbol] = [intern(walk.package), name]
 					expr = Expr::Path(path, id)
 				}
+				return
 			}
+			let path: String = walk.on.get(words.resolve(name))?.clone() ?? return
+			let (package, named) = path.split_once("::") ?? return
+			expr = Expr::Variable(intern(grammar_packages_made_name(package, named)), id)
+			walk.read.insert(path)
 		},
 		Expr::Path(segments, _) => grammar_packages_path(segments, words, intern, walk),
 		Expr::StructLit { name, fields, id } => {

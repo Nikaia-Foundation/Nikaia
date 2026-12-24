@@ -241,6 +241,10 @@ pub struct CheckFacts {
 	/// caller calls the callee's copy for these types, its own where one is
 	/// `$P` (`open_copies`).
 	pub copies_through: collections::BTreeSet[(String, String, String)],
+	/// **The calls of each shape walk of another file that hand on a type it
+	/// holds** (`check_program_slot_calls`), by the walk: said by that file's
+	/// harvest, for the unit that writes the copies.
+	pub slot_calls: collections::BTreeMap[String, collections::BTreeMap[String, bool]],
 	/// The comparisons of two kinds, decided per copy (ADR-type-kinds-v1 D6).
 	pub kind_compares: collections::BTreeSet[i64],
 	/// The paths that are `T::name` (ADR-type-kinds-v1 D2).
@@ -1694,6 +1698,7 @@ impl CheckFacts {
 			kind_handed: collections::BTreeMap(),
 			public_shape_walks: [],
 			copies_through: collections::BTreeSet(),
+			slot_calls: collections::BTreeMap(),
 			kind_compares: collections::BTreeSet(),
 			reflected_names: collections::BTreeSet(),
 			reflected_docs: collections::BTreeSet(),

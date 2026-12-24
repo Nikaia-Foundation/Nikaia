@@ -2589,17 +2589,31 @@ fn check_core_call_filled[H: CheckHost](
 	return substitute(declared, by_brackets)
 }
 
-/// The type parameters of the function `name` this file declares, in the
-/// order written.
+/// The type parameters of the function `name` this file or another of the
+/// package declares, in the order written.
 fn check_core_call_type_parameters(world: ref CheckWorld, name: String) -> Vec[String] sync {
+	let found = check_core_call_type_parameters_in(world.here, name)
+	if found.len() > 0 {
+		return found
+	}
+	for other in world.beside {
+		let theirs = check_core_call_type_parameters_in(other, name)
+		if theirs.len() > 0 {
+			return theirs
+		}
+	}
+	return found
+}
+
+fn check_core_call_type_parameters_in(file: ref ParsedView, name: String) -> Vec[String] sync {
 	let mut found: Vec[String] = []
-	for item in world.here.items {
+	for item in file.items {
 		match item.node {
 			Item::Fn { name: written, generics, .. } => {
 				let called = written ?? continue
-				if world.here.text(called) == name {
+				if file.text(called) == name {
 					for generic in generics {
-						found.push(world.here.text(generic.name).clone())
+						found.push(file.text(generic.name).clone())
 					}
 					return found
 				}

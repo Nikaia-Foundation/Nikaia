@@ -393,7 +393,10 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     state.collect_types(world);
     state.collect_copies(world);
     check_program_program(state, world, host);
-    if harvesting { return; }
+    if harvesting {
+        check_program_slot_calls_said(state, world);
+        return;
+    }
     check_program_instantiations_beside(state, world, host);
     check_program_unroll(state, world, host);
     check_core_place_returned(state, world);

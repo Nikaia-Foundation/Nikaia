@@ -93,11 +93,16 @@ pub struct GrammarTypesPackage {
     pub made: collections::BTreeSet<String>,
     pub offered: collections::BTreeSet<(String, String)>,
     pub asked: Vec<GrammarTypesShared>,
+    pub open: collections::BTreeSet<String>,
+    pub shapes_walked: collections::BTreeMap<String, String>,
+    pub shapes_beside: collections::BTreeMap<String, String>,
+    pub copied: collections::BTreeSet<String>,
+    pub taken: collections::BTreeSet<String>,
 }
 
-pub fn grammar_types_package() -> GrammarTypesPackage { GrammarTypesPackage { rules: collections::BTreeSet::new(), chooses: false, shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), declared: collections::BTreeSet::new(), made: collections::BTreeSet::new(), offered: collections::BTreeSet::new(), asked: vec![] } }
+pub fn grammar_types_package() -> GrammarTypesPackage { GrammarTypesPackage { rules: collections::BTreeSet::new(), chooses: false, shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), declared: collections::BTreeSet::new(), made: collections::BTreeSet::new(), offered: collections::BTreeSet::new(), asked: vec![], open: collections::BTreeSet::new(), shapes_walked: collections::BTreeMap::new(), shapes_beside: collections::BTreeMap::new(), copied: collections::BTreeSet::new(), taken: collections::BTreeSet::new() } }
 
-pub fn grammar_types_needed(package: &GrammarTypesPackage) -> bool { !package.rules.is_empty() || package.chooses }
+pub fn grammar_types_needed(package: &GrammarTypesPackage) -> bool { !package.rules.is_empty() || package.chooses || !package.taken.is_empty() }
 
 pub(crate) fn grammar_types_reworded(ty: &Type, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Type {
     let mut copy = ty.clone();
@@ -177,9 +182,10 @@ pub fn grammar_types_read(items: &[Spanned<Item>], words: &winnow_grammar::Inter
                 package.declared.insert(format!("{}", words.resolve(name)));
                 package.made.insert(format!("{}", words.resolve(name)));
             },
-            Item::Fn { name, receiver, args, .. } => {
-                let name = *name;
+            Item::Fn { name, receiver, args, is_public, .. } => {
+                let is_public = *is_public; let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if is_public { package.open.insert(format!("{}", words.resolve(called))); }
                 if receiver.is_none() && grammar_packages_made(args, words, aliases) { package.made.insert(format!("{}", words.resolve(called))); }
             },
             Item::Grammar(def) => {
@@ -223,7 +229,7 @@ pub fn grammar_types_read(items: &[Spanned<Item>], words: &winnow_grammar::Inter
 #[allow(clippy::too_many_arguments)]
 pub fn grammar_types_call(items: &mut Vec<Spanned<Item>>, file: i64, spans: &collections::BTreeMap<u32, Span>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, share: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, package: &mut GrammarTypesPackage) -> Option<GrammarTypesRefusal> {
     if package.rules.is_empty() { return None; }
-    let mut walk = GrammarTypesWalk { putting: false, bound: collections::BTreeMap::new(), rules: package.rules.copy_owned(), aliases: aliases.copy_owned(), calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from("") };
+    let mut walk = GrammarTypesWalk { putting: false, bound: collections::BTreeMap::new(), rules: package.rules.copy_owned(), aliases: aliases.copy_owned(), calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from(""), copied: collections::BTreeSet::new(), taken: collections::BTreeSet::new() };
     for item in items.iter_mut() { grammar_types_walk_item(&mut (*item).node, words, &mut *intern, &mut walk); }
     if walk.refused_at.is_some() {
         let at = nikaia_std::index::or(parsed_span_of(spans, nikaia_std::index::or(walk.refused_at, || 0u32)), || Span { start: 0, end: 0 });
@@ -243,10 +249,105 @@ pub(crate) fn grammar_types_item_name(owner: &str) -> String {
     grammar_packages_copied(package, named)
 }
 
+pub fn grammar_types_walked(package: &mut GrammarTypesPackage, walked: collections::BTreeMap<String, String>) {
+    for name in walked.keys() { if !name.contains('$') && !name.contains("::") && !package.shapes_beside.contains_key(nikaia_std::index::as_text(&name)) { package.made.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    package.shapes_walked = walked;
+}
+
+pub(crate) fn grammar_types_offers(package: &GrammarTypesPackage) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for name in package.open.iter() { if package.shapes_walked.contains_key(nikaia_std::index::as_text(&name)) { out.push(nikaia_std::block::Text::from(name.to_string())); } }
+    out
+}
+
+pub fn grammar_types_copied_elsewhere(package: &GrammarTypesPackage) -> bool { !package.offered.is_empty() || !grammar_types_offers(package).is_empty() }
+
+pub fn grammar_types_may_be_copied(text: &str) -> bool {
+    if text.contains("grammar") { return true; }
+    for part in text.split("fn ").skip(1) {
+        let (named, _) = match part.split_once('(') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if named.contains('[') { return true; }
+    }
+    false
+}
+
+pub fn grammar_types_paths_called(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, String> {
+    let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for file in files.iter() {
+        for item in file.items.iter() {
+            match &item.node {
+                Item::Fn { generics, body, .. } => { if !generics.is_empty() {
+                    for expr in visited_in_block(body) {
+                        match expr {
+                            Expr::Path(segments, _) => { if segments.len() == 2 { out.insert(path_text(segments, file.words), String::from("")); } },
+                            _ => { },
+                        }
+                    }
+                } },
+                _ => { },
+            }
+        }
+    }
+    out
+}
+
+pub fn grammar_types_copied_beside(package: &mut GrammarTypesPackage, theirs: &GrammarTypesPackage, called: &str) {
+    for name in grammar_types_offers(theirs) {
+        package.copied.insert(format!("{}::{}", called, name));
+        let copy = grammar_packages_made_name(called, &name);
+        for kind in ["", "$at ", "$functions ", "$beside "] {
+            let said: String = match match theirs.shapes_walked.get(nikaia_std::index::as_text(&(format!("{}{}", kind, name)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            package.shapes_beside.insert(format!("{}{}", kind, copy), said);
+        }
+    }
+}
+
+pub fn grammar_types_take(items: &mut Vec<Spanned<Item>>, words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, package: &mut GrammarTypesPackage) -> bool {
+    if package.copied.is_empty() { return false; }
+    let none: collections::BTreeMap<String, Type> = collections::BTreeMap::new();
+    let mut walk = grammar_types_putting(&none);
+    walk.putting = false;
+    walk.aliases = aliases.copy_owned();
+    walk.copied = package.copied.copy_owned();
+    for item in items.iter_mut() { grammar_types_walk_item(&mut (*item).node, words, &mut *intern, &mut walk); }
+    let met = !walk.taken.is_empty();
+    package.taken.extend(walk.taken);
+    met
+}
+
+pub(crate) fn grammar_types_take_named(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
+    match expr {
+        Expr::Path(segments, id) => {
+            let id = *id;
+            if segments.len() != 2 { return; }
+            let path = unaliased_in(&walk.aliases, &format!("{}::{}", words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })));
+            if !walk.copied.contains(nikaia_std::index::as_text(&path)) { return; }
+            let (package, named) = match path.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return };
+            *expr = Expr::Variable(intern(&grammar_packages_made_name(package, named)), id);
+            walk.taken.insert(path);
+        },
+        _ => { },
+    }
+}
+
+pub fn grammar_types_handed_on(theirs: &GrammarTypesPackage, there: &str, here: &str, on: &mut collections::BTreeMap<String, String>) {
+    for path in theirs.taken.iter() {
+        let (package, named) = match path.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ::core::convert::AsRef::<str>::as_ref(&(package)) == ::core::convert::AsRef::<str>::as_ref(&(there)) { on.insert(grammar_packages_made_name(package, named), format!("{}::{}", here, named)); }
+    }
+}
+
 pub fn grammar_types_asked_of_package(package: &GrammarTypesPackage, called: &str) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for asked in package.asked.iter() {
         let (from, named) = match asked.owner.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ::core::convert::AsRef::<str>::as_ref(&(from)) == ::core::convert::AsRef::<str>::as_ref(&(called)) { out.insert(nikaia_std::block::Text::from(named.to_string())); }
+    }
+    for path in package.taken.iter() {
+        let (from, named) = match path.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
         if ::core::convert::AsRef::<str>::as_ref(&(from)) == ::core::convert::AsRef::<str>::as_ref(&(called)) { out.insert(nikaia_std::block::Text::from(named.to_string())); }
     }
     out
@@ -983,9 +1084,11 @@ pub(crate) struct GrammarTypesWalk {
     pub(crate) call_ids: Vec<u32>,
     pub(crate) refused_at: Option<u32>,
     pub(crate) refused_callee: String,
+    pub(crate) copied: collections::BTreeSet<String>,
+    pub(crate) taken: collections::BTreeSet<String>,
 }
 
-pub(crate) fn grammar_types_putting(bound: &collections::BTreeMap<String, Type>) -> GrammarTypesWalk { GrammarTypesWalk { putting: true, bound: bound.copy_owned(), rules: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from("") } }
+pub(crate) fn grammar_types_putting(bound: &collections::BTreeMap<String, Type>) -> GrammarTypesWalk { GrammarTypesWalk { putting: true, bound: bound.copy_owned(), rules: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), calls: vec![], call_ids: vec![], refused_at: None, refused_callee: String::from(""), copied: collections::BTreeSet::new(), taken: collections::BTreeSet::new() } }
 
 pub(crate) fn grammar_types_walk_item(item: &mut Item, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
     match item {
@@ -994,6 +1097,34 @@ pub(crate) fn grammar_types_walk_item(item: &mut Item, words: &winnow_grammar::I
         Item::Bench { body, .. } => { grammar_types_walk_block(&mut *body, words, &mut &mut *intern, walk); },
         Item::Comptime { value, .. } => { grammar_types_walk_expr(&mut *value, words, &mut &mut *intern, walk); },
         Item::Impl { methods, .. } => { for method in methods.iter_mut() { grammar_types_walk_item(&mut (*method).node, words, &mut &mut *intern, walk); } },
+        Item::Grammar(def) => { if !walk.copied.is_empty() { for rule in def.rules.iter_mut() { grammar_types_walk_alts(&mut (*rule).alts, words, &mut &mut *intern, walk); } } },
+        _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn grammar_types_walk_alts(alts: &mut Vec<GrammarAlt>, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
+    for alt in alts.iter_mut() {
+        grammar_types_walk_pattern(&mut (*alt).pattern.node, words, &mut &mut *intern, walk);
+        grammar_types_walk_else(&mut (*alt).action, words, &mut &mut *intern, walk);
+    }
+}
+
+pub(crate) fn grammar_types_walk_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
+    match pattern {
+        Pattern::Seq(parts) => { for part in parts.iter_mut() { grammar_types_walk_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } },
+        Pattern::Choice(parts) => { for part in parts.iter_mut() { grammar_types_walk_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_walk_pattern(&mut pat.node, words, &mut &mut *intern, walk); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_walk_pattern(&mut pat.node, words, &mut &mut *intern, walk); },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_walk_pattern(&mut pat.node, words, &mut &mut *intern, walk); },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_types_walk_pattern(&mut inner.node, words, &mut &mut *intern, walk); },
+        Pattern::Guard { cond, .. } => { grammar_types_walk_expr(&mut *cond, words, &mut &mut *intern, walk); },
+        Pattern::Fold(spec) => {
+            grammar_types_walk_expr(&mut spec.init, words, &mut &mut *intern, walk);
+            grammar_types_walk_expr(&mut spec.step, words, &mut &mut *intern, walk);
+            grammar_types_walk_maybe(&mut spec.merge, words, &mut &mut *intern, walk);
+        },
+        Pattern::Choose { arms, .. } => { for arm in arms.iter_mut() { grammar_types_walk_alts(&mut (*arm).alts, words, &mut &mut *intern, walk); } },
         _ => { },
     }
 }
@@ -1140,7 +1271,7 @@ pub(crate) fn grammar_types_walk_expr(expr: &mut Expr, words: &winnow_grammar::I
         Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); grammar_types_walk_expr(&mut *body, words, &mut &mut *intern, walk); },
         _ => { },
     }
-    if walk.putting { grammar_types_put_in(expr, words, &mut &mut *intern, &walk); } else { grammar_types_ask(expr, words, &mut &mut *intern, walk); }
+    if walk.putting { grammar_types_put_in(expr, words, &mut &mut *intern, &walk); } else if !walk.copied.is_empty() { grammar_types_take_named(expr, words, &mut &mut *intern, walk); } else { grammar_types_ask(expr, words, &mut &mut *intern, walk); }
 }
 
 pub(crate) fn grammar_types_visit_stmt(stmt: &mut Stmt, words: &winnow_grammar::InternerContext, walk: &GrammarTypesWalk) {

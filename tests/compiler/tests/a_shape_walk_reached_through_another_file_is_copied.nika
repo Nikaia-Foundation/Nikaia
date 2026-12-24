@@ -1,0 +1,49 @@
+// #5012: `main` calls `twice` of one file, which hands its type on to `count`
+// of another: the copy of `count` is written by its own file, which finds the
+// call only through `twice`'s copy. `listed` calls `made[f.ty]` of another file,
+// one copy for each field's type, and `main` calls `made[i64]` directly. `label` takes
+// the type itself, in a place of its parameter list.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/app/src"]).run()
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		"app/src/count.nika",
+		tmp,
+		"pub fn count[S: Struct](_s: ref S) -> i64 {\n\tlet mut n = 0\n\tfor _f in S::fields { n += 1 }\n\treturn n\n}\n\npub fn made[T](word: String) -> String {\n\treturn match T::kind {\n\t\tI64 => f\"number {word}\",\n\t\telse => f\"other {word}\",\n\t}\n}\n\npub fn label[T](T) -> String { return T::name.clone() }\n",
+	)
+	fs::write(
+		"app/src/through.nika",
+		tmp,
+		"pub fn twice[S: Struct](s: ref S) -> String { return f\"{count(s)} {count(s)}\" }\n\npub fn listed[S: Struct](_s: ref S) -> String {\n\tlet mut out = \"\"\n\tfor f in S::fields { out.push_str(f\"{made[f.ty](f.name)};\") }\n\treturn out\n}\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"struct Books { shelf: String, count: i64, }\n\nfn main() throws {\n\tlet books = Books { shelf: \"n\", count: 1 }\n\tprintln(twice(books))\n\tprintln(listed(books))\n\tprintln(made[i64](\"x\"))\n\tprintln(label(Books))\n}\n",
+	)
+	said(tmp, "run")
+}

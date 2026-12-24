@@ -17,6 +17,7 @@ pub(crate) struct GrammarPackagesWalk {
     pub(crate) made: collections::BTreeSet<String>,
     pub(crate) bound: Vec<winnow_grammar::Symbol>,
     pub(crate) read: collections::BTreeSet<String>,
+    pub(crate) on: collections::BTreeMap<String, String>,
 }
 
 impl GrammarPackagesWalk {
@@ -37,9 +38,9 @@ pub fn grammar_packages_made(args: &[FnArg], words: &winnow_grammar::InternerCon
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
+pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTreeSet<String>, package: &str, names: &collections::BTreeSet<String>, made: &collections::BTreeSet<String>, on: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, read: &mut collections::BTreeSet<String>) -> Vec<Spanned<Item>> {
     let mut out: Vec<Spanned<Item>> = vec![];
-    let mut walk = GrammarPackagesWalk { package: nikaia_std::block::Text::from(package.to_string()), names: names.copy_owned(), made: made.copy_owned(), bound: vec![], read: collections::BTreeSet::new() };
+    let mut walk = GrammarPackagesWalk { package: nikaia_std::block::Text::from(package.to_string()), names: names.copy_owned(), made: made.copy_owned(), bound: vec![], read: collections::BTreeSet::new(), on: on.copy_owned() };
     for item in items.iter() {
         walk.bound = vec![];
         match &item.node {
@@ -346,7 +347,15 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
                     let path: Vec<winnow_grammar::Symbol> = vec![intern(&walk.package), name];
                     *expr = Expr::Path(path, id);
                 }
+                return;
             }
+            let path: String = match match walk.on.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return };
+            let (package, named) = match path.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return };
+            *expr = Expr::Variable(intern(&grammar_packages_made_name(package, named)), id);
+            walk.read.insert(path);
         },
         Expr::Path(segments, _) => { grammar_packages_path(&mut *segments, words, &mut &mut *intern, walk); },
         Expr::StructLit { .. } => {
