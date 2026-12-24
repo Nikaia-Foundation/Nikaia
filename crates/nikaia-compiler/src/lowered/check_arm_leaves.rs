@@ -486,7 +486,7 @@ impl CheckState {
         let chosen = matches!(value, Expr::If { .. } | Expr::Match { .. });
         if !chosen { return false; }
         let leaves = self.value_leaves(world, value);
-        !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { self.a_text_bytes_view(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { self.a_text_bytes_view(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

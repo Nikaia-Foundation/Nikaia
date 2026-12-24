@@ -1809,6 +1809,12 @@ pub(crate) fn renamed_result(result: Option<&Ty>, renames: &collections::BTreeMa
     }
 }
 
+pub fn after_last_path(name: &str) -> &str {
+    let (before, last) = match name.rsplit_once(':') { Some(__nikaia_value) => __nikaia_value, None => return name };
+    if before.ends_with(':') { return last; }
+    nikaia_std::index::or(name.rsplit("::").next(), || "")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MethodIndex {
     pub keys: collections::BTreeMap<String, Vec<String>>,

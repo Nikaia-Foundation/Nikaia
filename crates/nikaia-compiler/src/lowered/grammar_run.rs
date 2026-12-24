@@ -54,7 +54,7 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
     let triple = host.build_target();
     let cargo = nikaia_std::index::or(env::var("CARGO"), || "cargo".into());
     let no_config: Vec<String> = vec![];
-    let no_env: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let no_config = no_config;
+    let no_env: Vec<(String, String)> = vec![];
     let names = cr_std_tree(&manifest_path, &manifest, &triple, &cargo, &no_config, false, &nikaia_std::fs::path::display(&(host.where_tools_start())), &no_env, &no_config).await; #[allow(clippy::redundant_locals)] let held = held;
     if names != held {
         match grammar_run_write_if_changed(&manifest_path, &format!("{}{}", manifest, cr_std_tree_profile(&names)), &host.unique_beside(&manifest_path)).await {

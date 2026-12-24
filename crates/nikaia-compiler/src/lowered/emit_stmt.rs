@@ -755,7 +755,10 @@ impl EmitState {
     pub(crate) fn emit_stmt_annotation<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: Option<&Type>, at: i64, count: &Count, kept: bool) -> String {
         if ty.is_none() {
             let found = match self.facts.number_lets.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-            return format!(": {}", found);
+            let shared = match found.strip_prefix("Shared<") { Some(__nikaia_value) => __nikaia_value, None => return format!(": {}", found) };
+            let crossings = host.crossings_are_possible();
+            let hull = self.written_name(world, crossings, walk.trusting, "Shared", &count);
+            return format!(": {}<{}", hull, shared);
         }
         if kept || self.facts.text_bytes_typed_lets.contains(&at) { return String::from(""); }
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
