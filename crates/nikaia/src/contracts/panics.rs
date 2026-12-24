@@ -19,12 +19,15 @@ use crate::ast::Expr;
 use crate::check::{Checked, MethodCalls};
 use crate::parser::Parsed;
 use nikaia_compiler::panics::{self as nika, PanicFacts, PanicsGraph};
+use nikaia_compiler::prove_run::{self, ProveKept};
 use nikaia_compiler::throws::MethodsCalled;
 
 /// Give every function of this package its `panics`; a unit `proved_as`
 /// names is lowered as that parse, which takes the unit's proof
 /// (ADR-prover-loops-v1 D18); a unit `walked_as` names is proved as that
-/// parse, which hands it its proof (`nikaia test`, D18).
+/// parse, which hands it its proof (`nikaia test`, D18); `kept` is what the
+/// `requires` proofs left of each unit, by its place (#5018).
+#[allow(clippy::too_many_arguments)]
 pub fn infer(
     ledger: &mut Ledger,
     units: &[&Parsed],
@@ -33,6 +36,7 @@ pub fn infer(
     library: &Ledger,
     resolved: &BTreeMap<String, MethodCalls>,
     checked: &[Checked],
+    kept: &BTreeMap<usize, ProveKept>,
 ) {
     let mut graph = PanicsGraph {
         methods: resolved
@@ -121,7 +125,11 @@ pub fn infer(
         summed_facts[at].get_or_init(|| {
             let empty = crate::check::CheckFacts::empty();
             let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
-            with_summaries(walking[at], facts, own, library)
+            // A unit walked as another parse was not proved as it.
+            let kept = kept
+                .get(&at)
+                .filter(|_| std::ptr::eq(walking[at], units[at]));
+            with_summaries(walking[at], facts, own, library, kept)
         })
     };
     // **Only what the unit published, read before the package's ledger**
@@ -324,18 +332,12 @@ pub fn infer(
     nika::panics_settle(&graph, ledger);
 }
 
-/// **The unit proved as the build proves it, from the ledger's check**
-/// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
-/// package is proved for the build.
-pub(super) fn proved_for_the_ledger(
+/// The claims and `comptime`s a unit's proof is asked with.
+fn asked_with(
     parsed: &Parsed,
-    facts: Option<&crate::check::CheckFacts>,
-    own: &Ledger,
-    library: &Ledger,
-) -> crate::prove::Proved {
-    let empty = crate::check::CheckFacts::empty();
-    let facts = facts.unwrap_or(&empty);
-    let claims: BTreeSet<(i64, i64)> = facts.claims.keys().cloned().collect();
+    facts: &crate::check::CheckFacts,
+) -> (BTreeSet<(i64, i64)>, crate::prove::Comptimes) {
+    let claims = facts.claims.keys().cloned().collect();
     let comptimes = crate::prove::comptimes_of(
         parsed,
         &facts.comptime_values,
@@ -349,21 +351,58 @@ pub(super) fn proved_for_the_ledger(
         &facts.unfit_numbers,
         &facts.map_indices,
     );
-    crate::prove::prove(parsed, own, library, &claims, &comptimes, None)
+    (claims, comptimes)
+}
+
+/// **The unit proved as the build proves it, from the ledger's check**
+/// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
+/// package is proved for the build, and what [`infer`] takes of the proof
+/// (#5018).
+pub(super) fn proved_for_the_ledger(
+    parsed: &Parsed,
+    facts: Option<&crate::check::CheckFacts>,
+    own: &Ledger,
+    library: &Ledger,
+) -> (nikaia_compiler::ledger_items::UnitPreconditions, ProveKept) {
+    let empty = crate::check::CheckFacts::empty();
+    let (claims, comptimes) = asked_with(parsed, facts.unwrap_or(&empty));
+    let proved = crate::prove::prove(parsed, own, library, &claims, &comptimes, None);
+    let spelled = parsed.words_spelled();
+    let kept = prove_run::prove_kept(
+        claims,
+        &comptimes,
+        &spelled,
+        &proved.asked,
+        proved.summaries,
+        own,
+    );
+    let found = nikaia_compiler::ledger_items::UnitPreconditions {
+        published: proved.published,
+        asked: proved.asked,
+    };
+    (found, kept)
 }
 
 /// **The unit's facts with the result summaries its check proves** (ADR-359
 /// D14, #2684): the ledger's check proves nothing (#727), so the private
 /// functions' summaries the program's check hands its lowering are proved
 /// here, by the same prover, and the lowering's question matches the
-/// ledger's.
+/// ledger's. The `requires` proof's are taken where they still hold (#5018).
 fn with_summaries(
     parsed: &Parsed,
     facts: &crate::check::CheckFacts,
     own: &Ledger,
     library: &Ledger,
+    kept: Option<&ProveKept>,
 ) -> crate::check::CheckFacts {
+    let (claims, comptimes) = asked_with(parsed, facts);
+    let spelled = parsed.words_spelled();
     let mut summed = facts.clone();
-    summed.summaries = proved_for_the_ledger(parsed, Some(facts), own, library).summaries;
+    summed.summaries = match kept
+        .filter(|kept| prove_run::prove_still_holds(kept, &claims, &comptimes, &spelled, own))
+    {
+        Some(kept) => kept.summaries.clone(),
+        None => crate::prove::prove(parsed, own, library, &claims, &comptimes, None).summaries,
+    };
     summed
 }

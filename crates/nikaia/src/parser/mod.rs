@@ -431,6 +431,16 @@ impl Parsed {
             .expect("the kept call was built under the lock")
     }
 
+    /// Every word the file's interner holds, its holes' parsed so far among
+    /// them: each name a walk of the file reads is one (#5018). The platform's
+    /// part of `prove_run::prove_kept` (ADR-platform-layer-v1): Nikaia's
+    /// interner has no walk over its words.
+    pub(crate) fn words_spelled(&self) -> std::collections::BTreeSet<String> {
+        (0..self.interner.len() as u32)
+            .map(|at| self.interner.resolve(Symbol::from_index(at)).to_text())
+            .collect()
+    }
+
     /// The same file with only the items `keep` says yes to.
     ///
     /// **The interner travels with them**, which is the whole reason this is a
