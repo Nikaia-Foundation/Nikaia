@@ -3,29 +3,29 @@ asserts in tests/a_let_mut_of_a_call_is_read_through_its_fields.nika: 48 - not p
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:25  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:29  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:29  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:30  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:30  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:31  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:31  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:32  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:32  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:38  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:38  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:40  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:40  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:42  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:42  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:39  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:39  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:41  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:41  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:64  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:68  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:69  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:70  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:71  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:97  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:97  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:98  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:98  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:99  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:99  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  assert(g.mask >= 0 && g.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  assert(g.mask >= 0 && g.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:101  assert(g.mask >= 0 && g.mask < 1099511627776)  proved
-  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:102  assert(g.mask >= 0 && g.mask < 1099511627776)  proved
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  derived  g_of: 0 <= mask, proved at the calls on lines 69
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  derived  made: 0 <= m, m < 1152921504606846976, proved at the calls on lines 30, 39
   tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  written  the rule of `T`: mask: checked at 8 points

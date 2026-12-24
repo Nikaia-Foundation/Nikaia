@@ -5,14 +5,14 @@ asserts in tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.ni
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:22  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:32  assert(t.mask >= 0 && t.mask < 1000000)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:32  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:32  assert(t.mask >= 0 && t.mask < 1000000)  proved
+  tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:32  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:33  assert(t.mask >= 0 && t.mask < 1000000)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:33  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:34  assert(t.mask >= 0 && t.mask < 1000000)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:34  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:35  assert(t.mask >= 0 && t.mask < 1000000)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:35  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
-  tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:36  assert(t.mask >= 0 && t.mask < 1000000)  proved
-  tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:36  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika  written  the rule of `T`: the mask is small: checked at 5 points
     tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:17  at a `return` of a method that changes it  proved
     tests/a_generic_structs_field_a_mut_self_method_writes_is_followed.nika:20  where a method that changes it ends  proved

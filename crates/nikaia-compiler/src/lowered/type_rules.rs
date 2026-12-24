@@ -1008,11 +1008,7 @@ pub(crate) fn tr_rewrite_leaving(words: &winnow_grammar::InternerContext, intern
             Some(ref last) => !matches!(last.node, Stmt::Return(_)),
         };
         if !returns && falls_through {
-            let at = match body.stmts.last() {
-                None => tr_span(span),
-                Some(ref last) => tr_span(&last.span),
-            };
-            let end = Span { start: at.end, end: at.end };
+            let end = if span.end > span.start { Span { start: unsafe { nikaia_std::proven::sub::<u32>(span.end, 1u32) }, end: span.end } } else { tr_span(span) };
             body.stmts.extend(tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, type_name, &base, &end));
         }
         if returns {

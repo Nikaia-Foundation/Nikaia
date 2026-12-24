@@ -3,10 +3,10 @@ asserts in tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_tha
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:36  assert(self.slots.len() == 4)  proved
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:43  assert(self.slots.len() == 4)  proved
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:49  assert(ring.slots.len() == 4)  proved
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:49  assert(r.slots.len() == 4)  proved
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:50  assert(r.slots.len() == 4)  proved
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:51  assert(r.slots.len() == 4)  proved
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:52  assert(r.slots.len() == 4)  proved
-  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:53  assert(r.slots.len() == 4)  proved
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  derived  add_last: 0 <= n, proved at the calls on lines 50, 51
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  derived  count_first: 0 < self.slots.len(), 0 <= n, n <= self.slots.len(), n < self.slots.len(), proved at the calls on lines 52
   tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  derived  fail: 0 <= n, proved at the calls on lines 31

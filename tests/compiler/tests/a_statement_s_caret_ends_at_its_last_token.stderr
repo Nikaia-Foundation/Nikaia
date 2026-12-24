@@ -1,0 +1,65 @@
+error[NK1133]: Nothing after `return` in the same block can run.
+  --> tests/a_statement_s_caret_ends_at_its_last_token.nika:9:2
+   |
+ 9 | 	let z = 5 // a `let`
+   |  ^^^^^^^^^
+   |
+   = note: The statement before this one leaves the block on every path, so this one is never reached.
+   = help: Delete it, or move it before the statement that leaves.
+error[NK1104]: This function returns `()`, but it's declared to return `i64`.
+  --> tests/a_statement_s_caret_ends_at_its_last_token.nika:9:2
+   |
+ 9 | 	let z = 5 // a `let`
+   |  ^^^^^^^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `()`.
+error[NK1132]: `break` leaves the innermost loop around it, but this isn't inside a loop.
+   --> tests/a_statement_s_caret_ends_at_its_last_token.nika:13:2
+    |
+ 13 | 	break // a jump
+    |  ^^^^^
+    |
+    = note: It only works inside a `while` or a `for`.
+    = help: To leave the function instead, write `return`.
+error[NK1133]: Nothing after `break` in the same block can run.
+   --> tests/a_statement_s_caret_ends_at_its_last_token.nika:14:2
+    |
+ 14 | 	continue; // a jump with its semicolon
+    |  ^^^^^^^^^
+    |
+    = note: `break` takes no value, so `break x` is two statements, and the second never runs.
+    = help: Delete it. To get a value out of the loop, assign to a `let` declared before it, or `return` the value if the function is done after the `break`.
+error[NK1132]: `continue` starts the innermost loop's next turn, but this isn't inside a loop.
+   --> tests/a_statement_s_caret_ends_at_its_last_token.nika:14:2
+    |
+ 14 | 	continue; // a jump with its semicolon
+    |  ^^^^^^^^^
+    |
+    = note: It only works inside a `while` or a `for`.
+    = help: To leave the function instead, write `return`.
+error[NK1133]: Nothing after `continue` in the same block can run.
+   --> tests/a_statement_s_caret_ends_at_its_last_token.nika:15:2
+    |
+ 15 | 	break if f(1) > 0 // a guarded `break`
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: `continue` takes no value, so `continue x` is two statements, and the second never runs.
+    = help: Delete it. To get a value out of the loop, assign to a `let` declared before it, or `return` the value if the function is done after the `continue`.
+error[NK1132]: `break` leaves the innermost loop around it, but this isn't inside a loop.
+   --> tests/a_statement_s_caret_ends_at_its_last_token.nika:15:2
+    |
+ 15 | 	break if f(1) > 0 // a guarded `break`
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: It only works inside a `while` or a `for`.
+    = help: To leave the function instead, write `return`.
+error[NK1144]: `let _ = …` binds nothing, so there's no reason for the `let`.
+   --> tests/a_statement_s_caret_ends_at_its_last_token.nika:16:2
+    |
+ 16 | 	let _ = f(2) /* a block comment */ // and a line
+    |  ^^^^^^^^^^^^
+    |
+    = note: A call made for its effect is written as the call on its own, `f()`.
+    = note: `_` would also throw the value away on the spot, so its cleanup would run right here instead of at the end of the block.
+    = help: Write the expression on its own, or give it a name.
+8 type errors

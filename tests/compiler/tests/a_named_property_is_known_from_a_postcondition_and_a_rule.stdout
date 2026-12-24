@@ -4,7 +4,7 @@ asserts in post.nika: 6 - not proved 1 (refused 0, checked at run time 1, checke
   post.nika:24  assert(is_sorted(b.items))  proved
   post.nika:25  assert(is_sorted(b.items))  proved: known from the rule of `Bag`
   post.nika:31  assert(is_sorted(c))  proved: known from what `made(3)` ensures
-  post.nika:33  assert(is_sorted(bag.items))  proved
+  post.nika:32  assert(is_sorted(bag.items))  proved
   post.nika  written  the rule of `Bag`: checked at 1 points
     post.nika:32  where a value of it is built  proved: known from what `made(3)` ensures
 Checked post.nika

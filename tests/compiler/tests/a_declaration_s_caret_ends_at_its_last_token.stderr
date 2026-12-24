@@ -1,0 +1,65 @@
+error[NK1135]: There's no struct called `Bogus`.
+  --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:6:1
+   |
+ 6 | @Bogus // an attribute
+   | ^^^^^^
+   |
+   = note: An attribute is a value of a struct that `@meta::Attribute` marks, declared here or in a package you use.
+   = help: Declare the struct, or fix the name.
+error[NK1135]: There's no type called `Nope`.
+   --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:11:1
+    |
+ 11 | struct B { y: Nope /* a field */ } // a `struct`
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter.
+    = help: Check the spelling, or declare `Nope` with `struct` or `enum`.
+error[NK1148]: `B` is declared twice in this file, both times as a `struct`.
+   --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:12:1
+    |
+ 12 | struct B { y: i64 } // its twin
+    | ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A name means one thing, so there's never a question of which declaration wins. All files of a package share their names for the same reason.
+    = help: Rename one of the two. (A `struct`'s name is already its constructor, so `B` can't also be a function.)
+error[NK1135]: There's no type called `Missing`.
+   --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:14:1
+    |
+ 14 | fn g(a: Missing /* a parameter */, b: i64) -> i64 { 1 } // a `fn`
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter.
+    = help: Check the spelling, or declare `Missing` with `struct` or `enum`.
+error[NK1148]: `g` is declared twice in this file, both times as a `fn`.
+   --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:15:1
+    |
+ 15 | fn g(a: i64) -> i64 { 1 } // its twin
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A name means one thing, so there's never a question of which declaration wins. All files of a package share their names for the same reason.
+    = help: Rename one of the two. (A `struct`'s name is already its constructor, so `g` can't also be a function.)
+error[NK1135]: There's no type called `Nope`.
+   --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:17:1
+    |
+ 17 | enum E { V(Nope) /* a variant */, W } // an `enum`
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A type is either built in, declared in your program with `struct` or `enum`, provided by `std`, or a type parameter.
+    = help: Check the spelling, or declare `Nope` with `struct` or `enum`.
+error[NK1117]: `nope` isn't declared anywhere.
+   --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:18:1
+    |
+ 18 | comptime X = nope // a constant
+    | ^^^^^^^^^^^^^^^^^
+    |
+    = note: A word the language doesn't know is read as a name, and a name has to be declared before it's used.
+    = help: If `nope` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `nope`.
+error[NK1130]: `A` is missing `m` from `T`.
+   --> tests/a_declaration_s_caret_ends_at_its_last_token.nika:20:1
+    |
+ 20 | impl T for A { } // an `impl`
+    | ^^^^^^^^^^^^^^^^
+    |
+    = note: A trait promises that all its methods are there, which is what lets code call them through a bound.
+    = help: Add `m` to this `impl`, or remove it from `T`.
+8 type errors

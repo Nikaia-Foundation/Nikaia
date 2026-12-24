@@ -11,6 +11,8 @@ asserts in tests/a_field_a_mut_self_method_writes_is_followed.nika: 38 - not pro
   tests/a_field_a_mut_self_method_writes_is_followed.nika:43  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika:48  assert(self.mask >= 0)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika:48  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
+  tests/a_field_a_mut_self_method_writes_is_followed.nika:54  assert(t.mask >= 0)  proved
+  tests/a_field_a_mut_self_method_writes_is_followed.nika:54  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika:55  assert(t.mask >= 0)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika:55  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika:56  assert(t.mask >= 0)  proved
@@ -19,8 +21,6 @@ asserts in tests/a_field_a_mut_self_method_writes_is_followed.nika: 38 - not pro
   tests/a_field_a_mut_self_method_writes_is_followed.nika:57  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika:58  assert(t.mask >= 0)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika:58  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
-  tests/a_field_a_mut_self_method_writes_is_followed.nika:59  assert(t.mask >= 0)  proved
-  tests/a_field_a_mut_self_method_writes_is_followed.nika:59  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_field_a_mut_self_method_writes_is_followed.nika  written  the rule of `T`: the mask is not negative: checked at 8 points
     tests/a_field_a_mut_self_method_writes_is_followed.nika:19  where a method that changes it ends  proved
     tests/a_field_a_mut_self_method_writes_is_followed.nika:24  at a `return` of a method that changes it  proved

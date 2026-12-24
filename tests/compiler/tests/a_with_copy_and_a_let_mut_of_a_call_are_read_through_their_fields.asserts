@@ -1,23 +1,23 @@
 asserts in tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika: 25 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 25 (proved 25, preconditions proved at every call 0); type rules 4 (written 1, found 0, not found 3)
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:12  assert(self.mask >= 0 && self.items >= 0 && self.items <= self.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:29  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:30  assert(t.items <= t.mask + 1)  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:30  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:31  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:32  assert(t.items <= t.mask + 1)  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:32  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:37  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:38  assert(t.items <= t.mask + 1)  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:38  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:39  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:40  assert(t.items <= t.mask + 1)  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:40  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:45  assert(s.mask >= 0 && s.items >= 0 && s.items <= s.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:46  T's rule mask >= 0 && items >= 0 && items <= mask + 1  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:46  assert(s.mask >= 0 && s.items >= 0 && s.items <= s.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:46  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:47  assert(t.items <= t.mask + 1)  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:47  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:48  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:49  assert(t.items <= t.mask + 1)  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:49  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:54  assert(s.mask >= 0 && s.items >= 0 && s.items <= s.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:55  T's rule mask >= 0 && items >= 0 && items <= mask + 1  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:55  assert(s.mask >= 0 && s.items >= 0 && s.items <= s.mask + 1)  proved
+  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:55  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:56  assert(t.items <= t.mask + 1)  proved
-  tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:56  assert(t.mask >= 0 && t.items >= 0 && t.items <= t.mask + 1)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:63  assert(t.a == 1 && t.b == 3)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika:66  assert(u.a == 9 && u.b == 4)  proved
   tests/a_with_copy_and_a_let_mut_of_a_call_are_read_through_their_fields.nika  written  the rule of `T`: checked at 4 points

@@ -3,9 +3,9 @@ asserts in tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika: 17 - not pr
   tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:29  assert(self.mask >= 0)  proved
   tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:36  assert(self.mask >= 0)  proved
   tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:42  assert(self.mask >= 0)  proved
-  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:50  assert(t.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:49  assert(t.mask >= 0)  proved
   tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:52  assert(t.mask >= 0)  proved
-  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:53  assert(e.mask >= 0)  proved
+  tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:52  assert(e.mask >= 0)  proved
   tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika  written  the rule of `T`: the mask is not negative: checked at 10 points
     tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:24  after a write to its fields  proved
     tests/a_rule_claimed_at_a_coalesce_return_is_proved.nika:25  at a `return` of a method that changes it  proved

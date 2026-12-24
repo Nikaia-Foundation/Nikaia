@@ -1740,11 +1740,12 @@ fn tr_rewrite_leaving(
 			},
 		}
 		if !returns && falls_through {
-			let at = match body.stmts.last() {
-				null => tr_span(span),
-				last => tr_span(last.span),
+			// At the `}` the method's own place ends with.
+			let end = if span.end > span.start {
+				Span { start: span.end - 1, end: span.end }
+			} else {
+				tr_span(span)
 			}
-			let end = Span { start: at.end, end: at.end }
 			body.stmts.extend(tr_leaving_asserts(
 				words,
 				intern,

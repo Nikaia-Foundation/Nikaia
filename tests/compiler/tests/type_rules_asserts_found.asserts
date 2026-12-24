@@ -1,5 +1,5 @@
 asserts in tests/type_rules_asserts_found.nika: 3 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 3 (proved 3, preconditions proved at every call 0); derived from the callers 1; type rules 3 (written 1, found 2, not found 0)
-  tests/type_rules_asserts_found.nika:40  assert(0 <= whole.start && whole.start <= whole.end)  proved
+  tests/type_rules_asserts_found.nika:39  assert(0 <= whole.start && whole.start <= whole.end)  proved
   tests/type_rules_asserts_found.nika  derived  piece: 0 <= a, a <= b, a < b, 0 <= b, proved at the calls on lines 40
   tests/type_rules_asserts_found.nika  written  the rule of `Piece`: a piece ends after it starts: checked at 2 points
     tests/type_rules_asserts_found.nika:13  where a value of it is built  proved

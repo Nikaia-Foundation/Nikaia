@@ -1,0 +1,18 @@
+// Known defect: a statement's place runs on to the next token (#5052)
+//
+// The caret of a finding covers its statement and not what stands behind it
+// on the line: a comment, a block comment, or the space before them. A
+// statement's own `;` is its last token.
+fn f(x: i64) -> i64 {
+	return 1 if x > 3 // a guarded jump
+	return 2
+	let z = 5 // a `let`
+}
+
+fn main() throws {
+	break // a jump
+	continue; // a jump with its semicolon
+	break if f(1) > 0 // a guarded `break`
+	let _ = f(2) /* a block comment */ // and a line
+	println(f(3)) // the last statement
+}
