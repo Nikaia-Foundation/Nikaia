@@ -6,7 +6,7 @@
 are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
 **Supersedes / Related:**
-[ADR-c-boundary-v1](adr-c-boundary-v1.md) D9 (an address C may keep is this record's pointer; D5 and D7 stay the forms to reach for), D3 (what `unsafe` holds), D4 (what is not said is fail-closed), D11 (`T?` over a non-null address is one word);
+[ADR-c-boundary-v2](adr-c-boundary-v2.md) D9 (an address C may keep is this record's pointer; D5 and D7 stay the forms to reach for), D3 (what `unsafe` holds), D4 (what is not said is fail-closed), D11 (`T?` over a non-null address is one word);
 [ADR-views-v5](adr-views-v5.md) D9, D11 (a change in place while a view lives, a value lent `mut` for a whole call);
 [ADR-tether-v1](adr-tether-v1.md) D23 (a buffer moves into the anchor of whatever holds its views);
 [ADR-037](adr-037.md) D7 (what is observable is written, what is not is inferred, safe as the floor);
@@ -101,7 +101,7 @@ they bind.
 Both are types of `std::raw`, named with the module (`raw::Pointer[u8]`), as
 `foreign::CStr` is. The pair follows `Shared[T]` / `SharedMut[T]`. A pointer
 holds a non-null address; `raw::Pointer[T]?` is the pointer that may be null,
-in one machine word ([ADR-c-boundary-v1](adr-c-boundary-v1.md) D11), read with
+in one machine word ([ADR-c-boundary-v2](adr-c-boundary-v2.md) D11), read with
 `??` and `?.` as any `T?`. `p.reading()` makes a `Pointer[T]` of a
 `PointerMut[T]`. A pointer is a value: it is moved, copied, stored in a field
 and compared with `==` like a number.
@@ -156,7 +156,7 @@ place is refused as a call given a value `mut` and a view of it
 It is not returned, not kept (stored into something that outlives the place,
 handed to a `keep` parameter), not given to a task, not handed to an `extern`
 declaration's `raw::Pointer` parameter (C may keep it,
-[ADR-c-boundary-v1](adr-c-boundary-v1.md) D9) and not converted to an integer.
+[ADR-c-boundary-v2](adr-c-boundary-v2.md) D9) and not converted to an integer.
 Each is refused with `NK2307`, naming the place and where the pointer would
 outlive it. This is the narrow start: a rule that lets more through later
 breaks no program, and one that let everything through could not be narrowed.
@@ -175,7 +175,7 @@ is the part that is `unsafe` in Rust too, and it is the only such part here.
 
 A function that reads or writes through a pointer of D7 has `touches`
 *everything* and `locks` *may*, as an `extern` declaration
-([ADR-c-boundary-v1](adr-c-boundary-v1.md) D4), and so does every caller the
+([ADR-c-boundary-v2](adr-c-boundary-v2.md) D4), and so does every caller the
 derivation reaches through it. A function whose pointers all point into its own
 places (D3-D6) keeps its derived entry: a write through one is counted as the
 change of that place it is (D5).

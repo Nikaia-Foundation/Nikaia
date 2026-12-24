@@ -67,6 +67,7 @@ pub(crate) fn check_core_ops_empty_list(value: &Expr) -> bool {
 pub(crate) fn check_core_ops_view_of_a_list(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, view, .. } => { let view = *view; view && type_last_segment(name) == "Vec" },
+        Ty::Pointed { slice, mutable, .. } => { let mutable = *mutable; let slice = *slice; slice && !mutable },
         _ => false,
     }
 }

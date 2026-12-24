@@ -140,7 +140,7 @@ struct VcWalk {
 	/// that outlives every place of its body (ADR-pointers-v1 D6).
 	params: collections::BTreeSet[String],
 	/// The unit's `extern` declarations, by name: C may keep a pointer it
-	/// is handed (ADR-c-boundary-v1 D9).
+	/// is handed (ADR-c-boundary-v2 D9).
 	externs: collections::BTreeSet[String],
 	/// The statements that are the value of the function walked, by their
 	/// first byte: its body's last expression, and an `unsafe` block's there.
@@ -630,6 +630,7 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 	}
 }
 
+/// Whether `expr` names the variable `name`.
 fn vc_names_in(
 	expr: ref Expr,
 	name: String,
@@ -1330,6 +1331,10 @@ fn vc_view_of(
 			// `m.get(k) ?? return` points into `m` (#1300).
 			match left {
 				Expr::MethodCall { .. } => return vc_got_view(at, name, left, outer, ask),
+				// **Memory a handle owns, or the fallback** (ADR-c-boundary-v2
+				// D19): `unsafe { sqlite3_column_blob(stmt, 0) } ?? []` is a
+				// view of `stmt` as the call alone is; the fallback is static.
+				Expr::Unsafe(_, _) => return vc_view_of(at, name, left, outer, ask),
 				else => {},
 			}
 			if !ask.coalesced.contains(id_of(value) as i64)
@@ -1389,6 +1394,19 @@ fn vc_view_of(
 				pointer: false,
 				into_a_part: false,
 				writes: false,
+			}
+		}
+		// **A call into C is written inside `unsafe`** (ADR-c-boundary-v2 D3,
+		// D19): the block's last value is what the `let` holds, so
+		// `unsafe { sqlite3_column_blob(stmt, 0) }` is a view of `stmt` as
+		// the call is.
+		Expr::Unsafe(block, _) => {
+			if block.stmts.len() == 0 {
+				return null
+			}
+			return match block.stmts[block.stmts.len() - 1].node {
+				Stmt::Expr(last) => vc_view_of(at, name, last, outer, ask),
+				else => null,
 			}
 		}
 		// **A method of text that hands back a view of it** (ADR-views-v5 D9,
@@ -2671,6 +2689,37 @@ fn vc_refuse_hand_over(
 		return
 	}
 	let name = view.name.clone()
+	// **A C call that changes a handle ends the memory it owns**
+	// (ADR-c-boundary-v2 D19, D20): the view is of a handle, not of text,
+	// and a handle has no copy.
+	if walk.externs.contains(callee) {
+		let maker = view.callee ?? ""
+		let mut labels: Vec[CheckLabel] = [
+			vc_label(
+				at.clone(),
+				root,
+				f"`{callee}` takes `{root}` `mut` and may change what it holds",
+				true,
+			),
+			vc_label(view.made.clone(), name, f"`{name}` is memory `{root}` owns", false),
+		]
+		match view.used {
+			null => {}
+			used => labels.push(vc_label(used, name, f"`{name}` is read here", false)),
+		}
+		walk.findings.push(Finding {
+			code: "NK2305",
+			span: at.clone(),
+			message: f"`{callee}` changed `{root}`, but `{name}`, memory `{root}` owns, is still read afterwards.",
+			notes: [
+				f"`{maker}` says `of {root}`: what it hands back is memory the library keeps for the handle until a call that takes the handle `mut` (ADR-c-boundary-v2 D19).",
+			],
+			help: f"Use `{name}` before `{callee}`, or copy its elements into a list of their own before it.",
+			warning: false,
+			labels: labels,
+		})
+		return
+	}
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{callee}` keeps `{root}` and may change or discard it", true),
 		vc_label(view.made.clone(), name, f"`{name}` may be the text of `{root}`", false),

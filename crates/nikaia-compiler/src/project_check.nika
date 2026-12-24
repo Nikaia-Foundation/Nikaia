@@ -78,7 +78,20 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if published > 0 {
 		refused.push(f"{published} entr{if published == 1 { "y" } else { "ies" }} of the package's own Rust marked `pub = true`")
 	}
+	// **And `NK2509` and `NK2510` are a list in a C library's place**
+	// (ADR-c-boundary-v2 D17, D18): no thread is in them either, and the way
+	// out is a `.clone()`.
+	let lost = project_check_count(findings, "NK2509")
+	if lost > 0 {
+		refused.push(f"{lost} list{project_check_plural(lost)} in C's memory the compiler can't follow")
+	}
+	let ungrown = project_check_count(findings, "NK2510")
+	if ungrown > 0 {
+		refused.push(f"{ungrown} growth{project_check_plural(ungrown)} of a list in C's memory its declaration doesn't allow")
+	}
 	let crossings = project_check_count(findings, "NK25") -
+		lost -
+		ungrown -
 		reaching -
 		undescribed -
 		stale -
@@ -218,18 +231,13 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if locks > 0 {
 		refused.push(f"{locks} mistake{project_check_plural(locks)} with a lock")
 	}
+	// Every `NK25xx` line above is a part of the one family, taken off whole.
 	let others = findings.iter().filter(fn(f) { f.severity == CheckSeverity::Error }).count() -
 		locks -
 		rules -
 		refuted -
 		types -
-		crossings -
-		reaching -
-		undescribed -
-		stale -
-		unfollowed -
-		clashing -
-		published -
+		project_check_count(findings, "NK25") -
 		aliases -
 		changed_under -
 		tethered -

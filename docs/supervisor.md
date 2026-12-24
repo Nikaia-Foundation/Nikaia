@@ -917,6 +917,12 @@ own driver run:
   and copying, and the lowering of text and lists stay the bug lane's. The
   label says whose an issue is; the driver files each `Found:` as `bugs`, so
   the session relabels its topics. No version raise (`--no-bump`).
+* **Library lane, `docs/briefs/library/`** (owner, 2026-12-22): the issues
+  labelled `library`: grammars and their scans (`until`, `recover`, typed
+  reads, `@stream`), the `json` package and `yaml`'s remaining parts, `std`
+  entries and official packages, `main`'s command line and call spreads, and
+  the C boundary (ADR-c-boundary-v2). Raw pointers and processes stay the
+  safety lane's. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth

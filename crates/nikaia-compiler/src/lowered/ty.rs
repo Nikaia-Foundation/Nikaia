@@ -1036,6 +1036,7 @@ pub struct Signature {
     pub bounds: Vec<(String, Vec<String>)>,
     pub params: Vec<(String, Ty)>,
     pub mutable: Vec<String>,
+    pub reads: Vec<String>,
     pub config: Vec<ConfigContract>,
     pub result: Option<Ty>,
     pub pos_from: Vec<(String, String)>,
@@ -1043,7 +1044,7 @@ pub struct Signature {
 }
 
 impl Signature {
-    pub fn empty() -> Signature { Signature { bounds: vec![], params: vec![], mutable: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
+    pub fn empty() -> Signature { Signature { bounds: vec![], params: vec![], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
     pub(crate) fn takes_a_receiver(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" }
     pub(crate) fn result_or_unit(&self) -> Ty {
         nikaia_std::index::or(match self.result.as_ref() {
@@ -1065,7 +1066,7 @@ impl Signature {
                 inside.push_str("self");
             } else if name == "self" { inside.push_str(&ty.text()); } else {
                 if nikaia_std::list::contains(&self.comptime_params, &name) { inside.push_str("comptime "); }
-                if nikaia_std::list::contains(&self.mutable, &name) { inside.push_str("mut "); } else if said && nikaia_std::list::contains(&keeps, &name) && marked_keep(ty) { inside.push_str("keep "); }
+                if nikaia_std::list::contains(&self.mutable, &name) { inside.push_str("mut "); } else if nikaia_std::list::contains(&self.reads, &name) { inside.push_str("ref "); } else if said && nikaia_std::list::contains(&keeps, &name) && marked_keep(ty) { inside.push_str("keep "); }
                 let typed = if said { ty.shown() } else { ty.text() };
                 inside.push_str(&format!("{}: {}", name, typed));
                 for (position, source) in self.pos_from.iter() { if position == name { inside.push_str(&format!(" from {}", source)); } }
