@@ -163,9 +163,9 @@ impl SvSat {
     pub(crate) fn inproc_candidates(&self, frozen: &[bool]) -> Vec<i64> {
         let mut keys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for v in 0..self.var_count() {
-            if *(&self.inproc.tried[(v) as usize]) || *(&self.inproc.gone[(v) as usize]) || *(&frozen[(v) as usize]) || !self.is_open(v) { continue; }
-            let p = (*(&self.inproc.occurs[(v * 2) as usize])).len() as i64;
-            let n = (*(&self.inproc.occurs[(v * 2 + 1) as usize])).len() as i64;
+            if *(&self.inproc.tried[(v) as usize]) || *unsafe { nikaia_std::proven::read(&self.inproc.gone, (v) as usize) } || *(&frozen[(v) as usize]) || !self.is_open(v) { continue; }
+            let p = (*unsafe { nikaia_std::proven::read(&self.inproc.occurs, (v * 2) as usize) }).len() as i64;
+            let n = (*unsafe { nikaia_std::proven::read(&self.inproc.occurs, (v * 2 + 1) as usize) }).len() as i64;
             if unsafe { nikaia_std::proven::add::<i64>(p, n) } == 0 || p > 0 && n > 0 && unsafe { nikaia_std::proven::add::<i64>(p, n) } > self.inproc.occ_limit { continue; }
             let score = if p == 0 || n == 0 { 0 } else { p * n - p - n + 2 };
             keys.push_in(score * 4294967296i64 + v, nikaia_std::block::place::Block);
@@ -204,7 +204,7 @@ impl SvSat {
         let short_p = self.inproc_live(p);
         let short_n = self.inproc_live(p + 1);
         let np = (*(&self.inproc.occurs[nikaia_std::index::at(p)])).len() as i64;
-        let nn = (*(&self.inproc.occurs[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(p, 1) })])).len() as i64;
+        let nn = (*unsafe { nikaia_std::proven::read(&self.inproc.occurs, (nikaia_std::proven::add::<i64>(p, 1)) as usize) }).len() as i64;
         if unsafe { nikaia_std::proven::add::<i64>(np, nn) } == 0 { return; }
         self.inproc.made.truncate(0);
         self.inproc.made_of.truncate(0);

@@ -1265,7 +1265,7 @@ pub(crate) fn check_core_flow_bound_out_of_a_lent(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, on: &Ty, member: &Ty, pattern: &MatchPattern) -> bool {
+pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, on: &Ty, member: &Ty, pattern: &MatchPattern) -> bool {
     let whole = match pattern {
         MatchPattern::Path(_) => true,
         MatchPattern::Tuple { .. } => pattern_names(world, pattern).is_empty(),

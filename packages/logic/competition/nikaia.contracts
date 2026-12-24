@@ -1470,7 +1470,7 @@ signature = "(ref mut self, slack: i64) -> i64"
 
 [fn."logic::SvSat::pb_level_reset"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self)"
 
@@ -1494,13 +1494,13 @@ signature = "(ref mut self, l: u32, a: i64) -> bool"
 
 [fn."logic::SvSat::pb_plan_clear"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self)"
 
 [fn."logic::SvSat::pb_plan_drop"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self) -> bool"
 
@@ -3797,7 +3797,7 @@ signature = "(ref mut self, m: ref logic::SvMove)"
 
 [fn."logic::SvWalk::falsify"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, c: i64)"
 

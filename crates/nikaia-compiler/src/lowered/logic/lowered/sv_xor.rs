@@ -1662,7 +1662,7 @@ impl SvSat {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             let v = *(&self.gauss.elim_var[nikaia_std::index::at(at)]) as i64;
             let mut parity = false;
-            for w in unsafe { nikaia_std::proven::read(&self.gauss.elim, (at) as usize) }.vars.iter() {
+            for w in (&self.gauss.elim[nikaia_std::index::at(at)]).vars.iter() {
                 let w = *w;
                 if (w as i64) != v && self.var_value(w as i64) > 0 { parity = !parity; }
             }
