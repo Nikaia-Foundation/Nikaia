@@ -1,0 +1,7 @@
+// Known defect: an untyped list of lambdas draws rustc's closure mismatch (#4236)
+fn main() throws {
+	let fs = [fn(x: i64) { x * 2 }, fn(x: i64) { x + 1 }]
+	for f in fs {
+		println(f"{f(3)}")
+	}
+}
