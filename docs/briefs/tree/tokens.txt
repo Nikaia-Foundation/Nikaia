@@ -1,0 +1,5 @@
+/home/user/Nikaia/docs/briefs/tree/issue-5034.md 1659537 5 1649054 6402 4071
+/home/user/Nikaia/docs/briefs/tree/issue-5051.md 496862 3 489995 6008 853
+/home/user/Nikaia/docs/briefs/tree/qa/qa-task.md 219898 3 214725 3733 1434
+/home/user/Nikaia/docs/briefs/tree/qa/qa-task.md 2318848 34 2204277 97430 17083
+/home/user/Nikaia/docs/briefs/tree/issue-5052.md 897993 5 880193 14987 2803
