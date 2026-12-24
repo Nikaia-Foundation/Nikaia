@@ -3,9 +3,29 @@
 
 pub(crate) fn frame_depth() -> i64 { 4 }
 
+pub(crate) fn changing_fields(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<bool>> {
+    let mut out: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { fields, .. } => {
+                for field in fields.iter() {
+                    if (*field.ty.code).is_none() || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match field.ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.is_mut }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+                    changing_params_join(&mut out, nikaia_std::block::Text::from(words.resolve(field.name).to_string()), &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match field.ty.generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| { p.is_mut }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, ledgers: &[&Ledger], std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>, opened: bool, words: &winnow_grammar::InternerContext) -> Around {
     let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_params: bm_changing_params(ledgers), changing_receivers: collections::BTreeSet::new(), lands: bm_lands(ledgers), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false };
+    for (name, params) in changing_fields(program, words) {
+        around.changing_methods.insert(nikaia_std::block::Text::from(name.to_string()));
+        changing_params_join(&mut around.changing_params, nikaia_std::block::Text::from(name.to_string()), &params.copy_owned());
+    }
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { methods, .. } => {
@@ -64,7 +84,7 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
     context.around
 }
 
-pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), handed: None, char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), simd_lanes: collections::BTreeMap::new(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, kani: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] } }
+pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), handed: None, char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), simd_lanes: collections::BTreeMap::new(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), null_calls: collections::BTreeSet::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, kani: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] } }
 
 pub(crate) fn frames_round(program: &Program, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, BoundsChanged> {
     let mut out: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
@@ -317,6 +337,8 @@ pub(crate) struct FieldsScan {
     pub(crate) calls: collections::BTreeMap<String, String>,
     pub(crate) items: collections::BTreeMap<String, String>,
     pub(crate) field_types: collections::BTreeMap<String, String>,
+    pub(crate) deep: collections::BTreeSet<String>,
+    pub(crate) deep_handed: collections::BTreeSet<String>,
     pub(crate) tests: bool,
 }
 
@@ -421,7 +443,7 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut calls.values); }
     let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, _) in calls.calls.iter() { if !calls.values.contains(nikaia_std::index::as_text(&name)) { called.insert(nikaia_std::block::Text::from(name.to_string())); } }
-    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words), tests: false };
+    let mut scan = fields_recording(program, words);
     let mut reached: collections::BTreeSet<String> = collections::BTreeSet::new();
     let has_main = fields_declared(program, words, false, &mut scan, &mut reached);
     let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -445,11 +467,35 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     let mut changing_receivers: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut changing_params: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     beside_methods(program, words, &mut frames, &mut changing_receivers, &mut changing_params);
+    for (name, params) in changing_fields(program, words) { changing_params_join(&mut changing_params, nikaia_std::block::Text::from(name.to_string()), &params.copy_owned()); }
     BoundsBeside { names, called, declared, reached, has_main, lost: scan.lost, changed: scan.changed, handed: scan.handed, returns: fields_returns(program, words), constructors, field_types: scan.field_types, frames, changing_receivers, changing_params }
 }
 
+pub(crate) fn bounds_deep_changed(program: &Program, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut scan = fields_recording(program, words);
+    let mut ignored: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Test { .. } => { },
+            _ => { fields_item(item, words, &mut scan, &mut ignored); },
+        }
+    }
+    for item in program.set_aside.iter() {
+        match &item.node {
+            Item::Test { .. } => { },
+            _ => { fields_item(item, words, &mut scan, &mut ignored); },
+        }
+    }
+    let mut out = scan.deep.copy_owned();
+    out.extend(fields_handed_written(&scan.deep_handed, around));
+    out
+}
+
+pub(crate) fn fields_recording(program: &Program, words: &winnow_grammar::InternerContext) -> FieldsScan { FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), deep: collections::BTreeSet::new(), deep_handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words), tests: false } }
+
 pub(crate) fn bounds_tests_changed(program: &Program, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
-    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words), tests: true };
+    let mut scan = fields_recording(program, words);
+    scan.tests = true;
     for item in program.items.iter() {
         match &item.node {
             Item::Test { body, .. } => { fields_block(body, words, &mut scan); },
@@ -646,7 +692,7 @@ pub(crate) fn fields_let(name: &str, ty: Option<&Type>, value: &Expr, words: &wi
 }
 
 pub(crate) fn fields_seen(program: &Program, beside: &[&BoundsBeside], around: &Around, words: &winnow_grammar::InternerContext) -> FieldsSeen {
-    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: true, recording: false, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), tests: false };
+    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: true, recording: false, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), deep: collections::BTreeSet::new(), deep_handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), tests: false };
     let mut reached: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut a_program = fields_declared(program, words, true, &mut scan, &mut reached);
     for other in beside.iter() {
@@ -772,7 +818,28 @@ pub(crate) fn fields_change(base: &Expr, name: &str, words: &winnow_grammar::Int
 pub(crate) fn fields_mark(base: &Expr, name: &str, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
     if scan.recording {
         let named = fields_named(base, name, words, &scan);
+        if path_of(base, words).is_none() { scan.deep.insert(nikaia_std::block::Text::from(named.to_string())); }
         scan.changed.insert(named);
+    }
+}
+
+pub(crate) fn fields_mark_element(base: &Expr, name: &str, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
+    if scan.recording {
+        let named = fields_named(base, name, words, &scan);
+        if path_of(base, words).is_none() { scan.deep.insert(format!("{}[]", named)); }
+        scan.changed.insert(named);
+    }
+}
+
+pub(crate) fn fields_deep_of(expr: &Expr, words: &winnow_grammar::InternerContext, scan: &FieldsScan) -> Option<String> {
+    match expr {
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            if path_of(base, words).is_some() { return None; }
+            Some(fields_named(base, words.resolve(name), words, scan))
+        },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); fields_deep_of(base, words, scan) },
+        _ => None,
     }
 }
 
@@ -808,6 +875,10 @@ pub(crate) fn fields_callee(func: &Expr, words: &winnow_grammar::InternerContext
 pub(crate) fn fields_elements_handed(callee: &str, args: &[Expr], words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+        if scan.recording {
+            let past = fields_deep_of(arg, words, &scan);
+            if past.is_some() { scan.deep_handed.insert(format!("{}|{}|{}", callee, at, nikaia_std::index::or(past.as_deref(), || ""))); }
+        }
         let named = match fields_element_of(arg, words, &scan) { Some(__nikaia_value) => __nikaia_value, None => continue };
         scan.handed.insert(format!("{}|{}|{}", callee, at, named));
     } } } }
@@ -903,10 +974,8 @@ pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
                         Expr::Field { base: owner, name, .. } => {
                             let owner = nikaia_std::boxed::open(owner); let name = *name;
                             let text = words.resolve(name);
-                            if op.is_none() {
-                                fields_write(text, scan);
-                                fields_mark(owner, text, words, scan);
-                            } else { fields_change(owner, text, words, scan); }
+                            if op.is_none() { fields_write(text, scan); } else { fields_lose(text, scan); }
+                            fields_mark_element(owner, text, words, scan);
                             fields_expr(owner, words, scan);
                         },
                         _ => { fields_expr(list, words, scan); },
@@ -926,7 +995,11 @@ pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
                         let inner = fields_element_of(iter, words, &scan);
                         if inner.is_some() {
                             let named = nikaia_std::index::or(inner, || "".into());
-                            if scan.recording { scan.changed.insert(nikaia_std::block::Text::from(named.to_string())); }
+                            if scan.recording {
+                                scan.changed.insert(nikaia_std::block::Text::from(named.to_string()));
+                                let past = fields_deep_of(iter, words, &scan);
+                                if past.is_some() { scan.deep.insert(nikaia_std::index::or(past, || "".into())); }
+                            }
                             fields_lose(&fields_last(&named), scan);
                         }
                     },
@@ -1014,7 +1087,15 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
                     if only_removes(called) || fields_reorders(called) { fields_mark(owner, text, words, scan); }
                     fields_expr(owner, words, scan);
                 },
-                _ => { fields_expr(receiver, words, scan); },
+                _ => {
+                    if scan.recording && (!keeps_length(called) || fields_reorders(called) || writes_a_value(called, args.len() as i64).is_some()) {
+                        let named = fields_element_of(receiver, words, &scan);
+                        if named.is_some() { scan.changed.insert(nikaia_std::block::Text::from(nikaia_std::index::or(named.as_deref(), || "").to_string())); }
+                        let past = fields_deep_of(receiver, words, &scan);
+                        if past.is_some() { scan.deep.insert(nikaia_std::index::or(past, || "".into())); }
+                    }
+                    fields_expr(receiver, words, scan);
+                },
             }
             fields_handed(args, words, scan);
             fields_elements_handed(&format!(".{}", called), args, words, scan);
