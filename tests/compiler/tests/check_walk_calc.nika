@@ -90,4 +90,12 @@ fn main() throws {
 		"arms that do not meet",
 		"fn main() throws {\n\tlet c = true\n\tlet a = if c { 1 } else { \"one\" }\n\tlet b = match c {\n\t\ttrue => 1.5,\n\t\tfalse => \"one\",\n\t}\n}\n",
 	)
+	// A type variable filled by the receiver, by an argument, and read off
+	// the `impl` its bound names.
+	worked_out(
+		scratch,
+		nikaia,
+		"type variables",
+		"struct Shelf[T] {\n\tfirst: T\n}\n\nimpl Shelf[T] {\n\tfn swapped(self, other: T) -> bool {\n\t\treturn true\n\t}\n}\n\ntrait Store[T] {\n\tfn holds(self, one: T) -> bool\n}\n\nimpl Store[T] for Shelf[T] {\n\tfn holds(self, one: T) -> bool {\n\t\treturn true\n\t}\n}\n\nfn size[S: Store[T], T](s: S) -> i64 {\n\treturn 1\n}\n\nfn main() throws {\n\tlet shelf = Shelf { first: \"a\" }\n\tlet mut held: Vec[i64] = []\n\theld.push(3)\n\tprintln(f\"{shelf.swapped(\"b\")} {size(shelf)}\")\n}\n",
+	)
 }

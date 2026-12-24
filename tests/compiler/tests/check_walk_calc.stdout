@@ -11,6 +11,8 @@
 	{"is": "field", "after": 11, "of": "Point", "name": "x", "type": "i64"}
 14 "f\"{same(n, 7)} {n}\""
 	{"is": "text", "after": 19, "parts": ["bool", "i64"]}
+15 "same(n, 7)"
+	{"is": "bind", "after": 18, "variable": "T", "type": "i64"}
 == a maybe field: exit 0
 0 "p?.x"
 	{"is": "field", "after": 2, "of": "Point?", "name": "x", "type": "i64?"}
@@ -42,3 +44,13 @@ error[NK1191]: You can't use `*` on `bool`.
 	{"is": "join", "after": 9, "types": ["f64", "String"], "result": null}
 error[NK1245]: The arms of this `if` are a view of a `String` and a number, so the compiler can't tell what type its value is.
 error[NK1245]: The arms of this `match` are `f64` and a view of a `String`, so the compiler can't tell what type its value is.
+== type variables: exit 0
+6 "held.push(3)"
+	{"is": "bind", "after": 8, "variable": "T", "type": "i64"}
+10 "f\"{shelf.swapped(\"b\")} {size(shelf)}\""
+	{"is": "text", "after": 16, "parts": ["bool", "i64"]}
+11 "shelf.swapped(\"b\")"
+	{"is": "bind", "after": 13, "variable": "T", "type": "String"}
+14 "size(shelf)"
+	{"is": "bind", "after": 16, "variable": "S", "type": "Shelf[String]"}
+	{"is": "bind", "after": 16, "variable": "T", "type": "String"}

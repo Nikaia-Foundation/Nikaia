@@ -669,6 +669,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     let mut bound = argument_bindings(contract, found);
     check_arguments_owned_literals_bind(&state, contract, args, &mut bound);
     let unmet = bindings_read_off_impls(world, key, &mut bound);
+    if state.facts.walk.on { check_steps_bound(state, &bound); }
     check_crossings_a_call_that_hands_its_number_back(state, world, contract, &bound, args);
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);
     state.a_bound_with_other_arguments(key, &bound, &unmet, span);

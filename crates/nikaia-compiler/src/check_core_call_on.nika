@@ -2521,6 +2521,9 @@ fn check_core_call_on_described[H: CheckHost](
 		bound.entry(name).or_insert(ty)
 	}
 	check_core_call_on_named_types(world, key, contract, named_types, bound)
+	if state.facts.walk.on {
+		check_steps_bound(state, bound)
+	}
 	// The arguments are walked **after** the contract is in hand (ADR-288).
 	let patterns = expected_arguments(contract)
 	let mut expected: Vec[Ty] = []
@@ -2987,6 +2990,9 @@ fn check_core_call_on_described[H: CheckHost](
 	if world.own.trait_params.len() > 0 || world.library.trait_params.len() > 0 {
 		let unmet = bindings_read_off_impls(world, key, bound)
 		state.a_bound_with_other_arguments(key, bound, unmet, span)
+	}
+	if state.facts.walk.on {
+		check_steps_bound(state, bound)
 	}
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)

@@ -1427,6 +1427,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let mut bound = receiver_bindings(contract, on);
     for (name, ty) in state.arguments_of(on) { bound.entry(String::from(name)).or_insert(ty); }
     check_core_call_on_named_types(world, key, contract, &named_types, &mut bound);
+    if state.facts.walk.on { check_steps_bound(state, &bound); }
     let patterns = expected_arguments(contract);
     let mut expected: Vec<Ty> = vec![];
     expected.reserve(patterns.iter().size_hint().0); for ty in patterns.iter() { expected.push(substitute(ty, &bound)); }
@@ -1689,6 +1690,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         let unmet = bindings_read_off_impls(world, key, &mut bound);
         state.a_bound_with_other_arguments(key, &bound, &unmet, span);
     }
+    if state.facts.walk.on { check_steps_bound(state, &bound); }
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
     check_core_call_on_weighed_through(state, key, &bound);
     let substituted = substitute(&result, &bound);

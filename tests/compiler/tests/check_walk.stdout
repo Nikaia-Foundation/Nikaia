@@ -16,7 +16,7 @@
 {"step": 12, "up": 3, "pass": 1, "node": 12, "start": 163, "end": 164, "line": 11, "code": "0", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 13, "up": null, "pass": 1, "node": 13, "start": 168, "end": 196, "line": 12, "code": "println(f\"{same(n, 7)} {n}\")", "kind": "Call", "fn": 1, "type": "()", "calc": []},
 {"step": 14, "up": 13, "pass": 1, "node": 15, "start": 176, "end": 195, "line": 12, "code": "f\"{same(n, 7)} {n}\"", "kind": "LitInterpolated", "fn": 1, "type": "String", "calc": [{"is": "text", "after": 19, "parts": ["bool", "i64"]}]},
-{"step": 15, "up": 14, "pass": 1, "node": 16, "start": 179, "end": 189, "line": 12, "code": "same(n, 7)", "kind": "Call", "fn": 1, "type": "bool", "calc": []},
+{"step": 15, "up": 14, "pass": 1, "node": 16, "start": 179, "end": 189, "line": 12, "code": "same(n, 7)", "kind": "Call", "fn": 1, "type": "bool", "calc": [{"is": "bind", "after": 18, "variable": "T", "type": "i64"}]},
 {"step": 16, "up": 15, "pass": 1, "node": 18, "start": 184, "end": 185, "line": 12, "code": "n", "kind": "Variable", "fn": 1, "type": "i64", "calc": []},
 {"step": 17, "up": 15, "pass": 1, "node": 19, "start": 187, "end": 188, "line": 12, "code": "7", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 18, "up": 14, "pass": 1, "node": 20, "start": 192, "end": 193, "line": 12, "code": "n", "kind": "Variable", "fn": 1, "type": "i64", "calc": []}
@@ -37,7 +37,7 @@
 {"step": 12, "up": 3, "pass": 1, "node": 12, "start": 163, "end": 164, "line": 11, "code": "0", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 13, "up": null, "pass": 1, "node": 13, "start": 168, "end": 196, "line": 12, "code": "println(f\"{same(n, 7)} {n}\")", "kind": "Call", "fn": 1, "type": "()", "calc": []},
 {"step": 14, "up": 13, "pass": 1, "node": 15, "start": 176, "end": 195, "line": 12, "code": "f\"{same(n, 7)} {n}\"", "kind": "LitInterpolated", "fn": 1, "type": "String", "calc": [{"is": "text", "after": 19, "parts": ["bool", "i64"]}]},
-{"step": 15, "up": 14, "pass": 1, "node": 16, "start": 179, "end": 189, "line": 12, "code": "same(n, 7)", "kind": "Call", "fn": 1, "type": "bool", "calc": []},
+{"step": 15, "up": 14, "pass": 1, "node": 16, "start": 179, "end": 189, "line": 12, "code": "same(n, 7)", "kind": "Call", "fn": 1, "type": "bool", "calc": [{"is": "bind", "after": 18, "variable": "T", "type": "i64"}]},
 {"step": 16, "up": 15, "pass": 1, "node": 18, "start": 184, "end": 185, "line": 12, "code": "n", "kind": "Variable", "fn": 1, "type": "i64", "calc": []},
 {"step": 17, "up": 15, "pass": 1, "node": 19, "start": 187, "end": 188, "line": 12, "code": "7", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
 {"step": 18, "up": 14, "pass": 1, "node": 20, "start": 192, "end": 193, "line": 12, "code": "n", "kind": "Variable", "fn": 1, "type": "i64", "calc": []}
