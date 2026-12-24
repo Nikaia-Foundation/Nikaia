@@ -311,7 +311,7 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
         let wants_order = entry == "compare";
         if check_core_call_on_comparable(&state, world, on, wants_order) {
             let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
-            let code = check_core_call_on_view(on) + check_core_call_on_view(&given) * 2;
+            let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) };
             state.facts.standard_compares.insert(id_of(receiver) as i64, code);
             if wants_order { check_core_call_on_reached(state, Some("Ord::compare")); } else { check_core_call_on_reached(state, Some("Eq::eq")); }
             check_core_call_on_quiet(state, receiver);

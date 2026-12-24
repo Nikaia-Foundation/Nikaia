@@ -1331,7 +1331,7 @@ fn tm_walk_block(
 					else => {},
 				}
 			},
-			Stmt::For { bindings, iter, body, .. } => {
+			Stmt::For { bindings, iter, body, handler, .. } => {
 				match iter {
 					Expr::Variable(name, _) => {
 						let id = tm_resolve(name, walk)
@@ -1357,6 +1357,10 @@ fn tm_walk_block(
 				}
 				tm_walk_block(body, words, library, env, classes, walk)
 				walk.scopes.pop()
+				match handler {
+					null => {},
+					inner => tm_walk_block(inner, words, library, env, classes, walk),
+				}
 			},
 			Stmt::While { cond, body } => {
 				tm_walk_expr(cond, words, library, env, classes, walk)
