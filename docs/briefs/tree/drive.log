@@ -1,0 +1,20 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 840
+STOP-HOOK watch 2026-12-24T13:51:48Z: emptied in /root, written 755 s ago, container up 755 s
+STOP-HOOK start 2026-12-24T13:51:48Z: emptied in /root, written 0 s ago, container up 755 s
+BACKUP 3083f8dd and docs/briefs/tree pushed to drive-backup/tree
+QUEUED-FLAG +#5034
+CHECK 3083f8dd started: merged with develop, the short checks, docs/briefs/tree/check.log
+BINS 3083f8ddf128 made
+builder done ebb75264 report /home/user/Nikaia/docs/briefs/tree/issue-5034.md.report.md cost 7.744040199999999 turns 5
+FOUND issue-5034: Found: a method that takes a struct of views `mut` is refused where the same free function is accepted. `struct Walk { names: ref Vec[Strin...
+FOUND issue-5034: Found: a statement's place runs on to the next token. For `fn main() {\n\tlet a = 1 + 2\n\tprintln(a)\n}\n` the parser gives the `let` the ...
+FOUND issue-5034: Found: no decision yet: a grammar rule that takes a type is not in the tree as written, though ADR-check-tree-v1 D4 says everything written...
+FOUND issue-5034: Found: no decision yet: flags and second names have no field in ADR-check-tree-v1 D2, though D4 says everything written is in the tree: `pu...
+FILED #5051 issue-5034
+FILED #5052 issue-5034
+FILED #5053 issue-5034
+FILED #5054 issue-5034
+COMMENT #5035 issue-5034
+BACKUP ebb75264 and docs/briefs/tree pushed to drive-backup/tree
