@@ -38,7 +38,7 @@ pub(crate) fn check_steps_enter(state: &mut CheckState, world: &CheckWorld<'_, '
     let pass = nikaia_std::index::or(match state.facts.walk.visits.get(&node) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || 0) + 1;
+    }, || 0).saturating_add(1);
     state.facts.walk.visits.insert(node, pass);
     let step = state.facts.walk.steps.len() as i64;
     let up = state.facts.walk.at;
@@ -50,8 +50,9 @@ pub(crate) fn check_steps_enter(state: &mut CheckState, world: &CheckWorld<'_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_steps_leave(state: &mut CheckState, step: i64, ty: &Ty) {
-    state.facts.walk.steps[nikaia_std::index::at(step)].ty = ty.shown();
-    state.facts.walk.at = (&state.facts.walk.steps[(step) as usize]).up;
+    if step < 0 || step >= state.facts.walk.steps.len() as i64 { return; }
+    (*unsafe { nikaia_std::proven::slot(&mut state.facts.walk.steps, (step) as usize) }).ty = ty.shown();
+    state.facts.walk.at = unsafe { nikaia_std::proven::read(&state.facts.walk.steps, (step) as usize) }.up;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

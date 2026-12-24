@@ -66,7 +66,7 @@ fn check_steps_enter(
 	let node = id as i64
 	let place = world.here.spans.get(id)?.clone() ?? span.clone()
 	let function = check_steps_function(state)
-	let pass = (state.facts.walk.visits.get(node)?.clone() ?? 0) + 1
+	let pass = (state.facts.walk.visits.get(node)?.clone() ?? 0).saturating_add(1)
 	state.facts.walk.visits.insert(node, pass)
 	let step = state.facts.walk.steps.len() as i64
 	let up = state.facts.walk.at
@@ -86,6 +86,7 @@ fn check_steps_enter(
 /// **The expression of `step` is left** with the type `ty`: the walk stands
 /// where it was entered from again.
 fn check_steps_leave(mut state: CheckState, step: i64, ty: ref Ty) sync {
+	return if step < 0 || step >= state.facts.walk.steps.len() as i64
 	state.facts.walk.steps[step].ty = ty.shown()
 	state.facts.walk.at = state.facts.walk.steps[step].up
 }
