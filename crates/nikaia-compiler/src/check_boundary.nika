@@ -111,7 +111,7 @@ impl CheckState {
 	}
 
 	/// **Whether this argument is a count a C declaration takes in `size_t`**
-	/// ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D6).
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D6).
 	///
 	/// `usize` is not a type this language's own values have
 	/// ([ADR-285](../../docs/specification/adr/adr-285.md) D1) — a length is an
@@ -571,6 +571,20 @@ impl CheckState {
 	/// A place as a path - `name`, `p.name`, `a.b.c` - where it is one.
 	fn place_path(ref self, world: ref CheckWorld, expr: ref Expr) -> String? sync {
 		return dotted_path(world, expr)
+	}
+
+	/// **The place a `match` is over where its arms change the parts they bind
+	/// in place**, as a path: a `mut` parameter or a place in one, and the
+	/// element of a `for mut` or a `let mut` view, or a place in one
+	/// (ADR-views-v5 D3, D18, D25): each is a `&mut` of the owner's value.
+	fn a_place_matched_in_place(ref self, world: ref CheckWorld, subject: ref Expr) -> String? sync {
+		let path = dotted_path(world, subject) ?? return null
+		let parts: Vec[ref String] = path.split(".").collect()
+		let a_view = self.a_changing_view(parts[0])
+		if a_view {
+			return path
+		}
+		return self.a_mut_parameter_place(world, subject)
 	}
 
 	/// The place a `match` is over where it is a `mut` parameter or a place in

@@ -1,7 +1,7 @@
 // crates/nikaia-compiler/src/check_consts.nika
 //
 // **A value the build computed, as the program holds it** (ADR-311, ADR-152 D4,
-// ADR-318 D5), moved from the compiler's checker (ADR-294, #125, #558): the
+// ADR-option-default-v1 D5), moved from the compiler's checker (ADR-294, #125, #558): the
 // Rust a `const` is written in for a value or an array of them, and whether a
 // computed list crosses as the fixed type its declaration names.
 
@@ -64,7 +64,7 @@ fn rust_value(value: ref BuildValue, float_text: fn(f64) -> String sync) -> Stri
 			}
 			return f"[{written.join(", ")}]"
 		},
-		// **The ledger's constructor over the parts** (ADR-318 D5).
+		// **The ledger's constructor over the parts** (ADR-option-default-v1 D5).
 		BuildValue::Constant { constructor, parts } => {
 			let mut written: Vec[String] = []
 			for held in parts {
@@ -107,7 +107,7 @@ pub fn rust_array_type(items: ref Vec[BuildValue]) -> String? sync {
 				}
 				tuple_spelled(each)
 			},
-			// **A `std` type's constructor names it** (ADR-318 D5).
+			// **A `std` type's constructor names it** (ADR-option-default-v1 D5).
 			BuildValue::Constant { constructor, .. } => constructed(constructor) ?? return null,
 		}
 		if !seen {

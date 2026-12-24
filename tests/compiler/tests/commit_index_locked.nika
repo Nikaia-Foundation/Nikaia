@@ -31,7 +31,7 @@ fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws 
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     for mode in ["brief", "held"] {
         let tmp = fs::scratch()
         git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
@@ -49,7 +49,7 @@ fn main() throws {
         fs::write(".git/index.lock", tmp, "")
         if mode == "brief" { process::command("sh", ["-c", f"(sleep 1; rm -f {tmp.path().to_text()}/.git/index.lock) >/dev/null 2>&1 &"]).run() }
         println(f"== lock {mode}")
-        println(run_commit(nikaia.clone(), repo.clone(), tmp).replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
+        println(run_commit(nikaia, repo, tmp).replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
         process::command("sleep", ["1.2"]).run()
         process::command("rm", ["-f", f"{tmp.path().to_text()}/.git/index.lock"]).run()
         println("status:")

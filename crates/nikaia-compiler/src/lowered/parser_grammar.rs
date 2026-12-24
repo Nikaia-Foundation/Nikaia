@@ -38,7 +38,7 @@ grammar! {
             -> { ts }
 
         rule token -> PgToken =
-            b:BREAK at:NIKAIA_HERE k:kind
+            b:BREAK at:__nikaia_here k:kind
             -> { PgToken { kind: k, start: at, broke: b } }
 
         rule BREAK -> bool =
@@ -622,7 +622,7 @@ grammar! {
             -> { }
 
         rule async_before_fn -> u32 =
-            at:NIKAIA_HERE KW_ASYNC peek(KW_FN)
+            at:__nikaia_here KW_ASYNC peek(KW_FN)
             -> { at }
 
         rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
@@ -839,7 +839,7 @@ grammar! {
             a:async_before_fn? KW_FN eof
             -> { a }
 
-        rule NIKAIA_HERE -> u32 =
+        rule __nikaia_here -> u32 =
           empty @ at
             -> { ::nikaia_std::text::Span::of(at).start }
     }
@@ -848,7 +848,7 @@ grammar! {
 pub(crate) fn __nikaia_same_line_ParserGrammar<B, S>(i: &mut ::winnow_grammar::rt::Input<B, S>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>
 where
     B: ::winnow_grammar::rt::Slice,
-    S: Clone + ::std::fmt::Debug + ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,
+    S: ::core::clone::Clone + ::std::fmt::Debug + ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,
 {
     let at = ::winnow::stream::Location::current_token_start(&*i) as i64;
     if ::winnow_grammar::StateOf::<::nikaia_std::grammar::LineBreaks>::state(&mut i.state.user_state).began_a_line(at) {
@@ -874,7 +874,7 @@ grammar! {
             -> { ts }
 
         rule token -> PgToken =
-            b:BREAK at:NIKAIA_HERE k:kind
+            b:BREAK at:__nikaia_here k:kind
             -> { PgToken { kind: k, start: at, broke: b } }
 
         rule BREAK -> bool =
@@ -1458,7 +1458,7 @@ grammar! {
             -> { }
 
         rule async_before_fn -> u32 =
-            at:NIKAIA_HERE KW_ASYNC peek(KW_FN)
+            at:__nikaia_here KW_ASYNC peek(KW_FN)
             -> { at }
 
         rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
@@ -1675,7 +1675,7 @@ grammar! {
             a:async_before_fn? KW_FN eof
             -> { a }
 
-        rule NIKAIA_HERE -> u32 =
+        rule __nikaia_here -> u32 =
           empty @ at
             -> { ::nikaia_std::text::Span::of(at).start }
     }
@@ -1684,7 +1684,7 @@ grammar! {
 pub(crate) fn __nikaia_same_line_ParserGrammarOverBytes<B, S>(i: &mut ::winnow_grammar::rt::Input<B, S>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>
 where
     B: ::winnow_grammar::rt::Slice,
-    S: Clone + ::std::fmt::Debug + ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,
+    S: ::core::clone::Clone + ::std::fmt::Debug + ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,
 {
     let at = ::winnow::stream::Location::current_token_start(&*i) as i64;
     if ::winnow_grammar::StateOf::<::nikaia_std::grammar::LineBreaks>::state(&mut i.state.user_state).began_a_line(at) {

@@ -23,10 +23,13 @@
 // branches (`--branch-sim=yes`, conditional and indirect), over the whole
 // process. Release builds on both sides with the same settings:
 // `opt-level = 3`, link-time optimisation on (`lto = true`), one codegen
-// unit, every program built with overflow checks off, as `game` does: for
-// Nikaia that is its default build, which keeps the checks the compiler
-// cannot prove, written by Nikaia itself, and drops the ones it proves
-// (ADR-prover-checks-v2 D11); the Rust programs at their fastest.
+// unit, and glibc linked statically, as a Nikaia program is
+// (ADR-static-link-v1). Each side is built as its users build it: Nikaia by
+// default, which keeps the overflow checks the compiler cannot prove and
+// drops the ones it proves (ADR-prover-checks-v2 D11), Rust by Cargo's
+// release default, which has none. The table counts each Nikaia program once
+// more with the overflow checks off, in a row labelled `checks off`; `--tsv`
+// takes the default build alone.
 use std::cli
 use std::fs
 use std::process
@@ -228,22 +231,33 @@ incremental = false
 	)
 }
 
-// `source` built as a Nikaia project, its default build; the binary is
+// `source` built as a Nikaia project `name`, its default build, or with
+// `checks_off` the same without rustc's overflow checks; the binary is
 // copied out to `{work}/bin/{name}`.
-fn build_nikaia(nikaia: String, repo: String, work: String, name: String, source: String) throws {
+fn build_nikaia(
+	nikaia: String,
+	repo: String,
+	work: String,
+	name: String,
+	source: String,
+	checks_off: bool,
+) throws {
 	let dir = f"{work}/{name}"
 	must(f"mkdir -p {dir}/src && cp {source} {dir}/src/main.nika", "copy")
 	nikaia_toml(dir.clone(), repo.clone())
+	let flags = if checks_off { "RUSTFLAGS='-C overflow-checks=off' " } else { "" }
 	must(
-		f"cd {dir} && RUSTFLAGS='-C overflow-checks=off' {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/bench {work}/bin/{name}",
+		f"cd {dir} && {flags}{nikaia} build >build.log 2>&1 && cp target/nikaia/bin/bench {work}/bin/{name}",
 		f"nikaia build of {name} (log in {dir}/build.log)",
 	)
 }
 
-// The Rust programs, with overflow checks off.
+// The Rust programs at `{work}/rust-bin`, linked statically with glibc.
+// `--target` keeps the flag from the build's own proc macros, which cannot be
+// linked so, and moves the binaries below the target's name.
 fn build_rust(repo: String, work: String) throws {
 	must(
-		f"RUSTFLAGS='-C overflow-checks=off' CARGO_TARGET_DIR={work}/rust cargo build -q --release --bins --manifest-path {repo}/benches/yaml/Cargo.toml",
+		f"RUSTFLAGS='-C target-feature=+crt-static' CARGO_TARGET_DIR={work}/rust cargo build -q --release --bins --target host-tuple --manifest-path {repo}/benches/yaml/Cargo.toml && ln -sfn {work}/rust/$(rustc --print host-tuple)/release {work}/rust-bin",
 		"cargo build",
 	)
 }
@@ -260,7 +274,7 @@ fn build_facade(nikaia: String, repo: String, work: String) throws {
 		f"nikaia build of the package (log in {work}/yaml/build.log)",
 	)
 	must(
-		f"cd {work}/facade && RUSTFLAGS='-C overflow-checks=off' CARGO_TARGET_DIR={work}/facade cargo build -q --release && cp {work}/facade/release/typed-facade {work}/bin/typed_facade",
+		f"cd {work}/facade && RUSTFLAGS='-C target-feature=+crt-static' CARGO_TARGET_DIR={work}/facade cargo build -q --release --target host-tuple && cp {work}/facade/$(rustc --print host-tuple)/release/typed-facade {work}/bin/typed_facade",
 		"cargo build of the facade",
 	)
 }
@@ -268,7 +282,7 @@ fn build_facade(nikaia: String, repo: String, work: String) throws {
 fn rust(work: String, repo: String, name: String, label: String) -> Program {
 	return Program {
 		name: label,
-		bin: f"{work}/rust/release/{name}",
+		bin: f"{work}/rust-bin/{name}",
 		source: f"{repo}/benches/yaml/src/bin/{name}.rs",
 	}
 }
@@ -279,6 +293,23 @@ fn nika(work: String, repo: String, name: String, label: String) -> Program {
 		bin: f"{work}/bin/{name}",
 		source: f"{repo}/benches/yaml/{name}/{name}.nika",
 	}
+}
+
+// The Nikaia program `name` built with overflow checks off, for the table's
+// second row.
+fn nika_off(work: String, repo: String, name: String, label: String) -> Program {
+	return Program {
+		name: f"{label}, checks off",
+		bin: f"{work}/bin/{name}-checks-off",
+		source: f"{repo}/benches/yaml/{name}/{name}.nika",
+	}
+}
+
+// The programs of a comparison with `off` below the Nikaia program.
+fn with_off(programs: Vec[Program], off: Program) -> Vec[Program] {
+	let mut out = programs.clone()
+	out.insert(1, off)
+	return out
 }
 
 // --- the same output, then the counts --------------------------------------
@@ -487,7 +518,7 @@ fn main() throws {
 		print(history_rows(repo, work, mb, rows, dry))
 		return
 	}
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	must(f"mkdir -p {work}/bin {work}/inputs {work}/out", "mkdir")
 	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
 	println(f"compiler: {nikaia}")
@@ -499,8 +530,11 @@ fn main() throws {
 	write(f"{input}/scalars.yaml", scalars(mb * 200000))
 
 	build_rust(repo, work)
-	build_nikaia(nikaia, repo, work, "events", f"{repo}/benches/yaml/events/events.nika")
-	build_nikaia(nikaia, repo, work, "load", f"{repo}/benches/yaml/load/load.nika")
+	for name in ["events", "load"] {
+		let source = f"{repo}/benches/yaml/{name}/{name}.nika"
+		build_nikaia(nikaia, repo, work, name, source, false)
+		build_nikaia(nikaia, repo, work, f"{name}-checks-off", source, true)
+	}
 	build_facade(nikaia, repo, work)
 
 	let events: Vec[Program] = [
@@ -535,8 +569,10 @@ fn main() throws {
 
 	println("| input | program | instructions (M) | mispredicted (M) | instructions / fastest Rust |")
 	println("|---|---|---:|---:|---:|")
-	print(compare(work, events, with_events))
-	print(compare(work, load, with_load))
+	let events_off = nika_off(work, repo, "events", "yaml::events")
+	let load_off = nika_off(work, repo, "load", "yaml::load")
+	print(compare(work, with_off(events, events_off), with_events))
+	print(compare(work, with_off(load, load_off), with_load))
 	print(compare(work, typed, [("large", f"{input}/large.yaml")]))
 
 	println("")
@@ -552,7 +588,7 @@ fn main() throws {
 	println("|---|---:|")
 	for group in [events, load, typed] {
 		for p in group {
-			println(f"| {p.name} | {tokens(repo, nikaia, p.source.clone())} |")
+			println(f"| {p.name} | {tokens(repo, nikaia, p.source)} |")
 		}
 	}
 }
@@ -570,8 +606,8 @@ fn history_rows(repo: String, work: String, mb: i64, rows: String, dry: bool) ->
 		write(f"{input}/deep.yaml", deep(mb * 100000))
 		write(f"{input}/scalars.yaml", scalars(mb * 200000))
 		build_rust(repo, work)
-		build_nikaia(nikaia, repo, work, "events", f"{repo}/benches/yaml/events/events.nika")
-		build_nikaia(nikaia, repo, work, "load", f"{repo}/benches/yaml/load/load.nika")
+		build_nikaia(nikaia, repo, work, "events", f"{repo}/benches/yaml/events/events.nika", false)
+		build_nikaia(nikaia, repo, work, "load", f"{repo}/benches/yaml/load/load.nika", false)
 		build_facade(nikaia, repo, work)
 	}
 	let events: Vec[Program] = [

@@ -42,7 +42,7 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
-    #[allow(unused_mut)] let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { nikaia_std::block::Text::from(world.words.resolve(g.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    #[allow(unused_mut)] let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { nikaia_std::block::Text::from(world.words.resolve(g.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for name in host.impl_parameters(target) { if !nikaia_std::list::contains(&names, &name) { names.push(name); } }
     let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     for name in names.into_iter() {
@@ -75,6 +75,8 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
     check_defaults_item_constants(state, world, host);
     state.types_that_contain_themselves(world);
     check_attributes_all(state, world, host);
+    check_literals_parameter_words(state, world);
+    check_handed_c_owned(state, world);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Comptime { .. } => { },
@@ -91,13 +93,9 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             },
             Item::Struct { fields, .. } => {
                 for field in fields.iter() { check_defaults_a_field_default(state, world, host, field); }
-                state.names_declared_once(world, &item.node);
                 state.an_extern_struct(world, &item.node, &item.span);
             },
-            Item::Enum { .. } => {
-                state.names_declared_once(world, &item.node);
-                state.an_extern_enum(world, &item.node, &item.span);
-            },
+            Item::Enum { .. } => { state.an_extern_enum(world, &item.node, &item.span); },
             Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() { state.an_entry_point(world, &method.node, &method.span, trait_name.is_some()); }
@@ -286,7 +284,7 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
                                 _ => None,
                             };
                             let called = match named { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if ::core::convert::identity(match (AsRef::<str>::as_ref(&(owner)), AsRef::<str>::as_ref(&(world.here.text(called))), AsRef::<str>::as_ref(&(copy.function)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) {
+                            if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(owner)), ::core::convert::AsRef::<str>::as_ref(&(world.here.text(called))), ::core::convert::AsRef::<str>::as_ref(&(copy.function)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) {
                                 let inherent = trait_name.is_none() && target.generics.is_empty();
                                 check_program_a_method_copy(state, world, host, generics, target, method, bounds, inherent, copy);
                             }
@@ -502,7 +500,7 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
     let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
     let mut changed = true;

@@ -25,6 +25,6 @@ fn main() throws {
 	process::command(nikaia, ["fmt", file.clone()]).run()
 	let twice = fs::read_to_string("heads.nika", tmp)
 	println(f"idempotent: {once == twice}")
-	let ran = process::command(nikaia, ["run", file.clone()]).run()
+	let ran = process::command(nikaia, ["run", file]).run()
 	print(ran.stdout)
 }

@@ -48,7 +48,7 @@ fn main() throws {
 		pairs.push(("group", a.clone()))
 	}
 	paired(pairs)
-	assigned(rest.clone())
+	assigned(rest)
 	bound(rest)
 	println("ran")
 }

@@ -21,7 +21,7 @@ pub(crate) fn print_throws_blocks(tokens: &[MigrateToken]) -> Vec<(i64, i64)> {
     let mut out: Vec<(i64, i64)> = vec![];
     let mut k: i64 = 0;
     while ((k) as usize) < tokens.len() {
-        let t = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text.to_string());
+        let t = &unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text;
         if unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind == MigrateKind::Word && (t == "impl" || t == "trait") {
             let mut j: i64 = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             while j < tokens.len() as i64 && (&tokens[nikaia_std::index::at(j)]).text != "{" && (&tokens[nikaia_std::index::at(j)]).text != ";" {
@@ -74,14 +74,14 @@ pub(crate) fn print_throws_fns(tokens: &[MigrateToken]) -> Vec<PrintThrowsFn> {
         let mut open: i64 = -1;
         let mut close: i64 = unsafe { nikaia_std::proven::sub::<i64>(j, 1) };
         while j < tokens.len() as i64 {
-            let t = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text.to_string());
+            let t = &unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text;
             let kind = unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind;
             if t == "{" {
                 open = j;
                 close = migrate_closing(tokens, j);
                 break;
             }
-            if kind == MigrateKind::Close || t == ";" || t.is_empty() || kind == MigrateKind::Word && print_throws_item_word(&t) {
+            if kind == MigrateKind::Close || t == ";" || t.is_empty() || kind == MigrateKind::Word && print_throws_item_word(t) {
                 close = unsafe { nikaia_std::proven::sub::<i64>(j, 1) };
                 break;
             }
@@ -117,9 +117,9 @@ pub(crate) fn print_throws_paren(tokens: &[MigrateToken], k: i64) -> i64 {
 pub(crate) fn print_throws_fails_at(tokens: &[MigrateToken], k: i64, free: &collections::BTreeSet<String>, methods: &collections::BTreeSet<String>) -> bool {
     let paren = print_throws_paren(tokens, k);
     if (&tokens[(k) as usize]).kind != MigrateKind::Word || paren < 0 { return false; }
-    let word = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text.to_string());
+    let word = &unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text;
     let before = migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 1) });
-    let called = if before == "." { methods.contains(nikaia_std::index::as_text(&word)) } else if before == "::" { methods.contains(nikaia_std::index::as_text(&word)) || free.contains(nikaia_std::index::as_text(&word)) } else if before == "fn" { false } else { print_throws_is_print(&word) || free.contains(nikaia_std::index::as_text(&word)) };
+    let called = if before == "." { methods.contains(nikaia_std::index::as_text(&word)) } else if before == "::" { methods.contains(nikaia_std::index::as_text(&word)) || free.contains(nikaia_std::index::as_text(&word)) } else if before == "fn" { false } else { print_throws_is_print(word) || free.contains(nikaia_std::index::as_text(&word)) };
     called && !print_throws_caught(tokens, paren)
 }
 

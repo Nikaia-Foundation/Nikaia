@@ -28,7 +28,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_tuple_of_copies(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
         match ty {
-            Ty::Tuple(parts) => !parts.is_empty() && !holds_a_view(ty) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { self.copied(world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+            Ty::Tuple(parts) => !parts.is_empty() && !holds_a_view(ty) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { self.copied(world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
             _ => false,
         }
     }

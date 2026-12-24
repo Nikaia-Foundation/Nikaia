@@ -57,7 +57,7 @@ fn main() throws {
 		let mut names: Vec[String] = []
 		for name in fs::read_dir(dir, tmp) {
 			let text = name.text_of()
-			if text.contains(".") { names.push(text.clone()) }
+			if text.contains(".") { names.push(text) }
 		}
 		names.sort()
 		println(f"{dir}: {names.join(" ")}")

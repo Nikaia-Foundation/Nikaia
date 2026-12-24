@@ -170,7 +170,7 @@ is measured, above — but **"does a real program share a word-sized value acros
 threads?"**. Writing a contending program to find out would be manufacturing the
 evidence; the honest route is to wait for a program that needs it. A server is the
 likeliest one, and `http` is now a package that can grow into it
-([ADR-289](specification/adr/adr-289.md)).
+([ADR-http-v1](specification/adr/adr-http-v1.md)).
 
 **And a warning for whoever measures it there.** A web server will not settle this
 by throughput. A request costs tens of microseconds and a door costs six

@@ -20,11 +20,10 @@ pub enum Ty {
 pub struct CodeNames {
     pub params: Vec<String>,
     pub from: Vec<String>,
-    pub keeps: Vec<bool>,
 }
 
 impl CodeNames {
-    pub fn none() -> CodeNames { CodeNames { params: vec![], from: vec![], keeps: vec![] } }
+    pub fn none() -> CodeNames { CodeNames { params: vec![], from: vec![] } }
 }
 
 impl CodeNames {
@@ -32,10 +31,10 @@ impl CodeNames {
     // this was written - see `contracts::sync`.
     pub fn eq(&self, _other: &Self) -> bool { true }
 }
-impl PartialEq for CodeNames {
+impl ::core::cmp::PartialEq for CodeNames {
     fn eq(&self, other: &Self) -> bool { CodeNames::eq(self, other) }
 }
-impl Eq for CodeNames {}
+impl ::core::cmp::Eq for CodeNames {}
 
 impl CodeNames {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -306,9 +305,7 @@ pub(crate) fn shown_code(params: &[Ty], result: Option<&Ty>, is_sync: bool, can_
     let mut at: i64 = 0;
     for part in params.iter() {
         if !listed.is_empty() { listed.push_str(", "); }
-        let (shown_mark, written) = shown_param(part);
-        let mut mark = shown_mark;
-        if mark.is_empty() && (spelled.keeps.len() as i64) == params.len() as i64 && *unsafe { nikaia_std::proven::read(&spelled.keeps, (at) as usize) } && a_code_part(part) { mark = String::from("keep "); }
+        let (mark, written) = shown_param(part);
         listed.push_str(&mark);
         if named { listed.push_str(&format!("{}: ", *unsafe { nikaia_std::proven::read(&spelled.params, (at) as usize) })); }
         listed.push_str(&written);
@@ -383,9 +380,9 @@ pub(crate) fn a_whole_view(ty: &Ty) -> bool {
 
 pub(crate) fn holds_a_view(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { args, view, .. } => { let view = *view; view || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Ty::Named { args, view, .. } => { let view = *view; view || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         Ty::Var { view, .. } => { let view = *view; view },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_a_view(inner) },
         Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); nikaia_std::index::or(match result {
             Some(__nikaia_it) => Some(__nikaia_it.holds_views()),
@@ -409,11 +406,11 @@ pub(crate) fn viewed_parts(ty: &Ty) -> Option<&'static str> {
                 if values { return Some("values"); }
                 return None;
             }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some("items"); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some("items"); }
             return None;
         },
         Ty::Tuple(parts) => {
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some("parts"); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some("parts"); }
             return None;
         },
         Ty::Nullable(inner) => {
@@ -492,8 +489,6 @@ pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> Strin
     let parts: Vec<&str> = message.split('`').collect::<Vec<_>>();
     let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let parts = parts;
     let mut at: i64 = 0;
-    let alike = second.is_some() && first_text == second_text;
-    let mut met_first = false;
     while at < parts.len() as i64 {
         let part = *unsafe { nikaia_std::proven::read(&parts, (at) as usize) };
         if at % 2 == 1 {
@@ -501,17 +496,7 @@ pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> Strin
                 out.push_str("`");
                 out.push_str(part);
             } else {
-                let mut said = said_for(part, first, &first_text, second, &second_text);
-                if alike && part == first_text {
-                    let which = if met_first {
-                        nikaia_std::index::or(match second {
-                            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
-                            None => None,
-                        }, || Ty::Unknown)
-                    } else { first.clone() };
-                    said = Some(format!("`{}`", ty_shown(&which)));
-                    met_first = true;
-                }
+                let said = said_for(part, first, &first_text, second, &second_text);
                 if said.is_some() { out.push_str(nikaia_std::index::or(&said, || "")); } else { out.push_str(&format!("`{}`", part)); }
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -531,7 +516,7 @@ pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> Strin
 pub(crate) fn said_for(part: &str, first: &Ty, first_text: &str, second: Option<&Ty>, second_text: &str) -> Option<String> {
     let mut said: String = String::from("");
     if part == first_text { said = spoken(first, second); } else if second.is_some() && part == second_text { said = spoken(nikaia_std::index::or(second, || &Ty::Unknown), Some(first)); } else { return None; }
-    if ::core::convert::identity(match (AsRef::<str>::as_ref(&(said)), AsRef::<str>::as_ref(&(part)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "`".len() + __nikaia_f1.len() + "`".len() && __nikaia_t.strip_prefix("`").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix("`")).is_some() }) { return None; }
+    if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(said)), ::core::convert::AsRef::<str>::as_ref(&(part)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "`".len() + __nikaia_f1.len() + "`".len() && __nikaia_t.strip_prefix("`").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix("`")).is_some() }) { return None; }
     Some(said)
 }
 
@@ -649,7 +634,7 @@ pub(crate) fn closing(c: &[scalar], from: i64, closer: scalar) -> i64 {
 }
 
 pub(crate) fn word_off(tail: &str, word: &str) -> Option<String> {
-    if !tail.ends_with(AsRef::<str>::as_ref(word)) { return None; }
+    if !tail.ends_with(::core::convert::AsRef::<str>::as_ref(word)) { return None; }
     let c: Vec<scalar> = nikaia_std::list::scalars(tail.chars());
     let w: Vec<scalar> = nikaia_std::list::scalars(word.chars());
     let shorter = between(&c, 0, unsafe { nikaia_std::proven::sub::<i64>(c.len() as i64, w.len() as i64) });
@@ -674,7 +659,7 @@ pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
     }
     let mut slice = false;
     let mut inner: String = String::from("");
-    if rest.starts_with(AsRef::<str>::as_ref(ARRAY_OPEN)) && rest.ends_with(']') {
+    if rest.starts_with(::core::convert::AsRef::<str>::as_ref(ARRAY_OPEN)) && rest.ends_with(']') {
         let args = cut(&rest, ARRAY_OPEN_LENGTH, 1);
         if split_args(&args).len() == 1 {
             slice = true;
@@ -686,7 +671,7 @@ pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
         inner = cut(&rest, 1, 1);
     }
     if !mutable && !slice { return None; }
-    if !slice { inner = nikaia_std::block::Text::from(rest.to_string()); }
+    if !slice { inner = rest; }
     let item = parse(&inner);
     if absent { return Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice, mutable }); }
     Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable })
@@ -728,7 +713,7 @@ pub(crate) fn a_function(written: &str) -> Option<Ty> {
 }
 
 pub(crate) fn a_sequence(written: &str, word: &str, parallel: bool) -> Option<Ty> {
-    if !written.starts_with(AsRef::<str>::as_ref(word)) { return None; }
+    if !written.starts_with(::core::convert::AsRef::<str>::as_ref(word)) { return None; }
     let w: Vec<scalar> = nikaia_std::list::scalars(word.chars());
     let after_word = cut(written, w.len() as i64, 0);
     let rest: String = nikaia_std::block::Text::from(after_word.trim_start().to_string());
@@ -1051,6 +1036,7 @@ pub struct Signature {
     pub bounds: Vec<(String, Vec<String>)>,
     pub params: Vec<(String, Ty)>,
     pub mutable: Vec<String>,
+    pub reads: Vec<String>,
     pub config: Vec<ConfigContract>,
     pub result: Option<Ty>,
     pub pos_from: Vec<(String, String)>,
@@ -1058,7 +1044,7 @@ pub struct Signature {
 }
 
 impl Signature {
-    pub fn empty() -> Signature { Signature { bounds: vec![], params: vec![], mutable: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
+    pub fn empty() -> Signature { Signature { bounds: vec![], params: vec![], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] } }
     pub(crate) fn takes_a_receiver(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" }
     pub(crate) fn result_or_unit(&self) -> Ty {
         nikaia_std::index::or(match self.result.as_ref() {
@@ -1080,7 +1066,7 @@ impl Signature {
                 inside.push_str("self");
             } else if name == "self" { inside.push_str(&ty.text()); } else {
                 if nikaia_std::list::contains(&self.comptime_params, &name) { inside.push_str("comptime "); }
-                if nikaia_std::list::contains(&self.mutable, &name) { inside.push_str("mut "); } else if said && nikaia_std::list::contains(&keeps, &name) && marked_keep(ty) { inside.push_str("keep "); }
+                if nikaia_std::list::contains(&self.mutable, &name) { inside.push_str("mut "); } else if nikaia_std::list::contains(&self.reads, &name) { inside.push_str("ref "); } else if said && nikaia_std::list::contains(&keeps, &name) && marked_keep(ty) { inside.push_str("keep "); }
                 let typed = if said { ty.shown() } else { ty.text() };
                 inside.push_str(&format!("{}: {}", name, typed));
                 for (position, source) in self.pos_from.iter() { if position == name { inside.push_str(&format!(" from {}", source)); } }
@@ -1329,9 +1315,9 @@ impl Ty {
             _ => { },
         }
         match self {
-            Ty::Fn { params, result, is_sync, can_throw, spelled } => {
+            Ty::Fn { params, result, is_sync, can_throw, .. } => {
                 let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
-                if a_function_type(expected) { return function_fits(params, (result).as_ref(), is_sync, can_throw, expected) && code_keeps_fit(params, spelled, expected); }
+                if a_function_type(expected) { return function_fits(params, (result).as_ref(), is_sync, can_throw, expected); }
             },
             Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => {
                 let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses;
@@ -1481,30 +1467,6 @@ pub(crate) fn function_fits(found: &[Ty], found_result: Option<&Ty>, never_pause
     }
 }
 
-#[inline(always)]
-pub(crate) fn code_keeps_fit(found: &[Ty], found_spelled: &CodeNames, expected: &Ty) -> bool {
-    match expected {
-        Ty::Fn { params, spelled, .. } => {
-            if (found_spelled.keeps.len() as i64) != found.len() as i64 || (spelled.keeps.len() as i64) != params.len() as i64 { return true; }
-            let mut at: i64 = 0;
-            for part in params.iter() {
-                if ((at) as usize) < found.len() && *unsafe { nikaia_std::proven::read(&found_spelled.keeps, (at) as usize) } && !*unsafe { nikaia_std::proven::read(&spelled.keeps, (at) as usize) } && a_code_part(part) { return false; }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
-            true
-        },
-        _ => true,
-    }
-}
-
-pub(crate) fn a_code_part(part: &Ty) -> bool {
-    match part {
-        Ty::Fn { .. } => true,
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_code_part(inner) },
-        _ => false,
-    }
-}
-
 pub(crate) fn results_fit(found: Option<&Ty>, wanted: Option<&Ty>) -> bool {
     if found.is_none() || wanted.is_none() { return true; }
     nikaia_std::index::or(match found {
@@ -1567,7 +1529,7 @@ pub(crate) fn parameterised_name(name: &str, args: &[Ty], view: bool, parameters
     if args.is_empty() && parameters.contains(nikaia_std::index::as_text(&name)) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
     if args.is_empty() {
         let (prefix, _) = nikaia_std::index::or(name.split_once('.'), || ("", ""));
-        if AsRef::<str>::as_ref(&(prefix)) != AsRef::<str>::as_ref(&("")) && parameters.contains(nikaia_std::index::as_text(&prefix)) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
+        if ::core::convert::AsRef::<str>::as_ref(&(prefix)) != ::core::convert::AsRef::<str>::as_ref(&("")) && parameters.contains(nikaia_std::index::as_text(&prefix)) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
     }
     Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: parameterised_each(args, parameters), view }
 }
@@ -1829,7 +1791,7 @@ pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
     let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let suffix = format!("::{}", method);
     let mut out: Vec<String> = vec![];
-    for key in bucket.iter() { if key.ends_with(AsRef::<str>::as_ref(&suffix)) { out.push(nikaia_std::block::Text::from(key.to_string())); } }
+    for key in bucket.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { out.push(nikaia_std::block::Text::from(key.to_string())); } }
     out
 }
 
@@ -1846,7 +1808,7 @@ pub(crate) fn ty_test_name(name: String) -> Ty { Ty::Named { name, args: vec![],
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for written in ["i32", "ref String", "String", "Vec[Row]", "HashMap[ref String, Stats]", "(Op, i64)", "Vec[(ref String, i64)]", "?"] {
         let ty = parse(written);
-        if !(AsRef::<str>::as_ref(&(ty.text())) == AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(ty.text() == written)", None, &[("ty.text()", (&&nikaia_std::abort::Operand(&(ty.text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) };
+        if !(::core::convert::AsRef::<str>::as_ref(&(ty.text())) == ::core::convert::AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(ty.text() == written)", None, &[("ty.text()", (&&nikaia_std::abort::Operand(&(ty.text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) };
         if !(parse(&ty.text()) == ty) { nikaia_std::abort::assertion_failed("assert(parse(ty.text()) == ty)", None, &[("parse(ty.text())", (&&nikaia_std::abort::Operand(&(parse(&ty.text())))).shown()), ("ty", (&&nikaia_std::abort::Operand(&(ty))).shown()), ]) };
     }
     Ok(())
@@ -1887,7 +1849,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    for written in ["fn()", "fn(ref Stats)", "fn(ref String, i64)", "fn(?)"] { if !(AsRef::<str>::as_ref(&(parse(written).text())) == AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(parse(written).text() == written)", None, &[("parse(written).text()", (&&nikaia_std::abort::Operand(&(parse(written).text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) }; }
+    for written in ["fn()", "fn(ref Stats)", "fn(ref String, i64)", "fn(?)"] { if !(::core::convert::AsRef::<str>::as_ref(&(parse(written).text())) == ::core::convert::AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(parse(written).text() == written)", None, &[("parse(written).text()", (&&nikaia_std::abort::Operand(&(parse(written).text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) }; }
     Ok(())
 }
 

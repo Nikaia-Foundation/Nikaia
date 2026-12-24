@@ -1,0 +1,61 @@
+// #4626, RFC 9112: a request head that two servers could read differently is
+// refused, since the one behind would answer a request the one in front never
+// saw. One row per head: what is sent, and what `std::http1` says to it. The
+// last rows are heads that must still be read.
+use std::http1
+
+fn read(asked: String) -> String throws {
+	let mut buffer = http1::Buffer()
+	buffer.take(asked)
+	let head = buffer.head()
+	return f"read, body {head.length()}, stays open {head.keep_alive()}, {head.headers()} headers"
+}
+
+// The lines of a head and what is said to it; the empty line that ends it is
+// added here.
+fn show(what: String, asked: String) throws {
+	let said = read(f"{asked}\r\n") catch { f"{error}" }
+	println(f"{what}: {said}")
+}
+
+fn main() throws {
+	let one = "GET / HTTP/1.1\r\nhost: x\r\n"
+	let old = "GET / HTTP/1.0\r\n"
+	show("two lengths", f"{one}content-length: 5\r\ncontent-length: 0\r\n")
+	show("two equal lengths", f"{one}content-length: 5\r\nContent-Length: 5\r\n")
+	show("a list of lengths", f"{one}content-length: 5, 5\r\n")
+	show("a signed length", f"{one}content-length: +3\r\n")
+	show("a negative length", f"{one}content-length: -3\r\n")
+	show("an empty length", f"{one}content-length:\r\n")
+	show("a hexadecimal length", f"{one}content-length: 0x3\r\n")
+	show("a length past 64 bits", f"{one}content-length: 99999999999999999999\r\n")
+	show("a no-break space before a length", f"{one}content-length: \u{a0}3\r\n")
+	show("a blank before the colon", f"{one}content-length : 3\r\n")
+	show("a tab before the colon", f"{one}content-length\t: 3\r\n")
+	show("a line without a colon", f"{one}garbage\r\n")
+	show("a folded line", f"{one}accept: a\r\n b\r\n")
+	show("a folded line with a colon", f"{one}accept: a\r\n b: c\r\n")
+	show("a header without a name", f"{one}: b\r\n")
+	show("a line feed inside a value", f"{one}accept: a\ncontent-length: 3\r\n")
+	show("a carriage return inside a value", f"{one}accept: a\rb\r\n")
+	show("a line feed inside the target", "GET /\nhost:y HTTP/1.1\r\nhost: x\r\n")
+	show("a fourth word", "GET / HTTP/1.1 x\r\nhost: x\r\n")
+	show("a longer version", "GET / HTTP/1.10\r\nhost: x\r\n")
+	show("no host", "GET / HTTP/1.1\r\n")
+	show("two hosts", f"{one}host: x\r\n")
+	show("two hosts in HTTP/1.0", f"{old}host: x\r\nhost: y\r\n")
+	show("transfer-encoding", f"{one}transfer-encoding: chunked\r\n")
+	show("PUT", "PUT / HTTP/1.1\r\nhost: x\r\n")
+	show("HEAD", "HEAD / HTTP/1.1\r\nhost: x\r\n")
+	show("no host in HTTP/1.0", old)
+	show("a length with blanks around it", f"{one}content-length: \t 3 \r\n")
+	show("a line that ends in its colon", f"{one}accept:\r\n")
+	show("connection: close, te", f"{one}connection: close, te\r\n")
+	show("connection: te, close", f"{one}connection: te, close\r\n")
+	show("connection: te", f"{one}connection: te\r\n")
+	show("close, then keep-alive", f"{one}connection: close\r\nconnection: keep-alive\r\n")
+	show("keep-alive, then close", f"{one}connection: keep-alive\r\nconnection: Close\r\n")
+	show("te, keep-alive in HTTP/1.0", f"{old}connection: te, keep-alive\r\n")
+	show("expect in HTTP/1.1", f"{one}expect: 100-continue\r\n")
+	show("expect in HTTP/1.0, not heard", f"{old}expect: 100-continue\r\n")
+}

@@ -95,7 +95,7 @@ pub(crate) fn check_walked_settle(state: &mut CheckState) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> (Vec<winnow_grammar::Symbol>, Expr) {
+pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> (Vec<winnow_grammar::Symbol>, Expr) {
     let mut names: Vec<winnow_grammar::Symbol> = vec![];
     let mut args: Vec<Expr> = vec![];
     let mut at: i64 = 0;
@@ -121,7 +121,7 @@ pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut impl FnMut(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
+pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut impl ::core::ops::FnMut(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
     let mut slots: Vec<CheckUnsignedSlot> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (_, held) in state.flow.unsigned_slots.iter() { slots.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for slot in held.iter() { slots.push_in(slot.clone(), nikaia_std::block::place::Block); } }
     state.flow.unsigned_slots.clear();
@@ -132,7 +132,18 @@ pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut i
     for slot in slots.iter() { if !held.contains(&slot.node) { state.findings.push(check_unsigned_slot_refused(slot)); } }
 }
 
-pub fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String, String>, unrolled: &collections::BTreeMap<(String, String), Vec<FieldContract>>) -> String {
+pub fn check_walked_unrolling_report(units: i64, facts_of: &mut impl ::core::ops::FnMut(i64) -> CheckFacts) -> String {
+    let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut unrolled: collections::BTreeMap<(String, String), Vec<FieldContract>> = collections::BTreeMap::new();
+    for at in 0..units {
+        let found = facts_of(at);
+        walks_fields.extend(found.walks_fields);
+        unrolled.extend(found.unrolled);
+    }
+    check_walked_unrolling(&walks_fields, &unrolled)
+}
+
+pub(crate) fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String, String>, unrolled: &collections::BTreeMap<(String, String), Vec<FieldContract>>) -> String {
     let mut out: String = String::from("");
     for (function, parameter) in walks_fields.iter() {
         if function.starts_with('$') { continue; }
@@ -162,6 +173,10 @@ pub(crate) fn check_walked_written(value: &Expr, words: &winnow_grammar::Interne
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    state.flow.copied_from = nikaia_std::index::or(match world.here.copied_from.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
     for item in world.here.items.iter() {
         match &item.node {
             Item::Grammar(def) => {
@@ -243,7 +258,7 @@ pub(crate) fn check_walked_place_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     CheckPlace { at: -1, function }
 }
 
-pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
+pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
@@ -301,7 +316,6 @@ pub struct CheckWalkedProved {
 pub trait CheckWalkedPasses {
     fn dsl_findings(&self) -> Vec<CheckFinding>;
     fn nonnegative(&self, facts: &CheckFacts, nodes: &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>;
-    fn indices(&self, facts: &CheckFacts) -> collections::BTreeSet<i64>;
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self, lets: &collections::BTreeMap<i64, Ty>) -> Vec<CheckFinding>;
@@ -323,34 +337,8 @@ pub(crate) fn check_walked_prove<P: CheckWalkedPasses>(state: &mut CheckState, p
     let proved = passes.proved(&state.facts);
     state.findings.extend(proved.findings);
     check_walked_proved(state, proved.entries, proved.reaches, proved.published, &proved.std_claims, &proved.held, proved.outside);
-    check_walked_outside_ranges(state, passes);
     state.facts.summaries = proved.summaries;
     state.facts.raw_paths = proved.raw_paths;
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_walked_outside_ranges<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
-    let mut open: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (key, found) in state.facts.outside_indices.iter() { if !found.proved && !found.operation && found.base >= 0 { open.push_in(key.clone(), nikaia_std::block::place::Block); } }
-    if open.is_empty() { return; }
-    let walked = passes.indices(&state.facts);
-    let mut cleared: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for key in open.iter() {
-        let found = match state.facts.outside_indices.get_mut(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if walked.contains(&found.base) {
-            found.proved = true;
-            found.by_ranges = true;
-            cleared.insert(found.at);
-        }
-    }
-    if cleared.is_empty() { return; }
-    let mut kept: Vec<CheckFinding> = vec![];
-    for f in state.findings.copy_owned() {
-        if f.code == "NK1302" && cleared.contains(&(f.span.start as i64)) { continue; }
-        kept.push(f);
-    }
-    state.findings = kept;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

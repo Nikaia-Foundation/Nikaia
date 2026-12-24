@@ -55,7 +55,7 @@ pub struct RawCarriedRelay {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     walk.state.mut_plan_at = 0;
     walk.raw_sites = vec![];
     walk.raw_calls = vec![];
@@ -80,30 +80,8 @@ pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &wi
             },
             _ => { },
         }
-        raw_sink_publish(walk);
     }
     if !walk.state.collecting { raw_sink_carried_checks(walk); }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn raw_sink_publish(walk: &mut ProverWalk) {
-    if !walk.state.collecting { return; }
-    for (function, found) in walk.state.sinks.iter() {
-        if walk.state.sinks_read.contains(nikaia_std::index::as_text(&function)) && !same_found(walk.state.known_sinks.get(nikaia_std::index::as_text(&function)), found) { walk.state.sinks_stale = true; }
-        walk.state.known_sinks.insert(nikaia_std::block::Text::from(function.to_string()), found.copy_owned());
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn same_found(known: Option<&Vec<ParamSink>>, found: &[ParamSink]) -> bool {
-    let earlier = match known { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if (earlier.len() as i64) != found.len() as i64 { return false; }
-    for (one, other) in found.iter().zip(earlier.iter()) { if !one.same(other) { return false; } }
-    true
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -169,7 +147,7 @@ pub(crate) fn raw_sink_carried_checks(walk: &mut ProverWalk) {
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_action(walk: &mut ProverWalk, def: &GrammarDef, rule: &GrammarRule, pattern: &Pattern, action: &Block, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_action(walk: &mut ProverWalk, def: &GrammarDef, rule: &GrammarRule, pattern: &Pattern, action: &Block, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     walk.state.mut_starts.clear();
     walk.state.mut_proved.clear();
     walk.state.mut_empty.clear();
@@ -260,7 +238,7 @@ pub(crate) fn prover_bound_number(def: &GrammarDef, pattern: &Pattern, words: &w
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_test(walk: &mut ProverWalk, body: &Block, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_test(walk: &mut ProverWalk, body: &Block, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     walk.state.in_test = true;
     let at = ProverWhere { function: None, params: collections::BTreeSet::new(), no_precondition: Some(String::from("a test has no callers")), top: true, free: false, posts: false, lambda: false, throws_out: true, public: false };
     let mut scope = ProverScope::unknown();
@@ -275,7 +253,7 @@ pub(crate) fn prover_test(walk: &mut ProverWalk, body: &Block, program: &Program
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner: Option<&str>, of_a_trait: bool, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner: Option<&str>, of_a_trait: bool, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     match &item.node {
         Item::Fn { name, receiver, args, config, body, can_throw, is_public, .. } => {
             let can_throw = *can_throw; let is_public = *is_public; let name = *name;
@@ -288,6 +266,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             }
             let was_a_test = key.is_some() && prover_a_test_function(Option::as_deref(&key));
             let mut scope = ProverScope::at_the_entry();
+            walk.state.deep_paths = prover_deep_paths(body, words);
             let mut params: collections::BTreeSet<String> = collections::BTreeSet::new();
             if receiver.is_some() {
                 scope.locals.insert(String::from("self"));
@@ -296,12 +275,14 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                 if lent.is_mut && has_owner {
                     let mut unread: collections::BTreeSet<String> = collections::BTreeSet::new();
                     prover_parameter_fields(walk, &mut scope, &mut unread, "self", nikaia_std::index::or(owner, || ""), true, Some(body), program, words);
-                    prover_kept_lengths(walk, &mut scope, nikaia_std::index::or(owner, || ""), body, program, words);
+                    prover_dependency_fields(walk, &mut scope, &mut unread, "self", nikaia_std::index::or(owner, || ""), true, Some(body), program, words, own, library);
+                    prover_kept_lengths(walk, &mut scope, nikaia_std::index::or(owner, || ""), body, program, words, own, library);
                 }
                 if !lent.is_mut && has_owner {
                     let mut fields: collections::BTreeSet<String> = collections::BTreeSet::new();
                     prover_parameter_fields(walk, &mut scope, &mut fields, "self", nikaia_std::index::or(owner, || ""), true, None, program, words);
-                    let hidden = if is_public { prover_private_fields(program, words, nikaia_std::index::or(owner, || "")) } else { collections::BTreeSet::new() };
+                    prover_dependency_fields(walk, &mut scope, &mut fields, "self", nikaia_std::index::or(owner, || ""), true, None, program, words, own, library);
+                    let hidden = if is_public { prover_private_fields(program, words, nikaia_std::index::or(owner, || ""), own, library) } else { collections::BTreeSet::new() };
                     for path in fields.iter() {
                         let field = nikaia_std::index::or(path.strip_prefix("self."), || "");
                         if !hidden.contains(nikaia_std::index::as_text(&field)) { params.insert(nikaia_std::block::Text::from(path.to_string())); }
@@ -349,10 +330,10 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                 }
                 if !arg.mutable && arg.ty.generics.is_empty() {
                     prover_parameter_fields(walk, &mut scope, &mut params, &arg_name, ty, true, None, program, words);
-                    prover_dependency_fields(walk, &mut scope, &mut params, &arg_name, ty, None, program, words, own, library);
+                    prover_dependency_fields(walk, &mut scope, &mut params, &arg_name, ty, true, None, program, words, own, library);
                 } else if arg.ty.generics.is_empty() {
                     prover_parameter_fields(walk, &mut scope, &mut params, &arg_name, ty, true, Some(body), program, words);
-                    prover_dependency_fields(walk, &mut scope, &mut params, &arg_name, ty, Some(body), program, words, own, library);
+                    prover_dependency_fields(walk, &mut scope, &mut params, &arg_name, ty, true, Some(body), program, words, own, library);
                 }
             }
             let mut unchanged: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -390,8 +371,6 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             walk.state.unsummed = was_a_test || of_a_trait || key.is_none() || !prover_summable(body);
             walk.state.option_lists.clear();
             walk.state.option_carried.clear();
-            walk.state.option_carried_from.clear();
-            walk.state.option_carried_each.clear();
             walk.state.code_params = prover_code_params(args, body, words);
             raw_sink_mut_starts(walk, nikaia_std::index::or(key.as_deref(), || ""), body, args, config, program, words, &mut *written_of);
             let leaves = prover_block(walk, body, &mut scope, &at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
@@ -413,7 +392,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     let mut untracked: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut pinned: collections::BTreeSet<String> = collections::BTreeSet::new();
     if prover_binds_mutable(block) {
@@ -461,7 +440,10 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
         }
         raw_sink_option_list(walk, &stmt.node, &scope, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of);
         if !scope.mutables.is_empty() { prover_paths_changed(walk, &stmt.node, scope, true, program, words); }
-        if prover_stmt(walk, stmt, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition) { return true; }
+        let leaves = prover_stmt(walk, stmt, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+        let after = !leaves && matches!(stmt.node, Stmt::Let { .. } | Stmt::Expr(_) | Stmt::Assign { .. });
+        if !after { prover_rule_changed_lists(walk, &stmt.node, false, stmt.span, &scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *unaliased, &mut &mut *condition); }
+        if leaves { return true; }
         let changes = match &stmt.node {
             Stmt::Expr(_) => true,
             Stmt::For { .. } => true,
@@ -477,8 +459,9 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
             prover_carry_fills(scope, &carried_fills);
         }
         for place in prover_pointed_here(&stmt.node, words) { scope.rebind(&walk.arena, &place); }
-        prover_follow_mutables(walk, &stmt.node, &stmt.span, scope, &untracked, &pinned, program, words);
+        prover_follow_mutables(walk, &stmt.node, &stmt.span, scope, &untracked, &pinned, program, words, own, library);
         prover_mutable_literal(walk, scope, block, index, words);
+        if after { prover_rule_changed_lists(walk, &stmt.node, true, stmt.span, &scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *unaliased, &mut &mut *condition); }
         if !prover_a_branch(&stmt.node) && leaves_stmt(&stmt.node, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, true) { scope.exact = false; }
     }
     false
@@ -499,10 +482,9 @@ pub(crate) fn prover_turn_ties(walk: &mut ProverWalk, inner: &mut ProverScope, r
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &mut ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &mut ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     let span = stmt.span;
     let nested = at.inside(false);
-    prover_rule_changed_lists(walk, &stmt.node, &span, program, words, own, library, &mut &mut *escape, &mut &mut *unaliased, &mut &mut *condition);
     match &stmt.node {
         Stmt::Let { names, mutable, ty, value, .. } => {
             let mutable = *mutable;
@@ -522,7 +504,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
                 let value = walk.arena.int(nikaia_std::index::or(computed, || 0));
                 let fact = walk.arena.equal(named, value);
                 scope.facts.push(fact);
-                scope.entry.insert(nikaia_std::block::Text::from(bound.to_string()), value);
+                scope.entry.insert(bound, value);
             }
             false
         },
@@ -673,7 +655,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
 }
 
 #[inline(always)]
-pub(crate) fn prover_private_fields(program: &Program, words: &winnow_grammar::InternerContext, ty: &str) -> collections::BTreeSet<String> {
+pub(crate) fn prover_private_fields(program: &Program, words: &winnow_grammar::InternerContext, ty: &str, own: &Ledger, library: &Ledger) -> collections::BTreeSet<String> {
     let mut hidden: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
         match &item.node {
@@ -684,6 +666,7 @@ pub(crate) fn prover_private_fields(program: &Program, words: &winnow_grammar::I
             _ => { },
         }
     }
+    for field in prover_foreign_fields(ty, program, words, own, library) { if !field.public { hidden.insert(nikaia_std::block::Text::from(field.name.to_string())); } }
     hidden
 }
 
@@ -756,15 +739,15 @@ pub(crate) fn prover_resumed_error(written: &str, names: &[String]) -> bool {
     }
     if head.is_empty() || !head.contains("::") && head.to_lowercase() == head { return true; }
     for name in names.iter() {
-        if head == *name || ::core::convert::identity(match (AsRef::<str>::as_ref(&(head)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { return true; }
-        if ::core::convert::identity(match (AsRef::<str>::as_ref(&(head)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(head)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { return true; }
+        if head == *name || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(head)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { return true; }
+        if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(head)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(name)), ::core::convert::AsRef::<str>::as_ref(&(head)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { return true; }
     }
     false
 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if walk.state.collecting || at.lambda { return; }
     let resumable = match match walk.state.resumable.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -843,38 +826,132 @@ pub(crate) fn prover_parameter_fields(walk: &mut ProverWalk, scope: &mut ProverS
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_kept_lengths(walk: &mut ProverWalk, scope: &mut ProverScope, ty: &str, body: &Block, program: &Program, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_kept_lengths(walk: &mut ProverWalk, scope: &mut ProverScope, ty: &str, body: &Block, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
+    let mut lists: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
         match &item.node {
             Item::Struct { name: declared, fields, .. } => {
                 let declared = *declared;
                 if words.resolve(declared) != ty { continue; }
-                for field in fields.iter() {
-                    let path = format!("self.{}", words.resolve(field.name));
-                    if !has_a_length(words.resolve(field.ty.name)) || elements_stay(body, &path, words) { continue; }
-                    let moves = !length_stays(body, &path, words);
-                    if moves && pinned_in(body, words).contains("self") { continue; }
-                    scope.has_length(&mut walk.arena, &path, None);
-                    let length = length_of(&path);
-                    if moves { scope.mutables.insert(nikaia_std::block::Text::from(length.to_string())); }
-                    let at_entry = walk.arena.var(&length);
-                    scope.entry.insert(length, at_entry);
+                for field in fields.iter() { if has_a_length(words.resolve(field.ty.name)) { lists.push_in(nikaia_std::block::Text::from(words.resolve(field.name).to_string()), nikaia_std::block::place::Block); } }
+            },
+            _ => { },
+        }
+    }
+    for field in prover_foreign_fields(ty, program, words, own, library) {
+        match field.ty {
+            Ty::Named { name: ref field_ty, .. } => { if has_a_length(field_ty) { lists.push_in(nikaia_std::block::Text::from(field.name.to_string()), nikaia_std::block::place::Block); } },
+            _ => { },
+        }
+    }
+    for list in lists.iter() {
+        let path = format!("self.{}", list);
+        if elements_stay(body, &path, words) { continue; }
+        let moves = !length_stays(body, &path, words);
+        if moves && pinned_in(body, words).contains("self") { continue; }
+        scope.has_length(&mut walk.arena, &path, None);
+        let length = length_of(&path);
+        if moves { scope.mutables.insert(nikaia_std::block::Text::from(length.to_string())); }
+        let at_entry = walk.arena.var(&length);
+        scope.entry.insert(length, at_entry);
+    }
+}
+
+#[inline(always)]
+pub(crate) fn prover_deep_paths(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for expr in tr_in_block(body, false) {
+        match expr {
+            Expr::Field { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                match base {
+                    Expr::Field { .. } => {
+                        let path = match path_of(expr, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        out.insert(path);
+                    },
+                    _ => { },
                 }
             },
             _ => { },
         }
     }
+    out
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ProverDeepField {
+    pub(crate) inner: String,
+    pub(crate) name: String,
+    pub(crate) ty: String,
+    pub(crate) plain: bool,
+}
+
 #[inline(always)]
-pub(crate) fn prover_dependency_fields(walk: &mut ProverWalk, scope: &mut ProverScope, params: &mut collections::BTreeSet<String>, name: &str, ty: &str, stays: Option<&Block>, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
+pub(crate) fn prover_deep_fields(paths: &collections::BTreeSet<String>, name: &str, ty: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> Vec<ProverDeepField> {
+    let mut out: Vec<ProverDeepField> = vec![];
+    let under = format!("{}.", name);
+    for path in paths.iter() {
+        let below = match path.strip_prefix(&*under) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut inner = nikaia_std::block::Text::from(name.to_string());
+        let mut holds = nikaia_std::block::Text::from(ty.to_string());
+        let mut last: Option<ProverDeepField> = None;
+        for part in below.split('.') {
+            match last {
+                Some(ref before) => {
+                    if !before.plain {
+                        last = None;
+                        break;
+                    }
+                    inner = format!("{}.{}", before.inner, before.name);
+                    holds = nikaia_std::block::Text::from(before.ty.to_string());
+                },
+                None => { },
+            }
+            let (field_ty, plain) = nikaia_std::index::or(prover_field_type(&holds, part, program, words, own, library), || ("".into(), false.into()));
+            last = Some(ProverDeepField { inner: nikaia_std::block::Text::from(inner.to_string()), name: nikaia_std::block::Text::from(part.to_string()), ty: field_ty, plain });
+        }
+        let found = match last { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if found.inner != name && found.ty != "" { out.push(found); }
+    }
+    out
+}
+
+pub(crate) fn prover_field_type(ty: &str, field: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> Option<(String, bool)> {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { name: declared, fields, .. } => {
+                let declared = *declared;
+                if words.resolve(declared) != ty { continue; }
+                for one in fields.iter() {
+                    if words.resolve(one.name) == field {
+                        if one.ty.is_nullable || one.ty.is_tuple { return None; }
+                        return Some((nikaia_std::block::Text::from(words.resolve(one.ty.name).to_string()), one.ty.generics.is_empty()));
+                    }
+                }
+                return None;
+            },
+            _ => { },
+        }
+    }
+    for one in prover_foreign_fields(ty, program, words, own, library) {
+        if one.name == field {
+            return match one.ty {
+                Ty::Named { ref name, ref args, view } => Some((nikaia_std::block::Text::from(name.to_string()), args.is_empty() && !view)),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
+pub(crate) fn prover_foreign_fields(ty: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> Vec<FieldContract> {
     for item in program.items.iter() {
         match &item.node {
             Item::Struct { name: declared, .. } => {
                 let declared = *declared;
-                if words.resolve(declared) == ty { return; }
+                if words.resolve(declared) == ty { return vec![]; }
             },
             _ => { },
         }
@@ -885,13 +962,21 @@ pub(crate) fn prover_dependency_fields(walk: &mut ProverWalk, scope: &mut Prover
     } { Some(__nikaia_value) => __nikaia_value, None => match match *nikaia_std::index::get(&library.types, ty) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return } };
-    for field in contract.fields.iter() {
-        match &field.ty {
-            Ty::Named { name: field_ty, args: held, view } => { let view = *view; prover_parameter_path(walk, scope, params, name, &field.name, field_ty, held.is_empty() && !view, held.is_empty() && !view && (field_ty == "String" || field_ty == "bool"), true, stays, words); },
+    } { Some(__nikaia_value) => __nikaia_value, None => return vec![] } };
+    contract.fields
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prover_dependency_fields(walk: &mut ProverWalk, scope: &mut ProverScope, params: &mut collections::BTreeSet<String>, name: &str, ty: &str, entered: bool, stays: Option<&Block>, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
+    for field in prover_foreign_fields(ty, program, words, own, library) {
+        match field.ty {
+            Ty::Named { name: ref field_ty, args: ref held, view } => { prover_parameter_path(walk, scope, params, name, &field.name, field_ty, held.is_empty() && !view, held.is_empty() && !view && (field_ty == "String" || field_ty == "bool"), entered, stays, words); },
             _ => { },
         }
     }
+    let mut unread: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let paths = walk.state.deep_paths.copy_owned();
+    for deep in prover_deep_fields(&paths, name, ty, program, words, own, library) { prover_parameter_path(walk, scope, &mut unread, &deep.inner, &deep.name, &deep.ty, deep.plain, false, entered, stays, words); }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -905,7 +990,18 @@ pub(crate) fn prover_parameter_path(walk: &mut ProverWalk, scope: &mut ProverSco
             return;
         }
         let body = match stays { Some(__nikaia_value) => __nikaia_value, None => return };
-        if !plain || !is_whole_number(field_ty) || pinned_in(body, words).contains(nikaia_std::index::as_text(&name)) { return; }
+        if pinned_in(body, words).contains(nikaia_std::index::as_text(&(path_root(name)))) { return; }
+        if has_a_length(field_ty) {
+            scope.has_length(&mut walk.arena, &path, None);
+            let length = length_of(&path);
+            scope.mutables.insert(nikaia_std::block::Text::from(length.to_string()));
+            if entered {
+                let at_entry = walk.arena.var(&length);
+                scope.entry.insert(length, at_entry);
+            }
+            return;
+        }
+        if !plain || !is_whole_number(field_ty) { return; }
         scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
         scope.loose.insert(nikaia_std::block::Text::from(path.to_string()));
         scope.mutables.insert(nikaia_std::block::Text::from(path.to_string()));
@@ -950,29 +1046,46 @@ pub(crate) fn prover_mutable_literal(walk: &mut ProverWalk, scope: &mut ProverSc
         _ => return,
     };
     if names.len() != 1 { return; }
-    let built = match prover_built_literal(value, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+    let built = match value {
+        Expr::With { .. } => value,
+        _ => match prover_built_literal(value, words) { Some(__nikaia_value) => __nikaia_value, None => return },
+    };
     let fields = match built {
         Expr::StructLit { fields, .. } => fields,
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            prover_copied_fields(walk, scope, &name, base, fields, words);
+            fields
+        },
         _ => return,
     };
-    let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-    let mut staying: Vec<FieldInit> = vec![];
-    for field in fields.iter() {
-        let path = format!("{}.{}", name, words.resolve(field.name));
-        if scope.mutables.contains(nikaia_std::index::as_text(&path)) {
-            staying.push(field.clone());
-            continue;
-        }
-        let mut stays = true;
-        for later in unsafe { nikaia_std::proven::add::<i64>(index, 1) }..block.stmts.len() as i64 {
-            if elements_change(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, &path, words) {
-                stays = false;
-                break;
+    let mut open: Vec<(String, Vec<FieldInit>)> = nikaia_std::block::List::from_array_in([(name, fields.copy_owned())], nikaia_std::block::place::Block);
+    while !open.is_empty() {
+        let (holder, inner) = match open.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let mut staying: Vec<FieldInit> = vec![];
+        for field in inner.iter() {
+            let path = format!("{}.{}", holder, words.resolve(field.name));
+            let nested = prover_nested_literal((field.value).as_ref(), words);
+            if !nested.is_empty() && !prover_reads_shadowed(field, &path_root(&holder), words) {
+                open.push_in((path, nested), nikaia_std::block::place::Block);
+                continue;
             }
+            if scope.mutables.contains(nikaia_std::index::as_text(&path)) || scope.mutables.contains(nikaia_std::index::as_text(&(length_of(&path)))) {
+                staying.push(field.clone());
+                continue;
+            }
+            let mut stays = true;
+            for later in unsafe { nikaia_std::proven::add::<i64>(index, 1) }..block.stmts.len() as i64 {
+                if elements_change(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, &path, words) {
+                    stays = false;
+                    break;
+                }
+            }
+            if stays { staying.push(field.clone()); }
         }
-        if stays { staying.push(field.clone()); }
+        prover_literal_fields(walk, scope, &holder, &staying, words);
     }
-    prover_literal_fields(walk, scope, &name, &staying, words);
 }
 
 pub(crate) fn prover_built_literal<'r>(value: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
@@ -1021,10 +1134,80 @@ pub(crate) fn prover_built_literal<'r>(value: &'r Expr, words: &winnow_grammar::
     }
 }
 
+pub(crate) fn prover_nested_literal(value: Option<&Expr>, words: &winnow_grammar::InternerContext) -> Vec<FieldInit> {
+    let written = match value { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let built = match prover_built_literal(written, words) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    match built {
+        Expr::StructLit { fields, .. } => fields.copy_owned(),
+        _ => vec![],
+    }
+}
+
+#[inline(always)]
+pub(crate) fn prover_given_parts(walk: &mut ProverWalk, scope: &mut ProverScope, path: &str, from: Option<&str>) {
+    let given = match from { Some(__nikaia_value) => __nikaia_value, None => return };
+    let under = format!("{}.", given);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for known in scope.ints.iter() {
+        let part = match known.strip_prefix(&*under) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let plain = nikaia_std::index::or(part.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(part));
+        if !plain.contains('(') && !plain.contains('[') && !plain.contains('@') && !plain.contains('#') { parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block); }
+    }
+    for part in parts.iter() {
+        let own = format!("{}.{}", path, part);
+        scope.ints.insert(nikaia_std::block::Text::from(own.to_string()));
+        let named = walk.arena.var(&own);
+        let value = walk.arena.var(&format!("{}{}", under, part));
+        let fact = walk.arena.equal(named, value);
+        scope.facts.push(fact);
+    }
+}
+
+pub(crate) fn prover_reads_shadowed(field: &FieldInit, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    match &field.value {
+        Some(value) => { names_in(value, words, &mut read); },
+        None => { return words.resolve(field.name) == name; },
+    }
+    read.contains(nikaia_std::index::as_text(&name))
+}
+
+#[inline(always)]
+pub(crate) fn prover_copied_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, base: &Expr, fields: &[FieldInit], words: &winnow_grammar::InternerContext) {
+    let from = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if from == name || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(from)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) { return; }
+    let mut written: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for field in fields.iter() {
+        let field_name = words.resolve(field.name);
+        written.insert(nikaia_std::block::Text::from(field_name.to_string()));
+        written.insert(length_of(field_name));
+    }
+    let under = format!("{}.", from);
+    let mut pairs: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for known in scope.ints.iter() {
+        let part = match known.strip_prefix(&*under) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let own = format!("{}.{}", name, part);
+        if !written.contains(nikaia_std::index::as_text(&part)) && scope.ints.contains(nikaia_std::index::as_text(&own)) { pairs.push_in((own, nikaia_std::block::Text::from(known.to_string())), nikaia_std::block::place::Block); }
+    }
+    for (own, known) in pairs.iter() {
+        let named = walk.arena.var(own);
+        let value = walk.arena.var(known);
+        let fact = walk.arena.equal(named, value);
+        scope.facts.push(fact);
+    }
+}
+
 pub(crate) fn prover_literal_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, fields: &[FieldInit], words: &winnow_grammar::InternerContext) {
     for field in fields.iter() {
         let field_name = words.resolve(field.name);
+        if prover_reads_shadowed(field, &path_root(name), words) { continue; }
         let path = format!("{}.{}", name, field_name);
+        let nested = prover_nested_literal((field.value).as_ref(), words);
+        if !nested.is_empty() {
+            prover_literal_fields(walk, scope, &path, &nested, words);
+            continue;
+        }
+        prover_given_parts(walk, scope, &path, (prover_field_list((field.value).as_ref(), field_name, words)).as_deref());
         let term = prover_field_value(walk, &scope, (field.value).as_ref(), field_name, words);
         if term.is_none() {
             let valued = prover_field_valued(walk, &scope, (field.value).as_ref(), field_name, words);
@@ -1105,7 +1288,7 @@ pub(crate) fn prover_field_list(value: Option<&Expr>, field_name: &str, words: &
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol], mutable: bool, ty: Option<&Type>, value: &Expr, span: Span, scope: &mut ProverScope, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol], mutable: bool, ty: Option<&Type>, value: &Expr, span: Span, scope: &mut ProverScope, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     prover_typed_lambda(walk, ty, value, words);
     prover_expr(walk, value, span, &scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     let tainted = from_outside(value, &scope.tainted, words, library, &walk.state, &mut &mut *holes_of);
@@ -1187,7 +1370,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
             scope.starts.insert(nikaia_std::block::Text::from(n.to_string()), value.clone());
             scope.start_names.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(start_name.to_string()));
         }
-        if !mutable { scope.fixed.insert(nikaia_std::block::Text::from(n.to_string())); }
+        if !mutable { scope.fixed.insert(n); }
     }
     if names.len() == 1 && prover_let_few_words(&walk, ty, &span, program, words) { scope.worded.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
     if names.len() == 1 && prover_let_typed(&walk, ty, &span, words, 3) { scope.maps.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())); }
@@ -1216,6 +1399,12 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
     prover_bind_condition(walk, &name, value, scope, words);
     match value {
         Expr::StructLit { fields, .. } => { prover_literal_fields(walk, scope, &name, fields, words); },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library);
+            prover_copied_fields(walk, scope, &name, base, fields, words);
+            prover_literal_fields(walk, scope, &name, fields, words);
+        },
         Expr::Block(..) => { match prover_built_literal(value, words) {
             None => { },
             Some(built) => { match built {
@@ -1225,6 +1414,7 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         }; },
         Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
+        Expr::Field { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         Expr::Coalesce { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words, own, library); },
         _ => { },
@@ -1264,8 +1454,10 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         Expr::LitStr { .. } => { scope.has_length(&mut walk.arena, &name, None); },
         _ => {
             if prover_list_length(walk, &name, value, scope, words) { return; }
+            if prover_built_length(walk, &name, value, scope, words) { return; }
             if prover_let_typed(&walk, ty, &span, words, 2) {
                 scope.has_length(&mut walk.arena, &name, None);
+                ({ let __nikaia_arg2 = prover_listed(&walk, ty, &span, words); prover_mapped_length(walk, &name, __nikaia_arg2, value, scope, words) });
                 prover_collected_parts(walk, &name, value, scope, words, library, &mut &mut *condition);
             }
         },
@@ -1286,38 +1478,10 @@ pub(crate) fn prover_result_fields(walk: &mut ProverWalk, scope: &mut ProverScop
     }
     let mut not_params: collections::BTreeSet<String> = collections::BTreeSet::new();
     prover_parameter_fields(walk, scope, &mut not_params, name, &declared, false, None, program, words);
-    prover_result_value_fields(scope, name, &declared, program, words, own, library);
+    prover_dependency_fields(walk, scope, &mut not_params, name, &declared, false, None, program, words, own, library);
 }
 
-pub(crate) fn prover_result_value_fields(scope: &mut ProverScope, name: &str, ty: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
-    for item in program.items.iter() {
-        match &item.node {
-            Item::Struct { name: declared, .. } => {
-                let declared = *declared;
-                if words.resolve(declared) == ty { return; }
-            },
-            _ => { },
-        }
-    }
-    let contract = match match *nikaia_std::index::get(&own.types, ty) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => match match *nikaia_std::index::get(&library.types, ty) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return } };
-    for field in contract.fields.iter() {
-        match &field.ty {
-            Ty::Named { name: field_ty, args: held, view } => {
-                let view = *view;
-                if held.is_empty() && !view && (field_ty == "String" || field_ty == "bool") { scope.ints.insert(value_key(&format!("{}.{}", name, field.name))); }
-            },
-            _ => { },
-        }
-    }
-}
-
-pub(crate) fn prover_found_value(walk: &mut ProverWalk, name: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_found_value(walk: &mut ProverWalk, name: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     match value {
         Expr::Coalesce { value: found, fallback, .. } => {
             let found = nikaia_std::boxed::open(found); let fallback = nikaia_std::boxed::open(fallback);
@@ -1344,7 +1508,7 @@ pub(crate) fn prover_found_value(walk: &mut ProverWalk, name: &str, value: &Expr
     }
 }
 
-pub(crate) fn prover_found_facts(walk: &mut ProverWalk, name: &str, found: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Vec<i64> {
+pub(crate) fn prover_found_facts(walk: &mut ProverWalk, name: &str, found: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Vec<i64> {
     let mut facts: Vec<i64> = vec![];
     match found {
         Expr::MethodCall { receiver, args, .. } => {
@@ -1360,6 +1524,9 @@ pub(crate) fn prover_found_facts(walk: &mut ProverWalk, name: &str, found: &Expr
             let own = prover_length_of(walk, receiver, scope, words);
             if own.is_some() { given.insert(length_of("self"), nikaia_std::index::or(own, || 0)); }
             let mut k: i64 = 0;
+            names.insert(String::from("self"));
+            let on = lin_term(receiver, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, scope, n) }, &mut walk.arena.nodes);
+            if on.is_some() && !walk.arena.mentions(nikaia_std::index::or(on, || 0), name) { given.insert(String::from("self"), nikaia_std::index::or(on, || 0)); }
             for (param, _) in signature.params.iter() {
                 if param == "self" { continue; }
                 names.insert(nikaia_std::block::Text::from(param.to_string()));
@@ -1367,9 +1534,9 @@ pub(crate) fn prover_found_facts(walk: &mut ProverWalk, name: &str, found: &Expr
                 if ((k) as usize) < args.len() {
                     let arg = unsafe { nikaia_std::proven::read(&args, (k) as usize) };
                     let term = lin_term(arg, words, &mut |n| { scope.ints.contains(nikaia_std::index::as_text(&n)) }, &mut |n| { prover_pinned(&walk.state.pinned, scope, n) }, &mut walk.arena.nodes);
-                    if term.is_some() { given.insert(nikaia_std::block::Text::from(param.to_string()), nikaia_std::index::or(term, || 0)); }
+                    if term.is_some() && !walk.arena.mentions(nikaia_std::index::or(term, || 0), name) { given.insert(nikaia_std::block::Text::from(param.to_string()), nikaia_std::index::or(term, || 0)); }
                     let length = prover_length_of(walk, arg, scope, words);
-                    if length.is_some() { given.insert(length_of(param), nikaia_std::index::or(length, || 0)); }
+                    if length.is_some() && !walk.arena.mentions(nikaia_std::index::or(length, || 0), &length_of(name)) { given.insert(length_of(param), nikaia_std::index::or(length, || 0)); }
                 }
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             }
@@ -1422,7 +1589,7 @@ pub(crate) fn prover_chosen_value(walk: &mut ProverWalk, name: &str, value: &Exp
     }
 }
 
-pub(crate) fn prover_collected_parts(walk: &mut ProverWalk, name: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_collected_parts(walk: &mut ProverWalk, name: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     match value {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1454,7 +1621,7 @@ pub(crate) fn prover_collected_parts(walk: &mut ProverWalk, name: &str, value: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool, scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut dyn FnMut(&str) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut dyn FnMut(&Expr) -> String) {
+pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool, scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) {
     match expr {
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -1480,7 +1647,7 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
                 scope.facts.push(fact);
             }
             let alts = prover_summed(walk, &callee, args, config, &name, &scope, program, words, &written_of(expr));
-            if alts.is_some() { scope.summed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(alts, || vec![].into())); }
+            if alts.is_some() { scope.summed.insert(name, nikaia_std::index::or(alts, || vec![].into())); }
         },
         Expr::MethodCall { args, config, receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1495,7 +1662,7 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
             scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
             scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
             let alts = prover_summed(walk, &callee, args, config, &name, &scope, program, words, &written_of(expr));
-            if alts.is_some() { scope.summed.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(alts, || vec![].into())); }
+            if alts.is_some() { scope.summed.insert(name, nikaia_std::index::or(alts, || vec![].into())); }
         },
         _ => { },
     }
@@ -1525,12 +1692,12 @@ pub(crate) fn prover_bits(walk: &mut ProverWalk, expr: &Expr, op: &BinaryOp, lhs
         scope.facts.push(fact);
     }
     scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
-    scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
+    scope.loose.insert(name);
 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_min_max(walk: &mut ProverWalk, expr: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut dyn FnMut(&str) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut dyn FnMut(&Expr) -> String) -> bool {
+pub(crate) fn prover_min_max(walk: &mut ProverWalk, expr: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> bool {
     let picked = words.resolve(method);
     if args.len() != 1 || picked != "min" && picked != "max" { return false; }
     let callee = prover_method_callee(&walk, receiver);
@@ -1543,7 +1710,7 @@ pub(crate) fn prover_min_max(walk: &mut ProverWalk, expr: &Expr, receiver: &Expr
     let result = walk.arena.var(&name);
     for fact in min_max_facts(&mut walk.arena, picked, result, a, b) { scope.facts.push(fact); }
     scope.ints.insert(nikaia_std::block::Text::from(name.to_string()));
-    scope.loose.insert(nikaia_std::block::Text::from(name.to_string()));
+    scope.loose.insert(name);
     true
 }
 
@@ -1554,7 +1721,7 @@ pub(crate) fn prover_method_callee(walk: &ProverWalk, receiver: &Expr) -> Option
     }
 }
 
-pub(crate) fn prover_pin_divisors(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Vec<String> {
+pub(crate) fn prover_pin_divisors(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Vec<String> {
     let mut notes: Vec<String> = vec![];
     match expr {
         Expr::Binary { op, lhs, rhs, .. } => {
@@ -1607,7 +1774,7 @@ pub(crate) fn prover_pin_divisors(walk: &mut ProverWalk, expr: &Expr, scope: &Pr
     notes
 }
 
-pub(crate) fn prover_pinned_value(arena: &mut logic::TermArena, facts: &[i64], d: i64, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Option<i64> {
+pub(crate) fn prover_pinned_value(arena: &mut logic::TermArena, facts: &[i64], d: i64, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Option<i64> {
     let falsum = arena.boolean(false);
     let values = match model(&arena, facts, falsum) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let v = match arena.int_value(d, &values) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1666,14 +1833,14 @@ pub(crate) fn prover_own_method_callee(receiver: &Expr, method: winnow_grammar::
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_sum_exit(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_sum_exit(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if walk.state.unsummed { return; }
     let made = prover_summary_exits(walk, value, scope, at, program, words, own, &mut *unaliased, &mut *condition, &mut *written_of);
     for exit in nikaia_std::index::or(made, || vec![].into()) { walk.state.summing.push(exit.clone()); }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_summary_exits(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut impl FnMut(&Expr) -> String) -> Option<Vec<SummaryExit>> {
+pub(crate) fn prover_summary_exits(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> Option<Vec<SummaryExit>> {
     let function = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let path = match copied_path((scope.path).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut here = scope.clone();
@@ -1681,7 +1848,7 @@ pub(crate) fn prover_summary_exits(walk: &mut ProverWalk, value: &Expr, scope: &
     let returned = match lin_term(value, words, &mut |name| { here.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &here, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(returned, &mut read);
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("bits@") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("bits@") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     let truth = walk.arena.boolean(true);
     let mut alts: Vec<SummaryAlt> = nikaia_std::block::List::from_array_in([SummaryAlt { guard: truth, value: returned, callee: String::from(""), call: String::from(""), why: format!("`{}` returns `{}`", function, written_of(value)) }], nikaia_std::block::place::Block);
     for _ in 0..4 {
@@ -1813,7 +1980,7 @@ pub(crate) fn prover_filled(scope: &mut ProverScope, fills: &collections::BTreeM
     }
 }
 
-pub(crate) fn prover_carried_found(walk: &ProverWalk, stmt: &Stmt, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeMap<String, String> {
+pub(crate) fn prover_carried_found(walk: &ProverWalk, stmt: &Stmt, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeMap<String, String> {
     if scope.carried.is_empty() { return collections::BTreeMap::new(); }
     outside_fills(stmt, &scope.carried, &scope.carried_from, words, library, &walk.state, &mut *holes_of)
 }
@@ -1834,7 +2001,7 @@ pub(crate) fn prover_whole_element(walk: &mut ProverWalk, inner: &mut ProverScop
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symbol], mutable: bool, iter: &Expr, body: &Block, span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symbol], mutable: bool, iter: &Expr, body: &Block, span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     prover_expr(walk, iter, span, &scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     let tainted = from_outside(iter, &scope.tainted, words, library, &walk.state, &mut &mut *holes_of);
     let mut changed = assigned_in(body, words);
@@ -1944,20 +2111,22 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
             inner.tainted.insert(n);
         }
     }
-    if bindings.len() == 1 && !mutable {
+    let element_at: i64 = if bindings.len() == 2 { 1 } else { 0 };
+    if bindings.len() <= 2 && element_at < bindings.len() as i64 && !mutable {
         match walk.state.whole_lets.get(&(span.start as i64)) {
             None => { },
             Some(element) => {
-                if has_a_length(element) { inner.has_length(&mut walk.arena, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), None); } else if is_whole_number(element) {
+                if has_a_length(element) { inner.has_length(&mut walk.arena, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), None); } else if is_whole_number(element) {
                     let unsigned = element.starts_with('u');
                     match iter {
                         Expr::Range { .. } => { },
-                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), unsigned); },
+                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), unsigned); },
                     }
                 } else {
                     let kind = nikaia_std::block::Text::from(element.to_string());
                     let mut not_params: collections::BTreeSet<String> = collections::BTreeSet::new();
-                    prover_parameter_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), &kind, false, None, program, words);
+                    prover_parameter_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), &kind, false, None, program, words);
+                    prover_dependency_fields(walk, &mut inner, &mut not_params, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (element_at) as usize) }), &kind, false, None, program, words, own, library);
                 }
             },
         }
@@ -2045,7 +2214,7 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_return(walk: &mut ProverWalk, value: Option<&Expr>, span: Span, scope: &ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_return(walk: &mut ProverWalk, value: Option<&Expr>, span: Span, scope: &ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return };
     prover_expr(walk, returned, span, scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     walk.state.exit(&mut walk.arena, returned, words, scope, (at.function).as_deref(), !at.lambda && at.posts, &at.params, &mut &mut *ask);
@@ -2053,7 +2222,7 @@ pub(crate) fn prover_return(walk: &mut ProverWalk, value: Option<&Expr>, span: S
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &mut ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &mut ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     let nested = at.inside(false);
     match expr {
         Expr::Call { func, args, config, .. } => {
@@ -2180,7 +2349,7 @@ pub(crate) fn prover_block_leaves(expr: &Expr) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     prover_expr(walk, cond, span, &scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     prover_condition_lengths(walk, cond, scope, program, words);
     if !walk.state.in_test { prover_call_results(walk, cond, false, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of); }
@@ -2386,7 +2555,7 @@ pub(crate) fn prover_bind_condition(walk: &mut ProverWalk, n: &str, value: &Expr
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_else(walk: &mut ProverWalk, else_branch: Option<&Block>, else_scope: &mut ProverScope, fails: Option<i64>, known: &[i64], nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_else(walk: &mut ProverWalk, else_branch: Option<&Block>, else_scope: &mut ProverScope, fails: Option<i64>, known: &[i64], nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     else_scope.facts.extend(known.iter().cloned());
     let block = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
     else_scope.exact = else_scope.exact && fails.is_some();
@@ -2451,8 +2620,8 @@ pub(crate) fn prover_join_arms(walk: &mut ProverWalk, scope: &mut ProverScope, s
     before.extend(scope.facts.iter().cloned());
     before.extend(scope.history.iter().cloned());
     let outer = scope.ints.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut followed = followed;
-    let mut outer_loops: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for record in scope.loops.iter() { outer_loops.insert(record.start); }
+    let mut outer_loops: Vec<(i64, collections::BTreeMap<String, String>)> = vec![];
+    outer_loops.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() { outer_loops.push((record.start, record.past.copy_owned())); }
     for n in dropped.iter() { scope.rebind(&walk.arena, n); }
     let mut earlier: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut followed = followed;
     for n in followed.iter() {
@@ -2513,7 +2682,7 @@ pub(crate) fn prover_join_arms(walk: &mut ProverWalk, scope: &mut ProverScope, s
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_match(walk: &mut ProverWalk, value: &Expr, arms: &[MatchArm], span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_match(walk: &mut ProverWalk, value: &Expr, arms: &[MatchArm], span: Span, scope: &mut ProverScope, at: &ProverWhere, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     prover_expr(walk, value, span, &scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     prover_condition_lengths(walk, value, scope, program, words);
     let cond_leaves = leaves_expr(value, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, true);
@@ -2589,7 +2758,7 @@ pub(crate) fn prover_match(walk: &mut ProverWalk, value: &Expr, arms: &[MatchArm
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_arm_guard(walk: &mut ProverWalk, guard: Option<&Expr>, span: Span, scope: &ProverScope, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_arm_guard(walk: &mut ProverWalk, guard: Option<&Expr>, span: Span, scope: &ProverScope, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let present = match guard { Some(__nikaia_value) => __nikaia_value, None => return };
     prover_expr(walk, present, span, scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
 }
@@ -2597,7 +2766,7 @@ pub(crate) fn prover_arm_guard(walk: &mut ProverWalk, guard: Option<&Expr>, span
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_arm_body(walk: &mut ProverWalk, body: &Expr, span: Span, scope: &mut ProverScope, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_arm_body(walk: &mut ProverWalk, body: &Expr, span: Span, scope: &mut ProverScope, nested: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     match body {
         Expr::Block(block, _) => prover_block(walk, block, scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition),
         Expr::AsyncGroup(block, _, _, _, _) => prover_block(walk, block, scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition),
@@ -2760,10 +2929,10 @@ pub(crate) fn prover_side(arena: &mut logic::TermArena, side: &ProverScope, own:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn prover_carried_loops(arena: &logic::TermArena, side: &ProverScope, outer_loops: &collections::BTreeSet<i64>, own: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>, dropped: &collections::BTreeSet<String>) -> Vec<LoopRecord> {
+pub(crate) fn prover_carried_loops(arena: &logic::TermArena, side: &ProverScope, outer_loops: &[(i64, collections::BTreeMap<String, String>)], own: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>, dropped: &collections::BTreeSet<String>) -> Vec<LoopRecord> {
     let mut kept: Vec<LoopRecord> = vec![];
     for record in side.loops.iter() {
-        if outer_loops.contains(&record.start) { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match outer_loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { known.0 == record.start && known.1 == record.past }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         for name in record.problem.state.iter() { read.insert(nikaia_std::block::Text::from(name.to_string())); }
         for fact in record.problem.fixed.iter() {
@@ -2818,25 +2987,25 @@ pub(crate) fn prover_own_names(block: &Block, words: &winnow_grammar::InternerCo
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_else_leaves(else_branch: Option<&Block>, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> bool {
+pub(crate) fn prover_else_leaves(else_branch: Option<&Block>, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
     let block = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
     leaves_block(block, &mut |e| { prover_throws(e, at, program, words, own, library, &mut *unaliased) }, &mut *holes_of, true)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_expr(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_expr(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     prover_reshaped_reads(walk, expr, words, &mut &mut *holes_of);
     prover_calls_in(walk, expr, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     prover_blocks_in(walk, expr, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
 }
 
-pub(crate) fn prover_reshaped_reads(walk: &mut ProverWalk, expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
+pub(crate) fn prover_reshaped_reads(walk: &mut ProverWalk, expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     prover_indexed_lists(expr, words, &mut *holes_of, &mut read);
     for list in read.iter() { if changes_length_in_expr(expr, list, &walk.state.readers, words) { prover_reshaped_in(walk, expr, list, false, words, &mut *holes_of); } }
 }
 
-pub(crate) fn prover_indexed_lists(expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn prover_indexed_lists(expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut collections::BTreeSet<String>) {
     match expr {
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
@@ -2849,7 +3018,7 @@ pub(crate) fn prover_indexed_lists(expr: &Expr, words: &winnow_grammar::Interner
     for hole in holes_of(expr) { prover_indexed_lists(&hole, words, &mut &mut *holes_of, out); }
 }
 
-pub(crate) fn prover_reshaped_in(walk: &mut ProverWalk, expr: &Expr, list: &str, changed: bool, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn prover_reshaped_in(walk: &mut ProverWalk, expr: &Expr, list: &str, changed: bool, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let mut now = changed;
     for child in check_visit_children(expr) { now = prover_reshaped_in(walk, child, list, now, words, &mut &mut *holes_of); }
     for hole in holes_of(expr) { now = prover_reshaped_in(walk, &hole, list, now, words, &mut &mut *holes_of); }
@@ -2864,7 +3033,7 @@ pub(crate) fn prover_reshaped_in(walk: &mut ProverWalk, expr: &Expr, list: &str,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     prover_unwritten_check(walk, expr, span, scope, at, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *model, &mut &mut *written_of);
     match expr {
         Expr::Call { func, args, config, .. } => {
@@ -2987,7 +3156,7 @@ pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, sc
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if walk.state.in_test { return; }
     match expr {
         Expr::Index { base, index, .. } => {
@@ -3061,7 +3230,7 @@ pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: S
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_index(walk: &mut ProverWalk, expr: &Expr, base: &Expr, index: &Expr, span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_outside_index(walk: &mut ProverWalk, expr: &Expr, base: &Expr, index: &Expr, span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let n = prover_length_of(walk, base, scope, words);
     let zero = walk.arena.int(0);
     let mut goal: Option<i64> = None;
@@ -3103,10 +3272,10 @@ pub(crate) fn prover_outside_index(walk: &mut ProverWalk, expr: &Expr, base: &Ex
     let first = prover_outside_name(&walk, goal, index, scope, words, &mut *written_of);
     let source = outside_source(index, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     if goal.is_some() && prover_proves_here(walk, nikaia_std::index::or(goal, || 0), scope, &mut *ask) {
-        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, false, true, "", -1, id_of(base) as i64) });
+        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, false, true, "", -1) });
         return;
     }
-    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, false, goal.is_some(), "", -1, id_of(base) as i64);
+    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, false, goal.is_some(), "", -1);
     let mut notes: Vec<String> = vec![outside_note(&first, (source).as_deref())];
     if goal.is_some() {
         let found = model(&walk.arena, &scope.facts, nikaia_std::index::or(goal, || 0));
@@ -3127,7 +3296,7 @@ pub(crate) fn prover_outside_index(walk: &mut ProverWalk, expr: &Expr, base: &Ex
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if walk.state.in_test { return; }
     if callee == "html::Raw" {
         let mut parts: Vec<Expr> = vec![];
@@ -3155,7 +3324,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
         let sink = ParamSink { index: -1, kind: String::from("path"), sink: if callee == "process::Input::File" { format!("the file `{}` opens for a program's input, which may name any file", callee) } else if callee == "process::Stream::Tee" { format!("the file `{}` opens for a copy of a program's output, which may name any file", callee) } else { format!("the file `{}` opens for a program's output, which may name any file", callee) }, operation: if callee == "process::Input::File" { String::from("read") } else { String::from("write") }, root_part: false, guard, stated: false };
         for part in parts.iter() { raw_sink_part(walk, &sink, &sink.sink, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
     } else if callee.starts_with("fs::") && library.functions.contains_key(nikaia_std::index::as_text(&callee)) {
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, written) = __nikaia_item; 
             let mut joins: Vec<Expr> = vec![];
             let arg = raw_sink_root(written, scope, words, &mut *written_of, &mut joins);
@@ -3212,9 +3381,8 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if scope.locals.contains(nikaia_std::index::as_text(&callee)) { return; }
-    walk.state.sinks_read.insert(nikaia_std::block::Text::from(callee.to_string()));
     let sinks = match match *nikaia_std::index::get(&walk.state.known_sinks, callee) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -3272,7 +3440,7 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn raw_sink_element_through(walk: &mut ProverWalk, callee: &str, sink: &ParamSink, shown: &str, arg: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_element_through(walk: &mut ProverWalk, callee: &str, sink: &ParamSink, shown: &str, arg: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let first = match raw_sink_option_judged(walk, arg, scope, words, &mut *ask, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return };
     let before = walk.findings.len() as i64;
     raw_sink_part(walk, sink, shown, &first, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
@@ -3290,14 +3458,14 @@ pub(crate) fn raw_sink_element_through(walk: &mut ProverWalk, callee: &str, sink
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_root_through(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, written: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_root_through(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, written: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let mut joins: Vec<Expr> = vec![];
     let arg = raw_sink_root(written, scope, words, &mut *written_of, &mut joins);
     if raw_sink_anywhere(&arg, words, &mut *written_of) { return; }
     let mut root_parts: Vec<Expr> = vec![];
     match raw_sink_dir(&arg, words) {
         Some(ref dir) => { raw_sink_parts(dir, &mut *holes_of, &mut root_parts); },
-        None => { if !raw_sink_scratch(&arg, words) && raw_sink_carried_root(&arg, scope, words, library, &walk.state, &mut *holes_of) { root_parts.push(arg.clone()); } },
+        None => { if !raw_sink_scratch(&arg, words) && raw_sink_carried_root(&arg, scope, words, library, &walk.state, &mut *holes_of) { root_parts.push(arg); } },
     }
     let mut root_outside = false;
     for part in root_parts.iter() {
@@ -3326,7 +3494,7 @@ pub(crate) fn raw_sink_first_name(callee: &str, i: i64) -> i64 {
     0
 }
 
-pub(crate) fn raw_sink_carried_root(arg: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn raw_sink_carried_root(arg: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let name = match raw_sink_name(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     scope.carried.contains(nikaia_std::index::as_text(&name)) && !raw_sink_outside(arg, scope, words, library, state, &mut *holes_of)
 }
@@ -3348,13 +3516,13 @@ pub fn raw_check_option() -> i64 { -3 }
 pub fn raw_check_options() -> i64 { -4 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_checked_parts(walk: &mut ProverWalk, sink: &ParamSink, parts: &[Expr], check: i64, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_checked_parts(walk: &mut ProverWalk, sink: &ParamSink, parts: &[Expr], check: i64, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let checked = at.throws_out && !at.lambda;
     for part in parts.iter() { raw_sink_checked_part(walk, sink, &sink.sink, part, part, check, checked, &raw_sink_unchecked_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_checked_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, whole: &Expr, check: i64, checked: bool, note: &str, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_checked_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, whole: &Expr, check: i64, checked: bool, note: &str, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let before = walk.findings.len() as i64;
     raw_sink_part(walk, sink, shown, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
     let mut helps: Vec<String> = vec![];
@@ -3374,7 +3542,7 @@ pub(crate) fn raw_sink_checked_part(walk: &mut ProverWalk, sink: &ParamSink, sho
 pub(crate) fn raw_sink_option_checked(walk: &ProverWalk, at: &ProverWhere) -> bool { (at.throws_out || walk.state.caught > 0) && !at.lambda }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, kind: &str, part: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<(String, i64, String)> {
+pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, kind: &str, part: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<(String, i64, String)> {
     if !at.free || raw_sink_worded(part, scope, program, words) || raw_sink_outside(part, scope, words, library, &walk.state, &mut *holes_of) { return None; }
     match part {
         Expr::Variable(name, _) => {
@@ -3387,18 +3555,15 @@ pub(crate) fn raw_sink_carried_param(walk: &mut ProverWalk, guard: &str, kind: &
     if raw_sink_passes(walk, guard, part, scope, words, &mut *ask) { return None; }
     let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let function = match free_function(program, words, &owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, name) = __nikaia_item; 
-        if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(from)) {
-            if raw_sink_carried_each(&walk, kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(k)).copied(), || false), part) { return Some((owner, k, String::from("options"))); }
+        if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(from)) {
             if raw_sink_picked_element(kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(k)).copied(), || false), part, scope, words) { return Some((owner, k, String::from("element"))); }
             return Some((owner, k, nikaia_std::block::Text::from(kind.to_string())));
         }
     } } } }
     None
 }
-
-pub(crate) fn raw_sink_carried_each(walk: &ProverWalk, kind: &str, text: bool, part: &Expr) -> bool { kind == "option" && !text && walk.state.option_carried_each.contains(&node_key(part)) }
 
 pub(crate) fn raw_sink_picked_element(kind: &str, text: bool, part: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> bool {
     if kind != "option" || text { return false; }
@@ -3436,7 +3601,7 @@ pub(crate) fn raw_sink_stated_findings(walk: &mut ProverWalk, before: i64, calle
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if raw_sink_worded(part, scope, program, words) || (sink.kind == "options" || sink.kind == "element") && raw_sink_proved_list(&walk, part, words) { return; }
     if raw_sink_outside(part, scope, words, library, &walk.state, &mut *holes_of) {
         if walk.state.collecting || raw_sink_passes(walk, &sink.guard, part, scope, words, &mut *ask) { return; }
@@ -3472,17 +3637,14 @@ pub(crate) fn raw_sink_part(walk: &mut ProverWalk, sink: &ParamSink, shown: &str
     let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return };
     let function = match free_function(program, words, &owner) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut index: i64 = -1;
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, name) = __nikaia_item; 
-        if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&(from)) && index < 0 { index = k; }
+        if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(from)) && index < 0 { index = k; }
     } } } }
     if index < 0 { return; }
     let mut kind = nikaia_std::block::Text::from(sink.kind.to_string());
     let mut shown = nikaia_std::block::Text::from(sink.sink.to_string());
-    if raw_sink_carried_each(&walk, &sink.kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(index)).copied(), || false), part) {
-        kind = String::from("options");
-        shown = String::from("the arguments of `process::run`, each of which the program may read as an option");
-    } else if raw_sink_picked_element(&sink.kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(index)).copied(), || false), part, scope, words) {
+    if raw_sink_picked_element(&sink.kind, nikaia_std::index::or(function.texts.get(nikaia_std::count::of(index)).copied(), || false), part, scope, words) {
         kind = String::from("element");
         shown = format!("`{}` through the elements of it that start an argument, which the program may read as an option", raw_sink_runner(&sink.operation));
     }
@@ -3523,20 +3685,16 @@ pub(crate) fn raw_sink_stated(state: &ProverState, at: &ProverWhere, guard: &str
 // this was written - see `contracts::sync`.
 pub(crate) fn raw_sink_states_guard(guard: &str, written: &str, from: &str) -> bool {
     if guard == "" { return false; }
-    if guard == "path" { return ::core::convert::identity(match (AsRef::<str>::as_ref(&(written)), AsRef::<str>::as_ref(&(from)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "path::is_component(".len() + __nikaia_f1.len() + ")".len() && __nikaia_t.strip_prefix("path::is_component(").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(written)), AsRef::<str>::as_ref(&(from)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "path::is_below(".len() + __nikaia_f1.len() + ")".len() && __nikaia_t.strip_prefix("path::is_below(").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() }); }
-    ::core::convert::identity(match (AsRef::<str>::as_ref(&(written)), AsRef::<str>::as_ref(&(guard)), AsRef::<str>::as_ref(&(from)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => __nikaia_t.len() == __nikaia_f0.len() + "(".len() + __nikaia_f2.len() + ")".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("(")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() })
+    if guard == "path" { return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(written)), ::core::convert::AsRef::<str>::as_ref(&(from)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "path::is_component(".len() + __nikaia_f1.len() + ")".len() && __nikaia_t.strip_prefix("path::is_component(").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(written)), ::core::convert::AsRef::<str>::as_ref(&(from)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "path::is_below(".len() + __nikaia_f1.len() + ")".len() && __nikaia_t.strip_prefix("path::is_below(").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() }); }
+    ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(written)), ::core::convert::AsRef::<str>::as_ref(&(guard)), ::core::convert::AsRef::<str>::as_ref(&(from)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => __nikaia_t.len() == __nikaia_f0.len() + "(".len() + __nikaia_f2.len() + ")".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("(")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() })
 }
 
-pub(crate) fn carried_param(expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
-    match *nikaia_std::index::get(&state.option_carried_from, &(node_key(expr))) {
-        Some(from) => { return Some(nikaia_std::block::Text::from(from.to_string())); },
-        None => { },
-    }
+pub(crate) fn carried_param(expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
     if scope.carried.is_empty() || !from_outside(expr, &scope.carried, words, library, state, &mut *holes_of) { return None; }
     outside_source(expr, &scope.carried, &scope.carried_from, words, library, state, &mut *holes_of)
 }
 
-pub(crate) fn raw_sink_passes(walk: &mut ProverWalk, guard: &str, part: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
+pub(crate) fn raw_sink_passes(walk: &mut ProverWalk, guard: &str, part: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
     if guard == "" { return false; }
     if guard == "path" {
         if raw_sink_joined_name(part, scope, words) { return true; }
@@ -3575,7 +3733,7 @@ pub(crate) fn raw_sink_root_path(part: &Expr, words: &winnow_grammar::InternerCo
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_finding(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_finding(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, part: &Expr, span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     if sink.kind == "path" {
         raw_sink_path_finding(walk, part, shown, &sink.operation, sink.root_part, span, scope, words, library, &mut *holes_of, &mut *written_of);
         return;
@@ -3632,7 +3790,7 @@ pub(crate) fn raw_sink_literal_items(value: &Expr) -> Option<Vec<&Expr>> {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn raw_sink_options(walk: &mut ProverWalk, list: &Expr, through: &str, runner: &str, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_options(walk: &mut ProverWalk, list: &Expr, through: &str, runner: &str, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     match list {
         Expr::ListLit { items, .. } => { raw_sink_option_items(walk, items, through, runner, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); },
         _ => {
@@ -3666,7 +3824,7 @@ pub(crate) fn raw_sink_runner(operation: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_option_items(walk: &mut ProverWalk, items: &[Expr], through: &str, runner: &str, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut dyn FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_option_items(walk: &mut ProverWalk, items: &[Expr], through: &str, runner: &str, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) {
     let sink = ParamSink { index: -1, kind: String::from("option"), sink: format!("the start of an argument of `{}`, which the program may read as an option", runner), operation: nikaia_std::block::Text::from(runner.to_string()), root_part: false, guard: String::from("process::is_operand"), stated: false };
     let shown = format!("{}{}", sink.sink, through);
     for item in items.iter() {
@@ -3694,15 +3852,20 @@ pub(crate) fn raw_sink_element_carried(walk: &ProverWalk, part: &Expr, words: &w
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_text_param_item(walk: &ProverWalk, item: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, written_of: &mut impl FnMut(&Expr) -> String) -> bool {
+#[inline(always)]
+pub(crate) fn raw_sink_text_param_item(walk: &ProverWalk, item: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> bool {
     let first = match raw_sink_first_part_seen(walk, item, scope, words, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let from = match carried_param(&first, scope, words, library, &walk.state, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let function = match free_function(program, words, &owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    nikaia_std::list::contains(&function.params, &from)
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, name) = __nikaia_item; 
+        if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(from)) { return nikaia_std::index::or(function.texts.get(nikaia_std::count::of(k)).copied(), || false); }
+    } } } }
+    false
 }
 
-pub(crate) fn raw_sink_first_part<'r>(expr: &'r Expr, written_of: &mut dyn FnMut(&Expr) -> String) -> Option<&'r Expr> {
+pub(crate) fn raw_sink_first_part<'r>(expr: &'r Expr, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> Option<&'r Expr> {
     match expr {
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -3724,7 +3887,7 @@ pub(crate) fn raw_sink_first_part<'r>(expr: &'r Expr, written_of: &mut dyn FnMut
     }
 }
 
-pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String) -> Option<Expr> {
+pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> Option<Expr> {
     match expr {
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -3746,7 +3909,7 @@ pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &P
     }
 }
 
-pub(crate) fn raw_sink_may_be_empty(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String, depth: i64) -> bool {
+pub(crate) fn raw_sink_may_be_empty(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, depth: i64) -> bool {
     if written_of(expr) == "\"\"" { return true; }
     match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); return walk.state.outside.empties.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(outside_source_named(func, words), || "".into())))); },
@@ -3762,7 +3925,7 @@ pub(crate) fn raw_sink_may_be_empty(walk: &ProverWalk, expr: &Expr, scope: &Prov
     raw_sink_may_be_empty(walk, &bound, scope, words, &mut &mut *written_of, unsafe { nikaia_std::proven::add::<i64>(depth, 1) })
 }
 
-pub(crate) fn raw_sink_option_judged(walk: &mut ProverWalk, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) -> Option<Expr> {
+pub(crate) fn raw_sink_option_judged(walk: &mut ProverWalk, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> Option<Expr> {
     raw_sink_mut_judge(walk, words, &mut *written_of);
     let first = match raw_sink_first_part_seen(&walk, item, scope, words, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if raw_sink_name(&first, words).is_some() && raw_sink_guarded(walk, &first, "process::is_operand", scope, words, &mut *ask) { return None; }
@@ -3841,7 +4004,7 @@ pub(crate) fn mut_scan_node(scan: &mut MutScan, expr: &Expr, words: &winnow_gram
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let callee = nikaia_std::index::or(mut_scan_variable(func, words), || "".into());
-            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
                 let name = match mut_scan_variable(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if callee.is_empty() { scan.bad.insert(name); } else { scan.lent.push(MutLent { callee: nikaia_std::block::Text::from(callee.to_string()), index: i, name }); }
@@ -3914,7 +4077,7 @@ pub(crate) fn mut_scan_lets_node(scan: &mut MutScan, wanted: &mut collections::B
 }
 
 #[inline(always)]
-pub(crate) fn mut_scan_wanted(scan: &MutScan, values: &[Expr], taken: &collections::BTreeSet<String>, wanted: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn mut_scan_wanted(scan: &MutScan, values: &[Expr], taken: &collections::BTreeSet<String>, wanted: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     for value in values.iter() {
         let first = match raw_sink_first_part(value, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let read = match raw_sink_name(first, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -3983,7 +4146,7 @@ pub(crate) fn mut_scan_block(scan: &mut MutScan, block: &Block, words: &winnow_g
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_mut_starts(walk: &mut ProverWalk, key: &str, body: &Block, args: &[FnArg], config: &[ConfigParam], program: &Program, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_mut_starts(walk: &mut ProverWalk, key: &str, body: &Block, args: &[FnArg], config: &[ConfigParam], program: &Program, words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     walk.state.mut_starts.clear();
     walk.state.mut_proved.clear();
     walk.state.mut_empty.clear();
@@ -4004,7 +4167,7 @@ pub(crate) fn raw_sink_mut_starts(walk: &mut ProverWalk, key: &str, body: &Block
 }
 
 #[inline(always)]
-pub(crate) fn raw_sink_mut_judge(walk: &mut ProverWalk, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_mut_judge(walk: &mut ProverWalk, words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let at = walk.state.mut_judge_at;
     if at < 0 { return; }
     walk.state.mut_judge_at = -1;
@@ -4026,7 +4189,7 @@ pub(crate) fn raw_sink_mut_judge(walk: &mut ProverWalk, words: &winnow_grammar::
     for (name, start) in starts { walk.state.mut_starts.insert(name, start); }
 }
 
-pub(crate) fn mut_plan_of(key: &str, body: &Block, args: &[FnArg], config: &[ConfigParam], mut_params: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) -> MutPlan {
+pub(crate) fn mut_plan_of(key: &str, body: &Block, args: &[FnArg], config: &[ConfigParam], mut_params: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> MutPlan {
     let mut scan = MutScan { lets: collections::BTreeMap::new(), bad: collections::BTreeSet::new(), muts: collections::BTreeSet::new(), values: collections::BTreeMap::new(), let_values: collections::BTreeMap::new(), lent: vec![], gave_up: false };
     let mut plan = MutPlan { key: nikaia_std::block::Text::from(key.to_string()), size: body.stmts.len() as i64, names: vec![], scan: MutScan { lets: collections::BTreeMap::new(), bad: collections::BTreeSet::new(), muts: collections::BTreeSet::new(), values: collections::BTreeMap::new(), let_values: collections::BTreeMap::new(), lent: vec![], gave_up: false }, params: collections::BTreeSet::new(), taken: collections::BTreeSet::new() };
     if !mut_scan_has_mut(body) { return plan; }
@@ -4078,7 +4241,7 @@ pub(crate) fn mut_plan_of(key: &str, body: &Block, args: &[FnArg], config: &[Con
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn mut_starts_judged(walk: &ProverWalk, scan: &MutScan, name: &str, params: &collections::BTreeSet<String>, taken: &collections::BTreeSet<String>, visiting: &mut collections::BTreeSet<String>, carried: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String) -> bool {
+pub(crate) fn mut_starts_judged(walk: &ProverWalk, scan: &MutScan, name: &str, params: &collections::BTreeSet<String>, taken: &collections::BTreeSet<String>, visiting: &mut collections::BTreeSet<String>, carried: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> bool {
     visiting.insert(nikaia_std::block::Text::from(name.to_string()));
     let given = nikaia_std::index::or(match *nikaia_std::index::get(&scan.values, name) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -4089,7 +4252,7 @@ pub(crate) fn mut_starts_judged(walk: &ProverWalk, scan: &MutScan, name: &str, p
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn mut_start_judged(walk: &ProverWalk, scan: &MutScan, own: &str, value: &Expr, params: &collections::BTreeSet<String>, taken: &collections::BTreeSet<String>, visiting: &mut collections::BTreeSet<String>, carried: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String) -> bool {
+pub(crate) fn mut_start_judged(walk: &ProverWalk, scan: &MutScan, own: &str, value: &Expr, params: &collections::BTreeSet<String>, taken: &collections::BTreeSet<String>, visiting: &mut collections::BTreeSet<String>, carried: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> bool {
     if written_of(value) == "\"\"" { return false; }
     let first = match raw_sink_first_part(value, &mut &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return true };
     if raw_sink_operand_call(walk, first, words) { return true; }
@@ -4107,7 +4270,7 @@ pub(crate) fn mut_start_judged(walk: &ProverWalk, scan: &MutScan, own: &str, val
     false
 }
 
-pub(crate) fn raw_sink_option_start(walk: &ProverWalk, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String) -> Option<Expr> {
+pub(crate) fn raw_sink_option_start(walk: &ProverWalk, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String) -> Option<Expr> {
     let first = match raw_sink_first_part_seen(walk, item, scope, words, &mut &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let bound = nikaia_std::index::or(raw_sink_name(&first, words), || "".into());
     if scope.starts.contains_key(nikaia_std::index::as_text(&bound)) {
@@ -4181,7 +4344,7 @@ pub(crate) fn raw_sink_call_start(call: &Expr, state: &ProverState, words: &winn
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn raw_sink_option_list(walk: &mut ProverWalk, stmt: &Stmt, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_option_list(walk: &mut ProverWalk, stmt: &Stmt, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     match stmt {
         Stmt::Let { names, value, .. } => {
             for name in names.iter() {
@@ -4249,24 +4412,18 @@ pub(crate) fn raw_sink_option_list(walk: &mut ProverWalk, stmt: &Stmt, scope: &P
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_option_pushed(walk: &mut ProverWalk, list: &str, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) -> i64 {
+pub(crate) fn raw_sink_option_pushed(walk: &mut ProverWalk, list: &str, item: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> i64 {
     let first = match raw_sink_option_judged(walk, item, scope, words, &mut *ask, &mut *written_of) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
     if raw_sink_outside(&first, scope, words, library, &walk.state, &mut *holes_of) && !raw_sink_passes(walk, "process::is_operand", &first, scope, words, &mut *ask) { return 2; }
-    match carried_param(&first, scope, words, library, &walk.state, &mut *holes_of) {
-        Some(from) => {
-            if raw_sink_passes(walk, "process::is_operand", &first, scope, words, &mut *ask) { return 0; }
-            walk.state.option_carried_from.insert(node_key(&first), from);
-            if scope.carried_each.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(raw_sink_name(&first, words), || "".into())))) { walk.state.option_carried_each.insert(node_key(&first)); }
-            let mut kept = nikaia_std::index::or(walk.state.option_carried.remove(nikaia_std::index::as_text(&list)), || vec![].into());
-            kept.push(item.clone());
-            walk.state.option_carried.insert(nikaia_std::block::Text::from(list.to_string()), kept);
-        },
-        None => { },
+    if carried_param(&first, scope, words, library, &walk.state, &mut *holes_of).is_some() {
+        let mut kept = nikaia_std::index::or(walk.state.option_carried.remove(nikaia_std::index::as_text(&list)), || vec![].into());
+        kept.push(item.clone());
+        walk.state.option_carried.insert(nikaia_std::block::Text::from(list.to_string()), kept);
     }
     0
 }
 
-pub(crate) fn raw_sink_outside(part: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn raw_sink_outside(part: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     if !from_outside(part, &scope.tainted, words, library, state, &mut *holes_of) { return false; }
     match part {
         Expr::Variable(name, _) => { let name = *name; !scope.ints.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
@@ -4311,7 +4468,7 @@ pub(crate) fn raw_sink_few_words(ty: &str, program: &Program, words: &winnow_gra
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                if words.resolve(name) == ty { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |variant| { matches!(variant.fields, VariantFields::Unit) }) { __nikaia_found = false; break; } } __nikaia_found } } }); }
+                if words.resolve(name) == ty { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |variant| { matches!(variant.fields, VariantFields::Unit) }) { __nikaia_found = false; break; } } __nikaia_found } } }); }
             },
             _ => { },
         }
@@ -4330,7 +4487,7 @@ pub(crate) fn prover_value_enum(ty: &str, program: &Program, words: &winnow_gram
                 let name = *name;
                 if words.resolve(name) != ty { continue; }
                 if found { return false; }
-                found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |variant| { matches!(variant.fields, VariantFields::Unit) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+                found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |variant| { matches!(variant.fields, VariantFields::Unit) }) { __nikaia_found = false; break; } } __nikaia_found } } });
                 if !found { return false; }
             },
             Item::Impl { trait_name, target, .. } => {
@@ -4351,7 +4508,7 @@ pub(crate) fn prover_pin_cases(pinned: &mut collections::BTreeMap<String, i64>, 
                 let name = *name;
                 let ty = words.resolve(name);
                 if !prover_value_enum(ty, program, words) { continue; }
-                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, variant) = __nikaia_item; 
                     pinned.insert(case_key(&format!("{}::{}", ty, words.resolve(variant.name))), i);
                 } } } }
@@ -4378,7 +4535,7 @@ pub(crate) fn prover_let_few_words(walk: &ProverWalk, ty: Option<&Type>, span: &
     raw_sink_few_words(&inferred, program, words)
 }
 
-pub(crate) fn raw_sink_guarded(walk: &mut ProverWalk, part: &Expr, predicate: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
+pub(crate) fn raw_sink_guarded(walk: &mut ProverWalk, part: &Expr, predicate: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
     let on = match raw_sink_name(part, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let name = format!("{}.{}{}()", on, property_mark(), predicate);
     if !scope.ints.contains(nikaia_std::index::as_text(&name)) { return false; }
@@ -4389,7 +4546,7 @@ pub(crate) fn raw_sink_guarded(walk: &mut ProverWalk, part: &Expr, predicate: &s
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn raw_sink_path_finding(walk: &mut ProverWalk, part: &Expr, sink: &str, operation: &str, root_part: bool, span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn raw_sink_path_finding(walk: &mut ProverWalk, part: &Expr, sink: &str, operation: &str, root_part: bool, span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let first = written_of(part);
     let source = outside_source(part, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     let key = format!("untrusted-paths-{}", operation);
@@ -4426,7 +4583,7 @@ pub(crate) fn raw_sink_source_class(source: &str) -> &'static str {
     ""
 }
 
-pub(crate) fn raw_sink_operation(callee: &str, j: i64, config: &[ConfigArg], words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) -> String {
+pub(crate) fn raw_sink_operation(callee: &str, j: i64, config: &[ConfigArg], words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> String {
     if callee == "fs::write" || callee == "fs::create" || callee == "fs::create_dir" { return String::from("write"); }
     if callee == "fs::remove" { return String::from("remove"); }
     if callee == "fs::rename" { return if j == 0 { String::from("remove") } else { String::from("write") }; }
@@ -4440,7 +4597,7 @@ pub(crate) fn raw_sink_operation(callee: &str, j: i64, config: &[ConfigArg], wor
     String::from("read")
 }
 
-pub(crate) fn raw_sink_root(arg: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String, joins: &mut Vec<Expr>) -> Expr {
+pub(crate) fn raw_sink_root(arg: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, joins: &mut Vec<Expr>) -> Expr {
     match arg {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -4469,7 +4626,7 @@ pub(crate) fn raw_sink_root(arg: &Expr, scope: &ProverScope, words: &winnow_gram
     base
 }
 
-pub(crate) fn raw_sink_is_root(arg: &Expr, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) -> bool { raw_sink_anywhere(arg, words, &mut *written_of) || raw_sink_dir(arg, words).is_some() || raw_sink_scratch(arg, words) }
+pub(crate) fn raw_sink_is_root(arg: &Expr, words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> bool { raw_sink_anywhere(arg, words, &mut *written_of) || raw_sink_dir(arg, words).is_some() || raw_sink_scratch(arg, words) }
 
 pub(crate) fn raw_sink_scratch(arg: &Expr, words: &winnow_grammar::InternerContext) -> bool {
     match arg {
@@ -4514,7 +4671,7 @@ pub(crate) fn raw_sink_joined_name(part: &Expr, scope: &ProverScope, words: &win
     scope.joined.contains(nikaia_std::index::as_text(&name))
 }
 
-pub(crate) fn raw_sink_proved_join(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
+pub(crate) fn raw_sink_proved_join(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
     if !raw_sink_joined(value, scope, words) { return false; }
     if !raw_sink_joined_name(value, scope, words) && !raw_sink_clean_lead(value, scope, words, library, &walk.state, &mut *holes_of) { return false; }
     let mut parts: Vec<Expr> = vec![];
@@ -4523,7 +4680,7 @@ pub(crate) fn raw_sink_proved_join(walk: &mut ProverWalk, value: &Expr, scope: &
     true
 }
 
-pub(crate) fn raw_sink_clean_lead(arg: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn raw_sink_clean_lead(arg: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     match arg {
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -4539,7 +4696,7 @@ pub(crate) fn raw_sink_clean_lead(arg: &Expr, scope: &ProverScope, words: &winno
     }
 }
 
-pub(crate) fn raw_sink_parts(expr: &Expr, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<Expr>) {
+pub(crate) fn raw_sink_parts(expr: &Expr, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<Expr>) {
     match expr {
         Expr::LitInterpolated { .. } => { for hole in holes_of(expr) { raw_sink_parts(&hole, &mut &mut *holes_of, out); } },
         Expr::Binary { op, lhs, rhs, .. } => {
@@ -4553,7 +4710,7 @@ pub(crate) fn raw_sink_parts(expr: &Expr, holes_of: &mut dyn FnMut(&Expr) -> Vec
     }
 }
 
-pub(crate) fn raw_sink_anywhere(arg: &Expr, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) -> bool {
+pub(crate) fn raw_sink_anywhere(arg: &Expr, words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> bool {
     match arg {
         Expr::Path(segments, _) => path_text(segments, words).ends_with("Root::Anywhere"),
         Expr::Call { func, args, .. } => {
@@ -4569,7 +4726,7 @@ pub(crate) fn raw_sink_anywhere(arg: &Expr, words: &winnow_grammar::InternerCont
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_record(walk: &mut ProverWalk, span: &Span, written: String, name: &str, source: Option<&str>, guard: Option<(i64, String)>, proved: bool, operation: bool, stated: bool, within: &str, site: i64, base: i64) {
+pub(crate) fn prover_outside_record(walk: &mut ProverWalk, span: &Span, written: String, name: &str, source: Option<&str>, guard: Option<(i64, String)>, proved: bool, operation: bool, stated: bool, within: &str, site: i64) {
     let mut guard_at: i64 = -1;
     let mut condition: String = String::from("");
     match guard {
@@ -4583,15 +4740,15 @@ pub(crate) fn prover_outside_record(walk: &mut ProverWalk, span: &Span, written:
     walk.outside.insert((at, nikaia_std::block::Text::from(written.to_string())), OutsideIndex { at, written, name: nikaia_std::block::Text::from(name.to_string()), source: nikaia_std::index::or(match source {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
-    }, || "".into()), proved, guard_at, guard: condition, operation, stated, within: nikaia_std::block::Text::from(within.to_string()), site, base, by_ranges: false });
+    }, || "".into()), proved, guard_at, guard: condition, operation, stated, within: nikaia_std::block::Text::from(within.to_string()), site });
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_operation(walk: &mut ProverWalk, expr: &Expr, reached: &Expr, goal: Option<i64>, site: i64, span: &Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_outside_operation(walk: &mut ProverWalk, expr: &Expr, reached: &Expr, goal: Option<i64>, site: i64, span: &Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let first = prover_outside_name(&walk, goal, reached, scope, words, &mut *written_of);
     let source = outside_source(reached, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     if goal.is_some() && prover_proves_here(walk, nikaia_std::index::or(goal, || 0), scope, &mut *ask) {
-        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, true, true, "", site, -1) });
+        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, true, true, "", site) });
         return;
     }
     let mut within = String::new();
@@ -4601,7 +4758,7 @@ pub(crate) fn prover_outside_operation(walk: &mut ProverWalk, expr: &Expr, reach
             None => None,
         }, || "".into())).to_string());
     }
-    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, true, goal.is_some(), &within, site, -1);
+    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, true, goal.is_some(), &within, site);
 }
 
 pub(crate) fn prover_division_goal(walk: &mut ProverWalk, lhs: &Expr, rhs: &Expr, op_at: i64, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<i64> {
@@ -4665,7 +4822,7 @@ pub(crate) fn prover_overflow_goal(walk: &mut ProverWalk, expr: &Expr, op_at: i6
     Some(walk.arena.or(either))
 }
 
-pub(crate) fn prover_proves_here(walk: &mut ProverWalk, goal: i64, scope: &ProverScope, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
+pub(crate) fn prover_proves_here(walk: &mut ProverWalk, goal: i64, scope: &ProverScope, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
     if is_proved(&ask(&walk.arena, &scope.facts, goal)) { return true; }
     if scope.history_reads(&walk.arena, goal) {
         walk.state.second_queries += 1;
@@ -4674,7 +4831,7 @@ pub(crate) fn prover_proves_here(walk: &mut ProverWalk, goal: i64, scope: &Prove
     false
 }
 
-pub(crate) fn prover_outside_name(walk: &ProverWalk, goal: Option<i64>, index: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut impl FnMut(&Expr) -> String) -> String {
+pub(crate) fn prover_outside_name(walk: &ProverWalk, goal: Option<i64>, index: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> String {
     if goal.is_some() {
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         walk.arena.variables(nikaia_std::index::or(goal, || 0), &mut read);
@@ -4686,7 +4843,7 @@ pub(crate) fn prover_outside_name(walk: &ProverWalk, goal: Option<i64>, index: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_overflow_check(walk: &mut ProverWalk, expr: &Expr, op_at: i64, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_overflow_check(walk: &mut ProverWalk, expr: &Expr, op_at: i64, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let ty = match match *nikaia_std::index::get(&walk.state.arithmetic, &op_at) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -4719,7 +4876,7 @@ pub(crate) fn prover_overflow_check(walk: &mut ProverWalk, expr: &Expr, op_at: i
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_i64_refuted_check(walk: &mut ProverWalk, goal: i64, term: i64, written: &str, fails: &str, help: String, span: Span, scope: &ProverScope, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+pub(crate) fn prover_i64_refuted_check(walk: &mut ProverWalk, goal: i64, term: i64, written: &str, fails: &str, help: String, span: Span, scope: &ProverScope, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
@@ -4781,7 +4938,7 @@ pub(crate) fn prover_length_of(walk: &mut ProverWalk, base: &Expr, scope: &Prove
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_refuted_check(walk: &mut ProverWalk, goal: i64, written: &str, fails: &str, help: String, span: Span, scope: &ProverScope, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+pub(crate) fn prover_refuted_check(walk: &mut ProverWalk, goal: i64, written: &str, fails: &str, help: String, span: Span, scope: &ProverScope, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
@@ -4796,13 +4953,13 @@ pub(crate) fn prover_refuted_check(walk: &mut ProverWalk, goal: i64, written: &s
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_calls_in_maybe(walk: &mut ProverWalk, expr: Option<&Expr>, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_calls_in_maybe(walk: &mut ProverWalk, expr: Option<&Expr>, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let present = match expr { Some(__nikaia_value) => __nikaia_value, None => return };
     prover_calls_in(walk, present, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     match expr {
         Expr::Block(block, _) => { if prover_claims_then_value(block, words) { prover_block(walk, block, &mut scope.clone(), &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } else { prover_nested(walk, block, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         Expr::AsyncGroup(block, _, _, _, _) => { if prover_claims_then_value(block, words) { prover_block(walk, block, &mut scope.clone(), &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } else { prover_nested(walk, block, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
@@ -4813,7 +4970,7 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
                 None => None,
             }, || vec![].into());
             let mut names: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let declared = declared;
-            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, p) = __nikaia_item; 
                 let mut whole: String = String::from("");
                 if i < declared.len() as i64 && !mutable.contains(p) { whole = nikaia_std::block::Text::from((*(&declared[nikaia_std::index::at(i)])).to_string()); }
@@ -4953,7 +5110,7 @@ pub(crate) fn prover_literal_parts(expr: &Expr) -> Vec<&Expr> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_nested(walk: &mut ProverWalk, block: &Block, lambda: Option<Vec<(String, String)>>, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, written_of: &mut dyn FnMut(&Expr) -> String, condition: &mut dyn FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_nested(walk: &mut ProverWalk, block: &Block, lambda: Option<Vec<(String, String)>>, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, written_of: &mut dyn ::core::ops::FnMut(&Expr) -> String, condition: &mut dyn ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let is_lambda = lambda.is_some();
     if is_lambda {
         let mut inner = scope.clone();
@@ -5025,7 +5182,7 @@ pub(crate) fn prover_pointed_in(stmt: &Stmt, words: &winnow_grammar::InternerCon
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_a_call(walk: &mut ProverWalk, callee: &str, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_a_call(walk: &mut ProverWalk, callee: &str, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     if scope.locals.contains(nikaia_std::index::as_text(&callee)) { return; }
     let caller = carrying_function((at.function).as_deref());
     if caller.is_some() { walk.state.edges.insert((nikaia_std::index::or(caller, || "".into()), nikaia_std::block::Text::from(callee.to_string()))); }
@@ -5065,7 +5222,7 @@ pub(crate) fn prover_reads_a_call(expr: &Expr, words: &winnow_grammar::InternerC
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_call_precondition(walk: &mut ProverWalk, callee: &str, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_call_precondition(walk: &mut ProverWalk, callee: &str, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let pre = if walk.state.collecting { prover_precondition_in(&walk.state.known, callee) } else { prover_precondition_in(&walk.state.preconditions, callee) };
     if pre.is_some() {
         let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -5097,7 +5254,7 @@ pub(crate) fn prover_same_package(own: &Ledger, key: &str) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_a_method_call(walk: &mut ProverWalk, receiver: &Expr, method: winnow_grammar::Symbol, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_a_method_call(walk: &mut ProverWalk, receiver: &Expr, method: winnow_grammar::Symbol, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     if nikaia_std::index::or(prover_variable_named(Some(receiver), words), || "".into()) != "self" {
         prover_a_call_on(walk, receiver, method, call, args, config, span, scope, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *written_of, &mut *condition);
         return;
@@ -5123,7 +5280,7 @@ pub(crate) fn prover_a_method_call(walk: &mut ProverWalk, receiver: &Expr, metho
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_a_call_on(walk: &mut ProverWalk, receiver: &Expr, method: winnow_grammar::Symbol, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_a_call_on(walk: &mut ProverWalk, receiver: &Expr, method: winnow_grammar::Symbol, call: i64, args: &[Expr], config: &[ConfigArg], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let callee: String = match match walk.state.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -5164,7 +5321,7 @@ pub(crate) fn prover_a_call_on(walk: &mut ProverWalk, receiver: &Expr, method: w
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_std_method_call(walk: &mut ProverWalk, callee: &str, call: i64, receiver: &Expr, args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_std_method_call(walk: &mut ProverWalk, callee: &str, call: i64, receiver: &Expr, args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let std = match prover_std_requires(walk, callee, library, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut all: Vec<Expr> = vec![receiver.clone()];
     all.extend(args.iter().cloned());
@@ -5172,7 +5329,7 @@ pub(crate) fn prover_std_method_call(walk: &mut ProverWalk, callee: &str, call: 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_unwritten_call(walk: &mut ProverWalk, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+pub(crate) fn prover_unwritten_call(walk: &mut ProverWalk, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
     let checks = match match *nikaia_std::index::get(&walk.state.unwritten, callee) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -5182,7 +5339,7 @@ pub(crate) fn prover_unwritten_call(walk: &mut ProverWalk, callee: &str, params:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_record_call(walk: &mut ProverWalk, callee: &str, params: &[String], claims: &[PreClaim], args: &[Expr], std_call: Option<i64>, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String) {
+pub(crate) fn prover_record_call(walk: &mut ProverWalk, callee: &str, params: &[String], claims: &[PreClaim], args: &[Expr], std_call: Option<i64>, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) {
     let outcome = walk.state.precondition_call(&mut walk.arena, words, callee, params, claims, args, std_call.is_some(), span, scope, at, &mut *ask, &mut *model, &mut *escape);
     for found in outcome.findings.iter() { walk.findings.push(found.clone()); }
     if std_call.is_some() && !outcome.held.is_empty() {
@@ -5223,6 +5380,7 @@ pub(crate) fn prover_ruled_type(owner: &str, program: &Program, words: &winnow_g
     Some(contract)
 }
 
+#[inline(always)]
 pub(crate) fn prover_own_ruled_type(owner: &str, program: &Program, words: &winnow_grammar::InternerContext) -> Option<TypeContract> {
     for item in program.items.iter() {
         match &item.node {
@@ -5231,7 +5389,7 @@ pub(crate) fn prover_own_ruled_type(owner: &str, program: &Program, words: &winn
                 if words.resolve(name) == owner {
                     if rules.is_empty() { return None; }
                     let mut contract = TypeContract::empty();
-                    contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |r| { written_expression(words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |r| { written_expression(words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                     contract.fields = declared_fields(words, &collections::BTreeMap::new(), generics, fields, is_extern);
                     return Some(contract);
                 }
@@ -5240,6 +5398,13 @@ pub(crate) fn prover_own_ruled_type(owner: &str, program: &Program, words: &winn
         }
     }
     None
+}
+
+pub(crate) fn prover_kept_type(owner: &str, base: &Expr, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> Option<TypeContract> {
+    if tr_is_self(base, words) && !owner.contains("::") && own.types.contains_key(nikaia_std::index::as_text(&owner)) { return None; }
+    let declared = prover_ruled_type(owner, program, words, own, library);
+    if declared.is_some() || tr_is_self(base, words) { return declared; }
+    prover_own_ruled_type(owner, program, words)
 }
 
 pub(crate) fn prover_rule_parts(rule: &str) -> (String, Option<String>) {
@@ -5417,12 +5582,12 @@ pub(crate) fn prover_reads_path(stmt: &Stmt, path: &str, words: &winnow_grammar:
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_field_write(walk: &mut ProverWalk, target: &Expr, base: &Expr, name: winnow_grammar::Symbol, op: Option<&BinaryOp>, value: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_field_write(walk: &mut ProverWalk, target: &Expr, base: &Expr, name: winnow_grammar::Symbol, op: Option<&BinaryOp>, value: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let owner: String = match match walk.state.field_owners.get(&(id_of(base) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let contract = match prover_ruled_type(&owner, program, words, own, library) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let contract = match prover_kept_type(&owner, base, program, words, own, library) { Some(__nikaia_value) => __nikaia_value, None => return };
     let field = nikaia_std::block::Text::from(words.resolve(name).to_string());
     let mut written = value.clone();
     if op.is_some() {
@@ -5443,7 +5608,7 @@ pub(crate) fn prover_field_write(walk: &mut ProverWalk, target: &Expr, base: &Ex
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_rule_with(walk: &mut ProverWalk, copy: &Expr, base: &Expr, fields: &[FieldInit], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_rule_with(walk: &mut ProverWalk, copy: &Expr, base: &Expr, fields: &[FieldInit], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let owner: String = match match walk.state.field_owners.get(&(id_of(base) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -5468,7 +5633,7 @@ pub(crate) fn prover_rule_with(walk: &mut ProverWalk, copy: &Expr, base: &Expr, 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_rule_literal(walk: &mut ProverWalk, literal: &Expr, name: winnow_grammar::Symbol, fields: &[FieldInit], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, unaliased: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_rule_literal(walk: &mut ProverWalk, literal: &Expr, name: winnow_grammar::Symbol, fields: &[FieldInit], span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let owner = unaliased(words.resolve(name));
     let contract = match prover_ruled_type(&owner, program, words, own, library) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut params: Vec<String> = vec![];
@@ -5485,7 +5650,7 @@ pub(crate) fn prover_rule_literal(walk: &mut ProverWalk, literal: &Expr, name: w
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_rule_kept(walk: &mut ProverWalk, owner: &str, contract: &TypeContract, kind: &str, params: &[String], args: &[Expr], renamed: &collections::BTreeMap<String, String>, changed: Option<&collections::BTreeSet<String>>, key: i64, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+pub(crate) fn prover_rule_kept(walk: &mut ProverWalk, owner: &str, contract: &TypeContract, kind: &str, params: &[String], args: &[Expr], renamed: &collections::BTreeMap<String, String>, changed: Option<&collections::BTreeSet<String>>, key: i64, span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut renames: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut on_value: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -5545,42 +5710,47 @@ pub(crate) fn prover_rule_kept(walk: &mut ProverWalk, owner: &str, contract: &Ty
     let at_key = (span.start as i64, key);
     walk.std_claims.insert(at_key, format!("{}'s rule {}", owner, nikaia_std::block::Text::from(conditions.join(" && "))));
     walk.held.insert(at_key, prover_std_held(&held));
-    let at_run_time = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { matches!(h, ClaimHeld::AtRunTime(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let at_run_time = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { matches!(h, ClaimHeld::AtRunTime(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     if at_run_time && !unread { walk.reaches.insert(prover_rule_reach_key(key), CallReach::Checked(checks)); }
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
-pub(crate) fn prover_rule_changed_lists(walk: &mut ProverWalk, stmt: &Stmt, span: &Span, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, escape: &mut impl FnMut(&str) -> String, unaliased: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
-    let simple = matches!(stmt, Stmt::Let { .. } | Stmt::Expr(_) | Stmt::Assign { .. });
-    if !simple || walk.state.in_test { return; }
+pub(crate) fn prover_rule_changed_lists(walk: &mut ProverWalk, stmt: &Stmt, after: bool, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) {
+    let mut nested: collections::BTreeSet<u32> = collections::BTreeSet::new();
+    for block in check_visit_stmt_blocks(stmt) { for expr in tr_in_block(block, false) { nested.insert(id_of(expr)); } }
     let mut checks: Vec<PreconditionCheck> = vec![];
     for expr in tr_in_stmt(stmt, false) {
+        if nested.contains(&id_of(expr)) { continue; }
         match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                prover_rule_changed_by_method(walk, expr, receiver, method, &span, program, words, own, library, &mut *escape, &mut *condition, &mut checks);
-                let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| {
+                prover_rule_changed_by_method(walk, expr, receiver, method, after, span, scope, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *condition, &mut checks);
+                let mut handed = false;
+                for arg in args.iter() {
                     match arg {
-                        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); nikaia_std::index::or(match walk.state.field_owners.get(&(id_of(base) as i64)) {
-                            Some(__nikaia_it) => Some(__nikaia_it.contains("::")),
-                            None => None,
-                        }, || false) },
-                        _ => false,
+                        Expr::Field { base, .. } => {
+                            let base = nikaia_std::boxed::open(base);
+                            let owner: String = match match walk.state.field_owners.get(&(id_of(base) as i64)) {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if prover_kept_type(&owner, base, program, words, own, library).is_some() { handed = true; }
+                        },
+                        _ => { },
                     }
-                }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                }
                 if !handed { continue; }
                 let callee = match match walk.state.method_callees.get(&(id_of(receiver) as i64)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                prover_rule_changed_args(walk, &callee, args, &span, program, words, own, library, &mut *escape, &mut *unaliased, &mut *condition, &mut checks);
+                prover_rule_changed_args(walk, &callee, args, after, span, scope, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *unaliased, &mut *condition, &mut checks);
             },
-            Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; prover_rule_changed_by_method(walk, expr, receiver, method, &span, program, words, own, library, &mut *escape, &mut *condition, &mut checks); },
+            Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; prover_rule_changed_by_method(walk, expr, receiver, method, after, span, scope, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *condition, &mut checks); },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 let callee = match called_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                prover_rule_changed_args(walk, &callee, args, &span, program, words, own, library, &mut *escape, &mut *unaliased, &mut *condition, &mut checks);
+                prover_rule_changed_args(walk, &callee, args, after, span, scope, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *unaliased, &mut *condition, &mut checks);
             },
             _ => { },
         }
@@ -5589,21 +5759,21 @@ pub(crate) fn prover_rule_changed_lists(walk: &mut ProverWalk, stmt: &Stmt, span
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_rule_changed_by_method(walk: &mut ProverWalk, call: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, span: &Span, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, escape: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, checks: &mut Vec<PreconditionCheck>) {
+pub(crate) fn prover_rule_changed_by_method(walk: &mut ProverWalk, call: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, after: bool, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, checks: &mut Vec<PreconditionCheck>) {
     if keeps_length(words.resolve(method)) { return; }
     let (base, name) = match receiver {
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, name) },
         _ => return,
     };
     let field = nikaia_std::block::Text::from(words.resolve(name).to_string());
-    prover_rule_changed_field(walk, id_of(call) as i64, base, &nikaia_std::block::Text::from(field.to_string()), format!("`{}` may change the length of `{}`", words.resolve(method), field), true, &span, program, words, own, library, &mut *escape, &mut *condition, checks);
+    prover_rule_changed_field(walk, id_of(call) as i64, base, &nikaia_std::block::Text::from(field.to_string()), format!("`{}` may change the length of `{}`", words.resolve(method), field), true, after, span, scope, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *condition, checks);
 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_rule_changed_args(walk: &mut ProverWalk, callee: &str, args: &[Expr], span: &Span, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, escape: &mut impl FnMut(&str) -> String, unaliased: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, checks: &mut Vec<PreconditionCheck>) {
+pub(crate) fn prover_rule_changed_args(walk: &mut ProverWalk, callee: &str, args: &[Expr], after: bool, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, checks: &mut Vec<PreconditionCheck>) {
     let flags = prover_mut_flags(walk, callee, program, words, own, library, &mut *unaliased);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
         if i >= flags.len() as i64 || !*(&flags[nikaia_std::index::at(i)]) { continue; }
         let (base, name) = match arg {
@@ -5611,7 +5781,7 @@ pub(crate) fn prover_rule_changed_args(walk: &mut ProverWalk, callee: &str, args
             _ => continue,
         };
         let field = nikaia_std::block::Text::from(words.resolve(name).to_string());
-        prover_rule_changed_field(walk, id_of(arg) as i64, base, &nikaia_std::block::Text::from(field.to_string()), format!("`{}` takes `{}` as `mut` and may change it", callee, field), false, &span, program, words, own, library, &mut *escape, &mut *condition, checks);
+        prover_rule_changed_field(walk, id_of(arg) as i64, base, &nikaia_std::block::Text::from(field.to_string()), format!("`{}` takes `{}` as `mut` and may change it", callee, field), false, after, span, scope, at, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *condition, checks);
     } } } }
 }
 
@@ -5644,7 +5814,7 @@ pub(crate) fn prover_impl_mut_flags(program: &Program, words: &winnow_grammar::I
 }
 
 #[inline(always)]
-pub(crate) fn prover_mut_flags(walk: &mut ProverWalk, callee: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl FnMut(&str) -> String) -> Vec<bool> {
+pub(crate) fn prover_mut_flags(walk: &mut ProverWalk, callee: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Vec<bool> {
     prover_mut_params_ready(walk, program, words);
     let mine = walk.state.mut_params.get(nikaia_std::index::as_text(&callee));
     if mine.is_some() {
@@ -5662,12 +5832,12 @@ pub(crate) fn prover_mut_flags(walk: &mut ProverWalk, callee: &str, program: &Pr
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_rule_changed_field(walk: &mut ProverWalk, key: i64, base: &Expr, field: &str, why: String, by_length: bool, span: &Span, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, escape: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, checks: &mut Vec<PreconditionCheck>) {
+pub(crate) fn prover_rule_changed_field(walk: &mut ProverWalk, key: i64, base: &Expr, field: &str, why: String, by_length: bool, after: bool, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, checks: &mut Vec<PreconditionCheck>) {
     let owner: String = match match walk.state.field_owners.get(&(id_of(base) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let contract = match prover_ruled_type(&owner, program, words, own, library) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let contract = match prover_kept_type(&owner, base, program, words, own, library) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut on_path: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let path: Option<String> = path_of(base, words);
@@ -5687,6 +5857,7 @@ pub(crate) fn prover_rule_changed_field(walk: &mut ProverWalk, key: i64, base: &
             _ => { },
         }
     }
+    let first = checks.len() as i64;
     let mut conditions: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut unread = false;
     conditions.reserve_in(contract.rules.iter().size_hint().0, nikaia_std::block::place::Block); for rule in contract.rules.iter() {
@@ -5701,7 +5872,7 @@ pub(crate) fn prover_rule_changed_field(walk: &mut ProverWalk, key: i64, base: &
         walk.arena.variables(term, &mut read);
         if !read.contains(nikaia_std::index::as_text(&(length_of(field)))) && (by_length || !read.contains(nikaia_std::index::as_text(&field))) { continue; }
         conditions.push_in(nikaia_std::block::Text::from(claim.to_string()), nikaia_std::block::place::Block);
-        if path.is_some() {
+        if path.is_some() && after {
             let mut check = prover_rule_check(walk, &owner, &claim, (message).as_deref(), term, &on_path, &mut *escape);
             let mut operands: Vec<(String, String)> = vec![];
             operands.reserve(check.operands.iter().size_hint().0); for (shown, value) in check.operands.iter() { operands.push((nikaia_std::block::Text::from(nikaia_std::index::or(shown.strip_prefix(&*format!("{}.", nikaia_std::index::or(path.as_deref(), || ""))), || std::convert::AsRef::<str>::as_ref(shown)).to_string()), nikaia_std::block::Text::from(value.to_string()))); }
@@ -5711,10 +5882,29 @@ pub(crate) fn prover_rule_changed_field(walk: &mut ProverWalk, key: i64, base: &
     }
     if conditions.is_empty() { return; }
     let at_key = (span.start as i64, key);
+    if after && path.is_some() && !unread {
+        let mut renamed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+        for one in contract.fields.iter() { renamed.insert(nikaia_std::block::Text::from(one.name.to_string()), format!("self.{}", one.name)); }
+        let mut changed: collections::BTreeSet<String> = collections::BTreeSet::new();
+        changed.insert(nikaia_std::block::Text::from(field.to_string()));
+        changed.insert(length_of(field));
+        let params: Vec<String> = vec![String::from("self")];
+        let args: Vec<Expr> = vec![base.clone()];
+        prover_rule_kept(walk, &owner, &contract, "change", &params, &args, &renamed, Some(&changed), key, span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *condition);
+        walk.reaches.remove(&prover_rule_reach_key(key));
+        let open = match walk.held.get(&at_key) {
+            None => false,
+            Some(how) => matches!(how, ClaimHeld::AtRunTime(_) | ClaimHeld::ByTheTest),
+        };
+        if !open {
+            for _ in first..checks.len() as i64 { checks.pop(); }
+            return;
+        }
+    }
     walk.std_claims.insert(at_key, format!("{}'s rule {}", owner, nikaia_std::block::Text::from(conditions.join(" && "))));
     let mut said = why;
-    if path.is_none() || unread { said = format!("{}, and the value cannot be read again to check it", said); }
-    walk.held.insert(at_key, ClaimHeld::AtRunTime(said));
+    if path.is_some() && !after { said = format!("{}, and nothing after it can check it", said); } else if path.is_none() || unread { said = format!("{}, and the value cannot be read again to check it", said); }
+    if !walk.state.in_test { walk.held.insert(at_key, ClaimHeld::AtRunTime(said)); }
 }
 
 pub fn prover_rule_after_key(start: i64) -> (String, String) { (String::from("the rule after"), format!("{}", start)) }
@@ -5735,7 +5925,7 @@ pub(crate) fn prover_rule_value() -> &'static str { "__nikaia_rule" }
 pub fn prover_rule_reach_key(key: i64) -> (String, String) { (String::from("the rule of"), format!("{}", key)) }
 
 #[inline(always)]
-pub(crate) fn prover_rule_check(walk: &mut ProverWalk, owner: &str, claim: &str, message: Option<&str>, term: i64, on_value: &collections::BTreeMap<String, i64>, escape: &mut impl FnMut(&str) -> String) -> PreconditionCheck {
+pub(crate) fn prover_rule_check(walk: &mut ProverWalk, owner: &str, claim: &str, message: Option<&str>, term: i64, on_value: &collections::BTreeMap<String, i64>, escape: &mut impl ::core::ops::FnMut(&str) -> String) -> PreconditionCheck {
     let read = walk.arena.substitute(term, on_value);
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(read, &mut names);
@@ -5750,7 +5940,7 @@ pub(crate) fn prover_rule_check(walk: &mut ProverWalk, owner: &str, claim: &str,
     }, operands }
 }
 
-pub(crate) fn prover_foreign_contract(walk: &mut ProverWalk, key: &str, own: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Option<Foreign> {
+pub(crate) fn prover_foreign_contract(walk: &mut ProverWalk, key: &str, own: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Option<Foreign> {
     let cached = prover_cached_foreign(&walk.state.foreign, key);
     if cached.is_some() { return std::convert::identity(cached); }
     let contract = match *nikaia_std::index::get(&own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -5772,7 +5962,7 @@ pub(crate) fn prover_unread_foreign(walk: &mut ProverWalk, callee: &str, own: &L
     walk.held.insert(key, ClaimHeld::AtRunTime(String::from("the precondition does not read back as a claim the prover reads")));
 }
 
-pub(crate) fn prover_std_requires(walk: &mut ProverWalk, key: &str, library: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Option<Foreign> {
+pub(crate) fn prover_std_requires(walk: &mut ProverWalk, key: &str, library: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Option<Foreign> {
     let contract = match *nikaia_std::index::get(&library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if contract.requires.is_empty() { return None; }
     let mut shape = foreign_shape(contract);
@@ -5805,14 +5995,14 @@ pub(crate) fn prover_std_held(helds: &[ClaimHeld]) -> ClaimHeld {
     worst
 }
 
-pub(crate) fn prover_condition_term(arena: &mut logic::TermArena, text: &str, names: &collections::BTreeSet<String>, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> i64 {
+pub(crate) fn prover_condition_term(arena: &mut logic::TermArena, text: &str, names: &collections::BTreeSet<String>, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> i64 {
     let nodes = condition(text, names);
     if nodes.is_empty() { return -1; }
     arena.adopt(&nodes)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], bound: &str, scope: &ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Vec<i64> {
+pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args: &[Expr], config: &[ConfigArg], bound: &str, scope: &ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Vec<i64> {
     let posts = standing_posts(&walk.state.postconditions, callee);
     if posts.is_some() {
         let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
@@ -5823,7 +6013,7 @@ pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args
     postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned)
 }
 
-pub(crate) fn prover_returns_whole(walk: &mut ProverWalk, callee: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
+pub(crate) fn prover_returns_whole(walk: &mut ProverWalk, callee: &str, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> bool {
     let function = prover_summed_function(program, words, callee);
     if function.is_some() {
         let found = match function { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -5833,9 +6023,9 @@ pub(crate) fn prover_returns_whole(walk: &mut ProverWalk, callee: &str, program:
     foreign.whole_result
 }
 
-pub(crate) fn prover_throws(call: &Expr, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl FnMut(&str) -> String) -> bool { may_throw(call, at.throws_out, program, words, own, library, &mut *unaliased) }
+pub(crate) fn prover_throws(call: &Expr, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool { may_throw(call, at.throws_out, program, words, own, library, &mut *unaliased) }
 
-pub(crate) fn prover_called(func: &Expr, words: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String) -> Option<String> {
+pub(crate) fn prover_called(func: &Expr, words: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::Path(segments, _) => Some(prover_qualified(segments, words, &mut *unaliased)),
@@ -5843,7 +6033,7 @@ pub(crate) fn prover_called(func: &Expr, words: &winnow_grammar::InternerContext
     }
 }
 
-pub(crate) fn prover_bound_callee(func: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String) -> Option<String> {
+pub(crate) fn prover_bound_callee(func: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<String> {
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -5857,7 +6047,7 @@ pub(crate) fn prover_bound_callee(func: &Expr, scope: &ProverScope, words: &winn
 }
 
 #[inline(always)]
-pub(crate) fn prover_qualified(segments: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String) -> String {
+pub(crate) fn prover_qualified(segments: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> String {
     let mut joined: String = String::from("");
     for segment in segments.iter() {
         let segment = *segment;
@@ -6008,7 +6198,7 @@ pub(crate) fn prover_a_rule_before_a_call(stmt: &Stmt, words: &winnow_grammar::I
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_calls_may_fail(walk: &ProverWalk, stmt: &Stmt, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn prover_calls_may_fail(walk: &ProverWalk, stmt: &Stmt, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {
     let mut own_level: Vec<&Expr> = vec![];
     match stmt {
         Stmt::Let { value, .. } => { own_level.push(value); },
@@ -6024,14 +6214,14 @@ pub(crate) fn prover_calls_may_fail(walk: &ProverWalk, stmt: &Stmt, scope: &Prov
     }
     for e in own_level.iter() {
         let e = *e;
-        if leaves_within(e, &mut |call| { prover_call_fails(walk, call, scope, at, program, words, own, library, &mut *unaliased) }, &mut *holes_of, false, false) { return true; }
+        if leaves_within(e, &mut |call| { prover_call_fails(walk, call, scope, at, program, words, own, library, &mut *unaliased) }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; }
     }
     false
 }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_call_fails(walk: &ProverWalk, e: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl FnMut(&str) -> String) -> bool {
+pub(crate) fn prover_call_fails(walk: &ProverWalk, e: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
     if !at.throws_out { return false; }
     let (receiver, args) = match e {
         Expr::MethodCall { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); (receiver, args) },
@@ -6097,7 +6287,7 @@ pub(crate) fn prover_a_property(program: &Program, words: &winnow_grammar::Inter
                 let can_throw = *can_throw; let is_sync = *is_sync; let name = *name;
                 if receiver.is_none() && named_as((name).as_ref(), words, wanted) {
                     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    return is_sync && !args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } }) && config.is_empty() && !can_throw && words.resolve(ty.name) == "bool" && ty.generics.is_empty();
+                    return is_sync && !args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } }) && config.is_empty() && !can_throw && words.resolve(ty.name) == "bool" && ty.generics.is_empty();
                 }
             },
             _ => { },
@@ -6123,7 +6313,6 @@ pub(crate) fn prover_std_properties(library: &Ledger) -> collections::BTreeSet<S
 }
 
 pub(crate) fn prover_std_ensured(library: &Ledger, properties: &collections::BTreeSet<String>) -> collections::BTreeMap<String, (Vec<String>, Vec<String>)> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut found: collections::BTreeMap<String, (Vec<String>, Vec<String>)> = collections::BTreeMap::new();
     for (key, contract) in library.functions.iter() {
         if contract.ensures.is_empty() { continue; }
@@ -6132,11 +6321,11 @@ pub(crate) fn prover_std_ensured(library: &Ledger, properties: &collections::BTr
         let owner = nikaia_std::block::Text::from({ let __nikaia_at = (nikaia_std::index::or(nikaia_std::text::rfind(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
         #[allow(unused_mut)] let mut rests: Vec<String> = vec![];
         rests.reserve(contract.ensures.iter().size_hint().0); for text in contract.ensures.iter() {
-            let named = __keep_frame.put(match prover_std_property_named(text, &owner, properties) { Some(__nikaia_value) => __nikaia_value, None => continue });
+            let named = match prover_std_property_named(text, &owner, properties) { Some(__nikaia_value) => __nikaia_value, None => continue };
             rests.push(nikaia_std::block::Text::from(match named.strip_prefix("self.") { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()));
         }
         if rests.is_empty() { continue; }
-        let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |param| { nikaia_std::block::Text::from(param.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut rests = rests;
+        let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |param| { nikaia_std::block::Text::from(param.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut rests = rests;
         found.insert(nikaia_std::block::Text::from(key.to_string()), (params, rests));
     }
     found
@@ -6169,7 +6358,7 @@ pub(crate) fn prover_std_ensures_after(walk: &mut ProverWalk, stmt: &Stmt, scope
                 let named = walk.arena.var(&name);
                 let one = walk.arena.int(1);
                 scope.facts.push(walk.arena.equal(named, one));
-                scope.known_from.insert(nikaia_std::block::Text::from(name.to_string()), format!("what `{}` ensures", callee));
+                scope.known_from.insert(name, format!("what `{}` ensures", callee));
             }
         },
         _ => { },
@@ -6189,7 +6378,7 @@ pub(crate) fn prover_a_method_property(program: &Program, words: &winnow_grammar
                             if !named_as((name).as_ref(), words, wanted) { continue; }
                             let lent = match receiver { Some(__nikaia_value) => __nikaia_value, None => return false };
                             let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-                            if lent.is_mut || lent.is_keep || !is_sync || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } }) || !config.is_empty() || can_throw || words.resolve(ty.name) != "bool" || !ty.generics.is_empty() { return false; }
+                            if lent.is_mut || lent.is_keep || !is_sync || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } }) || !config.is_empty() || can_throw || words.resolve(ty.name) != "bool" || !ty.generics.is_empty() { return false; }
                             found = true;
                         },
                         _ => { },
@@ -6263,7 +6452,7 @@ pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: 
                 return path_within(base, &place) || path_within(&place, base);
             }
             let callee = match mut_scan_variable(func, words) { Some(__nikaia_value) => __nikaia_value, None => return expression_says(expr, seek, words) };
-            { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
                 let whole = is_variable(arg, base, words) || nikaia_std::index::or(path_of(arg, words), || "".into()) == base;
                 if holds_path(arg, base, words) && (!whole || prover_arg_may_change(params, code, &callee, i as i64)) { return true; }
@@ -6460,7 +6649,7 @@ pub(crate) fn prover_binds_mutable(block: &Block) -> bool {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &Span, scope: &mut ProverScope, untracked: &collections::BTreeSet<String>, pinned: &collections::BTreeSet<String>, program: &Program, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &Span, scope: &mut ProverScope, untracked: &collections::BTreeSet<String>, pinned: &collections::BTreeSet<String>, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
     prover_paths_changed(walk, stmt, scope, false, program, words);
     let looped = matches!(stmt, Stmt::For { .. } | Stmt::While { .. });
     if looped {
@@ -6478,7 +6667,7 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
             if mutable && names.len() == 1 {
                 let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 if !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_list(walk, &n, (ty).as_ref(), value, scope, words); }
-                let of_a_call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. });
+                let of_a_call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::With { .. });
                 let literal: Option<String> = match prover_built_literal(value, words) {
                     None => None,
                     Some(built) => match built {
@@ -6486,7 +6675,7 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
                         _ => None,
                     },
                 };
-                if (of_a_call || literal.is_some()) && !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_fields(walk, scope, &n, (ty).as_ref(), (literal).as_deref(), &span, program, words); }
+                if (of_a_call || literal.is_some()) && !pinned.contains(nikaia_std::index::as_text(&n)) { prover_mutable_fields(walk, scope, &n, (ty).as_ref(), (literal).as_deref(), &span, program, words, own, library); }
                 let term = value_term(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes);
                 let of_call = term.is_none() && match value {
                     Expr::Call { .. } => scope.ints.contains(nikaia_std::index::as_text(&n)),
@@ -6494,14 +6683,14 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
                 };
                 let mut valued: Option<i64> = None;
                 if term.is_none() && !of_call { valued = value_side(value, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes); }
-                if of_call && untracked.contains(nikaia_std::index::as_text(&n)) { scope.rebind(&walk.arena, &n); } else if of_call { scope.mutables.insert(nikaia_std::block::Text::from(n.to_string())); } else if !untracked.contains(nikaia_std::index::as_text(&n)) && term.is_some() && !walk.arena.mentions(nikaia_std::index::or(term, || 0), &n) {
+                if of_call && untracked.contains(nikaia_std::index::as_text(&n)) { scope.rebind(&walk.arena, &n); } else if of_call { scope.mutables.insert(n); } else if !untracked.contains(nikaia_std::index::as_text(&n)) && term.is_some() && !walk.arena.mentions(nikaia_std::index::or(term, || 0), &n) {
                     let v = nikaia_std::index::or(term, || 0);
                     let at_entry = scope.at_entry(&mut walk.arena, v);
                     scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
                     scope.mutables.insert(nikaia_std::block::Text::from(n.to_string()));
                     let named = walk.arena.var(&n);
                     scope.facts.push(walk.arena.equal(named, v));
-                    if at_entry.is_some() { scope.entry.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::index::or(at_entry, || 0)); }
+                    if at_entry.is_some() { scope.entry.insert(n, nikaia_std::index::or(at_entry, || 0)); }
                 } else if !untracked.contains(nikaia_std::index::as_text(&n)) && valued.is_some() && !walk.arena.mentions(nikaia_std::index::or(valued, || 0), &n) {
                     scope.ints.insert(value_key(&n));
                     scope.mutables.insert(nikaia_std::block::Text::from(n.to_string()));
@@ -6510,7 +6699,7 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
                 } else if !untracked.contains(nikaia_std::index::as_text(&n)) && prover_let_typed(&walk, (ty).as_ref(), &span, words, 0) {
                     scope.ints.insert(nikaia_std::block::Text::from(n.to_string()));
                     scope.loose.insert(nikaia_std::block::Text::from(n.to_string()));
-                    scope.mutables.insert(nikaia_std::block::Text::from(n.to_string()));
+                    scope.mutables.insert(n);
                 }
             }
         },
@@ -6525,7 +6714,7 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
 pub(crate) fn prover_follow_elements(walk: &mut ProverWalk, stmt: &Stmt, scope: &mut ProverScope, program: &Program, words: &winnow_grammar::InternerContext) {
     #[allow(unused_mut)] let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let bound: Vec<String> = match stmt {
-        Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::block::Text::from(words.resolve(*name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+        Stmt::Let { names, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::block::Text::from(words.resolve(*name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
         _ => vec![],
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut gone = gone;
     if !prover_a_claim_stmt(stmt, words) {
@@ -6555,7 +6744,7 @@ pub(crate) fn prover_follow_elements(walk: &mut ProverWalk, stmt: &Stmt, scope: 
             let list = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
             match value {
                 Expr::ListLit { items, .. } => {
-                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, item) = __nikaia_item; 
                         let term = match lin_term(item, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         let element = format!("{}[{}]", list, i);
@@ -6564,7 +6753,7 @@ pub(crate) fn prover_follow_elements(walk: &mut ProverWalk, stmt: &Stmt, scope: 
                         scope.ints.insert(nikaia_std::block::Text::from(element.to_string()));
                         let named = walk.arena.var(&element);
                         scope.facts.push(walk.arena.equal(named, term));
-                        if at_entry.is_some() { scope.entry.insert(nikaia_std::block::Text::from(element.to_string()), nikaia_std::index::or(at_entry, || 0)); }
+                        if at_entry.is_some() { scope.entry.insert(element, nikaia_std::index::or(at_entry, || 0)); }
                     } } } }
                 },
                 _ => { },
@@ -6604,10 +6793,11 @@ pub(crate) fn prover_mutable_list(walk: &mut ProverWalk, n: &str, ty: Option<&Ty
             scope.has_length(&mut walk.arena, n, known);
         },
         _ => {
-            if !prover_list_length(walk, n, value, scope, words) {
+            if !prover_list_length(walk, n, value, scope, words) && !prover_built_length(walk, n, value, scope, words) {
                 let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
                 if words.resolve(t.name) != "Vec" { return; }
                 scope.has_length(&mut walk.arena, n, None);
+                prover_mapped_length(walk, n, true, value, scope, words);
             }
         },
     }
@@ -6634,6 +6824,79 @@ pub(crate) fn prover_list_length(walk: &mut ProverWalk, n: &str, value: &Expr, s
         scope.loose.remove(nikaia_std::index::as_text(&length));
     }
     true
+}
+
+pub(crate) fn prover_built_length(walk: &mut ProverWalk, n: &str, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) -> bool {
+    let (chosen, yes, no) = match value {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
+            (cond, match only_value(then_branch) { Some(__nikaia_value) => __nikaia_value, None => return false }, match only_value(other) { Some(__nikaia_value) => __nikaia_value, None => return false })
+        },
+        _ => return false,
+    };
+    let one = match length_given(&mut walk.arena, words, &yes, &scope, &walk.state.pinned) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let two = match length_given(&mut walk.arena, words, &no, &scope, &walk.state.pinned) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let when = claim_term(chosen, words, &mut |v| { scope.ints.contains(nikaia_std::index::as_text(&v)) }, &mut |v| { prover_pinned(&walk.state.pinned, &scope, v) }, &mut walk.arena.nodes);
+    scope.has_length(&mut walk.arena, n, None);
+    let length = length_of(n);
+    for term in [one, two, nikaia_std::index::or(when, || one)] { if walk.arena.mentions(term, n) || walk.arena.mentions(term, &length) { return true; } }
+    let named = walk.arena.var(&length);
+    let is_one = walk.arena.equal(named, one);
+    let is_two = walk.arena.equal(named, two);
+    let mut sides: Vec<i64> = vec![is_one, is_two];
+    if when.is_some() {
+        let not_when = walk.arena.not(nikaia_std::index::or(when, || 0));
+        sides = vec![walk.arena.and(vec![nikaia_std::index::or(when, || 0), is_one]), walk.arena.and(vec![not_when, is_two])];
+    }
+    scope.facts.push(walk.arena.or(sides));
+    true
+}
+
+pub(crate) fn only_value(block: &Block) -> Option<Expr> {
+    if block.stmts.len() != 1 { return None; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
+        Stmt::Expr(value) => Some(value.clone()),
+        _ => None,
+    }
+}
+
+pub(crate) fn prover_listed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, words: &winnow_grammar::InternerContext) -> bool {
+    if ty.is_some() {
+        let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return !t.is_nullable && words.resolve(t.name) == "Vec";
+    }
+    (match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false }) == "Vec"
+}
+
+pub(crate) fn prover_mapped_length(walk: &mut ProverWalk, n: &str, listed: bool, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) {
+    if !listed { return; }
+    let from = match value {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if words.resolve(method) != "collect" || !args.is_empty() { return; }
+            match mapped_list(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return }
+        },
+        _ => return,
+    };
+    let term = match length_given(&mut walk.arena, words, &from, &scope, &walk.state.pinned) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let length = length_of(n);
+    if walk.arena.mentions(term, n) || walk.arena.mentions(term, &length) { return; }
+    let named = walk.arena.var(&length);
+    scope.facts.push(walk.arena.equal(named, term));
+}
+
+pub(crate) fn mapped_list(e: &Expr, words: &winnow_grammar::InternerContext) -> Option<Expr> {
+    match e {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let named = words.resolve(method);
+            if named == "map" && args.len() == 1 { return mapped_list(receiver, words); }
+            if named != "iter" || !args.is_empty() { return None; }
+            Some(receiver.clone())
+        },
+        _ => None,
+    }
 }
 
 #[inline(always)]
@@ -6747,7 +7010,7 @@ pub(crate) fn prover_length_set(walk: &mut ProverWalk, stmt: &Stmt, list: &str, 
                 scope.history.push(walk.arena.or(vec![first, second]));
                 scope.ints.insert(nikaia_std::block::Text::from(length.to_string()));
                 scope.not_negative(&mut walk.arena, &length);
-                scope.loose.insert(nikaia_std::block::Text::from(length.to_string()));
+                scope.loose.insert(length);
                 return true;
             }
             false
@@ -6933,7 +7196,7 @@ pub(crate) fn prover_typed_lambda_args(walk: &mut ProverWalk, callee: Option<&st
     if !lambda { return; }
     let named = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
     let params = match prover_declared_params(program, words, named) { Some(__nikaia_value) => __nikaia_value, None => return };
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
         if i < params.len() as i64 { prover_typed_lambda(walk, Some(&(&params[nikaia_std::index::at(i)]).ty), arg, words); }
     } } } }
@@ -6988,7 +7251,7 @@ pub(crate) fn prover_typed(ty: Option<&Type>, words: &winnow_grammar::InternerCo
 pub(crate) fn prover_a_test_function(name: Option<&str>) -> bool {
     let text = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
     let prefix = "__nikaia_test_";
-    if !text.starts_with(AsRef::<str>::as_ref(prefix)) || (text.as_bytes().len() as i64) == prefix.as_bytes().len() as i64 { return false; }
+    if !text.starts_with(::core::convert::AsRef::<str>::as_ref(prefix)) || (text.as_bytes().len() as i64) == prefix.as_bytes().len() as i64 { return false; }
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     for k in 14..c.len() as i64 { if *unsafe { nikaia_std::proven::read(&c, (k) as usize) } < '0' || *unsafe { nikaia_std::proven::read(&c, (k) as usize) } > '9' { return false; } }
     true
@@ -7005,7 +7268,7 @@ pub(crate) fn prover_cached_foreign(map: &collections::BTreeMap<String, Option<F
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_known_calls(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeSet<String> {
+pub(crate) fn prover_known_calls(walk: &mut ProverWalk, expr: &Expr, scope: &ProverScope, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     for one in visited_in_expr(expr) {
         match one {
@@ -7043,7 +7306,7 @@ pub(crate) struct ProverRan {
     pub(crate) findings: Vec<Finding>,
 }
 
-pub(crate) fn prover_claim_ran(walk: &mut ProverWalk, read: &collections::BTreeSet<String>, held: &ClaimHeld, findings: &[Finding], written: &str, span: Span, written_of: &mut impl FnMut(&Expr) -> String) -> ProverRan {
+pub(crate) fn prover_claim_ran(walk: &mut ProverWalk, read: &collections::BTreeSet<String>, held: &ClaimHeld, findings: &[Finding], written: &str, span: Span, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> ProverRan {
     let mut out = ProverRan { held: held.clone(), findings: vec![] };
     let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for call in read.iter() {
@@ -7201,7 +7464,7 @@ pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::In
             if name == key { continue; }
             let reads = match &contract.signature {
                 None => false,
-                Some(sig) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sig.mutable.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { AsRef::<str>::as_ref(&(arg)) == AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+                Some(sig) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sig.mutable.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { ::core::convert::AsRef::<str>::as_ref(&(arg)) == ::core::convert::AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
             };
             let before = nikaia_std::index::or(methods.get(nikaia_std::index::as_text(&name)), || true);
             methods.insert(name, before && reads);
@@ -7215,7 +7478,7 @@ pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::In
                         Item::Fn { name, args, .. } => {
                             let name = *name;
                             let named = words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
-                            let reads = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } });
+                            let reads = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { !arg.mutable }) { __nikaia_found = false; break; } } __nikaia_found } } });
                             let before = nikaia_std::index::or(methods.get(nikaia_std::index::as_text(&named)), || true);
                             methods.insert(named, before && reads);
                         },
@@ -7308,9 +7571,9 @@ pub(crate) fn prover_readers(program: &Program, words: &winnow_grammar::Interner
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_loop_rules(walk: &mut ProverWalk, cond: Option<&Expr>, body: &Block, scope: &ProverScope, changed: &collections::BTreeSet<String>, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Vec<i64> {
+pub(crate) fn prover_loop_rules(walk: &mut ProverWalk, cond: Option<&Expr>, body: &Block, scope: &ProverScope, changed: &collections::BTreeSet<String>, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Vec<i64> {
     let mut kept: Vec<i64> = vec![];
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match scope.mutables.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("self.") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return kept; }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match scope.mutables.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { n.starts_with("self.") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return kept; }
     let mut bound: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for stmt in body.stmts.iter() { prover_rule_bindings(&stmt.node, &walk.state, program, words, &mut bound); }
     if bound.is_empty() { return kept; }
@@ -7319,7 +7582,7 @@ pub(crate) fn prover_loop_rules(walk: &mut ProverWalk, cond: Option<&Expr>, body
         let under = format!("{}.", b);
         let mut paths: Vec<String> = vec![];
         for n in scope.mutables.iter() { if n.starts_with(&*under) && !n.contains('#') { paths.push(nikaia_std::block::Text::from(n.to_string())); } }
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match paths.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { changed.contains(nikaia_std::index::as_text(&p)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match paths.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { changed.contains(nikaia_std::index::as_text(&p)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let mut keeps = true;
         for stmt in body.stmts.iter() { keeps = keeps && prover_keeps_rule(&stmt.node, b, owner, &paths, &walk.state, program, words); }
         if cond.is_some() {
@@ -7404,7 +7667,7 @@ pub(crate) fn prover_keeps_rule(stmt: &Stmt, b: &str, owner: &str, paths: &[Stri
                     let receiver = nikaia_std::boxed::open(receiver);
                     let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    if on == b && ::core::convert::identity(match (AsRef::<str>::as_ref(&(callee)), AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_holds_path(args, p, words) } else if on == p { !counted && !any_holds_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(program, words, callee) && !any_holds_path(args, p, words) }
+                    if on == b && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_holds_path(args, p, words) } else if on == p { !counted && !any_holds_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(program, words, callee) && !any_holds_path(args, p, words) }
                 },
                 _ => false,
             };
@@ -7438,7 +7701,7 @@ pub(crate) fn prover_own_rules(owner: &str, program: &Program, words: &winnow_gr
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, ty: Option<&Type>, literal: Option<&str>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverScope, name: &str, ty: Option<&Type>, literal: Option<&str>, span: &Span, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) {
     let mut declared: String = String::from("");
     if literal.is_some() { declared = nikaia_std::block::Text::from(match literal { Some(__nikaia_value) => __nikaia_value, None => return }.to_string()); } else if ty.is_some() {
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -7454,6 +7717,12 @@ pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverSco
             None => given,
         };
     }
+    let paths = walk.state.deep_paths.copy_owned();
+    for deep in prover_deep_fields(&paths, name, &declared, program, words, own, library) {
+        let path = format!("{}.{}", deep.inner, deep.name);
+        let whole = deep.plain && is_whole_number(&deep.ty);
+        prover_mutable_path(walk, scope, &path, &deep.ty, has_a_length(&deep.ty), whole);
+    }
     for item in program.items.iter() {
         match &item.node {
             Item::Struct { name: struct_name, fields, .. } => {
@@ -7468,19 +7737,40 @@ pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverSco
                         scope.mutables.insert(path);
                         continue;
                     }
-                    if !field.ty.generics.is_empty() || !is_whole_number(field_ty) { continue; }
                     let path = format!("{}.{}", name, words.resolve(field.name));
-                    scope.rebind(&walk.arena, &path);
-                    scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
-                    scope.loose.insert(nikaia_std::block::Text::from(path.to_string()));
-                    scope.mutables.insert(nikaia_std::block::Text::from(path.to_string()));
-                    if field_ty.starts_with('u') { scope.not_negative(&mut walk.arena, &path); }
+                    let listed = has_a_length(field_ty) && !field.ty.is_nullable && !field.ty.is_tuple;
+                    let whole = field.ty.generics.is_empty() && is_whole_number(field_ty);
+                    prover_mutable_path(walk, scope, &path, field_ty, listed, whole);
                 }
                 return;
             },
             _ => { },
         }
     }
+    for field in prover_foreign_fields(&declared, program, words, own, library) {
+        match field.ty {
+            Ty::Named { name: ref field_ty, ref args, view } => {
+                let path = format!("{}.{}", name, field.name);
+                let whole = args.is_empty() && !view && is_whole_number(field_ty);
+                prover_mutable_path(walk, scope, &path, field_ty, has_a_length(field_ty), whole);
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn prover_mutable_path(walk: &mut ProverWalk, scope: &mut ProverScope, path: &str, field_ty: &str, listed: bool, whole: bool) {
+    if listed {
+        prover_forget_length(walk, path, scope);
+        scope.mutables.insert(length_of(path));
+        return;
+    }
+    if !whole { return; }
+    scope.rebind(&walk.arena, path);
+    scope.ints.insert(nikaia_std::block::Text::from(path.to_string()));
+    scope.loose.insert(nikaia_std::block::Text::from(path.to_string()));
+    scope.mutables.insert(nikaia_std::block::Text::from(path.to_string()));
+    if field_ty.starts_with('u') { scope.not_negative(&mut walk.arena, path); }
 }
 
 pub(crate) fn joined_root_name(written: &str) -> String {

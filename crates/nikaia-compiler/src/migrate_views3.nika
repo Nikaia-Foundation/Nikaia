@@ -340,7 +340,7 @@ fn migrate_receivers(tokens: ref Vec[MigrateToken]) -> Vec[(i64, bool)] sync {
 	let mut pending = false
 	let mut k = 0
 	while k < tokens.len() {
-		let t = tokens[k].text.clone()
+		let t = tokens[k].text
 		if tokens[k].kind == MigrateKind::Word && t == "fn" {
 			pending = true
 		} else if pending && (t == "{" || t == ";" || t == "=") {
@@ -423,7 +423,7 @@ fn migrate_parameters(tokens: ref Vec[MigrateToken]) -> Vec[i64] sync {
 			else => {},
 		}
 		if k > 0 && !(unnamed.len() > 0 && unnamed[unnamed.len() - 1]) {
-			let before = tokens[k - 1].text.clone()
+			let before = tokens[k - 1].text
 			if in_params[k]
 				&& tokens[k].kind == MigrateKind::Word
 				&& migrate_text_at(tokens, k + 1) == ":"
@@ -468,7 +468,7 @@ fn migrate_a_ref_code(tokens: ref Vec[MigrateToken], k: i64, in_brackets: bool) 
 		|| k == 0 {
 			return false
 		}
-	let before = tokens[k - 1].text.clone()
+	let before = tokens[k - 1].text
 	if before != ":" && before != "->" && before != "[" && !(before == "," && in_brackets) {
 		return false
 	}
@@ -589,7 +589,7 @@ fn migrate_from_of_a_declaration(
 			MigrateKind::Close => { depth -= 1 },
 			else => {},
 		}
-		let before = tokens[j - 1].text.clone()
+		let before = tokens[j - 1].text
 		let first = j == open + 1 || (depth == 0 && before == ",")
 		if first && tokens[j].text == "ref" && migrate_text_at(tokens, j + 1) == "self" {
 			sources.push("self")
@@ -994,8 +994,8 @@ pub fn migrate_views3_nika(
 	source: String,
 	keeps_of: fn(ref String) -> Vec[i64] sync,
 ) -> String sync {
-	let by_value = migrate_views3_selves(source.clone())
-	let lent = migrate_views3_lent(source.clone())
+	let by_value = migrate_views3_selves(source)
+	let lent = migrate_views3_lent(source)
 	let dropped = migrate_views3_code(source, [], [], [])
 	let keep_at = keeps_of(dropped)
 	return migrate_views3_code(dropped, keep_at, by_value, lent)

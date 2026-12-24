@@ -1,4 +1,4 @@
-// #3482, ADR-318 D1, ADR-grammar-syntax-v1 D12: a package's ledger writes
+// #3482, ADR-option-default-v1 D1, ADR-grammar-syntax-v1 D12: a package's ledger writes
 // each option's default as the value it comes to, a struct literal or a call
 // as much as a number. A grammar's `entry` rule takes its options as a
 // function does, so its defaults are computed too: before the fix its

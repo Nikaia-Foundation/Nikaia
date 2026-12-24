@@ -18,14 +18,14 @@ fn toolchain() -> String throws {
 	return exe
 }
 
-fn sh(dir: ref String, script: String) -> String throws {
+fn sh(dir: String, script: String) -> String throws {
 	return process::command("sh", ["-c", script.clone()]).dir(dir).run().stdout.trim().clone()
 }
 
 fn from_no_book(
-	repo: ref String,
-	tmp: ref String,
-	nikaia: ref String,
+	repo: String,
+	tmp: String,
+	nikaia: String,
 	package: String,
 	name: String,
 ) throws {

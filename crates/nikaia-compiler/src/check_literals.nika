@@ -3,6 +3,8 @@
 // **Refusals about a table, an index computed at build time, a thrown value
 // and a C handle** - moved from the compiler's checker (ADR-294, #125, #558).
 
+use std::collections
+
 impl CheckState {
 	/// `NK1169`: a fixed table that holds a key twice. `first` and `again` are
 	/// the places of the two pairs, counted from 0.
@@ -82,7 +84,7 @@ impl CheckState {
 	/// [Part III C.4](../../docs/specification/30-nikaia-tooling.md)'s rule.
 	///
 	/// **Found by writing `sqlite3` end to end**
-	/// ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) step 5), which is
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) step 5), which is
 	/// what that step is for: `throw "no database"` read like a program and
 	/// `rustc` answered *the trait bound `str: Error` is not satisfied* about a
 	/// file nobody wrote. It had been writable since `throw` existed and no
@@ -144,7 +146,7 @@ impl CheckState {
 	}
 
 	/// `NK1160`: a field or an index reached on an **opaque handle**
-	/// ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D7).
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D7).
 	///
 	/// A handle is an address this language never dereferences. It is moved and
 	/// stored like any value, and that is all it is — there is nothing inside
@@ -172,7 +174,7 @@ impl CheckState {
 	}
 
 	/// `NK1160`, the third shape: a **handle** written as a call
-	/// ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D7).
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D7).
 	///
 	/// An opaque handle is an address a C function hands back. There is no
 	/// value of one this language can make, so a constructor would have to
@@ -196,7 +198,7 @@ impl CheckState {
 	}
 
 	/// `NK1159`: a length handed to a C declaration beside a buffer it cannot be
-	/// shown to fit ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D6).
+	/// shown to fit ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D6).
 	///
 	/// **The help names both ways out**, because D2 accepts exactly two: the
 	/// buffer's own `len()`, and a constant a known length covers. Anything
@@ -262,8 +264,8 @@ fn a_kind_by_name(name: String) -> String? sync {
 		|| name == "usize"
 		|| name == "f32"
 		|| name == "f64" {
-			return "a number"
-		}
+		return "a number"
+	}
 	if name == "str" || name == "String" {
 		return "text"
 	}
@@ -274,4 +276,558 @@ fn a_kind_by_name(name: String) -> String? sync {
 		return "a `bool`"
 	}
 	return null
+}
+
+impl CheckState {
+	/// `NK1405`: a **handle parameter** of a C declaration that says neither
+	/// `ref` nor `mut`
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D20).
+	///
+	/// What a C function does to a handle is in C's code, which the compiler
+	/// does not see, so the declaration says it. **Neither reading is a
+	/// default**: without a word, a forgotten `mut` would let a view of the
+	/// handle outlive the change, and a forgotten `ref` would refuse a correct
+	/// program.
+	fn a_handle_parameter_without_its_word(
+		ref mut self,
+		declaration: String,
+		parameter: String,
+		handle: String,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1405",
+			span,
+			f"`{declaration}` doesn't say whether it reads the handle `{parameter}` or changes it.",
+			[
+				f"`{parameter}` is a `{handle}`, a handle declared `opaque`: what the C function does to it is in C's code, which the compiler doesn't see, so the declaration says it.",
+			],
+			f"Write `ref {parameter}` if `{declaration}` only reads the handle, or `mut {parameter}` if it changes what the handle holds; the library's documentation says which.",
+		))
+	}
+
+	/// `NK1405`, the other side: the **release's** parameter with a word
+	/// (ADR-c-boundary-v2 D20). The release takes the handle and ends it, which
+	/// is neither reading it nor changing it.
+	fn a_release_parameter_with_a_word(
+		ref mut self,
+		declaration: String,
+		parameter: String,
+		handle: String,
+		word: String,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1405",
+			span,
+			f"`{declaration}` releases `{handle}`, so its parameter `{parameter}` takes no `{word}`.",
+			[
+				f"`{handle}` is declared `released by {declaration}`: the call takes the handle and ends it, so it is written without `ref` or `mut`.",
+			],
+			f"Remove `{word}` before `{parameter}`.",
+		))
+	}
+
+	/// `NK1406`: `ref` before a parameter's name anywhere but a handle
+	/// parameter of an `extern` declaration that is not the handle's release
+	/// (ADR-c-boundary-v2 D20). A parameter without `mut` is read-only already;
+	/// the word is needed only where the compiler cannot see the body.
+	fn a_ref_word_out_of_place(ref mut self, parameter: String, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1406",
+			span,
+			f"`ref` before `{parameter}` is a word for a C handle only.",
+			[
+				"`ref NAME: T` is written on a handle parameter of an `extern` declaration that is not the handle's release, where it says the C function only reads the handle. Anywhere else a parameter without `mut` is read-only already.",
+			],
+			f"Remove `ref` before `{parameter}`; write `mut {parameter}` if the function changes it.",
+		))
+	}
+}
+
+/// **Every parameter's word, held to where it belongs** (ADR-c-boundary-v2
+/// D20): a handle parameter of an `extern` declaration that is not the
+/// handle's release says `ref` or `mut` (`NK1405`), the release's says
+/// neither (`NK1405`), and `ref` stands nowhere else (`NK1406`).
+fn check_literals_parameter_words(mut state: CheckState, world: ref CheckWorld) sync {
+	// Each handle of the file and the function that releases it.
+	let mut releases: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in world.here.items {
+		match item.node {
+			Item::Extern { opaque, .. } => {
+				for handle in opaque {
+					releases.insert(
+						world.here.text(handle.node.name),
+						world.here.text(handle.node.released_by),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { args, .. } => check_literals_no_ref_word(state, world, args),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { args, .. } => check_literals_no_ref_word(state, world, args),
+						else => {},
+					}
+				}
+			},
+			Item::Trait { methods, .. } => {
+				for method in methods {
+					check_literals_no_ref_word(state, world, method.node.args)
+				}
+			},
+			Item::Grammar(definition) => {
+				for rule in definition.rules {
+					check_literals_no_ref_word(state, world, rule.args)
+				}
+			},
+			Item::Extern { declarations, .. } => {
+				for declared in declarations {
+					check_literals_declared_words(state, world, releases, declared.node)
+					check_literals_result_clauses(state, world, releases, declarations, declared)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// `NK1406` for each parameter of `args` written `ref`.
+fn check_literals_no_ref_word(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	args: ref Vec[FnArg],
+) sync {
+	for arg in args {
+		if arg.is_ref {
+			state.a_ref_word_out_of_place(world.here.text(arg.name), arg.span)
+		}
+	}
+}
+
+/// The words of one `extern` declaration's parameters. A handle parameter is
+/// one whose type is a handle of the file, or one with `?`; a `ref mut T?`
+/// out-parameter is a slot C fills, not a handle lent, and takes no word.
+fn check_literals_declared_words(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	declared: ref TraitMethod,
+) sync {
+	let declaration = world.here.text(declared.name)
+	for arg in declared.args {
+		let parameter = world.here.text(arg.name)
+		let handle = world.here.text(arg.ty.name)
+		let release = releases.get(handle)
+		if release == null || arg.ty.is_view {
+			if arg.is_ref {
+				state.a_ref_word_out_of_place(parameter, arg.span)
+			}
+			continue
+		}
+		if (release ?? "") == declaration {
+			if arg.mutable || arg.is_ref {
+				let word = if arg.mutable { "mut" } else { "ref" }
+				state.a_release_parameter_with_a_word(
+					declaration,
+					parameter,
+					handle,
+					word,
+					arg.span,
+				)
+			}
+		} else if !arg.mutable && !arg.is_ref {
+			state.a_handle_parameter_without_its_word(declaration, parameter, handle, arg.span)
+		}
+	}
+}
+
+/// Whether `ty` is a number as a length is one: a whole number, neither a
+/// view nor `?`.
+fn check_literals_a_whole_number(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	let name = world.here.text(ty.name)
+	return !ty.is_view
+		&& !ty.is_nullable
+		&& ty.generics.is_empty()
+		&& [
+			"i8",
+			"i16",
+			"i32",
+			"i64",
+			"u8",
+			"u16",
+			"u32",
+			"u64",
+			"isize",
+			"usize",
+			"int",
+		].contains(name)
+}
+
+/// Whether `ty` is a C address as `raw` writes one: `raw::PointerMut[T]` or
+/// `raw::Pointer[T]`, with or without `?`.
+fn check_literals_an_address(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	let name = world.here.text(ty.name)
+	return !ty.is_view
+		&& ty.generics.len() == 1
+		&& (name == "raw::PointerMut" || name == "raw::Pointer" || name == "PointerMut" || name == "Pointer")
+}
+
+/// Whether `ty` crosses the boundary by value, as an element of memory the
+/// caller owns must (ADR-c-boundary-v2 D16, Part III 15.1): a number,
+/// `bool`, `scalar` or a `pub extern struct` of the file.
+fn check_literals_crosses_by_value(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	if ty.is_view || ty.is_nullable || !ty.generics.is_empty() {
+		return false
+	}
+	let name = world.here.text(ty.name)
+	if [
+		"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "int", "f32",
+		"f64", "float", "bool", "scalar",
+	].contains(name) {
+		return true
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Struct { name: declared, is_public, is_extern, .. } => {
+				if is_public && is_extern && world.here.text(declared) == name {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// The declaration of the block named `named`, other than `declared`.
+fn check_literals_declaration_named(
+	world: ref CheckWorld,
+	declarations: ref Vec[Spanned[TraitMethod]],
+	named: String,
+) -> TraitMethod? {
+	for other in declarations {
+		if world.here.text(other.node.name) == named {
+			return other.node.clone()
+		}
+	}
+	return null
+}
+
+/// **The clauses of a `Vec[T]` result, memory the caller owns from the call
+/// on** (ADR-c-boundary-v2 D16, D18): `released by` and `len` on a `Vec[T]`
+/// result only, both written, each naming a declaration of the same block
+/// that takes the address (`grown by`'s a size in bytes too, handing back
+/// the new address or null), else `NK1408`; an element that does not cross
+/// by value is `NK1409`. Whether the length's source is checked next.
+fn check_literals_owned_list(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	declarations: ref Vec[Spanned[TraitMethod]],
+	declared: ref Spanned[TraitMethod],
+	a_list: bool,
+) -> bool sync {
+	let declaration = world.here.text(declared.node.name)
+	let mut misfit: String? = null
+	if !a_list {
+		misfit = f"`released by` and `grown by` are written after a result that is not a `Vec[T]`: they name how memory the caller owns is given back and grown."
+	} else if declared.node.ret_of != null {
+		misfit = f"`of` is written after a `Vec[T]` result: memory the caller owns is no view of a handle."
+	} else if declared.node.ret_released == null {
+		misfit = f"`{declaration}` hands back a `Vec[T]` without saying how its memory is given back: `released by` names the declaration that frees it."
+	} else if declared.node.ret_len == null {
+		misfit = f"`{declaration}` hands back a `Vec[T]` without saying how many elements it holds: `len` says where the length comes from."
+	}
+	if misfit == null {
+		let released = world.here.text(declared.node.ret_released ?? return false)
+		match check_literals_declaration_named(world, declarations, released) {
+			null => {
+				misfit = f"`released by {released}` names no declaration of this `extern` block."
+			},
+			found => {
+				let release = found
+				if release.args.len() != 1
+					|| !check_literals_an_address(world, release.args[0].ty) {
+					misfit = f"`{released}` does not take one parameter, the address: `released by` names the declaration that frees the memory, as `free(p: raw::PointerMut[u8])` does."
+				}
+			},
+		}
+	}
+	if misfit == null && declared.node.ret_grown != null {
+		let grown = world.here.text(declared.node.ret_grown ?? return false)
+		match check_literals_declaration_named(world, declarations, grown) {
+			null => {
+				misfit = f"`grown by {grown}` names no declaration of this `extern` block."
+			},
+			found => {
+				let growth = found
+				let mut fits = growth.args.len() == 2
+					&& check_literals_an_address(world, growth.args[0].ty)
+					&& check_literals_a_whole_number(world, growth.args[1].ty)
+				match growth.ret_type {
+					null => {
+						fits = false
+					},
+					given => {
+						fits = fits && check_literals_an_address(world, given)
+					},
+				}
+				if !fits {
+					misfit = f"`{grown}` does not take the address and a size in bytes and hand back the new address: `grown by` names the declaration that grows the memory, as `realloc(p: raw::PointerMut[u8]?, size: usize) -> raw::PointerMut[u8]?` does."
+				}
+			},
+		}
+	}
+	if misfit != null {
+		state.findings.push(check_refusal(
+			"NK1408",
+			declared.span,
+			misfit ?? "",
+			[
+				"A `Vec[T]?` result is memory the caller owns from the call on: `released by f` names the declaration of the same block that gives it back, `grown by g` the one that grows it, and `len` how many elements it holds (ADR-c-boundary-v2 D16, D18).",
+			],
+			f"Write `-> Vec[T]? released by f len n` on `{declaration}`, `f` a declaration of the block that takes the address, or hand back a `raw::PointerMut[T]`.",
+		))
+		return false
+	}
+	let result = declared.node.ret_type?.clone() ?? return false
+	let element = result.generics.get(0) ?? return false
+	if !check_literals_crosses_by_value(world, element) {
+		let written = written_type(world.words, element)
+		state.findings.push(check_refusal(
+			"NK1409",
+			declared.span,
+			f"`{declaration}` hands back a list of `{written}`, which C's memory can't hold.",
+			[
+				f"A list C hands back is C's bytes read as its elements, so its element crosses the boundary by value: a number, `bool`, `scalar` or a `pub extern struct` (ADR-c-boundary-v2 D16, Part III 15.1). A `{written}` read out of C's bytes would not be this language's value.",
+			],
+			f"Hand back a list of the bytes, `Vec[u8]?`, and build the `{written}` values from them after the call.",
+		))
+		return false
+	}
+	return true
+}
+
+/// Whether `arg` is a handle parameter: a handle of the file, or one with
+/// `?`, lent rather than a slot C fills (ADR-c-boundary-v2 D20).
+fn check_literals_a_handle_parameter(
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	arg: ref FnArg,
+) -> bool sync {
+	return !arg.ty.is_view && releases.contains_key(world.here.text(arg.ty.name))
+}
+
+/// Whether `name` is a `comptime` of the file: a constant a `len` may name.
+fn check_literals_a_constant(world: ref CheckWorld, name: String) -> bool sync {
+	for item in world.here.items {
+		match item.node {
+			Item::Comptime { name: constant, .. } => {
+				if world.here.text(constant) == name {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The result clauses of one `extern` declaration** (ADR-c-boundary-v2
+/// D15, D19): `NK1408` where `of` or `len` does not fit the result, `NK1407`
+/// where `len` names none of its four sources.
+fn check_literals_result_clauses(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	declarations: ref Vec[Spanned[TraitMethod]],
+	declared: ref Spanned[TraitMethod],
+) sync {
+	let declaration = world.here.text(declared.node.name)
+	let mut a_run = false
+	match declared.node.ret_type {
+		null => {},
+		given => {
+			let result = given
+			a_run = result.is_view
+				&& !result.is_mut
+				&& world.here.text(result.name) == "Array"
+				&& result.generics.len() == 1
+		},
+	}
+	// **A `Vec[T]` result is memory the caller owns** (D16): its clauses are
+	// `check_literals_owned_list`'s.
+	let mut a_list = false
+	match declared.node.ret_type {
+		null => {},
+		given => {
+			let result = given
+			a_list = !result.is_view
+				&& world.here.text(result.name) == "Vec"
+				&& result.generics.len() == 1
+		},
+	}
+	if a_list || declared.node.ret_released != null || declared.node.ret_grown != null {
+		if check_literals_owned_list(state, world, declarations, declared, a_list) {
+			let length = declared.node.ret_len ?? return
+			check_literals_length_source(state, world, releases, declarations, declared, length)
+		}
+		return
+	}
+	let mut misfit: String? = null
+	let of = declared.node.ret_of
+	if of != null {
+		let named = world.here.text(of ?? return)
+		if !a_run {
+			misfit = f"`of {named}` is written after a result that is not a `ref Array[T]`: only memory a C function hands back with its length is a view of a handle."
+		} else {
+			let mut found = false
+			for arg in declared.node.args {
+				if world.here.text(arg.name) == named
+					&& check_literals_a_handle_parameter(world, releases, arg) {
+					found = true
+				}
+			}
+			if !found {
+				misfit = f"`of {named}` names no handle parameter of `{declaration}`: the memory is a view of the handle a parameter of the declaration lends."
+			}
+		}
+	} else if a_run {
+		misfit = f"`{declaration}` hands back a `ref Array[T]` without saying whose memory it is: `of` names the handle parameter it is a view of."
+	}
+	if misfit == null && a_run && declared.node.ret_len == null {
+		misfit = f"`{declaration}` hands back a `ref Array[T]` without saying how many elements it holds: `len` says where the length comes from."
+	}
+	if misfit == null && !a_run && declared.node.ret_len != null {
+		misfit = f"`len` is written after a result that is neither a `ref Array[T]` nor a `Vec[T]`: it says how many elements memory a C function hands back holds."
+	}
+	if misfit != null {
+		state.findings.push(check_refusal(
+			"NK1408",
+			declared.span,
+			misfit ?? "",
+			[
+				"A `ref Array[T]?` result is memory the library keeps for a handle: `of h` names the handle parameter it is a view of, and `len` how many elements it holds (ADR-c-boundary-v2 D15, D19).",
+			],
+			f"Write `-> ref Array[T]? of h len n` on `{declaration}`, `h` one of its handle parameters, or hand back a `raw::Pointer[T]` where the memory is no handle's.",
+		))
+		return
+	}
+	let source = declared.node.ret_len ?? return
+	check_literals_length_source(state, world, releases, declarations, declared, source)
+}
+
+/// `NK1407`: a `len` that names none of its four sources (ADR-c-boundary-v2
+/// D15): a number parameter, an out-parameter of a number, a constant, or a
+/// call of a declaration of the same block over this one's parameters whose
+/// every handle parameter is `ref`.
+fn check_literals_length_source(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	declarations: ref Vec[Spanned[TraitMethod]],
+	declared: ref Spanned[TraitMethod],
+	source: ref Expr,
+) sync {
+	let declaration = world.here.text(declared.node.name)
+	let shown = written_expression(world.words, source)
+	let mut why: String? = f"`len {shown}` is none of the four sources a length is taken from."
+	match source {
+		Expr::LitInt { .. } => {
+			why = null
+		},
+		Expr::Variable(name, _) => {
+			let named = world.here.text(name)
+			for arg in declared.node.args {
+				if world.here.text(arg.name) != named {
+					continue
+				}
+				let mut pointed = arg.ty.clone()
+				pointed.is_view = false
+				pointed.is_mut = false
+				if check_literals_a_whole_number(world, arg.ty)
+					|| (arg.ty.is_view && arg.ty.is_mut && check_literals_a_whole_number(
+						world,
+						pointed,
+					)) {
+						why = null
+					} else {
+						why = f"`len {named}` names a parameter that is neither a number nor a `ref mut` of one."
+					}
+			}
+			if why != null && check_literals_a_constant(world, named) {
+				why = null
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			let callee = match func {
+				Expr::Variable(name, _) => world.here.text(name),
+				else => "",
+			}
+			let mut found = false
+			for other in declarations {
+				if world.here.text(other.node.name) != callee || callee == declaration {
+					continue
+				}
+				found = true
+				let mut answer = false
+				match other.node.ret_type {
+					null => {},
+					given => {
+						answer = check_literals_a_whole_number(world, given)
+					},
+				}
+				let mut changes: String? = null
+				for arg in other.node.args {
+					if check_literals_a_handle_parameter(world, releases, arg) && !arg.is_ref {
+						changes = world.here.text(arg.name)
+					}
+				}
+				let mut ours = config.is_empty() && args.len() == other.node.args.len()
+				for given in args {
+					let named = match given {
+						Expr::Variable(name, _) => world.here.text(name),
+						else => "",
+					}
+					if !declared.node.args.iter().any(fn(arg) {
+						world.here.text(arg.name) == named
+					}) {
+						ours = false
+					}
+				}
+				if changes != null {
+					let handle = changes ?? ""
+					why = f"`{callee}` does not say `ref {handle}`: a length is read by a call that only reads the handle, so that reading it cannot change the memory it measures."
+				} else if !answer {
+					why = f"`{callee}` does not hand back a whole number."
+				} else if !ours {
+					why = f"`{shown}` hands `{callee}` something other than the parameters of `{declaration}`."
+				} else {
+					why = null
+				}
+			}
+			if !found {
+				why = f"`{callee}` is no other declaration of this `extern` block."
+			}
+		},
+		else => {},
+	}
+	if why == null {
+		return
+	}
+	state.findings.push(check_refusal(
+		"NK1407",
+		declared.span,
+		f"`{declaration}` can't take its result's length from `{shown}`.",
+		[
+			why ?? "",
+			"A `len` names a parameter of the declaration that is a number, an out-parameter that is a `ref mut` of a number, a constant, or a call of another declaration of the same block whose arguments are parameters of this one and whose every handle parameter is `ref` (ADR-c-boundary-v2 D15).",
+		],
+		"Write one of the four: `len n`, `len size` for a `ref mut` number the call fills, `len 16`, or `len f(h, i)` for a declaration that only reads the handle; a length worked out of several is worked out in C or after the call.",
+	))
 }

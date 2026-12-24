@@ -50,11 +50,11 @@ fn term_inner(id: i64, at_least: i64, arrow: bool, term_of: fn(i64) -> SolverTer
     return text
 }
 
-fn term_binary(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String {
+fn term_binary(op: String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String {
     return f"{term_inner(a, r, arrow, term_of)} {op} {term_inner(b, r + 1, arrow, term_of)}"
 }
 
-fn term_joined(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String {
+fn term_joined(op: String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String {
     let mut written: Vec[String] = []
     for part in parts {
         written.push(term_inner(part, r + 1, arrow, term_of))

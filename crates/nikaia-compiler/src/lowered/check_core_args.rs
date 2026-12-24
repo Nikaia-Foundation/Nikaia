@@ -108,7 +108,7 @@ pub(crate) fn check_core_args_a_run_parameter(state: &CheckState, world: &CheckW
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], given: &[Ty], code: &Ty, own: bool, span: &Span) {
+pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], given: &[Ty], code: &Ty, span: &Span) {
     let mut at: i64 = 0;
     for p in params.iter() {
         let p = *p;
@@ -117,11 +117,6 @@ pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &Ch
             let wanted = code.shown();
             let position: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             state.findings.push(check_refusal("NK1102", &check_span_at(world, arg, span), format!("This lambda takes `{}` without `mut`, but `{}` lends parameter {} as `mut`.", name, wanted, position), vec![String::from("`fn(S)` and `fn(mut S)` are different types: the code a `fn(mut S)` stands for changes that argument in place.")], Some(format!("Write `mut {}`.", name))));
-        } else if own && ((at) as usize) < given.len() && lent_mut(unsafe { nikaia_std::proven::read(&given, (at) as usize) }).is_none() && mutable.contains(&p) {
-            let name = nikaia_std::block::Text::from(world.words.resolve(p).to_string());
-            let wanted = code.shown();
-            let position: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            state.findings.push(check_refusal("NK1102", &check_span_at(world, arg, span), format!("This lambda takes `mut {}`, but `{}` lends parameter {} without `mut`.", name, wanted, position), vec![String::from("`fn(S)` and `fn(mut S)` are different types: the code a `fn(S)` stands for may not change that argument.")], Some(format!("Write `{}`; to change a copy, write `let mut c = {}.clone()` in the body.", name, name))));
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -169,11 +164,10 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                 Ty::Fn { params: ref given, ref result, is_sync, can_throw, .. } => {
                     let result = nikaia_std::boxed::open(result);
                     check_core_ops_written_against(state, world, params, types, given, span);
-                    check_core_ops_lent_code(state, world, Some(&code), params, id);
                     let pauses: bool = !is_sync;
                     let fails: bool = can_throw;
                     state.a_lambda_hands_back_nothing(id, (result).as_ref());
-                    check_core_args_lambda_says_mut(state, world, arg, params, mutable, given, &code, declared_here || callee.is_none(), span);
+                    check_core_args_lambda_says_mut(state, world, arg, params, mutable, given, &code, span);
                     if pauses && declared_here {
                         state.facts.future_lambdas.insert(id);
                         if runs {
@@ -741,8 +735,8 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     };
     state.flow.lambda_expected = None;
     let element: Option<Ty> = check_core_args_fn_element((declared).as_ref());
-    let mut walked: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    walked.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
+    let mut walked: Vec<Ty> = vec![];
+    walked.reserve(items.iter().size_hint().0); for item in items.iter() {
         if check_core_args_a_closure(item) {
             state.flow.lambda_expected = match element.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -751,7 +745,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         } else { state.flow.lambda_expected = check_simd_wanted(world, item, (check_simd_element((declared).as_ref())).as_ref()); }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
-        walked.push_in(found, nikaia_std::block::place::Block);
+        walked.push(found);
     }
     let mut at: i64 = 0;
     for item in items.iter() {
@@ -780,6 +774,11 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             return Ty::Named { name: String::from("Vec"), args: vec![element_ty], view: false };
         }
     }
+    let mut rows: Vec<CheckArm<'_>> = vec![];
+    for (item, found) in items.iter().zip(walked.iter()) { rows.push(CheckArm { tail: Some(item), ty: found.clone() }); }
+    let met_rows = state.tuples_meet_at_null(world, &rows);
+    let met_at_null = met_rows.is_some();
+    walked = nikaia_std::index::or(met_rows, || walked.into());
     let mut holds_text = false;
     for found in walked.iter() { if check_core_args_plain_name(found) == "String" { holds_text = true; } }
     let mut texts_at: Vec<bool> = vec![];
@@ -800,7 +799,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     #[allow(unused_mut)] let mut integers: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut j: i64 = 0;
     for item in items.iter() {
-        let mut found: Ty = (*unsafe { nikaia_std::proven::read(&walked, (j) as usize) }).clone();
+        let mut found: Ty = (*(&walked[(j) as usize])).clone();
         match item {
             Expr::Tuple(parts, _) => { found = check_core_args_tuple_texts(state, parts, &found, &texts_at); },
             _ => { },
@@ -821,7 +820,8 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     let mut open_integers = false;
     let mut k: i64 = 0;
     for item in items.iter() {
-        let found: Ty = check_core_args_declared_nulls(item, unsafe { nikaia_std::proven::read(&founds, (k) as usize) }, (declared).as_ref());
+        let first = match founds.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        let found: Ty = if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         let shape = element_kind(item, &found);
         if shape.is_some() {

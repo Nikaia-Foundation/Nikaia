@@ -447,7 +447,7 @@ impl ProverScope {
 				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 				arena.variables(fact, read)
 				if ties(read, names) {
-					names.extend(read.clone())
+					names.extend(read)
 				}
 			}
 			grown = names.len() != before
@@ -641,7 +641,7 @@ impl ProverScope {
 				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 				arena.variables(fact, read)
 				if ties(read, names) {
-					names.extend(read.clone())
+					names.extend(read)
 				}
 			}
 			grown = names.len() != before
