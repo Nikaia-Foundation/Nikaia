@@ -439,7 +439,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     let mut unread: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in dropped.iter() {
         let at = match nikaia_std::text::find_first(&name, &".") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }))) && !name.contains('#') { unread.insert(nikaia_std::block::Text::from(name.to_string())); }
+        if lists.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }))) && !name.contains('#') && !name.ends_with('=') { unread.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     out.retain(|rule| { !rules_over_elements(&rule.kind) || !dropped.contains(nikaia_std::index::as_text(&(rules_assigned(&rule.owner, &rule.a)))) && !dropped.contains(nikaia_std::index::as_text(&(rules_assigned(&rule.owner, &rule.b)))) });
     (out, unread, types, open)
