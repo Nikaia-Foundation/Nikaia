@@ -501,12 +501,13 @@ fn emit_contracts_same_file(a: ref ParsedView, b: ref ParsedView) -> bool {
 
 /// **The two call graphs of a package's functions** (ADR-055 D6, ADR-277
 /// D11): the same for every file of it, so a package lowered file by file
-/// works them out once (#1279).
+/// works them out once (#1279), and its files share them: no state holds a
+/// copy.
 pub struct EmitReachGraphs {
 	/// A pausing function to the pausing functions it reaches.
-	pub pausing_reach: collections::BTreeMap[String, collections::BTreeSet[String]],
+	pub pausing_reach: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 	/// A function that runs a `sync` code parameter to those it calls.
-	pub code_cycle_graph: collections::BTreeMap[String, collections::BTreeSet[String]],
+	pub code_cycle_graph: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 }
 
 /// Both graphs over `units`, a file and the files `beside` it, or every file
@@ -516,8 +517,8 @@ pub fn emit_contracts_package_graphs(
 	contracts: ref Ledger,
 ) -> EmitReachGraphs {
 	return EmitReachGraphs {
-		pausing_reach: emit_contracts_pausing_reach(units, contracts),
-		code_cycle_graph: emit_contracts_code_cycle_graph(units, contracts),
+		pausing_reach: Shared(emit_contracts_pausing_reach(units, contracts)),
+		code_cycle_graph: Shared(emit_contracts_code_cycle_graph(units, contracts)),
 	}
 }
 
