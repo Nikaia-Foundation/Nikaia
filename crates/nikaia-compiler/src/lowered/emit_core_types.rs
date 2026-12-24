@@ -40,9 +40,6 @@ impl EmitState {
             Some(ref given) => format!("{} {}", guard, given),
         })
     }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub(crate) fn unwalked(&self, in_turn: &collections::BTreeSet<i64>, in_main: &collections::BTreeSet<i64>, at: i64) -> bool { in_turn.contains(&at) || in_main.contains(&at) && !self.as_a_module() && !emit_entry_counts_outside(&self.own_contracts) }
     pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
         let name = world.words.resolve(ty.name);
         if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) && !ty.is_view && !ty.is_slice {

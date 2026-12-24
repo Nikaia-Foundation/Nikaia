@@ -1345,17 +1345,6 @@ mod check_texts_lowered {
 pub use check_texts_lowered::*;
 
 #[allow(unsafe_code)]
-mod check_trees_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/check_trees.rs");
-}
-#[allow(unused_imports)]
-pub use check_trees_lowered::*;
-
-#[allow(unsafe_code)]
 mod check_types_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3638,7 +3627,6 @@ pub mod check_takes {
 }
 pub mod check_task_pauses {}
 pub mod check_texts {}
-pub mod check_trees {}
 pub mod check_types {
     #[allow(unused_imports)]
     pub use super::{type_last_segment, moves_away};
