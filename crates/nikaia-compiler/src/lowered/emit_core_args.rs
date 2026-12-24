@@ -795,7 +795,8 @@ impl EmitState {
     }
     pub(crate) fn emit_arg_a_map_read(&self, arg: &Expr) -> bool {
         match arg {
-            Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); self.map_key(index, false).is_some() },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.facts.map_indices.contains(&node_key(base)) },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::list::contains(&vec!["Vec::first", "Vec::last", "collections::BTreeSet::first", "collections::BTreeSet::last"], &nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))), || "")) },
             _ => false,
         }
     }

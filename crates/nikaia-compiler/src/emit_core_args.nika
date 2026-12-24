@@ -1597,10 +1597,18 @@ impl EmitState {
 		return !self.facts.copied_reads.contains(read) && !self.facts.copied_walks.contains(read)
 	}
 
-	/// Whether the argument is a read of a map whose keys the checker typed.
+	/// Whether the argument is a map read through its brackets, whatever the
+	/// key is: a literal's or a view's text has no form in `map_keys` (#1258).
+	/// **An end of a list or of a sorted set is the same option of a view.**
 	fn emit_arg_a_map_read(ref self, arg: ref Expr) -> bool {
 		return match arg {
-			Expr::Index { index, .. } => self.map_key(index, false) != null,
+			Expr::Index { base, .. } => self.facts.map_indices.contains(node_key(base)),
+			Expr::MethodCall { receiver, .. } => [
+				"Vec::first",
+				"Vec::last",
+				"collections::BTreeSet::first",
+				"collections::BTreeSet::last",
+			].contains(self.facts.method_callees[node_key(receiver)] ?? ""),
 			else => false,
 		}
 	}

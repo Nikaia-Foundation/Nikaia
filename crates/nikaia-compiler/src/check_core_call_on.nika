@@ -1648,7 +1648,13 @@ fn check_core_call_on_given[H: CheckHost](
 		let want = expected[i]
 		let have = found[i]
 		i += 1
-		state.a_map_read_kept(world, have, want, given, span)
+		// **An own method that lends the position keeps nothing**
+		// (ADR-views-v5 D1): a map's or a list's read is lent to its `T?` as
+		// to a free function's (#1258).
+		let lent_here = own && lends_in_own(contract, i - 1 + offset, [world.library])
+		if !lent_here {
+			state.a_map_read_kept(world, have, want, given, span)
+		}
 		// **An element or a field read off a place, handed to a `ref T?`
 		// slot, is lent and goes inside the option** (ADR-views-v5 D5, #655):
 		// `v.push(given[1])` on a `Vec[ref E?]`.
@@ -1668,7 +1674,6 @@ fn check_core_call_on_given[H: CheckHost](
 		// (ADR-387 D1): `kept.push(e)` copies out of `e`. **Not where an own
 		// method lends the position** (ADR-views-v5 D1): it takes the view as
 		// it is, as a free function does.
-		let lent_here = own && lends_in_own(contract, i - 1 + offset, [world.library])
 		if !lent_here && state.a_view_copied_out(world, have, want, given) {
 			continue
 		}
