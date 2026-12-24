@@ -78,8 +78,14 @@ fn main() throws {
 	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
 	// Each run below gets a HOME of its own; the user cache stays the test's
-	// own, so drive.nika is built once, not once per HOME (#4213).
+	// own, so drive.nika is built once, not once per HOME (#4213), and so do
+	// Cargo's and rustup's: a Cargo under another CARGO_HOME builds the shared
+	// cache's crates again under the runs beside this one (NK1343).
 	let home = env::var("HOME") ?? ""
+	let mut cargo = env::var("CARGO_HOME") ?? ""
+	if cargo.is_empty() { cargo = f"{home}/.cargo" }
+	let mut rustup = env::var("RUSTUP_HOME") ?? ""
+	if rustup.is_empty() { rustup = f"{home}/.rustup" }
 	let mut cache = env::var("XDG_CACHE_HOME") ?? ""
 	if cache.is_empty() { cache = f"{home}/.cache" }
 	let paths = [
@@ -98,6 +104,8 @@ fn main() throws {
 		("TMPDIR", f"{tmp.path().to_text()}/tmp"),
 		("HOME", tmp.path().to_text()),
 		("XDG_CACHE_HOME", cache.clone()),
+		("CARGO_HOME", cargo.clone()),
+		("RUSTUP_HOME", rustup.clone()),
 		("NIKAIA_DRIVE_FREE_MB", "9000"),
 	]
 	let out = process::command(
@@ -195,6 +203,8 @@ fn main() throws {
 		let faked: Vec[(String, String)] = [
 			("HOME", tmp.path().to_text()),
 			("XDG_CACHE_HOME", cache.clone()),
+			("CARGO_HOME", cargo.clone()),
+			("RUSTUP_HOME", rustup.clone()),
 			("NIKAIA_DRIVE_FREE_MB", free.clone()),
 		]
 		fs::write("drive.log", mine, "")
@@ -300,6 +310,8 @@ fn main() throws {
 		("TMPDIR", f"{g}/tmp"),
 		("HOME", g.clone()),
 		("XDG_CACHE_HOME", cache.clone()),
+		("CARGO_HOME", cargo.clone()),
+		("RUSTUP_HOME", rustup.clone()),
 		("NIKAIA_DRIVE_FREE_MB", "9000"),
 		("PATH", f"{g}/gh:{path}"),
 	]
