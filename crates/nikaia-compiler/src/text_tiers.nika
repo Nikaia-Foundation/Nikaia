@@ -1103,6 +1103,17 @@ struct TierLocal {
 	/// element handed to a parameter that holds text inside a tuple makes
 	/// the list's text its own, as `first(t[0])` does (`elements_handed`).
 	walked_list: Declaring?,
+	/// The empty list or set a `let` without a type binds it to (#3889).
+	empty_run: EmptyRun?,
+	/// The one a `for` walks to bind it, an element of it (`adopt_walked`).
+	of_empty_run: EmptyRun?,
+}
+
+/// An empty list or set, not a map, that a `let` without a type binds: the
+/// byte the `let` stands at and the container's name as written, "" for `[]`.
+struct EmptyRun {
+	at: i64,
+	name: String,
 }
 
 /// A list, a set or a map inside a declared position: the declared
@@ -1481,6 +1492,8 @@ fn plain_local(kinds: Kinds) -> TierLocal {
 		inner: null,
 		lent_walk: null,
 		walked_list: null,
+		empty_run: null,
+		of_empty_run: null,
 	}
 }
 
@@ -1833,6 +1846,7 @@ fn flow_value(
 	let ty = going.ty.clone()
 	let path = going.path.clone()
 	let plain = plain_string(ask.names, ty)
+	adopt_walked(value, ty, ask, walk)
 	if a_followed_tuple(ask.names, ty) && value != null {
 		let whole = value ?? return
 		if flow_tuple_parts(going, whole, kinds, ask, walk) {
@@ -2035,6 +2049,156 @@ fn adopt(value: ref Expr?, going: ref TierGoing, ask: ref TierAsk, mut walk: Tie
 		at,
 		Declaring { owner: going.owner.clone(), ty: present_type(going.ty) },
 	)
+}
+
+/// **The element a `for` walks of an empty list, going into a declared
+/// position, says what the list holds** (ADR-135 D2, #3889): the `let` that
+/// bound it is declared `Vec` of the position's type, as the program could
+/// have written it. The first such use decides it.
+fn adopt_walked(value: ref Expr?, want: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
+	let given = value ?? return
+	let name = match given {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return,
+	}
+	let local = tier_local(name, walk) ?? return
+	let run = local.of_empty_run ?? return
+	if walk.flows.adopted.contains_key(run.at)
+		|| (run.name == "" && a_scalar_written(ask.names, want)) {
+		return
+	}
+	let element = part_written(present_type(unviewed_written(want)), ask, walk) ?? return
+	let ty = Type {
+		name: ask.names.intern_string(if run.name == "" { "Vec" } else { run.name }),
+		generics: [element],
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+	walk.flows.adopted.insert(run.at, Declaring { owner: TextOwner::Let(run.at), ty: ty })
+}
+
+/// A type without its `ref`.
+fn unviewed_written(ty: ref Type) -> Type {
+	let mut out = ty.clone()
+	out.is_view = false
+	out.is_slice = false
+	return out
+}
+
+/// A number or a `bool`: the checker types a walked `[]` of them by itself
+/// (`check_core_stmt_an_empty_element_typed`, #3458).
+fn a_scalar_written(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	let name = names.resolve(ty.name)
+	return ty.generics.len() == 0
+		&& !ty.is_tuple
+		&& ty.code == null
+		&& (a_number_name(name) || name == "bool")
+}
+
+/// The type of an element that goes into a position declared `want`, as a
+/// `let` of this file writes it: its own, never a view, and a run lent as an
+/// `Array[T]` is a list. `null` for a name this file does not declare, which
+/// may be a type parameter of the callee.
+fn element_written(want: ref Type, ask: ref TierAsk, walk: ref TierWalk) -> Type? {
+	if want.code != null || want.count != null {
+		return null
+	}
+	let mut parts: Vec[Type] = []
+	for part in want.generics {
+		parts.push(part_written(part, ask, walk) ?? return null)
+	}
+	let name = ask.names.resolve(want.name)
+	let run = parts.len() == 1 && (name == "Vec" || name == "Array")
+	let known = want.is_tuple
+		|| run
+		|| (parts.len() == 0
+				&& (name == "String" || name == "Bytes" || walk.declared.types.contains(name)))
+	if !known {
+		return null
+	}
+	let mut out = present_type(want)
+	out.generics = parts
+	out.is_view = false
+	out.is_mut = false
+	out.is_slice = false
+	if run {
+		out.name = ask.names.intern_string("Vec")
+	}
+	return out
+}
+
+/// A type inside `element_written`'s: also a number, a `bool`, a `T?`.
+fn part_written(part: ref Type, ask: ref TierAsk, walk: ref TierWalk) -> Type? {
+	if part.is_view || part.is_slice {
+		return null
+	}
+	if a_scalar_written(ask.names, part) {
+		return part.clone()
+	}
+	let mut out = element_written(part, ask, walk) ?? return null
+	out.is_nullable = part.is_nullable
+	return out
+}
+
+/// The empty list or set `value` makes (#3889): `[]`, `Vec()`,
+/// `collections::HashSet()`; `null` for a map and anything else.
+fn empty_run_made(value: ref Expr, at: i64, ask: ref TierAsk) -> EmptyRun? {
+	return match value {
+		Expr::ListLit { items, .. } => if items.len() == 0 {
+			EmptyRun { at: at, name: "" }
+		} else {
+			null
+		},
+		Expr::Call { func, args, .. } => {
+			let callee = tier_callee(func, ask) ?? return null
+			let known = callee == "Vec"
+				|| callee == "collections::HashSet"
+				|| callee == "collections::BTreeSet"
+			if args.len() > 0 || !known {
+				return null
+			}
+			EmptyRun { at: at, name: callee }
+		},
+		else => null,
+	}
+}
+
+/// The empty list or set a `for` walks (#3889): `p`, `p.iter()`, and
+/// `p.iter().enumerate()` where the head binds two names, the element the
+/// last; `null` for anything else.
+fn empty_run_walked(
+	iter: ref Expr,
+	width: i64,
+	ask: ref TierAsk,
+	walk: ref TierWalk,
+) -> EmptyRun? {
+	return match iter {
+		Expr::Variable(name, _) => if width == 1 {
+			tier_local(ask.names.resolve(name), walk)?.empty_run?.clone()
+		} else {
+			null
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let called = ask.names.resolve(method)
+			if args.len() != 0 {
+				null
+			} else if called == "iter" && width == 1 {
+				empty_run_walked(receiver, 1, ask, walk)
+			} else if called == "enumerate" && width == 2 {
+				empty_run_walked(receiver, 1, ask, walk)
+			} else {
+				null
+			}
+		},
+		else => null,
+	}
 }
 
 /// The type a `T?` is once it is there: the list a `let` holds that goes into
@@ -4572,6 +4736,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			let takes = !streamed
 				&& a_taking_text_walk_here(at, bindings, iter, body, kinds, ask, walk)
 			let from = element_word(iter, ask, walk)
+			let of_empty_run = empty_run_walked(iter, bindings.len() as i64, ask, walk)
 			let mut walked: String? = null
 			if bindings.len() == 1 {
 				walked = walked_struct(iter, ask, walk)
@@ -4625,6 +4790,9 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					if at == 1 {
 						local.inner = inner_element(InnerList { at: found, path: [] }, ask)
 					}
+				}
+				if at == bindings.len() as i64 - 1 {
+					local.of_empty_run = of_empty_run?.clone()
 				}
 				bind_tier_local(ask.names.resolve(binding).clone(), local, walk)
 				at += 1
@@ -4734,6 +4902,7 @@ fn tier_let(
 	let mut of = tier_struct_of(value, ask, walk)
 	let mut literal = -1
 	let mut empty = -1
+	let mut empty_run: EmptyRun? = null
 	let mut listed = -1
 	let mut adopted_list = false
 	let mut declared: Declaring? = null
@@ -4763,6 +4932,7 @@ fn tier_let(
 			empty = at
 			walk.reads.adopted.insert(at)
 			declared = walk.adopted[at]?.clone()
+			empty_run = empty_run_made(value, at, ask)
 		}
 		if !an_empty_container(value, ask) && is_a_list_literal_expr(value) {
 			listed = at
@@ -4835,6 +5005,8 @@ fn tier_let(
 			inner: inner,
 			lent_walk: null,
 			walked_list: null,
+			empty_run: empty_run,
+			of_empty_run: null,
 		}
 		bind_tier_local(ask.names.resolve(names[0]).clone(), local, walk)
 		return
@@ -11186,6 +11358,8 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			inner: null,
 			lent_walk: null,
 			walked_list: null,
+			empty_run: null,
+			of_empty_run: null,
 		}
 		bind_tier_local(ask.names.resolve(arg.name).clone(), local, walk)
 		at += 1
@@ -11220,6 +11394,8 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			inner: null,
 			lent_walk: null,
 			walked_list: null,
+			empty_run: null,
+			of_empty_run: null,
 		}
 		bind_tier_local("self", local, walk)
 	}

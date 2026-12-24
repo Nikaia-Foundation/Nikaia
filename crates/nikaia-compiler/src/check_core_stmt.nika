@@ -4981,33 +4981,75 @@ fn check_core_stmt_an_empty_element_typed(
 	}
 	let id: i64 = state.binding_id(name) ?? return
 	let marked: (i64, i64) = state.flow.empty_elements.get(id) ?? return
-	if state.facts.number_lets.contains_key(marked.0) {
-		return
+	let own = unviewed_type(want)
+	let element: String = check_core_stmt_spelled_below(own) ?? return
+	if !state.facts.number_lets.contains_key(marked.0) {
+		let listed = match state.flow.empty_hulls.get(marked.0) {
+			null => f"Vec<{element}>",
+			hull => f"{hull}<Vec<{element}>>",
+		}
+		state.facts.number_lets.insert(marked.0, listed)
 	}
-	let element: String = check_core_stmt_spelled_below(unviewed_type(want)) ?? return
-	let listed = match state.flow.empty_hulls.get(marked.0) {
-		null => f"Vec<{element}>",
-		hull => f"{hull}<Vec<{element}>>",
-	}
-	state.facts.number_lets.insert(marked.0, listed)
 	// A walk that lends hands `&T` below: the element is read out of it where
 	// the body opens, as one of a typed list's is (ADR-182 D1).
-	if marked.1 >= 0 {
+	if marked.1 >= 0 && a_copy_by_value(own) {
 		state.facts.copied_loop_bindings.insert((marked.1, name))
 	}
 }
 
-/// The Rust spelling of a number or a `bool`, the element types a walked
-/// empty list's typed use writes on its `let` (#3458); `null` for the others,
-/// which a view of the element does not fit or the language below infers.
+/// The Rust spelling of the element types a walked empty list's typed use
+/// writes on its `let`: a number or a `bool` (#3458), and text, `Bytes` or a
+/// list, whose view (`&str`, `&[u8]`, `&[T]`) would have the language below
+/// take the element for the unsized `str` or `[T]` (#3889). Those the tier
+/// pass wrote already (`adopt_walked`) where the use is this file's; here is
+/// one of another file or of `std`. `null` for the others, which the language
+/// below infers.
 fn check_core_stmt_spelled_below(ty: ref Ty) -> String? sync {
 	return match ty {
-		Ty::Named { name, args, .. } => if args.len() == 0
-			&& (a_number_name(name) || name == "bool") {
-			name.clone()
-		} else {
-			null
+		Ty::Named { name, args, .. } => {
+			if args.len() == 1 && (name == "Vec" || name == ARRAY) {
+				let inner = check_core_stmt_spelled_below(args[0]) ?? return null
+				return f"Vec<{inner}>"
+			}
+			if args.len() == 0 && name == "scalar" {
+				return "char"
+			}
+			if args.len() == 0
+				&& (a_number_name(name) || name == "bool" || name == TEXT || name == "Bytes") {
+				name.clone()
+			} else {
+				null
+			}
 		},
+		else => null,
+	}
+}
+
+/// **An empty list an earlier walk's element typed** (#3889): walked again,
+/// its element is read as the first walk's is. The list's `let`, or -1.
+fn check_core_stmt_an_empty_list_typed(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+) -> i64 sync {
+	let name = check_core_stmt_a_list_named(world, iter) ?? return -1
+	let at = check_core_expr_empty_list(state, name)
+	return if at >= 0 && state.facts.number_lets.contains_key(at) { at } else { -1 }
+}
+
+/// The name a `for` walks as a list: `p` of `p` and `p.iter()`.
+fn check_core_stmt_a_list_named(world: ref CheckWorld, iter: ref Expr) -> String? sync {
+	let list: ref Expr = match iter {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if world.words.resolve(method) != "iter" || args.len() > 0 {
+				return null
+			}
+			receiver
+		},
+		else => iter,
+	}
+	return match list {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
 		else => null,
 	}
 }
@@ -5022,19 +5064,7 @@ fn check_core_stmt_an_empty_list_walked(
 	iter: ref Expr,
 ) -> (i64, (String, Span)) sync {
 	let none = (-1, (String(), Span { start: 0, end: 0 }))
-	let list: ref Expr = match iter {
-		Expr::MethodCall { receiver, method, args, .. } => {
-			if world.words.resolve(method) != "iter" || args.len() > 0 {
-				return none
-			}
-			receiver
-		},
-		else => iter,
-	}
-	let name: String = match list {
-		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
-		else => return none,
-	}
+	let name: String = check_core_stmt_a_list_named(world, iter) ?? return none
 	let at = check_core_expr_empty_list(state, name)
 	if at < 0 || state.flow.empty_maps.contains(at) {
 		return none
@@ -5072,6 +5102,7 @@ fn check_core_stmt_for[H: CheckHost](
 	// #3296): the mark stays, and passes to the names the head binds, whose
 	// first use that types them clears it.
 	let walked_empty = check_core_stmt_an_empty_list_walked(state, world, iter)
+	let typed_empty = check_core_stmt_an_empty_list_typed(state, world, iter)
 	let written = check_core_expr(state, world, host, iter, span)
 	// A chain walked by the `for` is one loop: its steps are not kept (#3999).
 	state.a_chain_ended_in_place(iter)
@@ -5600,15 +5631,16 @@ fn check_core_stmt_for[H: CheckHost](
 		}
 		if walked_empty.0 >= 0 {
 			local.empty_list = walked_empty.0
-			if bindings.len() == 1 {
-				// The list is walked as the place or by its `iter()`, which
-				// hands `&T` as well.
-				let mut walk: i64 = -1
-				if (lent || !is_a_place(iter)) && !mut_view && !mutable {
-					walk = id_of(iter) as i64
-				}
-				state.flow.empty_elements.insert(id, (walked_empty.0, walk))
+		}
+		let empty_let = if walked_empty.0 >= 0 { walked_empty.0 } else { typed_empty }
+		if empty_let >= 0 && bindings.len() == 1 && element.is_unknown() {
+			// The list is walked as the place or by its `iter()`, which
+			// hands `&T` as well.
+			let mut walk: i64 = -1
+			if (lent || !is_a_place(iter)) && !mut_view && !mutable {
+				walk = id_of(iter) as i64
 			}
+			state.flow.empty_elements.insert(id, (empty_let, walk))
 		}
 		frame.push(local)
 	}
