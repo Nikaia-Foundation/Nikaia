@@ -207,6 +207,27 @@ pub(crate) fn check_core_comptime_field_local(state: &CheckState, world: &CheckW
     None
 }
 
+pub(crate) fn check_core_comptime_elsewhere(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    for read in check_visit_preorder(value) {
+        match read {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                if check_core_comptime_a_field_local(state, world, read) && check_core_turn_of(state, world.words.resolve(name)).is_none() { return true; }
+            },
+            Expr::LitInterpolated { parts, .. } => {
+                for part in parts.iter() {
+                    match part {
+                        FPart::Hole { expr, .. } => { if check_core_comptime_elsewhere(state, world, expr) { return true; } },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
 pub(crate) fn check_core_comptime_turned(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, field: &str) -> Expr {
     match value {
         Expr::Field { base, name, id } => {
@@ -283,11 +304,12 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         None => None,
     };
     let reads_a_field = check_core_comptime_reads_a_field(&state, world, value);
-    let mut waits_for_a_turn = reads_a_field && turn.is_none() || check_core_comptime_waits_for_a_copy(&state, world, value);
+    let elsewhere = reads_a_field && check_core_comptime_elsewhere(&state, world, value);
+    let mut waits_for_a_turn = reads_a_field && (turn.is_none() || elsewhere) || check_core_comptime_waits_for_a_copy(&state, world, value);
     let mut read: Expr = value.clone();
     let mut at_turn: Option<String> = None;
     let mut marked = false;
-    if reads_a_field && turn.is_some() {
+    if reads_a_field && turn.is_some() && !elsewhere {
         let here = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         read = check_core_comptime_turned(&state, world, value, &here.field.name);
         at_turn = Some(format!("{}:{}:{}", span.start, here.on, here.field.name));

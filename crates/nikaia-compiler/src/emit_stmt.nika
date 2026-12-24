@@ -879,10 +879,15 @@ impl EmitState {
 				let bound = emit_text(world, name)
 				// **Once per turn** where it reads the turn's field (#1087).
 				let mut found = self.facts.comptime_values.get(at)
-				if found == null && walk.specialising != null && walk.at_field != null {
-					let on = walk.specialising?.second?.clone() ?? ""
-					let field = walk.at_field?.second?.clone() ?? ""
-					found = self.facts.turn_comptime_values.get(f"{at}:{on}:{field}")
+				if found == null && walk.specialising != null {
+					// By the turn of the loop whose field it reads.
+					for (binding, field) in walk.field_names {
+						let on = walk.field_owners.get(binding)?.clone() ?? ""
+						let turned = self.facts.turn_comptime_values.get(f"{at}:{on}:{field}")
+						if turned != null {
+							found = turned
+						}
+					}
 				}
 				// **Once per copy** where it reads a `comptime` parameter (#4105).
 				if walk.value_copy != null {
@@ -3083,9 +3088,8 @@ impl EmitState {
 	) sync throws {
 		let at = span.start as i64
 		if walk.specialising != null {
-			let parameter = (walk.specialising?.first ?? "").clone()
 			let on = (walk.specialising?.second ?? "").clone()
-			let fields = self.unrolls_here(world, walk, parameter, on, iter)
+			let fields = self.unrolls_here(world, walk, on, iter)
 			if fields != null {
 				let mut first: String = ""
 				if bindings.len() != 0 {

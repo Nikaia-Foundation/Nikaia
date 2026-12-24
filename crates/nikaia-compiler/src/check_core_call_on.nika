@@ -2191,7 +2191,7 @@ fn check_core_call_on_described[H: CheckHost](
 	args: ref Vec[Expr],
 	entry: String,
 	key: String,
-	contract: ref FnContract,
+	written: ref FnContract,
 	span: ref Span,
 ) -> Ty sync {
 	// What the call names in its brackets is this call's alone: taken before
@@ -2200,7 +2200,19 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.method_types = []
 	let node = id_of(receiver) as i64
 	state.facts.method_callees.insert(node, key.clone())
-	check_core_a_method_copy(state, world, key, on)
+	// **A function handed to a method's `[F: Fn]`** (#4711): the copy made for
+	// it takes that function's type.
+	let contract = check_core_a_method_copy(
+		state,
+		world,
+		host,
+		key.clone(),
+		on,
+		node,
+		written,
+		args,
+		span,
+	)
 	// **A method's `comptime`, `comptime?` and `comptime? self` values go to
 	// its copy** (ADR-333 D3, ADR-specialization-1 D1, #4115).
 	if state.comptime_params.contains_key(key) {

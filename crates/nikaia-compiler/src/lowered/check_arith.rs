@@ -497,11 +497,25 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_standing_member(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
-        if self.flow.unrolling.is_some() { return false; }
+        if self.flow.unrolling.is_some() && !self.a_member_of_another_turn(world, expr) { return false; }
         match expr {
             Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "of" || world.words.resolve(method) == "clone" && self.a_standing_member(world, receiver) },
             Expr::SafeMethod { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "clone" && self.a_standing_member(world, receiver) },
             Expr::Field { name, .. } => { let name = *name; world.words.resolve(name) == "default" },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_member_of_another_turn(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        match expr {
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.a_member_of_another_turn(world, receiver) },
+            Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.a_member_of_another_turn(world, receiver) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.a_member_of_another_turn(world, base) },
+            Expr::Variable(name, _) => {
+                let name = *name;
+                check_core_turn_of(self, world.words.resolve(name)).is_none()
+            },
             _ => false,
         }
     }

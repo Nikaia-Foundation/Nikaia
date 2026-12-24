@@ -621,15 +621,7 @@ impl EmitState {
 		if self.facts.reflected_docs.contains(node_key(node)) {
 			let doc_of = walk.reflected(world, base, name, "doc")
 			if doc_of != null {
-				let owner: String = match base {
-					Expr::Variable(binding, _) => walk.field_owners.get(emit_text(
-						world,
-						binding,
-					))?.clone()
-						?? walk.specialised_to()
-						?? "",
-					else => "",
-				}
+				let owner = walk.reflected_owner(world, base) ?? ""
 				let field = doc_of ?? ""
 				out.push(self.doc_text(f"{owner}.{field}"))
 				return
@@ -642,7 +634,7 @@ impl EmitState {
 		}
 		// **`field.default` is its default as a `T?`** (ADR-331 D5).
 		let default_of = walk.reflected(world, base, name, "default")
-		let on = walk.specialised_to()
+		let on = walk.reflected_owner(world, base)
 		if default_of != null && on != null {
 			let owner = on ?? ""
 			let field = default_of ?? ""

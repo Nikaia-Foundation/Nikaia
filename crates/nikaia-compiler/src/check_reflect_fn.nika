@@ -324,14 +324,14 @@ fn check_fn_copy_item(
 	}
 }
 
-/// The parameter of `signature` bound by `Fn`, `""` where there is none.
-fn check_fn_bound_parameter(signature: ref Signature) -> String {
-	for (parameter, bounds) in signature.bounds {
-		if bounds.contains("Fn") {
-			return parameter.clone()
+/// Whether `signature` bounds the type parameter `parameter` by `Fn`.
+fn check_fn_bounds_parameter(signature: ref Signature, parameter: String) -> bool {
+	for (name, bounds) in signature.bounds {
+		if name == parameter && bounds.contains("Fn") {
+			return true
 		}
 	}
-	return ""
+	return false
 }
 
 /// Whether `ty` is the type parameter `parameter` alone.
@@ -348,51 +348,64 @@ fn check_fn_is_parameter(ty: ref Ty, parameter: String) -> bool {
 fn check_fn_is_code(signature: ref Signature, ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Fn { .. } => true,
-		Ty::Var { name, .. } => check_fn_bound_parameter(signature) == name,
+		Ty::Var { name, .. } => check_fn_bounds_parameter(signature, name),
 		else => false,
 	}
 }
 
-/// The parameter `[F: Fn]` of the walker `name`, `""` where it has none.
-fn check_fn_walked(state: ref CheckState, world: ref CheckWorld, name: String) -> String sync {
-	let walked = state.walks_fields.get(name)?.clone() ?? return ""
+/// The parameters `[F: Fn, G: Fn]` of the walker `name`, in the order it
+/// declares them; empty where it has none.
+fn check_fn_walked(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+) -> Vec[String] sync {
+	let mut out: Vec[String] = []
+	let walked = state.walks_fields.get(name)?.clone() ?? return out
 	if world.own.traits.contains_key("Fn") {
-		return ""
+		return out
 	}
-	let contract = ledger_function(world, name) ?? return ""
-	let signature = contract.signature ?? return ""
-	for (parameter, bounds) in signature.bounds {
-		if parameter == walked && bounds.contains("Fn") {
-			return walked
+	let contract = ledger_function(world, name) ?? return out
+	let signature = contract.signature ?? return out
+	for parameter in check_walk_names(walked) {
+		if check_fn_bounds_parameter(signature, parameter) {
+			out.push(parameter)
 		}
 	}
-	return ""
+	return out
 }
 
-/// Whether `expr` is a value of the function's own `[F: Fn]` parameter, in
-/// the body as written or in a copy of it.
-fn check_fn_is_own(state: ref CheckState, world: ref CheckWorld, expr: ref Expr) -> bool sync {
-	let current: String = state.current?.clone() ?? return false
+/// The function's own `[F: Fn]` parameter `expr` is a value of, in the body
+/// as written or in a copy of it; `""` where it is of none.
+fn check_fn_own(state: ref CheckState, world: ref CheckWorld, expr: ref Expr) -> String sync {
+	let current: String = state.current?.clone() ?? return ""
 	let walked = check_fn_walked(state, world, current)
-	if walked == "" {
-		return false
+	if walked.len() == 0 {
+		return ""
 	}
 	let named: String = match expr {
 		Expr::Variable(name, _) => world.words.resolve(name).clone(),
-		else => return false,
+		else => return "",
 	}
-	let held = state.lookup(named) ?? return false
+	let held = state.lookup(named) ?? return ""
 	if state.flow.fn_copy == null {
-		return check_fn_is_parameter(held, walked)
+		for one in walked {
+			if check_fn_is_parameter(held, one) {
+				return one.clone()
+			}
+		}
+		return ""
 	}
-	let contract = ledger_function(world, current) ?? return false
-	let signature = contract.signature ?? return false
+	let contract = ledger_function(world, current) ?? return ""
+	let signature = contract.signature ?? return ""
 	for param in signature.params {
-		if param.0 == named && check_fn_is_parameter(param.1, walked) {
-			return true
+		for one in walked {
+			if param.0 == named && check_fn_is_parameter(param.1, one) {
+				return one.clone()
+			}
 		}
 	}
-	return false
+	return ""
 }
 
 /// Whether `expr` calls the function's own `[F: Fn]` parameter in the body as
@@ -406,7 +419,7 @@ fn check_fn_is_open_call(
 		return false
 	}
 	return match expr {
-		Expr::Call { func, .. } => check_fn_is_own(state, world, func),
+		Expr::Call { func, .. } => check_fn_own(state, world, func) != "",
 		else => false,
 	}
 }
@@ -728,44 +741,52 @@ fn check_fn_call[H: CheckHost](
 	args: ref Vec[Expr],
 	span: ref Span,
 ) -> FnContract sync {
-	let walked = check_fn_walked(state, world, name)
-	if walked == "" {
+	if check_fn_walked(state, world, name).len() == 0 {
 		return contract.clone()
 	}
-	let signature = contract.signature ?? return contract.clone()
-	let mut slot = 0
-	while slot < signature.params.len()
-		&& !check_fn_is_parameter(signature.params[slot].1, walked) {
-		slot += 1
-	}
-	if slot >= args.len() || slot >= signature.params.len() {
-		return contract.clone()
-	}
+	return check_core_walked_call(state, world, host, name, call, contract, args, null, span)
+}
+
+/// **What the argument `arg` puts in a copy for `[parameter: Fn]`** of
+/// `name`: the function's key with its parameters, `$F` for the caller's own
+/// `F` handed on (ADR-type-kinds-v1 D11), or `""` where the argument is
+/// refused; and the type the call takes there, `null` where it is open.
+fn check_fn_part[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	parameter: String,
+	arg: ref Expr,
+	span: ref Span,
+) -> ((String, Vec[FieldContract]), Ty?) sync {
+	let mut part: String = ""
 	let mut on: String = ""
-	if check_fn_is_own(state, world, args[slot]) {
+	let mut fields: Vec[FieldContract] = []
+	let own = check_fn_own(state, world, arg)
+	if own != "" {
 		// **The caller's own function handed on** is copied for each
-		// function the caller is copied for (ADR-type-kinds-v1 D11).
+		// function the caller is copied for.
+		part = f"${own}"
 		let current: String = state.current?.clone() ?? ""
-		let own = check_fn_walked(state, world, current)
-		state.facts.unrolled_calls.insert(call, check_specialised(name, own))
-		state.facts.copies_through.insert((current, name.clone()))
-		on = state.flow.fn_copy?.clone() ?? return contract.clone()
+		let held: String = state.flow.fn_copy?.clone() ?? return ((part, fields), null)
+		on = check_walk_part(state.walks_fields.get(current)?.clone() ?? "", held, own)
 	} else {
-		let given = check_fn_given(state, world, host, args[slot], span)
+		let given = check_fn_given(state, world, host, arg, span)
 		if given.key == "" {
 			match given.unknown {
-				null => state.no_function_for_fn(world, name, walked, args[slot], span),
-				what => state.a_function_of_untold_types(world, what, args[slot], span),
+				null => state.no_function_for_fn(world, name, parameter, arg, span),
+				what => state.a_function_of_untold_types(world, what, arg, span),
 			}
-			return check_fn_filled_contract(contract, walked, Ty::Unknown)
+			return ((part, fields), Ty::Unknown)
 		}
 		on = given.key.clone()
-		check_fn_record(state, world, host, on, given.fields)
-		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
-		state.facts.unrolled.insert((name.clone(), on.clone()), given.fields.clone())
+		part = on.clone()
+		fields = given.fields.clone()
+		check_fn_record(state, world, host, on, fields)
 	}
-	let written = check_fn_key_type(world.words, on) ?? return contract.clone()
-	return check_fn_filled_contract(contract, walked, host.type_of(written))
+	let written = check_fn_key_type(world.words, on) ?? return ((part, fields), null)
+	return ((part, fields), host.type_of(written))
 }
 
 impl CheckState {

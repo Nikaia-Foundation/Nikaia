@@ -211,6 +211,113 @@ fn check_function_compared(
 	return compare_declared(asking, world.here)
 }
 
+/// The names a bracket declares, in order.
+fn check_function_declared(file: ref ParsedView, generics: ref Vec[GenericParam]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for g in generics {
+		out.push(file.text(g.name).clone())
+	}
+	return out
+}
+
+/// Each parameter with its written type where that is one name, `""` where it
+/// is more: `(v, T)`, and `("", T)` for a type in the parameter list.
+fn check_function_taken(file: ref ParsedView, args: ref Vec[FnArg]) -> Vec[(String, String)] {
+	let mut out: Vec[(String, String)] = []
+	for arg in args {
+		let written = if arg.ty.generics.len() == 0 { file.text(arg.ty.name).clone() } else { "" }
+		out.push((file.text(arg.name).clone(), written))
+	}
+	return out
+}
+
+/// **The type parameters of its own a function or a method walks** (ADR-304
+/// D4): each one a type of its parameter list names, each a shape bound holds
+/// whose members the body goes through, each `[F: Fn]`, and each asked its
+/// kind or name.
+fn check_function_walked_by(
+	file: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	args: ref Vec[FnArg],
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	let mut walked: collections::BTreeSet[String] = collections::BTreeSet()
+	for g in generics {
+		let parameter = file.text(g.name)
+		// **A type in the parameter list makes a copy per type**
+		// (ADR-type-kinds-v1 D1): the call names the type, and nothing else
+		// could tell the copies apart.
+		for (name, written) in check_function_taken(file, args) {
+			if name == "" && written == parameter {
+				walked.insert(parameter.clone())
+			}
+		}
+		if check_function_bound_walks(file, g, body) {
+			walked.insert(parameter.clone())
+		}
+		// **A function that asks a type its kind or name**
+		// is a copy per type as well (ADR-type-kinds-v1 D2).
+		if !walked.contains(parameter) && check_function_reflects_on(file, body, parameter) {
+			walked.insert(parameter.clone())
+		}
+	}
+	return walked
+}
+
+/// Whether the body goes through the shape a bound of `generic` names.
+fn check_function_bound_walks(
+	file: ref ParsedView,
+	generic: ref GenericParam,
+	body: ref Block,
+) -> bool {
+	for b in generic.bounds {
+		let bound = file.text(b)
+		let member = check_function_shape_member(bound) ?? continue
+		// **A function handed to `[F: Fn]` is called where its
+		// parameters are known**, so every such function is a
+		// copy per function (ADR-function-reflection-v1 D1).
+		if bound == "Fn"
+			|| check_function_walks_the_fields_of(file, body, file.text(generic.name), member) {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The walk of `key`, kept**: the parameters it walks in the order
+/// `declared` has them, joined by `, `, and under `$at key` the place in the
+/// parameter list that decides each, `-1` where none does by its name alone.
+fn check_function_keep_walk(
+	mut walks: collections::BTreeMap[String, String],
+	key: String,
+	declared: ref Vec[String],
+	walked: ref collections::BTreeSet[String],
+	taken: ref Vec[(String, String)],
+) {
+	let mut names: Vec[String] = []
+	let mut places: Vec[String] = []
+	for parameter in declared {
+		if !walked.contains(parameter) {
+			continue
+		}
+		let mut place = -1
+		let mut at = 0
+		for (name, written) in taken {
+			if written == parameter && (place < 0 || name == "") {
+				place = at
+				if name == "" {
+					break
+				}
+			}
+			at += 1
+		}
+		names.push(parameter.clone())
+		places.push(f"{place}")
+	}
+	walks.insert(f"$at {key}", places.join(", "))
+	walks.insert(key, names.join(", "))
+}
+
 /// **One file's shape walks** (ADR-304 D4, ADR-type-kinds-v1 D1 and D2), into
 /// `walks`: each function that walks a type's fields, by the parameter it
 /// walks.
@@ -222,69 +329,46 @@ fn check_function_field_walks(
 		match item.node {
 			Item::Fn { name, generics, args, body, ret_type, .. } => {
 				let called = name ?? continue
-				let mut walked: String? = null
-				// **A type in the parameter list makes a copy per type**
-				// (ADR-type-kinds-v1 D1): the call names the type, and nothing else
-				// could tell the copies apart.
-				for arg in args {
-					if walked == null && file.text(arg.name) == "" && arg.ty.generics.len() == 0 {
-						let written = file.text(arg.ty.name)
-						for g in generics {
-							if file.text(g.name) == written {
-								walked = written.clone()
-							}
-						}
-					}
-				}
-				for g in generics {
-					if walked != null {
-						continue
-					}
-					let parameter = file.text(g.name)
-					for b in g.bounds {
-						let bound = file.text(b)
-						let member = check_function_shape_member(bound) ?? continue
-						// **A function handed to `[F: Fn]` is called where its
-						// parameters are known**, so every such function is a
-						// copy per function (ADR-function-reflection-v1 D1).
-						if bound == "Fn"
-							|| check_function_walks_the_fields_of(file, body, parameter, member) {
-							walked = parameter.clone()
-						}
-					}
-				}
-				// **A function that asks a type its kind or name**
-				// is a copy per type as well (ADR-type-kinds-v1 D2).
-				for g in generics {
-					if walked == null && check_function_reflects_on(file, body, file.text(g.name)) {
-						walked = file.text(g.name).clone()
-					}
-				}
+				let mut walked = check_function_walked_by(file, generics, args, body)
 				// **A kind test is written once** (ADR-type-kinds-v1 D11): kept
 				// apart from the shape walks, under `$test`, for the checker to
 				// record what its arms narrow and the emitter to test the type.
-				if walked == null {
-					for g in generics {
-						let parameter = file.text(g.name)
-						if !check_function_tests_kind_of(file, body, parameter) {
-							continue
-						}
-						// **Text or bytes an arm makes, handed back as the type
-						// parameter**, needs the type itself: the function stays a
-						// copy per type (ADR-type-kinds-v1 D10).
-						let handed = match ret_type {
-							null => false,
-							written => file.text(written.name) == parameter,
-						}
-						if handed && check_function_tests_text_or_bytes(file, body, parameter) {
-							walked = parameter.clone()
-							continue
-						}
-						walks.insert(f"$test {file.text(called)}", parameter)
+				let mut tested: Vec[String] = []
+				for g in generics {
+					let parameter = file.text(g.name)
+					if walked.contains(parameter)
+						|| !check_function_tests_kind_of(file, body, parameter) {
+						continue
+					}
+					tested.push(parameter.clone())
+					// **Text or bytes an arm makes, handed back as the type
+					// parameter**, needs the type itself: the function stays a
+					// copy per type (ADR-type-kinds-v1 D10).
+					let handed = match ret_type {
+						null => false,
+						written => file.text(written.name) == parameter,
+					}
+					if handed && check_function_tests_text_or_bytes(file, body, parameter) {
+						walked.insert(parameter.clone())
 					}
 				}
-				let parameter = walked ?? continue
-				walks.insert(file.text(called), parameter)
+				if walked.len() == 0 {
+					for parameter in tested {
+						walks.insert(f"$test {file.text(called)}", parameter.clone())
+					}
+					continue
+				}
+				// A copy is one per type of each parameter it asks.
+				for parameter in tested {
+					walked.insert(parameter.clone())
+				}
+				check_function_keep_walk(
+					walks,
+					file.text(called),
+					check_function_declared(file, generics),
+					walked,
+					check_function_taken(file, args),
+				)
 			},
 			else => {},
 		}
@@ -2326,46 +2410,42 @@ fn check_function_walks_through(
 			Item::Fn { name, generics, args, body, .. } => {
 				let called = name ?? continue
 				let own = file.text(called)
-				if generics.len() == 0 || walks.contains_key(own) {
+				let declared = check_function_declared(file, generics)
+				let mut walked = check_function_walked_already(walks, own)
+				if walked.len() == declared.len() {
 					continue
 				}
+				let before = walked.len()
 				// Each name that stands for a type parameter: its values, and
 				// the type parameter itself.
-				let mut typed: collections::BTreeMap[String, String] = collections::BTreeMap()
-				for g in generics {
-					typed.insert(file.text(g.name).clone(), file.text(g.name).clone())
+				let taken = check_function_taken(file, args)
+				let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
+				check_function_brackets(file, args, declared, held)
+				let handed = check_function_handed_to_a_walk(
+					file,
+					body,
+					check_function_typed(declared, taken),
+					held,
+					check_function_holders(taken, ""),
+					walks,
+				)
+				for parameter in handed {
+					walked.insert(parameter.clone())
 				}
-				for arg in args {
-					let written = file.text(arg.ty.name)
-					if arg.ty.generics.len() == 0 && typed.contains_key(written) {
-						typed.insert(file.text(arg.name).clone(), written)
+				if walked.len() == before {
+					continue
+				}
+				// **A function that is a copy after all** asks its kind tests of
+				// the copy's type.
+				if before == 0 {
+					for parameter in declared {
+						if check_function_tests_kind_of(file, body, parameter) {
+							walked.insert(parameter.clone())
+						}
 					}
+					walks.remove(f"$test {own}")
 				}
-				let mut through: String? = null
-				for expr in visited_in_block(body) {
-					match expr {
-						Expr::Call { func, args: given, .. } => {
-							let callee: String = match func {
-								Expr::Variable(symbol, _) => file.text(symbol).clone(),
-								else => continue,
-							}
-							if !walks.contains_key(callee) {
-								continue
-							}
-							for arg in given {
-								let handed: String = match arg {
-									Expr::Variable(symbol, _) => file.text(symbol).clone(),
-									else => continue,
-								}
-								let parameter: String = typed.get(handed)?.clone() ?? continue
-								through = parameter
-							}
-						},
-						else => {},
-					}
-				}
-				let parameter = through ?? continue
-				walks.insert(own, parameter)
+				check_function_keep_walk(walks, own, declared, walked, taken)
 				added = true
 			},
 			else => {},
@@ -2374,13 +2454,62 @@ fn check_function_walks_through(
 	return added
 }
 
+/// The parameters `walks` holds for `key` so far.
+fn check_function_walked_already(
+	walks: ref collections::BTreeMap[String, String],
+	key: String,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for parameter in check_walk_names(walks.get(key)?.clone() ?? "") {
+		out.insert(parameter)
+	}
+	return out
+}
+
+/// The names in a body that stand for one of the type parameters `declared`:
+/// the parameter itself and each value of its type.
+fn check_function_typed(
+	declared: ref Vec[String],
+	taken: ref Vec[(String, String)],
+) -> collections::BTreeMap[String, String] {
+	let mut typed: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for parameter in declared {
+		typed.insert(parameter.clone(), parameter.clone())
+	}
+	for (name, written) in taken {
+		if declared.contains(written) {
+			typed.insert(name.clone(), written.clone())
+		}
+	}
+	return typed
+}
+
+/// The type each parameter of a function is written with, by its name, and
+/// `owner` for `self`: what a call `runner.show(v)` in its body is a method of.
+fn check_function_holders(
+	taken: ref Vec[(String, String)],
+	owner: String,
+) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (name, written) in taken {
+		out.insert(name.clone(), written.clone())
+	}
+	if owner != "" {
+		out.insert("self", owner.clone())
+	}
+	return out
+}
+
 /// **The methods of a generic type that need its parameter's shape**
 /// (ADR-type-kinds-v1 D11, #3575), added to `walks` under `Type::method`:
 /// one that asks the parameter its kind or name, or hands a value of it, a
 /// parameter or a field of the type read through `self`, to a shape walk. Such
 /// a method is copied per type as a free function is, and `$slot
 /// Type::method` holds the place of the parameter in the type's brackets, for
-/// the call to find the type its receiver gives. Whether one was added.
+/// the call to find the type its receiver gives. **A method's own parameters
+/// are walked as a function's are** (#4711), behind the type's in the list,
+/// with `-` for their place, since an argument decides them; `$method name`
+/// holds every such method of that name. Whether one was added.
 fn check_function_methods_through(
 	file: ref ParsedView,
 	mut walks: collections::BTreeMap[String, String],
@@ -2389,60 +2518,88 @@ fn check_function_methods_through(
 	let mut added = false
 	for item in file.items {
 		match item.node {
-			Item::Impl { trait_name, target, methods, .. } => {
+			Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
 				if trait_name != null {
 					continue
 				}
 				let parameters = impl_parameters(file.words, target, declared)
-				if parameters.len() == 0 {
-					continue
-				}
+				let head = impl_head_bounds(generics, bounds)
 				let owner = file.text(target.name)
-				let held = check_function_fields_of_parameters(file, owner, target)
+				let mut held = check_function_fields_of_parameters(file, owner, target)
+				check_function_bracketed(file, "self", target.generics, parameters, held)
 				for method in methods {
 					match method.node {
-						Item::Fn { name, args, body, .. } => {
-							let called = name ?? continue
-							let key = f"{owner}::{file.text(called)}"
-							if walks.contains_key(key) {
+						Item::Fn { name, generics: own, args, body, .. } => {
+							if parameters.len() + own.len() == 0 {
 								continue
 							}
-							let mut through: String? = null
-							for parameter in parameters {
-								if through == null
-									&& check_function_reflects_on(file, body, parameter) {
-									through = parameter.clone()
-								}
+							let called = name ?? continue
+							let key = f"{owner}::{file.text(called)}"
+							let mut names = parameters.clone()
+							names.extend(check_function_declared(file, own))
+							let mut walked = check_function_walked_already(walks, key)
+							if walked.len() == names.len() {
+								continue
 							}
-							if through == null {
-								let mut typed: collections::BTreeMap[String, String] = collections::BTreeMap()
+							let before = walked.len()
+							let taken = check_function_taken(file, args)
+							if before == 0 {
+								walked = check_function_walked_by(file, own, args, body)
 								for parameter in parameters {
-									typed.insert(parameter.clone(), parameter.clone())
-								}
-								for arg in args {
-									let written = file.text(arg.ty.name)
-									if arg.ty.generics.len() == 0 && typed.contains_key(written) {
-										typed.insert(file.text(arg.name).clone(), written)
+									if check_function_reflects_on(file, body, parameter) {
+										walked.insert(parameter.clone())
 									}
 								}
-								through = check_function_handed_to_a_walk(
-									file,
-									body,
-									typed,
-									held,
-									walks,
-								)
-							}
-							let parameter = through ?? continue
-							let mut slot = 0
-							for g in target.generics {
-								if file.text(g.name) == parameter {
-									break
+								for g in head {
+									if parameters.contains(file.text(g.name))
+										&& check_function_bound_walks(file, g, body) {
+										walked.insert(file.text(g.name).clone())
+									}
 								}
-								slot += 1
 							}
-							walks.insert(f"$slot {key}", f"{slot}")
-							walks.insert(key, parameter)
+							let mut within = held.clone()
+							check_function_brackets(file, args, names, within)
+							let handed = check_function_handed_to_a_walk(
+								file,
+								body,
+								check_function_typed(names, taken),
+								within,
+								check_function_holders(taken, owner),
+								walks,
+							)
+							for parameter in handed {
+								walked.insert(parameter.clone())
+							}
+							if walked.len() == before {
+								continue
+							}
+							check_function_keep_walk(walks, key.clone(), names, walked, taken)
+							let mut slots: Vec[String] = []
+							for parameter in names {
+								if !walked.contains(parameter) {
+									continue
+								}
+								let mut slot: String = "-"
+								let mut at = 0
+								for g in target.generics {
+									if slot == "-"
+										&& parameters.contains(parameter)
+										&& file.text(g.name) == parameter {
+										slot = f"{at}"
+									}
+									at += 1
+								}
+								slots.push(slot)
+							}
+							walks.insert(f"$slot {key}", slots.join(", "))
+							let method_name = f"$method {file.text(called)}"
+							let mut beside = check_walk_names(
+								walks.get(method_name)?.clone() ?? "",
+							)
+							if !beside.contains(key) {
+								beside.push(key)
+								walks.insert(method_name, beside.join(", "))
+							}
 							added = true
 						},
 						else => {},
@@ -2494,49 +2651,144 @@ fn check_function_fields_of_parameters(
 	return held
 }
 
-/// **The type parameter a body hands to a shape walk** (ADR-type-kinds-v1
-/// D11), `null` where it hands none: an argument of a call of a shape walk
-/// that is a name `typed` holds, or a field of `self` that `held` holds.
+/// **The type parameters a body hands to a shape walk** (ADR-type-kinds-v1
+/// D11): an argument of a call of a shape walk, a function or a method, that
+/// is a name `typed` holds, or a field of `self` that `held` holds, where it
+/// decides what the callee walks (`$at`).
 fn check_function_handed_to_a_walk(
 	file: ref ParsedView,
 	body: ref Block,
 	typed: ref collections::BTreeMap[String, String],
 	held: ref collections::BTreeMap[String, String],
+	holders: ref collections::BTreeMap[String, String],
 	walks: ref collections::BTreeMap[String, String],
-) -> String? sync {
-	let mut through: String? = null
+) -> collections::BTreeSet[String] sync {
+	let mut through: collections::BTreeSet[String] = collections::BTreeSet()
 	for expr in visited_in_block(body) {
 		match expr {
 			Expr::Call { func, args: given, .. } => {
 				let callee: String = match func {
 					Expr::Variable(symbol, _) => file.text(symbol).clone(),
+					Expr::Path(segments, _) => path_text(segments, file.words),
 					else => continue,
 				}
-				if !walks.contains_key(callee) {
-					continue
+				check_function_handed_by(file, given, callee, typed, held, walks, through)
+			},
+			Expr::MethodCall { receiver, method, args: given, .. } => {
+				let called = walks.get(f"$method {file.text(method)}") ?? continue
+				let holder: String = match receiver {
+					Expr::Variable(symbol, _) => holders.get(file.text(symbol))?.clone() ?? "",
+					else => "",
 				}
-				for arg in given {
-					let parameter: String = match arg {
-						Expr::Variable(symbol, _) => typed.get(file.text(symbol))?.clone()
-							?? continue,
-						Expr::Field { base, name, .. } => match base {
-							Expr::Variable(symbol, _) => {
-								if file.text(symbol) != "self" {
-									continue
-								}
-								held.get(file.text(name))?.clone() ?? continue
-							},
-							else => continue,
-						},
-						else => continue,
+				for callee in check_walk_names(called) {
+					// A receiver of another written type has another method.
+					if holder == "" || callee.starts_with(f"{holder}::") {
+						check_function_handed_by(file, given, callee, typed, held, walks, through)
+						check_function_handed_by_receiver(
+							file,
+							receiver,
+							callee,
+							held,
+							walks,
+							through,
+						)
 					}
-					through = parameter
 				}
 			},
 			else => {},
 		}
 	}
 	return through
+}
+
+/// **The type parameters in the brackets of each parameter's type**, `T` of
+/// `b: ref Box[T]`, into `held` (`check_function_bracketed`).
+fn check_function_brackets(
+	file: ref ParsedView,
+	args: ref Vec[FnArg],
+	declared: ref Vec[String],
+	mut held: collections::BTreeMap[String, String],
+) {
+	for arg in args {
+		check_function_bracketed(file, file.text(arg.name), arg.ty.generics, declared, held)
+	}
+}
+
+/// The names of `declared` in the brackets of the type of `value`, into
+/// `held` under `$of value place`.
+fn check_function_bracketed(
+	file: ref ParsedView,
+	value: String,
+	brackets: ref Vec[Type],
+	declared: ref Vec[String],
+	mut held: collections::BTreeMap[String, String],
+) {
+	let mut at = 0
+	for one in brackets {
+		if one.generics.len() == 0 && declared.contains(file.text(one.name)) {
+			held.insert(f"$of {value} {at}", file.text(one.name).clone())
+		}
+		at += 1
+	}
+}
+
+/// **What a method call hands on through its receiver** (#4711): `self.tell()`
+/// where `tell` walks a parameter of the type, whose place in the type's
+/// brackets `$slot` holds.
+fn check_function_handed_by_receiver(
+	file: ref ParsedView,
+	receiver: ref Expr,
+	callee: String,
+	held: ref collections::BTreeMap[String, String],
+	walks: ref collections::BTreeMap[String, String],
+	mut through: collections::BTreeSet[String],
+) {
+	let value: String = match receiver {
+		Expr::Variable(symbol, _) => file.text(symbol).clone(),
+		else => return,
+	}
+	for slot in check_walk_names(walks.get(f"$slot {callee}")?.clone() ?? "") {
+		let parameter = held.get(f"$of {value} {slot}")?.clone() ?? continue
+		through.insert(parameter)
+	}
+}
+
+/// What one call of `callee` with `given` hands on, into `through`.
+fn check_function_handed_by(
+	file: ref ParsedView,
+	given: ref Vec[Expr],
+	callee: String,
+	typed: ref collections::BTreeMap[String, String],
+	held: ref collections::BTreeMap[String, String],
+	walks: ref collections::BTreeMap[String, String],
+	mut through: collections::BTreeSet[String],
+) {
+	if !walks.contains_key(callee) {
+		return
+	}
+	let places = check_walk_names(walks.get(f"$at {callee}")?.clone() ?? "-1")
+	let mut at = 0
+	for arg in given {
+		let decides = places.contains(f"{at}") || places.contains("-1")
+		at += 1
+		if !decides {
+			continue
+		}
+		let parameter: String = match arg {
+			Expr::Variable(symbol, _) => typed.get(file.text(symbol))?.clone() ?? continue,
+			Expr::Field { base, name, .. } => match base {
+				Expr::Variable(symbol, _) => {
+					if file.text(symbol) != "self" {
+						continue
+					}
+					held.get(file.text(name))?.clone() ?? continue
+				},
+				else => continue,
+			},
+			else => continue,
+		}
+		through.insert(parameter)
+	}
 }
 
 /// **A `pub` generic of `std` is no shape walk** (ADR-type-kinds-v1 D11,
@@ -2557,7 +2809,10 @@ pub fn check_function_public_shape_walks(
 				if !is_public || generics.len() == 0 {
 					continue
 				}
-				let parameter: String = walks.get(own)?.clone() ?? continue
+				let parameter: String = check_walk_names(walks.get(own)?.clone() ?? "")
+					.get(0)
+					?.clone()
+					?? continue
 				let (what, at) = check_function_shape_reason(file, body, parameter, walks)
 				let span: Span = file.spans.get(at)?.clone() ?? item.span.clone()
 				refused.push(CheckFinding {

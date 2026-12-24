@@ -1873,7 +1873,15 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A call to a function that walks a type's fields is an
 	// instantiation** (ADR-304 D2).
 	if !filled {
-		check_core_an_instantiation(state, world, host, name, id_of(func) as i64, args, span)
+		check_core_an_instantiation(
+			state,
+			world,
+			host,
+			name.clone(),
+			id_of(func) as i64,
+			args,
+			span,
+		)
 	}
 	// **A struct literal written like a call** (ADR-140 D1), unless the
 	// type's constructor takes options: `collections::HashMap(capacity: 8)`
@@ -1908,12 +1916,12 @@ fn check_core_call_named_call[H: CheckHost](
 			let mut contract = found_one.contract.clone()
 			// **A function handed to `[F: Fn]`** (ADR-function-reflection-v1
 			// D1): the copy made for it takes that function's type.
-			if !key.contains("::") {
+			if !key.contains("::") || state.walks_fields.contains_key(f"$slot {key}") {
 				contract = check_fn_call(
 					state,
 					world,
 					host,
-					key,
+					key.clone(),
 					node_key(func),
 					found_one.contract,
 					args,
@@ -1943,7 +1951,7 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A reflected field handed to a function** (Part II 10.3): the copy
 	// for the turn's field.
 	if declared_here && !key.contains("::") {
-		check_core_field_copies(state, world, key, callee)
+		check_core_field_copies(state, world, key, callee, args)
 	}
 	// **A `comptime` parameter is handed a build-time value** (ADR-333 D3):
 	// the call goes to the copy made for it.
@@ -1962,9 +1970,10 @@ fn check_core_call_named_call[H: CheckHost](
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
 	// **A type where the parameter list holds one** (ADR-type-kinds-v1 D1).
-	let slot = check_core_slot_index(world, name)
-	if slot >= 0 && slot < args.len() as i64 {
-		check_core_type_argument(state, world, args[slot], name, span)
+	for slot in check_core_slots(world, name) {
+		if slot < args.len() as i64 {
+			check_core_type_argument(state, world, args[slot], name, span)
+		}
 	}
 	// **A parameter of code is handed kept code** (#1120): its type keeps
 	// its own function parameters.
@@ -2447,14 +2456,19 @@ fn check_core_call_filled[H: CheckHost](
 		state.facts.plain_bracket_calls.insert(id_of(base) as i64)
 	}
 	// The type the function walks decides the copy, as a value of it would.
-	let walked: String = state.walks_fields.get(name)?.clone() ?? ""
-	at = 0
-	for parameter in parameters {
-		if parameter == walked && at < filled.len() as i64 && !filled[at].is_unknown() {
-			check_core_instantiate(state, world, name, id_of(base) as i64, filled[at], false)
+	let mut parts: Vec[(String, Vec[FieldContract])] = []
+	for walked in check_walk_names(state.walks_fields.get(name)?.clone() ?? "") {
+		let mut part: (String, Vec[FieldContract]) = ("", [])
+		at = 0
+		for parameter in parameters {
+			if parameter == walked && at < filled.len() as i64 && !filled[at].is_unknown() {
+				part = check_core_part(state, world, filled[at], false)
+			}
+			at += 1
 		}
-		at += 1
+		parts.push(part)
 	}
+	check_core_keep_copy(state, name.clone(), id_of(base) as i64, parts)
 	let got: Ty = check_core_call_named_call(
 		state,
 		world,

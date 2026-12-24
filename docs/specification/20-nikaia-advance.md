@@ -223,6 +223,8 @@ A caller that passes something that is not a struct is refused with `NK1164`
 **once, at the call**. What remains inside the body is per-field. A
 `[T: Struct]` function whose body never writes `T::fields` is an ordinary
 generic function.
+Every type parameter bound by `Struct`, `Enum` or `Fn` can be walked, several
+in one function, in a free function and in a method.
 
 **The loop needs no second keyword.** `T::fields` is a list of reflected fields
 known while the program is built, so a loop over it is unrolled, once per type a

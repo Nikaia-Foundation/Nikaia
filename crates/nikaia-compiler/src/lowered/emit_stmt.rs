@@ -456,16 +456,15 @@ impl EmitState {
                 let name = *name;
                 let bound = emit_text(world, name);
                 let mut found = self.facts.comptime_values.get(&at);
-                if found.is_none() && walk.specialising.is_some() && walk.at_field.is_some() {
-                    let on = nikaia_std::index::or(match walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()) {
-                        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
-                        None => None,
-                    }, || "".into());
-                    let field = nikaia_std::index::or(match walk.at_field.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()) {
-                        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
-                        None => None,
-                    }, || "".into());
-                    found = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&(format!("{}:{}:{}", at, on, field))));
+                if found.is_none() && walk.specialising.is_some() {
+                    for (binding, field) in walk.field_names.iter() {
+                        let on = nikaia_std::index::or(match walk.field_owners.get(nikaia_std::index::as_text(&binding)) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || "".into());
+                        let turned = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&(format!("{}:{}:{}", at, on, field))));
+                        if turned.is_some() { found = std::convert::identity(turned); }
+                    }
                 }
                 if walk.value_copy.is_some() {
                     let suffix = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
@@ -1543,9 +1542,8 @@ impl EmitState {
     pub(crate) fn emit_stmt_for<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = span.start as i64;
         if walk.specialising.is_some() {
-            let parameter = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
             let on = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string());
-            let fields = self.unrolls_here(world, &walk, &parameter, &on, iter);
+            let fields = self.unrolls_here(world, &walk, &on, iter);
             if fields.is_some() {
                 let mut first: String = String::from("");
                 if !bindings.is_empty() { first = emit_text(world, *unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }); }

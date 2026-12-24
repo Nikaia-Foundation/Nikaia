@@ -258,6 +258,20 @@ fn check_program_instantiations_beside[H: CheckHost](
 					mine.insert(spelled)
 				}
 			},
+			Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let written = name ?? continue
+							let key = f"{world.here.text(target.name)}::{world.here.text(written)}"
+							if state.walks_fields.contains_key(key) {
+								mine.insert(key)
+							}
+						},
+						else => {},
+					}
+				}
+			},
 			else => {},
 		}
 	}
@@ -272,76 +286,119 @@ fn check_program_instantiations_beside[H: CheckHost](
 	}
 }
 
-/// One function's body, once per field of the type it is unrolled over.
+/// **Where a walked function stands** (ADR-304 D7, #4711): the `impl` of a
+/// method, by its head, and nothing for a free function.
+struct CheckWalkHome {
+	target: Type?,
+	generics: Vec[GenericParam],
+	bounds: Vec[GenericParam],
+}
+
+/// One walk of a copy's body, as the program's walk does its item.
+fn check_program_walk_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	home: ref CheckWalkHome,
+	item: ref Item,
+	span: ref Span,
+) sync {
+	match home.target {
+		null => check_function_function(state, world, host, item, span, null, false),
+		target => check_program_impl(
+			state,
+			world,
+			host,
+			home.generics,
+			target,
+			[Spanned::attributed(item.clone(), span.clone(), null, [])],
+			home.bounds,
+			target.generics.is_empty(),
+		),
+	}
+}
+
+/// One function's body, once per field of each type it is unrolled over.
 fn check_program_turns[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	home: ref CheckWalkHome,
 	item: ref Item,
 	span: ref Span,
-	name: String,
-	on: String,
+	name: ref String,
+	on: ref String,
 	fields: ref Vec[FieldContract],
 ) sync {
 	// **A copy made for a function handed in** (ADR-function-reflection-v1 D1):
 	// its body is walked with that function's type, once as a whole and once
 	// per parameter.
-	let walker = state.walks_fields.get(name)?.clone() ?? "T"
-	let handed = check_fn_walked(state, world, name) != ""
+	let handed = check_fn_walked(state, world, name)
 	let outer_copy: String? = state.flow.fn_copy?.clone()
+	let parts = check_walk_parts(state, world, name, on, fields)
 	let mut item = item.clone()
-	if handed {
+	if handed.len() > 0 {
 		state.flow.fn_copy = on.clone()
-		item = check_fn_copy_item(world.words, item, walker, on, true)
+		for (walker, one_type, _) in parts {
+			if handed.contains(walker) {
+				item = check_fn_copy_item(world.words, item, walker, one_type, true)
+			}
+		}
 		let before = state.findings.len()
-		check_function_function(state, world, host, item, span, null, false)
+		check_program_walk_copy(state, world, host, home, item, span)
 		check_program_findings_since(
 			state,
 			before,
 			f"This happened in the copy of `{name}` made for `{on}`.",
 		)
 	}
-	for field in fields {
-		let before = state.findings.len()
-		let outer: CheckUnrolling? = state.flow.unrolling?.clone()
-		state.flow.unrolling = CheckUnrolling { on: on.clone(), field: field.clone() }
-		check_function_function(state, world, host, item, span, null, false)
-		state.flow.unrolling = outer
-		// **What the generic walk already said is not said again.** The same
-		// body was walked once with nothing known, and a message from that
-		// walk is about the **function**, so repeating it once per field would
-		// turn one mistake into as many as the type has fields.
-		let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
-		let mut at = 0
-		while at < before {
-			already.insert((state.findings[at].code.clone(), state.findings[at].span.start))
-			at += 1
-		}
-		let isenum = state.enums.contains_key(on)
-		let mut member = "fields"
-		let mut one = "field"
-		if isenum {
-			member = "variants"
-			one = "variant"
-		}
-		if handed {
-			member = "params"
-			one = "parameter"
-		}
-		let said = f"This happened while going through `{walker}::{member}` for `{on}`, at the {one} `{field.name}`."
-		let mut fresh: Vec[CheckFinding] = []
-		let mut next = before
-		while next < state.findings.len() {
-			let mut found = state.findings[next].clone()
-			if !already.contains((found.code.clone(), found.span.start)) {
-				found.notes.push(said.clone())
-				fresh.push(found)
+	for (walker, one_type, own) in parts {
+		for field in own {
+			let before = state.findings.len()
+			let outer: CheckUnrolling? = state.flow.unrolling?.clone()
+			state.flow.unrolling = CheckUnrolling {
+				walks: walker.clone(),
+				on: one_type.clone(),
+				field: field.clone(),
 			}
-			next += 1
-		}
-		state.findings.truncate(before)
-		for found in fresh {
-			state.findings.push(found.clone())
+			check_program_walk_copy(state, world, host, home, item, span)
+			state.flow.unrolling = outer
+			// **What the generic walk already said is not said again.** The same
+			// body was walked once with nothing known, and a message from that
+			// walk is about the **function**, so repeating it once per field would
+			// turn one mistake into as many as the type has fields.
+			let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
+			let mut at = 0
+			while at < before {
+				already.insert((state.findings[at].code.clone(), state.findings[at].span.start))
+				at += 1
+			}
+			let isenum = state.enums.contains_key(one_type)
+			let mut member = "fields"
+			let mut one = "field"
+			if isenum {
+				member = "variants"
+				one = "variant"
+			}
+			if handed.contains(walker) {
+				member = "params"
+				one = "parameter"
+			}
+			let said = f"This happened while going through `{walker}::{member}` for `{one_type}`, at the {one} `{field.name}`."
+			let mut fresh: Vec[CheckFinding] = []
+			let mut next = before
+			while next < state.findings.len() {
+				let mut found = state.findings[next].clone()
+				if !already.contains((found.code.clone(), found.span.start)) {
+					found.notes.push(said.clone())
+					fresh.push(found)
+				}
+				next += 1
+			}
+			state.findings.truncate(before)
+			for found in fresh {
+				state.findings.push(found.clone())
+			}
 		}
 	}
 	state.flow.fn_copy = outer_copy
@@ -364,8 +421,14 @@ fn check_program_unroll[H: CheckHost](
 	}
 	// A copy another file's call asks for brings its parameters with it.
 	for (name, on, fields) in instantiations {
-		if check_fn_walked(state, world, name) != "" {
-			check_fn_record(state, world, host, on, fields)
+		let handed = check_fn_walked(state, world, name)
+		if handed.len() == 0 {
+			continue
+		}
+		for (walker, one, own) in check_walk_parts(state, world, name, on, fields) {
+			if handed.contains(walker) {
+				check_fn_record(state, world, host, one, own)
+			}
 		}
 	}
 	for (name, on, fields) in instantiations {
@@ -374,10 +437,12 @@ fn check_program_unroll[H: CheckHost](
 				Item::Fn { name: written, .. } => {
 					let called = written ?? continue
 					if world.here.text(called) == name {
+						let home = CheckWalkHome { target: null, generics: [], bounds: [] }
 						check_program_turns(
 							state,
 							world,
 							host,
+							home,
 							item.node,
 							item.span,
 							name,
@@ -385,6 +450,35 @@ fn check_program_unroll[H: CheckHost](
 							fields,
 						)
 						break
+					}
+				},
+				Item::Impl { trait_name, target, methods, bounds, generics, .. } if trait_name
+					== null => {
+					let owner = world.here.text(target.name)
+					for method in methods {
+						let named: winnow_grammar::Symbol? = match method.node {
+							Item::Fn { name: written, .. } => written,
+							else => null,
+						}
+						let called = named ?? continue
+						if f"{owner}::{world.here.text(called)}" == name {
+							let home = CheckWalkHome {
+								target: target.clone(),
+								generics: generics.clone(),
+								bounds: impl_head_bounds(generics, bounds),
+							}
+							check_program_turns(
+								state,
+								world,
+								host,
+								home,
+								method.node,
+								method.span,
+								name,
+								on,
+								fields,
+							)
+						}
 					}
 				},
 				else => {},
@@ -588,6 +682,7 @@ fn check_program_field_copies[H: CheckHost](
 								state,
 								world,
 								host,
+								CheckWalkHome { target: null, generics: [], bounds: [] },
 								item.node,
 								item.span,
 								name,
@@ -618,25 +713,41 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 		let next = pending.pop() ?? break
 		// **A copy calls the copy of the shape walk it hands its type to**
 		// (ADR-type-kinds-v1 D11).
-		let mut through: Vec[String] = []
-		for (caller, callee) in state.facts.copies_through {
+		let mut through: Vec[(String, String)] = []
+		for (caller, callee, open) in state.facts.copies_through {
 			if caller == next.0 {
-				through.push(callee.clone())
+				through.push((callee.clone(), open.clone()))
 			}
 		}
-		for callee in through {
-			let key: (String, String) = (callee.clone(), next.1.clone())
+		let walked = state.walks_fields.get(next.0)?.clone() ?? ""
+		let held = state.facts.unrolled.get(next)?.clone() ?? []
+		for (callee, open) in through {
+			let on = check_walk_filled(open, walked, next.1)
+			let key: (String, String) = (callee.clone(), on.clone())
 			if !state.facts.unrolled.contains_key(key) {
-				let mut fields: Vec[FieldContract] = state.shape_of(world.here, world, next.1) ?? []
-				if check_fn_is_key(next.1) {
-					fields = state.facts.unrolled.get(next)?.clone() ?? []
+				let own = check_walk_parts(state, world, next.0, next.1, held)
+				let mut fields: Vec[FieldContract] = []
+				for one in on.split(" & ") {
+					fields.extend(check_program_part_fields(state, world, one, own))
 				}
 				state.facts.unrolled.insert(key.clone(), fields)
 				pending.push(key)
 			}
 		}
-		let reached = check_program_reached(state, next.1)
+		let mut reached: Vec[String] = []
+		for one in next.1.split(" & ") {
+			for on in check_program_reached(state, one) {
+				if !reached.contains(on) {
+					reached.push(on)
+				}
+			}
+		}
 		for called in check_program_slot_calls(state, world, next.0) {
+			// One that walks several is copied for the types its call hands on
+			// together, above (#4711), never for one alone.
+			if check_walk_names(state.walks_fields.get(called)?.clone() ?? "").len() > 1 {
+				continue
+			}
 			for on in reached {
 				let key = (called.clone(), on.clone())
 				if !state.facts.unrolled.contains_key(key) {
@@ -647,6 +758,26 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 			}
 		}
 	}
+}
+
+/// The fields of one type of a copy: a function's parameters, which the
+/// calling copy's `own` parts or the call that handed it hold, a declared
+/// type's own.
+fn check_program_part_fields(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	one: String,
+	own: ref Vec[(String, String, Vec[FieldContract])],
+) -> Vec[FieldContract] sync {
+	if check_fn_is_key(one) {
+		for (_, on, fields) in own {
+			if on == one {
+				return fields.clone()
+			}
+		}
+		return state.facts.type_fields.get(one)?.clone() ?? []
+	}
+	return state.shape_of(world.here, world, one) ?? []
 }
 
 /// A type and every type it is made of, as written: the parts and the
@@ -697,31 +828,34 @@ fn check_program_slot_calls(
 								Expr::Variable(symbol, _) => world.here.text(symbol).clone(),
 								else => continue,
 							}
-							let slot = check_core_slot_index(world, callee)
-							if slot < 0
-								|| slot >= args.len() as i64
-								|| out.contains(callee)
-								|| !check_program_declares(world, callee) {
+							if out.contains(callee) || !check_program_declares(world, callee) {
 								continue
 							}
-							let held = match args[slot] {
-								Expr::Variable(symbol, _) => {
-									let ty = world.here.text(symbol)
-									!(state.structs.contains_key(ty) || state.enums.contains_key(ty) || check_reflect_named_kind(
-										state,
-										ty,
-										[],
-									) != "Opaque")
-								},
-								Expr::Field { .. } => true,
-								// `F::result`, the copy's own (ADR-function-reflection-v1 D1).
-								Expr::Path(segments, _) => {
-									segments.len() == 2 && world.here.text(segments[1]) == "result"
-								},
-								else => false,
-							}
-							if held {
-								out.push(callee)
+							for slot in check_core_slots(world, callee) {
+								if slot >= args.len() as i64 {
+									continue
+								}
+								let held = match args[slot] {
+									Expr::Variable(symbol, _) => {
+										let ty = world.here.text(symbol)
+										!(state.structs.contains_key(ty) || state.enums.contains_key(ty) || check_reflect_named_kind(
+											state,
+											ty,
+											[],
+										) != "Opaque")
+									},
+									Expr::Field { .. } => true,
+									// `F::result`, the copy's own (ADR-function-reflection-v1 D1).
+									Expr::Path(segments, _) => {
+										segments.len() == 2
+											&& world.here.text(segments[1]) == "result"
+									},
+									else => false,
+								}
+								if held {
+									out.push(callee.clone())
+									break
+								}
 							}
 						},
 						else => {},

@@ -3149,6 +3149,7 @@ pub(crate) fn check_core_stmt_a_fixed_value(state: &CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, stmt: &Stmt, span: &Span) -> Ty {
     state.flow.literal_receivers.clear();
     match stmt {
@@ -3168,7 +3169,20 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             assigned
         },
         Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
-        Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => { let armed = *armed; let caught = *caught; let mutable = *mutable; check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), armed, span) },
+        Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
+            let armed = *armed; let caught = *caught; let mutable = *mutable;
+            let headed = check_core_walk_headed(&state, world, iter);
+            let before = state.flow.turn_bindings.copy_owned();
+            if headed != "" {
+                for name in bindings.iter() {
+                    let name = *name;
+                    state.flow.turn_bindings.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::block::Text::from(headed.to_string()));
+                }
+            }
+            let walked = check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), armed, span);
+            state.flow.turn_bindings = before;
+            walked
+        },
         Stmt::Return(value) => check_core_stmt_return(state, world, host, (value).as_ref(), span),
         Stmt::Break => check_core_stmt_jump(state, "break", span),
         Stmt::Continue => check_core_stmt_jump(state, "continue", span),

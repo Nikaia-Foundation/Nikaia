@@ -271,13 +271,12 @@ impl EmitState {
 
 		// The parameter stands for the type, while a copy is written
 		// (ADR-304 D6). The walk's cell is let go before the recursion.
-		let parameter = (walk.specialising?.first ?? "").clone()
-		if walk.specialising != null
+		let stands_for: String? = if walk.specialising != null
 			&& ty.generics.len() == 0
-			&& ty.code == null
-			&& name == parameter
-			&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
-			let on = (walk.specialising?.second ?? "").clone()
+			&& ty.code == null { walk.specialised_for(name) } else { null }
+		if stands_for != null
+			&& (walk.slotted || self.copy_substitutes((stands_for ?? "").clone())) {
+			let on: String = stands_for ?? ""
 			// **A copy for a type with parts writes it whole** (ADR-type-kinds-v1
 			// D10): `Vec[i64]` is `Vec<i64>`, `i64?` an option of it.
 			if on.contains("[") || on.contains("?") || on.contains("(") {

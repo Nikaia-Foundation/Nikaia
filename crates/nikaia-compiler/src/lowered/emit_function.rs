@@ -558,7 +558,7 @@ impl EmitState {
                 let sig = EmitSig { key: nikaia_std::block::Text::from(key.to_string()), lifetimes, has_kept, kept: kept_lt, stores: stores.copy_owned(), inner_views: inner_views.copy_owned(), carries_input: carries_input.copy_owned(), source_kept, source_name };
                 #[allow(unused_mut)] let mut lengths: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 let mut runs: Vec<bool> = vec![];
-                #[allow(unused_mut)] let mut open: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths;
+                let mut open: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths;
                 let mut source_stored = false;
                 let mut at: i64 = 0;
                 runs.reserve(args.iter().size_hint().0); for each in args.iter() {
@@ -637,10 +637,10 @@ impl EmitState {
                         walk.code_parameter_runs = held;
                     }
                     let type_name = emit_text(world, each.ty.name);
-                    let copied_text = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "String";
+                    let copied_text = walk.slotted && walk.specialised_for(&type_name).is_some() && spelled == "String";
                     let plain_text = (type_name == "String" || copied_text) && each.ty.generics.is_empty() && (!each.ty.is_view || each.ty.either) && !each.ty.is_nullable && !each.ty.is_slice;
                     let plain_list = type_name == "Vec" && each.ty.generics.len() == 1 && !each.ty.is_nullable && !each.ty.is_slice && spelled.ends_with('>');
-                    let copied_bytes = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "Bytes";
+                    let copied_bytes = walk.slotted && walk.specialised_for(&type_name).is_some() && spelled == "Bytes";
                     let plain_bytes = (type_name == "Bytes" || copied_bytes) && each.ty.generics.is_empty() && !each.ty.is_nullable && !each.ty.is_slice;
                     let by_four = reference == "&" || reference == "&'r " || reference == "&'k " || reference == "&'a ";
                     let by_three = reference == "&" || reference == "&'r " || reference == "&'k ";
@@ -689,31 +689,28 @@ impl EmitState {
                     None => { },
                 }
                 if has_kept { params.push(format!("__keep: {}nikaia_std::tether::Keep", kept_lt.reference())); }
-                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
-                let mut projected_bounds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                if walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
-                    if has_dsl { declared.push(String::from("NikaiaDsl")); }
-                    declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
-                } else {
-                    declared.reserve(generics.iter().size_hint().0); for each in generics.iter() {
-                        let mut bounded = self.emit_item_bounded(world, walk, host, each);
-                        let parameter = emit_text(world, each.name);
-                        if parameter.contains('.') {
-                            let projected = nikaia_std::index::or(match *nikaia_std::index::get(&walk.projections, &parameter) {
-                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                                None => None,
-                            }, || nikaia_std::block::Text::from(parameter.replace('.', "::")).into());
-                            let rest = nikaia_std::index::or(bounded.strip_prefix(&*parameter), || "");
-                            if rest != "" { projected_bounds.push(format!("{}{}", projected, rest)); }
-                            continue;
-                        }
-                        if walk.specialising.is_some() && self.facts.constructs_by_kind.contains(&(nikaia_std::block::Text::from(key.to_string()), emit_text(world, each.name))) { if bounded.contains(": ") { bounded = format!("{} + ::core::default::Default", bounded); } else { bounded = format!("{}: ::core::default::Default", bounded); } }
-                        if walk.specialising.is_none() && self.emit_kind_tested_by_ref(world, &emit_text(world, each.name), &args, (ret_type).as_ref(), body) { if bounded.contains(": ") { bounded = format!("{} + ?Sized", bounded); } else { bounded = format!("{}: ?Sized", bounded); } }
-                        declared.push(bounded);
+                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
+                let mut projected_bounds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                let substitutes = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
+                declared.reserve(generics.iter().size_hint().0); for each in generics.iter() {
+                    if substitutes && walk.specialised_for(&emit_parameter_head(emit_text(world, each.name))).is_some() { continue; }
+                    let mut bounded = self.emit_item_bounded(world, walk, host, each);
+                    let parameter = emit_text(world, each.name);
+                    if parameter.contains('.') {
+                        let projected = nikaia_std::index::or(match *nikaia_std::index::get(&walk.projections, &parameter) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || nikaia_std::block::Text::from(parameter.replace('.', "::")).into());
+                        let rest = nikaia_std::index::or(bounded.strip_prefix(&*parameter), || "");
+                        if rest != "" { projected_bounds.push(format!("{}{}", projected, rest)); }
+                        continue;
                     }
-                    if has_dsl { declared.push(String::from("NikaiaDsl")); }
-                    declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
+                    if walk.specialising.is_some() && self.facts.constructs_by_kind.contains(&(nikaia_std::block::Text::from(key.to_string()), emit_text(world, each.name))) { if bounded.contains(": ") { bounded = format!("{} + ::core::default::Default", bounded); } else { bounded = format!("{}: ::core::default::Default", bounded); } }
+                    if walk.specialising.is_none() && self.emit_kind_tested_by_ref(world, &emit_text(world, each.name), &args, (ret_type).as_ref(), body) { if bounded.contains(": ") { bounded = format!("{} + ?Sized", bounded); } else { bounded = format!("{}: ?Sized", bounded); } }
+                    declared.push(bounded);
                 }
+                if has_dsl { declared.push(String::from("NikaiaDsl")); }
+                declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 if has_kept && emit_is_kept(&kept_lt) { declared.insert(0, String::from("'k")); }
                 if emit_is_elided(&lifetimes) && (!input_empty || !inner_views.is_empty() || !stores.is_empty()) { declared.insert(0, String::from("'a")); }
                 if lifted_whole && !nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'a")); }
@@ -824,10 +821,9 @@ impl EmitState {
                 }
                 let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if throws_ { ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, channel); } else if ret_type.is_some() { ret = format!(" -> {}", returned); }
-                let a_copy = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
                 let weighed = self.facts.weighed_of(&key);
                 let mut clauses: Vec<String> = projected_bounds.copy_owned();
-                if !a_copy { clauses.reserve(weighed.iter().size_hint().0); for each in weighed.iter() { clauses.push(format!("{}: nikaia_std::block::DeepSize", each)); } }
+                for each in weighed.iter() { if !substitutes || walk.specialised_for(each).is_none() { clauses.push(format!("{}: nikaia_std::block::DeepSize", each)); } }
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = format!("{} where {}", ret, joined);
@@ -872,7 +868,7 @@ impl EmitState {
                 let mut copy = false;
                 match walk.specialising {
                     Some(ref pair) => {
-                        if !has_owner { emitted = check_specialised(&emitted, &pair.second); }
+                        if !has_owner || self.copies_by_its_own(&format!("{}::{}", target, own_name)) { emitted = check_specialised(&emitted, &pair.second); }
                         copy = true;
                     },
                     None => { },

@@ -132,12 +132,12 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
             state.facts.reflected_docs.insert(id_of(expr) as i64);
             return check_core_places_str_view();
         }
-        if field == "default" { return check_core_places_unrolled_default((state.flow.unrolling).as_ref()); }
+        if field == "default" { return check_core_places_unrolled_default((check_core_turn_of(&state, &check_core_local_named(world, expr))).as_ref()); }
         if field == "ty" {
             state.a_field_type_as_a_value(span);
             return Ty::Unknown;
         }
-        if field.starts_with("ty::") { return check_reflect_field_type(state, expr, nikaia_std::index::or(field.strip_prefix("ty::"), || ""), span); }
+        if field.starts_with("ty::") { return check_reflect_field_type(state, expr, &check_core_local_named(world, expr), nikaia_std::index::or(field.strip_prefix("ty::"), || ""), span); }
         if field.contains("::") {
             state.a_path_after_a_value(field, span);
             return Ty::Unknown;

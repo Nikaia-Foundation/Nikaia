@@ -318,13 +318,7 @@ impl EmitState {
         if self.facts.reflected_docs.contains(&node_key(node)) {
             let doc_of = walk.reflected(world, base, name, "doc");
             if doc_of.is_some() {
-                let owner: String = match base {
-                    Expr::Variable(binding, _) => { let binding = *binding; nikaia_std::index::or(match walk.field_owners.get(nikaia_std::index::as_text(&(emit_text(world, binding)))) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                        None => None,
-                    }, || nikaia_std::index::or(walk.specialised_to(), || "".into()).into()) },
-                    _ => String::from(""),
-                };
+                let owner = nikaia_std::index::or(walk.reflected_owner(world, base), || "".into());
                 let field = nikaia_std::index::or(doc_of, || "".into());
                 out.push(&self.doc_text(&format!("{}.{}", owner, field)));
                 return Ok(());
@@ -336,7 +330,7 @@ impl EmitState {
             }
         }
         let default_of = walk.reflected(world, base, name, "default");
-        let on = walk.specialised_to();
+        let on = walk.reflected_owner(world, base);
         if default_of.is_some() && on.is_some() {
             let owner = nikaia_std::index::or(on, || "".into());
             let field = nikaia_std::index::or(default_of, || "".into());

@@ -1280,7 +1280,13 @@ impl EmitState {
 		}
 		let mut declares: Vec[String] = []
 		for part in head_parts {
-			if part != parameter && !part.starts_with(f"{parameter}:") {
+			let mut taken = false
+			for one in check_walk_names(parameter) {
+				if part == one || part.starts_with(f"{one}:") {
+					taken = true
+				}
+			}
+			if !taken {
 				declares.push(part.clone())
 			}
 		}
@@ -1301,12 +1307,14 @@ impl EmitState {
 				emit_seeds_enter(walk.place, target_name, emit_seeds_applied(0, hidden))
 			}
 			out.push(f"impl{emit_angled(declares)} {target_name}{emit_angled(applied)} {{\n")
+			let copy = self.copied_item(world, method, key, parameter, on)
+			host.refuse_unwritten_item(copy)
 			self.emit_item_method(
 				world,
 				walk,
 				out,
 				host,
-				method,
+				copy,
 				lifetimes.clone(),
 				target_name,
 				null,

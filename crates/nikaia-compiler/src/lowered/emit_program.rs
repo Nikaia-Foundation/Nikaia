@@ -25,21 +25,13 @@ impl EmitState {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || nikaia_std::block::Text::from(self.walked_parameter(world, &item.node).to_string()).into());
-                    walk.slotted = emit_slot_in(world, &item.node) >= 0 || !emit_values_name(world, &item.node, &walked) || self.facts.narrows_by_kind.contains(&(nikaia_std::block::Text::from(shape.to_string()), nikaia_std::block::Text::from(walked.to_string())));
+                    walk.slotted = check_walk_names(&walked).len() > 1 || emit_slot_in(world, &item.node) >= 0 || !emit_values_name(world, &item.node, &walked) || self.facts.narrows_by_kind.contains(&(nikaia_std::block::Text::from(shape.to_string()), nikaia_std::block::Text::from(walked.to_string())));
                     walk.specialising = Some(EmitPair { first: nikaia_std::block::Text::from(walked.to_string()), second: nikaia_std::block::Text::from(on.to_string()) });
                     let st = out.mark();
-                    if self.a_copy_of_a_function(&shape, on) {
-                        walk.slotted = false;
-                        let copy = Spanned::attributed(check_fn_copy_item(world.words, &item.node, &walked, on, false), item.span, match item.doc.as_ref() {
-                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                            None => None,
-                        }, item.attributes.copy_owned());
-                        host.refuse_unwritten_item(&copy)?;
-                        self.emit_item(world, walk, out, host, &copy)?;
-                    } else {
-                        host.refuse_unwritten_item(item)?;
-                        self.emit_item(world, walk, out, host, item)?;
-                    }
+                    if check_fn_is_key(on) && self.takes_a_function(&shape) { walk.slotted = check_walk_names(&walked).len() > 1; }
+                    let copy = self.copied_item(world, item, &shape, &walked, on);
+                    host.refuse_unwritten_item(&copy)?;
+                    self.emit_item(world, walk, out, host, &copy)?;
                     walk.specialising = None;
                     walk.slotted = false;
                     out.record(&item.span, st);

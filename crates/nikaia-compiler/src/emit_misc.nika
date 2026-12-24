@@ -255,6 +255,50 @@ fn emit_field_copy_name(function: String, on: String, field: String) -> String {
 	return check_specialised(function, f"{on}::{field}")
 }
 
+/// Every place in the parameter list of the function `name` of this unit that
+/// holds a type (ADR-type-kinds-v1 D1): none of them is an argument of a copy.
+fn emit_slots_of(world: ref EmitWorld, name: String) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for item in world.items {
+		match item.node {
+			Item::Fn { name: written, args, .. } => {
+				let called = written ?? continue
+				if emit_text(world, called) != name {
+					continue
+				}
+				let mut at: i64 = 0
+				for each in args {
+					if emit_text(world, each.name) == "" {
+						out.push(at)
+					}
+					at += 1
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The name a type parameter's bound is written about: `I` for `I.Token`.
+fn emit_parameter_head(written: String) -> String {
+	for part in written.split(".") {
+		return part.clone()
+	}
+	return written
+}
+
+/// A copy's own name, without the type a method's copy is in: `run__add` for
+/// `Runner::run__add`.
+fn emit_copy_own_name(copy: String) -> String {
+	let mut last: String = ""
+	for part in copy.split("::") {
+		last = part.clone()
+	}
+	return last
+}
+
 /// [`emit_slot_in`] for the function of this unit called `name`.
 fn emit_slot_of(world: ref EmitWorld, name: String) -> i64 {
 	for item in world.items {
@@ -472,11 +516,7 @@ impl EmitState {
 		if bound != null {
 			return (bound ?? "").clone()
 		}
-		let pair = walk.specialising ?? return head.clone()
-		if pair.first == head {
-			return pair.second.clone()
-		}
-		return head.clone()
+		return walk.specialised_for(head) ?? head.clone()
 	}
 
 	/// **The type a path asks**: `T::kind`'s `T`, and for `F::result::kind` the
@@ -599,18 +639,18 @@ impl EmitState {
 			Expr::Path(segments, _) if segments.len() > 0 => walk.type_names
 				.get(world.words.resolve(segments[0]))
 				?.clone()
+				?? walk.specialised_for(world.words.resolve(segments[0]))
 				?? on.clone(),
 			else => on.clone(),
 		}
 	}
 
 	/// The fields a `for` over `T::fields` or `T::variants` walks, where the
-	/// walk is over the parameter `name` made for the type `on`.
+	/// walk is over a parameter of the copy made for `on`.
 	fn unrolls_here(
 		ref self,
 		world: ref EmitWorld,
 		walk: ref EmitWalk,
-		name: String,
 		on: String,
 		iter: ref Expr,
 	) -> Vec[FieldContract]? {
@@ -638,8 +678,12 @@ impl EmitState {
 					if ty != on {
 						return self.facts.type_fields.get(ty)?.clone()
 					}
-				} else if parameter != name {
-					return null
+				} else {
+					let part = walk.specialised_for(parameter) ?? return null
+					// One of several: the copy holds the fields of them all.
+					if part != on {
+						return self.facts.type_fields.get(part)?.clone() ?? []
+					}
 				}
 				let walk = self.enclosing_shape_walk(on) ?? return null
 				let found = self.facts.unrolled.get((walk, on.clone())) ?? return null

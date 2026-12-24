@@ -211,9 +211,10 @@ pub(crate) fn check_fn_copy_item(words: &winnow_grammar::InternerContext, item: 
     }
 }
 
-pub(crate) fn check_fn_bound_parameter(signature: &Signature) -> String {
-    for (parameter, bounds) in signature.bounds.iter() { if nikaia_std::list::contains(&bounds, &"Fn") { return nikaia_std::block::Text::from(parameter.to_string()); } }
-    String::from("")
+#[inline(always)]
+pub(crate) fn check_fn_bounds_parameter(signature: &Signature, parameter: &str) -> bool {
+    for (name, bounds) in signature.bounds.iter() { if name == parameter && nikaia_std::list::contains(&bounds, &"Fn") { return true; } }
+    false
 }
 
 pub(crate) fn check_fn_is_parameter(ty: &Ty, parameter: &str) -> bool {
@@ -227,44 +228,48 @@ pub(crate) fn check_fn_is_parameter(ty: &Ty, parameter: &str) -> bool {
 pub(crate) fn check_fn_is_code(signature: &Signature, ty: &Ty) -> bool {
     match ty {
         Ty::Fn { .. } => true,
-        Ty::Var { name, .. } => check_fn_bound_parameter(signature) == *name,
+        Ty::Var { name, .. } => check_fn_bounds_parameter(signature, name),
         _ => false,
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {
+pub(crate) fn check_fn_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
     let walked = match match state.walks_fields.get(nikaia_std::index::as_text(&name)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    if world.own.traits.contains_key("Fn") { return String::from(""); }
-    let contract = match ledger_function(world, name) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    for (parameter, bounds) in signature.bounds.iter() { if *parameter == walked && nikaia_std::list::contains(&bounds, &"Fn") { return walked; } }
-    String::from("")
+    } { Some(__nikaia_value) => __nikaia_value, None => return out };
+    if world.own.traits.contains_key("Fn") { return out; }
+    let contract = match ledger_function(world, name) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
+    for parameter in check_walk_names(&walked) { if check_fn_bounds_parameter(signature, &parameter) { out.push(parameter); } }
+    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_is_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+pub(crate) fn check_fn_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> String {
     let current: String = match match state.current.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    } { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let walked = check_fn_walked(state, world, &current);
-    if walked == "" { return false; }
+    if walked.is_empty() { return String::from(""); }
     let named: String = match expr {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
-        _ => return false,
-    };
-    let held = match state.lookup(&named) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if state.flow.fn_copy.is_none() { return check_fn_is_parameter(&held, &walked); }
-    let contract = match ledger_function(world, &current) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    for param in signature.params.iter() { if param.0 == named && check_fn_is_parameter(&param.1, &walked) { return true; } }
-    false
+        _ => return String::from(""),
+    }; #[allow(clippy::redundant_locals)] let walked = walked;
+    let held = match state.lookup(&named) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    if state.flow.fn_copy.is_none() {
+        for one in walked.iter() { if check_fn_is_parameter(&held, one) { return nikaia_std::block::Text::from(one.to_string()); } }
+        return String::from("");
+    }
+    let contract = match ledger_function(world, &current) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    for param in signature.params.iter() { for one in walked.iter() { if param.0 == named && check_fn_is_parameter(&param.1, one) { return nikaia_std::block::Text::from(one.to_string()); } } }
+    String::from("")
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -272,7 +277,7 @@ pub(crate) fn check_fn_is_own(state: &CheckState, world: &CheckWorld<'_, '_, '_,
 pub(crate) fn check_fn_is_open_call(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     if state.flow.fn_copy.is_some() { return false; }
     match expr {
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); check_fn_is_own(state, world, func) },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); check_fn_own(state, world, func) != "" },
         _ => false,
     }
 }
@@ -490,42 +495,48 @@ pub(crate) fn check_fn_filled_contract(contract: &FnContract, walked: &str, by: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_fn_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, call: i64, contract: &FnContract, args: &[Expr], span: &Span) -> FnContract {
-    let walked = check_fn_walked(&state, world, name);
-    if walked == "" { return contract.clone(); }
-    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return contract.clone() };
-    let mut slot: i64 = 0;
-    while ((slot) as usize) < signature.params.len() && !check_fn_is_parameter(&unsafe { nikaia_std::proven::read(&signature.params, (slot) as usize) }.1, &walked) { slot = unsafe { nikaia_std::proven::add::<i64>(slot, 1) }; }
-    if ((slot) as usize) >= args.len() || ((slot) as usize) >= signature.params.len() { return contract.clone(); }
+pub(crate) fn check_fn_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: String, call: i64, contract: &FnContract, args: &[Expr], span: &Span) -> FnContract {
+    if check_fn_walked(&state, world, &name).is_empty() { return contract.clone(); }
+    check_core_walked_call(state, world, host, name, call, contract, args, None, span)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_fn_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, parameter: &str, arg: &Expr, span: &Span) -> ((String, Vec<FieldContract>), Option<Ty>) {
+    let mut part: String = String::from("");
     let mut on: String = String::from("");
-    if check_fn_is_own(&state, world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }) {
+    let mut fields: Vec<FieldContract> = vec![];
+    let own = check_fn_own(&state, world, arg);
+    if own != "" {
+        part = format!("${}", own);
         let current: String = nikaia_std::index::or(match state.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        let own = check_fn_walked(&state, world, &current);
-        state.facts.unrolled_calls.insert(call, check_specialised(name, &own));
-        state.facts.copies_through.insert((current, nikaia_std::block::Text::from(name.to_string())));
-        on = match match state.flow.fn_copy.as_ref() {
+        let held: String = match match state.flow.fn_copy.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        } { Some(__nikaia_value) => __nikaia_value, None => return contract.clone() };
+        } { Some(__nikaia_value) => __nikaia_value, None => return ((part, fields), None) };
+        on = check_walk_part(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&current)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()), &held, &own);
     } else {
-        let given = check_fn_given(state, world, host, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, span);
+        let given = check_fn_given(state, world, host, arg, span);
         if given.key == "" {
             match given.unknown {
-                None => { state.no_function_for_fn(world, name, &walked, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, span); },
-                Some(ref what) => { state.a_function_of_untold_types(world, what, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, span); },
+                None => { state.no_function_for_fn(world, name, parameter, arg, span); },
+                Some(ref what) => { state.a_function_of_untold_types(world, what, arg, span); },
             }
-            return check_fn_filled_contract(contract, &walked, &Ty::Unknown);
+            return ((part, fields), Some(Ty::Unknown));
         }
         on = nikaia_std::block::Text::from(given.key.to_string());
-        check_fn_record(state, world, host, &on, &given.fields);
-        state.facts.unrolled_calls.insert(call, check_specialised(name, &on));
-        state.facts.unrolled.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())), given.fields.copy_owned());
+        part = nikaia_std::block::Text::from(on.to_string());
+        fields = given.fields.copy_owned();
+        check_fn_record(state, world, host, &on, &fields);
     }
-    let written = match check_fn_key_type(world.words, &on) { Some(__nikaia_value) => __nikaia_value, None => return contract.clone() };
-    check_fn_filled_contract(contract, &walked, &host.type_of(&written))
+    let written = match check_fn_key_type(world.words, &on) { Some(__nikaia_value) => __nikaia_value, None => return ((part, fields), None) };
+    ((part, fields), Some(host.type_of(&written)))
 }
 
 impl CheckState {

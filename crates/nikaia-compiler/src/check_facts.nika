@@ -158,6 +158,11 @@ pub struct CheckFacts {
 	pub unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]],
 	pub walks_fields: collections::BTreeMap[String, String],
 	pub unrolled_calls: collections::BTreeMap[i64, String],
+	/// **The calls of a shape walk with the caller's own type parameter**
+	/// (ADR-type-kinds-v1 D11): the types the callee is copied for, joined by
+	/// ` & `, a parameter of the caller as `$P`, which each copy of the caller
+	/// writes as its type.
+	pub open_copies: collections::BTreeMap[i64, String],
 	/// **The copies of a function that takes a reflected field** (Part II
 	/// 10.3, ADR-grammar-typed-read-v2 D4): keyed by the function and the struct whose
 	/// fields it is called with, one copy per field.
@@ -221,9 +226,10 @@ pub struct CheckFacts {
 	/// where the file is `std`'s (`check_function_shape_walks_in_std`).
 	pub public_shape_walks: Vec[CheckFinding],
 	/// **The shape walks a shape walk calls with its own type parameter**
-	/// (ADR-type-kinds-v1 D11), as (caller, callee): each copy of the caller
-	/// calls the callee's copy for the same type.
-	pub copies_through: collections::BTreeSet[(String, String)],
+	/// (ADR-type-kinds-v1 D11), as (caller, callee, types): each copy of the
+	/// caller calls the callee's copy for these types, its own where one is
+	/// `$P` (`open_copies`).
+	pub copies_through: collections::BTreeSet[(String, String, String)],
 	/// The comparisons of two kinds, decided per copy (ADR-type-kinds-v1 D6).
 	pub kind_compares: collections::BTreeSet[i64],
 	/// The paths that are `T::name` (ADR-type-kinds-v1 D2).
@@ -1607,6 +1613,7 @@ impl CheckFacts {
 			unrolled: collections::BTreeMap(),
 			walks_fields: collections::BTreeMap(),
 			unrolled_calls: collections::BTreeMap(),
+			open_copies: collections::BTreeMap(),
 			field_copies: collections::BTreeMap(),
 			value_copies: collections::BTreeMap(),
 			value_copy_calls: collections::BTreeMap(),

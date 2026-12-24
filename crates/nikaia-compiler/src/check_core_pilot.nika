@@ -18,10 +18,72 @@ fn check_specialised(function: String, on: String) -> String {
 	// A type with parts is spelled into a name the language below accepts
 	// (ADR-type-kinds-v1 D2): `Vec[i64]` is `Vec_i64_`, `i64?` is `i64_maybe`.
 	let mut tail: String = on.clone()
-	for (from, to) in [("::", "__"), (": ", "_"), (" | ", "_or_"), (" -> ", "_to_"), (", ", "_"), ("[", "_"), ("]", "_"), ("(", "_of_"), (")", "_"), ("?", "_maybe"), (" ", "_")] {
+	for (from, to) in [(" & ", "_and_"), ("::", "__"), (": ", "_"), (" | ", "_or_"), (" -> ", "_to_"), (", ", "_"), ("[", "_"), ("]", "_"), ("(", "_of_"), (")", "_"), ("?", "_maybe"), (" ", "_")] {
 		tail = tail.replace(from, to)
 	}
 	return f"{function}__{tail}"
+}
+
+/// **The type parameters a function walks**, in the order it declares them:
+/// what `walks_fields` holds for it, joined by `, ` (ADR-304 D4). Empty for a
+/// function that walks none.
+fn check_walk_names(walked: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	if walked == "" {
+		return out
+	}
+	for one in walked.split(", ") {
+		out.push(one.clone())
+	}
+	return out
+}
+
+/// **Each walked parameter with the type a copy has for it** (ADR-304 D6): a
+/// copy over several is named by their types in order, joined by ` & `. One
+/// parameter, or none, stands for the whole of `on`.
+fn check_walk_pairs(walked: ref String, on: ref String) -> Vec[(String, String)] {
+	let names = check_walk_names(walked)
+	let mut out: Vec[(String, String)] = []
+	if names.len() < 2 {
+		out.push((walked.clone(), on.clone()))
+		return out
+	}
+	let mut at = 0
+	for one in on.split(" & ") {
+		if at < names.len() {
+			out.push((names[at].clone(), one.clone()))
+		}
+		at += 1
+	}
+	return out
+}
+
+/// The type a copy has for the walked parameter `parameter`, `""` where it
+/// walks none of that name.
+fn check_walk_part(walked: ref String, on: ref String, parameter: ref String) -> String {
+	for (name, one) in check_walk_pairs(walked, on) {
+		if name == parameter {
+			return one.clone()
+		}
+	}
+	return ""
+}
+
+/// The copy a call names, `on` with each `$P` in it (`check_core_keep_copy`)
+/// written as the type the calling copy has for its own parameter `P`.
+fn check_walk_filled(on: ref String, walked: ref String, held: ref String) -> String {
+	let mut parts: Vec[String] = []
+	for one in on.split(" & ") {
+		let own = one.strip_prefix("$")
+		if own == null {
+			parts.push(one.clone())
+			continue
+		}
+		let parameter: String = own?.clone() ?? ""
+		let part = check_walk_part(walked, held, parameter)
+		parts.push(if part == "" { parameter } else { part })
+	}
+	return parts.join(" & ")
 }
 
 /// **A call of a grammar's entry rule** (ADR-308 D2): its arguments are walked,
@@ -105,23 +167,23 @@ fn check_core_grammar_call[H: CheckHost](
 				if !found
 					&& option == "words"
 					&& (check_grammar_entry_interns(world, key) ?? false) {
-						found = true
-						let given = check_core_expr(state, world, host, c.value, span)
-						state.expect_type(
-							world,
-							given.owned(),
-							Ty::Named {
-								name: "winnow_grammar::InternerContext",
-								args: [],
-								view: false,
-							},
-							span,
-							"argument",
-							fn(was, wanted) {
-								f"The table `words` is `{was}`, but `{key}` takes a `ref {wanted}`."
-							},
-						)
-					}
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named {
+							name: "winnow_grammar::InternerContext",
+							args: [],
+							view: false,
+						},
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The table `words` is `{was}`, but `{key}` takes a `ref {wanted}`."
+						},
+					)
+				}
 				// **What an error's position says** (ADR-grammar-variants-v1 D1,
 				// D3): `positions:`, a build option the compiler declares, a
 				// `winnow_grammar::Positions`; a value known only at run time
@@ -530,38 +592,230 @@ fn check_core_an_instantiation[H: CheckHost](
 		return
 	}
 	// A function handed in is `check_fn_call`'s.
-	if check_fn_walked(state, world, name) != "" {
+	if check_fn_walked(state, world, name).len() > 0 || args.len() == 0 {
 		return
 	}
-	if args.len() == 0 {
-		return
+	let resolved: CheckResolved = resolve_call(world, name) ?? return
+	check_core_walked_call(state, world, host, name, call, resolved.contract, args, null, span)
+}
+
+/// **A call of a function or a method that walks the shape of its type
+/// parameters** (ADR-304 D2, D6): each walked parameter's type is found - in
+/// the receiver, in the parameter list, at the argument of that type, or as
+/// the function handed to `[F: Fn]` - and the copy for them all is kept. The
+/// contract comes back with each handed function's type where its parameter
+/// stood.
+fn check_core_walked_call[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	call: i64,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	receiver: ref Ty?,
+	span: ref Span,
+) -> FnContract sync {
+	let mut out = contract.clone()
+	let signature: Signature = contract.signature?.clone() ?? return out
+	let names = check_walk_names(state.walks_fields.get(name)?.clone() ?? "")
+	let handed = check_fn_walked(state, world, name)
+	let slots = check_walk_names(state.walks_fields.get(f"$slot {name}")?.clone() ?? "")
+	let mut parts: Vec[(String, Vec[FieldContract])] = []
+	let mut own = slots.len() == 0
+	let mut at = 0
+	for parameter in names {
+		let slot: String = slots.get(at)?.clone() ?? "-"
+		at += 1
+		// **What the receiver's type says** (#3575), in its brackets.
+		if slot != "-" {
+			let place = text::parse_i64(slot) ?? return out
+			let mut filled: Vec[Ty] = []
+			match receiver {
+				null => {},
+				held => {
+					match unviewed_type(held) {
+						Ty::Named { args: inner, .. } => { filled = inner.clone() },
+						else => {},
+					}
+				},
+			}
+			if place < 0 || place >= filled.len() as i64 {
+				parts.push(("", []))
+				continue
+			}
+			// An integer literal's slot, `Box { item: 5 }`, is copied for its
+			// default.
+			let literal = match filled[place] {
+				Ty::OpenInteger => true,
+				else => false,
+			}
+			parts.push(check_core_part(state, world, filled[place], literal))
+			continue
+		}
+		own = true
+		let mut place = check_core_walk_argument(signature, parameter)
+		let found = place >= 0
+		if !found && names.len() == 1 {
+			place = 0
+		}
+		if place < 0 || place >= args.len() as i64 {
+			parts.push(("", []))
+			continue
+		}
+		if handed.contains(parameter) {
+			let (part, by) = check_fn_part(
+				state,
+				world,
+				host,
+				name,
+				parameter,
+				args[place],
+				span,
+			)
+			parts.push(part)
+			match by {
+				null => {},
+				held => { out = check_fn_filled_contract(out, parameter, held) },
+			}
+			continue
+		}
+		parts.push(check_core_argument_part(
+			state,
+			world,
+			host,
+			name,
+			parameter,
+			signature,
+			place,
+			found,
+			args[place],
+			span,
+		))
 	}
-	// **A function with a type in its parameter list is copied on the type
-	// written there** (ADR-type-kinds-v1 D1); one the body holds, a parameter, an arm's
-	// binding or `field.ty`, is decided per copy (`check_program_unroll`).
-	let slot = check_core_slot_index(world, name)
-	if slot >= args.len() as i64 {
-		return
-	}
+	// A method copied on its owner's parameters alone keeps its name.
+	check_core_keep_copy(state, name, if own { call } else { -1 }, parts)
+	return out
+}
+
+/// The part of a copy the argument `arg` at `place` decides for `parameter`
+/// (`check_core_part`); `found` where the parameter there names it.
+fn check_core_argument_part[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	parameter: String,
+	signature: ref Signature,
+	place: i64,
+	found: bool,
+	arg: ref Expr,
+	span: ref Span,
+) -> (String, Vec[FieldContract]) sync {
+	let taken = call_arguments(signature)
 	// Walked with the walk switched off, because the argument is walked again
 	// by the ordinary path and a message said twice is two problems to a reader.
 	let before = state.findings.len()
-	let mut given: Ty = Ty::Unknown
-	if slot >= 0 {
-		given = check_core_type_argument(state, world, args[slot], name, span)
+	// **A function with a type in its parameter list is copied on the type
+	// written there** (ADR-type-kinds-v1 D1); one the body holds, a parameter, an arm's
+	// binding or `field.ty`, is decided per copy (`check_program_unroll`).
+	if found && taken[place].0 == "" {
+		let written = check_core_type_argument(state, world, arg, name, span)
 		state.findings.truncate(before)
-		if given.is_unknown() {
-			return
+		if !written.is_unknown() {
+			return check_core_part(state, world, written, false)
 		}
-	} else {
-		given = check_core_expr(state, world, host, args[0], span)
+		// One of several is the caller's own parameter handed on.
+		let several = check_walk_names(state.walks_fields.get(name)?.clone() ?? "").len() > 1
+		return match arg {
+			Expr::Variable(symbol, _) if several => check_core_part(
+				state,
+				world,
+				Ty::Var { name: world.words.resolve(symbol).clone(), view: false },
+				false,
+			),
+			else => ("", []),
+		}
 	}
+	let mut given = check_core_expr(state, world, host, arg, span)
 	state.findings.truncate(before)
-	let literal = slot < 0 && match args[0] {
+	let literal = match arg {
 		Expr::LitInt { .. } => true,
 		else => false,
 	}
-	check_core_instantiate(state, world, name, call, given, literal)
+	if found {
+		given = check_core_walk_given(taken[place].1, given, parameter) ?? given
+	}
+	return check_core_part(state, world, given, literal)
+}
+
+/// The argument that decides what the type parameter `parameter` stands for:
+/// a type in the parameter list, else the first whose type names it; `-1`
+/// where none does.
+fn check_core_walk_argument(signature: ref Signature, parameter: String) -> i64 {
+	let mut first: i64 = -1
+	let mut at: i64 = 0
+	for (name, ty) in call_arguments(signature) {
+		if check_core_walk_given(ty, ty, parameter) != null {
+			if name == "" {
+				return at
+			}
+			if first < 0 {
+				first = at
+			}
+		}
+		at += 1
+	}
+	return first
+}
+
+/// What `parameter` stands for where `pattern` is given `actual`: the part of
+/// `actual` that stands where `pattern` names it, `null` where it does not.
+fn check_core_walk_given(pattern: ref Ty, actual: ref Ty, parameter: String) -> Ty? {
+	if check_fn_is_parameter(pattern, parameter) {
+		return actual.clone()
+	}
+	match pattern {
+		Ty::Named { args, .. } => match actual {
+			Ty::Named { args: given, .. } => {
+				let mut at = 0
+				for one in args {
+					let part = given.get(at) ?? return null
+					let held = check_core_walk_given(one, part, parameter)
+					if held != null {
+						return held
+					}
+					at += 1
+				}
+				return null
+			},
+			else => return null,
+		},
+		Ty::Nullable(inner) => match actual {
+			Ty::Nullable(held) => return check_core_walk_given(inner, held, parameter),
+			else => return check_core_walk_given(inner, actual, parameter),
+		},
+		Ty::Tuple(each) => match actual {
+			Ty::Tuple(given) => {
+				let mut at = 0
+				for one in each {
+					let part = given.get(at) ?? return null
+					let held = check_core_walk_given(one, part, parameter)
+					if held != null {
+						return held
+					}
+					at += 1
+				}
+				return null
+			},
+			else => return null,
+		},
+		Ty::Pointed { item, .. } => match actual {
+			Ty::Pointed { item: held, .. } => return check_core_walk_given(item, held, parameter),
+			else => return check_core_walk_given(item, actual, parameter),
+		},
+		else => return null,
+	}
 }
 
 /// **A number written where a kind test takes its type parameter has the
@@ -603,16 +857,16 @@ fn check_core_kind_test_literals(
 	}
 }
 
-/// The copy of `name` for the type `given`, kept for the emitter under the
-/// call `call`; `literal` where the type is an integer literal's.
-fn check_core_instantiate(
+/// **What a walked parameter given the type `given` puts in a copy's name**:
+/// the type as written, with its fields; `$P` for the caller's own walked
+/// parameter `P`; `""` where the type is not known. `literal` where the type
+/// is an integer literal's.
+fn check_core_part(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: String,
-	call: i64,
 	given: ref Ty,
 	literal: bool,
-) sync {
+) -> (String, Vec[FieldContract]) sync {
 	// **A type of no shape is a copy too** (ADR-type-kinds-v1 D2): a function that asks
 	// `T::kind` or `T::name` is written once per type, with no field to walk.
 	let named: String = match given {
@@ -623,20 +877,17 @@ fn check_core_instantiate(
 	// each type the caller is copied for (ADR-type-kinds-v1 D11), not for the
 	// parameter, which names no type; a method's caller is copied on its
 	// type's parameter (#3575).
-	let current: String = state.current?.clone() ?? ""
 	let parameter: String = match given {
 		Ty::Var { name, .. } => name.clone(),
 		else => named.clone(),
 	}
-	if parameter != ""
-		&& (state.walks_fields.get(current)?.clone() ?? "") == parameter
-		&& state.type_parameters.contains_key(parameter) {
-			if call >= 0 {
-				state.facts.unrolled_calls.insert(call, check_specialised(name, parameter))
-			}
-			state.facts.copies_through.insert((current, name.clone()))
-			return
+	if parameter != "" && state.type_parameters.contains_key(parameter) {
+		let current: String = state.current?.clone() ?? ""
+		let own = check_walk_names(state.walks_fields.get(current)?.clone() ?? "")
+		if own.contains(parameter) {
+			return (f"${parameter}", [])
 		}
+	}
 	let mut on: String = named.clone()
 	let mut fields: Vec[FieldContract] = []
 	let shape: Vec[FieldContract]? = state.shape_of(world.here, world, named)
@@ -650,11 +901,11 @@ fn check_core_instantiate(
 			else => false,
 		}
 		if unknown && !literal {
-			return
+			return ("", [])
 		}
 		on = check_reflect_written(given)
 		if on == "" {
-			return
+			return ("", [])
 		}
 	}
 	let mut kind = check_reflect_kind(state, check_reflect_plain(given))
@@ -663,56 +914,182 @@ fn check_core_instantiate(
 	}
 	state.facts.type_kinds.insert(on.clone(), kind)
 	check_reflect_record(state, world, check_reflect_plain(given))
+	return (on, fields)
+}
+
+/// The copy of `name` over `parts`, one per parameter it walks, kept for the
+/// emitter under the call `call` (`-1` where the call writes no other name).
+/// One that names a parameter of the caller is made for each copy of the
+/// caller (`check_program_copies_called`).
+fn check_core_keep_copy(
+	mut state: CheckState,
+	name: String,
+	call: i64,
+	parts: ref Vec[(String, Vec[FieldContract])],
+) sync {
+	let mut each: Vec[String] = []
+	let mut fields: Vec[FieldContract] = []
+	let mut open = false
+	for (part, held) in parts {
+		if part == "" {
+			return
+		}
+		if part.starts_with("$") {
+			open = true
+		}
+		each.push(part.clone())
+		fields.extend(held.clone())
+	}
+	if each.len() == 0 {
+		return
+	}
+	let on = each.join(" & ")
+	if open {
+		if call >= 0 {
+			state.facts.unrolled_calls.insert(call, check_specialised(name, on.replace("$", "")))
+			state.facts.open_copies.insert(call, on.clone())
+		}
+		let current: String = state.current?.clone() ?? ""
+		state.facts.copies_through.insert((current, name, on))
+		return
+	}
 	if call >= 0 {
 		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
+		state.facts.open_copies.remove(call)
 	}
-	state.facts.unrolled.insert((name.clone(), on), fields)
+	state.facts.unrolled.insert((name, on), fields)
 }
 
-/// **A call of a method that is a shape walk** (ADR-type-kinds-v1 D11,
-/// #3575): the receiver's type names the type the method's parameter stands
-/// for, and the copy for it is kept for the emitter, as a free function's is.
-/// The copy keeps the method's name, so the call writes no other.
-fn check_core_a_method_copy(
+/// **The fields of each type of a copy** (ADR-304 D6), as (parameter, type,
+/// fields): `fields` holds them one after the other, as many as each type has.
+fn check_walk_parts(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: String,
-	on: ref Ty,
-) sync {
-	if !state.walks_fields.contains_key(key) {
-		return
+	name: ref String,
+	on: ref String,
+	fields: ref Vec[FieldContract],
+) -> Vec[(String, String, Vec[FieldContract])] sync {
+	let mut out: Vec[(String, String, Vec[FieldContract])] = []
+	let pairs = check_walk_pairs(state.walks_fields.get(name)?.clone() ?? "T", on)
+	if pairs.len() == 1 {
+		out.push((pairs[0].0.clone(), on.clone(), fields.clone()))
+		return out
 	}
-	let written: String = state.walks_fields.get(f"$slot {key}")?.clone() ?? return
-	let slot = text::parse_i64(written) ?? return
-	let parts: Vec[Ty] = match unviewed_type(on) {
-		Ty::Named { args, .. } => args.clone(),
-		else => return,
+	let mut from = 0
+	for (parameter, one) in pairs {
+		let mut own: Vec[FieldContract] = []
+		if check_fn_is_key(one) {
+			let read = check_fn_read(one)
+			let mut count = read?.names?.len() ?? 0
+			// Its options stand behind its parameters, not in the key.
+			let options = ledger_function(world, read?.name?.clone() ?? "")?.signature?.config
+			count += options?.len() ?? 0
+			while count > 0 && from < fields.len() {
+				own.push(fields[from].clone())
+				from += 1
+				count -= 1
+			}
+			state.facts.type_fields.insert(one.clone(), own.clone())
+		} else {
+			own = state.shape_of(world.here, world, one) ?? []
+			from += own.len()
+			let mut kind = check_reflect_named_kind(state, one, [])
+			if own.len() > 0 && kind == "Opaque" {
+				kind = "Struct"
+			}
+			if own.len() > 0 {
+				state.facts.type_kinds.insert(one.clone(), kind)
+				state.facts.type_fields.insert(one.clone(), own.clone())
+			}
+		}
+		out.push((parameter.clone(), one.clone(), own))
 	}
-	if slot < 0 || slot >= parts.len() as i64 {
-		return
-	}
-	// An integer literal's slot, `Box { item: 5 }`, is copied for its default.
-	let literal = match parts[slot] {
-		Ty::OpenInteger => true,
-		else => false,
-	}
-	check_core_instantiate(state, world, key, -1, parts[slot], literal)
+	return out
 }
 
-/// **Where a function's parameter list holds a type** (ADR-type-kinds-v1 D1), `-1`
-/// where it holds none: the parameter written as a type alone, which has no
-/// name.
-fn check_core_slot_index(world: ref CheckWorld, name: String) -> i64 sync {
-	let resolved: CheckResolved = resolve_call(world, name) ?? return -1
-	let signature: Signature = resolved.contract.signature?.clone() ?? return -1
+/// **A call of a method that walks a shape** (ADR-type-kinds-v1 D11, #3575,
+/// #4711): the receiver's type names the type each of its owner's parameters
+/// stands for, the arguments those the method declares, and the copy for them
+/// is kept for the emitter, as a free function's is. A method copied on its
+/// owner's parameters alone keeps its name, so the call writes no other.
+fn check_core_a_method_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	key: String,
+	on: ref Ty,
+	call: i64,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	span: ref Span,
+) -> FnContract sync {
+	if !state.walks_fields.contains_key(f"$slot {key}") {
+		return contract.clone()
+	}
+	let held: Ty? = on.clone()
+	return check_core_walked_call(state, world, host, key, call, contract, args, held, span)
+}
+
+/// **The turn a reflected field stands in** (ADR-304 D7): the one under way,
+/// `null` in the body as written, and `null` where the local `named` is bound
+/// by the walk of another parameter than the turn's.
+fn check_core_turn_of(state: ref CheckState, named: String) -> CheckUnrolling? {
+	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return null
+	let bound: String = state.flow.turn_bindings.get(named)?.clone() ?? return turn
+	if bound != turn.walks {
+		return null
+	}
+	return turn
+}
+
+/// The name `expr` is, `""` where it is none.
+fn check_core_local_named(world: ref CheckWorld, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => "",
+	}
+}
+
+/// **The parameter the head of a `for` walks**, `T` of `T::fields` and of
+/// `s::fields` in an arm `Struct(s)` of a `match` on `T::kind`; `""` where it
+/// walks none, or the function walks one parameter, whose every turn is its.
+fn check_core_walk_headed(state: ref CheckState, world: ref CheckWorld, iter: ref Expr) -> String {
+	let names = check_walk_names(state.walks_fields.get(state.current?.clone() ?? "")?.clone() ?? "")
+	if names.len() < 2 {
+		return ""
+	}
+	return match iter {
+		Expr::Path(segments, _) => check_core_walk_owner(
+			state,
+			names,
+			world.words.resolve(segments[0]),
+		),
+		else => "",
+	}
+}
+
+/// The walked parameter `ty` names, itself or as the type an arm binds.
+fn check_core_walk_owner(state: ref CheckState, names: ref Vec[String], ty: String) -> String {
+	if names.contains(ty) {
+		return ty
+	}
+	return state.flow.turn_bindings.get(ty)?.clone() ?? ""
+}
+
+/// **Where a function's parameter list holds a type** (ADR-type-kinds-v1 D1):
+/// each parameter written as a type alone, which has no name.
+fn check_core_slots(world: ref CheckWorld, name: String) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	let resolved: CheckResolved = resolve_call(world, name) ?? return out
+	let signature: Signature = resolved.contract.signature?.clone() ?? return out
 	let mut at: i64 = 0
 	for param in signature.params {
 		if param.0 == "" {
-			return at
+			out.push(at)
 		}
 		at += 1
 	}
-	return -1
+	return out
 }
 
 /// **The type a call writes where the parameter list holds one** (ADR-type-kinds-v1
@@ -971,8 +1348,8 @@ fn check_reflect_a_type(state: ref CheckState, ty: String) -> bool {
 	if check_fn_open_type(state, ty)
 		|| state.structs.contains_key(ty)
 		|| state.enums.contains_key(ty) {
-			return true
-		}
+		return true
+	}
 	return check_reflect_named_kind(state, ty, []) != "Opaque"
 }
 
@@ -1000,16 +1377,16 @@ fn check_reflect_kind_of(
 		let case = world.words.resolve(segments[2])
 		if world.words.resolve(segments[0]) == "meta"
 			&& world.words.resolve(segments[1]) == "Access" {
-				if case == "Owned" || case == "Shared" || case == "SharedMut" {
-					return f"@{case}"
-				}
-				return null
+			if case == "Owned" || case == "Shared" || case == "SharedMut" {
+				return f"@{case}"
 			}
+			return null
+		}
 		if world.words.resolve(segments[0]) == "meta"
 			&& world.words.resolve(segments[1]) == "Type"
 			&& check_reflect_bare_kind(case) {
-				return case.clone()
-			}
+			return case.clone()
+		}
 		// **A case `meta::Type` does not have**, `Named` among them
 		// (ADR-type-kinds-v1 D7): `NK1171`, said once, and the comparison decided.
 		if check_reflect_no_case(world, segments) {
@@ -1086,12 +1463,12 @@ fn check_reflect_path(
 		if world.words.resolve(segments[0]) == "meta"
 			&& world.words.resolve(segments[1]) == "Type"
 			&& check_reflect_bare_kind(world.words.resolve(segments[2])) {
-				state.a_kind_kept_at_run_time(
-					f"meta::Type::{world.words.resolve(segments[2])}",
-					span,
-				)
-				return meta
-			}
+			state.a_kind_kept_at_run_time(
+				f"meta::Type::{world.words.resolve(segments[2])}",
+				span,
+			)
+			return meta
+		}
 		if check_reflect_no_case(world, segments) {
 			state.a_kind_arm_names_no_case(world.words.resolve(segments[2]), span)
 			return Ty::Unknown
@@ -1104,8 +1481,8 @@ fn check_reflect_path(
 	if state.is_variant(ty, member)
 		|| resolve_call(world, f"{ty}::{member}") != null
 		|| !check_reflect_a_type(state, ty) {
-			return null
-		}
+		return null
+	}
 	if member == "name" {
 		state.facts.reflected_names.insert(id_of(expr) as i64)
 		return Ty::Named { name: "str", args: [], view: true }
@@ -1132,6 +1509,7 @@ fn check_reflect_path(
 fn check_reflect_field_type(
 	mut state: CheckState,
 	expr: ref Expr,
+	held: String,
 	member: String,
 	span: ref Span,
 ) -> Ty sync {
@@ -1155,7 +1533,7 @@ fn check_reflect_field_type(
 	// D5): walked as `T::fields` is, unrolled.
 	if member == "fields" {
 		// In a turn the field's type is known, and it has to be a struct.
-		let turn: CheckUnrolling? = state.flow.unrolling?.clone()
+		let turn: CheckUnrolling? = check_core_turn_of(state, held)
 		if turn != null {
 			let at: CheckUnrolling = turn ?? return Ty::Unknown
 			if check_reflect_kind(state, check_reflect_plain(at.field.ty)) != "Struct" {
@@ -1191,6 +1569,7 @@ fn check_core_field_copies(
 	world: ref CheckWorld,
 	name: String,
 	callee: ref FnContract?,
+	args: ref Vec[Expr],
 ) sync {
 	let contract: FnContract = callee?.clone() ?? return
 	let signature: Signature = contract.signature?.clone() ?? return
@@ -1204,6 +1583,13 @@ fn check_core_field_copies(
 		return
 	}
 	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return
+	// Another parameter's field is its own turn's (#4711).
+	for arg in args {
+		if check_core_comptime_a_field_local(state, world, arg)
+			&& check_core_turn_of(state, check_core_local_named(world, arg)) == null {
+			return
+		}
+	}
 	for on in check_program_reached(state, turn.on) {
 		let mut fields: Vec[FieldContract] = []
 		if check_fn_is_key(on) {
@@ -1459,6 +1845,12 @@ fn check_reflect_match[H: CheckHost](
 		},
 		else => "",
 	}
+	let walked: String = state.walks_fields.get(state.current?.clone() ?? "")?.clone() ?? ""
+	let walks = check_walk_names(walked)
+	let walker: String = if walks.len() < 2 { "" } else {
+		check_core_walk_owner(state, walks, subject)
+	}
+	let bound_before: collections::BTreeMap[String, String] = state.flow.turn_bindings.clone()
 	let made = f"$new {subject}"
 	let made_before: String? = state.walks_fields.get(made)?.clone()
 	// **A kind test is written once** (ADR-type-kinds-v1 D11): in a function
@@ -1508,6 +1900,9 @@ fn check_reflect_match[H: CheckHost](
 			held.push((name.clone(), state.type_parameters.get(name)?.clone()))
 			state.type_parameters.insert(name.clone(), bounds.clone())
 			state.walks_fields.insert(f"$kind {name}", name.clone())
+			if walker != "" {
+				state.flow.turn_bindings.insert(name.clone(), walker.clone())
+			}
 		}
 		// **In a `Map` or `List` arm, `T()` is the empty collection of the
 		// type `T` is** (ADR-grammar-typed-read-v2 D14); in any other arm it
@@ -1577,6 +1972,7 @@ fn check_reflect_match[H: CheckHost](
 		}
 		for one in held {
 			state.walks_fields.remove(f"$kind {one.0}")
+			state.flow.turn_bindings = bound_before.clone()
 			match one.1 {
 				null => {
 					state.type_parameters.remove(one.0)

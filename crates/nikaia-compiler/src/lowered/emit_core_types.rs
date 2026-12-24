@@ -96,9 +96,9 @@ impl EmitState {
             if ty.is_nullable { return format!("{}<({})>", self.rust_option(), nikaia_std::block::Text::from(parts.join(", "))); }
             return format!("({})", nikaia_std::block::Text::from(parts.join(", ")));
         }
-        let parameter = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
-        if walk.specialising.is_some() && ty.generics.is_empty() && (*ty.code).is_none() && name == parameter && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
-            let on = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string());
+        let stands_for: Option<String> = if walk.specialising.is_some() && ty.generics.is_empty() && (*ty.code).is_none() { walk.specialised_for(name) } else { None };
+        if stands_for.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(stands_for.as_deref(), || "").to_string()))) {
+            let on: String = nikaia_std::index::or(stands_for, || "".into());
             if on.contains('[') || on.contains('?') || on.contains('(') { return self.copy_type_spelled(&parse(&on)); }
             let held = match walk.specialising.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

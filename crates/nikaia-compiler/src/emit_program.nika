@@ -56,27 +56,22 @@ impl EmitState {
 						?? self.walked_parameter(world, item.node).clone()
 					// **A copy where a value takes an arm's type** writes its own
 					// type for the parameter (ADR-type-kinds-v1 D10).
-					walk.slotted = emit_slot_in(world, item.node) >= 0
+					// One of several parameters is always written so: a turn
+					// of one tells nothing of the other (#4711).
+					walk.slotted = check_walk_names(walked).len() > 1
+						|| emit_slot_in(world, item.node) >= 0
 						|| !emit_values_name(world, item.node, walked)
 						|| self.facts.narrows_by_kind.contains((shape.clone(), walked.clone()))
 					walk.specialising = EmitPair { first: walked.clone(), second: on.clone() }
 					let st = out.mark()
 					// **A copy for a function handed in** writes that function's
 					// type where `F` stood (ADR-function-reflection-v1 D1).
-					if self.a_copy_of_a_function(shape, on) {
-						walk.slotted = false
-						let copy = Spanned::attributed(
-							check_fn_copy_item(world.words, item.node, walked, on, false),
-							item.span,
-							item.doc?.clone(),
-							item.attributes.clone(),
-						)
-						host.refuse_unwritten_item(copy)
-						self.emit_item(world, walk, out, host, copy)
-					} else {
-						host.refuse_unwritten_item(item)
-						self.emit_item(world, walk, out, host, item)
+					if check_fn_is_key(on) && self.takes_a_function(shape) {
+						walk.slotted = check_walk_names(walked).len() > 1
 					}
+					let copy = self.copied_item(world, item, shape, walked, on)
+					host.refuse_unwritten_item(copy)
+					self.emit_item(world, walk, out, host, copy)
 					walk.specialising = null
 					walk.slotted = false
 					out.record(item.span, st)

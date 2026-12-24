@@ -4968,22 +4968,28 @@ impl EmitState {
 			return true
 		}
 		if self.facts.unrolled_calls.contains_key(node_key(func)) {
-			let mut copy: String = self.facts.unrolled_calls.get(node_key(func))?.clone()
-				?? return false
-			// **A copy calls the copy for its own type** (ADR-type-kinds-v1 D11):
-			// the call was typed on the type parameter.
-			let pair: EmitPair? = walk.specialising?.clone()
-			match pair {
-				null => {},
-				held => {
-					let callee: String = match func {
-						Expr::Variable(name, _) => emit_text(world, name).clone(),
-						else => "",
-					}
-					if callee != "" && copy == check_specialised(callee, held.first) {
-						copy = check_specialised(callee, held.second)
-					}
+			let copy: String = self.copy_called(walk, node_key(func)) ?? return false
+			// **A method called by its path**, `Runner::made(v)`: its copy
+			// stands in an `impl` of the same type (#4711).
+			match func {
+				Expr::Path(..) => {
+					out.push(f"{copy}(")
+					self.emit_core_args(
+						world,
+						walk,
+						out,
+						host,
+						self.emit_call_callee(world, func),
+						args,
+						[],
+						depth,
+						flow,
+						scope,
+					)
+					out.push(")")
+					return true
 				},
+				else => {},
 			}
 			if self.emit_call_walks(world, func, copy) {
 				let walker: String = match func {
@@ -5196,7 +5202,7 @@ impl EmitState {
 		if slot < 0 || slot >= args.len() as i64 {
 			return false
 		}
-		let mut copy: String = self.facts.unrolled_calls.get(node_key(func))?.clone() ?? ""
+		let mut copy: String = self.copy_called(walk, node_key(func)) ?? ""
 		if copy == "" {
 			let on: String = match args[slot] {
 				Expr::Variable(name, _) => self.type_named(world, walk, emit_text(world, name)),
@@ -5220,8 +5226,9 @@ impl EmitState {
 		out.push(f"{copy}(")
 		let mut first = true
 		let mut at: i64 = 0
+		let slots = emit_slots_of(world, callee)
 		for arg in args {
-			if at != slot {
+			if !slots.contains(at) {
 				if !first {
 					out.push(", ")
 				}
@@ -5245,9 +5252,52 @@ impl EmitState {
 		let walked = self.facts.walks_fields.get(name) ?? return false
 		let contract = self.own_contracts.functions.get(name) ?? return false
 		let signature = contract.signature ?? return false
-		return signature.bounds.iter().any(fn(bound) {
-			bound.0 == walked && bound.1.contains("Fn")
-		})
+		for parameter in check_walk_names(walked) {
+			if check_fn_bounds_parameter(signature, parameter) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// **The copy the call at `node` goes to** (ADR-304 D6): the checker's
+	/// answer, and in a copy the one for that copy's own types, where the call
+	/// hands on a type parameter of the function around it
+	/// (ADR-type-kinds-v1 D11).
+	fn copy_called(ref self, walk: ref EmitWalk, node: i64) -> String? {
+		let kept: String = self.facts.unrolled_calls.get(node)?.clone() ?? return null
+		let open: String = self.facts.open_copies.get(node)?.clone() ?? return kept
+		let pair = walk.specialising ?? return kept
+		let callee = kept.strip_suffix(check_specialised("", open.replace("$", ""))) ?? return kept
+		return check_specialised(callee, check_walk_filled(open, pair.first, pair.second))
+	}
+
+	/// Whether the method `key` is copied on a type parameter it declares
+	/// itself: its copies stand side by side in one `impl`.
+	fn copies_by_its_own(ref self, key: String) -> bool {
+		let slots: String = self.facts.walks_fields.get(f"$slot {key}")?.clone() ?? return false
+		return check_walk_names(slots).contains("-")
+	}
+
+	/// **What a copy is written from** (ADR-function-reflection-v1 D1): the
+	/// item, with the type of each function handed in where its parameter stood.
+	fn copied_item(
+		ref self,
+		world: ref EmitWorld,
+		item: ref Spanned[Item],
+		shape: String,
+		walked: String,
+		on: String,
+	) -> Spanned[Item] {
+		let mut node = item.node.clone()
+		if self.takes_a_function(shape) {
+			for (parameter, one) in check_walk_pairs(walked, on) {
+				if check_fn_is_key(one) {
+					node = check_fn_copy_item(world.words, node, parameter, one, false)
+				}
+			}
+		}
+		return Spanned::attributed(node, item.span, item.doc?.clone(), item.attributes.clone())
 	}
 
 	/// Whether `func` is the function a copy was made for, and that one never
@@ -5259,23 +5309,22 @@ impl EmitState {
 		func: ref Expr,
 	) -> bool {
 		let pair = walk.specialising ?? return false
-		if !check_fn_is_key(pair.second) || pair.second.ends_with(" throws") {
-			return false
-		}
 		let called: String = match func {
 			Expr::Variable(name, _) => emit_text(world, name).clone(),
 			else => return false,
 		}
 		let contract = self.own_contracts.functions.get(walk.keep_function) ?? return false
 		let signature = contract.signature ?? return false
-		return signature.params.iter().any(fn(param) {
-			param.0 == called && check_fn_is_parameter(param.1, pair.first)
-		})
-	}
-
-	/// Whether the copy of `name` for `on` is one for a function handed in.
-	fn a_copy_of_a_function(ref self, name: String, on: String) -> bool {
-		return check_fn_is_key(on) && self.takes_a_function(name)
+		for (parameter, one) in check_walk_pairs(pair.first, pair.second) {
+			if check_fn_is_key(one)
+				&& !one.ends_with(" throws")
+				&& signature.params.iter().any(fn(param) {
+					param.0 == called && check_fn_is_parameter(param.1, parameter)
+				}) {
+					return true
+				}
+		}
+		return false
 	}
 
 	/// **Whether an argument a copy's function lends takes the `&`**
@@ -5360,7 +5409,7 @@ impl EmitState {
 		if !emit_generic_fn(world, callee) {
 			return false
 		}
-		let written: String = self.facts.unrolled_calls.get(node_key(base))?.clone() ?? ""
+		let written: String = self.copy_called(walk, node_key(base)) ?? ""
 		if written == "" && self.facts.plain_bracket_calls.contains(node_key(base)) {
 			return false
 		}

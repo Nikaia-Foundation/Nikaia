@@ -603,9 +603,19 @@ impl EmitWalk {
         let pair = match self.specialising.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(nikaia_std::block::Text::from(pair.second.to_string()))
     }
-    pub(crate) fn specialised_on(&self) -> Option<String> {
+    pub(crate) fn specialised_for(&self, parameter: &str) -> Option<String> {
         let pair = match self.specialising.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        Some(nikaia_std::block::Text::from(pair.first.to_string()))
+        for (name, one) in check_walk_pairs(&pair.first, &pair.second) { if name == parameter { return Some(nikaia_std::block::Text::from(one.to_string())); } }
+        None
+    }
+    pub(crate) fn reflected_owner(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, base: &Expr) -> Option<String> {
+        match base {
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::index::or_maybe(match self.field_owners.get(nikaia_std::index::as_text(&(emit_text(world, name)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || self.specialised_to()) },
+            _ => self.specialised_to(),
+        }
     }
 }
 
@@ -769,9 +779,8 @@ impl EmitState {
             Expr::Path(segments, _) => {
                 if segments.len() == 2 {
                     let member = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
-                    let walked = walk.specialised_on();
-                    let on = walk.specialised_to();
-                    if (member == "attribute" || member == "attributes") && walked.is_some() && on.is_some() && nikaia_std::index::or(walked.as_deref(), || "") == emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) {
+                    let on = walk.specialised_for(&emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
+                    if (member == "attribute" || member == "attributes") && on.is_some() {
                         let contract = self.type_contract(world, nikaia_std::index::or(on.as_deref(), || ""));
                         let mut texts: Vec<String> = vec![];
                         if contract.is_some() {
@@ -2173,6 +2182,10 @@ impl EmitState {
                 if twin != "" { written = twin; }
             }
             if name == "collect" && args.is_empty() && self.facts.text_slot_collects.contains(&on_node) { out.push(&format!(".map({{ {}|s| __NikaiaSlotText::__nikaia_text(s) }})", emit_slot_text_trait())); }
+            if receiver.is_some() {
+                let copy = self.copy_called(&walk, on_node);
+                if copy.is_some() { written = emit_copy_own_name(nikaia_std::index::or(copy.as_deref(), || "")); }
+            }
             out.push(&format!(".{}", written));
             let value_copy: Option<String> = self.emit_call_method_copy(&walk, on_node);
             if receiver.is_some() && value_copy.is_some() { out.push(nikaia_std::index::or(value_copy.as_deref(), || "")); }
@@ -3866,7 +3879,7 @@ impl EmitState {
         }
         if self.emit_core_a_field_call(world, walk, out, host, receiver, false, method, args, depth, flow, scope)? { return Ok(()); }
         let variant = walk.reflected(world, receiver, method, "is");
-        let on = walk.specialised_to();
+        let on = walk.reflected_owner(world, receiver);
         if variant.is_some() && !args.is_empty() && on.is_some() {
             out.push("matches!(");
             self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
@@ -3878,7 +3891,7 @@ impl EmitState {
         let wanted: Vec<String> = nikaia_std::block::List::from_array_in([String::from("attribute"), String::from("attributes")], nikaia_std::block::place::Block);
         for each in wanted.iter() {
             let field = walk.reflected(world, receiver, method, each);
-            let owner = walk.specialised_to();
+            let owner = walk.reflected_owner(world, receiver);
             if field.is_some() && owner.is_some() {
                 let texts = self.emit_call_attributes_of(world, nikaia_std::index::or(owner.as_deref(), || ""), nikaia_std::index::or(field.as_deref(), || ""));
                 out.push(&self.attributes_read(world, each, args, &texts));
@@ -3999,8 +4012,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple297388| {
-        let (i, word) = __nikaia_tuple297388;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple297845| {
+        let (i, word) = __nikaia_tuple297845;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

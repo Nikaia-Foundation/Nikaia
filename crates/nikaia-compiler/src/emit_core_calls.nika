@@ -273,8 +273,8 @@ fn emit_call_span_function(callee: String) -> String sync {
 		|| name == "saturating_mul"
 		|| name == "min"
 		|| name == "max" {
-			return f"span_{name}"
-		}
+		return f"span_{name}"
+	}
 	return ""
 }
 
@@ -518,10 +518,10 @@ fn emit_kept_map_chain(
 			if emit_text(world, method) == "map"
 				&& args.len() == 1
 				&& (outer || facts.fused_maps.contains(node_key(expr))) {
-					let root = emit_kept_map_chain(world, facts, receiver, false, steps)
-					steps.push(expr.clone())
-					return root
-				}
+				let root = emit_kept_map_chain(world, facts, receiver, false, steps)
+				steps.push(expr.clone())
+				return root
+			}
 		},
 		else => {},
 	}
@@ -559,15 +559,15 @@ fn emit_chain_over_list(
 			// which the cursor's `nth` was not (7.1 M against 5.1 M).
 			if named == "step_by"
 				&& (emit_chain_a_range(receiver) || emit_chain_a_kept_range(facts, receiver)) {
-					return null
-				}
+				return null
+			}
 			if named == "zip" {
 				let mut none: Vec[Expr] = []
 				if args.len() != 1
 					|| emit_chain_over_list(world, facts, args[0], none) == null
 					|| none.len() != 0 {
-						return null
-					}
+					return null
+				}
 			}
 			let root = emit_chain_over_list(world, facts, receiver, steps) ?? return null
 			// **A `zip` the language below walks by index stays its own**
@@ -710,8 +710,8 @@ fn emit_list_places(world: ref EmitWorld, root: ref Expr, steps: ref Vec[Expr]) 
 	for step in steps {
 		if emit_list_step_name(world, step) == "zip"
 			&& !emit_list_iter_place(emit_list_step_arg(step) ?? return false) {
-				return false
-			}
+			return false
+		}
 	}
 	return true
 }
@@ -866,7 +866,6 @@ fn emit_paused_fails(facts: ref CheckFacts, steps: ref Vec[(Expr, String, Vec[Ex
 	return false
 }
 
-
 /// **A chain over a plain sequence that the language below's adapters
 /// walk, kept as a value** (ADR-chain-loop-v2 D7, #2996): a list's or a
 /// map's `iter` (`emit_chain_producer`), or a range below a step, and on it
@@ -893,15 +892,16 @@ fn emit_plain_chain(facts: ref CheckFacts, expr: ref Expr, stepped: bool) -> boo
 			}
 			if (facts.failing_through_calls.get(node_key(receiver)) ?? 0) != 0
 				|| (facts.failing_through_calls.get(node_key(expr)) ?? 0) != 0 {
-					return false
-				}
+				return false
+			}
 			for arg in args {
 				if facts.failing_lambdas.contains(node_key(arg))
 					|| facts.pausing_lambdas.contains_key(node_key(arg)) {
-						return false
-					}
+					return false
+				}
 			}
-			if named == "Seq::zip" && (args.len() != 1 || !emit_plain_chain(facts, args[0], false)) {
+			if named == "Seq::zip"
+				&& (args.len() != 1 || !emit_plain_chain(facts, args[0], false)) {
 				return false
 			}
 			emit_plain_chain(facts, receiver, true)
@@ -1074,10 +1074,26 @@ impl EmitWalk {
 		return pair.second.clone()
 	}
 
-	/// The parameter the walk of a copy is specialised on, where it is.
-	fn specialised_on(ref self) -> String? {
+	/// The type the copy under way has for its walked parameter `parameter`,
+	/// `null` where the copy is not made on that one (ADR-304 D6).
+	fn specialised_for(ref self, parameter: String) -> String? {
 		let pair = self.specialising ?? return null
-		return pair.first.clone()
+		for (name, one) in check_walk_pairs(pair.first, pair.second) {
+			if name == parameter {
+				return one.clone()
+			}
+		}
+		return null
+	}
+
+	/// The type whose member the binding `base` stands at in this turn: the
+	/// one the loop that binds it walks.
+	fn reflected_owner(ref self, world: ref EmitWorld, base: ref Expr) -> String? {
+		return match base {
+			Expr::Variable(name, _) => self.field_owners.get(emit_text(world, name))?.clone()
+				?? self.specialised_to(),
+			else => self.specialised_to(),
+		}
 	}
 }
 
@@ -1169,7 +1185,18 @@ impl EmitState {
 			let mut inner = EmitOut::empty()
 			walk.hoisted_args = bound
 			walk.hoisted_lets = null
-			self.emit_core_call_body(world, walk, inner, host, func, args, config, depth, flow, scope)
+			self.emit_core_call_body(
+				world,
+				walk,
+				inner,
+				host,
+				func,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
 			walk.hoisted_args = null
 			let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
 			walk.hoisted_lets = null
@@ -1247,8 +1274,8 @@ impl EmitState {
 							&& made_in_the_call(later)
 							&& !emit_arg_is_closure(later)
 							&& emit_mentions(world, later, name) {
-								last = j
-							}
+							last = j
+						}
 						j += 1
 					}
 				}
@@ -1270,8 +1297,8 @@ impl EmitState {
 					&& made_in_the_call(arg)
 					&& !emit_arg_is_closure(arg)
 					&& emit_mentions(world, arg, called) {
-						last = j
-					}
+					last = j
+				}
 				j += 1
 			}
 		}
@@ -1358,21 +1385,17 @@ impl EmitState {
 			Expr::Path(segments, _) => {
 				if segments.len() == 2 {
 					let member = emit_text(world, segments[1])
-					let walked = walk.specialised_on()
-					let on = walk.specialised_to()
-					if (member == "attribute" || member == "attributes")
-						&& walked != null
-						&& on != null
-						&& (walked ?? "") == emit_text(world, segments[0]) {
-							let contract = self.type_contract(world, on ?? "")
-							let mut texts: Vec[String] = []
-							if contract != null {
-								let held = contract ?? return
-								texts = held.attributes.clone()
-							}
-							out.push(self.attributes_read(world, member, args, texts))
-							return
+					let on = walk.specialised_for(emit_text(world, segments[0]))
+					if (member == "attribute" || member == "attributes") && on != null {
+						let contract = self.type_contract(world, on ?? "")
+						let mut texts: Vec[String] = []
+						if contract != null {
+							let held = contract ?? return
+							texts = held.attributes.clone()
 						}
+						out.push(self.attributes_read(world, member, args, texts))
+						return
+					}
 				}
 			},
 			else => {},
@@ -1385,7 +1408,17 @@ impl EmitState {
 			match narrowed {
 				FactNarrowing::IntoLanes(lane) => {
 					out.push("simd::splat(")
-					self.emit_core_cast_into(world, walk, out, host, args[0], lane, depth, flow, scope)
+					self.emit_core_cast_into(
+						world,
+						walk,
+						out,
+						host,
+						args[0],
+						lane,
+						depth,
+						flow,
+						scope,
+					)
 					out.push(")")
 					return
 				},
@@ -1429,12 +1462,12 @@ impl EmitState {
 			// #3605).
 			let lent_on = self.facts.reborrowed_args.contains(node_key(args[0]))
 				|| match args[0] {
-					Expr::Variable(name, _) => self.changes_in_place(
-						scope.function,
-						emit_text(world, name),
-					),
-					else => false,
-				}
+				Expr::Variable(name, _) => self.changes_in_place(
+					scope.function,
+					emit_text(world, name),
+				),
+				else => false,
+			}
 			out.push(if big { "simd::store_be_proven(" } else { "simd::store_proven(" })
 			out.open_unsafe(walk.in_program_unsafe)
 			let lent = if lent_on { "&mut *" } else { "&mut " }
@@ -1960,20 +1993,20 @@ impl EmitState {
 				// plain call, unless the type picks a walking copy.
 				if self.facts.plain_bracket_calls.contains(node_key(base))
 					&& !self.facts.unrolled_calls.contains_key(node_key(base)) {
-						self.emit_core_call_inner(
-							world,
-							walk,
-							out,
-							host,
-							base,
-							args,
-							config,
-							depth,
-							flow,
-							scope,
-						)
-						return
-					}
+					self.emit_core_call_inner(
+						world,
+						walk,
+						out,
+						host,
+						base,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					return
+				}
 			},
 			else => {},
 		}
@@ -2328,28 +2361,28 @@ impl EmitState {
 				// D12): `Yml::block(text, 2; c: Ctx::BlockOut)`.
 				if segments.len() == 2
 					&& self.grammars.contains_key(emit_text(world, segments[0])) {
-						let parallelism = host.parallelism()
-						let mut values: Vec[Expr] = []
-						for i in 1..<args.len() {
-							values.push(args[i].clone())
-						}
-						self.emit_core_grammar_entry(
-							world,
-							walk,
-							out,
-							host,
-							segments[0],
-							segments[1],
-							args[0],
-							values,
-							config,
-							parallelism,
-							depth,
-							flow,
-							scope,
-						)
-						return true
+					let parallelism = host.parallelism()
+					let mut values: Vec[Expr] = []
+					for i in 1..<args.len() {
+						values.push(args[i].clone())
 					}
+					self.emit_core_grammar_entry(
+						world,
+						walk,
+						out,
+						host,
+						segments[0],
+						segments[1],
+						args[0],
+						values,
+						config,
+						parallelism,
+						depth,
+						flow,
+						scope,
+					)
+					return true
+				}
 				// **Or a grammar of another file of this package** (#2233),
 				// `Rust::file(text)`, entered as a package's is, without
 				// the package's name in front.
@@ -2464,11 +2497,11 @@ impl EmitState {
 						if !table
 							&& emit_text(world, c.name) == "words"
 							&& !options.contains("words") {
-								out.push(", ::std::option::Option::Some(nikaia_std::winnow_grammar::InternerContext::clone(&")
-								self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
-								out.push("))")
-								table = true
-							}
+							out.push(", ::std::option::Option::Some(nikaia_std::winnow_grammar::InternerContext::clone(&")
+							self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
+							out.push("))")
+							table = true
+						}
 					}
 					if !table {
 						out.push(", ::std::option::Option::None")
@@ -2875,8 +2908,8 @@ impl EmitState {
 				if made_in_the_call(later)
 					&& !emit_arg_is_closure(later)
 					&& self.emit_lends_mut(world, later, name) {
-						last = j
-					}
+					last = j
+				}
 				j += 1
 			}
 		}
@@ -2893,8 +2926,8 @@ impl EmitState {
 							&& made_in_the_call(later)
 							&& !emit_arg_is_closure(later)
 							&& emit_mentions(world, later, lent_name) {
-								last = j
-							}
+							last = j
+						}
 						j += 1
 					}
 				}
@@ -2908,8 +2941,8 @@ impl EmitState {
 				&& made_in_the_call(arg)
 				&& !emit_arg_is_closure(arg)
 				&& !self.facts.mut_args.contains(node_key(arg)) {
-					hoisted.push(k)
-				}
+				hoisted.push(k)
+			}
 			k += 1
 		}
 		return hoisted
@@ -2941,8 +2974,8 @@ impl EmitState {
 		}
 		if self.facts.path_holes.contains_key(node_key(args[0]))
 			|| emit_mentions(world, args[0], local) {
-				return false
-			}
+			return false
+		}
 		return match args[0] {
 			Expr::LitInterpolated { parts, .. } => emit_leaf_has_holes(parts),
 			else => false,
@@ -2963,8 +2996,8 @@ impl EmitState {
 		if !callee.starts_with("Vec::")
 			&& !callee.starts_with("String::")
 			&& !callee.starts_with("collections::HashMap::") {
-				return ""
-			}
+			return ""
+		}
 		if outside {
 			return "Outside"
 		}
@@ -3195,26 +3228,26 @@ impl EmitState {
 			&& args.len() == 1
 			&& walk.hoisted_args == null
 			&& (name == "starts_with" || name == "ends_with" || name == "contains") {
-				let callee = self.facts.method_callees[on_node] ?? ""
-				let text = receiver ?? return
-				if (callee == f"str::{name}" || callee == f"String::{name}")
-					&& self.emit_format_compared(
-						world,
-						walk,
-						out,
-						host,
-						name,
-						text,
-						args[0],
-						true,
-						true,
-						depth,
-						flow,
-						scope,
-					) {
-						return
-					}
-			}
+			let callee = self.facts.method_callees[on_node] ?? ""
+			let text = receiver ?? return
+			if (callee == f"str::{name}" || callee == f"String::{name}")
+				&& self.emit_format_compared(
+					world,
+					walk,
+					out,
+					host,
+					name,
+					text,
+					args[0],
+					true,
+					true,
+					depth,
+					flow,
+					scope,
+				) {
+					return
+				}
+		}
 		// **A grammar is entered by an ordinary call** (ADR-grammar-syntax-v1 D5); the dot is
 		// gone (ADR-140 D3). `NK1147` is what a program meets; this is here so
 		// that a caller who lowers without checking gets the same sentence.
@@ -3348,8 +3381,8 @@ impl EmitState {
 		if name != "join"
 			&& name != "set"
 			&& (self.facts.method_callees[on_node]?.clone() ?? "").ends_with("(within)") {
-				deadline = emit_call_option_named(world, config, "within")
-			}
+			deadline = emit_call_option_named(world, config, "within")
+		}
 		// **A cut of a text's own bytes is text where its two ends are**
 		// (Part I 2.6, #1870): `s.bytes[a..<b].text()` is `std`'s
 		// `bytes::text_of_a_cut` of the text (`&*`, whichever text it is),
@@ -3361,55 +3394,55 @@ impl EmitState {
 			&& name == "text"
 			&& args.len() == 0
 			&& (self.facts.method_callees[on_node]?.clone() ?? "Bytes::text").ends_with("Bytes::text") {
-				let cut = receiver ?? return
-				match cut {
-					Expr::Index { base, index, .. } => {
-						let ranged = match index {
-							Expr::Range { .. } => true,
-							else => false,
-						}
-						if ranged && self.facts.text_bytes.contains(node_key(base)) {
-							match base {
-								Expr::Field { base: text, .. } => {
-									if emit_pure_place(text) {
-										out.push("nikaia_std::bytes::text_of_a_cut(&*")
-										self.emit_core_postfix_base(
-											world,
-											walk,
-											out,
-											host,
-											text,
-											depth,
-											flow,
-											scope,
-										)
-										out.push(", ")
-										self.emit_expr(
-											world,
-											walk,
-											out,
-											host,
-											cut,
-											depth,
-											flow,
-											scope,
-										)
-										out.push(")")
-										if flow.can_throw
-											&& !flow.caught
-											&& self.method_can_fail(on_node) {
-												out.push("?")
-											}
-										return
+			let cut = receiver ?? return
+			match cut {
+				Expr::Index { base, index, .. } => {
+					let ranged = match index {
+						Expr::Range { .. } => true,
+						else => false,
+					}
+					if ranged && self.facts.text_bytes.contains(node_key(base)) {
+						match base {
+							Expr::Field { base: text, .. } => {
+								if emit_pure_place(text) {
+									out.push("nikaia_std::bytes::text_of_a_cut(&*")
+									self.emit_core_postfix_base(
+										world,
+										walk,
+										out,
+										host,
+										text,
+										depth,
+										flow,
+										scope,
+									)
+									out.push(", ")
+									self.emit_expr(
+										world,
+										walk,
+										out,
+										host,
+										cut,
+										depth,
+										flow,
+										scope,
+									)
+									out.push(")")
+									if flow.can_throw
+										&& !flow.caught
+										&& self.method_can_fail(on_node) {
+										out.push("?")
 									}
-								},
-								else => {},
-							}
+									return
+								}
+							},
+							else => {},
 						}
-					},
-					else => {},
-				}
+					}
+				},
+				else => {},
 			}
+		}
 		// **The text form of text is the text** (ADR-text-representation-v2 D8): nothing is called,
 		// and whether it is lent, built or handed over is decided around it as for
 		// any other text.
@@ -3459,7 +3492,8 @@ impl EmitState {
 		// **Formatted text appended is formatted into the text** (#2382):
 		// `s.push_str(f"…{x}…")` writes into `s`, without the `String` a
 		// `format!` would make, copy from and drop.
-		if args.len() == 1 && self.emit_call_formatted_into(world, walk, receiver, on_node, name, args) {
+		if args.len() == 1
+			&& self.emit_call_formatted_into(world, walk, receiver, on_node, name, args) {
 			let text = args[0]
 			match text {
 				Expr::LitInterpolated { parts, .. } => {
@@ -3498,19 +3532,19 @@ impl EmitState {
 		if receiver != null
 			&& (name == "replace" || name == "replacen")
 			&& (self.facts.replaced_in_place.contains(on_node) || self.facts.consumed_last_uses.contains(on_node)) {
-				let text = receiver ?? return
-				let call: String = if name == "replacen" { "replacedn" } else { "replaced" }
-				out.push(f"nikaia_std::search::{call}(")
-				self.emit_core_nested(world, walk, out, host, text, 255, depth, flow, scope)
-				let mut i = 0
-				for arg in args {
-					out.push(if i < 2 { ", &" } else { ", " })
-					self.emit_core_nested(world, walk, out, host, arg, 255, depth, flow, scope)
-					i += 1
-				}
-				out.push(")")
-				return
+			let text = receiver ?? return
+			let call: String = if name == "replacen" { "replacedn" } else { "replaced" }
+			out.push(f"nikaia_std::search::{call}(")
+			self.emit_core_nested(world, walk, out, host, text, 255, depth, flow, scope)
+			let mut i = 0
+			for arg in args {
+				out.push(if i < 2 { ", &" } else { ", " })
+				self.emit_core_nested(world, walk, out, host, arg, 255, depth, flow, scope)
+				i += 1
 			}
+			out.push(")")
+			return
+		}
 		// **Owned text is lent to a pattern** (D28, `owned_patterns`): `&` in
 		// front of it, as for any `ref String` parameter. `replace`'s
 		// replacement is lent the same way (#877). A block's text is lent as
@@ -3521,37 +3555,37 @@ impl EmitState {
 		if receiver != null
 			&& lent_pattern
 			&& self.facts.owned_patterns.contains(node_key(args[0])) {
-				let text = receiver ?? return
-				let plain = if self.on_block_types() { "&*" } else { "&" }
-				let kept = if self.on_block_types() { "&**" } else { "&*" }
-				let lend = if self.emit_stmt_a_kept_name(world, walk, args[0]) { kept } else {
+			let text = receiver ?? return
+			let plain = if self.on_block_types() { "&*" } else { "&" }
+			let kept = if self.on_block_types() { "&**" } else { "&*" }
+			let lend = if self.emit_stmt_a_kept_name(world, walk, args[0]) { kept } else {
+				plain
+			}
+			// `replace` answers Rust's `String`, made a block's text.
+			let made = name == "replace"
+			if made {
+				out.push(block_text_open(self.on_block_types()))
+			}
+			self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
+			out.push(f".{name}({lend}")
+			self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+			if args.len() == 2 {
+				let lend_second = if self.emit_stmt_a_kept_name(
+					world,
+					walk,
+					args[1],
+				) { kept } else {
 					plain
 				}
-				// `replace` answers Rust's `String`, made a block's text.
-				let made = name == "replace"
-				if made {
-					out.push(block_text_open(self.on_block_types()))
-				}
-				self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
-				out.push(f".{name}({lend}")
-				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-				if args.len() == 2 {
-					let lend_second = if self.emit_stmt_a_kept_name(
-						world,
-						walk,
-						args[1],
-					) { kept } else {
-						plain
-					}
-					out.push(f", {lend_second}")
-					self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
-				}
-				out.push(")")
-				if made {
-					out.push(block_text_close(self.on_block_types()))
-				}
-				return
+				out.push(f", {lend_second}")
+				self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
 			}
+			out.push(")")
+			if made {
+				out.push(block_text_close(self.on_block_types()))
+			}
+			return
+		}
 		// **A view of text handed to a pattern of `str`** (#490,
 		// `view_patterns`): on the block types it may be a `&Text`, lent
 		// as the `str` it holds, and so is `replace`'s replacement, whatever
@@ -3560,26 +3594,26 @@ impl EmitState {
 			&& lent_pattern
 			&& self.on_block_types()
 			&& self.facts.view_patterns.contains(node_key(args[0])) {
-				let text = receiver ?? return
-				let made = name == "replace"
-				if made {
-					out.push(block_text_open(true))
-				}
-				self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
-				out.push(f".{name}(AsRef::<str>::as_ref(")
-				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-				out.push(")")
-				if args.len() == 2 {
-					out.push(", AsRef::<str>::as_ref(&(")
-					self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
-					out.push("))")
-				}
-				out.push(")")
-				if made {
-					out.push(block_text_close(true))
-				}
-				return
+			let text = receiver ?? return
+			let made = name == "replace"
+			if made {
+				out.push(block_text_open(true))
 			}
+			self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
+			out.push(f".{name}(AsRef::<str>::as_ref(")
+			self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+			out.push(")")
+			if args.len() == 2 {
+				out.push(", AsRef::<str>::as_ref(&(")
+				self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
+				out.push("))")
+			}
+			out.push(")")
+			if made {
+				out.push(block_text_close(true))
+			}
+			return
+		}
 		// **A text lent with `ref` to a pattern of `str`** (#490): on the
 		// block types `ref t` of a block's text is a `&Text`, which Rust's
 		// `Pattern` does not take; `&*` lends the `str` it holds.
@@ -3587,52 +3621,52 @@ impl EmitState {
 			&& lent_pattern
 			&& self.on_block_types()
 			&& (self.facts.method_callees[on_node]?.starts_with("str::") ?? false) {
-				let lent = match args[0] {
-					Expr::Unary { op: UnaryOp::Ref, expr, .. } => expr,
-					else => null,
-				}
-				match lent {
-					text_arg => {
-						let text = receiver ?? return
-						let made = name == "replace"
-						if made {
-							out.push(block_text_open(true))
-						}
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							text,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(f".{name}(&*")
-						self.emit_core_nested(
-							world,
-							walk,
-							out,
-							host,
-							text_arg,
-							255,
-							depth,
-							flow,
-							scope,
-						)
-						if args.len() == 2 {
-							out.push(", ")
-							self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
-						}
-						out.push(")")
-						if made {
-							out.push(block_text_close(true))
-						}
-						return
-					},
-					null => {},
-				}
+			let lent = match args[0] {
+				Expr::Unary { op: UnaryOp::Ref, expr, .. } => expr,
+				else => null,
 			}
+			match lent {
+				text_arg => {
+					let text = receiver ?? return
+					let made = name == "replace"
+					if made {
+						out.push(block_text_open(true))
+					}
+					self.emit_core_postfix_base(
+						world,
+						walk,
+						out,
+						host,
+						text,
+						depth,
+						flow,
+						scope,
+					)
+					out.push(f".{name}(&*")
+					self.emit_core_nested(
+						world,
+						walk,
+						out,
+						host,
+						text_arg,
+						255,
+						depth,
+						flow,
+						scope,
+					)
+					if args.len() == 2 {
+						out.push(", ")
+						self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
+					}
+					out.push(")")
+					if made {
+						out.push(block_text_close(true))
+					}
+					return
+				},
+				null => {},
+			}
+		}
 		// **Where the container stays the caller's, `drain` empties it** (#564,
 		// ADR-views-v5 D3, D5): `drain(..)` neither takes the elements away nor hands
 		// out owned ones, and leaves the list empty in the caller's hands.
@@ -3641,30 +3675,30 @@ impl EmitState {
 			let on = receiver ?? return
 			if self.stays_the_callers(world, scope.function, on)
 				|| self.facts.kept_drains.contains(node_key(on)) {
-					if self.facts.take_drains.contains(node_key(on)) {
-						// A `mut` parameter itself is `&mut` already: taken as it is,
-						// not lent again (ADR-386 D2, ADR-views-v5 D3).
-						let lent = match on {
-							Expr::Variable(name, _) => self.changes_in_place(
-								scope.function,
-								emit_text(world, name),
-							),
-							else => false,
-						}
-						out.push(if lent { "std::mem::take(" } else { "std::mem::take(&mut " })
-						self.emit_core_postfix_base(world, walk, out, host, on, depth, flow, scope)
-						out.push(").into_iter()")
-						return
+				if self.facts.take_drains.contains(node_key(on)) {
+					// A `mut` parameter itself is `&mut` already: taken as it is,
+					// not lent again (ADR-386 D2, ADR-views-v5 D3).
+					let lent = match on {
+						Expr::Variable(name, _) => self.changes_in_place(
+							scope.function,
+							emit_text(world, name),
+						),
+						else => false,
 					}
+					out.push(if lent { "std::mem::take(" } else { "std::mem::take(&mut " })
 					self.emit_core_postfix_base(world, walk, out, host, on, depth, flow, scope)
-					// A map's `drain` takes no range (#707).
-					if self.facts.map_drains.contains(node_key(on)) {
-						out.push(".drain()")
-					} else {
-						out.push(".drain(..)")
-					}
+					out.push(").into_iter()")
 					return
 				}
+				self.emit_core_postfix_base(world, walk, out, host, on, depth, flow, scope)
+				// A map's `drain` takes no range (#707).
+				if self.facts.map_drains.contains(node_key(on)) {
+					out.push(".drain()")
+				} else {
+					out.push(".drain(..)")
+				}
+				return
+			}
 		}
 		// **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v4
 		// D4): the elements are the copy, and no list is built in between. Into
@@ -3757,71 +3791,73 @@ impl EmitState {
 			&& args.len() == 1
 			&& receiver != null
 			&& self.facts.slice_extends.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				let grown = self.grown_place(on_node)
-				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
-				// A written-out list is an array and a cut a run of the list or
-				// of a `Bytes`: lent, either reads as a slice.
-				out.push(if grown != "" { ".extend_from_slice_in(&" } else {
-					".extend_from_slice(&"
-				})
-				// Written as it reads: the items are copied, so a cut of a `Bytes`
-				// is its slice and not a `Bytes` made to hold it.
-				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
-				out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
-				return
-			}
+			let target = receiver ?? return
+			let grown = self.grown_place(on_node)
+			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+			// A written-out list is an array and a cut a run of the list or
+			// of a `Bytes`: lent, either reads as a slice.
+			out.push(if grown != "" { ".extend_from_slice_in(&" } else {
+				".extend_from_slice(&"
+			})
+			// Written as it reads: the items are copied, so a cut of a `Bytes`
+			// is its slice and not a `Bytes` made to hold it.
+			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
+			return
+		}
 		// **`m.extend(other.clone())` of a map** (ADR-collections-v4 D6, D4):
 		// each pair is the copy, and no map is built in between.
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
 			&& self.facts.map_clones.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				let grown = self.grown_place(on_node)
-				match args[0] {
-					Expr::MethodCall { receiver: source, .. } => {
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							target,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(if grown != "" { ".extend_in(" } else { ".extend(" })
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							source,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(".iter().map(|(key, value)| (key.clone(), value.clone()))")
-						out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
-						return
-					},
-					else => {},
-				}
+			let target = receiver ?? return
+			let grown = self.grown_place(on_node)
+			match args[0] {
+				Expr::MethodCall { receiver: source, .. } => {
+					self.emit_core_postfix_base(
+						world,
+						walk,
+						out,
+						host,
+						target,
+						depth,
+						flow,
+						scope,
+					)
+					out.push(if grown != "" { ".extend_in(" } else { ".extend(" })
+					self.emit_core_postfix_base(
+						world,
+						walk,
+						out,
+						host,
+						source,
+						depth,
+						flow,
+						scope,
+					)
+					out.push(".iter().map(|(key, value)| (key.clone(), value.clone()))")
+					out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else {
+						")"
+					})
+					return
+				},
+				else => {},
 			}
+		}
 		// **`s.extend(NAMES)` of a `comptime` array of text into owned text**
 		// (#966): the constant is `[&str; N]`, each item becomes a `String`.
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
 			&& self.facts.text_extends.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
-				out.push(".extend(")
-				self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
-				out.push(f".iter().map(|item| {block_text_open(self.on_block_types())}item.to_string(){block_text_close(self.on_block_types())}))")
-				return
-			}
+			let target = receiver ?? return
+			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+			out.push(".extend(")
+			self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
+			out.push(f".iter().map(|item| {block_text_open(self.on_block_types())}item.to_string(){block_text_close(self.on_block_types())}))")
+			return
+		}
 		// **A copy of a struct of views kept past its scope is a buffer of
 		// its own** (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): its
 		// text is copied into the keep the plan names (ADR-tether-v1 D9-D11,
@@ -3916,8 +3952,8 @@ impl EmitState {
 				&& !flow.caught
 				&& self.emit_async_tasks_channel(scope.channel)
 				!= "std::boxed::Box<dyn std::error::Error>" {
-					written = "join_within_typed"
-				}
+				written = "join_within_typed"
+			}
 		} else if deadline.len() > 0 {
 			written = f"{name}_within"
 		}
@@ -3963,77 +3999,18 @@ impl EmitState {
 		if name == "par_iter"
 			&& args.len() == 0
 			&& emit_candidates(self.own_contracts, "par_iter").len() == 0 {
-				let piece = emit_call_option_named(world, config, "piece")
-				// **`limit:`, `within:` and `admission:` go with the walk to the
-				// step that ends it** (ADR-async-v7 D15, D27).
-				let limit = emit_call_option_named(world, config, "limit")
-				let within = emit_call_option_named(world, config, "within")
-				let admission = emit_call_option_named(world, config, "admission")
-				// **`stack_bytes:` gives the walk's workers their stack**
-				// (ADR-host-primitives-v1 D2), set on the walk as `stacked`.
-				let stack = emit_call_option_named(world, config, "stack_bytes")
-				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 || stack.len() > 0 {
-					if self.par_on_cores(host) {
-						out.push("nikaia_std::par::gated(&")
-						self.emit_core_receiver(
-							world,
-							walk,
-							out,
-							host,
-							receiver,
-							depth,
-							flow,
-							scope,
-							false,
-						)
-					} else {
-						out.push("nikaia_std::par::gated_in_order(")
-						self.emit_core_receiver(
-							world,
-							walk,
-							out,
-							host,
-							receiver,
-							depth,
-							flow,
-							scope,
-							false,
-						)
-						out.push(".iter()")
-					}
-					let strategy = admission.len() > 0
-					for option in [piece, limit, within, admission] {
-						if option.len() > 0 {
-							out.push(", Some(")
-							self.emit_expr(world, walk, out, host, option[0], depth, flow, scope)
-							out.push(")")
-						} else {
-							out.push(", None")
-						}
-					}
-					if !strategy {
-						out.push("::<nikaia_std::task::Adaptive>")
-					}
-					out.push(")")
-					if stack.len() > 0 {
-						out.push(".stacked(")
-						self.emit_expr(world, walk, out, host, stack[0], depth, flow, scope)
-						out.push(")")
-					}
-					if boxed {
-						out.push(")")
-					}
-					if settled {
-						out.push(")")
-					}
-					return
-				}
+			let piece = emit_call_option_named(world, config, "piece")
+			// **`limit:`, `within:` and `admission:` go with the walk to the
+			// step that ends it** (ADR-async-v7 D15, D27).
+			let limit = emit_call_option_named(world, config, "limit")
+			let within = emit_call_option_named(world, config, "within")
+			let admission = emit_call_option_named(world, config, "admission")
+			// **`stack_bytes:` gives the walk's workers their stack**
+			// (ADR-host-primitives-v1 D2), set on the walk as `stacked`.
+			let stack = emit_call_option_named(world, config, "stack_bytes")
+			if limit.len() > 0 || within.len() > 0 || admission.len() > 0 || stack.len() > 0 {
 				if self.par_on_cores(host) {
-					if piece.len() > 0 {
-						out.push("nikaia_std::par::iter_in_pieces(&")
-					} else {
-						out.push("nikaia_std::par::iter(&")
-					}
+					out.push("nikaia_std::par::gated(&")
 					self.emit_core_receiver(
 						world,
 						walk,
@@ -4046,9 +4023,7 @@ impl EmitState {
 						false,
 					)
 				} else {
-					if piece.len() > 0 {
-						out.push("nikaia_std::par::pieced(")
-					}
+					out.push("nikaia_std::par::gated_in_order(")
 					self.emit_core_receiver(
 						world,
 						walk,
@@ -4062,11 +4037,23 @@ impl EmitState {
 					)
 					out.push(".iter()")
 				}
-				if piece.len() > 0 {
-					out.push(", ")
-					self.emit_expr(world, walk, out, host, piece[0], depth, flow, scope)
+				let strategy = admission.len() > 0
+				for option in [piece, limit, within, admission] {
+					if option.len() > 0 {
+						out.push(", Some(")
+						self.emit_expr(world, walk, out, host, option[0], depth, flow, scope)
+						out.push(")")
+					} else {
+						out.push(", None")
+					}
 				}
-				if self.par_on_cores(host) || piece.len() > 0 {
+				if !strategy {
+					out.push("::<nikaia_std::task::Adaptive>")
+				}
+				out.push(")")
+				if stack.len() > 0 {
+					out.push(".stacked(")
+					self.emit_expr(world, walk, out, host, stack[0], depth, flow, scope)
 					out.push(")")
 				}
 				if boxed {
@@ -4077,36 +4064,85 @@ impl EmitState {
 				}
 				return
 			}
+			if self.par_on_cores(host) {
+				if piece.len() > 0 {
+					out.push("nikaia_std::par::iter_in_pieces(&")
+				} else {
+					out.push("nikaia_std::par::iter(&")
+				}
+				self.emit_core_receiver(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					depth,
+					flow,
+					scope,
+					false,
+				)
+			} else {
+				if piece.len() > 0 {
+					out.push("nikaia_std::par::pieced(")
+				}
+				self.emit_core_receiver(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					depth,
+					flow,
+					scope,
+					false,
+				)
+				out.push(".iter()")
+			}
+			if piece.len() > 0 {
+				out.push(", ")
+				self.emit_expr(world, walk, out, host, piece[0], depth, flow, scope)
+			}
+			if self.par_on_cores(host) || piece.len() > 0 {
+				out.push(")")
+			}
+			if boxed {
+				out.push(")")
+			}
+			if settled {
+				out.push(")")
+			}
+			return
+		}
 		// **`par_pieces(sep)` cuts bytes into pieces claimed on every core at
 		// `yes`, and walks the same pieces in order at `no`** (ADR-372 D3, D4,
 		// D7); `piece:` is read at both.
 		if name == "par_pieces"
 			&& args.len() == 1
 			&& emit_candidates(self.own_contracts, "par_pieces").len() == 0 {
-				let piece = emit_call_option_named(world, config, "piece")
-				if self.par_on_cores(host) {
-					out.push("nikaia_std::par::pieces(&")
-				} else {
-					out.push("nikaia_std::par::pieces_in_order(&")
-				}
-				self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
-				out.push(", ")
-				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
-				if piece.len() > 0 {
-					out.push(", Some(")
-					self.emit_expr(world, walk, out, host, piece[0], depth, flow, scope)
-					out.push("))")
-				} else {
-					out.push(", None)")
-				}
-				if boxed {
-					out.push(")")
-				}
-				if settled {
-					out.push(")")
-				}
-				return
+			let piece = emit_call_option_named(world, config, "piece")
+			if self.par_on_cores(host) {
+				out.push("nikaia_std::par::pieces(&")
+			} else {
+				out.push("nikaia_std::par::pieces_in_order(&")
 			}
+			self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+			out.push(", ")
+			self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
+			if piece.len() > 0 {
+				out.push(", Some(")
+				self.emit_expr(world, walk, out, host, piece[0], depth, flow, scope)
+				out.push("))")
+			} else {
+				out.push(", None)")
+			}
+			if boxed {
+				out.push(")")
+			}
+			if settled {
+				out.push(")")
+			}
+			return
+		}
 		// **A set of one to three bytes written at `find_all` is fixed when the
 		// program is compiled** (ADR-375 D2): `nikaia_std::bytes::Few`, which
 		// compares each block with its bytes directly, with no way to look up
@@ -4114,49 +4150,49 @@ impl EmitState {
 		if name == "find_all"
 			&& args.len() == 1
 			&& emit_candidates(self.own_contracts, "find_all").len() == 0 {
-				let few = emit_call_few_bytes(world, args[0])
-				if few.len() > 0 {
-					self.emit_core_receiver(
-						world,
-						walk,
-						out,
-						host,
-						receiver,
-						depth,
-						flow,
-						scope,
-						false,
-					)
-					out.push(".find_all(nikaia_std::bytes::Few([")
-					let mut first = true
-					for item in few {
-						if !first {
-							out.push(", ")
-						}
-						first = false
-						self.emit_expr(world, walk, out, host, item, depth, flow, scope)
+			let few = emit_call_few_bytes(world, args[0])
+			if few.len() > 0 {
+				self.emit_core_receiver(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					depth,
+					flow,
+					scope,
+					false,
+				)
+				out.push(".find_all(nikaia_std::bytes::Few([")
+				let mut first = true
+				for item in few {
+					if !first {
+						out.push(", ")
 					}
-					out.push("]), ")
-					let from = emit_call_option_named(world, config, "from")
-					if from.len() > 0 {
-						self.emit_expr(world, walk, out, host, from[0], depth, flow, scope)
-					} else {
-						out.push("0")
-					}
-					out.push(", ")
-					let scan = emit_call_option_named(world, config, "scan")
-					if scan.len() > 0 {
-						self.emit_expr(world, walk, out, host, scan[0], depth, flow, scope)
-					} else {
-						out.push("nikaia_std::bytes::Scan::ByBlock")
-					}
-					out.push(")")
-					if settled {
-						out.push(")")
-					}
-					return
+					first = false
+					self.emit_expr(world, walk, out, host, item, depth, flow, scope)
 				}
+				out.push("]), ")
+				let from = emit_call_option_named(world, config, "from")
+				if from.len() > 0 {
+					self.emit_expr(world, walk, out, host, from[0], depth, flow, scope)
+				} else {
+					out.push("0")
+				}
+				out.push(", ")
+				let scan = emit_call_option_named(world, config, "scan")
+				if scan.len() > 0 {
+					self.emit_expr(world, walk, out, host, scan[0], depth, flow, scope)
+				} else {
+					out.push("nikaia_std::bytes::Scan::ByBlock")
+				}
+				out.push(")")
+				if settled {
+					out.push(")")
+				}
+				return
 			}
+		}
 		// **A lambda that pauses, handed to a `std` entry** (ADR-233 D1, D2): the
 		// function the compiler declares for the entry, which takes the
 		// `async` closure the lambda is written as.
@@ -4365,8 +4401,8 @@ impl EmitState {
 			}
 			if (stepping && !on_fused)
 				|| (self.facts.failing_through_calls.get(on_node) ?? 0) == 4 {
-					out.push(".into_iter()")
-				}
+				out.push(".into_iter()")
+			}
 			if name == "len" && on_fused {
 				written = "count"
 			}
@@ -4388,8 +4424,16 @@ impl EmitState {
 			if name == "collect"
 				&& args.len() == 0
 				&& self.facts.text_slot_collects.contains(on_node) {
-					out.push(f".map({{ {emit_slot_text_trait()}|s| __NikaiaSlotText::__nikaia_text(s) }})")
+				out.push(f".map({{ {emit_slot_text_trait()}|s| __NikaiaSlotText::__nikaia_text(s) }})")
+			}
+			// **A method copied on its own type parameters** is called by the
+			// copy's name (#4711); one copied on its owner's keeps its own.
+			if receiver != null {
+				let copy = self.copy_called(walk, on_node)
+				if copy != null {
+					written = emit_copy_own_name(copy ?? "")
 				}
+			}
 			out.push(f".{written}")
 			// **The copy for a build-time receiver** (ADR-specialization-1
 			// D1, #4115): inside a copy, the one for that copy's values.
@@ -4610,11 +4654,11 @@ impl EmitState {
 		// handle** (ADR-tether-v1 D17), as the brackets and a `for` do.
 		if (name == "iter" || name == "first" || name == "last" || name == "get")
 			&& receiver != null {
-				let on = receiver ?? return
-				if self.reads_through_handle(world, walk, scope.function, on) {
-					out.push(".map(|held| held.get())")
-				}
+			let on = receiver ?? return
+			if self.reads_through_handle(world, walk, scope.function, on) {
+				out.push(".map(|held| held.get())")
 			}
+		}
 		// **A sequence's position is an `i64`**, as its count is, reached
 		// through `?.` as well (#4183), where the receiver is the `match`'s
 		// bound `__nikaia_it` and `on_node` names the walk it binds.
@@ -4710,7 +4754,12 @@ impl EmitState {
 		// **A pausing walk's `collect` builds what the declaration names**
 		// (#2993, ADR-collections-v4 D35): the walk's own `collect` gathers a list, as
 		// it is awaited, and that list is made the declared set or map.
-		if name == "collect" && args.len() == 0 && declared && !own && !kept_collect && self.method_pauses(on_node) {
+		if name == "collect"
+			&& args.len() == 0
+			&& declared
+			&& !own
+			&& !kept_collect
+			&& self.method_pauses(on_node) {
 			out.push(if fails { ".map(|__nikaia_all| __nikaia_all.into_iter().collect())" } else {
 				".into_iter().collect()"
 			})
@@ -4718,7 +4767,11 @@ impl EmitState {
 		// **`next` of a stream hands a failed line as its item** (#2975,
 		// ADR-chain-loop-v2 D7): below it is an `Option<Result<..>>`, made
 		// the `Result<Option<..>>` the call fails with.
-		if fails && name == "next" && args.len() == 0 && callee == "Seq::next" && self.method_pauses(on_node) {
+		if fails
+			&& name == "next"
+			&& args.len() == 0
+			&& callee == "Seq::next"
+			&& self.method_pauses(on_node) {
 			out.push(".transpose()")
 		}
 		if flow.can_throw && !flow.caught && fails {
@@ -4888,8 +4941,8 @@ impl EmitState {
 		if name == "fold" && args.len() != 2
 			|| bare && args.len() != 0
 			|| !bare && name != "fold" && args.len() != 1 {
-				return false
-			}
+			return false
+		}
 		// **A `sum` adds up the number the checker settled** (#1007); one
 		// of no number is the general walk's.
 		let summed = self.facts.summed[on_node] ?? ""
@@ -4965,7 +5018,10 @@ impl EmitState {
 						if plain || failing != null || given.len() != 1 {
 							return false
 						}
-						failing = self.facts.failing_through_lambdas.get(node_key(given[0]))?.clone() ?? return false
+						failing = self.facts.failing_through_lambdas
+							.get(node_key(given[0]))
+							?.clone()
+							?? return false
 					}
 				},
 				else => {},
@@ -5175,7 +5231,9 @@ impl EmitState {
 				out.push(".await")
 			}
 			let ended = if name == "any" { "true" } else { "false" }
-			out.push(if plain { f" {{ return {ended}; }} " } else { f" {{ return Ok({ended}); }} " })
+			out.push(if plain { f" {{ return {ended}; }} " } else {
+				f" {{ return Ok({ended}); }} "
+			})
 		} else if name == "sum" {
 			out.push(f"__nikaia_sum += {taken}; ")
 		} else if name == "find" {
@@ -5260,8 +5318,8 @@ impl EmitState {
 	) -> bool sync throws {
 		if walk.hoisted_args != null
 			|| !["count", "sum", "any", "all", "fold", "find", "collect", "join"].contains(name) {
-				return false
-			}
+			return false
+		}
 		let on = receiver ?? return false
 		let summed = self.facts.summed[on_node] ?? ""
 		if name == "sum" && summed == "" {
@@ -5271,20 +5329,20 @@ impl EmitState {
 		// names, or a type's own, is the general walk's.
 		if name == "collect"
 			&& (args.len() != 0 || self.facts.collected_into.contains(node_key(on)) || (self.facts.method_callees[on_node]?.clone() ?? "") != "Seq::collect") {
-				return false
-			}
+			return false
+		}
 		// A walk whose failures are kept, or of failing elements, gathers
 		// them (the general walk's).
 		if self.facts.kept_failure_ends.contains(on_node)
 			|| self.facts.failing_item_receivers.contains_key(on_node) {
-				return false
-			}
+			return false
+		}
 		// **Each walk's arguments, as the checker settled them** (#2946).
 		if name == "fold" && args.len() != 2
 			|| (name == "any" || name == "all" || name == "find" || name == "join")
-				&& args.len() != 1 {
-				return false
-			}
+			&& args.len() != 1 {
+			return false
+		}
 		if !self.emit_list_step_plain(on_node, name, args) {
 			return false
 		}
@@ -5329,8 +5387,8 @@ impl EmitState {
 			&& !counted_range
 			&& !emit_chain_over_a_list(self.facts, root)
 			&& steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
-				return false
-			}
+			return false
+		}
 		// **A `HashSet`'s cursor stays the adapters' but where it is
 		// collected or joined** (D6 rule 4): its own `fold` walks the table
 		// faster than `next`, `hs.iter().map(f).sum()` took 0.9 % more as a
@@ -5342,8 +5400,8 @@ impl EmitState {
 		// the lists, past the loop.
 		if (name == "find" || name == "fold" || name == "collect")
 			&& !emit_list_places(world, root, steps) {
-				return false
-			}
+			return false
+		}
 		// **A `count` after a last `filter` adds the condition** (D4, D6
 		// rule 4): no branch per element, as the language below's own count
 		// of a filter; the `skip`s behind it are taken off the count at the
@@ -5634,8 +5692,8 @@ impl EmitState {
 		// rule 4): it took 3.8 % more as a loop (21.9 M against 21.1 M).
 		if emit_chain_a_kept_range(self.facts, root)
 			&& steps.iter().any(fn(step) { emit_list_step_name(world, step) == "filter" }) {
-				return false
-			}
+			return false
+		}
 		let mut heads = EmitOut::empty()
 		let mut checks = EmitOut::empty()
 		out.push("{ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
@@ -5702,8 +5760,8 @@ impl EmitState {
 		if self.method_pauses(on)
 			|| self.method_can_fail(on)
 			|| (self.facts.failing_through_calls.get(on) ?? 0) != 0 {
-				return false
-			}
+			return false
+		}
 		if emit_call_pausing_entry(self.facts, args).0 != 0 {
 			return false
 		}
@@ -5879,10 +5937,10 @@ impl EmitState {
 					&& emit_text(world, method) == "iter"
 					&& self.facts.fused_maps.contains(node_key(receiver))
 					&& self.facts.copied_walks.contains(node_key(root)) {
-						walk.fused.insert(node_key(receiver))
-						self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
-						return false
-					}
+					walk.fused.insert(node_key(receiver))
+					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+					return false
+				}
 				let dereffed = self.facts.copied_walks.contains(node_key(root))
 				if dereffed {
 					walk.dereffed_walks.insert(node_key(root))
@@ -6135,16 +6193,17 @@ impl EmitState {
 		if !["count", "join", "fold", "any", "all", "sum", "find", "max", "min"].contains(name)
 			|| !self.method_pauses(on_node)
 			|| !failing && !["fold", "any", "all", "find", "max", "min"].contains(name) {
-				return false
-			}
+			return false
+		}
 		// **Each walk's arguments, as the checker settled them** (#2946):
 		// `fold` an initial value and a lambda, `join` a separator, `any`,
 		// `all` and `find` a lambda, `sum`, `max` and `min` none.
 		if name == "fold" && args.len() != 2
-			|| (name == "join" || name == "any" || name == "all" || name == "find") && args.len() != 1
+			|| (name == "join" || name == "any" || name == "all" || name == "find")
+			&& args.len() != 1
 			|| (name == "sum" || name == "max" || name == "min") && args.len() != 0 {
-				return false
-			}
+			return false
+		}
 		// A `sum` of no number the checker settled is the general walk's.
 		let summed = self.facts.summed[on_node] ?? ""
 		if name == "sum" && summed == "" {
@@ -6152,10 +6211,11 @@ impl EmitState {
 		}
 		// A line a lending walk keeps is a view the checker typed as one,
 		// which the turn after it ends: not written here.
-		if (name == "find" || name == "max" || name == "min") && self.facts.lent_walks.contains(on_node)
+		if (name == "find" || name == "max" || name == "min")
+			&& self.facts.lent_walks.contains(on_node)
 			|| !failing && self.facts.lent_walks.contains(on_node) {
-				return false
-			}
+			return false
+		}
 		let callee = self.facts.method_callees[on_node] ?? ""
 		if !callee.starts_with("Seq::") {
 			return false
@@ -6348,7 +6408,8 @@ impl EmitState {
 	) sync throws {
 		// `emit_kept_walk` takes no walk whose arguments are not these
 		// (#2946).
-		if name == "fold" && args.len() != 2 || (name == "any" || name == "all") && args.len() != 1 {
+		if name == "fold" && args.len() != 2
+			|| (name == "any" || name == "all") && args.len() != 1 {
 			throw emit_arity_refused(name, args.len(), flow)
 		}
 		out.push("while let Some(__nikaia_turn) = __nikaia_sequence.lend().await { let __nikaia_view = match __nikaia_turn { None => continue, Some(Ok(__nikaia_view)) => __nikaia_view, Some(Err(__nikaia_error)) => return Err(__nikaia_error) }; ")
@@ -6517,7 +6578,8 @@ impl EmitState {
 	) sync throws {
 		// `emit_kept_walk` takes no walk whose arguments are not these
 		// (#2946).
-		if name == "fold" && args.len() != 2 || (name == "any" || name == "all") && args.len() != 1 {
+		if name == "fold" && args.len() != 2
+			|| (name == "any" || name == "all") && args.len() != 1 {
 			throw emit_arity_refused(name, args.len(), flow)
 		}
 		out.push(if failing {
@@ -6680,8 +6742,8 @@ impl EmitState {
 		if (method_callee?.clone() ?? "") != "Seq::join"
 			|| self.method_pauses(on_node)
 			|| self.method_can_fail(on_node) {
-				return false
-			}
+			return false
+		}
 		let on = receiver ?? return false
 		// The separator is written as the call's argument would be, bound
 		// ahead with the call's others where they are (`emit_core_args`).
@@ -6910,8 +6972,8 @@ impl EmitState {
 		for value in values {
 			if walk.plain_variants.contains_key(node_key(value))
 				|| !emit_plain_chain(self.facts, value, false) {
-					return false
-				}
+				return false
+			}
 		}
 		let mut at = 0
 		for value in values {
@@ -6972,7 +7034,14 @@ impl EmitState {
 					}
 					let one_of = if lists == 0 { "__NikaiaOneOf" } else { f"__NikaiaOneOf{lists}" }
 					let mut out_of_list = EmitOut::empty()
-					if self.emit_stream_variants_named(world, walk, out_of_list, chains, one_of, lists == 0) {
+					if self.emit_stream_variants_named(
+						world,
+						walk,
+						out_of_list,
+						chains,
+						one_of,
+						lists == 0,
+					) {
 						for chain in chains {
 							match chain {
 								Expr::MethodCall { receiver, .. } => {
@@ -7022,9 +7091,9 @@ impl EmitState {
 		let carried = ["map", "then"]
 		if !allowed.contains(name)
 			|| (self.facts.failing_through_calls.get(node_key(on)) ?? 0) != 0
-				&& !carried.contains(name) {
-				return null
-			}
+			&& !carried.contains(name) {
+			return null
+		}
 		let mut found: Vec[Expr] = []
 		let mut start: Expr? = emit_chain_over_stream(world, on, allowed, found)
 		// **A step on a kept chain or a kept stream is a state over it**
@@ -7038,8 +7107,8 @@ impl EmitState {
 				Expr::MethodCall { receiver: before, method, args: given, .. } => {
 					if (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0
 						&& !carried.contains(emit_text(world, method)) {
-							return null
-						}
+						return null
+					}
 					steps.push((before.clone(), emit_text(world, method).clone(), given.clone()))
 				},
 				else => return null,
@@ -7465,38 +7534,41 @@ impl EmitState {
 				if filters {
 					bounds.push(f"F{k}: {calling}({seen}) -> bool")
 					body = f"{body}if let Ok(__nikaia_view) = &__nikaia_item {{ if !(self.__nikaia_step_{k})(__nikaia_view){paused} {{ continue; }} }} "
-				} else if (over == 0 || pausing) && self.facts.failing_lambdas.contains(node_key(args[0])) {
-					// **Over a stream's lines too** (ADR-loop-failure-v2 D1,
-					// #2974): the lambda's channel holds the stream's error
-					// (the checker joined them), so a failed line is lifted
-					// into it, and the items from here on fail in it.
-					let lifted = if over != 0 && !failing { "match __nikaia_error {}" } else {
-						"Err(::core::convert::From::from(__nikaia_error))"
-					}
-					if over == 0 || failing {
-						bounds.push(f"EF{k}: ::core::convert::From<{error}>")
-					}
-					generics.push(f"EF{k}")
-					fields.push(f"__nikaia_failed_{k}: ::core::marker::PhantomData<fn() -> EF{k}>")
-					phantoms.push(f"__nikaia_failed_{k}")
-					error = f"EF{k}"
-					failing = true
-					generics.push(f"U{k}")
-					bounds.push(f"F{k}: {calling}({seen}) -> Result<U{k}, EF{k}>")
-					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
-					phantoms.push(f"__nikaia_out_{k}")
-					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
-					still = false
-					item = f"U{k}"
-				} else {
-					generics.push(f"U{k}")
-					bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
-					fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
-					phantoms.push(f"__nikaia_out_{k}")
-					body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok((self.__nikaia_step_{k})(__nikaia_view){paused}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
-					still = false
-					item = f"U{k}"
-				}
+				} else if (over == 0
+						|| pausing) && self.facts.failing_lambdas.contains(node_key(args[0])) {
+							// **Over a stream's lines too** (ADR-loop-failure-v2 D1,
+							// #2974): the lambda's channel holds the stream's error
+							// (the checker joined them), so a failed line is lifted
+							// into it, and the items from here on fail in it.
+							let lifted = if over != 0 && !failing {
+								"match __nikaia_error {}"
+							} else {
+								"Err(::core::convert::From::from(__nikaia_error))"
+							}
+							if over == 0 || failing {
+								bounds.push(f"EF{k}: ::core::convert::From<{error}>")
+							}
+							generics.push(f"EF{k}")
+							fields.push(f"__nikaia_failed_{k}: ::core::marker::PhantomData<fn() -> EF{k}>")
+							phantoms.push(f"__nikaia_failed_{k}")
+							error = f"EF{k}"
+							failing = true
+							generics.push(f"U{k}")
+							bounds.push(f"F{k}: {calling}({seen}) -> Result<U{k}, EF{k}>")
+							fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+							phantoms.push(f"__nikaia_out_{k}")
+							body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => (self.__nikaia_step_{k})(__nikaia_view){paused}, Err(__nikaia_error) => {lifted} }}; "
+							still = false
+							item = f"U{k}"
+						} else {
+							generics.push(f"U{k}")
+							bounds.push(f"F{k}: {calling}({seen}) -> U{k}")
+							fields.push(f"__nikaia_out_{k}: ::core::marker::PhantomData<fn() -> U{k}>")
+							phantoms.push(f"__nikaia_out_{k}")
+							body = f"{body}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => Ok((self.__nikaia_step_{k})(__nikaia_view){paused}), Err(__nikaia_error) => Err(__nikaia_error) }}; "
+							still = false
+							item = f"U{k}"
+						}
 			}
 		}
 		let mut inits: Vec[String] = []
@@ -7687,7 +7759,8 @@ impl EmitState {
 						// **A lambda that fails** (#2929) hands its failure on
 						// as the item, in the walk's `Result`, a failed line
 						// with it.
-						let fails = (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0
+						let fails = (self.facts.failing_through_calls.get(node_key(before)) ?? 0)
+							!= 0
 						if fails {
 							body.push(f"let {item} = match {item} {{ Ok({view}) => match ")
 						} else {
@@ -7719,8 +7792,8 @@ impl EmitState {
 						}
 						if named == "then_filter"
 							|| emit_call_pausing_entry(self.facts, args).0 != 0 {
-								body.push(".await")
-							}
+							body.push(".await")
+						}
 						if fails {
 							body.push(f" {{ Ok(true) => Ok({view}), Ok(false) => continue, Err(__nikaia_error) => Err(__nikaia_error) }}, Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }}; ")
 						} else {
@@ -7761,7 +7834,8 @@ impl EmitState {
 						body.push(f"let {item} = match {item} {{ Ok({view}) => match __nikaia_other_{k}.next() {{ Some(__nikaia_other) => Ok(({owned}, __nikaia_other)), None => break }}, Err(__nikaia_error) => Err(__nikaia_error) }}; ")
 						still = false
 					} else {
-						let fails = (self.facts.failing_through_calls.get(node_key(before)) ?? 0) != 0
+						let fails = (self.facts.failing_through_calls.get(node_key(before)) ?? 0)
+							!= 0
 						body.push(f"let {item} = match {item} {{ Ok({view}) => ")
 						if !fails {
 							body.push("Ok(")
@@ -7890,8 +7964,8 @@ impl EmitState {
 				|| name == "rev"
 				|| name == "enumerate"
 				|| name == "zip" {
-					return ("", "", "")
-				}
+				return ("", "", "")
+			}
 			if self.emit_call_failing_shunt(on_node, name) {
 				return ("", "", "")
 			}
@@ -7928,8 +8002,8 @@ impl EmitState {
 	fn emit_call_failing_shunt(ref self, on_node: i64, name: String) -> bool {
 		if !self.facts.failing_item_receivers.contains_key(on_node)
 			|| (self.facts.failing_through_calls.get(on_node) ?? 0) != 0 {
-				return false
-			}
+			return false
+		}
 		if self.facts.kept_failure_ends.contains(on_node) || self.method_pauses(on_node) {
 			return false
 		}
@@ -7959,8 +8033,8 @@ impl EmitState {
 			Expr::Field { base: text, .. } => {
 				if !self.facts.text_scalars.contains(node_key(on))
 					|| self.facts.collected_into.contains(node_key(on)) {
-						return false
-					}
+					return false
+				}
 				out.push("nikaia_std::list::scalars(")
 				self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
 				out.push(".chars())")
@@ -8267,24 +8341,24 @@ impl EmitState {
 		if (name == "compare" || name == "eq")
 			&& args.len() == 1
 			&& self.facts.standard_compares.contains_key(node_key(receiver)) {
-				let flags = self.facts.standard_compares[node_key(receiver)] ?? 0
-				if name == "compare" {
-					out.push("std::cmp::Ord::cmp(&")
-				} else {
-					out.push("std::cmp::PartialEq::eq(&")
-				}
-				if flags % 2 == 1 {
-					out.push("*")
-				}
-				self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-				out.push(", &")
-				if (flags / 2) % 2 == 1 {
-					out.push("*")
-				}
-				self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
-				out.push(")")
-				return
+			let flags = self.facts.standard_compares[node_key(receiver)] ?? 0
+			if name == "compare" {
+				out.push("std::cmp::Ord::cmp(&")
+			} else {
+				out.push("std::cmp::PartialEq::eq(&")
 			}
+			if flags % 2 == 1 {
+				out.push("*")
+			}
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			out.push(", &")
+			if (flags / 2) % 2 == 1 {
+				out.push("*")
+			}
+			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		// **`into.add(part)` is the part's own hash** (ADR-010 D12): `into` is
 		// a `&mut dyn Hasher`, lent once more so the standard library's sized
 		// `H` is the reference.
@@ -8304,58 +8378,58 @@ impl EmitState {
 			|| self.facts.consumed_last_uses.contains(node_key(receiver))
 		if (name == "rfind" || (name == "replacen" && !replaced_here))
 			&& self.facts.text_finds.contains(node_key(receiver)) {
-				let module = if name == "rfind" { "text" } else { "search" }
-				out.push(f"nikaia_std::{module}::{name}(&")
-				self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-				let mut i = 0
-				for arg in args {
-					out.push(if i < 2 { ", &" } else { ", " })
-					self.emit_core_nested(world, walk, out, host, arg, 255, depth, flow, scope)
-					i += 1
-				}
-				out.push(")")
-				return
+			let module = if name == "rfind" { "text" } else { "search" }
+			out.push(f"nikaia_std::{module}::{name}(&")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			let mut i = 0
+			for arg in args {
+				out.push(if i < 2 { ", &" } else { ", " })
+				self.emit_core_nested(world, walk, out, host, arg, 255, depth, flow, scope)
+				i += 1
 			}
+			out.push(")")
+			return
+		}
 		// **A cut at positions of its own text is the slice alone**
 		// (ADR-text-positions-v3 D8, D9, #2523): the checker followed each to
 		// the text, unchanged since, so no boundary is checked.
 		if (name == "before" || name == "after" || name == "between" || name == "split_at")
 			&& self.facts.pos_cuts.contains(node_key(node)) {
-				self.emit_pos_cut(world, walk, out, host, receiver, name, args, depth, flow, scope)
-				return
-			}
+			self.emit_pos_cut(world, walk, out, host, receiver, name, args, depth, flow, scope)
+			return
+		}
 		// **`split_at` takes a `text::Pos`** (ADR-text-positions-v3 D3), as a match gives it.
 		if name == "split_at"
 			&& args.len() == 1
 			&& self.facts.text_finds.contains(node_key(receiver)) {
-				out.push("nikaia_std::text::split_at(&")
-				self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-				// An argument: nothing binds looser than the call's own parentheses.
-				out.push(", ")
-				self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
-				out.push(")")
-				return
-			}
+			out.push("nikaia_std::text::split_at(&")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			// An argument: nothing binds looser than the call's own parentheses.
+			out.push(", ")
+			self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		// **A position moves in the unit it names** (ADR-text-positions-v3 D4), handed the
 		// text the checker found it belongs to (D5).
 		if (name == "forward" || name == "back")
 			&& self.facts.pos_moves.contains_key(node_key(node)) {
-				self.emit_pos_move(
-					world,
-					walk,
-					out,
-					host,
-					node,
-					receiver,
-					"",
-					name,
-					config,
-					depth,
-					flow,
-					scope,
-				)
-				return
-			}
+			self.emit_pos_move(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				receiver,
+				"",
+				name,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+			return
+		}
 		// **A position's scalars are counted in its text** (ADR-text-positions-v3
 		// D11): the one the checker followed it to (D5), or in a grammar's
 		// action the input (D7).
@@ -8364,11 +8438,11 @@ impl EmitState {
 		if name == "bytes"
 			&& args.len() == 0
 			&& self.facts.pos_input_bytes.contains(node_key(node)) {
-				out.push("nikaia_std::grammar::position_bytes(_state.origin, ")
-				self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)
-				out.push(")")
-				return
-			}
+			out.push("nikaia_std::grammar::position_bytes(_state.origin, ")
+			self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		if name == "scalars" && args.len() == 0 {
 			if self.facts.pos_input_scalars.contains(node_key(node)) {
 				out.push("nikaia_std::grammar::position_scalars(input, ")
@@ -8397,17 +8471,19 @@ impl EmitState {
 		if name == "split"
 			&& args.len() == 1
 			&& self.facts.bytes_splits.contains(node_key(receiver)) {
-				out.push("nikaia_std::bytes::split(&")
-				self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-				out.push(", ")
-				self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
-				out.push(")")
-				return
-			}
+			out.push("nikaia_std::bytes::split(&")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			out.push(", ")
+			self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		// **`lines` is std's own line search** (#3949): the runtime's
 		// `text_lines`, whose state is the one view of the text left, where
 		// Rust's `str::lines()` kept a searcher with its needle in memory.
-		if name == "lines" && args.len() == 0 && self.facts.text_finds.contains(node_key(receiver)) {
+		if name == "lines"
+			&& args.len() == 0
+			&& self.facts.text_finds.contains(node_key(receiver)) {
 			out.push("nikaia_std::text::text_lines(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(")")
@@ -8480,7 +8556,7 @@ impl EmitState {
 		// by hand**: `matches!(value, Op::Add { .. })`, which fits a variant of
 		// every shape.
 		let variant = walk.reflected(world, receiver, method, "is")
-		let on = walk.specialised_to()
+		let on = walk.reflected_owner(world, receiver)
 		if variant != null && args.len() > 0 && on != null {
 			out.push("matches!(")
 			self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
@@ -8495,7 +8571,7 @@ impl EmitState {
 		let wanted: Vec[String] = ["attribute", "attributes"]
 		for each in wanted {
 			let field = walk.reflected(world, receiver, method, each)
-			let owner = walk.specialised_to()
+			let owner = walk.reflected_owner(world, receiver)
 			if field != null && owner != null {
 				// A field's, or a variant's where the walk is over `T::variants`.
 				let texts = self.emit_call_attributes_of(world, owner ?? "", field ?? "")
@@ -8519,9 +8595,9 @@ impl EmitState {
 			&& name == "full"
 			&& args.len() == 0
 			&& emit_call_named(world, receiver, "error") {
-				out.push("__nikaia_site.full_of(&error)")
-				return
-			}
+			out.push("__nikaia_site.full_of(&error)")
+			return
+		}
 		// **`error.message()` in a handler the box reached** (#2219): the
 		// box has no `message`, and an error's message is what it displays
 		// (an `impl Error` writes its `Display` from `message`), so it is
@@ -8533,13 +8609,13 @@ impl EmitState {
 			&& name == "message"
 			&& args.len() == 0
 			&& emit_call_named(world, receiver, "error") {
-				if self.on_block_types() {
-					out.push("nikaia_std::block::Text::from(error.to_string())")
-				} else {
-					out.push("error.to_string()")
-				}
-				return
+			if self.on_block_types() {
+				out.push("nikaia_std::block::Text::from(error.to_string())")
+			} else {
+				out.push("error.to_string()")
 			}
+			return
+		}
 		// **`x.rotate_left(n)` turns by `n` modulo the width** (#776), and
 		// **`x.wrapping_shl(n)` shifts by `n` modulo the width** (#765): any
 		// integer `n`, handed to Rust's as a `u32`, which Rust takes modulo the
@@ -8556,21 +8632,21 @@ impl EmitState {
 				|| on_type == "u64"
 				|| on_type == "i32"
 				|| on_type == "i64" {
-					self.emit_core_postfix_base(
-						world,
-						walk,
-						out,
-						host,
-						receiver,
-						depth,
-						flow,
-						scope,
-					)
-					out.push(f".{rotation}((")
-					self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
-					out.push(") as i64 as u32)")
-					return
-				}
+				self.emit_core_postfix_base(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					depth,
+					flow,
+					scope,
+				)
+				out.push(f".{rotation}((")
+				self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
+				out.push(") as i64 as u32)")
+				return
+			}
 		}
 		// **A method of `std`'s `Wide[T]`** (#2619, `emit_core_wide.nika`).
 		if self.emit_wide_call(
@@ -8677,8 +8753,8 @@ impl EmitState {
 		// here unless the loop walking them reads each through `*` (`dereffed_walks`).
 		if self.facts.copied_walks.contains(node_key(node))
 			&& !walk.dereffed_walks.contains(node_key(node)) {
-				out.push(".copied()")
-			}
+			out.push(".copied()")
+		}
 		// **Tuples a walk lends, collected, are copied out** (#2601).
 		if self.facts.tuple_collects.contains(node_key(node)) {
 			out.push(".cloned()")
@@ -8770,8 +8846,8 @@ fn emit_call_library_trait(world: ref EmitWorld, key: String) -> String {
 			if own != ""
 				&& !own.contains("::")
 				&& world.library.functions.contains_key(f"{trait_name}::{own}") {
-					return trait_name.clone()
-				}
+				return trait_name.clone()
+			}
 		}
 	}
 	return ""

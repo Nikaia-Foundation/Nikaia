@@ -5738,21 +5738,37 @@ fn check_core_stmt[H: CheckHost](
 			assigned
 		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
-		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => check_core_stmt_for(
-			state,
-			world,
-			host,
-			bindings,
-			shape,
-			mutable,
-			mut_names,
-			iter,
-			body,
-			handler,
-			caught,
-			armed,
-			span,
-		),
+		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
+			// **The loop's field is the walked parameter's** (ADR-304 D4), for
+			// a turn of another one to leave it alone (#4711).
+			let headed = check_core_walk_headed(state, world, iter)
+			let before = state.flow.turn_bindings.clone()
+			if headed != "" {
+				for name in bindings {
+					state.flow.turn_bindings.insert(
+						world.words.resolve(name).clone(),
+						headed.clone(),
+					)
+				}
+			}
+			let walked = check_core_stmt_for(
+				state,
+				world,
+				host,
+				bindings,
+				shape,
+				mutable,
+				mut_names,
+				iter,
+				body,
+				handler,
+				caught,
+				armed,
+				span,
+			)
+			state.flow.turn_bindings = before
+			walked
+		},
 		Stmt::Return(value) => check_core_stmt_return(state, world, host, value, span),
 		Stmt::Break => check_core_stmt_jump(state, "break", span),
 		Stmt::Continue => check_core_stmt_jump(state, "continue", span),

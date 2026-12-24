@@ -828,7 +828,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
             return nikaia_std::index::or(as_value, || Ty::Unknown);
         }
         let mut walks = false;
-        for (_, walked) in state.walks_fields.iter() { if *walked == ty { walks = true; } }
+        for (_, walked) in state.walks_fields.iter() { if *walked == ty || walked.contains(", ") && nikaia_std::list::contains(&check_walk_names(walked), &ty) { walks = true; } }
         if walks {
             let element = check_core_expr_shape_element(&state, &ty, &member);
             if element != "" { return Ty::Named { name: String::from("Vec"), args: vec![check_core_expr_named(&element)], view: false }; }
