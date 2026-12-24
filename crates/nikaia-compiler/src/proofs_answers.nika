@@ -1192,7 +1192,7 @@ fn proofs_cheap(
 	if book.beneath.cheap.contains_key(key) {
 		return proofs_cheap_again(normal, book.beneath.cheap.get(key) ?? return null)
 	}
-	logic::sv_count(f"book.cheap.solved {key}")
+	logic::sv_count("book.cheap.solved")
 	let found = proofs_solved(normal, true)
 	if book.cheap.len() >= PROOFS_ANSWERED {
 		book.cheap.clear()
@@ -1941,17 +1941,30 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 			traces.insert(trace.clone())
 		}
 	}
+	// A map with nothing beneath it is cloned whole, which compares no key.
 	let mut cheap = book.beneath.cheap.clone()
-	for (key, answer) in book.cheap.iter() {
-		cheap.insert(key.clone(), answer.clone())
+	if cheap.is_empty() {
+		cheap = book.cheap.clone()
+	} else {
+		for (key, answer) in book.cheap.iter() {
+			cheap.insert(key.clone(), answer.clone())
+		}
 	}
 	let mut named = book.beneath.named.clone()
-	for (written, key) in book.named.iter() {
-		named.insert(written.clone(), key.clone())
+	if named.is_empty() {
+		named = book.named.clone()
+	} else {
+		for (written, key) in book.named.iter() {
+			named.insert(written.clone(), key.clone())
+		}
 	}
 	let mut judged = book.beneath.judged.clone()
-	for (key, answer) in book.judged.iter() {
-		judged.insert(key.clone(), answer.clone())
+	if judged.is_empty() {
+		judged = book.judged.clone()
+	} else {
+		for (key, answer) in book.judged.iter() {
+			judged.insert(key.clone(), answer.clone())
+		}
 	}
 	return ProofsBook {
 		entries: collections::BTreeMap(),
@@ -2051,14 +2064,26 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for trace in part.traced.iter() {
 		into.traced.insert(trace.clone())
 	}
-	for (key, answer) in part.cheap.iter() {
-		into.cheap.insert(key.clone(), answer.clone())
+	if into.cheap.is_empty() {
+		into.cheap = part.cheap.clone()
+	} else {
+		for (key, answer) in part.cheap.iter() {
+			into.cheap.insert(key.clone(), answer.clone())
+		}
 	}
-	for (written, key) in part.named.iter() {
-		into.named.insert(written.clone(), key.clone())
+	if into.named.is_empty() {
+		into.named = part.named.clone()
+	} else {
+		for (written, key) in part.named.iter() {
+			into.named.insert(written.clone(), key.clone())
+		}
 	}
-	for (key, answer) in part.judged.iter() {
-		into.judged.insert(key.clone(), answer.clone())
+	if into.judged.is_empty() {
+		into.judged = part.judged.clone()
+	} else {
+		for (key, answer) in part.judged.iter() {
+			into.judged.insert(key.clone(), answer.clone())
+		}
 	}
 }
 

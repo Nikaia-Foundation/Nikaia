@@ -84,6 +84,7 @@ pub(crate) fn emit_flow_parts_compared(op: &BinaryOp, how: &FactCompared) -> Str
 pub(crate) fn emit_flow_part_equal(how: &FactCompared, left: &str, right: &str, depth: i64) -> String {
     let x = format!("__x{}", depth);
     let y = format!("__y{}", depth);
+    let below = depth.wrapping_add(1);
     match how {
         FactCompared::Same => format!("{} == {}", left, right),
         FactCompared::Text => format!("::core::convert::AsRef::<str>::as_ref({}) == ::core::convert::AsRef::<str>::as_ref({})", left, right),
@@ -91,19 +92,19 @@ pub(crate) fn emit_flow_part_equal(how: &FactCompared, left: &str, right: &str, 
         FactCompared::Right => format!("({{ let [__p, __q] = [{}, {}]; __p == __q }})", left, right),
         FactCompared::List(item) => {
             let item = nikaia_std::boxed::open(item);
-            let inner = emit_flow_part_equal(item, &x, &y, depth + 1);
+            let inner = emit_flow_part_equal(item, &x, &y, below);
             format!("{}.len() == {}.len() && {}.iter().zip({}.iter()).all(|({}, {})| {})", left, right, left, right, x, y, inner)
         },
         FactCompared::Held(held) => {
             let held = nikaia_std::boxed::open(held);
-            let inner = emit_flow_part_equal(held, &x, &y, depth + 1);
+            let inner = emit_flow_part_equal(held, &x, &y, below);
             format!("(match ({}, {}) {{ (Some({}), Some({})) => {}, (None, None) => true, _ => false }})", left, right, x, y, inner)
         },
         FactCompared::Tuple(places) => {
             let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match places.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, place) = __nikaia_item; 
-                each.push_in(emit_flow_part_equal(place, &format!("(&{}.{})", left, at), &format!("(&{}.{})", right, at), depth + 1), nikaia_std::block::place::Block);
+                each.push_in(emit_flow_part_equal(place, &format!("(&{}.{})", left, at), &format!("(&{}.{})", right, at), below), nikaia_std::block::place::Block);
             } } } }
             nikaia_std::block::Text::from(each.join(" && "))
         },

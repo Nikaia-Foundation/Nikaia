@@ -715,7 +715,7 @@ pub(crate) fn proofs_cheap(t: &mut ProofsThread, normal: &logic::LgNormal, key: 
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if book.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     if book.beneath.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.beneath.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-    logic::sv_count(&format!("book.cheap.solved {}", key));
+    logic::sv_count("book.cheap.solved");
     let found = proofs_solved(normal, true);
     if (book.cheap.len() as i64) >= PROOFS_ANSWERED { book.cheap.clear(); }
     book.cheap.insert(nikaia_std::block::Text::from(key.to_string()), proofs_kept(&found.asked, (found.entry).as_ref()));
@@ -1231,11 +1231,11 @@ pub fn proofs_book_for_worker(book: &ProofsBook) -> ProofsBook {
         for trace in book.traces.iter() { traces.insert(nikaia_std::block::Text::from(trace.to_string())); }
     }
     let mut cheap = book.beneath.cheap.copy_owned();
-    for (key, answer) in book.cheap.iter() { cheap.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
+    if cheap.is_empty() { cheap = book.cheap.copy_owned(); } else { for (key, answer) in book.cheap.iter() { cheap.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); } }
     let mut named = book.beneath.named.copy_owned();
-    for (written, key) in book.named.iter() { named.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string())); }
+    if named.is_empty() { named = book.named.copy_owned(); } else { for (written, key) in book.named.iter() { named.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string())); } }
     let mut judged = book.beneath.judged.copy_owned();
-    for (key, answer) in book.judged.iter() { judged.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
+    if judged.is_empty() { judged = book.judged.copy_owned(); } else { for (key, answer) in book.judged.iter() { judged.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); } }
     ProofsBook { entries: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), searched: 0, searched_at: collections::BTreeSet::new(), invariants: collections::BTreeMap::new(), used: collections::BTreeSet::new(), root: match book.root.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
         None => None,
@@ -1279,9 +1279,9 @@ pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
     for (place, parts) in part.invariants.iter() { into.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string())); }
     for place in part.used.iter() { into.used.insert(nikaia_std::block::Text::from(place.to_string())); }
     for trace in part.traced.iter() { into.traced.insert(nikaia_std::block::Text::from(trace.to_string())); }
-    for (key, answer) in part.cheap.iter() { into.cheap.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
-    for (written, key) in part.named.iter() { into.named.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string())); }
-    for (key, answer) in part.judged.iter() { into.judged.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
+    if into.cheap.is_empty() { into.cheap = part.cheap.copy_owned(); } else { for (key, answer) in part.cheap.iter() { into.cheap.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); } }
+    if into.named.is_empty() { into.named = part.named.copy_owned(); } else { for (written, key) in part.named.iter() { into.named.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string())); } }
+    if into.judged.is_empty() { into.judged = part.judged.copy_owned(); } else { for (key, answer) in part.judged.iter() { into.judged.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); } }
 }
 
 pub fn proofs_place_of(at: i64, source: &str) -> String {
