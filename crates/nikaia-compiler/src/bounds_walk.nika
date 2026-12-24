@@ -1838,6 +1838,23 @@ fn bounding_return_relations_with(
 			},
 		}
 		for (least, bound) in relations {
+			// **At most a whole number** (#4841), as a value's own above.
+			if !least {
+				for k in 0..<walk.return_tops.len() {
+					let top = walk.return_tops[k].clone()
+					if top.is_empty() || at_most.contains(k) {
+						continue
+					}
+					let p = walk.arena.var(top)
+					let zero = walk.arena.int(0)
+					let negative = walk.arena.lt(p, zero)
+					let below = walk.arena.le(bound, p)
+					let goal = walk.arena.or([negative, below])
+					if bounding_proves(walk, facts, goal, ask) {
+						at_most.insert(k)
+					}
+				}
+			}
 			let names = if least { walk.return_scalars.clone() } else { walk.return_lens.clone() }
 			for k in 0..<names.len() {
 				if names[k].is_empty() {

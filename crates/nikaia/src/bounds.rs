@@ -583,7 +583,7 @@ pub fn found(
 }
 
 /// [`found`]'s walks.
-fn found_walked(
+pub(crate) fn found_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,

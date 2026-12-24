@@ -765,6 +765,18 @@ pub(crate) fn bounding_return_relations_with<__S0: nikaia_std::hash::Seed>(walk:
         }
         for (least, bound) in relations.iter() {
             let least = *least;let bound = *bound;
+            if !least {
+                for k in 0..walk.return_tops.len() as i64 {
+                    let top = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.return_tops, (k) as usize) }).to_string());
+                    if top.is_empty() || at_most.contains(&k) { continue; }
+                    let p = walk.arena.var(&top);
+                    let zero = walk.arena.int(0);
+                    let negative = walk.arena.lt(p, zero);
+                    let below = walk.arena.le(bound, p);
+                    let goal = walk.arena.or(vec![negative, below]);
+                    if bounding_proves(walk, facts, goal, &mut *ask) { at_most.insert(k); }
+                }
+            }
             let names = if least { walk.return_scalars.copy_owned() } else { walk.return_lens.copy_owned() };
             for k in 0..names.len() as i64 {
                 if (*unsafe { nikaia_std::proven::read(&names, (k) as usize) }).is_empty() { continue; }
