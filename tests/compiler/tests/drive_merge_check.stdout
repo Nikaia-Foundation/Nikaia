@@ -2,7 +2,6 @@
 LOCAL GREEN cargo clippy --all-targets
 LOCAL GREEN cargo fmt --all --check
 LOCAL GREEN cargo test --test it
-LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --workspace --exclude nikaia
 LOCAL GREEN cargo test -p nikaia --lib
 LOCAL GREEN nikaia interpret tests/samples/*.nika
@@ -17,11 +16,10 @@ LOCAL GREEN nikaia test --std
 LOCAL GREEN nikaia test of the changed tests, scripts and areas
 CHECK green
 
-exit 0, steps run: 18
+exit 0, steps run: 16
 == red: --lib
 LOCAL GREEN cargo clippy --all-targets
 LOCAL GREEN cargo fmt --all --check
-LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --workspace --exclude nikaia
 LOCAL GREEN nikaia interpret tests/samples/*.nika
@@ -39,11 +37,10 @@ CHECK red
 cargo test -p nikaia --lib
 --lib is red
 
-exit 1, steps run: 18
+exit 1, steps run: 16
 == red: --lib workgate unproved
 LOCAL GREEN cargo clippy --all-targets
 LOCAL GREEN cargo fmt --all --check
-LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --workspace --exclude nikaia
 LOCAL GREEN nikaia interpret tests/samples/*.nika
@@ -71,11 +68,10 @@ unproved is red
 
 3 steps red: cargo test -p nikaia --lib; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
 
-exit 1, steps run: 18
+exit 1, steps run: 16
 == red: ledgers.nika unproved
 LOCAL GREEN cargo clippy --all-targets
 LOCAL GREEN cargo fmt --all --check
-LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --workspace --exclude nikaia
 LOCAL GREEN cargo test -p nikaia --lib
@@ -100,11 +96,10 @@ unproved is red
 
 2 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/unproved.nika -- --check
 
-exit 1, steps run: 17
+exit 1, steps run: 15
 == red: logic-sound
 LOCAL GREEN cargo clippy --all-targets
 LOCAL GREEN cargo fmt --all --check
-LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --test it
 LOCAL GREEN cargo test --workspace --exclude nikaia
 LOCAL GREEN cargo test -p nikaia --lib
@@ -122,7 +117,7 @@ CHECK red
 nikaia test --project packages/logic-sound
 logic-sound is red
 
-exit 1, steps run: 18
+exit 1, steps run: 16
 == red: build --lib
 
 CHECK red
