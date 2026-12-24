@@ -1,0 +1,18 @@
+// Known defect: An empty list assigned while a view of the old one is still read is an internal compiler error (#4941)
+
+struct Person {
+	name: String,
+}
+
+fn person(n: i64) -> Person {
+	return Person { name: f"Ada{n}" }
+}
+
+fn main() throws {
+	let mut team: Vec[Person] = []
+	team.push(person(1))
+	let v = team[0].name
+	team = []
+	println(v)
+	println(team.len())
+}

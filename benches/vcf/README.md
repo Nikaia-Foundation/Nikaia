@@ -63,9 +63,16 @@ program counted 2,250 instructions a record against the control's 988
 (2026-12-19, 300,000 records). The daily figures are on the
 [performance page](https://nikaia-lang.org/research/performance/).
 
-Silicon Scaffolding measured nikaia-vcf about 36 % slower than bcftools in
-wall time on the whole HG002 genome with Nikaia's default build
-(opt-level 0, [their results](https://github.com/SiliconScaffolding/nikaia-vcf/blob/main/bench/RESULTS_2026-12-19.md)).
+On 2026-12-19 Silicon Scaffolding measured nikaia-vcf about 36 % slower
+than bcftools in wall time on the whole HG002 genome, with Nikaia's default
+build (opt-level 0, [their results](https://github.com/SiliconScaffolding/nikaia-vcf/blob/main/bench/RESULTS_2026-12-19.md)).
+That is their measurement, and it was taken before the change that lets
+`io::byte_lines` hand out views of a reused buffer (#4143) reached
+`develop` on 2026-12-20. The table under *The whole HG002 genome* below
+counts the same file with the compiler from 2026-12-20 (`4d56137e6`): the
+default build at 2,349 instructions a record, bcftools at 15,493. That table
+counts instructions, not time; we have not measured wall time again, and
+bcftools computes more than the nine counts nikaia-vcf prints.
 
 ## The whole HG002 genome
 
@@ -220,7 +227,8 @@ with two bounds on `until`:
 longer field no match, and the line falls to the next alternative. A
 `#CHROM` line of 300 MiB through `cat file |` counts 134217706 samples, the
 same as nikaia-vcf, then reads the 100 records after it, at 527 MB peak RSS
-(nikaia-vcf 515 MB). From the file itself, without the pipe, a line over
+(nikaia-vcf 515 MB;
+258 MB in 0.34 s from the file since #4531, 2026-12-23). From the file itself, without the pipe, a line over
 600 MiB reaches about 1 GB: still bounded, one window doubling higher. On the
 200,000 records above the output is unchanged, at 151208864 instructions
 against 149994821 without the bounds (+0.8 %, six instructions a record).

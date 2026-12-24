@@ -6,10 +6,20 @@
 pub fn walker_own_key(key: Option<&str>, kani: bool, locked: bool, unproved: bool, trees: &mut impl ::core::ops::FnMut() -> String, facts: &CheckFacts, numbered: u32) -> Option<String> {
     let plain = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !bounds_walks_own(kani, locked, unproved) { return None; }
-    let read = format!("{:#?}", facts);
-    let text = format!("own 3\n{}\n{}\n{}\n{}\n", plain, trees(), hash::sha256_hex(read.as_bytes()), numbered);
-    Some(hash::sha256_hex(text.as_bytes()))
+    Some(walker_own_text(plain, &trees(), facts, numbered))
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn walker_own_text(plain: &str, trees: &str, facts: &CheckFacts, numbered: u32) -> String {
+    let read = format!("{:+?}", facts);
+    let text = format!("own 4\n{}\n{}\n{}\n{}\n", plain, trees, hash::sha256_hex(read.as_bytes()), numbered);
+    hash::sha256_hex(text.as_bytes())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn walker_item(item: &Spanned<Item>) -> String { hash::sha256_hex(format!("{:+?}", item).as_bytes()) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -74,7 +84,25 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn walker_tree(value: bool, number: u32) -> Spanned<Item> { Spanned { node: Item::Comptime { name: winnow_grammar::Symbol::from_index(0u32), ty: None, value: Expr::LitBool(value, node_id::NodeId::numbered(number)), public: false, bounds: vec![] }, span: Span::nowhere(), doc: None, attributes: vec![] } }
+
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let facts = CheckFacts::empty();
+    let tree = walker_item(&walker_tree(true, 7u32));
+    let kept = walker_own_text("plain", &tree, &facts, 9u32);
+    let same = walker_item(&walker_tree(true, 7u32));
+    if !(walker_keeps(Some(&kept), Some(&walker_own_text("plain", &same, &facts, 9u32)))) { nikaia_std::abort::assertion_failed("assert(walker_keeps(kept, walker_own_text(\"plain\", same, facts, 9)))", None, &[]) };
+    let changed = walker_item(&walker_tree(false, 7u32));
+    if !(!walker_keeps(Some(&kept), Some(&walker_own_text("plain", &changed, &facts, 9u32)))) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(kept, walker_own_text(\"plain\", changed, facts, 9)))", None, &[]) };
+    let renumbered = walker_item(&walker_tree(true, 8u32));
+    if !(!walker_keeps(Some(&kept), Some(&walker_own_text("plain", &renumbered, &facts, 9u32)))) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(kept, walker_own_text(\"plain\", renumbered, facts, 9)))", None, &[]) };
+    if !(!walker_keeps(Some(&kept), Some(&walker_own_text("plain", &same, &facts, 10u32)))) { nikaia_std::abort::assertion_failed("assert(!walker_keeps(kept, walker_own_text(\"plain\", same, facts, 10)))", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let (first, end) = walker_ids(0, 1, 3);
     let (next, _) = walker_ids(1, 1, 3);
     if !(first == 3221225472u32 && end == next) { nikaia_std::abort::assertion_failed("assert(first == 3221225472 && end == next)", None, &[]) };
@@ -95,6 +123,7 @@ pub(crate) fn walker_kept_nikaia_tests() -> Vec<(&'static str, fn() -> Result<()
     vec![
         ("walker_kept::a_walk_of_its_own_walker_is_taken_under_no_other_key_and_held_to_the_book", __nikaia_test_0),
         ("walker_kept::a_walk_is_kept_only_where_its_key_is_the_same_after_it", __nikaia_test_1),
-        ("walker_kept::no_two_jobs_share_an_id_and_too_many_jobs_have_none", __nikaia_test_2),
+        ("walker_kept::a_change_in_the_tree_discards_the_walk_kept_for_it", __nikaia_test_2),
+        ("walker_kept::no_two_jobs_share_an_id_and_too_many_jobs_have_none", __nikaia_test_3),
     ]
 }

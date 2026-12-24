@@ -50,6 +50,18 @@ pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeNumbersItemAgain {
+    pub item: Item,
+    pub pairs: Vec<(u32, u32)>,
+}
+
+pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
+    let mut st = NodeNumbersState { next: 0, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
+    let numbered = numbers_item(item, &mut st);
+    NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
+}
+
 pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node_id::NodeId {
     if st.again {
         let made = node_id::NodeId::fresh();
@@ -141,7 +153,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
                 let alts = numbers_alts(rule.alts, st);
                 let args = numbers_fn_args(rule.args, st);
                 let config = numbers_config_params(rule.config, st);
-                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics });
+                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for });
             }
             return Item::Grammar(GrammarDef { name: def.name, rules, public: def.public });
         },
@@ -329,29 +341,26 @@ pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
 pub(crate) fn numbers_condition(expr: Expr, st: &mut NodeNumbersState) -> Expr {
     match expr {
         Expr::Call { func, args, config, id } => {
-            let func = nikaia_std::boxed::open(func);
-            let weight = numbers_weight(&st, &func, &args, &config);
-            if weight < 0 { return numbers_expr(Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id }, st); }
+            let weight = numbers_weight(&st, &(*nikaia_std::boxed::peek(&func)), &args, &config);
+            if weight < 0 { return numbers_expr(Expr::Call { func, args, config, id }, st); }
             let mut taken = args;
             let inner = numbers_condition(taken.remove(0), st);
             st.weights.push((node_key(&inner), weight == 1));
             return inner;
         },
         Expr::Binary { op, lhs, rhs, span, grouped, id } => {
-            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             let logical = matches!(op, BinaryOp::And | BinaryOp::Or);
-            if !logical { return numbers_expr(Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span, grouped, id }, st); }
+            if !logical { return numbers_expr(Expr::Binary { op, lhs, rhs, span, grouped, id }, st); }
             let id2 = numbers_id(id, st);
-            let lhs2 = numbers_condition(lhs, st);
-            let rhs2 = numbers_condition(rhs, st);
+            let lhs2 = numbers_condition(nikaia_std::boxed::open(lhs), st);
+            let rhs2 = numbers_condition(nikaia_std::boxed::open(rhs), st);
             return Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs2), rhs: nikaia_std::block::Boxed::new(rhs2), span, grouped, id: id2 };
         },
         Expr::Unary { op, expr: inner, id } => {
-            let inner = nikaia_std::boxed::open(inner);
             let not = matches!(op, UnaryOp::Not);
-            if !not { return numbers_expr(Expr::Unary { op, expr: nikaia_std::block::Boxed::new(inner), id }, st); }
+            if !not { return numbers_expr(Expr::Unary { op, expr: inner, id }, st); }
             let id2 = numbers_id(id, st);
-            return Expr::Unary { op, expr: nikaia_std::block::Boxed::new(numbers_condition(inner, st)), id: id2 };
+            return Expr::Unary { op, expr: nikaia_std::block::Boxed::new(numbers_condition(nikaia_std::boxed::open(inner), st)), id: id2 };
         },
         other => return numbers_expr(other, st),
     }

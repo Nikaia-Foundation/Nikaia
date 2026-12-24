@@ -1135,6 +1135,8 @@ pub struct FnContract {
     pub keeps: Vec<String>,
     pub copies_whole: Vec<String>,
     pub copies_run: Vec<String>,
+    pub rebuilds: Vec<String>,
+    pub lands: Vec<String>,
     pub held_whole: Vec<String>,
     pub at_once: Vec<String>,
     pub par_iter: Vec<String>,
@@ -1166,7 +1168,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], rebuilds: vec![], lands: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1777,7 +1779,7 @@ pub struct MethodIndex {
 pub fn method_index(ledger: &Ledger) -> MethodIndex {
     let mut keys: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, _) in ledger.functions.iter() {
-        let last = nikaia_std::index::or(key.rsplit("::").next(), || "");
+        let last = nikaia_std::index::or(key.rsplit(':').next(), || "");
         if keys.contains_key(nikaia_std::index::as_text(&last)) {
             let held = match keys.get_mut(nikaia_std::index::as_text(&last)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             held.push(nikaia_std::block::Text::from(key.to_string()));
@@ -1787,7 +1789,7 @@ pub fn method_index(ledger: &Ledger) -> MethodIndex {
 }
 
 pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
-    let last = nikaia_std::index::or(method.rsplit("::").next(), || "");
+    let last = nikaia_std::index::or(method.rsplit(':').next(), || "");
     let bucket = match *nikaia_std::index::get(&index.keys, last) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let suffix = format!("::{}", method);
     let mut out: Vec<String> = vec![];

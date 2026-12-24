@@ -631,20 +631,23 @@ fn main() throws {
 
     team.push(ada)                  // the last use: no copy needed
     println(team.len())             // 2
-    println(ada.name)               // does not compile: NK2105, `ada` is in the list now
+    println(ada.name)               // Ada: read where it now lies in the list
 
     for p in team {                 // a `for` lends the list
         println(p.age)              // 36, twice
     }
-    println(team.len())             // 2
+    team.clear()                    // the list lets go of its elements
+    println(ada.name)               // does not compile: NK2105, `ada` went with them
 }
 ```
 
 A function that only reads a parameter is lent the value, and the caller still has it after
 the call: `greet(ada)` can be written twice. A function that changes a parameter says `mut`
 before it, and the caller's value is changed in place. A function that keeps a parameter
-(stores it, returns it, gives it to a task) takes it over, and so does a list you push into;
-after that the old name is gone, and `.clone()` is how both places get a value. Numbers and
+(stores it, returns it, gives it to a task) takes it over, and after that the old name is
+gone; `.clone()` is how both places get a value. A list you push into takes the value over
+too, and the old name reads the element in the list until the list changes in another way
+than by a push at its end. Numbers and
 other small values are copied wherever they are used. You do not write which of these a
 parameter is: the compiler reads it off the body and records it in `nikaia.contracts`, a file
 you commit like a lock file.

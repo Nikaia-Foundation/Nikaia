@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds an issue (its To build list, up to its Done when) in this repository, commits each step to develop and reports. Use for every implementation agent the supervisor starts.
+description: Builds an issue (its To build list, up to its Done when) in this repository, commits each step locally and reports. Use for every implementation agent the supervisor starts.
 tools: Bash, Read, Edit, Write, Grep, Glob
 ---
 
@@ -169,7 +169,7 @@ several runs: take as much of its *To build* as the run holds, in order.
 * **Wait in one call.** Run a build or a test in the foreground with a long
   timeout, or with `run_in_background` and let its end wake you. Never poll
   with repeated `tail`, `ps` or `sleep` calls.
-* **Cheap checks only; the driver runs the suite and pushes** (owner,
+* **Cheap checks only; the driver runs the rest and pushes** (owner,
   2026-10-31, replacing the gate at the end of 2026-10-28). Run only the tests
   the brief names and the ones your change touches (one program, one `it`
   filter: `nikaia test --filter TEXT`, never a positional filter, and it has no `--skip`; a `cargo test` of `it`
@@ -179,7 +179,9 @@ several runs: take as much of its *To build* as the run holds, in order.
   `lower-std` and its fixpoint when a `tools/*.nika` changed, `cargo fmt --all`,
   `cargo clippy --all-targets -- -D warnings` when Rust changed, and
   `nikaia run scripts/pre-push.nika`. No `gate.nika`, no push: after your commit the
-  driver runs the complete suite (`gate.nika --all`); green, it pushes; red,
+  driver runs its short checks and pushes when they are green; it runs them
+  again on the lane's work merged with `develop`, for the lane's mark
+  (`docs/supervisor.md`, *The checked mark*). When either is red,
   a QA agent gets your brief and report and fixes forward. So your report
   must say plainly what you changed and why: it is what QA reads. A guard
   already red on `develop` whose figure your change does not worsen: say its
@@ -189,7 +191,7 @@ several runs: take as much of its *To build* as the run holds, in order.
   `benches/work.baseline` or `benches/perf.baseline` is never raised, by hand
   or `--bless`; more work is fixed in the code, or `Result: blocked` with the
   measurement and `Needs: owner decision`.
-* **Never run the full suite yourself**: the driver does, once per commit.
+* **Never run the full suite yourself**: CI does.
   Measure (callgrind, counts) only when your order has a *Measure* line, and
   then on one file or a small program, never on a whole `lower-std` or a test
   run. An order with a stop threshold ("more than 25 %, stop") is measured
@@ -260,7 +262,8 @@ several runs: take as much of its *To build* as the run holds, in order.
   CI runs it on every push.
 * **Unit tests of what you changed.** A change to a file under
   `crates/*/src/` also runs that crate's unit tests of the module:
-  `cargo test --profile fast -p <crate> --lib <module>::` (a skipped
+  `cargo test --profile fast -p <crate> --lib <module>::`; for crate `nikaia`
+  they are in `tests/it/units/`: `-p nikaia --test it -- units::<module>::` (a skipped
   `project::tests` turned `develop` red after #834).
 * **Small reads.** Before reading a large file, `nikaia run scripts/where.nika
   -- NAME` (where NAME is defined, who calls it) and `-- --outline FILE` (each

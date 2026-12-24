@@ -1,0 +1,47 @@
+// `simd::select` of sixteen byte lanes answers, lane for lane, what the
+// scalar choice answers at every x86-64 level: one `pblendvb` where the
+// level has SSE4.1 (`x86-64-v2` and up), three bitwise operations below it
+// (`byte_blocks::select16`, #4534). LLVM took the three apart where a lane
+// chose between itself and another by its own sign, 18 % of the
+// instructions of fannkuch-redux at `x86-64-v3`; what is printed is the
+// same either way, the count is in the commit. A level the host's CPU lacks
+// (its mark missing from `/proc/cpuinfo`), or another architecture, prints
+// the expected line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"lanes\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"// A lane from its own value, below 0 as a signed byte, or from another\n// vector: the flip's indices of fannkuch-redux.\nuse std::simd\n\nfn main() throws {\n\tlet left: Array[u8, 16] = [0, 1, 127, 128, 200, 255, 255, 7, 128, 0, 129, 254, 3, 3, 90, 255]\n\tlet right: Array[u8, 16] = [0, 2, 128, 127, 200, 0, 255, 9, 255, 255, 128, 255, 2, 4, 90, 254]\n\tlet a: simd::Fixed[u8, 16] = simd::Fixed::from(left)\n\tlet b: simd::Fixed[u8, 16] = simd::Fixed::from(right)\n\tlet above: simd::Fixed[u8, 16] = simd::splat(128)\n\tlet zero: simd::Fixed[u8, 16] = simd::splat(0)\n\tlet own = simd::select(a.ge(above), b, a)\n\tlet turned = simd::select(a.ge(above), a, b)\n\tlet less = simd::select(a.lt(b), a, b)\n\tlet cleared = simd::select(a.eq(b), zero, a)\n\tlet mut wrong = 0\n\tfor i in 0..<16 {\n\t\tif own.lane(i) != (if left[i] >= 128 { right[i] } else { left[i] }) { wrong = wrong + 1 }\n\t\tif turned.lane(i) != (if left[i] >= 128 { left[i] } else { right[i] }) { wrong = wrong + 1 }\n\t\tif less.lane(i) != (if left[i] < right[i] { left[i] } else { right[i] }) { wrong = wrong + 1 }\n\t\tif cleared.lane(i) != (if left[i] == right[i] { 0 } else { left[i] }) { wrong = wrong + 1 }\n\t}\n\tprintln(f\"{wrong} lanes wrong, {own.lane(3)} {turned.lane(3)} {less.lane(8)} {cleared.lane(4)}\")\n}\n",
+	)
+	let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
+	let cpu = fs::read_to_string("/proc/cpuinfo", fs::Root::Anywhere) catch { "" }
+	let line = "0 lanes wrong, 127 128 128 0\n"
+	for (level, mark) in [("x86-64", "fpu"), ("x86-64-v2", "sse4_2"), ("x86-64-v3", "avx2")] {
+		if arch != "x86_64" || !cpu.contains(f" {mark}") {
+			print(f"{level}: {line}")
+			continue
+		}
+		let out = process::command(
+			nikaia,
+			["run", f"--cpu={level}"],
+		).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+		print(f"{level}: {out.stdout}")
+		if out.code != 0 {
+			println(f"exit {out.code}: {out.stderr}")
+		}
+	}
+}

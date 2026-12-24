@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1803 (Draft)
+**Version:** 0.0.1811 (Draft)
 **Date:** 2026-12-24
 
 ---
@@ -1809,7 +1809,9 @@ impl User {
 **A struct literal is written with braces, and only with braces.**
 `User { username: name, email: address }` is the literal. `User(a, b)` is a
 **call**, of the anonymous constructor or of anything else. Where the name is a
-type, `Type(field: value)` is refused with `NK1146`, naming the braces.
+type with fields, `Type(field: value)` is refused with `NK1146`, naming the
+braces; a `std` type without them, such as `collections::BTreeSet`, has no
+literal, and an option its constructor does not take is `NK1109`.
 
 **A type is constructed by its anonymous constructor**, in `std` as in a
 `.nika` file: `Vec()`, `String()`, `HashMap()`, `Stats(first)`. A written
@@ -1819,9 +1821,9 @@ constructor handed over as a **value** is the same spelling,
 uses.
 
 **Room ahead is an option of the constructor.** `Vec(capacity: n)`,
-`String(capacity: n)` and `HashMap(capacity: n)` build the same empty value as
-`Vec()`, with room for `n` elements (bytes, entries) held ahead, so the first
-`n` pushes ask for memory once. The option's default is `0`, which is `Vec()`;
+`String(capacity: n)`, `HashMap(capacity: n)` and `HashSet(capacity: n)` build
+the same empty value as `Vec()`, with room for `n` elements (bytes, entries)
+held ahead, so the first `n` pushes ask for memory once. The option's default is `0`, which is `Vec()`;
 a negative room stops the program, as any negative count does. The compiler
 never holds room ahead on its own: a capacity is a promise about memory, and
 programs say their promises (ADR-149 D5). Where a `String` that starts empty
@@ -2066,6 +2068,9 @@ The standard library provides types for groups of values.
     and an overflow may stop the chain after its last element instead of at its
     own; it stops only for a reason a step has on a value the chain computes as
     written, and the message names the line that overflowed.
+    A list a `let` names and one full walk reads, and nothing else does, is
+    not built either: its elements are computed in that walk, where nothing the
+    chain reads changes in between.
     A map has no order, so a program that prints one says which.
 * **Tuple:** a fixed number of values of *different* types, with no name for
     the group and no names for the parts. It is written and read by position:

@@ -148,12 +148,13 @@ impl PartialEq for NodeId {
 impl Eq for NodeId {}
 
 /// **Printed as `NodeId`, and with its number only in the pretty form**
-/// (`{:#?}`): the compiler tells two arguments apart by their `{:?}` text
-/// (`check::argument_shape`), and a number in it would make two copies of one
-/// expression differ, which is D3 turned around.
+/// (`{:#?}`) and the signed one (`{:+?}`: the same on one line, for the key
+/// of a kept walk): the compiler tells two arguments apart by their `{:?}`
+/// text (`check::argument_shape`), and a number in it would make two copies of
+/// one expression differ, which is D3 turned around.
 impl std::fmt::Debug for NodeId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if f.alternate() {
+        if f.alternate() || f.sign_plus() {
             write!(f, "NodeId({})", self.number)
         } else {
             f.write_str("NodeId")

@@ -1113,6 +1113,15 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A part an owned version hands on is taken out of its box** (#577),
+		// which keeps the type's stand-in until the arm fills it.
+		if walk.owned_tree && walk.owned_arguments.contains(node_key(arg)) {
+			let taken = self.facts.tree_takes.get(node_key(arg)) ?? ""
+			if taken != "" {
+				out.push(taken)
+				return
+			}
+		}
 		// **An option made for the call and bound before it** (#3013) is lent
 		// as its binding, already wrapped.
 		if walk.held_options.contains(node_key(arg)) && walk.held.contains_key(node_key(arg)) {
@@ -1138,7 +1147,15 @@ impl EmitState {
 			&& !self.facts.boxes_kept.contains(node_key(arg))
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
-		if boxed_in {
+		// **Into a box the arm took apart** (ADR-views-v5 D36, #577).
+		let reused = if boxed_here && walk.owned_tree {
+			self.facts.tree_slots.get(node_key(arg)) ?? -1
+		} else {
+			-1
+		}
+		if reused >= 0 {
+			out.push("{ let __nikaia_fresh = ")
+		} else if boxed_in {
 			out.push(f"nikaia_std::block::Boxed::{boxed_built}_in(")
 		} else if boxed_here {
 			out.push(f"nikaia_std::block::Boxed::{boxed_built}(")
@@ -1204,8 +1221,12 @@ impl EmitState {
 			&& emit_arg_made_a_path(self.facts.nullable_args, node)
 		// A literal at a type variable the callee lends takes the `&` the
 		// parameter does (ADR-views-v5 D2, #1342), `&"b"`.
-		let mut lend = self.facts.lent_args.contains(node)
-			&& (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(node)) || self.facts.lent_literals.contains(node))
+		// So does a field `f.of(v)` read where it stands, whose type is another
+		// in each turn (Part II 10.3, #4619).
+		let mut lend = (self.a_reflected_read(world, walk, arg) && self.a_slot_lends(callee, i))
+			|| (self.facts.lent_args.contains(node)
+					&& !walk.owned_arguments.contains(node)
+					&& (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(node)) || self.facts.lent_literals.contains(node)))
 		if lent_path && !emit_arg_names_a_place(arg) {
 			lend = false
 		}
@@ -1572,7 +1593,9 @@ impl EmitState {
 			// so it cannot disagree with the type the position was lowered to.
 			out.push(".clone()")
 		}
-		if boxed_in {
+		if reused >= 0 {
+			out.push(f"; *__nikaia_part{reused} = __nikaia_fresh; __nikaia_part{reused} }}")
+		} else if boxed_in {
 			out.push(", __here)")
 		} else if boxed_here {
 			out.push(")")
@@ -2681,9 +2704,25 @@ impl EmitState {
 				out.push("__atomic")
 			}
 		}
+		// **A call at its list's last use takes the owned version** (ADR-views-v5
+		// D36, #4760), which is handed the list itself.
+		let owned = if routed == null
+			&& value_copy == null
+			&& path_types == ""
+			&& read_into == null
+			&& deadline.is_empty() {
+			self.emit_owned_argument(walk, args)
+		} else {
+			-1
+		}
+		if owned >= 0 {
+			out.push(REBUILDS_OWNED)
+			walk.owned_arguments.insert(owned)
+		}
 		// **A function that cuts boxes is handed the block at hand** (#3865):
 		// inside another, which has it, the call is the twin's.
 		let here_call = walk.here_block
+			&& owned < 0
 			&& routed == null
 			&& read_into == null
 			&& deadline.is_empty()
@@ -4847,19 +4886,21 @@ impl EmitState {
 			}
 			if self.emit_call_walks(world, func, copy) {
 				out.push(f"{copy}(")
-				let mut at = 0
-				for arg in args {
-					if at > 0 {
-						out.push(", ")
-					}
-					at += 1
-					// A type variable the copy's function lends is `&T` there
-					// (ADR-views-v5 D2, #1342): the argument takes the `&`.
-					if self.a_copy_lends(arg) {
-						out.push("&")
-					}
-					self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
-				}
+				// A value lent and a `mut` one changed, as in any call.
+				let takes = self.takes_a_handle_at(world, func)
+				let written = self.emit_call_callee(world, func)
+				self.emit_core_args(
+					world,
+					walk,
+					out,
+					host,
+					written,
+					args,
+					takes,
+					depth,
+					flow,
+					scope,
+				)
 				out.push(")")
 				return true
 			}
@@ -5053,35 +5094,32 @@ impl EmitState {
 			copy = check_specialised(callee, on)
 		}
 		out.push(f"{copy}(")
-		let mut first = true
-		let mut at: i64 = 0
-		for arg in args {
-			if at != slot {
-				if !first {
-					out.push(", ")
-				}
-				first = false
-				// So does the copy for a type the call writes (ADR-type-kinds-v1
-				// D1, #3565).
-				if self.a_copy_lends(arg) {
-					out.push("&")
-				}
-				self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
-			}
-			at += 1
-		}
+		// The rest stands as in any call: a value lent, a `mut` one changed.
+		walk.comptime_skipped = [slot]
+		let takes = self.takes_a_handle_at(world, func)
+		self.emit_core_args(world, walk, out, host, callee, args, takes, depth, flow, scope)
 		out.push(")")
 		return true
 	}
 
-	/// **Whether an argument a copy's function lends takes the `&`**
-	/// (ADR-views-v5 D2, #1342): a type variable it lends is `&T` there, and a
-	/// text literal is a view already unless the checker lends it as one.
-	fn a_copy_lends(ref self, arg: ref Expr) -> bool {
-		let node = node_key(arg)
-		return self.facts.lent_args.contains(node)
-			&& (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(node))
-					|| self.facts.lent_literals.contains(node))
+	/// Whether an argument is `f.of(v)`, a field of `v` in this turn.
+	fn a_reflected_read(ref self, world: ref EmitWorld, walk: ref EmitWalk, arg: ref Expr) -> bool {
+		return match arg {
+			Expr::MethodCall { receiver, method, .. } => emit_text(world, method) == "of"
+				&& match receiver {
+				Expr::Variable(name, _) => walk.field_names.contains_key(emit_text(world, name)),
+				else => false,
+			},
+			else => false,
+		}
+	}
+
+	/// Whether `callee`, a function with a type in its parameter list, lends
+	/// what stands at `at`.
+	fn a_slot_lends(ref self, callee: String, at: i64) -> bool {
+		let contract = self.own_contracts.functions.get(callee) ?? return false
+		let params = contract.signature?.params?.clone() ?? return false
+		return at >= 0 && at < params.len() && !contract.keeps.contains(params[at].0)
 	}
 
 	/// **A call that hands a reflected field to a function** (Part II 10.3,

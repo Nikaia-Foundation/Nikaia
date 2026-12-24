@@ -1,0 +1,57 @@
+== red
+CHECK <lost work> started: claude/lost merged with develop, the short checks, target/check-branch/lost/check.log
+CHECK <lost work> red, no mark: lower-std tests (target/check-branch/lost/check.log)
+exit 1, marked: nothing, other refs as they were
+== incomplete
+CHECK <lost work> started: claude/lost merged with develop, the short checks, target/check-branch/lost/check.log
+CHECK <lost work> incomplete, no mark: no verdict of the short checks (exit 0) (target/check-branch/lost/check.log)
+exit 3, marked: nothing, other refs as they were
+== no room
+CHECK waits: 4000 MB of memory free, 8192 needed
+exit 3, marked: nothing, other refs as they were
+== green
+CHECK <lost work> started: claude/lost merged with develop, the short checks, target/check-branch/lost/check.log
+CHECKED lost <merge of lost work>: claude/lost <lost work> merged with develop, the short checks green
+exit 0, marked: checked-at/lost <checked collected <merge of lost work> <develop moves>> checked/lost <merge of lost work>, other refs as they were
+holds the branch and develop: yes, checked collected <merge of lost work> <develop moves>
+== marked already
+CHECKED lost <merge of lost work>: holds claude/lost <lost work> and develop already
+exit 0, marked: checked-at/lost <checked collected <merge of lost work> <develop moves>> checked/lost <merge of lost work>, other refs as they were
+== the branch moved, the mark's push refused
+CHECK <more lost work> started: claude/lost merged with develop, the short checks, target/check-branch/lost/check.log
+CHECK <merge of more lost work> green, not marked: refused: checked-at/lost (pre-receive hook declined), checked/lost (pre-receive hook declined); call it again
+exit 3, marked: checked-at/lost <checked collected <merge of lost work> <develop moves>> checked/lost <merge of lost work>, other refs as they were
+== again: the mark without a second run
+CHECKED lost <merge of more lost work>: claude/lost <more lost work> merged with develop, the short checks green
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked/lost <merge of more lost work>, other refs as they were
+== a conflict with develop
+CHECK <clashing work> started: clash merged with develop, the short checks, target/check-branch/clash/check.log
+CHECK <clashing work> conflict, no mark: merging develop conflicts in notes (target/check-branch/clash/check.log)
+exit 1, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked/lost <merge of more lost work>, other refs as they were
+== a lane's name
+refused: lane is a lane (queue/lane); its mark is its driver's, take another name
+exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked/lost <merge of more lost work>, other refs as they were
+== an active lane
+CHECK waits: queue/lane moved 5 h ago, its mark is its driver's until it has been still for 12 h
+exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked/lost <merge of more lost work>, other refs as they were
+== a lane still for 13 hours
+CHECK <a still lane> started: queue/still merged with develop, the short checks, target/check-branch/still/check.log
+CHECKED still <a still lane>: queue/still <a still lane> merged with develop, the short checks green
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <a still lane> <develop moves>> checked/lost <merge of more lost work> checked/still <a still lane>, other refs as they were
+== marked, but develop moved
+CHECK <a still lane> started: queue/still merged with develop, the short checks, target/check-branch/still/check.log
+CHECKED still <merge of a still lane>: queue/still <a still lane> merged with develop, the short checks green
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/still <merge of a still lane>, other refs as they were
+== a branch whose std is older than the script
+CHECK <old work> started: claude/old merged with develop, the short checks, target/check-branch/old/check.log
+CHECKED old <merge of old work>: claude/old <old work> merged with develop, the short checks green
+exit 0, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
+== no such branch
+refused: claude/none not fetched: fatal: couldn't find remote ref refs/heads/claude/none
+exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
+== no name
+refused: a/b is no lane name (letters, digits, ., - and _)
+exit 2, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were
+== another check runs
+CHECK waits: another check runs in this checkout
+exit 3, marked: checked-at/lost <checked collected <merge of more lost work> <develop moves>> checked-at/old <checked collected <merge of old work> <std has the API>> checked-at/still <checked collected <merge of a still lane> <develop moves on>> checked/lost <merge of more lost work> checked/old <merge of old work> checked/still <merge of a still lane>, other refs as they were

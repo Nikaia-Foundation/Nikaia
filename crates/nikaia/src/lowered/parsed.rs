@@ -75,9 +75,9 @@ impl Parsed {
                 let mut said: String = String::from("");
                 match read {
                     compiler::Program { items, set_aside } => {
-                        for item in items.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                        for item in items.iter() { said.push_str(&compiler::walker_item(&item)); }
                         said.push('|');
-                        for item in set_aside.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                        for item in set_aside.iter() { said.push_str(&compiler::walker_item(&item)); }
                     },
                 }
                 said.push_str(&compiler::walker_words(names, u32::try_from(names.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))));

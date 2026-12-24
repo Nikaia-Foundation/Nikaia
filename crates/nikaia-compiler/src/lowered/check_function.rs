@@ -105,7 +105,7 @@ pub(crate) fn check_function_tests_text_or_bytes(here: &ParsedView<'_, '_, '_, '
 
 pub(crate) fn check_function_tests_kind_of(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool { !check_function_kind_tests_in(here, body, parameter).is_empty() }
 
-pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>) -> CompareDeclared {
+pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>) -> CompareDeclared {
     let asking = CheckComparable { beside, structs, enums, payloads, parameters, own: world.own, library: world.library };
     compare_declared(&asking, &world.here)
 }
@@ -161,7 +161,7 @@ pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn collect_field_walks(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    pub(crate) fn collect_field_walks(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         match world.package {
             None => {
                 check_function_field_walks(&world.here, &mut self.walks_fields);
@@ -181,7 +181,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn collect_comparisons(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    pub(crate) fn collect_comparisons(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         let found = check_function_compared(world, &world.parts_beside, &self.structs, &self.enums, &self.enum_payloads, &self.struct_parameters);
         self.facts.compares.extend(found.compares.iter().cloned());
         self.facts.compares_totally.extend(found.totally.iter().cloned());
@@ -363,7 +363,7 @@ pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winno
     }
 }
 
-pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> {
     let words = world.here.words;
     let mut leaving: Vec<&Expr> = vec![];
     check_function_leaving_in(body, &mut leaving);
@@ -449,7 +449,7 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn check_function_kept_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<i64> {
+pub(crate) fn check_function_kept_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<i64> {
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let mut out: Vec<i64> = vec![];
@@ -462,7 +462,7 @@ pub(crate) fn check_function_kept_params(world: &CheckWorld<'_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn check_function_from_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<i64> {
+pub(crate) fn check_function_from_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<i64> {
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let written = written_from_of(world, key);
@@ -584,7 +584,7 @@ pub(crate) fn check_function_mixed_text(here: &ParsedView<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef) {
+pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef) {
     let named = nikaia_std::block::Text::from(world.words.resolve(gram.name).to_string());
     let mut results: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
     let mut rules: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -639,6 +639,9 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         }
         let outer_either = state.flow.expected_either;
         state.flow.expected_either = nikaia_std::index::or(rule.ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false);
+        let mut copied_for: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for one in rule.copied_for.iter() { clone_type_names(&host.type_of(one), &mut copied_for); }
+        state.flow.copied_for = copied_for;
         let outer_current: Option<String> = match state.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -675,12 +678,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
                     };
                     state.flow.guarded = Some(CheckGuarded::nothing());
                     let changed_from = state.changed.len() as i64;
-                    let said = state.findings.len() as i64;
                     check_function_action(state, world, host, action, (expected).as_ref(), frame);
-                    if world.words.resolve(rule.name).contains("__") {
-                        let mut each = said;
-                        while each >= 0 && each < state.findings.len() as i64 { if unsafe { nikaia_std::proven::read(&state.findings, (each) as usize) }.code == "NK1350" { state.findings.remove(nikaia_std::count::of(each)); } else { each = unsafe { nikaia_std::proven::add::<i64>(each, 1) }; } }
-                    }
                     check_function_changed_bindings(state, &bound_here, changed_from, &format!("{}::{}#{}", named, world.words.resolve(rule.name), alt_at - 1));
                     let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -701,6 +699,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         state.emitting = outer_emitting;
         state.flow.expected_either = outer_either;
     }
+    state.flow.copied_for = collections::BTreeSet::new();
     for refused in grammar_never_tried(world, gram, &rules, &acting) { state.findings.push(refused); }
 }
 
@@ -724,7 +723,7 @@ pub(crate) fn check_function_changed_bindings(state: &mut CheckState, bound: &[C
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, action: &Block, expected: Option<&Ty>, frame: Vec<CheckLocal>) {
+pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, action: &Block, expected: Option<&Ty>, frame: Vec<CheckLocal>) {
     let outer: Option<Ty> = match state.expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -835,17 +834,17 @@ pub(crate) fn check_function_is_branching(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn check_function_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
+pub(crate) fn check_function_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     lends_in_own(contract, at, &vec![world.library])
 }
 
-pub(crate) fn check_function_keeps(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
+pub(crate) fn check_function_keeps(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     contract.keeps.copy_owned()
 }
 
-pub(crate) fn check_function_options_lowered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<ConfigContract> {
+pub(crate) fn check_function_options_lowered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<ConfigContract> {
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     lowered_options(contract)
 }
@@ -853,7 +852,7 @@ pub(crate) fn check_function_options_lowered(world: &CheckWorld<'_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, target: Option<&str>, key: &str, parameters: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
+pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, target: Option<&str>, key: &str, parameters: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
     let mut frame: Vec<CheckLocal> = vec![];
     let mut offset: i64 = 0;
     if receiver.is_some() {
@@ -941,7 +940,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block, expected: Option<&Ty>, tail: &Ty) -> (bool, bool) {
+pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block, expected: Option<&Ty>, tail: &Ty) -> (bool, bool) {
     let mut tail_lent = false;
     let mut tail_view = false;
     if expected.is_none() || body.stmts.is_empty() { return (false, false); }
@@ -980,7 +979,7 @@ pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, w
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block, expected: &Ty, tail: Ty, lending: bool, tail_view: bool, span: &Span) {
+pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block, expected: &Ty, tail: Ty, lending: bool, tail_view: bool, span: &Span) {
     let last = (&body.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1) })]);
     let nullable = check_function_is_nullable(expected);
     let tail_nullable = check_function_is_nullable(&tail) && !tail.is_a_view();
@@ -1011,7 +1010,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_wrap_tail<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, shown: &Ty, expected: &Ty, value: &Expr, span: &Span) {
+pub(crate) fn check_function_wrap_tail<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, shown: &Ty, expected: &Ty, value: &Expr, span: &Span) {
     match shown {
         Ty::Never => { return; },
         _ => { },
@@ -1059,7 +1058,7 @@ pub(crate) fn check_function_hands_nothing(state: &mut CheckState, body: &Block,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_function<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, at: &Span, target: Option<&str>, inherent: bool) {
+pub(crate) fn check_function_function<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, at: &Span, target: Option<&str>, inherent: bool) {
     match item {
         Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, can_throw, is_sync, sync_by, is_extern, .. } => {
             let can_throw = *can_throw; let is_extern = *is_extern; let is_sync = *is_sync; let name = *name; let spread = *spread;
@@ -1072,7 +1071,7 @@ pub(crate) fn check_function_function<H: CheckHost>(state: &mut CheckState, worl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: Option<winnow_grammar::Symbol>, generics: &[GenericParam], receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, ret_type: Option<&Type>, body: &Block, can_throw: bool, is_sync: bool, sync_by: &[winnow_grammar::Symbol], is_extern: bool, at: &Span, target: Option<&str>, inherent: bool) {
+pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: Option<winnow_grammar::Symbol>, generics: &[GenericParam], receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, ret_type: Option<&Type>, body: &Block, can_throw: bool, is_sync: bool, sync_by: &[winnow_grammar::Symbol], is_extern: bool, at: &Span, target: Option<&str>, inherent: bool) {
     let mut own_name: String = String::from("new");
     match name {
         Some(sym) => { own_name = nikaia_std::block::Text::from(world.words.resolve(sym).to_string()); },
@@ -1278,11 +1277,13 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.failing_cleanups_said();
     state.element_parts_in_tuples_said();
     state.a_part_left_out();
+    landed_reads_decided(state, world, body);
     state.concatenated_names_read_again();
     state.handles_read_again();
     state.needless_place_clones_said();
     state.data_handed_over_is_used_again();
     state.replaces_at_last_use_said();
+    state.rebuilding_calls_said(world.here.words, body);
     check_function_shrunk_leaves(state, world.here.words, body);
     state.flow.lone_texts = outer_lone;
     state.flow.last_walks = outer_walks;
@@ -1290,6 +1291,9 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.reads_on_paths.clear();
     state.flow.read_index.clear();
     state.flow.statement_changes.clear();
+    state.flow.landings.clear();
+    state.flow.landed_reads.clear();
+    state.flow.landed_ends.clear();
     state.lent_lets.clear();
     state.got_past_a_jump.clear();
     state.a_task_took_what_is_used_again();

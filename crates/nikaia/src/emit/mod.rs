@@ -373,7 +373,12 @@ type Out = nikaia_compiler::emit_out::EmitOut;
 
 pub fn emit_program(parsed: &Parsed, build: Build) -> Result<Lowered> {
     let trust = crate::contracts::trust::analyse(parsed, std_ledger());
-    Emitter::new(parsed, build, trust.provenance).program()
+    emit_alone(
+        parsed,
+        build,
+        trust.provenance,
+        &Reads::none().building_nowhere(),
+    )
 }
 
 /// The same, handed the ledger of `parsed` and its checked unit, both of
@@ -392,13 +397,11 @@ pub fn emit_program_inferred(
         &[],
         build,
         trust.provenance,
-        own,
-        &crate::contracts::Ledger::blank(),
+        &std::sync::Arc::new(own),
+        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
         &Reads::none().building_nowhere(),
         None,
-        None,
-        None,
-        None,
+        PackageTables::default(),
     )
     .program()
 }
@@ -416,7 +419,7 @@ pub fn emit_program_reading(parsed: &Parsed, build: Build, reads: &Reads) -> Res
     // this lowering infers records it from the same build-time directory.
     crate::comptime_run::defaults_compiled_in(reads.build_time_dir().place(), || {
         let trust = crate::contracts::trust::analyse(parsed, std_ledger());
-        Emitter::new_reading(parsed, build, trust.provenance, reads).program()
+        emit_alone(parsed, build, trust.provenance, reads)
     })
 }
 
@@ -429,7 +432,33 @@ pub fn emit_program_with_trust(
     build: Build,
     provenance: crate::contracts::Provenance,
 ) -> Result<Lowered> {
-    Emitter::new(parsed, build, provenance).program()
+    emit_alone(parsed, build, provenance, &Reads::none().building_nowhere())
+}
+
+/// One file against no other, its ledger inferred here.
+///
+/// A lowering handed no reads is one a run makes of its own sub-program, which
+/// computes nothing itself: a place there would run its option defaults again
+/// from inside that run (#2153), so its callers pass `building_nowhere`.
+fn emit_alone(
+    parsed: &Parsed,
+    build: Build,
+    provenance: crate::contracts::Provenance,
+    reads: &Reads,
+) -> Result<Lowered> {
+    let own = std::sync::Arc::new(crate::contracts::Ledger::infer(parsed));
+    Emitter::with_contracts(
+        parsed,
+        &[],
+        build,
+        provenance,
+        &own,
+        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+        reads,
+        None,
+        PackageTables::default(),
+    )
+    .program()
 }
 
 /// The same, for a module that reads Rust it was handed described: a tool of
@@ -438,8 +467,8 @@ pub fn emit_program_with_trust(
 pub fn emit_std_against(
     parsed: &Parsed,
     beside: &[&Parsed],
-    own: &crate::contracts::Ledger,
-    described: &crate::contracts::Ledger,
+    own: &std::sync::Arc<crate::contracts::Ledger>,
+    described: &std::sync::Arc<crate::contracts::Ledger>,
 ) -> Result<Lowered> {
     // Named rather than defaulted: the default is the machine this runs on,
     // and the committed text must not depend on where it was lowered.
@@ -462,13 +491,11 @@ pub fn emit_std_against(
         beside,
         build,
         trust.provenance,
-        own.clone(),
+        own,
         described,
         &Reads::none(),
         None,
-        None,
-        None,
-        None,
+        PackageTables::default(),
     )
     .for_std()
     .program()
@@ -480,8 +507,8 @@ pub fn emit_std_against(
 pub fn emit_std_items_against_at(
     parsed: &Parsed,
     beside: &[&Parsed],
-    own: &crate::contracts::Ledger,
-    described: &crate::contracts::Ledger,
+    own: &std::sync::Arc<crate::contracts::Ledger>,
+    described: &std::sync::Arc<crate::contracts::Ledger>,
     build: Build,
     provenance: crate::contracts::Provenance,
     // **The facts of the check that already ran on this file**, when it ran
@@ -489,29 +516,18 @@ pub fn emit_std_items_against_at(
     // same `beside`, `own`, library, no modules, nothing newly, no reads), so
     // the checker walks the file once and not twice. `None` runs it here.
     checked: Option<crate::check::CheckFacts>,
-    // **The package's call graphs**, worked out once for all its files
-    // (`emit_contracts_package_graphs`, #1279). `None` works them out here.
-    graphs: Option<nikaia_compiler::emit_contracts::EmitReachGraphs>,
-    // **The package's map seeds**, read once over all its files (#4164):
-    // they name its `pub` items, nothing of one file's own. `None` reads
-    // them here, over `beside` and the file.
-    seeds: Option<seeds::Seeds>,
-    // **The package's index of `own`'s methods** (#4388), made once for all
-    // its files. `None` makes it here.
-    own_methods: Option<&nikaia_compiler::ty::MethodIndex>,
+    tables: PackageTables<'_>,
 ) -> Result<Lowered> {
     Emitter::with_contracts(
         parsed,
         beside,
         build,
         provenance,
-        own.clone(),
+        own,
         described,
         &Reads::none(),
         checked,
-        graphs,
-        seeds,
-        own_methods,
+        tables,
     )
     .for_std()
     .items_only()
@@ -531,10 +547,10 @@ pub fn emit_module_body_at(
     beside: &[&Parsed],
     build: Build,
     provenance: crate::contracts::Provenance,
-    contracts: &crate::contracts::Ledger,
+    contracts: &std::sync::Arc<crate::contracts::Ledger>,
     // **The described crates' boundary** (ADR-rust-boundary-1 D20), for whether a call into
     // one can fail. Empty where the program declares none.
-    described: &crate::contracts::Ledger,
+    described: &std::sync::Arc<crate::contracts::Ledger>,
     entry: bool,
     // **And what it may read**, for the same reason one line up: the check the
     // emitter runs has to be the check that refused, or the two halves
@@ -548,19 +564,11 @@ pub fn emit_module_body_at(
     // as `Dir(".")` instead: what the check let through under
     // `raw-sinks = "warn"`.
     raw_path_checks: std::collections::BTreeMap<i64, i64>,
+    // Over `parsed` and `beside`, which are the whole program.
+    tables: PackageTables<'_>,
 ) -> Result<Lowered> {
     let mut emitter = Emitter::with_contracts(
-        parsed,
-        beside,
-        build,
-        provenance,
-        contracts.clone(),
-        described,
-        reads,
-        checked,
-        None,
-        None,
-        None,
+        parsed, beside, build, provenance, contracts, described, reads, checked, tables,
     )
     .for_entry(entry);
     emitter.s.raw_path_checks = raw_path_checks;
@@ -576,11 +584,15 @@ pub fn barrier_names(
     units: &[&Parsed],
     described: &crate::contracts::Ledger,
 ) -> std::collections::BTreeSet<String> {
+    seeds_of(units, described).barrier_names()
+}
+
+/// The map seeds of `units`, with the functions of the described crates.
+pub fn seeds_of(units: &[&Parsed], described: &crate::contracts::Ledger) -> seeds::Seeds {
     seeds::Seeds::read_with(
         units,
         &nikaia_compiler::emit_tables::emit_tables_described_maps(described),
     )
-    .barrier_names()
 }
 
 /// What a program's preamble has to say, over all of its files
@@ -745,39 +757,24 @@ struct Emitter<'p> {
 /// from here and runs the suite on it.
 pub const RUST_FLOOR: &str = "1.96";
 
+/// **What every file of a package is emitted with alike** (#727): each part
+/// is made once by who emits the package, or `None` where the emitter makes
+/// it for the one file.
+#[derive(Clone, Copy, Default)]
+pub struct PackageTables<'p> {
+    /// The call graphs (`emit_contracts_package_graphs`, #1279).
+    pub graphs: Option<&'p nikaia_compiler::emit_contracts::EmitReachGraphs>,
+    /// The map seeds, read over all the files (#4164): they name the
+    /// package's `pub` items, nothing of one file's own.
+    pub seeds: Option<&'p seeds::Seeds>,
+    /// The index of the package ledger's methods (#4388).
+    pub own_methods: Option<&'p nikaia_compiler::ty::MethodIndex>,
+    /// What a file's stored views are read against (#2685).
+    pub results: Option<&'p nikaia_compiler::views::ResultPackage>,
+}
+
 impl<'p> Emitter<'p> {
-    fn new(parsed: &'p Parsed, build: Build, provenance: crate::contracts::Provenance) -> Self {
-        // A lowering handed no reads is one a run makes of its own
-        // sub-program, which computes nothing itself: a place here would run
-        // its option defaults again from inside that run (#2153).
-        Self::new_reading(parsed, build, provenance, &Reads::none().building_nowhere())
-    }
-
-    /// The same, told what this build may read
-    /// ([ADR-310](../../docs/specification/adr/adr-310.md)).
-    fn new_reading(
-        parsed: &'p Parsed,
-        build: Build,
-        provenance: crate::contracts::Provenance,
-        reads: &Reads,
-    ) -> Self {
-        let own = crate::contracts::Ledger::infer(parsed);
-        Self::with_contracts(
-            parsed,
-            &[],
-            build,
-            provenance,
-            own,
-            &crate::contracts::Ledger::blank(),
-            reads,
-            None,
-            None,
-            None,
-            None,
-        )
-    }
-
-    /// The same, against contracts that already exist - a program's rather than
+    /// The lowering of a file against contracts that already exist - a program's rather than
     /// a file's. The state is put together in `tools/emit_contracts.nika`;
     /// what stays here is what only Rust reaches (the seeds, the check and the
     /// prover over the parsed file, the view changes).
@@ -787,31 +784,24 @@ impl<'p> Emitter<'p> {
         beside: &[&Parsed],
         build: Build,
         provenance: crate::contracts::Provenance,
-        own_contracts: crate::contracts::Ledger,
+        // Both ledgers are the caller's, and counted: a package's files share
+        // them, and the emitter's state holds no copy.
+        own_contracts: &std::sync::Arc<crate::contracts::Ledger>,
         // **The described crates' boundary** (ADR-rust-boundary-1 D20): whether a call into
         // one can fail, and what it keeps, which the propagation below asks.
-        described: &crate::contracts::Ledger,
+        described: &std::sync::Arc<crate::contracts::Ledger>,
         reads: &Reads,
         // The facts of a check already run as `propagation_against` would run
         // it (`emit_std_items_against_at`).
         checked: Option<crate::check::CheckFacts>,
-        // The package's call graphs, where they were worked out once.
-        graphs: Option<nikaia_compiler::emit_contracts::EmitReachGraphs>,
-        // The package's map seeds, where they were read once (#4164).
-        seeds: Option<seeds::Seeds>,
-        // The package's index of `own_contracts`' methods, where it was made
-        // once (#4388); `None` makes it here.
-        own_methods: Option<&'p nikaia_compiler::ty::MethodIndex>,
+        tables: PackageTables<'p>,
     ) -> Self {
-        let seeds_of = seeds.unwrap_or_else(|| {
+        let seeds_of = tables.seeds.cloned().unwrap_or_else(|| {
             let mut all: Vec<&Parsed> = Vec::from(beside);
             if !all.iter().any(|p| std::ptr::eq(*p, parsed)) {
                 all.push(parsed);
             }
-            seeds::Seeds::read_with(
-                &all,
-                &nikaia_compiler::emit_tables::emit_tables_described_maps(described),
-            )
+            self::seeds_of(&all, described)
         });
         // The check's keep plans, where it made them as this does (#727).
         let mut checked = checked;
@@ -831,11 +821,12 @@ impl<'p> Emitter<'p> {
             library,
             build: &build,
             seeds: &seeds_of,
+            results: tables.results,
             nonnegative_locals: std::cell::RefCell::new(HashMap::new()),
         };
-        let own_methods = match own_methods {
+        let own_methods = match tables.own_methods {
             Some(given) => std::borrow::Cow::Borrowed(given),
-            None => std::borrow::Cow::Owned(nikaia_compiler::ty::method_index(&own_contracts)),
+            None => std::borrow::Cow::Owned(nikaia_compiler::ty::method_index(own_contracts)),
         };
         let made = nikaia_compiler::emit_contracts::emit_contracts_state(
             &host,
@@ -843,8 +834,8 @@ impl<'p> Emitter<'p> {
             &unit_views,
             &beside_views,
             &parsed.program,
-            own_contracts,
-            described,
+            std::sync::Arc::clone(own_contracts),
+            std::sync::Arc::clone(described),
             library,
             &own_methods,
             std_methods(),
@@ -863,7 +854,7 @@ impl<'p> Emitter<'p> {
                 environment_untrusted: crate::contracts::environment_is_untrusted(),
                 kani: build.kani,
             },
-            graphs,
+            tables.graphs.cloned(),
         )
         // `units` starts with the file itself, so it is never empty (#3254).
         .expect("the units start with the file being emitted");
@@ -997,6 +988,8 @@ struct ContractsHost<'a> {
     library: &'a crate::contracts::Ledger,
     build: &'a Build,
     seeds: &'a seeds::Seeds,
+    // The package's, where it was made once (`PackageTables::results`).
+    results: Option<&'a nikaia_compiler::views::ResultPackage>,
     nonnegative_locals: std::cell::RefCell<HashMap<crate::bounds::BodyKey, HashSet<String>>>,
 }
 
@@ -1035,6 +1028,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         facts: &crate::check::CheckFacts,
         published: &crate::contracts::Ledger,
+        own: &crate::contracts::Ledger,
     ) -> nikaia_compiler::emit_contracts::EmitContractsProven {
         // **The ledger's proof of the unit, where it asked the same**
         // (ADR-prover-loops-v1 D16), else proved here.
@@ -1042,7 +1036,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
             self.parsed,
             self.beside,
             facts,
-            &[published, std_ledger()],
+            &[published, own, std_ledger()],
         );
         *self.nonnegative_locals.borrow_mut() = proven.nonnegative_locals;
         nikaia_compiler::emit_contracts::EmitContractsProven {
@@ -1086,7 +1080,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         own: &crate::contracts::Ledger,
     ) -> std::collections::BTreeMap<i64, std::collections::BTreeSet<String>> {
-        crate::views::carried(self.parsed, own, self.library)
+        crate::views::carried(self.parsed, own, self.library, self.results)
             .into_iter()
             .map(|(at, symbols)| {
                 (
@@ -1163,20 +1157,19 @@ pub fn task_report(
     parsed: &Parsed,
     source: &str,
     build: Build,
-    contracts: &crate::contracts::Ledger,
+    contracts: &std::sync::Arc<crate::contracts::Ledger>,
 ) -> String {
+    let described = std::sync::Arc::new(crate::contracts::Ledger::blank());
     let emitter = Emitter::with_contracts(
         parsed,
         &[],
         build,
         crate::contracts::Provenance::Trusted,
-        contracts.clone(),
-        &crate::contracts::Ledger::blank(),
+        contracts,
+        &described,
         &Reads::none(),
         None,
-        None,
-        None,
-        None,
+        PackageTables::default(),
     );
     let tasks = nikaia_compiler::order::task_report(
         &parsed.program.items,
@@ -1266,29 +1259,3 @@ impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
 // ---------------------------------------------------------------------------
 
 impl Emitter<'_> {}
-
-#[cfg(test)]
-mod target_tests {
-    use super::Target;
-
-    /// Every triple Rust knows is a target (ADR-037 D9); a short name and its
-    /// triple are one target; a bare-metal one is refused with what is missing.
-    #[test]
-    fn every_rust_triple_is_a_target() {
-        let android = Target::parse("aarch64-android").expect("android");
-        assert_eq!(
-            android,
-            Target::parse("aarch64-linux-android").expect("triple")
-        );
-        assert_eq!(android.triple(), "aarch64-linux-android");
-        assert!(android.has_threads() && android.unbuildable(false).is_none());
-        assert_eq!(
-            Target::parse("x86_64-unknown-linux-gnu").expect("host triple"),
-            Target::X86_64Linux
-        );
-        let board = Target::parse("thumbv7em-none-eabihf").expect("bare metal");
-        assert!(board.is_bare_metal() && !board.has_threads());
-        assert!(board.unbuildable(false).is_some());
-        assert!(Target::parse("z80-spectrum").is_err());
-    }
-}

@@ -132,6 +132,14 @@ fn check_core_expr[H: CheckHost](
 		narrowed = state.a_kind_read_again(flat, expr)
 	}
 	let ty = narrowed ?? flat
+	match ty {
+		Ty::Nullable(_) => {
+			if check_core_stmt_a_call(expr) {
+				state.facts.null_calls.insert(id_of(expr) as i64)
+			}
+		},
+		else => {},
+	}
 	if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
 		state.flow.map_read_sites.insert(id_of(expr) as i64)
 		// **A read of a map whose element is a view** (#996), through the
@@ -615,8 +623,8 @@ fn check_core_value_of[H: CheckHost](
 			if world.here.given_pushes.contains(node_key(expr))
 				&& read.is_a_view()
 				&& check_core_expr_pushed_cut(state, world, expr, span) {
-					return a_string_type()
-				}
+				return a_string_type()
+			}
 			// A method declared `-> never` is a jump as a function is
 			// (ADR-never-v1 D4). A method whose answer is only found to be
 			// never, a `join` of a task that panics, hands back its own type.
@@ -946,8 +954,8 @@ fn check_core_value_of[H: CheckHost](
 			if world.here.given_pushes.contains(node_key(expr))
 				&& read.is_a_view()
 				&& check_core_expr_pushed_cut(state, world, expr, span) {
-					return a_string_type()
-				}
+				return a_string_type()
+			}
 			if state.an_element_of_a_made_list(world, expr) {
 				state.flow.made_element_reads.insert(node_key(expr))
 			}
@@ -1184,6 +1192,10 @@ fn check_core_expr_variable[H: CheckHost](
 		let ty: Ty = found ?? Ty::Unknown
 		state.declared_use(expr, CheckDeclared::Binding(state.binding_id(name) ?? -1))
 		state.a_read(expr, name, span)
+		if is_text_type(ty) && state.binding(name)?.literal != null
+			&& !(state.binding(name)?.written_mut ?? true) {
+				state.flow.literal_reads.insert(node_key(expr))
+			}
 		// **A `let mut` view of a number is the `&mut` of it** (#976): every
 		// mention reads through it.
 		if state.a_mut_view_name(world, expr) && a_copy_by_value(unviewed_type(ty)) {
@@ -1195,8 +1207,8 @@ fn check_core_expr_variable[H: CheckHost](
 		if state.facts.comptime_names.contains(name)
 			&& state.frame_holding(name) > 0
 			&& state.binding(name)?.built == null {
-				state.facts.shadowing_reads.insert(node_key(expr))
-			}
+			state.facts.shadowing_reads.insert(node_key(expr))
+		}
 		check_core_expr_an_open_char_read(state, expr, name, span)
 		state.a_sequence_is_taken(name, ty, span)
 		// **An arm that is a name still read later is a view of it**, lent
@@ -1377,8 +1389,8 @@ fn check_core_expr_path(
 		let owner = world.here.unaliased(f"{names[0]}::{names[1]}")
 		if check_core_expr_a_bare_case(world.library, owner, names[2])
 			|| check_core_expr_a_bare_case(world.own, owner, names[2]) {
-				return check_core_expr_named(owner)
-			}
+			return check_core_expr_named(owner)
+		}
 	}
 	return Ty::Unknown
 }
@@ -1995,15 +2007,15 @@ fn check_core_shares_freely(state: ref CheckState, world: ref CheckWorld, ty: re
 	return match ty {
 		Ty::Named { name, args, view } => if (name == "Shared" || name == "SharedMut" || name == "Locked")
 			&& args.len() == 1 {
-				check_core_shares_freely(state, world, args[0])
-			} else if view { name == "str"
-					|| check_core_crosses_freely(
-						state,
-						world,
-						Ty::Named { name: name.clone(), args: args.clone(), view: false },
-					) } else {
-						check_core_crosses_freely(state, world, ty)
-					},
+			check_core_shares_freely(state, world, args[0])
+		} else if view { name == "str"
+				|| check_core_crosses_freely(
+					state,
+					world,
+					Ty::Named { name: name.clone(), args: args.clone(), view: false },
+				) } else {
+					check_core_crosses_freely(state, world, ty)
+				},
 		else => check_core_crosses_freely(state, world, ty),
 	}
 }
@@ -2202,8 +2214,8 @@ fn check_core_expr_pushed_cut(
 	if held.lent
 		|| held.ty.is_a_view()
 		|| state.a_lent_let(world, check_core_stmt_given_source(cut) ?? return false) {
-			return false
-		}
+		return false
+	}
 	state.facts.pushed_cuts.insert(node_key(cut))
 	state.facts.cut_gives.insert(node_key(cut))
 	state.hands_over_name(world, source, "given to the list it is pushed into", span)

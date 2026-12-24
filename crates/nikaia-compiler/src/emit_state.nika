@@ -59,10 +59,12 @@ pub struct EmitWorld {
 pub struct EmitState {
 	/// What the checker found out about the program (`check_facts.nika`).
 	pub facts: CheckFacts,
-	/// This unit's own contracts, inferred from the source.
-	pub own_contracts: Ledger,
+	/// This unit's own contracts, inferred from the source. Shared with the
+	/// caller: a package's files are emitted against one ledger, and none
+	/// of them copies it.
+	pub own_contracts: Shared[Ledger],
 	/// A described crate's contracts (ADR-rust-boundary-1).
-	pub described: Ledger,
+	pub described: Shared[Ledger],
 	/// The structs and enums that hold a view, and so take a lifetime.
 	pub borrowing: collections::BTreeSet[String],
 	/// The types that carry a tether, by name, this package's and the ones beside it.
@@ -78,6 +80,9 @@ pub struct EmitState {
 	/// The names a loop of this file calls where at most two places call
 	/// them (#3208, `emit_holes_loop_callees`).
 	pub loop_callees: collections::BTreeSet[String],
+	/// **The package has other files**, which may call a function of this
+	/// one (ADR-views-v5 D36, `emit_owned_version`).
+	pub files_beside: bool,
 	/// The structs this file declares.
 	pub structs: collections::BTreeSet[String],
 	/// The structs the files beside it declare, by name.
@@ -136,10 +141,10 @@ pub struct EmitState {
 	/// The functions a `comptime` calls, which the build runs.
 	pub built_at_build_time: collections::BTreeSet[String],
 	/// The pausing functions each pausing function reaches (`emit_reach.nika`).
-	pub pausing_reach: collections::BTreeMap[String, collections::BTreeSet[String]],
+	pub pausing_reach: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 	/// The calls between functions that run a `sync` code parameter, over
 	/// the unit and the ones beside it (`code_cycle_edges`, #1129).
-	pub code_cycle_graph: collections::BTreeMap[String, collections::BTreeSet[String]],
+	pub code_cycle_graph: Shared[collections::BTreeMap[String, collections::BTreeSet[String]]],
 	/// The types this unit and the ones beside it declare an `impl Error` for.
 	pub declared_errors: collections::BTreeSet[String],
 	/// The structs without parameters and the enums of the package, by name
@@ -439,6 +444,18 @@ pub struct EmitWalk {
 	/// `__here`** (#3865): a box is cut in it, and a call to another of
 	/// `here_functions` hands it on.
 	pub here_block: bool,
+	/// **The parameter the function being written takes by value**, where it
+	/// is an owned version (ADR-views-v5 D36, #4760); "" in every other.
+	pub owned_param: String,
+	/// **The arguments handed to an owned version by the calls being
+	/// written**, by their nodes (D36): each is moved, not lent.
+	pub owned_arguments: collections::BTreeSet[i64],
+	/// **The arm being written works in the boxes it took apart** (#577), so
+	/// its calls take the parts and its node goes into their boxes.
+	pub owned_tree: bool,
+	/// The result's node in the `push` that ends an owned version's walk,
+	/// which is written as what it pushes; `-1` elsewhere.
+	pub owned_push: i64,
 	/// **The call being written is a `par_iter` fold of failing elements**
 	/// (ADR-async-v7 D26, D29, #3104): `emit_core_args` wraps its three
 	/// lambdas to carry each element's `Result`; taken there.
@@ -461,6 +478,9 @@ pub struct EmitWalk {
 	/// The node of the weighed condition being written inside its weight
 	/// (ADR-370 D3), `-1` outside one.
 	pub weighing: i64,
+	/// **The chain over a named list that is not built, being written**
+	/// (#4770): `-1` where none is.
+	pub unbuilt: i64,
 	/// **The names the function being written hands back** (#3750), where
 	/// its positions are parameters.
 	pub returned_names: collections::BTreeSet[String],
@@ -742,6 +762,10 @@ impl EmitWalk {
 			boxed_placed: false,
 			boxed_turned: false,
 			here_block: false,
+			owned_param: "",
+			owned_arguments: collections::BTreeSet(),
+			owned_tree: false,
+			owned_push: -1,
 			kept_fold: false,
 			method_callee: null,
 			hoisted_args: null,
@@ -751,6 +775,7 @@ impl EmitWalk {
 			trusting: false,
 			unpinned: false,
 			weighing: -1,
+			unbuilt: -1,
 			returned_names: collections::BTreeSet(),
 			open_fills: collections::BTreeSet(),
 			pinned_values: collections::BTreeSet(),

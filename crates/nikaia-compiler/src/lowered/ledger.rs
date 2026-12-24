@@ -436,7 +436,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         if !spelled.borrows.is_empty() { entry.borrows = spelled.borrows.copy_owned(); }
         for kept in spelled.keeps.iter() { if !nikaia_std::list::contains(&entry.keeps, &kept) { entry.keeps.push(nikaia_std::block::Text::from(kept.to_string())); } }
         entry.signature = Some(spelled.signature);
-    } else if key == "keeps" { entry.keeps = entries(value, n)?; } else if key == "at_once" { entry.at_once = entries(value, n)?; } else if key == "par_iter" { entry.par_iter = entries(value, n)?; } else if key == "os_text" { entry.os_text = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "mutates" { entry.mutates = value == "true"; } else if key == "locks" {
+    } else if key == "keeps" { entry.keeps = entries(value, n)?; } else if key == "at_once" { entry.at_once = entries(value, n)?; } else if key == "par_iter" { entry.par_iter = entries(value, n)?; } else if key == "os_text" { entry.os_text = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "copies_whole" { entry.copies_whole = entries(value, n)?; } else if key == "copies_run" { entry.copies_run = entries(value, n)?; } else if key == "mutates" { entry.mutates = value == "true"; } else if key == "locks" {
         let said = value.trim();
         if said == "true" { entry.touches_a_lock = Lock::Holds; } else if said == "\"?\"" { entry.touches_a_lock = Lock::Undecided; } else { entry.touches_a_lock = Lock::No; }
     } else if key == "panics" {
@@ -880,6 +880,8 @@ grammar! {
             -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true, reads: false } }
           | n:raw_ident COLON t:TYPE
             -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false, reads: false } }
+          | COLON t:TYPE
+            -> { Piece::Named { name: "", ty: t, mutable: false, kept: false, known: false, reads: false } }
           | t:TYPE
             -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -1406,6 +1408,7 @@ pub(crate) fn receiver(written: &str, key: &str, mutates: bool) -> String {
 #[inline(always)]
 pub(crate) fn is_named(part: &str) -> bool {
     let mut rest = trimmed(part);
+    if rest.starts_with(": ") { return true; }
     while rest.starts_with("mut ") || rest.starts_with("ref ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;

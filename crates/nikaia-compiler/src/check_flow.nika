@@ -174,6 +174,10 @@ pub struct CheckFlow {
 	pub value_copy: CheckValueCopy?,
 	/// This walk is one unit harvesting another's call sites (ADR-304 D2).
 	pub harvesting: bool,
+	/// **The names of the types the grammar rule's copy was made for**
+	/// (`GrammarRule.copied_for`), empty outside such a copy: a value of one
+	/// may be text in another copy, which needs the `.clone()` (`NK1350`).
+	pub copied_for: collections::BTreeSet[String],
 	/// Whether the walk is inside a `comptime` initialiser (ADR-310 D3).
 	pub inside_a_comptime: bool,
 	/// **The text a library's `comptime` parameter is handed** (ADR-333 D3,
@@ -612,6 +616,10 @@ pub struct CheckFlow {
 	pub open_calls: collections::BTreeMap[i64, Vec[i64]],
 	/// The `let`s whose value had no known type (#497), by binding.
 	pub unknown_bound: collections::BTreeSet[i64],
+	/// **Where a name bound to a text literal and never written is read**, by
+	/// the read: the name's `let` can be in a block that has ended by the time
+	/// its value is asked about (#4884).
+	pub literal_reads: collections::BTreeSet[i64],
 	/// **The lambda parameters handed a value of no known type** (#703), by
 	/// binding: a member of one is asked where the lambda stands (`NK1245`).
 	pub unknown_lambda_params: collections::BTreeSet[i64],
@@ -680,6 +688,9 @@ pub struct CheckFlow {
 	/// read follows work in the text's own buffer. So do the calls of a
 	/// method with a consuming twin (D42), each with the name narrated.
 	pub replaces: Vec[(CheckClone, String)],
+	/// **The calls that may hand their list to an owned version**
+	/// (ADR-views-v5 D36, #4760), asked where the body ends.
+	pub rebuild_calls: Vec[CheckRebuildCall],
 	/// **A part of a list's element put into a tuple** (#3516), by the
 	/// part's node, with the `NK1131` it draws, asked where the body ends:
 	/// only a part no view slot lent (`lent_reads`, `text_parts`,
@@ -740,6 +751,13 @@ pub struct CheckFlow {
 	/// `changes_bound` its walk added. An outer statement replaces one nested
 	/// in it that starts at the same byte.
 	pub statement_changes: collections::BTreeMap[i64, (i64, i64, i64)],
+	/// The pushes of the body whose value may be read where it landed
+	/// (ADR-views-v5 D37), decided where the body ends (`landed_reads_decided`).
+	pub landings: Vec[Landing],
+	/// The reads, by their place in `reads_on_paths`, that are the element's...
+	pub landed_reads: collections::BTreeSet[i64],
+	/// ...and those that are not because a statement before them ended it.
+	pub landed_ends: collections::BTreeMap[i64, LandedEnd],
 }
 
 /// **A lookup's proof or a lane read's bound that rests on `let mut`
@@ -814,6 +832,7 @@ impl CheckFlow {
 			unrolling: null,
 			value_copy: null,
 			harvesting: harvesting,
+			copied_for: collections::BTreeSet(),
 			inside_a_comptime: false,
 			wants_known_text: false,
 			known_text: null,
@@ -953,6 +972,7 @@ impl CheckFlow {
 			untyped_lambdas: collections::BTreeSet(),
 			open_calls: collections::BTreeMap(),
 			unknown_bound: collections::BTreeSet(),
+			literal_reads: collections::BTreeSet(),
 			unknown_lambda_params: collections::BTreeSet(),
 			lambda_firsts: collections::BTreeMap(),
 			last_lambda_first: -1,
@@ -979,6 +999,7 @@ impl CheckFlow {
 			replaces: [],
 			element_parts_in_tuples: [],
 			lone_texts: collections::BTreeSet(),
+			rebuild_calls: [],
 			last_walks: collections::BTreeMap(),
 			clone_owners: collections::BTreeSet(),
 			place_clones: [],
@@ -993,6 +1014,9 @@ impl CheckFlow {
 			task_names: collections::BTreeMap(),
 			pool_moves: [],
 			statement_changes: collections::BTreeMap(),
+			landings: [],
+			landed_reads: collections::BTreeSet(),
+			landed_ends: collections::BTreeMap(),
 		}
 	}
 }

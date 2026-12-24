@@ -1,0 +1,32 @@
+// #4763 (ADR-246 D2, D3): a named-field pattern binds a boxed child the
+// same as a tuple part. A child moved whole into the rebuilt node keeps its
+// box, so inserting at depth 2 asks for the new leaf's two boxes and one for
+// each rebuilt node, not one more for each child passed through.
+use std::mem
+
+enum Tree { Leaf, Node { left: Tree, key: i64, right: Tree } }
+
+fn ins(t: Tree, k: i64) -> Tree {
+	match t {
+		Tree::Leaf => Tree::Node { left: Tree::Leaf, key: k, right: Tree::Leaf },
+		Tree::Node { left: l, key: x, right: r } => {
+			if k < x { return Tree::Node { left: ins(l, k), key: x, right: r } }
+			return Tree::Node { left: l, key: x, right: ins(r, k) }
+		},
+	}
+}
+
+fn depth(t: Tree) -> i64 {
+	return match t {
+		Tree::Node { left: l, right: r, .. } => 1 + depth(l).max(depth(r)),
+		Tree::Leaf => 0,
+	}
+}
+
+fn main() throws {
+	let t = ins(ins(ins(Tree::Leaf, 5), 3), 8)
+	let before = mem::allocations()
+	let t2 = ins(t, 1)
+	let after = mem::allocations()
+	println(f"depth {depth(t2)}, allocations: {after - before}")
+}

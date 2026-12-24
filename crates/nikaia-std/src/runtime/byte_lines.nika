@@ -30,8 +30,17 @@
 /// more than the cap and one buffer of a line. `null` where `rest` holds no
 /// whole line yet and not more than `cap` bytes of one, so the reader reads
 /// on, or nothing is left.
-pub fn byte_line_cut(rest: Bytes, ended: bool, cap: i64) -> (i64, i64, bool, bool)? sync {
-	let newline = rest.find(10) ?? -1
+///
+/// **The first `searched` bytes of `rest` hold no `\n`**, as the reader knows
+/// from the call that answered `null` for them: the search starts after them,
+/// so a line that takes many reads is searched once (#4531).
+pub fn byte_line_cut(
+	rest: Bytes,
+	searched: i64,
+	ended: bool,
+	cap: i64,
+) -> (i64, i64, bool, bool)? sync {
+	let newline = rest.find(10; from: searched) ?? -1
 	if newline >= 0 {
 		return (newline, newline + 1, true, newline > cap)
 	}
@@ -47,32 +56,42 @@ pub fn byte_line_cut(rest: Bytes, ended: bool, cap: i64) -> (i64, i64, bool, boo
 /// A line ends at its newline, the rest waits for more input, and at the end
 /// of the input the rest is the last line, which no newline ended.
 test "a line ends at its newline or at the end of the input" {
-	let first = byte_line_cut("GET /a\nGET".bytes, false, 16) ?? (-1, -1, false, true)
+	let first = byte_line_cut("GET /a\nGET".bytes, 0, false, 16) ?? (-1, -1, false, true)
 	assert(first.0 == 6 && first.1 == 7 && first.2 && !first.3)
-	let empty = byte_line_cut("\n".bytes, false, 16) ?? (-1, -1, false, true)
+	let empty = byte_line_cut("\n".bytes, 0, false, 16) ?? (-1, -1, false, true)
 	assert(empty.0 == 0 && empty.1 == 1 && empty.2 && !empty.3)
-	assert(byte_line_cut("GET /d".bytes, false, 16) == null)
-	let last = byte_line_cut("GET /d".bytes, true, 16) ?? (-1, -1, true, true)
+	assert(byte_line_cut("GET /d".bytes, 0, false, 16) == null)
+	let last = byte_line_cut("GET /d".bytes, 0, true, 16) ?? (-1, -1, true, true)
 	assert(last.0 == 6 && last.1 == 6 && !last.2 && !last.3)
 }
 
 /// An input that ends in a newline has no empty line after it.
 test "an input that ends in a newline has no line after it" {
-	let line = byte_line_cut("ab\n".bytes, true, 16) ?? (-1, -1, false, true)
+	let line = byte_line_cut("ab\n".bytes, 0, true, 16) ?? (-1, -1, false, true)
 	assert(line.0 == 2 && line.1 == 3 && line.2 && !line.3)
-	assert(byte_line_cut("".bytes, true, 16) == null)
+	assert(byte_line_cut("".bytes, 0, true, 16) == null)
 }
 
 /// A line of exactly its cap is handed out; one byte more is over it,
 /// whether its newline has come or not.
 test "a line of its cap is a line and one byte more is over" {
-	let full = byte_line_cut("abcd\nx".bytes, false, 4) ?? (-1, -1, false, true)
+	let full = byte_line_cut("abcd\nx".bytes, 0, false, 4) ?? (-1, -1, false, true)
 	assert(full.0 == 4 && full.1 == 5 && full.2 && !full.3)
-	let last = byte_line_cut("abcd".bytes, true, 4) ?? (-1, -1, true, true)
+	let last = byte_line_cut("abcd".bytes, 0, true, 4) ?? (-1, -1, true, true)
 	assert(last.0 == 4 && !last.2 && !last.3)
-	assert(byte_line_cut("abcd".bytes, false, 4) == null)
-	let ended = byte_line_cut("abcde\nx".bytes, false, 4) ?? (-1, -1, false, false)
+	assert(byte_line_cut("abcd".bytes, 0, false, 4) == null)
+	let ended = byte_line_cut("abcde\nx".bytes, 0, false, 4) ?? (-1, -1, false, false)
 	assert(ended.0 == 5 && ended.1 == 6 && ended.2 && ended.3)
-	let going = byte_line_cut("abcde".bytes, false, 4) ?? (-1, -1, true, false)
+	let going = byte_line_cut("abcde".bytes, 0, false, 4) ?? (-1, -1, true, false)
 	assert(going.0 == 5 && going.1 == 5 && !going.2 && going.3)
+}
+
+/// The search starts after the bytes known to hold no newline, and the line
+/// is still counted from its start.
+test "a line read on is searched after what was searched before" {
+	let line = byte_line_cut("abcdef\ngh".bytes, 4, false, 16) ?? (-1, -1, false, true)
+	assert(line.0 == 6 && line.1 == 7 && line.2 && !line.3)
+	assert(byte_line_cut("abcdef".bytes, 6, false, 16) == null)
+	let passed = byte_line_cut("a\ncd\n".bytes, 2, false, 16) ?? (-1, -1, false, true)
+	assert(passed.0 == 4 && passed.1 == 5 && passed.2)
 }

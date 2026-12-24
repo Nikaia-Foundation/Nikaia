@@ -102,6 +102,10 @@ pub struct Around {
 	/// The methods of this program that take their receiver `mut`: they
 	/// may change any field of it (ADR-prover-walk-v1 D3).
 	pub changing_receivers: collections::BTreeSet[String],
+	/// **The lists each function pushes one value onto and changes no
+	/// further** (`FnContract.lands`, ADR-views-v5 D37), by its name or by
+	/// `Type::method`: the places of those arguments.
+	pub lands: collections::BTreeMap[String, Vec[i64]],
 	/// What each function may write through `mut self` and its `mut`
 	/// parameters, by its name or by `Type::method` (ADR-prover-found-facts-v1 D12,
 	/// `bounds_frame.nika`): a call to one forgets only that.
@@ -682,8 +686,9 @@ fn lose_by_method(
 	if !writes && !only_removes(method) && !keeps_length(method) {
 		lose(receiver, words, seen)
 	}
-	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
-	if !writes && around.changing_methods.contains(method) {
+	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3); a
+	// function field may be called `push` too (#4775).
+	if around.changing_methods.contains(method) {
 		let mut at = 0
 		for arg in args {
 			if changes_argument(around, method, at) {

@@ -255,7 +255,8 @@ impl Codegen {
 
     /// One line per key, in key order, so the same table renders the same way
     /// however it was read.
-    pub(crate) fn render(&self) -> String {
+    #[doc(hidden)]
+    pub fn render(&self) -> String {
         nikaia_compiler::sysroot_package::sysroot_package_render(&self.table)
     }
 }
@@ -342,9 +343,13 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         said.push_str(&sync_refusals(path, &source, &pauses));
         anyhow::bail!("{said}");
     }
-    let lowered =
-        crate::emit::emit_std_against(&parsed, &beside, &own, &crate::contracts::Ledger::blank())
-            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    let lowered = crate::emit::emit_std_against(
+        &parsed,
+        &beside,
+        &std::sync::Arc::new(own),
+        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+    )
+    .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
     Ok(lowered.rust)
 }
 
@@ -428,7 +433,8 @@ pub fn lower_compiler_at(dir: &Path, build: crate::emit::Build) -> Result<Packag
 /// with [`crate::manifest::Manifest`] as a project's: the one source of what
 /// the package is. A directory with no manifest says nothing.
 #[derive(Debug, Default)]
-struct ToolsManifest {
+#[doc(hidden)]
+pub struct ToolsManifest {
     /// The manifest read, where there is one: a key of the package.
     path: Option<PathBuf>,
     /// The packages it depends on (#1163), by the name its files `use`, with
@@ -877,7 +883,8 @@ pub fn bounds_tools(
 /// is its own (D23): read for its files, and not written, so `writes` is
 /// `false` for it and a file of it the cache answers needs no record of
 /// what it asked.
-fn lower_package(
+#[doc(hidden)]
+pub fn lower_package(
     paths: &[PathBuf],
     manifest: &ToolsManifest,
     build: crate::emit::Build,
@@ -1008,6 +1015,7 @@ fn lower_package_in_book(
     // builds while the ledger is inferred, not alone in a file's check.
     crate::comptime_run::bundle_ahead_for(&parsed);
     let (described, mut library, facts_reusable) = tools_library(manifest)?;
+    let described = std::sync::Arc::new(described);
     // **A path into the crate's own Rust** (ADR-294 D23, ADR-rust-boundary-1
     // D24): where the described ledger is `crate.contracts` (D25), the first
     // word of each entry is a head a file calls without a `use`, and
@@ -1181,7 +1189,15 @@ fn lower_package_in_book(
         if from_cache && all_kept().is_none() {
             continue;
         }
-        break (own, inferred, provenance, graphs, names);
+        // Counted, so that every file is lowered against this one ledger and
+        // none against a copy of it.
+        break (
+            std::sync::Arc::new(own),
+            inferred,
+            provenance,
+            graphs,
+            names,
+        );
     };
     drop(views);
     timer.lap("names");
@@ -1308,26 +1324,21 @@ fn lower_package_in_book(
         };
         // A file lowered with its tests as functions holds functions the
         // package's graphs were not drawn over, so its own are drawn.
-        let file_graphs = tests.is_none().then(|| graphs.clone());
+        let file_graphs = tests.is_none().then_some(&graphs);
         // The package's map seeds, read by the first file the cache does not
         // answer; a file lowered with its tests reads its own in the emitter.
         let file_seeds = tests.is_none().then(|| {
-            seeds
-                .get_or_init(|| {
-                    crate::emit::seeds::Seeds::read_with(
-                        &units,
-                        &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
-                    )
-                })
-                .clone()
+            seeds.get_or_init(|| {
+                crate::emit::seeds::Seeds::read_with(
+                    &units,
+                    &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
+                )
+            })
         });
         // The package's index of `own`'s methods, made once with its check
         // facts (#4388); a file lowered with a pausing test has a ledger of
         // its own (#4396).
-        let file_methods = own_keys
-            .then_some(package_facts)
-            .flatten()
-            .map(|package| &package.own_methods);
+        let file_facts = own_keys.then_some(package_facts).flatten();
         let lowered = crate::emit::emit_std_items_against_at(
             unit,
             &beside,
@@ -1336,9 +1347,12 @@ fn lower_package_in_book(
             build,
             provenance,
             facts,
-            file_graphs,
-            file_seeds,
-            file_methods,
+            crate::emit::PackageTables {
+                graphs: file_graphs,
+                seeds: file_seeds,
+                own_methods: file_facts.map(|package| &package.own_methods),
+                results: file_facts.map(|package| &package.results),
+            },
         )
         .map(|lowered| {
             let rust = format!("{}{wrappers}", lowered.rust);
@@ -1454,10 +1468,10 @@ fn with_tests_as_functions(
 /// against `own` and `library`, as a `sync` promise would check them.
 pub(crate) fn with_test_contracts(
     again: &crate::parser::Parsed,
-    own: &crate::contracts::Ledger,
+    own: &std::sync::Arc<crate::contracts::Ledger>,
     library: &crate::contracts::Ledger,
     count: usize,
-) -> (crate::contracts::Ledger, Vec<bool>) {
+) -> (std::sync::Arc<crate::contracts::Ledger>, Vec<bool>) {
     let names: Vec<String> = (0..count as i64)
         .map(nikaia_compiler::modules::test_function)
         .collect();
@@ -1470,10 +1484,11 @@ pub(crate) fn with_test_contracts(
         library,
         &names,
     );
-    let mut ledger = own.clone();
+    // Copied by the first test that pauses, and shared where none does.
+    let mut ledger = std::sync::Arc::clone(own);
     for (name, pauses) in names.into_iter().zip(&pausing) {
         if *pauses {
-            ledger
+            std::sync::Arc::make_mut(&mut ledger)
                 .functions
                 .insert(name, crate::contracts::FnContract::empty());
         }
@@ -1789,9 +1804,10 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
 /// `lower-std/`, so `cache::prune` keeps that from piling up.
 /// Failure here is never a failed lowering: no key or an unreadable entry
 /// lowers again, and an entry that cannot be written is not written.
-struct LoweredBefore {
-    root: PathBuf,
-    compiler: Option<String>,
+#[doc(hidden)]
+pub struct LoweredBefore {
+    pub root: PathBuf,
+    pub compiler: Option<String>,
 }
 
 impl LoweredBefore {
@@ -1809,7 +1825,7 @@ impl LoweredBefore {
     /// ([`crate::compiler_identity`]), not the binary's bytes. A rebuild of the same sources, in any
     /// checkout, keeps every entry; a change to the lowering misses once. `NIKAIA_LOWER_CACHE_SALT` in the environment
     /// separates entries by hand while a lowering is being worked on.
-    fn open() -> LoweredBefore {
+    pub fn open() -> LoweredBefore {
         LoweredBefore::with_compiler(&format!(
             "{}{}{}",
             crate::compiler_identity(),
@@ -1819,7 +1835,7 @@ impl LoweredBefore {
     }
 
     /// A cache read and written as the compiler `compiler`.
-    fn with_compiler(compiler: &str) -> LoweredBefore {
+    pub fn with_compiler(compiler: &str) -> LoweredBefore {
         let compiler = Some(compiler.to_text());
         LoweredBefore {
             root: Layout::user_cache_dir().join("lower-std"),
@@ -1828,7 +1844,7 @@ impl LoweredBefore {
     }
 
     /// The key for lowering `files` as `what` (`sysroot_lowered_key`).
-    fn key(&self, what: &str, files: &[PathBuf]) -> Option<String> {
+    pub fn key(&self, what: &str, files: &[PathBuf]) -> Option<String> {
         block_on(sysroot_cache::sysroot_lowered_key(
             self.compiler.as_deref(),
             what,
@@ -1932,179 +1948,5 @@ fn denied_key() -> &'static str {
         " deny-warnings"
     } else {
         ""
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{format, vec};
-
-    /// #667: the key is the compiler's identity plus the files' names and
-    /// text; it holds no binary bytes and no checkout path.
-    #[test]
-    fn the_lowering_key_follows_text_and_compiler_not_the_binary() {
-        let dir = std::env::temp_dir().join(format!("nika-key-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("a.nika");
-        std::fs::write(&file, "fn f() -> i64 sync { 1 }\n").unwrap();
-        let files = [file.clone()];
-        let one = LoweredBefore::with_compiler("c1").key("m", &files);
-        assert_eq!(one, LoweredBefore::with_compiler("c1").key("m", &files));
-        assert_ne!(one, LoweredBefore::with_compiler("c2").key("m", &files));
-        std::fs::write(&file, "fn f() -> i64 sync { 2 }\n").unwrap();
-        assert_ne!(one, LoweredBefore::with_compiler("c1").key("m", &files));
-        let _ = std::fs::remove_dir_all(&dir);
-        // Two opens, as before and after a rebuild, name the same compiler.
-        assert_eq!(
-            LoweredBefore::open().compiler,
-            LoweredBefore::open().compiler
-        );
-        assert!(!crate::compiler_identity().contains('/'));
-    }
-
-    /// #801: what a file's cache entry follows in a two-file package.
-    #[test]
-    fn the_per_file_cache_follows_the_interface() {
-        let dir = std::env::temp_dir().join(format!("nika-iface-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let (a, b) = (dir.join("ifa.nika"), dir.join("ifb.nika"));
-        let cache = LoweredBefore {
-            root: dir.join("cache"),
-            compiler: Some("iface-test".into()),
-        };
-        std::fs::write(
-            &b,
-            "fn ifb_two(mut v: Vec[String], s: String) sync { ifa_one(v, s) }\n",
-        )
-        .unwrap();
-        let run = |a_text: &str| -> usize {
-            std::fs::write(&a, a_text).unwrap();
-            let mut reused = 0;
-            lower_package(
-                &[a.clone(), b.clone()],
-                &ToolsManifest::default(),
-                tools_build(),
-                Some(1),
-                &cache,
-                &mut reused,
-                true,
-            )
-            .unwrap();
-            reused
-        };
-        assert_eq!(
-            run("fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"1\") }\n"),
-            0
-        );
-        assert_eq!(
-            run("fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"1\") }\n"),
-            2,
-            "unchanged"
-        );
-        assert_eq!(
-            run("fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"3\") }\n"),
-            1,
-            "a body change lowers A only"
-        );
-        assert_eq!(
-            run(
-                "fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"3\") }\nfn ifa_new() -> i64 sync { 0 }\n"
-            ),
-            1,
-            "a function B does not name lowers A only (#1909)"
-        );
-        assert_eq!(
-            run(
-                "fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s) }\nfn ifa_new() -> i64 sync { 0 }\n"
-            ),
-            0,
-            "a change to the inferred contract lowers both"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The default sysroot is the checkout, and `std` is in it. This is the
-    /// in-tree flow's whole configuration.
-    #[test]
-    fn the_checkout_is_a_sysroot() {
-        let sysroot = Sysroot::resolve();
-        assert!(
-            sysroot.std_dir().join("Cargo.toml").is_file(),
-            "{} holds std",
-            sysroot.root().display()
-        );
-    }
-
-    /// D7. Two builds that differ only in their codegen table must not share a
-    /// compiled `std`, or switching `opt-level` would evict the other one's
-    /// artifacts instead of keeping its own beside them.
-    #[test]
-    fn the_codegen_table_changes_where_the_compiled_std_goes() {
-        let sysroot = Sysroot::new("/nowhere");
-        let plain = Codegen::new(&BTreeMap::new(), "unwind");
-        let tuned = Codegen::new(
-            &BTreeMap::from([("opt-level".to_text(), toml::Value::Integer(3))]),
-            "unwind",
-        );
-        assert_ne!(
-            sysroot.rlib_cache("x86_64-linux", &plain, "", ""),
-            sysroot.rlib_cache("x86_64-linux", &tuned, "", ""),
-        );
-    }
-
-    /// ADR-002 D6: the CPU level is a dimension, so two levels keep two
-    /// compiled `std`s, and `native` is keyed by the CPU found, which is
-    /// never the word or another level's name.
-    #[test]
-    fn the_cpu_level_changes_where_the_compiled_std_goes() {
-        let sysroot = Sysroot::new("/nowhere");
-        let codegen = Codegen::new(&BTreeMap::new(), "unwind");
-        let at = |cpu: &str| sysroot.rlib_cache("x86_64-linux", &codegen, "", cpu);
-        assert_ne!(at(""), at("x86-64-v3"));
-        assert_ne!(at("x86-64-v2"), at("x86-64-v3"));
-        if cfg!(target_arch = "x86_64") {
-            let native = native_cpu("x86_64-unknown-linux-gnu").expect("rustc answers");
-            assert!(
-                native.starts_with("native=") && native.len() > "native=;".len(),
-                "{native}"
-            );
-            assert_ne!(at(&native), at("x86-64-v3"));
-            assert_ne!(at(&native), at("native"));
-        }
-    }
-
-    /// ADR-002 D6: x86-64's four levels and `native`, the baseline first.
-    #[test]
-    fn x86_64_has_four_levels_and_native() {
-        assert_eq!(
-            cpu_levels("x86_64-unknown-linux-gnu").expect("named, no rustc asked"),
-            ["x86-64", "x86-64-v2", "x86-64-v3", "x86-64-v4", "native"]
-        );
-    }
-
-    /// The machine is a dimension; it decides what `std` can offer at all
-    /// (ADR-037 D1).
-    #[test]
-    fn the_machine_changes_where_the_compiled_std_goes() {
-        let sysroot = Sysroot::new("/nowhere");
-        let codegen = Codegen::new(&BTreeMap::new(), "unwind");
-        assert_ne!(
-            sysroot.rlib_cache("x86_64-linux", &codegen, "", ""),
-            sysroot.rlib_cache("wasm32-unknown", &codegen, "", ""),
-        );
-    }
-
-    /// The panic strategy is not a choice (ADR-037 D1), and it still changes the
-    /// code - so it is in the key beside the choices.
-    #[test]
-    fn the_panic_strategy_is_part_of_the_codegen_dimension() {
-        let table = BTreeMap::new();
-        assert_ne!(
-            Codegen::new(&table, "unwind").render(),
-            Codegen::new(&table, "abort").render(),
-        );
     }
 }

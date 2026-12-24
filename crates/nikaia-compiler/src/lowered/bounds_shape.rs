@@ -34,6 +34,7 @@ pub struct Around {
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
     pub changing_receivers: collections::BTreeSet<String>,
+    pub lands: collections::BTreeMap<String, Vec<i64>>,
     pub frames: collections::BTreeMap<String, BoundsChanged>,
     pub rules: Vec<BoundsRule>,
     pub rules_unread: collections::BTreeSet<String>,
@@ -355,7 +356,7 @@ pub(crate) fn lose(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &
 pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     let writes = writes_a_value(method, args.len() as i64).is_some();
     if !writes && !only_removes(method) && !keeps_length(method) { lose(receiver, words, seen); }
-    if !writes && around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
+    if around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
         let mut at: i64 = 0;
         for arg in args.iter() {
             if changes_argument(around, method, at) { lose(arg, words, seen); }

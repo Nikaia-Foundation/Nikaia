@@ -303,7 +303,7 @@ fn bp_proven_run(
 		beside,
 		foreign,
 		taken,
-		bp_facts(facts),
+		bp_facts(facts, false),
 		ledgers,
 		nonnegative,
 		through_loops,
@@ -903,7 +903,7 @@ pub fn bounds_found(
 		beside,
 		foreign,
 		taken,
-		bp_facts(facts),
+		bp_facts(facts, false),
 		ledgers,
 		none,
 		true,
@@ -996,14 +996,13 @@ fn bp_returned(
 	}
 }
 
-/// **What a walk reads of the checker's facts, and nothing else**: a walk is
-/// handed this and not the facts ([`bp_context`]), and the key of a kept walk
-/// and the question of a kept proof are written from it ([`bp_facts_said`]).
-/// So a fact added here is in both, and one left out is not there to be read
-/// (ADR-prover-loops-v1 D16, D19, #4776).
+/// **The checker's facts a walk reads, and no other** (#4776): the walks
+/// are handed these alone ([`bp_context`]), and a kept walk's key and the
+/// question of a proof are their text ([`bp_facts_text`]). A fact a walk
+/// needs besides is a field here, and so in the key.
 struct BpFacts {
-	lengths: collections::BTreeSet[i64],
-	sized: collections::BTreeSet[i64],
+	std_lengths: collections::BTreeSet[i64],
+	sized_lengths: collections::BTreeSet[i64],
 	char_codes: collections::BTreeSet[i64],
 	std_receivers: collections::BTreeMap[i64, String],
 	wide_calls: collections::BTreeMap[i64, String],
@@ -1013,16 +1012,19 @@ struct BpFacts {
 	divisions: collections::BTreeMap[i64, String],
 	arithmetic: collections::BTreeMap[i64, String],
 	negations: collections::BTreeMap[i64, String],
-	/// The casts a walk may prove, each with the lanes it goes into.
-	conversions: collections::BTreeMap[i64, String],
 	/// The arguments a call may change (`handed_mut`).
 	handed: collections::BTreeSet[i64],
+	/// The casts a walk may prove, each with the lane it is cast into, `""`
+	/// for one into an integer.
+	conversions: collections::BTreeMap[i64, String],
 	whole_fields: collections::BTreeSet[i64],
 	whole_types: collections::BTreeMap[i64, String],
 	whole_loops: collections::BTreeMap[i64, String],
 	whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
 	whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
+	null_calls: collections::BTreeSet[i64],
 	array_lengths: collections::BTreeMap[i64, i64],
+	/// The `comptime` values a walk reads ([`bp_comptimes_read`]).
 	comptimes: collections::BTreeMap[i64, (String, String)],
 	list_indices: collections::BTreeSet[i64],
 	text_bytes: collections::BTreeSet[i64],
@@ -1030,12 +1032,17 @@ struct BpFacts {
 	summaries: collections::BTreeMap[String, Ensured],
 }
 
-fn bp_facts(facts: ref CheckFacts) -> BpFacts {
+/// [`BpFacts`] of the checker's facts; `alike`, for a key's text alone, a
+/// `String` receiver as a `str` one ([`bp_facts_text`]).
+fn bp_facts(facts: ref CheckFacts, alike: bool) -> BpFacts {
 	return BpFacts {
-		lengths: facts.std_lengths.clone(),
-		sized: facts.sized_lengths.clone(),
+		std_lengths: facts.std_lengths.clone(),
+		sized_lengths: facts.sized_lengths.clone(),
 		char_codes: facts.char_codes.clone(),
-		std_receivers: facts.std_receivers.clone(),
+		std_receivers: facts.std_receivers
+			.iter()
+			.map(fn((at, ty)) { (at, if alike && ty == "String" { "str" } else { ty.clone() }) })
+			.collect(),
 		wide_calls: facts.wide_calls.clone(),
 		simd_loads: facts.simd_loads.clone(),
 		simd_lanes: facts.simd_lanes.clone(),
@@ -1043,6 +1050,7 @@ fn bp_facts(facts: ref CheckFacts) -> BpFacts {
 		divisions: facts.divisions.clone(),
 		arithmetic: facts.arithmetic.clone(),
 		negations: facts.negations.clone(),
+		handed: handed_mut(facts),
 		conversions: facts.narrowing_casts
 			.iter()
 			.filter(fn((_, kind)) {
@@ -1058,12 +1066,12 @@ fn bp_facts(facts: ref CheckFacts) -> BpFacts {
 				}
 				(at, lanes)
 			}).collect(),
-		handed: handed_mut(facts),
 		whole_fields: facts.whole_fields.clone(),
 		whole_types: facts.whole_types.clone(),
 		whole_loops: facts.whole_loops.clone(),
 		whole_parts: facts.whole_parts.clone(),
 		whole_arms: facts.whole_arms.clone(),
+		null_calls: facts.null_calls.clone(),
 		array_lengths: facts.array_lengths.clone(),
 		comptimes: bp_comptimes_read(facts.comptime_values),
 		list_indices: facts.list_indices.clone(),
@@ -1073,20 +1081,14 @@ fn bp_facts(facts: ref CheckFacts) -> BpFacts {
 	}
 }
 
-/// **What a walk reads of `facts`, written out**, for the key of a kept walk
-/// and the question of a kept proof. `alike`: every ledger reads a `String`
-/// receiver as a `str` one, and the two ask the same (#3114): the ledger's
-/// check types a `String` parameter before `keeps` is inferred, a view there
-/// and owned in the lowering's.
-pub fn bp_facts_said(facts: ref CheckFacts, alike: bool) -> String {
-	let mut read = bp_facts(facts)
-	if alike {
-		let mut receivers: collections::BTreeMap[i64, String] = collections::BTreeMap()
-		for (at, ty) in facts.std_receivers {
-			receivers.insert(at, if ty == "String" { "str" } else { ty.clone() })
-		}
-		read.std_receivers = receivers
-	}
+/// **What a walk reads of the checker's facts, as text**, for the key a
+/// walk is kept under (ADR-prover-loops-v1 D19) and the question of a
+/// proof the lowering takes (D16). `alike`: every ledger reads a `String`
+/// receiver as a `str` one (#3114), so it asks as one: the ledger's check
+/// types a `String` parameter before `keeps` is inferred, a view there and
+/// owned in the lowering's.
+pub fn bp_facts_text(facts: ref CheckFacts, alike: bool) -> String {
+	let read = bp_facts(facts, alike)
 	return f"{read:?}"
 }
 
@@ -1100,7 +1102,7 @@ fn bp_context(
 	beside: ref Vec[ref BoundsBeside],
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
-	facts: ref BpFacts,
+	facts: BpFacts,
 	ledgers: ref Vec[ref Ledger],
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
@@ -1136,43 +1138,44 @@ fn bp_context(
 		}
 	}
 	let mut context = BoundsContext {
-		lengths: facts.lengths.clone(),
-		sized: facts.sized.clone(),
-		char_codes: facts.char_codes.clone(),
+		lengths: facts.std_lengths,
+		sized: facts.sized_lengths,
+		char_codes: facts.char_codes,
 		ensured: bm_ensured(ledgers, types, read),
 		required: bm_required(ledgers, types, read),
 		each: bm_each(ledgers, types, read),
 		collected: bm_collected(ledgers, types, read),
-		std_receivers: facts.std_receivers.clone(),
-		wide_calls: facts.wide_calls.clone(),
-		simd_loads: facts.simd_loads.clone(),
-		simd_lanes: facts.simd_lanes.clone(),
-		shifts: facts.shifts.clone(),
-		divisions: facts.divisions.clone(),
-		arithmetic: facts.arithmetic.clone(),
+		std_receivers: facts.std_receivers,
+		wide_calls: facts.wide_calls,
+		simd_loads: facts.simd_loads,
+		simd_lanes: facts.simd_lanes,
+		shifts: facts.shifts,
+		divisions: facts.divisions,
+		arithmetic: facts.arithmetic,
 		nonnegative: nonnegative.clone(),
-		handed: facts.handed.clone(),
+		handed: facts.handed,
 		given: collections::BTreeMap(),
-		negations: facts.negations.clone(),
-		conversions: facts.conversions.clone(),
+		negations: facts.negations,
+		conversions: facts.conversions,
 		classes: collections::BTreeMap(),
 		text_lengths: collections::BTreeMap(),
 		text_classes: collections::BTreeMap(),
 		around: around,
-		whole_fields: facts.whole_fields.clone(),
-		whole_types: facts.whole_types.clone(),
-		whole_loops: facts.whole_loops.clone(),
-		whole_parts: facts.whole_parts.clone(),
-		whole_arms: facts.whole_arms.clone(),
-		array_lengths: facts.array_lengths.clone(),
+		whole_fields: facts.whole_fields,
+		whole_types: facts.whole_types,
+		whole_loops: facts.whole_loops,
+		whole_parts: facts.whole_parts,
+		whole_arms: facts.whole_arms,
+		null_calls: facts.null_calls,
+		array_lengths: facts.array_lengths,
 		through_loops: through_loops,
 		kani: kani,
 		trace: trace.clone(),
 		decided: bp_decided(program, words, facts.comptimes),
 		computed: bp_computed(program, words, facts.comptimes),
-		list_indices: facts.list_indices.clone(),
-		text_bytes: facts.text_bytes.clone(),
-		text_scalars: facts.text_scalars.clone(),
+		list_indices: facts.list_indices,
+		text_bytes: facts.text_bytes,
+		text_scalars: facts.text_scalars,
 		returns: collections::BTreeMap(),
 		owner: "",
 		questions: [],
@@ -1969,7 +1972,7 @@ fn bp_computed(
 /// asks with these alone. The ledger's check computes no `comptime`
 /// (ADR-321 D1) and the lowering's does; a value the walk never reads, such
 /// as a struct, is no reason to walk the unit again.
-pub fn bp_comptimes_read(
+fn bp_comptimes_read(
 	values: ref collections::BTreeMap[i64, (String, String)],
 ) -> collections::BTreeMap[i64, (String, String)] {
 	let mut out: collections::BTreeMap[i64, (String, String)] = collections::BTreeMap()
@@ -2018,27 +2021,36 @@ test "a question asks with the comptime values the walk reads, not a struct's" {
 	assert(read.contains_key(3))
 }
 
-test "each fact a walk reads of the checker's changes what is said of it" {
-	let none = bp_facts_said(CheckFacts::empty(), false)
+test "a key names each fact the walk reads" {
+	// Each of the four facts #4776 found missing, changed alone.
+	let none = CheckFacts::empty()
+	let empty = bp_facts_text(none, false)
+	assert(bp_facts_text(CheckFacts::empty(), false) == empty)
 	let mut lanes = CheckFacts::empty()
-	lanes.simd_lanes.insert(1, 255)
-	assert(bp_facts_said(lanes, false) != none)
+	lanes.simd_lanes.insert(1, 15)
+	assert(bp_facts_text(lanes, false) != empty)
+	let mut wider = CheckFacts::empty()
+	wider.simd_lanes.insert(1, 31)
+	assert(bp_facts_text(wider, false) != bp_facts_text(lanes, false))
 	let mut casts = CheckFacts::empty()
 	casts.narrowing_casts.insert(1, FactNarrowing::Integer)
-	assert(bp_facts_said(casts, false) != none)
-	let mut lent = CheckFacts::empty()
-	lent.mut_args.insert(1)
-	assert(bp_facts_said(lent, false) != none)
+	assert(bp_facts_text(casts, false) != empty)
+	let mut into = CheckFacts::empty()
+	into.narrowing_casts.insert(1, FactNarrowing::IntoLanes("u8"))
+	assert(bp_facts_text(into, false) != bp_facts_text(casts, false))
+	let mut changed = CheckFacts::empty()
+	changed.mut_args.insert(1)
+	assert(bp_facts_text(changed, false) != empty)
 	let mut relent = CheckFacts::empty()
 	relent.relent_args.insert(1)
-	assert(bp_facts_said(relent, false) != none)
+	assert(bp_facts_text(relent, false) != empty)
 }
 
-test "a String receiver asks as a str one only where the ledgers read them alike" {
+test "a key reads a String receiver as a str one only where the ledgers do" {
 	let mut owned = CheckFacts::empty()
 	owned.std_receivers.insert(1, "String")
-	let mut viewed = CheckFacts::empty()
-	viewed.std_receivers.insert(1, "str")
-	assert(bp_facts_said(owned, true) == bp_facts_said(viewed, true))
-	assert(bp_facts_said(owned, false) != bp_facts_said(viewed, false))
+	let mut view = CheckFacts::empty()
+	view.std_receivers.insert(1, "str")
+	assert(bp_facts_text(owned, true) == bp_facts_text(view, true))
+	assert(bp_facts_text(owned, false) != bp_facts_text(view, false))
 }

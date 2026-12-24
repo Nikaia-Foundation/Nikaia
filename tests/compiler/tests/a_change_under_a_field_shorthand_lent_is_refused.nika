@@ -1,0 +1,29 @@
+// **A name lent into a `ref` field by the shorthand may not be changed while
+// the struct is read** (#4826), as with the written-out field.
+
+struct Tree {
+	n: i64,
+}
+
+struct Seen {
+	tree: ref Tree,
+}
+
+fn short() throws {
+	let mut tree = Tree { n: 1 }
+	let seen = Seen { tree }
+	tree.n = 5
+	println(seen.tree.n)
+}
+
+fn written() throws {
+	let mut tree = Tree { n: 1 }
+	let seen = Seen { tree: tree }
+	tree.n = 5
+	println(seen.tree.n)
+}
+
+fn main() throws {
+	short()
+	written()
+}
