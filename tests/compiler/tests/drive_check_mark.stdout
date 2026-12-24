@@ -47,16 +47,24 @@ the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 10>
 CHECK <issue 11> started: the complete suite, 1 issues, docs/briefs/lane/check.log
 exit 0, result: red <merge of issue 11> files-changed-by-the-suite M notes
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 10>> checked/lane <merge of issue 10>
+== the suite changes a lock's toolchain and source
+CHECK <issue 11> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: red <merge of issue 11> files-changed-by-the-suite M lib/nikaia.lock
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 10>> checked/lane <merge of issue 10>
 == a claim whose process is gone
 CHECK <issue 11> incomplete, no mark: its process ended without a result
 CHECK <issue 11> started: the complete suite, 1 issues, docs/briefs/lane/check.log
 exit 0, result: green <merge of issue 11>
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 11>> checked/lane <merge of issue 11>
+== the suite changes a lock's toolchain only
+CHECK <issue 14> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 14>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 14>> checked/lane <merge of issue 14>
 == green, the mark's push refused
 CHECK <issue 12> started: the complete suite, 1 issues, docs/briefs/lane/check.log
 exit 0, result: unmarked <merge of issue 12> refused: checked-at/lane (pre-receive hook declined), checked/lane (pre-receive hook declined)
-the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 11>> checked/lane <merge of issue 11>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 14>> checked/lane <merge of issue 14>
 == a conflict with develop
 CHECK <issue 13> started: the complete suite, 2 issues, docs/briefs/lane/check.log
 exit 0, result: conflict <issue 13> merging develop conflicts in notes
-the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 11>> checked/lane <merge of issue 11>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 14>> checked/lane <merge of issue 14>

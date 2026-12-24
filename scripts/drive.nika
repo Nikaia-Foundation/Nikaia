@@ -5442,6 +5442,28 @@ fn drive_check_judge(code: String, out: String) -> (String, String) throws {
 	return ("incomplete", f"no last line of the gate (exit {code})")
 }
 
+// Takes back in the check worktree WT each `nikaia.lock` whose only difference
+// is its `toolchain` line: a build writes there the rustc of this machine,
+// which says nothing about the code tested. A lock that differs in anything
+// else keeps its whole difference, that line with it.
+fn drive_check_toolchains(wt: String) throws {
+	for path in process::command("git", ["-C", wt.clone(), "diff", "--name-only"]).run().stdout.split("\n") {
+		if path != "nikaia.lock" && !path.ends_with("/nikaia.lock") { continue }
+		let mut inside = false
+		let mut old = 0
+		let mut new = 0
+		let mut other = 0
+		for l in process::command("git", ["-C", wt.clone(), "diff", "-U0", "--", "./" + path.clone()]).run().stdout.split("\n") {
+			if l.starts_with("@@ ") { inside = true }
+			else if !inside { if l.starts_with("old mode ") { other += 1 } }
+			else if l.starts_with("-toolchain = \"") { old += 1 }
+			else if l.starts_with("+toolchain = \"") { new += 1 }
+			else if l != "" { other += 1 }
+		}
+		if old == 1 && new == 1 && other == 0 { process::command("git", ["-C", wt.clone(), "checkout", "-q", "--", "./" + path.clone()]).run() }
+	}
+}
+
 // Merges develop into the check worktree at SHA and runs the complete suite
 // on the result, its output in LOG; (verdict, the commit tested, what).
 fn drive_check_suite(sha: String, log: String) -> (String, String, String) throws {
@@ -5476,6 +5498,7 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	if verdict != "green" { return (verdict, tested, what) }
 	// The mark names a commit: what ran must be that commit's files.
 	let head = process::command("git", ["-C", wt.clone(), "rev-parse", "HEAD"]).run().stdout.trim().clone()
+	drive_check_toolchains(wt.clone())
 	let changed = process::command("git", ["-C", wt, "status", "--porcelain", "--untracked-files=no"]).run().stdout.trim().clone()
 	if head != tested || changed != "" { return ("red", tested, f"files-changed-by-the-suite {changed.split("\n").collect().join(" ")}") }
 	return ("green", tested, "")
