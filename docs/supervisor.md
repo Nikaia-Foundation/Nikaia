@@ -1182,6 +1182,9 @@ own driver run:
   the run. So too the weekly Kani run on `main`, on Saturday
   (`.github/workflows/kani.yml`; owner, 2026-12-24): a refused harness is a
   defect of the prover or of the Kani mode (ADR-proof-kani-v1 D8).
+  And the weekly Carcara run on `main`, on Saturday
+  (`.github/workflows/certificates.yml`; owner, 2026-12-24): an invalid or
+  not exported certificate is a `prover` defect, filed with the run.
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);
@@ -1273,7 +1276,7 @@ own driver run:
   chronological backtracking; propagation and the arena stay sat-core's.
 * **Alethe lane, `docs/briefs/alethe/`** (owner, 2026-12-20): the issues
   labelled `alethe`: every certificate of the proof books exported as Alethe
-  and checked by Carcara in CI (ADR-270 D5, D6), first the `R` and `S`
+  and checked by Carcara once a week (`certificates.yml`, ADR-270 D5, D6), first the `R` and `S`
   certificates (#4258), then the `st` logs (#4259); and the checker proved
   sound by Nikaia's own prover (ADR-270 D30, owner 2026-12-20): each rule's
   soundness a claim, the unproved claims the language's work list (#798,
