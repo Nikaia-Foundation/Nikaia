@@ -1,0 +1,39 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 987 (ledger 986)
+  grammar_types.nika index 3 (ledger 2)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+8315f32bd8 The official package toml: read[T] and write[T], taken in by its first use
+2f3e0a8e10 A generic function of a package may hand its type to a grammar, or walk its shape, for a type only the caller declares
+42d110f57b perf.baseline: record check.drive's output of the merged drive.nika
+de29c58977 badges: regenerate for the tree under test
+ee1a0302f3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue-priority
+4cd9255c58 Merge origin/develop into queue/priority
+5458435cf3 Merge origin/develop into queue/priority
+8c7b5ba215 perf.baseline: record check.drive's output after the warnings sweep of drive.nika
+3df91a78c0 The batch's two new index checks are guarded where their values arrive
+937fffe6e1 The NK1261 test returns its parameter where it expects a warning on the result
+8a04eae0cb A test program counts with 1..<3, not the old range spelling
+a24b5ce1a2 std.contracts writes the plain String its text and bigint parse functions now declare
+692e58be09 badges: regenerate for the tree under test
+56ed4af988 A typed entry of a package's grammar is called from another package
+20be5b9fae A match over a for mut element binds its parts in place
+d47531b3f8 A typed grammar entry G::read[T] is called from every file of its package
+3bf191f08c The scripts, benches, fixtures and library tests hold no warning but NK1308
+b6a86549e5 std and the packages hold no redundant ref or clone, and NK1385 asks room only of a text
+359ac1d6bc The test programs hold no Nikaia warning but those they pin
+0343c0bb47 NK1350 and NK1261 no longer ask for a deletion the program is refused without, and a text given to a `with` field moves
+2583a91c22 The compiler's sources hold no redundant ref, clone or fallback: 5,087 warnings fall to 433
+1bdda0e36e NK1261 is silent where the ref on text says something, and a name bound again is not the lent one before it
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
