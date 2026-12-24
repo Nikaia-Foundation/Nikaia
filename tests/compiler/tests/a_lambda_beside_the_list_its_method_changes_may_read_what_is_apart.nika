@@ -47,7 +47,7 @@ fn main() throws {
 	println(f"{w.len()}")
 	w.retain fn(x) {
 		let mut n = 0
-		for w in 0..3 {
+		for w in 0..<4 {
 			n += w
 		}
 		x != n
