@@ -28,7 +28,7 @@ impl Stdout {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn whole(self, body: &mut impl FnMut() -> Result<(), std::boxed::Box<dyn std::error::Error>>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub fn whole(self, body: &mut impl ::core::ops::FnMut() -> Result<(), std::boxed::Box<dyn std::error::Error>>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         io::out_whole_begin();
         match body() {
             Ok(_) => {},

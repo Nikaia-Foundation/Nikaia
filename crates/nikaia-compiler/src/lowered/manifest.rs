@@ -682,7 +682,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
             return Ok(());
         },
     };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "codegen-units"), || "") == "1") { nikaia_std::abort::assertion_failed("assert((manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"codegen-units\"] ?? \"\") == \"1\")", None, &[("manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"codegen-units\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "codegen-units"), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "codegen-units"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "1") { nikaia_std::abort::assertion_failed("assert((manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"codegen-units\"] ?? \"\") == \"1\")", None, &[("manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"codegen-units\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     for (written, units) in [("0", Some(0)), ("\"16\"", None), ("1.5", None), ("-3", Some(-3))] {
         let items = vec![manifest_test_table(String::from("build"), String::from("x86_64-linux"), true), manifest_test_value(String::from("build"), String::from("x86_64-linux"), String::from("codegen-units"), nikaia_std::block::Text::from(written.to_string()), units)];
         let said = manifest_test_refusal(&items);

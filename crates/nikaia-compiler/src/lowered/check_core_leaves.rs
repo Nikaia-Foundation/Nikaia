@@ -363,7 +363,7 @@ pub(crate) fn holds_kept_code(ty: &Ty) -> bool {
     match ty {
         Ty::Fn { .. } => true,
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_kept_code(inner) },
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_kept_code(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_kept_code(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Named { name, args, view } => { let view = *view; !view && (name == "Vec" || name == "List" || name == ARRAY) && !args.is_empty() && holds_kept_code(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
         _ => false,
     }
