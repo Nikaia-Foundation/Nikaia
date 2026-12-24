@@ -21,6 +21,15 @@ sync = true
 touches = []
 signature = "(self: ref winnow_grammar::InternerContext, text: ref String) -> winnow_grammar::Symbol"
 
+# The name with this number, the reverse of its order (#4715): a walk's key
+# writes every word of a file's table, whichever names its tree holds.
+[fn."winnow_grammar::Symbol::from_index"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(index: u32) -> winnow_grammar::Symbol"
+
 # FNV-1a over a key's bytes from a seeded offset basis (ADR-311 D9): lives in
 # the runtime, `runtime/fixed.nika`, which `Fixed::get` calls at run time; the
 # table builder (`fixed.nika`) hashes with the same function (#2026).

@@ -101,7 +101,7 @@ pub fn infer(
     // **The package's ledger hashed once** for every unit's questions
     // (#4224): it does not change while the package is proved.
     let own_hashed = std::sync::OnceLock::new();
-    let hashed = || own_hashed.get_or_init(|| crate::bounds::Hashed::of(own));
+    let hashed = || own_hashed.get_or_init(|| crate::bounds::Hashed::of(own, &walking));
     // Read here: the workers below do not see this thread's build.
     let book_written = crate::project::proofs_written();
     let beside_of = |at: usize| -> Vec<&Parsed> {
