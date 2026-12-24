@@ -2107,7 +2107,10 @@ pub struct FnContract {
 	/// that order, each a callee's or its own; every part where it calls
 	/// what nobody can see into. And `"counts"`, a read of
 	/// `std::mem::allocations` or `usage`, which keeps the counting
-	/// allocator on (ADR-327 D9 as amended). Written only where it holds.
+	/// allocator on (ADR-327 D9 as amended). Last `"stack"`, a recursion that
+	/// stays a call, which gives the program a large stack
+	/// (ADR-recursion-depth-v1 D6, `recursion_depth.nika`). Written only where
+	/// it holds.
 	pub reaches: Vec[String],
 	pub threads: Threads,
 	pub views: Vec[Held],

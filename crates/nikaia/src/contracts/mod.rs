@@ -907,6 +907,36 @@ impl InferHost<'_> {
             );
         }
     }
+
+    /// **The part `"stack"` of `reaches`** (ADR-recursion-depth-v1 D6): which
+    /// functions can reach a recursion that stays a call is
+    /// `recursion_depth.nika`'s; here each file's check is handed in.
+    fn recursion(&self, ledger: &mut Ledger) {
+        let checked = self.checked.borrow();
+        if checked.len() != self.units.len() {
+            return;
+        }
+        let (resolved, stored) = (self.resolved.borrow(), self.stored.borrow());
+        let graph = crate::recursion_report::graph(
+            self.units,
+            &vec![""; self.units.len()],
+            &[],
+            checked.as_slice(),
+            &resolved,
+            &stored,
+            ledger,
+            self.library,
+        );
+        nikaia_compiler::recursion_depth::recursion_reaches(
+            &graph,
+            &self.units.iter().map(|u| &u.program).collect::<Vec<_>>(),
+            &self.units.iter().map(|u| &u.interner).collect::<Vec<_>>(),
+            &checked.iter().map(|c| &c.facts).collect::<Vec<_>>(),
+            &resolved,
+            ledger,
+            self.library,
+        );
+    }
 }
 
 impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
@@ -1095,6 +1125,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
                 &self.checked.borrow(),
             )
         });
+        self.timed("recursion", || self.recursion(ledger));
     }
 
     fn preconditions(

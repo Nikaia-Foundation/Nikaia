@@ -2940,6 +2940,17 @@ mod recursion_lowered {
 pub use recursion_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_depth_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_depth.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_depth_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_stack_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4123,6 +4134,10 @@ pub mod recursion {
     #[allow(unused_imports)]
     pub use super::{RecSite, RecOpaque, RecFunction, RecLoop, RecGraph, recursion_graph, recursion_asked, recursion_terminates_report};
 }
+pub mod recursion_depth {
+    #[allow(unused_imports)]
+    pub use super::{recursion_reaches};
+}
 pub mod recursion_stack {
     #[allow(unused_imports)]
     pub use super::{recursion_stack_report};
@@ -4331,4 +4346,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "bdaacfea02f5bbf24135ff16e7aa4fbb55b8369d50ca122fad55d7bd12fdda0a";
+pub const LOWERED_DIGEST: &str = "271a520e4fc90d49c2ed31aace3f9f51f6822390c55fc68cca63e702dd902872";

@@ -399,7 +399,10 @@ pub fn panics_settle(graph: ref PanicsGraph, mut ledger: Ledger) {
 		let mut contract = ledger.functions.get(name) ?? continue
 		let mut listed: Vec[String] = []
 		for part in parts {
-			listed.push(part.clone())
+			// Whether it recurses is asked on its own (`recursion_depth.nika`).
+			if part != RECURSION_STACK {
+				listed.push(part.clone())
+			}
 		}
 		contract.reaches = listed
 	}

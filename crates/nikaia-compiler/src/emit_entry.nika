@@ -117,6 +117,16 @@ impl EmitState {
 		if !self.environment_untrusted {
 			text = f"{text}    nikaia_std::env::stop_a_privileged_start();\n"
 		}
+		// **A program with a recursion may use a large stack**
+		// (ADR-recursion-depth-v1 D6): the limit is raised here. Every other
+		// program starts without this line.
+		if self.own_contracts.functions.get("main")?.reaches?.contains(RECURSION_STACK) ?? false {
+			text = f"{text}    nikaia_std::rt::stack::raise();\n"
+			let (_, tasks) = main_reaches(self.own_contracts)
+			if tasks {
+				text = f"{text}    nikaia_std::rt::stack::install_threads();\n"
+			}
+		}
 		// ADR-cli-v1 D4: the words are read and `main`'s preconditions checked
 		// before anything starts; a wrong word ends the program here.
 		text = f"{text}{reads}"
@@ -473,7 +483,7 @@ fn runtime_installs(own: ref Ledger, concurrent: bool) -> String {
 
 /// Whether `main` reaches any runtime part, and whether it reaches tasks
 /// (ADR-threads-v3 D9); both where the ledger does not describe `main`.
-/// `counts` is no runtime part: it installs nothing.
+/// `counts` and `stack` are no runtime parts: they install nothing.
 fn main_reaches(own: ref Ledger) -> (bool, bool) {
 	let contract = own.functions.get("main") ?? return (true, true)
 	let mut any = false
@@ -482,7 +492,7 @@ fn main_reaches(own: ref Ledger) -> (bool, bool) {
 		if part == "tasks" {
 			tasks = true
 		}
-		if part != "counts" {
+		if part != "counts" && part != RECURSION_STACK {
 			any = true
 		}
 	}

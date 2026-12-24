@@ -11,6 +11,36 @@ use nikaia_compiler::recursion;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
+/// **The graph of a package's calls** (`recursion.nika`): `methods` and
+/// `stored` are what the checks of its units found, joined; `sources` and
+/// `paths` say only where a call stands.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn graph(
+    units: &[&Parsed],
+    sources: &[&str],
+    paths: &[String],
+    checked: &[Checked],
+    methods: &std::collections::BTreeMap<String, crate::check::MethodCalls>,
+    stored: &std::collections::BTreeMap<String, crate::check::StoredCode>,
+    own: &Ledger,
+    library: &Ledger,
+) -> recursion::RecGraph {
+    recursion::recursion_graph(
+        &units.iter().map(|u| &u.program).collect::<Vec<_>>(),
+        &units.iter().map(|u| &u.interner).collect::<Vec<_>>(),
+        sources,
+        paths,
+        &checked.iter().map(|c| &c.facts).collect::<Vec<_>>(),
+        methods,
+        stored,
+        own,
+        library,
+        &mut |file: i64, e: &crate::ast::Expr| {
+            crate::emit::literal_expressions(units[file as usize], e)
+        },
+    )
+}
+
 /// **The two reports over one package**, a text for each file: of `units`,
 /// their `sources` and `paths`, each checked against `own`. A report not
 /// asked for is empty.
@@ -33,19 +63,8 @@ pub fn reports(
             .map(|c| c.stored_code.clone())
             .collect::<Vec<_>>(),
     );
-    let graph = recursion::recursion_graph(
-        &units.iter().map(|u| &u.program).collect::<Vec<_>>(),
-        &units.iter().map(|u| &u.interner).collect::<Vec<_>>(),
-        sources,
-        paths,
-        &checked.iter().map(|c| &c.facts).collect::<Vec<_>>(),
-        &methods,
-        &stored,
-        own,
-        library,
-        &mut |file: i64, e: &crate::ast::Expr| {
-            crate::emit::literal_expressions(units[file as usize], e)
-        },
+    let graph = graph(
+        units, sources, paths, checked, &methods, &stored, own, library,
     );
     let mut order: Vec<usize> = (0..units.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(units[*at].program.items.len()));
