@@ -3,7 +3,8 @@
 // walk guesses `0 <= state` and `state <= m - 1` and keeps them through each
 // turn. `lcg`: the generator's `state * 1103515245 + 12345` is proved, since
 // `state < 2^31`. `lcg_for`: the same in a `for`, and `state * 1000` past it.
-// `drift`: `state - 100` can be negative, so its remainder may be too, and
+// `drift`: `state - 100` can be negative, so its remainder may be too: it
+// lies above `-2000` (#4790), which proves `state - 100`, and
 // `state * 4611686018427387` stays checked. `widen`: the cast of a `u8`
 // carries its range, so `c * 1000` is proved.
 fn lcg(n: i64) -> i64 {

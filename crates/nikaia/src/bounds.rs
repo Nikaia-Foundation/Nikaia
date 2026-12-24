@@ -865,8 +865,14 @@ fn asked_of(
     ledgers: &[&crate::contracts::Ledger],
     hashed: Option<&Hashed>,
 ) -> Asked {
+    use nikaia_compiler::bounds_proven::bp_facts_text;
     Asked {
-        read: hashed_thrice(|out| write_read(out, facts, ledgers)),
+        // The facts the walks are handed, and no other (#4776).
+        read: hashed_thrice(|out| {
+            use std::fmt::Write as _;
+            let alike = text_twins_alike(ledgers);
+            let _ = out.write_str(&bp_facts_text(facts, alike));
+        }),
         // **The ledgers before the last read as one** (#4174): a unit's
         // published contracts before the package's ledger ask what the
         // package's ledger with them added asks, as the lowering hands it.
@@ -893,64 +899,6 @@ fn hashed_thrice(write: impl FnOnce(&mut Digest)) -> [u64; 3] {
         copy.finish()
     };
     [out.0.finish(), salted(b"one"), salted(b"two")]
-}
-
-/// What [`question_of`] reads of the checker's facts, written to `out`.
-fn write_read(
-    out: &mut impl std::fmt::Write,
-    facts: &crate::check::CheckFacts,
-    ledgers: &[&crate::contracts::Ledger],
-) {
-    // **A `String` receiver asks as a `str` one where every ledger reads the
-    // two alike** (#3114): the ledger's check types a `String` parameter
-    // before `keeps` is inferred, a view there and owned in the lowering's.
-    let alike = text_twins_alike(ledgers);
-    let comptimes = nikaia_compiler::bounds_proven::bp_comptimes_read(&facts.comptime_values);
-    let receivers: Vec<(&i64, &str)> = facts
-        .std_receivers
-        .iter()
-        .map(|(at, ty)| {
-            (
-                at,
-                if alike && ty == "String" {
-                    "str"
-                } else {
-                    ty.as_str()
-                },
-            )
-        })
-        .collect();
-    let _ = write!(
-        out,
-        "{:?}",
-        (
-            (
-                &facts.std_lengths,
-                &facts.sized_lengths,
-                &facts.char_codes,
-                &receivers,
-                &facts.simd_loads,
-                &facts.shifts,
-                &facts.divisions,
-                &facts.arithmetic,
-                &facts.negations,
-                &facts.whole_fields,
-            ),
-            (
-                &facts.whole_types,
-                &facts.whole_loops,
-                &facts.whole_parts,
-                &facts.whole_arms,
-                &facts.array_lengths,
-                &comptimes,
-                &facts.list_indices,
-                &facts.text_bytes,
-                &facts.text_scalars,
-                &facts.summaries,
-                &facts.wide_calls,
-            ),
-        )
-    );
 }
 
 /// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
