@@ -8,6 +8,72 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1803] — 2026-12-24
+
+**lower-std keeps every file's walk under its walker's digest (#4715)**
+- `nikaia lower-std` keeps each file's bounds walk under a digest of the walker that made it, so a repeated pass with an unchanged walker takes every walk instead of making it again (ADR-prover-loops-v1 D19); with the lowering cache bypassed 197 s instead of 517 s
+
+## [0.0.1802] — 2026-12-24
+
+**Builders' changes (#4534, #4601, #4651, #4758, #3846, #4719, #4717, #4718, #4600, #4685, #4686, #4714, #4720, #4721, #947, #3120, #4702, #2623, #1172, #4703, #3835, #4084, #4376, #1119, #4736, #4597, #1116, #4313, #3836, #4626, #924, #4689, #1173, #1222, #4687, #3674, #4375, #4620, #4377, #4618, #4693, #4617, #3583, #4637, #4638, #4639, #4640)**
+- fannkuch-redux: speed.nika hands out n (n-1) blocks one at a time, so no core waits for another's last block; 1.04 to 1.07 against C gcc #6 in wall time (was 1.29)
+- `simd`: a select by a compare of sixteen byte lanes is one blend instruction again; fannkuch-redux counts 20 % fewer instructions at x86-64-v3 than with the per-byte mask.
+- `simd::splat` of a number its uses type (a loop's `k`, a `let` of numbers) into `i8`, `u16` or `i16` lanes is converted, and checked, like an `i64` (ADR-377 D7). A splat into other integer lanes gives such a number the lane type, and a sum of literals beyond the lanes is `NK1116`
+- `hint::here(value)` in the new module `std::hint` keeps a value's computation where the program writes it, with no change to what the program computes (ADR-hint-here-v1); a value one register does not hold is `NK1420`. fannkuch-redux counts 69.7 instructions a permutation at x86-64-v3 (was 70.7)
+- The performance gate counts a program at a named CPU level (`cpu=x86-64-v3` on a `nikaia` line), with rows for fannkuch-redux and reverse-complement at x86-64-v3
+- check, emit: throw error passes several errors on to the catch around it, and a pausing par_iter for_each fails with every failure
+- prover: a checked conversion is the number it took, for asserts and claims; the bounds walk does not use it yet
+- prover: a loop's result stands past a branch that holds another branch
+- prover: a list an if chooses, or a map collects, has a known length
+- check: an arm that returns a field that moves takes the part it bound
+- A type's methods and values are proved alike in every file of its package (ADR-369 D2, ADR-prover-walk-v1 D3)
+- prover: a type's rule holds of an element's field, past ?? return and under != null
+- prover: a found rule is asked for where self is handed on, and a write through an element counts
+- A ?? over an open number takes a block that leaves, or another open number, as its fallback
+- check: a text literal put into a hull is the hull's own text
+- prover: a `break` inside an expression ends the loop, so nothing is proved past it that does not hold; the assert prover keeps a loop's invariant past `?? return`, the bounds walk does not yet
+- text tiers: a list inside an option, a list or a map, or copied, has the tier of its text
+- The unrolling report is merged in Nikaia, and a test pins BTreeMap.extend's later value
+- prover: a field handed to a reader in another file keeps the type's rule in the package
+- throws: a method's parameter of code is a place, and its ledger says from(p)
+- A count written as a literal Rust cannot read as a usize goes through count::of
+- C boundary: memory a C function hands back is declared with its length, and memory a handle owns is a view of the handle (ADR-c-boundary-v2 D15, D19)
+- Emitter: Rust's own names are written by their full path, so a program's Fn, AsRef, Full, HashMap or Iterator is its type
+- The invariant past a loop is tried in full while walks are cheap
+- On ARM a choice by a compare between two byte blocks stays one instruction (`bsl`); LLVM took it apart into three.
+- A static link that fails on a library its `.pc` omits is linked again dynamically, with NK1266 (ADR-static-link-v1 D2)
+- Text looks up an fs::Path key in a map, a set and a list, and a path is a key of an ordered set (ADR-319 D2, D9)
+- A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+- emit: a handler passes a function value's failure on into a sum
+- std::http1 refuses a head two servers could read differently, and Expect: 100-continue is answered
+- std: scalar::is_ascii_alphabetic and is_ascii_alphanumeric; the symbol prefix's check moves into Nikaia
+- prover: a field a loop writes is followed through its turns, not taken for unchanged
+- A value with a part taken out is not bound again
+- A refusal with no position is shown as its message, not a panic
+- prover: a field of a field is a name the claim prover follows
+- A binding's rule is a fact after a call and a with copy too, and a copy is read through its fields (ADR-369 D3)
+- C boundary: every handle parameter of an extern declaration says ref or mut (ADR-c-boundary-v2 D20)
+- A write from outside a type's methods keeps the type's written rule (ADR-369 D2)
+- C boundary: memory a C function hands back for the caller to own is a list in a place of the declaration's own (ADR-c-boundary-v2 D16-D18)
+- A type's written rule is a fact of a value read as a field of another (ADR-369 D3)
+- prover: two lists a loop fills together, or a copy of both, are as long as each other
+- A type's written rule is a fact in every file of its package (ADR-369 D3)
+- A typed entry of a package's `pub` grammar, `toml::Toml::read[File](text)`, may be called from another package with a type only the caller declares (#3583).
+- A `pub` or private grammar's typed entry, `G::read[T](x)`, may be called from any file of its package, with a struct any of them declares (#3583).
+- An arm of a `match` over a `for mut` element, a field of it or a `let mut` view changes the parts it binds in place, also through a `mut` parameter.
+- NK1261 no longer calls a `ref` on text redundant where deleting it changes what the program means; a name bound again after a `let` over a place owns what it holds (no false NK2106).
+- NK1350 and NK1261 no longer suggest a deletion that is then refused: a clone made to be changed, a copied field read again, a clone in a typed grammar rule, a lent text beside owned text in an `if` or `match`. A text moved into a field of a `with` no longer stops at NK1343.
+- NK1385 no longer suggests `c.bytes.len()` for a list walked by index.
+- The bounds walk of a body with many loops in a row takes far fewer walks: one with 30 loops takes 998 per round instead of 9098, with the same verdicts, and committed proof books shrink
+- The bounds walk settles its derived preconditions, field rules, frames and return claims by removing what does not hold, with no cap on rounds (ADR-prover-graph-v1 D4).
+- Trees built one after the other in a loop's turn lie in the same memory: a tree that is only lent gives its place back after its last use, not at the turn's end, so a turn holds what lives at once and not the sum of what it built (ADR-327 D21)
+- Trees of a loop's turn whose lives cross lie in up to four regions, each emptied after its tree's last use: a dead tree's place under a living one is used again within the turn (ADR-327 D21)
+- A `throw` written in the lambda of a `map`, `filter` or another step runs: it was an internal compiler error (NK1343).
+- A function that hands on the failures of a `par_iter` walk whose elements build lists or trees fails with `task::OverBudget` beside its other errors (ADR-async-v7 D28, ADR-327 D13); it was an internal compiler error (NK1343).
+- A function that builds a tree is no longer warned that `NAME__here`, the compiler's own copy of it, is no snake case name
+- A loop that builds a large value each turn no longer hands its memory to the system and takes it back at every turn: segments of a task's block come from the program's pool of pages and return to it (ADR-327 D20)
+- A tree a `let` binds in a loop and that is only lent after is no longer walked to free it box by box: the turn's end gives its memory back whole, as for a call's result handed on directly (ADR-327 D18)
+
 ## [0.0.1801] — 2026-12-23
 
 **Builders' changes (#4250, #4251, #4252, #4253, #4484, #4485, #4502, #4421, #4427, #4474, #4510, #4520, #4434, #4436, #3901, #4075, #4089, #4234, #4235, #4257, #4258, #4277, #4278, #4286, #4356, #4357, #4408, #4447, #4448, #4457)**

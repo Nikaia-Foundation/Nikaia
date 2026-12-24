@@ -22,7 +22,8 @@ The rules every session and agent needs. What only the main session does
 * **Agents commit, the supervisor pushes.** A builder or QA agent
   commits locally; the driver or the main session tests and pushes
   (`docs/supervisor.md`). A lane pushes only its queue ref `queue/<lane>`;
-  the red lane alone integrates the queue onto `develop` (#3826). The solver
+  the integrator alone lands the queue on `develop` (#3826; owner,
+  2026-12-23), the red lane pushes there only the repair of a red one. The solver
   session integrates its sub-lanes on `queue/solver` and hands blocking fixes
   over on `queue/solver-fixes` (`docs/supervisor.md`).
 * **Version raises and new error codes are the supervisor's.** An agent
