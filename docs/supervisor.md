@@ -1117,11 +1117,13 @@ own driver run:
   own issue (the job files none): a wrong expectation for the solver lane,
   a wrong verdict as a `solver` defect, each with the file from the run's
   `z3-findings` artifact, and `fuzz N SEED` where the fuzzer found it.
-  It checks the daily run on `main` that builds the tests' programs at `off`
+  It checks the daily run on `main` that builds the tests' programs at `keep`
   (`.github/workflows/main-checks.yml`, ADR-proof-kani-v1 D7) the same way:
   a test that stops with the message of a proved check
   (ADR-prover-checks-v2 D14) is a `prover` defect, filed with the test and
-  the run.
+  the run. So too the weekly Kani run on `main`, on Saturday
+  (`.github/workflows/kani.yml`; owner, 2026-12-24): a refused harness is a
+  defect of the prover or of the Kani mode (ADR-proof-kani-v1 D8).
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);
@@ -1183,9 +1185,9 @@ own driver run:
 * **Kani lane, `docs/briefs/kani/`** (owner, 2026-12-18): the issues
   labelled `kani`: the build of ADR-proof-kani-v1, a second check of the
   prover's proofs by Kani (the emitter's Kani mode with loop invariants,
-  contracts and frames from the prover, Kani over the tests' crates on `main`)
-  and Kani on the `unsafe` crates (`unsafe_kani` in `stage.yml`); taken from
-  the safety lane. Kani is pinned at its newest release (0.68.0 on
+  contracts and frames from the prover, Kani over the tests' crates on `main`,
+  once a week) and Kani on the `unsafe` crates (`unsafe_kani` in `stage.yml`);
+  taken from the safety lane. Kani is pinned at its newest release (0.68.0 on
   2026-12-18).
 * **WebAssembly lane, `docs/briefs/wasm/`** (owner, 2026-12-19): the issues
   labelled `wasm`: a `wasm32-unknown` library a browser page calls (#111),
