@@ -1113,6 +1113,9 @@ fn keeps_ways_of_block(
 			else => return out,
 		}
 		let at = keeps_let_of(block, before, name, interner) ?? return out
+		if at < 0 || at >= block.stmts.len() {
+			return out
+		}
 		value = match block.stmts[at].node {
 			Stmt::Let { value: given, .. } => given,
 			else => return out,

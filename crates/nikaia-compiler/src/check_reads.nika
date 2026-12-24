@@ -188,8 +188,8 @@ impl CheckState {
 			|| inner.is_unknown()
 			|| a_view_or_views(read)
 			|| read.is_unknown() {
-				return
-			}
+			return
+		}
 		if self.copied(world, inner) || !self.takes_away(world, inner) {
 			let added = self.facts.copied_reads.insert(node)
 			return
@@ -258,8 +258,8 @@ impl CheckState {
 					|| self.facts.copied_walks.contains(node)
 					|| a_view_or_views(into)
 					|| into.is_unknown() {
-						return
-					}
+					return
+				}
 				if self.copied(world, into) || !self.takes_away(world, into) {
 					let added = self.facts.copied_reads.insert(node)
 					return
@@ -608,8 +608,8 @@ impl CheckState {
 		if (ty.is_a_view() && !copied)
 			|| a_string
 			|| self.facts.bytes_cuts.contains(id_of(given) as i64) {
-				return
-			}
+			return
+		}
 		// **A name that is a view below whatever its type says** - a `let`
 		// bound to a map read beside a jump - is a reference already (#125);
 		// not one that copied its value. So is one `get` handed back past a
@@ -760,7 +760,7 @@ impl CheckState {
 		gives_from: i64,
 		span: ref Span,
 	) sync {
-		if self.scope.len() == 0 {
+		if self.scope.len() == 0 || handed_from < 0 || reads_from < 0 || gives_from < 0 {
 			return
 		}
 		let frame = self.scope[self.scope.len() - 1].clone()
