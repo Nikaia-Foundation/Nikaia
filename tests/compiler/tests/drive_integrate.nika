@@ -64,7 +64,8 @@ fn main() throws {
     sh(base, f"git clone -q -b develop origin.git red; cd red; {id}; echo briefs/ >> .git/info/exclude; echo target/ >> .git/info/exclude")
     let red = f"{base}/red"
     let old = sh(lane, "git rev-parse HEAD")
-    sh(lane, "echo work > b.md; git add -A; git commit -q -m 'the bugs lane work'; git fetch -q origin develop")
+    // Each lane's commit has its own hour: the list is by the longest waiting.
+    sh(lane, "echo work > b.md; git add -A; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 10800 )) +0000\" git commit -q -m 'the bugs lane work'; git fetch -q origin develop")
     let work = sh(lane, "git rev-parse HEAD")
     // Due: its commit is queued and not on develop. Not due: one on develop
     // already, a QA report.
@@ -74,9 +75,9 @@ fn main() throws {
     println(named(lane, sh(lane, "cat briefs/bugs/queued.txt; git ls-remote origin | sed 's/^[0-9a-f]*\\t//' | sort; git ls-tree --name-only origin/develop >/dev/null; git fetch -q origin queue-reports/bugs; git ls-tree --name-only FETCH_HEAD")))
     // The solver lane changes a source and its lowered file, the map lane a
     // source develop changes too; then develop moves on.
-    sh(lane, f"mkdir -p briefs/solver briefs/map; git checkout -q -b s {old}; echo solver > crates/src/s.nika; echo solver > crates/nikaia-compiler/src/lowered/a.rs; git add -A; git commit -q -m 'the solver lane work'")
+    sh(lane, f"mkdir -p briefs/solver briefs/map; git checkout -q -b s {old}; echo solver > crates/src/s.nika; echo solver > crates/nikaia-compiler/src/lowered/a.rs; git add -A; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 7200 )) +0000\" git commit -q -m 'the solver lane work'")
     println(named(lane, drive(nikaia, repo, lane, ["--queue-push", "briefs/solver"])))
-    sh(lane, f"git checkout -q -b m {old}; echo map > crates/src/a.nika; git add -A; git commit -q -m 'the map lane work'")
+    sh(lane, f"git checkout -q -b m {old}; echo map > crates/src/a.nika; git add -A; GIT_COMMITTER_DATE=\"$(( $(date +%s) - 3600 )) +0000\" git commit -q -m 'the map lane work'")
     println(named(lane, drive(nikaia, repo, lane, ["--queue-push", "briefs/map"])))
     sh(red, "echo red > crates/src/a.nika; echo red > crates/nikaia-compiler/src/lowered/a.rs; git add -A; git commit -q -m 'develop moves'; git push -q origin develop")
     println("== the integrator lists the queue")
