@@ -105,7 +105,7 @@ pub fn infer(
     // **The package's ledger hashed once** for every unit's questions
     // (#4224): it does not change while the package is proved.
     let own_hashed = std::sync::OnceLock::new();
-    let hashed = || own_hashed.get_or_init(|| crate::bounds::Hashed::of(own, &walking));
+    let hashed = || own_hashed.get_or_init(|| crate::bounds::Hashed::of(own, library, &walking));
     // Read here: the workers below do not see this thread's build.
     let book_written = crate::project::proofs_written();
     let beside_of = |at: usize| -> Vec<&Parsed> {
@@ -177,20 +177,16 @@ pub fn infer(
     use nikaia_compiler::package_plan as plan_of;
     let besides: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> =
         walking.iter().map(|p| p.bounds_beside()).collect();
+    let mentions = nikaia_compiler::bounds_derived::bounds_mentions(&besides);
     // On every core, in the units' order (#5017): each unit's walk reads its
-    // own program and the shared `besides`, and writes nothing.
+    // own program and the shared `besides` and `mentions`, and writes nothing.
     let every: Vec<usize> = (0..walking.len()).collect();
     let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> =
         crate::proofs::in_parallel(&every, None, |at| {
-            let others: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> = besides
-                .iter()
-                .enumerate()
-                .filter(|(other, _)| *other != at)
-                .map(|(_, b)| *b)
-                .collect();
             nikaia_compiler::bounds_derived::bounds_offered(
                 &walking[at].program,
-                &others,
+                besides[at],
+                &mentions,
                 &walking[at].interner,
             )
         });
