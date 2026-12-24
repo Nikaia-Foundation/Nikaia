@@ -1,6 +1,6 @@
-// The form NK1261 proposes for a `pub fn` that hands back a `comptime` text
-// compiles: `lent` is written with the `ref` the warning names, `whole` as its
-// help says (#4698).
+// A `pub fn` that hands back a `comptime` text compiles in both forms: `lent`
+// with a written `ref`, `whole` in the form `NK1261` proposes (#4698). The
+// `ref` of `lent` is no warning: without it the text is the caller's own.
 comptime V: String = "10.9"
 
 pub fn lent() -> ref String sync { return V }
