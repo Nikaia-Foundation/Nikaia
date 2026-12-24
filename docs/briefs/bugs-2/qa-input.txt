@@ -1,0 +1,63 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 989 (ledger 985)
+  bounds_walk.nika index 120 (ledger 116)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+d40334ab3b bounds: a question is asked with a call's result only where it reads it
+3cf3ecfcfb known defect: a call's result goes with every question of the bounds walk
+f00f908366 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+cc44c62704 A side of an unproved claim that hands a value over is worked out once (#4324)
+5c19cdde99 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+83b6e8a6a3 tests: the alias-throw program writes its range as 1..<3, so range_spelling passes
+6e23c1c34c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d2ca5c9426 a pattern over a struct of a module or package types the fields it binds
+7ba5976312 a throw through a use ... as alias raises the module's error, and a thrown module struct its own type
+a0c6b6e07c known defect: a throw through a use ... as alias raises the alias's name, not the module's error
+fad9cc676b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4ff977e68c a pattern through a use ... as alias names the module the alias stands for
+0a04dee140 an enum of one variant is written by its type's name in a hole, a comptime, a race arm and a grammar too
+db2b2ba990 a match over a whole for mut element or let mut view changes its parts in place, as over a mut parameter
+b2553c052f known defect: a pattern through a use ... as alias lowers the alias into Rust
+0837c477e5 ledgers: regenerate for the tree under test
+06f5131aaf lowered: the fixed point on develop
+1022b948a2 tests: pre_push_generated shows standard error when pre-push panics
+cbce34e491 check, emit: the literals of a range or list written into a `for` carry the type its uses decided
+9601b27fdc Kani mode: a `for` over an inclusive range is unwound, not contracted
+2cefa7a739 check: a `??` beside borrowed text takes an `if` or a `match` of literals as its fallback
+52d216feff tests: known defects, a range between literals in a `for` carries no type
+ad6643e346 check, emit, std: a std method written in Nikaia is handed code as another package's function is, and io::stdout().whole
+130f98f4ba Regenerate the lowered index and the proof book on red/next (batch E)
+ece4b74b8b tests: three tests start their processes with process::command
+3764a8785a tests: a handler reads the message of its parameter of code's failure and passes it on
+e447dc4bc0 check, emit: throw error passes several errors on to the catch around it, and a pausing par_iter for_each fails with every failure
+e771de8c71 tests: known defects, several errors passed on to a catch, a pausing for_each that fails, an error with a view
+deb5c7eeb9 emit: a throw in a lambda handed to a step fails in the lambda's own channel, with its site
+2a26bd34a9 tests: known defect, a throw in a lambda handed to a sequence's step
+ce0a341fee ledgers: regenerate for the tree under test
+9555797cf9 Regenerate the lowered index, the proof books and the lock files on red/next
+9df702b0ac tests: a method's error read in its catch, a parameter's failure passed on, a claim against null
+39264e0052 tests: a stale entry a worker searched again is written
+b4779f8316 ledgers: regenerate for the tree under test
+8fb424a04c throws: a method's parameter of code is a place, and its ledger says from(p)
+1a32502431 emit: a method's failure is caught and handed on in its own channel
+509bb5a248 tests: known defects, a method's failure channel and its parameter of code
+c9cbdf6d3c Regenerate the lowered index and the proof book on red/next
+8f037fd5a2 emit: a handler passes a function value's failure on into a sum
+581ab81865 tests: known defect, a handler passes a function value's failure on into a sum
+977891ad88 A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+
+Briefs and reports of this batch (docs/briefs/bugs-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4324.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4324.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4576.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4576.md.report.md
