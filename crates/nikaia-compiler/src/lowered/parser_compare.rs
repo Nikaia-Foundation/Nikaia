@@ -47,11 +47,10 @@ pub(crate) fn parser_compare_text(rust: &str, nikaia: &str, source: &str) -> Str
     if (a.len() as i64) == b.len() as i64 { String::from("") } else { format!(" in length: {} and {} ends", a.len() as i64, b.len() as i64) }
 }
 
-pub(crate) fn parser_compare_same_end(one: &str, other: &str, source: &str) -> bool {
-    let (a, rest) = match parser_compare_number(one) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let (b, other_rest) = match parser_compare_number(other) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if rest != other_rest { return false; }
-    let (low, high) = if a < b { (a, b) } else { (b, a) };
+pub(crate) fn parser_compare_same_end(rust: &str, nikaia: &str, source: &str) -> bool {
+    let (high, rest) = match parser_compare_number(rust) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let (low, other_rest) = match parser_compare_number(nikaia) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if rest != other_rest || low > high { return false; }
     let between: Vec<u8> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match source.bytes() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(high); let mut __nikaia_count_2: usize = nikaia_std::count::of(low); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1).saturating_sub(__nikaia_count_2); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; if __nikaia_count_2 > 0 { __nikaia_count_2 -= 1; continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     match nikaia_std::grammar::parse(&*Bytes(between), ParserGrammar::parse_trivia()) {
         Ok(_) => {},

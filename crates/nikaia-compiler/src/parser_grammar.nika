@@ -22,10 +22,6 @@
 //   list of ADR-337 D2 is to be a lexical scan of its own over `COMMENT`,
 //   `BLOCK_COMMENT` and the literals (so a `//` inside a string is text),
 //   each comment a `span`.
-// * What that says of a last element holds where it is there: a `span(p)`
-//   whose last element is optional and absent ends after the trivia skipped in
-//   front of it, where the Rust grammar cuts a node's span (`PrTrivia::cut`,
-//   ADR-383 section 6).
 // * What the Rust grammar noted in its state and refused once the parse was
 //   through, a rule refuses where it stands with `fail` (D18): `async` before
 //   a declaration, a `let` or a loop (`NK2115`), `limit:` on one task

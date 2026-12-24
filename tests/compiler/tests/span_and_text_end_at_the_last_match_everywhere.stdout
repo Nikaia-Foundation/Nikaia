@@ -1,0 +1,46 @@
+text plain: 0..2
+text absent: 0..2
+text there: 0..5
+text two: 0..2
+text nested: 0..2
+text named: 2 ab false
+text word: [ab]
+text word_named: [ab] [ab]
+text raw: 2
+text raw_named: 2 [ab]
+text guarded: [ab] [ab]
+text repeat: 3 [ab|c!|d]
+text inside: [ab]
+text choice: [ab]
+text group: [ab]
+text ahead: [ab]
+text own_blank: [ab   ]
+text empty_all: []
+text listed: [ab , cd]
+bytes plain: 0..2
+bytes absent: 0..2
+bytes there: 0..5
+bytes two: 0..2
+bytes nested: 0..2
+bytes named: 2 ab false
+bytes word: [ab]
+bytes word_named: [ab] [ab]
+bytes raw: 2
+bytes raw_named: 2 [ab]
+bytes guarded: [ab] [ab]
+bytes repeat: 3 [ab|c!|d]
+bytes inside: [ab]
+bytes choice: [ab]
+bytes group: [ab]
+bytes ahead: [ab]
+bytes own_blank: [ab   ]
+bytes empty_all: []
+bytes listed: [ab , cd]
+bytes lines: [ab]
+names: true
+row: [ab]
+row: [cd  !]
+row: [ef]
+event: [cd] 2
+event: [cd!] 4
+event: [cd] 2

@@ -31,7 +31,7 @@ grammar! {
 
         rule WS -> () =
           w:text(NIKAIA_OWN_WS) @ at
-            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains('\n')) }
+            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains('\n')); let from = _state.origin as i64; _state.user().skipped(at.start as i64, at.end as i64, from) }
 
         pub rule tokens -> Vec<PgToken> =
             ts:token* eof
@@ -792,7 +792,7 @@ grammar! {
         rule item -> Spanned<Item> # "item" =
             d:docs? (a:attribute*) @ __nikaia_range_from (i:item_kind) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::attributed(i, pg_span(range), d, a)
             }
 
@@ -823,7 +823,7 @@ grammar! {
         rule attribute -> Attribute =
             ("@") @ __nikaia_range_from name:type_name (args:attribute_args?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
                 Attribute { name, args, config, span: pg_span(range) }
             }
@@ -965,7 +965,7 @@ grammar! {
         rule trait_method -> Spanned<TraitMethod> =
             d:docs? (a:attribute*) @ __nikaia_range_from async_before_fn? KW_FN name:NAME generics:generic_list? params:fn_params? promise_before_the_arrow? ret:result_with_from? (promise:promise_after_the_type) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (ret, ret_from) = nikaia_std::index::or(ret, || (None.into(), vec![].into()));
                 let (is_sync, _, can_throw) = promise;
                 let params = nikaia_std::index::or(params, || FnParams::none());
@@ -1056,7 +1056,7 @@ grammar! {
         rule option_default -> (Expr, Span) =
             (default:expr) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (default, pg_span(range))
             }
 
@@ -1107,7 +1107,7 @@ grammar! {
         rule struct_rule -> Spanned<Expr> =
             (not((NAME ":"))) @ __nikaia_range_from not((NAME KW_REF)) not((NAME NAME)) e:expr (","?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::new(e, pg_span(range))
             }
 
@@ -1151,7 +1151,7 @@ grammar! {
         rule field_def -> FieldDef =
             doc:docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" ty:type_ref (default:field_default?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default, attributes, doc }
             }
 
@@ -1175,7 +1175,7 @@ grammar! {
             }
           | docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default: None, attributes, doc: None }
             }
 
@@ -1194,38 +1194,38 @@ grammar! {
         rule fn_arg_def -> FnArg =
             (attributes:attribute*) @ __nikaia_range_from KW_KEEP name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name, ty, mutable: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME "?" name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name, ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name, ty, mutable: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from mutable:kw_mut? name:NAME ":" ty:type_ref (from_param:param_from?) @ __nikaia_range_to
             -> {
-                let mut ty = ty; let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let mut ty = ty; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 if mutable.is_some() && ty.is_view && !ty.is_mut { ty.is_view = false; }
                 FnArg { name, ty, mutable: mutable.is_some(), keep: false, is_comptime: false, maybe_comptime: false, from_param, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from UNDERSCORE ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(",")) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(")")) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
 
@@ -1266,13 +1266,13 @@ grammar! {
             }
           | (stream_attr) @ __nikaia_range_from frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
                 GrammarRule { name, is_entry: true, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()) }
             }
           | (frame:frame_attr?) @ __nikaia_range_from entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
                 GrammarRule { name, is_entry: entered.is_some(), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()) }
             }
@@ -1304,7 +1304,7 @@ grammar! {
         rule g_stream_seq -> Spanned<Pattern> =
             (head:g_stream_elem) @ __nikaia_range_from (tail:g_stream_elem*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_seq(head, tail, pg_span(range))
             }
 
@@ -1381,7 +1381,7 @@ grammar! {
         rule g_arm -> GrammarArm =
             (pattern:match_pattern) @ __nikaia_range_from "=>" alts:g_arm_alts (","?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 GrammarArm { pattern, alts, span: pg_span(range) }
             }
 
@@ -1404,7 +1404,7 @@ grammar! {
         rule g_arm_seq -> Spanned<Pattern> =
             (head:g_elem) @ __nikaia_range_from (tail:g_arm_elem_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_seq(head, tail, pg_span(range))
             }
 
@@ -1441,7 +1441,7 @@ grammar! {
         rule g_seq -> Spanned<Pattern> =
             (head:g_elem) @ __nikaia_range_from (tail:g_elem_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_seq(head, tail, pg_span(range))
             }
 
@@ -1473,13 +1473,13 @@ grammar! {
         rule g_bind -> Spanned<Pattern> =
             (name:NAME) @ __nikaia_range_from ":" d:g_delimited not(g_repeat) (not("{")) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (open, p, close) = d;
                 delimited_pattern(nikaia_std::block::Text::from(open.to_string()), p, nikaia_std::block::Text::from(close.to_string()), Some(name), pg_span(range))
             }
           | (name:NAME) @ __nikaia_range_from ":" (p:g_postfix) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, pg_span(range))
             }
 
@@ -1495,7 +1495,7 @@ grammar! {
             }
           | (a:g_atom) @ __nikaia_range_from (rep:g_repeat?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 match rep {
                     None => a,
                     Some(r) => Spanned::new(Pattern::Repeat { pat: nikaia_std::block::Boxed::new(a), rep: r }, pg_span(range)),
@@ -1599,7 +1599,7 @@ grammar! {
         rule g_ref -> Spanned<Pattern> =
             (name:G_BUILTIN) @ __nikaia_range_from generics:generic_type_args? (args:g_args?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
                 Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args, config }, pg_span(range))
             }
@@ -1622,7 +1622,7 @@ grammar! {
             }
           | (name:NAME) @ __nikaia_range_from (generics:generic_type_args?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args: vec![], config: vec![] }, pg_span(range))
             }
 
@@ -1648,7 +1648,7 @@ grammar! {
         rule g_choice -> Spanned<Pattern> =
             (head:g_seq) @ __nikaia_range_from (tail:g_choice_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_choice(head, tail, pg_span(range))
             }
 
@@ -1715,62 +1715,62 @@ grammar! {
             -> { (Spanned::new(Stmt::Break, Span::nowhere()), true) }
           | (s:comptime_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:let_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:immutable_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (j:return_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (pg_jump(j, pg_span(range)), e.is_some())
             }
           | (j:throw_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (pg_jump(j, pg_span(range)), e.is_some())
             }
           | (s:while_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:for_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:emit_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:assign_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (j:expr_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (pg_jump(j, pg_span(range)), e.is_some())
             }
           | (s:break_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:continue_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
 
@@ -1951,7 +1951,7 @@ grammar! {
         pub rule expr -> Expr # "expression" =
             (e:expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -1964,7 +1964,7 @@ grammar! {
         rule catch_expr -> Expr =
             (e:catch_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -1986,7 +1986,7 @@ grammar! {
         rule coalesce_expr -> Expr =
             (e:coalesce_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2032,7 +2032,7 @@ grammar! {
           | UNDERSCORE ty:closure_param_type?
             -> { (false, _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), None, ty) }
           | (pattern:tuple_pattern) @ __nikaia_range_from (ty:closure_param_type?) @ __nikaia_range_to
-            -> { let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+            -> { let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
                 let (names, shape, marks) = pattern;
                 pg_no_mut_name(&marks)?;
                 let hidden = _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("__nikaia_tuple{}", range.start))));
@@ -2050,7 +2050,7 @@ grammar! {
         rule range_expr -> Expr =
             (e:range_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2074,7 +2074,7 @@ grammar! {
         rule or_expr -> Expr =
             (e:or_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2085,14 +2085,14 @@ grammar! {
         rule or_tail -> (BinaryOp, Expr, Span) =
             ("||") @ __nikaia_range_from (e:and_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::Or, e, pg_span(range))
             }
 
         rule and_expr -> Expr =
             (e:and_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2103,14 +2103,14 @@ grammar! {
         rule and_tail -> (BinaryOp, Expr, Span) =
             ("&&") @ __nikaia_range_from (e:cmp_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::And, e, pg_span(range))
             }
 
         rule cmp_expr -> Expr =
             (e:cmp_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2121,14 +2121,14 @@ grammar! {
         rule cmp_tail -> (BinaryOp, Expr, Span) =
             (op:cmp_op) @ __nikaia_range_from (e:bit_or_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule bit_or_expr -> Expr =
             (e:bit_or_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2139,14 +2139,14 @@ grammar! {
         rule bit_or_tail -> (BinaryOp, Expr, Span) =
             ("|") @ __nikaia_range_from not("|") not("=") (e:bit_xor_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitOr, e, pg_span(range))
             }
 
         rule bit_xor_expr -> Expr =
             (e:bit_xor_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2157,14 +2157,14 @@ grammar! {
         rule bit_xor_tail -> (BinaryOp, Expr, Span) =
             ("^") @ __nikaia_range_from not("=") (e:bit_and_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitXor, e, pg_span(range))
             }
 
         rule bit_and_expr -> Expr =
             (e:bit_and_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2175,14 +2175,14 @@ grammar! {
         rule bit_and_tail -> (BinaryOp, Expr, Span) =
             ("&") @ __nikaia_range_from not("&") not("=") (e:shift_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitAnd, e, pg_span(range))
             }
 
         rule shift_expr -> Expr =
             (e:shift_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2193,7 +2193,7 @@ grammar! {
         rule shift_tail -> (BinaryOp, Expr, Span) =
             (op:shift_op) @ __nikaia_range_from (e:add_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
@@ -2220,7 +2220,7 @@ grammar! {
         rule add_expr -> Expr =
             (e:add_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2231,7 +2231,7 @@ grammar! {
         rule add_tail -> (BinaryOp, Expr, Span) =
             (op:add_op) @ __nikaia_range_from (e:mul_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
@@ -2248,7 +2248,7 @@ grammar! {
         rule mul_expr -> Expr =
             (e:mul_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2259,14 +2259,14 @@ grammar! {
         rule mul_tail -> (BinaryOp, Expr, Span) =
             (op:mul_op) @ __nikaia_range_from (e:cast_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule cast_expr -> Expr =
             (e:cast_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2289,7 +2289,7 @@ grammar! {
         rule unary_expr -> Expr # "expression" =
             (e:unary_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2312,14 +2312,14 @@ grammar! {
         rule postfix_expr -> Expr =
             (base:primary_expr) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 fold_postfix(base, range.start, tail)
             }
 
         rule postfix_tail -> (Postfix, u32) =
             (p:postfix_step) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (p, range.end)
             }
 
@@ -2428,7 +2428,7 @@ grammar! {
         rule primary_expr -> Expr =
             (e:primary_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2503,7 +2503,7 @@ grammar! {
         rule head_expr -> Expr =
             (e:head_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2519,7 +2519,7 @@ grammar! {
         rule head_coalesce -> Expr =
             (e:head_coalesce_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2550,7 +2550,7 @@ grammar! {
         rule head_range -> Expr =
             (e:head_range_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2574,7 +2574,7 @@ grammar! {
         rule head_or -> Expr =
             (e:head_or_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2585,14 +2585,14 @@ grammar! {
         rule head_or_tail -> (BinaryOp, Expr, Span) =
             ("||") @ __nikaia_range_from (e:head_and) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::Or, e, pg_span(range))
             }
 
         rule head_and -> Expr =
             (e:head_and_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2603,14 +2603,14 @@ grammar! {
         rule head_and_tail -> (BinaryOp, Expr, Span) =
             ("&&") @ __nikaia_range_from (e:head_cmp) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::And, e, pg_span(range))
             }
 
         rule head_cmp -> Expr =
             (e:head_cmp_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2621,14 +2621,14 @@ grammar! {
         rule cmp_head_tail -> (BinaryOp, Expr, Span) =
             (op:cmp_op) @ __nikaia_range_from (e:head_bit_or) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_bit_or -> Expr =
             (e:head_bit_or_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2639,14 +2639,14 @@ grammar! {
         rule head_bit_or_tail -> (BinaryOp, Expr, Span) =
             ("|") @ __nikaia_range_from not("|") not("=") (e:head_bit_xor) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitOr, e, pg_span(range))
             }
 
         rule head_bit_xor -> Expr =
             (e:head_bit_xor_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2657,14 +2657,14 @@ grammar! {
         rule head_bit_xor_tail -> (BinaryOp, Expr, Span) =
             ("^") @ __nikaia_range_from not("=") (e:head_bit_and) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitXor, e, pg_span(range))
             }
 
         rule head_bit_and -> Expr =
             (e:head_bit_and_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2675,14 +2675,14 @@ grammar! {
         rule head_bit_and_tail -> (BinaryOp, Expr, Span) =
             ("&") @ __nikaia_range_from not("&") not("=") (e:head_shift) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitAnd, e, pg_span(range))
             }
 
         rule head_shift -> Expr =
             (e:head_shift_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2693,14 +2693,14 @@ grammar! {
         rule head_shift_tail -> (BinaryOp, Expr, Span) =
             (op:shift_op) @ __nikaia_range_from (e:head_add) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_add -> Expr =
             (e:head_add_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2711,14 +2711,14 @@ grammar! {
         rule head_add_tail -> (BinaryOp, Expr, Span) =
             (op:add_op) @ __nikaia_range_from (e:head_mul) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_mul -> Expr =
             (e:head_mul_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2729,14 +2729,14 @@ grammar! {
         rule head_mul_tail -> (BinaryOp, Expr, Span) =
             (op:mul_op) @ __nikaia_range_from (e:head_cast) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_cast -> Expr =
             (e:head_cast_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2747,7 +2747,7 @@ grammar! {
         rule head_unary -> Expr =
             (e:head_unary_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -2760,14 +2760,14 @@ grammar! {
         rule head_postfix -> Expr =
             (base:head_primary) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 fold_postfix(base, range.start, tail)
             }
 
         rule head_primary -> Expr =
             (e:head_primary_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -3044,7 +3044,7 @@ grammar! {
         rule assigned_arm -> Expr =
             (a:assign_stmt) @ __nikaia_range_from (semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Expr::Block(Block { stmts: vec![Spanned::new(a, pg_span(range))] }, node_id::NodeId::parsed())
             }
 
@@ -3171,7 +3171,7 @@ grammar! {
             -> { b }
           | (KW_ELSE) @ __nikaia_range_from (i:if_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Block { stmts: vec![Spanned::new(Stmt::Expr(i), pg_span(range))] }
             }
 
@@ -3186,7 +3186,7 @@ grammar! {
         rule select_arm -> SelectArm =
             (binding:select_binding) @ __nikaia_range_from "=" value:head_expr "=>" body:block (","?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 SelectArm { binding, value, body, at: range.start, end: range.end }
             }
 
@@ -3414,7 +3414,7 @@ grammar! {
 
         rule WS -> () =
           w:bytes(NIKAIA_OWN_WS) @ at
-            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains(&b'\n')) }
+            -> { _state.user().ran(at.start as i64, at.end as i64, w.contains(&b'\n')); let from = _state.origin as i64; _state.user().skipped(at.start as i64, at.end as i64, from) }
 
         pub rule tokens -> Vec<PgToken> =
             ts:token* eof
@@ -4175,7 +4175,7 @@ grammar! {
         rule item -> Spanned<Item> # "item" =
             d:docs? (a:attribute*) @ __nikaia_range_from (i:item_kind) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::attributed(i, pg_span(range), d, a)
             }
 
@@ -4206,7 +4206,7 @@ grammar! {
         rule attribute -> Attribute =
             ("@") @ __nikaia_range_from name:type_name (args:attribute_args?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
                 Attribute { name, args, config, span: pg_span(range) }
             }
@@ -4348,7 +4348,7 @@ grammar! {
         rule trait_method -> Spanned<TraitMethod> =
             d:docs? (a:attribute*) @ __nikaia_range_from async_before_fn? KW_FN name:NAME generics:generic_list? params:fn_params? promise_before_the_arrow? ret:result_with_from? (promise:promise_after_the_type) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (ret, ret_from) = nikaia_std::index::or(ret, || (None.into(), vec![].into()));
                 let (is_sync, _, can_throw) = promise;
                 let params = nikaia_std::index::or(params, || FnParams::none());
@@ -4439,7 +4439,7 @@ grammar! {
         rule option_default -> (Expr, Span) =
             (default:expr) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (default, pg_span(range))
             }
 
@@ -4490,7 +4490,7 @@ grammar! {
         rule struct_rule -> Spanned<Expr> =
             (not((NAME ":"))) @ __nikaia_range_from not((NAME KW_REF)) not((NAME NAME)) e:expr (","?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::new(e, pg_span(range))
             }
 
@@ -4534,7 +4534,7 @@ grammar! {
         rule field_def -> FieldDef =
             doc:docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" ty:type_ref (default:field_default?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default, attributes, doc }
             }
 
@@ -4558,7 +4558,7 @@ grammar! {
             }
           | docs? (attributes:attribute*) @ __nikaia_range_from vis:kw_pub? name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FieldDef { name, ty, is_public: vis.is_some(), span: pg_span(range), default: None, attributes, doc: None }
             }
 
@@ -4577,38 +4577,38 @@ grammar! {
         rule fn_arg_def -> FnArg =
             (attributes:attribute*) @ __nikaia_range_from KW_KEEP name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name, ty, mutable: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME "?" name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name, ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from KW_COMPTIME name:NAME ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name, ty, mutable: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from mutable:kw_mut? name:NAME ":" ty:type_ref (from_param:param_from?) @ __nikaia_range_to
             -> {
-                let mut ty = ty; let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let mut ty = ty; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 if mutable.is_some() && ty.is_view && !ty.is_mut { ty.is_view = false; }
                 FnArg { name, ty, mutable: mutable.is_some(), keep: false, is_comptime: false, maybe_comptime: false, from_param, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from UNDERSCORE ":" (ty:type_ref) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(",")) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
           | (attributes:attribute*) @ __nikaia_range_from ty:type_ref (peek(")")) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 FnArg { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: pg_span(range), attributes }
             }
 
@@ -4649,13 +4649,13 @@ grammar! {
             }
           | (stream_attr) @ __nikaia_range_from frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
                 GrammarRule { name, is_entry: true, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()) }
             }
           | (frame:frame_attr?) @ __nikaia_range_from entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
                 GrammarRule { name, is_entry: entered.is_some(), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()) }
             }
@@ -4687,7 +4687,7 @@ grammar! {
         rule g_stream_seq -> Spanned<Pattern> =
             (head:g_stream_elem) @ __nikaia_range_from (tail:g_stream_elem*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_seq(head, tail, pg_span(range))
             }
 
@@ -4764,7 +4764,7 @@ grammar! {
         rule g_arm -> GrammarArm =
             (pattern:match_pattern) @ __nikaia_range_from "=>" alts:g_arm_alts (","?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 GrammarArm { pattern, alts, span: pg_span(range) }
             }
 
@@ -4787,7 +4787,7 @@ grammar! {
         rule g_arm_seq -> Spanned<Pattern> =
             (head:g_elem) @ __nikaia_range_from (tail:g_arm_elem_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_seq(head, tail, pg_span(range))
             }
 
@@ -4824,7 +4824,7 @@ grammar! {
         rule g_seq -> Spanned<Pattern> =
             (head:g_elem) @ __nikaia_range_from (tail:g_elem_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_seq(head, tail, pg_span(range))
             }
 
@@ -4856,13 +4856,13 @@ grammar! {
         rule g_bind -> Spanned<Pattern> =
             (name:NAME) @ __nikaia_range_from ":" d:g_delimited not(g_repeat) (not("{")) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (open, p, close) = d;
                 delimited_pattern(nikaia_std::block::Text::from(open.to_string()), p, nikaia_std::block::Text::from(close.to_string()), Some(name), pg_span(range))
             }
           | (name:NAME) @ __nikaia_range_from ":" (p:g_postfix) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::new(Pattern::Bind { name, pat: nikaia_std::block::Boxed::new(p) }, pg_span(range))
             }
 
@@ -4878,7 +4878,7 @@ grammar! {
             }
           | (a:g_atom) @ __nikaia_range_from (rep:g_repeat?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 match rep {
                     None => a,
                     Some(r) => Spanned::new(Pattern::Repeat { pat: nikaia_std::block::Boxed::new(a), rep: r }, pg_span(range)),
@@ -4982,7 +4982,7 @@ grammar! {
         rule g_ref -> Spanned<Pattern> =
             (name:G_BUILTIN) @ __nikaia_range_from generics:generic_type_args? (args:g_args?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let (args, config) = nikaia_std::index::or(args, || (vec![].into(), vec![].into()));
                 Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args, config }, pg_span(range))
             }
@@ -5005,7 +5005,7 @@ grammar! {
             }
           | (name:NAME) @ __nikaia_range_from (generics:generic_type_args?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Spanned::new(Pattern::Ref { name, generics: nikaia_std::index::or(generics, || vec![].into()), args: vec![], config: vec![] }, pg_span(range))
             }
 
@@ -5031,7 +5031,7 @@ grammar! {
         rule g_choice -> Spanned<Pattern> =
             (head:g_seq) @ __nikaia_range_from (tail:g_choice_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_choice(head, tail, pg_span(range))
             }
 
@@ -5098,62 +5098,62 @@ grammar! {
             -> { (Spanned::new(Stmt::Break, Span::nowhere()), true) }
           | (s:comptime_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:let_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:immutable_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (j:return_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (pg_jump(j, pg_span(range)), e.is_some())
             }
           | (j:throw_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (pg_jump(j, pg_span(range)), e.is_some())
             }
           | (s:while_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:for_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:emit_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:assign_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (j:expr_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (pg_jump(j, pg_span(range)), e.is_some())
             }
           | (s:break_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
           | (s:continue_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (Spanned::new(s, pg_span(range)), e.is_some())
             }
 
@@ -5334,7 +5334,7 @@ grammar! {
         pub rule expr -> Expr # "expression" =
             (e:expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5347,7 +5347,7 @@ grammar! {
         rule catch_expr -> Expr =
             (e:catch_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5369,7 +5369,7 @@ grammar! {
         rule coalesce_expr -> Expr =
             (e:coalesce_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5415,7 +5415,7 @@ grammar! {
           | UNDERSCORE ty:closure_param_type?
             -> { (false, _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), None, ty) }
           | (pattern:tuple_pattern) @ __nikaia_range_from (ty:closure_param_type?) @ __nikaia_range_to
-            -> { let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
+            -> { let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
                 let (names, shape, marks) = pattern;
                 pg_no_mut_name(&marks)?;
                 let hidden = _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("__nikaia_tuple{}", range.start))));
@@ -5433,7 +5433,7 @@ grammar! {
         rule range_expr -> Expr =
             (e:range_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5457,7 +5457,7 @@ grammar! {
         rule or_expr -> Expr =
             (e:or_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5468,14 +5468,14 @@ grammar! {
         rule or_tail -> (BinaryOp, Expr, Span) =
             ("||") @ __nikaia_range_from (e:and_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::Or, e, pg_span(range))
             }
 
         rule and_expr -> Expr =
             (e:and_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5486,14 +5486,14 @@ grammar! {
         rule and_tail -> (BinaryOp, Expr, Span) =
             ("&&") @ __nikaia_range_from (e:cmp_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::And, e, pg_span(range))
             }
 
         rule cmp_expr -> Expr =
             (e:cmp_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5504,14 +5504,14 @@ grammar! {
         rule cmp_tail -> (BinaryOp, Expr, Span) =
             (op:cmp_op) @ __nikaia_range_from (e:bit_or_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule bit_or_expr -> Expr =
             (e:bit_or_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5522,14 +5522,14 @@ grammar! {
         rule bit_or_tail -> (BinaryOp, Expr, Span) =
             ("|") @ __nikaia_range_from not("|") not("=") (e:bit_xor_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitOr, e, pg_span(range))
             }
 
         rule bit_xor_expr -> Expr =
             (e:bit_xor_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5540,14 +5540,14 @@ grammar! {
         rule bit_xor_tail -> (BinaryOp, Expr, Span) =
             ("^") @ __nikaia_range_from not("=") (e:bit_and_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitXor, e, pg_span(range))
             }
 
         rule bit_and_expr -> Expr =
             (e:bit_and_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5558,14 +5558,14 @@ grammar! {
         rule bit_and_tail -> (BinaryOp, Expr, Span) =
             ("&") @ __nikaia_range_from not("&") not("=") (e:shift_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitAnd, e, pg_span(range))
             }
 
         rule shift_expr -> Expr =
             (e:shift_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5576,7 +5576,7 @@ grammar! {
         rule shift_tail -> (BinaryOp, Expr, Span) =
             (op:shift_op) @ __nikaia_range_from (e:add_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
@@ -5603,7 +5603,7 @@ grammar! {
         rule add_expr -> Expr =
             (e:add_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5614,7 +5614,7 @@ grammar! {
         rule add_tail -> (BinaryOp, Expr, Span) =
             (op:add_op) @ __nikaia_range_from (e:mul_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
@@ -5631,7 +5631,7 @@ grammar! {
         rule mul_expr -> Expr =
             (e:mul_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5642,14 +5642,14 @@ grammar! {
         rule mul_tail -> (BinaryOp, Expr, Span) =
             (op:mul_op) @ __nikaia_range_from (e:cast_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule cast_expr -> Expr =
             (e:cast_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5672,7 +5672,7 @@ grammar! {
         rule unary_expr -> Expr # "expression" =
             (e:unary_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5695,14 +5695,14 @@ grammar! {
         rule postfix_expr -> Expr =
             (base:primary_expr) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 fold_postfix(base, range.start, tail)
             }
 
         rule postfix_tail -> (Postfix, u32) =
             (p:postfix_step) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (p, range.end)
             }
 
@@ -5811,7 +5811,7 @@ grammar! {
         rule primary_expr -> Expr =
             (e:primary_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5886,7 +5886,7 @@ grammar! {
         rule head_expr -> Expr =
             (e:head_expr_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5902,7 +5902,7 @@ grammar! {
         rule head_coalesce -> Expr =
             (e:head_coalesce_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5933,7 +5933,7 @@ grammar! {
         rule head_range -> Expr =
             (e:head_range_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5957,7 +5957,7 @@ grammar! {
         rule head_or -> Expr =
             (e:head_or_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5968,14 +5968,14 @@ grammar! {
         rule head_or_tail -> (BinaryOp, Expr, Span) =
             ("||") @ __nikaia_range_from (e:head_and) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::Or, e, pg_span(range))
             }
 
         rule head_and -> Expr =
             (e:head_and_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -5986,14 +5986,14 @@ grammar! {
         rule head_and_tail -> (BinaryOp, Expr, Span) =
             ("&&") @ __nikaia_range_from (e:head_cmp) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::And, e, pg_span(range))
             }
 
         rule head_cmp -> Expr =
             (e:head_cmp_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6004,14 +6004,14 @@ grammar! {
         rule cmp_head_tail -> (BinaryOp, Expr, Span) =
             (op:cmp_op) @ __nikaia_range_from (e:head_bit_or) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_bit_or -> Expr =
             (e:head_bit_or_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6022,14 +6022,14 @@ grammar! {
         rule head_bit_or_tail -> (BinaryOp, Expr, Span) =
             ("|") @ __nikaia_range_from not("|") not("=") (e:head_bit_xor) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitOr, e, pg_span(range))
             }
 
         rule head_bit_xor -> Expr =
             (e:head_bit_xor_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6040,14 +6040,14 @@ grammar! {
         rule head_bit_xor_tail -> (BinaryOp, Expr, Span) =
             ("^") @ __nikaia_range_from not("=") (e:head_bit_and) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitXor, e, pg_span(range))
             }
 
         rule head_bit_and -> Expr =
             (e:head_bit_and_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6058,14 +6058,14 @@ grammar! {
         rule head_bit_and_tail -> (BinaryOp, Expr, Span) =
             ("&") @ __nikaia_range_from not("&") not("=") (e:head_shift) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (BinaryOp::BitAnd, e, pg_span(range))
             }
 
         rule head_shift -> Expr =
             (e:head_shift_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6076,14 +6076,14 @@ grammar! {
         rule head_shift_tail -> (BinaryOp, Expr, Span) =
             (op:shift_op) @ __nikaia_range_from (e:head_add) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_add -> Expr =
             (e:head_add_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6094,14 +6094,14 @@ grammar! {
         rule head_add_tail -> (BinaryOp, Expr, Span) =
             (op:add_op) @ __nikaia_range_from (e:head_mul) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_mul -> Expr =
             (e:head_mul_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6112,14 +6112,14 @@ grammar! {
         rule head_mul_tail -> (BinaryOp, Expr, Span) =
             (op:mul_op) @ __nikaia_range_from (e:head_cast) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 (op, e, pg_span(range))
             }
 
         rule head_cast -> Expr =
             (e:head_cast_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6130,7 +6130,7 @@ grammar! {
         rule head_unary -> Expr =
             (e:head_unary_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6143,14 +6143,14 @@ grammar! {
         rule head_postfix -> Expr =
             (base:head_primary) @ __nikaia_range_from (tail:postfix_tail*) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 fold_postfix(base, range.start, tail)
             }
 
         rule head_primary -> Expr =
             (e:head_primary_bare) @ range
             -> {
-                let range = ::nikaia_std::text::Span::of(range); 
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 pg_at(e, range)
             }
 
@@ -6427,7 +6427,7 @@ grammar! {
         rule assigned_arm -> Expr =
             (a:assign_stmt) @ __nikaia_range_from (semi?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Expr::Block(Block { stmts: vec![Spanned::new(a, pg_span(range))] }, node_id::NodeId::parsed())
             }
 
@@ -6554,7 +6554,7 @@ grammar! {
             -> { b }
           | (KW_ELSE) @ __nikaia_range_from (i:if_expr) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 Block { stmts: vec![Spanned::new(Stmt::Expr(i), pg_span(range))] }
             }
 
@@ -6569,7 +6569,7 @@ grammar! {
         rule select_arm -> SelectArm =
             (binding:select_binding) @ __nikaia_range_from "=" value:head_expr "=>" body:block (","?) @ __nikaia_range_to
             -> {
-                let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 SelectArm { binding, value, body, at: range.start, end: range.end }
             }
 

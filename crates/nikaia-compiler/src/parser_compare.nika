@@ -62,11 +62,11 @@ fn parser_compare_one(
 }
 
 /// Where two printed trees part, with some of each from a little before it.
-/// **Two ends of a span are the same place where only whitespace and comments
-/// stand between them**: a rule whose last element may be absent has skipped
-/// what stands before it, and the Rust grammar cuts that off a node's span
-/// (`PrTrivia::cut`) where the grammar language has no cut yet, and skips a
-/// `///` as whitespace where this one does not.
+/// **An end of a span may stand earlier in the Nikaia grammar's tree, by
+/// whitespace and comments alone** (#4781): a rule whose last element may be
+/// absent has skipped what stands before it, which no span of the Nikaia
+/// grammar covers (ADR-grammar-syntax-v1 D16), while the Rust grammar cuts it
+/// off in some of its rules only (`PrTrivia::cut`).
 fn parser_compare_text(rust: String, nikaia: String, source: String) -> String {
 	if rust == nikaia {
 		return ""
@@ -87,14 +87,14 @@ fn parser_compare_text(rust: String, nikaia: String, source: String) -> String {
 }
 
 /// Whether two pieces of printed trees, each after an `end: `, differ in that
-/// number alone and by nothing but whitespace and comments of the source.
-fn parser_compare_same_end(one: String, other: String, source: String) -> bool {
-	let (a, rest) = parser_compare_number(one) ?? return false
-	let (b, other_rest) = parser_compare_number(other) ?? return false
-	if rest != other_rest {
+/// number alone, the Nikaia grammar's being the smaller by nothing but
+/// whitespace and comments of the source.
+fn parser_compare_same_end(rust: String, nikaia: String, source: String) -> bool {
+	let (high, rest) = parser_compare_number(rust) ?? return false
+	let (low, other_rest) = parser_compare_number(nikaia) ?? return false
+	if rest != other_rest || low > high {
 		return false
 	}
-	let (low, high) = if a < b { (a, b) } else { (b, a) }
 	let between: Vec[u8] = source.bytes().take(high).skip(low).collect()
 	ParserGrammar::trivia(Bytes(between)) catch {
 		return false

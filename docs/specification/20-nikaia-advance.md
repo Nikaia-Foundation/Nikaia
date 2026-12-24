@@ -793,9 +793,9 @@ and `rule WS = "" { }` skips nothing.
 | `peek(p)` | `p` without consuming it | as `p` |
 | `until(p)` | everything up to `p`, not consuming `p`; an error where `p` never comes | text |
 | `until(p; max: n)`, `until(p; keep: n)` | `until(p)` with a bound: under `max:` more than `n` bytes before `p` is no match and the next alternative is tried; under `keep:` the first `n` bytes, the rest up to `p` passed over and, in a stream, not buffered. `n` is an `i64` the compiler knows, `keep:` at least 1 (`NK1400`); one option, on `until` only (`NK1109`); in a stream grammar a `keep:` stands next to a cut `=>` ([ADR-grammar-until-bound-v1](adr/adr-grammar-until-bound-v1.md)) | text |
-| `text(p)` | `p`, handing back the text it covered instead of its value; a name inside `p` is bound as it is without the `text(..)` around it, bound or not, in the same one pass (`s:text(ps:P*)`, `text(ps:P*)`), and a guard after it reads it too | text |
+| `text(p)` | `p`, handing back the text it covered instead of its value, which ends where the last part that matched something ended (whitespace skipped before a part that then matched nothing is not in it); a name inside `p` is bound as it is without the `text(..)` around it, bound or not, in the same one pass (`s:text(ps:P*)`, `text(ps:P*)`), and a guard after it reads it too | text |
 | `bytes(p)` | `p`, handing back the bytes it covered, unchecked | a view of the input's bytes |
-| `span(p)` | `p`, handing back the range it covered | over text a `text::Match` of the input; over `Bytes` a `Span` (two `u32`) |
+| `span(p)` | `p`, handing back the range it covered, which ends where that of `text(p)` ends | over text a `text::Match` of the input; over `Bytes` a `Span` (two `u32`) |
 | `here` | the position, consuming nothing | over text a `text::Pos` of the input; over `Bytes` a `u32`; a grammar that writes `here` or `span(p)` and is entered with both kinds is refused (`NK1187`, [ADR-text-positions-v3](adr/adr-text-positions-v3.md) D7) |
 | `count(p)` | `p` as often as it matches | how often, an `i64`, never below 0 (ADR-grammar-syntax-v1 D15) |
 | `if(cond)`, `if(cond, "what")` | nothing, where the `bool` `cond` holds; otherwise the alternative fails there without consuming, and the next is tried; the message names `"what"`, or the condition as written (D4) | nothing |

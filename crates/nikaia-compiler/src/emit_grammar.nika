@@ -91,7 +91,7 @@ fn emit_same_line_rule() -> String {
 }
 
 /// The name a grammar's own `WS` takes under the `WS` that records what it
-/// skipped, in a grammar that writes `same_line`: upper case, so the backend
+/// skipped, in a grammar that writes `same_line` or cuts an end: upper case, so the backend
 /// reads it as a lexical rule, which skips no whitespace inside itself.
 fn emit_own_ws_rule() -> String {
 	return "NIKAIA_OWN_WS"
@@ -146,6 +146,76 @@ fn emit_same_line_function(name: String, stream: bool) -> String {
 	return out.join("")
 }
 
+/// The template rules a `span(p)`, a `text(p)` and a `bytes(p)` no name binds
+/// in place are written as where their end is cut (ADR-grammar-syntax-v1 D16).
+fn emit_span_cut_rule() -> String {
+	return "__nikaia_span_cut"
+}
+
+fn emit_text_cut_rule() -> String {
+	return "__nikaia_text_cut"
+}
+
+fn emit_bytes_cut_rule() -> String {
+	return "__nikaia_bytes_cut"
+}
+
+/// The range from `at`'s start to where the record of skipped whitespace says
+/// the last part that matched ended.
+fn emit_cut_range(at: String) -> String {
+	return f"{at}.start.._state.user().cut({at}.start as i64, {at}.end as i64) as usize"
+}
+
+/// **The ranges an action reads whose end is cut** (D16): each is taken once
+/// into a name of its own, cut, and `ranges` holds that name instead.
+fn emit_cut_ends(names: ref Vec[String], mut ranges: Vec[String], cuts: ref Vec[bool]) -> String {
+	let mut out = ""
+	for i in 0..<names.len() {
+		if cuts[i] {
+			let at = f"__nikaia_{names[i]}_cut"
+			out = f"{out}let {at} = {ranges[i]}; let {at} = {emit_cut_range(at)}; "
+			ranges[i] = at
+		}
+	}
+	return out
+}
+
+/// The rules of `walk.grammar_cuts`, each written once.
+fn emit_cut_rules(mut walk: EmitWalk, mut out: EmitOut, bytes: bool, positions: bool) {
+	let cut = f"let at = {emit_cut_range("at")};"
+	let match_at = if positions {
+		"::nikaia_std::grammar::matched(input, at)"
+	} else {
+		"::nikaia_std::text::Span::of(at)"
+	}
+	let ty = if positions { "::nikaia_std::text::Match<'a>" } else { "::nikaia_std::text::Span" }
+	for rule in walk.grammar_cuts {
+		if rule == emit_span_cut_rule() {
+			out.push(f"\n        rule {rule}<T>(p: Rule<T>) -> {ty} =\n")
+			out.push(f"          p @ at\n            -> {{ {cut} {match_at} }}\n")
+		} else if rule == emit_text_cut_rule() || rule == emit_bytes_cut_rule() {
+			let covered = if rule == emit_text_cut_rule() { "&'a str" } else { "&'a [u8]" }
+			out.push(f"\n        rule {rule}(p: Rule<{covered}>) -> {covered} =\n")
+			out.push(f"          x:p @ at\n            -> {{ {cut} &x[..at.end - at.start] }}\n")
+		} else {
+			let raw = rule == f"{emit_covered_bytes_rule()}_cut"
+			let covered = if raw { "&'a [u8]" } else { "&'a str" }
+			let read = if raw && bytes {
+				"::nikaia_std::grammar::covered_raw(input, at)"
+			} else if raw {
+				"::nikaia_std::grammar::covered(input, at).as_bytes()"
+			} else if bytes {
+				"::nikaia_std::grammar::covered_bytes::<_, __WgEr>(input, at)?"
+			} else {
+				"::nikaia_std::grammar::covered(input, at)"
+			}
+			out.push(f"\n        rule {rule}(at: ::core::ops::Range<usize>) -> {covered} =\n")
+			out.push(f"          empty\n            -> {{ {cut} {read} }}\n")
+		}
+	}
+	walk.grammar_cuts = collections::BTreeSet()
+}
+
 /// Whether a pattern writes the built-in `called` with `arity` arguments
 /// anywhere in it, where the grammar declares no rule of that name.
 fn emit_writes_a_built_in(
@@ -186,13 +256,15 @@ fn emit_writes_a_built_in(
 /// **The names bound to a `span(p)`** in a pattern, each with the range the
 /// action reads as a `text::Span` (#557): the backend's own for `(p) @ s`, or
 /// from the first element's start to the last one's end where `p` is a
-/// sequence that binds names (`emit_is_a_binding_span`, #1197).
+/// sequence that binds names (`emit_is_a_binding_span`, #1197). `cuts` says of
+/// each whether its end is cut (`emit_cuts`).
 fn emit_span_bindings(
 	world: ref EmitWorld,
 	walk: ref EmitWalk,
 	pattern: ref Pattern,
 	mut found: Vec[String],
 	mut ranges: Vec[String],
+	mut cuts: Vec[bool],
 	nested: bool,
 ) {
 	match pattern {
@@ -213,17 +285,18 @@ fn emit_span_bindings(
 					else => ranges.push(said.clone()),
 				}
 				found.push(said)
+				cuts.push(emit_cuts(world, walk, pat.node))
 			}
-			emit_span_bindings(world, walk, pat.node, found, ranges, nested)
+			emit_span_bindings(world, walk, pat.node, found, ranges, cuts, nested)
 		},
 		Pattern::Seq(parts) => {
 			for part in parts {
-				emit_span_bindings(world, walk, part.node, found, ranges, nested)
+				emit_span_bindings(world, walk, part.node, found, ranges, cuts, nested)
 			}
 		},
 		Pattern::Choice(parts) => {
 			for part in parts {
-				emit_span_bindings(world, walk, part.node, found, ranges, true)
+				emit_span_bindings(world, walk, part.node, found, ranges, cuts, true)
 			}
 		},
 		// what a span or a text written out element by element holds is
@@ -236,7 +309,7 @@ fn emit_span_bindings(
 					pattern,
 				))
 			for arg in args {
-				emit_span_bindings(world, walk, arg.node, found, ranges, !open)
+				emit_span_bindings(world, walk, arg.node, found, ranges, cuts, !open)
 			}
 		},
 		Pattern::Repeat { pat, .. } => emit_span_bindings(
@@ -245,22 +318,33 @@ fn emit_span_bindings(
 			pat.node,
 			found,
 			ranges,
+			cuts,
 			true,
 		),
-		Pattern::Group(pat) => emit_span_bindings(world, walk, pat.node, found, ranges, nested),
+		Pattern::Group(pat) => emit_span_bindings(
+			world,
+			walk,
+			pat.node,
+			found,
+			ranges,
+			cuts,
+			nested,
+		),
 		else => {},
 	}
 }
 
 /// **The names bound to a `text(p)` whose `p` binds names** (#1013), each
 /// with the ranges it starts and ends in (`emit_text_edge`): the action reads
-/// the text between them.
+/// the text between them. `cuts` says of each whether its end is cut
+/// (`emit_cuts`).
 fn emit_text_bindings(
 	world: ref EmitWorld,
 	walk: ref EmitWalk,
 	pattern: ref Spanned[Pattern],
 	mut found: Vec[String],
 	mut ranges: Vec[String],
+	mut cuts: Vec[bool],
 ) {
 	match pattern.node {
 		Pattern::Bind { name, pat: grouped } => {
@@ -268,11 +352,20 @@ fn emit_text_bindings(
 			match pat.node {
 				Pattern::Ref { args, .. } => {
 					if emit_is_a_binding_text(world, walk, pat.node) {
-						emit_text_binding(world, walk, emit_text(world, name), args, found, ranges)
+						cuts.push(emit_cuts(world, walk, pat.node))
+						emit_text_binding(
+							world,
+							walk,
+							emit_text(world, name),
+							args,
+							found,
+							ranges,
+							cuts,
+						)
 					} else if emit_is_a_binding_span(world, walk, pat.node, false) {
 						// a span written out element by element (#1197)
 						for arg in args {
-							emit_text_bindings(world, walk, arg, found, ranges)
+							emit_text_bindings(world, walk, arg, found, ranges, cuts)
 						}
 					}
 				},
@@ -282,15 +375,16 @@ fn emit_text_bindings(
 		// an unbound one, under the lowering's own label (#1039)
 		Pattern::Ref { args, .. } => {
 			if emit_is_a_binding_text(world, walk, pattern.node) {
-				emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges)
+				cuts.push(emit_cuts(world, walk, pattern.node))
+				emit_text_binding(world, walk, emit_hidden_text(pattern), args, found, ranges, cuts)
 			}
 		},
 		Pattern::Seq(parts) => {
 			for part in parts {
-				emit_text_bindings(world, walk, part, found, ranges)
+				emit_text_bindings(world, walk, part, found, ranges, cuts)
 			}
 		},
-		Pattern::Group(pat) => emit_text_bindings(world, walk, pat, found, ranges),
+		Pattern::Group(pat) => emit_text_bindings(world, walk, pat, found, ranges, cuts),
 		// below a repeat, a choice or a built-in a bound `text(..)` is the
 		// backend's own (`grammar_nested`)
 		else => {},
@@ -306,13 +400,14 @@ fn emit_text_binding(
 	args: ref Vec[Spanned[Pattern]],
 	mut found: Vec[String],
 	mut ranges: Vec[String],
+	mut cuts: Vec[bool],
 ) {
 	let from = emit_text_edge(world, walk, said, args, "from")
 	let to = emit_text_edge(world, walk, said, args, "to")
 	found.push(said)
 	ranges.push(f"{from}.start..{to}.end")
 	for arg in args {
-		emit_text_bindings(world, walk, arg, found, ranges)
+		emit_text_bindings(world, walk, arg, found, ranges, cuts)
 	}
 }
 
@@ -726,18 +821,45 @@ impl EmitState {
 			}
 		}
 		let own_ws = walk.grammar_rules.contains("WS")
+		// **A range and a text end where the last part that matched something
+		// ended** (ADR-grammar-syntax-v1 D16): a grammar that writes one whose
+		// last part can match nothing keeps the runs its `WS` skipped in the
+		// same record, for `cut` to take off the end.
+		emit_trails(world, walk, def)
+		let mut runs = false
+		for rule in def.rules {
+			walk.grammar_lexical = emit_is_lexical(world, rule.name)
+			for alt in rule.alts {
+				runs = runs || emit_writes_a_cut(world, walk, alt.pattern.node)
+			}
+		}
+		walk.grammar_lexical = false
 		if lines {
 			out.push(f"        use super::{emit_same_line_rule()}_{name} as {emit_same_line_rule()};\n")
+		}
+		if lines || runs {
 			out.push("        state ::nikaia_std::grammar::LineBreaks;\n")
+		}
+		if lines {
 			out.push(f"        extern rule {emit_same_line_rule()} -> ();\n")
+		}
+		if lines || runs {
 			// The grammar's own `WS` is skipped under its new name, or the
 			// default whitespace is written out; `text` / `bytes` hands back
 			// the run either covered, and `@` where it was.
 			let over = if bytes { "bytes" } else { "text" }
 			let skipped = if own_ws { f"{over}({emit_own_ws_rule()})" } else { emit_default_ws() }
 			let newline = if own_ws && bytes { "w.contains(&b'\\n')" } else { "w.contains('\\n')" }
-			out.push(f"\n        rule WS -> () =\n          w:{skipped} @ at\n")
-			out.push(f"            -> {{ _state.user().ran(at.start as i64, at.end as i64, {newline}) }}\n")
+			let held = if lines { "w:" } else { "" }
+			let mut told: Vec[String] = []
+			if lines {
+				told.push(f"_state.user().ran(at.start as i64, at.end as i64, {newline})")
+			}
+			if runs {
+				told.push("let from = _state.origin as i64; _state.user().skipped(at.start as i64, at.end as i64, from)")
+			}
+			out.push(f"\n        rule WS -> () =\n          {held}{skipped} @ at\n")
+			out.push(f"            -> {{ {told.join("; ")} }}\n")
 		}
 		// The rules that reach an `emit` (the check's `emitting_rules`): an
 		// emitting entry folds the repetition of one of them.
@@ -752,7 +874,7 @@ impl EmitState {
 		for rule in def.rules {
 			out.push("\n")
 			let st = out.mark()
-			let renamed = if lines && own_ws && emit_text(
+			let renamed = if (lines || runs) && own_ws && emit_text(
 				world,
 				rule.name,
 			) == "WS" { emit_own_ws_rule() } else {
@@ -867,6 +989,7 @@ impl EmitState {
 			at += 1
 		}
 		walk.grammar_members = []
+		emit_cut_rules(walk, out, bytes, positions)
 		if lists {
 			let list = emit_list_rule()
 			out.push(f"\n        rule {list}<T>(item: Rule<T>, sep) -> Vec<T> =\n")
@@ -992,8 +1115,7 @@ impl EmitState {
 		// lexical: the backend's test, an upper-case first letter; one past
 		// ASCII is left to the backend's form
 		let own_name = emit_text(world, rule.name)
-		let first = own_name.bytes
-		walk.grammar_lexical = first.len() > 0 && first[0] >= 65 && first[0] <= 90
+		walk.grammar_lexical = emit_is_lexical(world, rule.name)
 		let taken = if values.is_empty() { "" } else { f"({values.join(", ")})" }
 		// A grammar's own `WS` under the recording one keeps its body and
 		// takes `renamed` (`emit_grammar_body`).
@@ -1034,8 +1156,24 @@ impl EmitState {
 					}
 					let mut as_spans: Vec[String] = []
 					let mut spanned: Vec[String] = []
-					emit_span_bindings(world, walk, alt.pattern.node, as_spans, spanned, false)
-					let mut prelude = ""
+					let mut span_cuts: Vec[bool] = []
+					emit_span_bindings(
+						world,
+						walk,
+						alt.pattern.node,
+						as_spans,
+						spanned,
+						span_cuts,
+						false,
+					)
+					let mut as_texts: Vec[String] = []
+					let mut covered: Vec[String] = []
+					let mut text_cuts: Vec[bool] = []
+					emit_text_bindings(world, walk, alt.pattern, as_texts, covered, text_cuts)
+					// the ends that are cut, first: `_state` is lent before
+					// the reads of `input` below
+					let mut prelude = emit_cut_ends(as_spans, spanned, span_cuts)
+					prelude = f"{prelude}{emit_cut_ends(as_texts, covered, text_cuts)}"
 					// **A name the action changes is its own, opened `mut`**
 					// (Part I 3.4, #734, #3197), as a part a `match` arm
 					// took is: a binding has no place to write `mut`.
@@ -1046,9 +1184,6 @@ impl EmitState {
 							prelude = f"{prelude}let mut {escaped_name(name)} = {escaped_name(name)}; "
 						}
 					}
-					let mut as_texts: Vec[String] = []
-					let mut covered: Vec[String] = []
-					emit_text_bindings(world, walk, alt.pattern, as_texts, covered)
 					for name in as_bytes {
 						if !as_texts.contains(name) {
 							prelude = f"{prelude}let {escaped_name(name)} = {escaped_name(name)}.as_bytes(); "
@@ -1491,9 +1626,9 @@ fn stream_label_used(world: ref EmitWorld, pattern: ref Pattern, label: String) 
 		Pattern::Counted { pat, low, high, .. } => stream_label_used(world, pat.node, label)
 			|| emit_mentions(world, low, label)
 			|| match high {
-				bound => emit_mentions(world, bound, label),
-				null => false,
-			},
+			bound => emit_mentions(world, bound, label),
+			null => false,
+		},
 		Pattern::Guard { cond, .. } => emit_mentions(world, cond, label),
 		else => false,
 	}
@@ -1596,8 +1731,9 @@ fn emit_stream_each_sending(item: String, emitting: bool, send: String) -> Strin
 /// **The context a walk, a reader or a `par_fold` entry parses with**
 /// (ADR-grammar-syntax-v1 D17, #2715): the whitespace record
 /// `nikaia_std::runtime::LineBreaks` as its state, as the in-memory entries
-/// in `grammar.rs` hand it, so a grammar that writes `same_line` (and so
-/// declares `state LineBreaks`) parses there too. One that does not ignores
+/// in `grammar.rs` hand it, so a grammar that writes `same_line`, or cuts
+/// the end of a `span(..)` or a `text(..)` (and so declares `state
+/// LineBreaks`), parses there too. One that does not ignores
 /// it. `words` is the expression of the caller's table, or empty for none.
 fn emit_grammar_context(words: String) -> String {
 	if words.is_empty() {
@@ -1660,8 +1796,8 @@ fn emit_stream_readers(def: ref GrammarDef, offered_to_rust: bool) -> Vec[Gramma
 			&& rule.ret_type != null
 			&& rule.args.len() == 0
 			&& rule.config.len() == 0 {
-				found.push(rule.clone())
-			}
+			found.push(rule.clone())
+		}
 	}
 	return found
 }
@@ -1846,15 +1982,15 @@ fn stream_fold(world: ref EmitWorld, pattern: ref Pattern) -> StreamFold? {
 				&& generics.len() == 0
 				&& args.len() == 2
 				&& stream_item(args[0].node) {
-					return StreamFold {
-						item: args[0].clone(),
-						sep: args[1].clone(),
-						min: 0,
-						max: null,
-						low: null,
-						high: null,
-					}
+				return StreamFold {
+					item: args[0].clone(),
+					sep: args[1].clone(),
+					min: 0,
+					max: null,
+					low: null,
+					high: null,
 				}
+			}
 		},
 		else => {},
 	}
@@ -1924,8 +2060,8 @@ impl EmitState {
 			Expr::If { cond, then_branch, else_branch, .. } => {
 				if self.emit_action_value_can_fail(world, at, cond)
 					|| self.emit_action_can_fail(world, then_branch) {
-						return true
-					}
+					return true
+				}
 				return match else_branch {
 					other => self.emit_action_can_fail(world, other),
 					null => false,
@@ -1970,11 +2106,11 @@ impl EmitState {
 			&& !ty.is_view
 			&& emit_text(world, ty.name) == "String"
 			&& ty.generics.len() == 0 {
-				if ty.is_nullable {
-					return f"{value}.map(::std::convert::Into::into)"
-				}
-				return f"::std::convert::Into::into({value})"
+			if ty.is_nullable {
+				return f"{value}.map(::std::convert::Into::into)"
 			}
+			return f"::std::convert::Into::into({value})"
+		}
 		if !member_lists_text(world, ty) {
 			return f"::nikaia_std::grammar::IntoMember::into_member({value})"
 		}
