@@ -1147,8 +1147,14 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if typed_by_use {
         let want: Ty = nikaia_std::index::or(by_use, || Ty::Unknown);
         match want {
-            Ty::Fn { ref params, is_sync, .. } => {
+            Ty::Fn { ref params, ref result, is_sync, can_throw, .. } => {
+                let result = nikaia_std::boxed::open(result);
                 state.facts.lambda_params_by_use.insert(id_of(value) as i64, params.copy_owned());
+                if can_throw { state.facts.failing_lambdas.insert(id_of(value) as i64); }
+                if nikaia_std::index::or(match result.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+                    None => None,
+                }, || false) && !check_arguments_names_a_var(&want) { state.facts.lending_let_lambdas.insert(id_of(value) as i64, want.clone()); }
                 if !is_sync { state.facts.run_lambdas.insert(id_of(value) as i64); }
             },
             _ => { },
@@ -3547,11 +3553,19 @@ pub(crate) fn check_core_stmt_code_field(state: &CheckState, world: &CheckWorld<
 pub(crate) fn check_core_stmt_code_parameter(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, at: i64) -> Option<Ty> {
     let callee: String = match func {
         Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
+        Expr::Path(segments, _) => world.here.unaliased(&check_core_call_joined(world, segments)),
         _ => return None,
     };
+    let by_path = matches!(func, Expr::Path(_, _));
     let resolved: CheckResolved<'_> = match resolve_call(world, &callee) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let expected = expected_arguments(resolved.contract);
     if at >= expected.len() as i64 { return None; }
+    if by_path {
+        let signature = match resolved.contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let taken = call_arguments(signature);
+        if at >= taken.len() as i64 { return None; }
+        if nikaia_std::list::contains(&resolved.contract.keeps, &unsafe { nikaia_std::proven::read(&taken, (at) as usize) }.0) || check_arguments_names_a_var(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }) { return None; }
+    }
     match unsafe { nikaia_std::proven::read(&expected, (at) as usize) } {
         Ty::Fn { .. } => Some((*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).clone()),
         _ => None,
