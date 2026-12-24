@@ -1058,7 +1058,7 @@ impl SvSat {
                         g = unsafe { nikaia_std::proven::add::<i64>(g, 1) };
                     }
                     sv_xor_add_words4(&mut self.gauss.bits, *(&self.gauss.bits_at[nikaia_std::index::at(s)]), table, &f, *(&span[0]), *(&span[1]));
-                    for g in 0..4 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&f, (g) as usize) } + words; unsafe { nikaia_std::proven::write(&mut f, (g) as usize, __nikaia_stored) }; } }
+                    for g in 0i64..4i64 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&f, (g) as usize) } + words; unsafe { nikaia_std::proven::write(&mut f, (g) as usize, __nikaia_stored) }; } }
                     sv_xor_add_words4(&mut self.gauss.comb, *unsafe { nikaia_std::proven::read(&self.gauss.comb_at, (s) as usize) }, table, &f, *(&span[2]), *(&span[3]));
                     { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut self.gauss.entry, (s) as usize, __nikaia_stored) }; }
                     { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut self.gauss.full_level, (s) as usize, __nikaia_stored) }; }

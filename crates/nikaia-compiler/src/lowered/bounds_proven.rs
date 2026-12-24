@@ -1084,25 +1084,25 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let none = CheckFacts::empty();
     let empty = bp_facts_text(&none, false);
-    if !(bp_facts_text(&CheckFacts::empty(), false) == empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(CheckFacts::empty(), false) == empty)", None, &[("bp_facts_text(CheckFacts::empty(), false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&CheckFacts::empty(), false)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) };
+    match (&(bp_facts_text(&CheckFacts::empty(), false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(CheckFacts::empty(), false) == empty)", None, &[("bp_facts_text(CheckFacts::empty(), false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) } };
     let mut lanes = CheckFacts::empty();
     lanes.simd_lanes.insert(1, 15);
-    if !(bp_facts_text(&lanes, false) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(lanes, false) != empty)", None, &[("bp_facts_text(lanes, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&lanes, false)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) };
+    match (&(bp_facts_text(&lanes, false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(lanes, false) != empty)", None, &[("bp_facts_text(lanes, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) } };
     let mut wider = CheckFacts::empty();
     wider.simd_lanes.insert(1, 31);
-    if !(bp_facts_text(&wider, false) != bp_facts_text(&lanes, false)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(wider, false) != bp_facts_text(lanes, false))", None, &[("bp_facts_text(wider, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&wider, false)))).shown()), ("bp_facts_text(lanes, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&lanes, false)))).shown()), ]) };
+    match (&(bp_facts_text(&wider, false)), &(bp_facts_text(&lanes, false)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) != (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(wider, false) != bp_facts_text(lanes, false))", None, &[("bp_facts_text(wider, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("bp_facts_text(lanes, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let mut casts = CheckFacts::empty();
     casts.narrowing_casts.insert(1, FactNarrowing::Integer);
-    if !(bp_facts_text(&casts, false) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(casts, false) != empty)", None, &[("bp_facts_text(casts, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&casts, false)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) };
+    match (&(bp_facts_text(&casts, false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(casts, false) != empty)", None, &[("bp_facts_text(casts, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) } };
     let mut into = CheckFacts::empty();
     into.narrowing_casts.insert(1, FactNarrowing::IntoLanes(String::from("u8")));
-    if !(bp_facts_text(&into, false) != bp_facts_text(&casts, false)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(into, false) != bp_facts_text(casts, false))", None, &[("bp_facts_text(into, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&into, false)))).shown()), ("bp_facts_text(casts, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&casts, false)))).shown()), ]) };
+    match (&(bp_facts_text(&into, false)), &(bp_facts_text(&casts, false)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) != (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(into, false) != bp_facts_text(casts, false))", None, &[("bp_facts_text(into, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("bp_facts_text(casts, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let mut changed = CheckFacts::empty();
     changed.mut_args.insert(1);
-    if !(bp_facts_text(&changed, false) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(changed, false) != empty)", None, &[("bp_facts_text(changed, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&changed, false)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) };
+    match (&(bp_facts_text(&changed, false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(changed, false) != empty)", None, &[("bp_facts_text(changed, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) } };
     let mut relent = CheckFacts::empty();
     relent.relent_args.insert(1);
-    if !(bp_facts_text(&relent, false) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(relent, false) != empty)", None, &[("bp_facts_text(relent, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&relent, false)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) };
+    match (&(bp_facts_text(&relent, false)), ) { (__nikaia_left, ) => if !((*__nikaia_left) != empty) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(relent, false) != empty)", None, &[("bp_facts_text(relent, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) } };
     Ok(())
 }
 
@@ -1111,8 +1111,8 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     owned.std_receivers.insert(1, String::from("String"));
     let mut view = CheckFacts::empty();
     view.std_receivers.insert(1, String::from("str"));
-    if !(bp_facts_text(&owned, true) == bp_facts_text(&view, true)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(owned, true) == bp_facts_text(view, true))", None, &[("bp_facts_text(owned, true)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&owned, true)))).shown()), ("bp_facts_text(view, true)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&view, true)))).shown()), ]) };
-    if !(bp_facts_text(&owned, false) != bp_facts_text(&view, false)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(owned, false) != bp_facts_text(view, false))", None, &[("bp_facts_text(owned, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&owned, false)))).shown()), ("bp_facts_text(view, false)", (&&nikaia_std::abort::Operand(&(bp_facts_text(&view, false)))).shown()), ]) };
+    match (&(bp_facts_text(&owned, true)), &(bp_facts_text(&view, true)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(owned, true) == bp_facts_text(view, true))", None, &[("bp_facts_text(owned, true)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("bp_facts_text(view, true)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(bp_facts_text(&owned, false)), &(bp_facts_text(&view, false)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) != (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(bp_facts_text(owned, false) != bp_facts_text(view, false))", None, &[("bp_facts_text(owned, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("bp_facts_text(view, false)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
