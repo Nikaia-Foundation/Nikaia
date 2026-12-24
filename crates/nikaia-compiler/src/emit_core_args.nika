@@ -1205,6 +1205,7 @@ impl EmitState {
 		// A literal at a type variable the callee lends takes the `&` the
 		// parameter does (ADR-views-v5 D2, #1342), `&"b"`.
 		let mut lend = self.facts.lent_args.contains(node)
+			&& !walk.owned_arguments.contains(node)
 			&& (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(node)) || self.facts.lent_literals.contains(node))
 		if lent_path && !emit_arg_names_a_place(arg) {
 			lend = false
@@ -2824,9 +2825,25 @@ impl EmitState {
 				out.push("__atomic")
 			}
 		}
+		// **A call at its list's last use takes the owned version** (ADR-views-v5
+		// D36, #4760), which is handed the list itself.
+		let owned = if routed == null
+			&& value_copy == null
+			&& path_types == ""
+			&& read_into == null
+			&& deadline.is_empty() {
+			self.emit_owned_argument(args)
+		} else {
+			-1
+		}
+		if owned >= 0 {
+			out.push(REBUILDS_OWNED)
+			walk.owned_arguments.insert(owned)
+		}
 		// **A function that cuts boxes is handed the block at hand** (#3865):
 		// inside another, which has it, the call is the twin's.
 		let here_call = walk.here_block
+			&& owned < 0
 			&& routed == null
 			&& read_into == null
 			&& deadline.is_empty()

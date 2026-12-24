@@ -2002,6 +2002,7 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
     keeps_by_value(ledger, units, library);
     keeps_copies_whole(ledger, units);
     keeps_copies_run(ledger, units);
+    keeps_rebuilds(ledger, units);
     keeps_held_whole(ledger, units, library, &indexes, resolved, &mut *holes_of, &graph);
     column
 }

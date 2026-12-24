@@ -1345,6 +1345,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.needless_place_clones_said();
     state.data_handed_over_is_used_again();
     state.replaces_at_last_use_said();
+    state.rebuilding_calls_said(world.here.words, body);
     check_function_shrunk_leaves(state, world.here.words, body);
     state.flow.lone_texts = outer_lone;
     state.flow.last_walks = outer_walks;

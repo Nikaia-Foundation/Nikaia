@@ -1,0 +1,32 @@
+== walk.nika -- 100
+2 bytes, ended: true
+line 2: 3145728 bytes, head 100, ended: true
+2 bytes, ended: true
+line 4: 3145729 bytes, head 100, ended: true
+line 5: 3145730 bytes, head 100, ended: true
+2 bytes, ended: true
+line 7: 3145728 bytes, head 100, ended: false
+== walk.nika -- 100000
+2 bytes, ended: true
+line 2: 3145728 bytes, head 100000, ended: true
+2 bytes, ended: true
+line 4: 3145729 bytes, head 100000, ended: true
+line 5: 3145730 bytes, head 100000, ended: true
+2 bytes, ended: true
+line 7: 3145728 bytes, head 100000, ended: false
+== walk.nika -- 3145729
+2 bytes, ended: true
+3145728 bytes, ended: true
+2 bytes, ended: true
+3145729 bytes, ended: true
+line 5: 3145730 bytes, head 3145729, ended: true
+2 bytes, ended: true
+3145728 bytes, ended: false
+== read_line.nika
+2 bytes
+3145728 bytes
+2 bytes
+3145729 bytes
+3145730 bytes
+2 bytes
+3145728 bytes

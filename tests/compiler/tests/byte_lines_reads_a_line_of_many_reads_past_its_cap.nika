@@ -1,0 +1,33 @@
+// A line of many reads of standard input past a small `line_cap:` fails its
+// step with its first bytes and its full length, and the walk reads on with
+// the next line, whether that is short, itself of many reads or the last one
+// without a newline; a line of many reads within its cap comes out whole,
+// from `io::byte_lines()` and from `io::read_line()` (ADR-byte-lines-v1 D2,
+// D3, #4531: each is searched for its end once, not once a read).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    let long = "0123456789abcdef".repeat(196608)    // 3 MiB
+    fs::write("input", tmp, f"ab\n{long}\ncd\n{long}x\n{long}yz\nef\n{long}")
+    fs::write("walk.nika", tmp, "use std::io\n\nfn main(cap: i64) throws {\n    for line in io::byte_lines(line_cap: cap) {\n        println(f\"{line.bytes.len()} bytes, ended: {line.ended}\")\n    } catch {\n        io::LineTooLong(t) => println(f\"line {t.line}: {t.length} bytes, head {t.head.len()}, ended: {t.ended}\")\n        else => throw error\n    }\n}\n")
+    fs::write("read_line.nika", tmp, "use std::io\n\nfn main() throws {\n    let mut line = io::read_line()\n    while line != null {\n        println(f\"{(line ?? \"\").bytes.len()} bytes\")\n        line = io::read_line()\n    }\n}\n")
+    let input = f"{tmp.path().to_text()}/input"
+    for child in ["walk.nika -- 100", "walk.nika -- 100000", "walk.nika -- 3145729", "read_line.nika"] {
+        let mut args: Vec[String] = ["run"]
+        for word in child.split(" ") { args.push(word.clone()) }
+        println(f"== {child}")
+        let out = process::command(nikaia, args).dir(tmp.path().to_text()).stdin(process::Input::File(input.clone())).run()
+        print(out.stdout)
+        print(out.stderr)
+    }
+}
