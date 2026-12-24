@@ -1,0 +1,120 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 992 (ledger 985), overflow 1011 (ledger 1004)
+  buffers.nika index 7 (ledger 2), overflow 4 (ledger 1)
+  view_changes.nika index 15 (ledger 13), overflow 4 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+aa1e2958ac Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+31b01fe5cd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+258375e0d6 views: what a call stores into a `mut` argument is seen through a method, a bound and a second function (ADR-views-v5 D32)
+ea814598cc known defects: what a call stores into a `mut` argument is not seen through a method, a bound or a second function
+7d3be2548b checker: a call written with a path (`xlib::plain(base)`, `Bag::of(base)`) keeps, changes and views its arguments as a bare name's does
+108f966460 known defect: a call written with a path is not seen to keep, change or view what it is given
+1bbe82192d check.gate inside its bound again: the last part of a name read once, the lane's three checks asked only where they apply
+92caae9dcc Regenerate the lowered files on red/next bac68225e4
+57525f4681 Walk version 17.0 over red/next's 16.6, its copies of two test files
+4a99ff4412 scripts, tests: no new warning above the census: outside data guarded before process::command, redundant clones gone
+d7026e665d tests: the run-walks probe asks the solver, so lib's book has entries to lose
+1dd2a87328 ledgers: regenerate for the tree under test
+899ed9e7f2 nikaia.unproved: written lower
+561a5dcf7f Regenerate the lowered files on red/next 0ee0d5c877
+d46552bded tests: the raw-sink messages name process::command
+2505f0f8af A cut handed back is no element: `return whole[7..<13]` over Bytes builds again
+9dcad446c9 A text a block makes and ends with is moved out of the block
+03842662d6 Take the lane's own tests to red/next's process::command, walk version 17
+64efd2a282 ledgers: regenerate for the tree under test
+73cf097075 A test pins that a named variant's field built from a parameter is a view of it
+a1ee784e7a A struct or a variant a step's lambda builds from a lent list's elements is a view of the list
+ec795359cc known defect: a struct built in a step's lambda over a lent list is refused
+0363d70546 ledgers: regenerate for the tree under test
+3633607009 A struct or a variant built from a lent struct's text and handed back is a view of it
+e245638b58 known defects: a variant part handed back from a lent struct's field is refused where the struct twin passes
+c157331e61 A text's `.bytes` and a lent parameter look a key up in a map or a set as the views they are
+6c83634a8d ledgers: regenerate packages/logic's proofs on red/next 896f602ef4
+c3a4f5a071 test: a fold's counter grows by what the folded rule is proved within, over a26acdd004's walk
+947ebe83ef Regenerate the lowered files on red/next 896f602ef4
+8d4d468496 Regenerate the lowered files on red/next 896775832e
+6f35f7d63d A checked list keeps its proof when bound to another name or extended by another checked list; tools/kani.nika checks its test names
+d3eca240db tests: the Kani stand-ins read the crate's manifest from --manifest-path=PATH
+d9f9c2acba checker: a map nothing types is NK1153 inside a hull or a tuple too
+e5f110de9e checker: Vec() and a hull over an empty list that nothing types are NK1153, as [] is
+692a0a34cb checker: a map's or a list's read kept in a field, a with, or behind ?? null is copied out where T copies, else refused with the copy to write
+ffbbe8c1bb tests: the raw-sink help names a root, as red/next's prover writes it
+b22f918eda ledgers: regenerate the lowered files on red/next 9c1ce4f982
+e54641d261 A raw sink climbs a call chain without one walk per call level (check.gate and check.chain green again)
+fd93b63774 fold_bound: callees and their given ranges walked as pairs, no given[i] index (unproved.nika --check red)
+9b6f07bb78 Guard the unproved sites 305fa1d35d and a21c9e2293 added: param_keeps.get, fold growth ranges bounded to 2^60
+6be22754bc emit: struct literal not inlined into emit_expr_written, the variant of a joined chain in its own fn: a 1,000-call method chain lowers on the default stack again
+95e2393f4b A number read out of its view costs at opt-level 0 nearly what *x costs: num::value is inlined always
+151292d046 lower-std checks a package against std's library, its dependencies in own: a compiler method's lent parameter is lent from crates/nikaia
+17f9fcb10f known defects: a list's read kept in a field or behind ?? null
+7e57abaa5b checker: a list's first() or last() is read as its get is - one T? over a Vec[T?], copied out or refused where a T? of its own is kept
+26186b1d3d known defects: a list's first() or last() kept as a T? of its own, and over a Vec[T?]
+9677bd4f48 A text key costs at opt-level 0 what its plain read costs: index::as_text reads through an inlined AsText
+e3abb01ec9 A `??` at opt-level 0 costs a match, not index::or's call chain (-10 Ir a read, -31 to a view)
+b028c301ec compiler: a fixed array of copied elements handed back whole is a copy, not a view
+93b2c2e060 tests: known defect, a fixed array parameter handed back whole is lowered as a view
+adc2a28f8e check, emit: a lambda typed by its first use is awaited where called by name
+be01f04648 tests: known defect, a lambda typed by its first use is not awaited where called directly
+800ac72a87 A lambda typed by its written parameter types that fails hands back the boxed Result its call opens
+f0152f2dd6 A lambda typed by its written parameter types that fails is a known defect when called
+dd5a7df388 calls: a within: call reaches its X(within) entry for every analysis, so read_line(within:) throws TimedOut
+c296c98349 tests: pin an uncaught read_line(within:) losing task::TimedOut as a known defect
+564f087218 ledgers: regenerate for the tree under test
+dd6cb2a390 An option element of a lent list bound by a let and handed back is refused with NK1104, not NK1343
+38b1e965df A lent list's option element bound by a let and handed back: pin it as a known defect
+a48c7c8e76 An option element of a lent list handed back by value is refused with NK1131, not NK1343
+0f7a82251f A raw pointer's read as an unsafe block's value draws no warning: pin it with a test
+e4276e07c1 An element handed back is checked as owned only while its list is in scope
+9fd23e301b An element of a list that is not lent, handed back by value, is refused with NK1131
+e6030b6cb7 Known defect: an element of a list that is not lent, handed back by value, is an internal compiler error
+cb946a43a4 ledgers: regenerate for the tree under test
+c048585cfb A struct's type parameter no field names is held by a hidden PhantomData field
+07723b94d2 Known defect: a struct's type parameter no field names passes the checker, then rustc refuses it
+5ae1ccf15a NK2720: a task waiting on the one channel it sends on is shown the local frontier and a collector, not try_send (ADR-wait-order-v1 D5)
+1b491a2309 pre-push expectations_tests hands fs::Root::Dir a clone of the copy path (NK2105 broke pre-push)
+a10eda977a No new Nikaia warning: drop redundant ref and clone, give cargo its paths as --opt=value, guard gate and pre-push inputs
+42c5b07cb7 NK2104: keep SharedMut::any_order where a callee writes the lock it is handed (ADR-races-v1 D4)
+e5c1b700f1 Known defect: SharedMut::any_order is lost where a callee writes the lock it is handed
+6887a8148b A wait_until beside the task that writes its lock is no race (ADR-281 D39)
+0d6e27b4f6 Known defect: wait_until beside the task that writes its lock draws NK2104
+2a9ea312ec A kept fn type that takes code with a text parameter lowers without a second for<'call>
+eeca977e3f A lambda handed for code with a nullable result wraps its plain ends in Some (Part I 2.3)
+19ab0785e9 A thrown struct's text is its own: a view of a lent value stored in it is refused in the checker, not by rustc (#2659)
+0413531650 A function type's keep column is checked: a lambda keeping a lent code parameter is refused (ADR-views-v5 D2)
+4806fb2174 An instant difference takes a Duration method directly: pin it with a test
+ec3c68767a NK1302 is not drawn for an outside index the bounds walk proves (ADR-prover-refusals-v1 D9)
+f320126822 Known defect: NK1302 refuses an outside index the bounds walk proves (#3629)
+cfe8718435 Prover D11 proposes 0 <= x for a parameter shifted right by a positive literal
+44cf343a56 Known defect: a parameter shifted right by a literal proposes no derived 0 <= x
+dfb1f85218 NK1308 follows outside data into process::run through a list a private function fills from a list parameter
+487ef66bf4 Known defect: NK1308 is missed when outside data reaches process::run through a list a private function fills
+8e59663823 An optional buffer a call hands back is kept where the result views it; a call result that borrows its argument is no buffer
+ee0e5d1f08 known defect: an owned `String?` call result the returned value views is not kept (#3598)
+d5769e2b4b a lambda that says `mut b` handed to a program's own `fn(Box)` is NK1102, as the reverse is, instead of reaching rustc
+43618cac4f Admission keeps the machine's figures: read once per 1024 asks and before a refusal, not at every start
+54d6a4d488 ledgers: regenerate for the tree under test
+a7ec64ec84 a `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes too: `here` is a u32 offset, `span(p)` a byte span
+c94955b5e3 grammar `here` consumes nothing in a lexical rule: its template rule is upper case, so it skips no whitespace at its start
+074b8c98c3 bounds walk: a value taken out of an optional keeps the facts of what it holds, and only where it holds one
+79b56340c6 logic: pin LassoRanker Fig1 4-piece past the old whole-query big_budget
+eb3700c0cc ADR-prover-method-facts-v1: a method that is one expression is its expression, fields included
+fc7d9ff5fa Refuse a field or a variant declared twice in the checker (NK1315, NK1317)
+9c9955d6af emit: par walks joined by a list, an if or a match are nested rayon Eithers
+06895b49d7 checker: a sequence a list's get, first, last or iter() lends is not used up (NK2702)
+
+Briefs and reports of this batch (docs/briefs/bugs/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs/issue-3794.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3794.md.report.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3798.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3798.md.report.md
