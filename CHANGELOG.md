@@ -13,6 +13,8 @@ has no heading here; `CLAUDE.md` draws the line.
 **A `catch` at a loop's end is seen by every proof that removes a check (#4841)**
 - - **A check the program needs is kept again.** The `catch` block after a `for` loop runs when a step of the loop fails. The walk that proves indexes, the prover of claims and the rules of a type did not look into it: a block that emptied a list or moved an index left the checks behind it removed, and the program could read past the list. The block is now walked with the loop.
 - **More bounds are proved.** A bound on the result of a function that calls itself (#4790), a result and a depth that add up to at most a constant (#4791), the height of a recursive value (#4792) and the rows of a flat list (#4803) are found; an `assert` on such a result is proved too (#4841).
+- **A height is known only where the call returned.** What the walk finds about the height of a recursive value holds after the call came back, not before it, so no check is removed on a call that has not finished (Part of #4793).
+- **A choice of bare numbers handed over as a count is an `i64`.** `xs.get(if first { 1 } else { 0 })?.clone()` was refused by Rust for a missing type.
 - **Two programs compile that did not.** A pattern may bind a name that is a Rust keyword, and an error of several types has its `message()` in a `catch` arm.
 
 ## [0.0.1812] — 2026-12-24
