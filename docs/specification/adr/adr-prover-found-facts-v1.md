@@ -333,6 +333,12 @@ takes it as D4 does: assumed, then proved at every return under the
 assumption. It is only found and never published (D14); a written
 `ensures` is read as it always was.
 
+*Amended 2026-12-24 (#4790):* what a call gives, found or written, holds where
+the call has returned and nowhere else. It may speak of the arguments too
+(`x >= 0` of a callee that asserts it), so a question is handed it only where
+the call has returned on its path: not past an `&&`, a `??` or a branch that
+may have passed the call over.
+
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against
 the lengths it indexes), not every one that holds.

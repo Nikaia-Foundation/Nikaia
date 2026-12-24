@@ -2574,7 +2574,7 @@ pub(crate) fn rules_given<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__
     }
     for (root, owner) in walk.rule_roots.copy_owned() {
         if walk.shape.bound.contains(nikaia_std::index::as_text(&(path_root(&root)))) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == path_root(&root) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-            rules_give(walk, &mut BoundsFacts { ints: collections::BTreeSet::new(), facts: vec![], evicted: 0 }, &root, &owner, true, true, &nothing_changed(), &vec![]);
+            rules_give(walk, &mut BoundsFacts { ints: collections::BTreeSet::new(), facts: vec![], evicted: 0, ran: vec![] }, &root, &owner, true, true, &nothing_changed(), &vec![]);
             continue;
         }
         rules_give(walk, facts, &root, &owner, true, true, &nothing_changed(), &vec![]);

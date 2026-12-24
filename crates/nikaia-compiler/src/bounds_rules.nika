@@ -4547,7 +4547,7 @@ fn rules_given(
 			&& !args.iter().any(fn(arg) { words.resolve(arg.name) == path_root(root) }) {
 			rules_give(
 				walk,
-				BoundsFacts { ints: collections::BTreeSet(), facts: [], evicted: 0 },
+				BoundsFacts { ints: collections::BTreeSet(), facts: [], evicted: 0, ran: [] },
 				root,
 				owner,
 				true,
