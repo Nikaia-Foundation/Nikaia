@@ -1362,7 +1362,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                 }
             }
         }
-        if state.flow.view_reads.contains(&(id_of(value) as i64)) { let viewed = state.facts.copied_reads.insert(id_of(value) as i64); }
+        if state.flow.view_reads.contains(&(id_of(value) as i64)) && !state.facts.copied_walks.contains(&(id_of(value) as i64)) { let viewed = state.facts.copied_reads.insert(id_of(value) as i64); }
     }
     if element_view == 0 && !seen_through && !bytes_view && check_core_stmt_owns_whole(&bound) { state.narrowed_reads_given_back(value); }
     let mut open: Option<i64> = None;
@@ -1647,7 +1647,16 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         };
         bound = kept;
         state.flow.map_views.insert(id);
+        state.facts.held_reads.insert(id, id_of(value) as i64);
     }
+    let read: String = match value {
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            nikaia_std::block::Text::from(nikaia_std::index::or(state.facts.method_callees.get(&(id_of(receiver) as i64)), || "").to_string())
+        },
+        _ => String::from(""),
+    };
+    if ty.is_none() && (read == "Vec::first" || read == "Vec::last") { state.facts.held_reads.insert(id, id_of(value) as i64); }
     let jumped = check_core_stmt_read_through_a_jump(&state, world, value);
     let copied_read = a_copy_by_value(&bound) && check_core_stmt_a_read_that_leaves(&state, world, value);
     if copied_read { check_core_stmt_copied_jump_reads(state, value); }

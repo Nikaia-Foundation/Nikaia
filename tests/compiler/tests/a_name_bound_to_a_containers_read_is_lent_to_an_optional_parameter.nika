@@ -1,0 +1,64 @@
+// #4204: `let one = v.get(0)` is an option of a view of the element, and is
+// lent as it is to a `String?` or `Bytes?` parameter: a list's `get`, `first`
+// and `last`, a map's `get` and `m[k]`, over plain and optional elements.
+
+use std::collections
+
+struct Point { x: i64 }
+
+fn show(p: String?) -> String {
+	return p?.clone() ?? "none"
+}
+
+fn size(p: Bytes?) -> i64 {
+	return p?.len() ?? -1
+}
+
+fn across(p: Point?) -> i64 {
+	return p?.x ?? -1
+}
+
+fn lists() throws {
+	let holes: Vec[String?] = ["a", null, f"c{1}"]
+	for i in 0..<4 {
+		let one = holes.get(i)
+		println(f"{i} {one == null} {show(one)}")
+	}
+	let head = holes.first()
+	let tail = holes.last()
+	println(f"{show(head)} {show(tail)}")
+	let words: Vec[String] = [f"x{1}"]
+	let word = words.get(0)
+	let end = words.last()
+	println(f"{show(word)} {show(end)} {show(words.get(1))}")
+	let literals: Vec[String] = ["l"]
+	let literal = literals.get(0)
+	println(literal ?? "no")
+	let runs: Vec[Bytes?] = [Bytes([1, 2]), null]
+	let run = runs.get(0)
+	let hole = runs.last()
+	println(f"{size(run)} {size(hole)}")
+	let points: Vec[Point?] = [Point { x: 3 }, null]
+	let point = points.get(0)
+	let first = points.first()
+	let last = points.last()
+	println(f"{across(point)} {across(first)} {across(last)}")
+}
+
+fn maps() throws {
+	let mut plain: collections::HashMap[String, String] = collections::HashMap()
+	plain["a"] = f"p{1}"
+	let one = plain["a"]
+	let two = plain.get("a")
+	let gone = plain.get("b")
+	println(f"{show(one)} {show(two)} {show(gone)}")
+	let mut holes: collections::HashMap[String, String?] = collections::HashMap()
+	holes["a"] = f"h{1}"
+	let held = holes.get("a")
+	println(show(held))
+}
+
+fn main() throws {
+	lists()
+	maps()
+}

@@ -654,6 +654,10 @@ pub struct CheckFacts {
 	/// **`m.get(k)` on a map**, by the call: an `Option<&T>` below already,
 	/// so a nullable view it is lent to opens nothing.
 	pub map_gets: collections::BTreeSet[i64],
+	/// **The names bound to a map's or a list's read** (`let one = v.get(0)`,
+	/// #4204), by binding, each with the read: an `Option<&T>` below, unless
+	/// the read is copied out (`copied_reads`, `copied_walks`).
+	pub held_reads: collections::BTreeMap[i64, i64],
 	pub copied_reads: collections::BTreeSet[i64],
 	/// **What a `let` with no type written binds its name to**, by the
 	/// let's value: the type the check found, so the view analysis
@@ -1732,6 +1736,7 @@ impl CheckFacts {
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
 			map_gets: collections::BTreeSet(),
+			held_reads: collections::BTreeMap(),
 			optional_fallbacks: collections::BTreeSet(),
 			flat_reads: collections::BTreeSet(),
 			async_waits: collections::BTreeMap(),

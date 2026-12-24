@@ -2320,8 +2320,10 @@ fn check_core_stmt_let[H: CheckHost](
 					}
 				}
 				// **A `let` of a map's read of views binds the view itself** (#996):
-				// the read is a view of what the map holds, copied out.
-				if state.flow.view_reads.contains(id_of(value) as i64) {
+				// the read is a view of what the map holds, copied out. A list's
+				// `get` of such a view is copied out already (`copied_walks`).
+				if state.flow.view_reads.contains(id_of(value) as i64)
+					&& !state.facts.copied_walks.contains(id_of(value) as i64) {
 					let viewed = state.facts.copied_reads.insert(id_of(value) as i64)
 				}
 			}
@@ -2813,6 +2815,17 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		bound = kept
 		state.flow.map_views.insert(id)
+		state.facts.held_reads.insert(id, id_of(value) as i64)
+	}
+	// **A list's end is the option of a view that its `get` is.**
+	let read: String = match value {
+		Expr::MethodCall { receiver, .. } => {
+			(state.facts.method_callees.get(id_of(receiver) as i64) ?? "").clone()
+		},
+		else => "",
+	}
+	if ty == null && (read == "Vec::first" || read == "Vec::last") {
+		state.facts.held_reads.insert(id, id_of(value) as i64)
 	}
 	// **A read through the brackets that jumps where nothing is there binds
 	// what the container holds**, unless it reads a number, a `bool` or a
