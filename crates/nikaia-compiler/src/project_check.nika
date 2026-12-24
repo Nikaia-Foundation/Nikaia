@@ -89,9 +89,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if ungrown > 0 {
 		refused.push(f"{ungrown} growth{project_check_plural(ungrown)} of a list in C's memory its declaration doesn't allow")
 	}
-	let crossings = project_check_count(findings, "NK25") -
-		lost -
-		ungrown -
+	let crossings = project_check_count(findings, "NK25").saturating_sub(lost).saturating_sub(ungrown) -
 		reaching -
 		undescribed -
 		stale -
@@ -231,13 +229,18 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if locks > 0 {
 		refused.push(f"{locks} mistake{project_check_plural(locks)} with a lock")
 	}
-	// Every `NK25xx` line above is a part of the one family, taken off whole.
-	let others = findings.iter().filter(fn(f) { f.severity == CheckSeverity::Error }).count() -
+	let others = findings.iter().filter(fn(f) { f.severity == CheckSeverity::Error }).count().saturating_sub(lost).saturating_sub(ungrown) -
 		locks -
 		rules -
 		refuted -
 		types -
-		project_check_count(findings, "NK25") -
+		crossings -
+		reaching -
+		undescribed -
+		stale -
+		unfollowed -
+		clashing -
+		published -
 		aliases -
 		changed_under -
 		tethered -
@@ -473,7 +476,7 @@ pub fn project_check_raw_path_checks(
 		if site.helps.iter().any(fn(help) {
 			!project_check_raw_sink_allowed(help, allow, package)
 		}) {
-			out.insert(call.clone(), site.root)
+			out.insert(call, site.root)
 		}
 	}
 	return out
@@ -485,7 +488,7 @@ pub fn project_check_raw_path_checks(
 /// default lets a program's, a warning with no `[allow]` key.
 pub fn project_check_raw_sinks_in_std(findings: ref Vec[CheckFinding]) -> Vec[CheckFinding] {
 	let allow: Vec[String] = []
-	return project_check_let_raw_sinks_through(findings.clone(), "warn", allow, "")
+	return project_check_let_raw_sinks_through(findings, "warn", allow, "")
 }
 
 /// **What a unit's walk lets through, by where the unit is**: a package
@@ -634,14 +637,14 @@ pub trait ProjectCheckHost {
 	fn foreign_check(ref self) -> Vec[CheckFinding] sync
 	/// **The entry points a library for `triple` cannot build yet**
 	/// (`check_extern`'s `ext_memory_only`, ADR-284 D36): it needs the ledgers.
-	fn memory_only(ref self, triple: ref String) -> Vec[CheckFinding] sync
+	fn memory_only(ref self, triple: String) -> Vec[CheckFinding] sync
 	/// **Each index, overflow and division the walk does not prove**, as
 	/// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
 	/// `check_against` kept, where `refuses` (`unproved-checks = "error"`); and
 	/// each index a rule over a `pub` field another package may write would
 	/// prove, as `NK1316` (ADR-prover-found-facts-v1 D3), a warning unless
 	/// `refuses`. Asked only at `unproved-checks = "warn"` or `"error"`.
-	fn unproved_checks(ref self, source: ref String, refuses: bool) -> Vec[CheckFinding] sync
+	fn unproved_checks(ref self, source: String, refuses: bool) -> Vec[CheckFinding] sync
 	/// **Each operation on a raw pointer the walk met** (ADR-pointers-v1 D10),
 	/// in source order, as an `NK1309`, over the facts `check_against` kept.
 	fn pointer_operations(ref self) -> Vec[CheckFinding] sync
@@ -649,12 +652,12 @@ pub trait ProjectCheckHost {
 	/// host keeps them, named by their index.
 	fn sync_violations(ref self) -> i64 sync
 	/// The violation `at`, rendered against the file.
-	fn render_sync_violation(ref self, at: i64, path: ref String, source: ref String) -> String sync
+	fn render_sync_violation(ref self, at: i64, path: String, source: String) -> String sync
 	/// A finding, rendered against the file's lines.
 	fn render_finding_in(
 		ref self,
 		finding: ref CheckFinding,
-		path: ref String,
+		path: String,
 		lines: ref Vec[String],
 	) -> String sync
 	/// Whether this is the `rustc` wrapper's lowering, or a build that has
@@ -842,16 +845,17 @@ pub fn project_check_keeps_that_moved(
 	return out
 }
 
-/// **The reports `--explain` asks of one program**, which stay Rust: the
-/// unrolling of the whole program, and per unit the overlap, sharing, tether,
-/// assert, bounds and trust reports. Units are named by index.
+/// **The reports `--explain` asks of one program**, which stay Rust: per unit
+/// the overlap, sharing, tether, assert, bounds and trust reports, and the
+/// facts the unrolling report is made of. Units are named by index.
 pub trait ProjectCheckExplainHost {
 	/// How many units the program has.
 	fn units(ref self) -> i64 sync
 	/// The path of unit `at`, as shown.
 	fn unit_path(ref self, at: i64) -> String sync
-	/// What each `T::fields` loop was unrolled to (ADR-304 D9).
-	fn unrolling_report(ref self) -> String sync
+	/// The walk's facts of unit `at` for the unrolling report (ADR-304 D9),
+	/// with no file read at build time.
+	fn unrolling_facts(ref self, at: i64) -> CheckFacts sync
 	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
 	/// `bounds`, `trust`, `order-free`, `constructs`, `races`) of unit `at`; `races` is
 	/// the rows of `CheckFacts::races_rows`.
@@ -876,7 +880,7 @@ pub fn project_check_explain[H: ProjectCheckExplainHost](
 		return
 	}
 	if comptime_asked {
-		print(host.unrolling_report())
+		print(check_walked_unrolling_report(host.units(), fn(at) { host.unrolling_facts(at) }))
 	}
 	let mut races: String? = null
 	let mut each: Vec[String] = []

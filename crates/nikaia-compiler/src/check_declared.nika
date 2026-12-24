@@ -191,7 +191,7 @@ fn site_package_of(unit: ref ParsedView) -> String {
 /// any other name is `package`'s, whole.
 fn site_split(
 	units: ref Vec[ParsedView],
-	package: ref String,
+	package: String,
 	name: ref String,
 ) -> (String, Vec[String]) {
 	let parts: Vec[String] = name.split("::").collect()

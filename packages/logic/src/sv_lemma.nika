@@ -216,7 +216,7 @@ fn sv_lemma_formula(mut arena: TermArena, defs: ref Vec[SvNl], l: ref SvLemma) -
 			let on = arena.and([low, high])
 			return arena.or([off, on])
 		}
-		let is = sv_la(arena, "=", sv_lin_sub(r, sv_lin_var(m.clone())) ?? return null) ?? return null
+		let is = sv_la(arena, "=", sv_lin_sub(r, sv_lin_var(m)) ?? return null) ?? return null
 		let low = sv_lv(arena, ">=", m, zero) ?? return null
 		let high = sv_lv(arena, "<=", m, top) ?? return null
 		let on = arena.and([is, low, high])
@@ -280,7 +280,7 @@ fn sv_nl_value(t: ref SvNl, values: ref collections::BTreeMap[String, SvRat]) ->
 	if t.op == "*" {
 		return match sv_rat_mul(a, b) {
 			null => SvNlValue::Overflow,
-			r => SvNlValue::Value(r.clone()),
+			r => SvNlValue::Value(r),
 		}
 	}
 	if t.op == "/" {
@@ -289,7 +289,7 @@ fn sv_nl_value(t: ref SvNl, values: ref collections::BTreeMap[String, SvRat]) ->
 		}
 		return match sv_rat_div(a, b) {
 			null => SvNlValue::Overflow,
-			r => SvNlValue::Value(r.clone()),
+			r => SvNlValue::Value(r),
 		}
 	}
 	if t.op == "div" || t.op == "mod" {

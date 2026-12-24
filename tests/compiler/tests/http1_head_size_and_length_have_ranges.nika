@@ -6,7 +6,7 @@ use std::http1
 
 fn main() throws {
 	let mut buffer = http1::Buffer()
-	buffer.take("GET / HTTP/1.1\r\ncontent-length: 3\r\n\r\nabc")
+	buffer.take("GET / HTTP/1.1\r\nhost: x\r\ncontent-length: 3\r\n\r\nabc")
 	let head = buffer.head()
 	let size = head.size()
 	let length = head.length()

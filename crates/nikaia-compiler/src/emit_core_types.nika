@@ -429,16 +429,16 @@ impl EmitState {
 					}
 					if runs {
 						if code.is_sync {
-							return f"impl for<'call> Fn({called.join(", ")}) -> {each}"
+							return f"impl for<'call> ::core::ops::Fn({called.join(", ")}) -> {each}"
 						}
-						return f"impl for<'call> AsyncFn({called.join(", ")}) -> {each}"
+						return f"impl for<'call> ::core::ops::AsyncFn({called.join(", ")}) -> {each}"
 					}
 					if code.is_sync {
 						let mut crossing: String = ""
 						if overlaps {
 							crossing = " + std::marker::Send + std::marker::Sync"
 						}
-						return f"nikaia_std::func::Kept<dyn for<'call> Fn({called.join(", ")}) -> {each}{crossing}>"
+						return f"nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({called.join(", ")}) -> {each}{crossing}>"
 					}
 					// Kept code that may pause hands back the call's view
 					// from a future that lives as long as the call (#1061).
@@ -447,7 +447,7 @@ impl EmitState {
 						crossing = " + std::marker::Send + std::marker::Sync"
 					}
 					let future = emit_boxed_future_in(overlaps)
-					return f"nikaia_std::func::Kept<dyn for<'call> Fn({called.join(", ")}) -> {future}<'call, {each}>{crossing}>"
+					return f"nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({called.join(", ")}) -> {future}<'call, {each}>{crossing}>"
 				}
 			}
 			if !runs {
@@ -491,25 +491,25 @@ impl EmitState {
 						)))
 					}
 					let future = emit_boxed_future_in(overlaps)
-					return f"nikaia_std::func::Kept<dyn for<'call> Fn({called.join(", ")}) -> {future}<'call, {outcome}>{crossing}>"
+					return f"nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({called.join(", ")}) -> {future}<'call, {outcome}>{crossing}>"
 				}
 				if !code.is_sync {
 					let future = emit_boxed_future(overlaps)
 					outcome = f"{future}<{outcome}>"
 				}
-				return f"nikaia_std::func::Kept<dyn Fn({elided.join(", ")}) -> {outcome}{crossing}>"
+				return f"nikaia_std::func::Kept<dyn ::core::ops::Fn({elided.join(", ")}) -> {outcome}{crossing}>"
 			}
 			if code.is_sync {
 				let mut shape: String = f" -> {outcome}"
 				if code.result == null && !code.can_throw {
 					shape = ""
 				}
-				return f"impl Fn({params.join(", ")}){shape}"
+				return f"impl ::core::ops::Fn({params.join(", ")}){shape}"
 			}
 			if walk.code_parameter_runs {
-				return f"impl AsyncFn({params.join(", ")}) -> {outcome}"
+				return f"impl ::core::ops::AsyncFn({params.join(", ")}) -> {outcome}"
 			}
-			return f"impl Fn({params.join(", ")}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {outcome}>>>"
+			return f"impl ::core::ops::Fn({params.join(", ")}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {outcome}>>>"
 		}
 
 		// `Seen[T]` is erased (ADR-281 D22): only with its argument.

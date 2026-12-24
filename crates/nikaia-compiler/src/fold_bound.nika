@@ -854,15 +854,25 @@ fn fb_no_given() -> collections::BTreeMap[String, FbGiven] {
 	return collections::BTreeMap()
 }
 
+/// How far `lo` is below zero, and 0 where it is not.
+fn fb_below_zero(lo: i64) -> u64 {
+	if lo >= 0 {
+		return 0
+	}
+	let up = lo + 1
+	// No `lo` takes this: it keeps `-up` inside `i64`.
+	if up < -9223372036854775807 {
+		return 0
+	}
+	return ((-up) as u64).saturating_add(1)
+}
+
 /// The most a value in `range` is away from zero, `max(|lo|, |hi|)`; none
 /// where a side is open.
 fn fb_magnitude(range: ref Range) -> u64? {
 	let lo = range.lo ?? return null
 	let hi = range.hi ?? return null
-	let mut low: u64 = 0
-	if lo < 0 {
-		low = ((0 as i64).wrapping_sub(lo).wrapping_sub(1) as u64).wrapping_add(1)
-	}
+	let low = fb_below_zero(lo)
 	let mut high: u64 = 0
 	if hi > 0 {
 		high = hi as u64
@@ -876,7 +886,7 @@ fn fb_holds(range: ref Range, ty: String) -> bool {
 	let room = fb_range(ty) ?? return false
 	let lo = range.lo ?? return false
 	let hi = range.hi ?? return false
-	if lo < 0 && ((0 as i64).wrapping_sub(lo).wrapping_sub(1) as u64).wrapping_add(1) > room.below {
+	if fb_below_zero(lo) > room.below {
 		return false
 	}
 	if hi > 0 && hi as u64 > room.above {
@@ -2285,7 +2295,10 @@ fn fb_nothing_proved() -> FbProved {
 /// (D1), and `k` times that, plus what the start adds, stays within `room`.
 /// None where no input, however short, keeps it there.
 fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> u64? {
-	if k == 0 || start > room {
+	if k == 0 {
+		return null
+	}
+	if start > room {
 		return null
 	}
 	// The most steps the counter has room for: `k * most + start <= room`.

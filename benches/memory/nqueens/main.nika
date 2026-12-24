@@ -1,0 +1,82 @@
+// nqueens: all solutions of the n-queens problem as lists that share their tails.
+//
+// From the Perceus benchmark suite (Koka, `test/bench/koka/nqueens.kk`): every
+// partial solution `xs` is extended by each safe queen, so one tail stands in
+// many solutions at once. A language that shares the tail keeps one copy; one
+// that copies it keeps one per solution.
+
+use std::cli
+use std::text
+
+enum List {
+    Nil,
+    Cons(i64, List),
+}
+
+enum Lists {
+    Nil,
+    Cons(List, Lists),
+}
+
+fn safe(queen: i64, diag: i64, xs: List) -> bool sync {
+    return match xs {
+        List::Cons(q, qs) => queen != q && queen != q + diag && queen != q - diag && safe(queen, diag + 1, qs),
+        List::Nil => true,
+    }
+}
+
+fn append_safe(queen: i64, xs: List, xss: Lists) -> Lists sync {
+    let mut q = queen
+    let mut acc = xss
+    while q > 0 {
+        if safe(q, 1, xs) {
+            acc = Lists::Cons(List::Cons(q, xs.clone()), acc)
+        }
+        q = q - 1
+    }
+    return acc
+}
+
+fn extend(queen: i64, acc: Lists, xss: Lists) -> Lists sync {
+    let mut out = acc
+    let mut rest = xss
+    while true {
+        match rest {
+            Lists::Cons(xs, more) => {
+                out = append_safe(queen, xs, out)
+                rest = more
+            }
+            Lists::Nil => {
+                return out
+            }
+        }
+    }
+}
+
+fn find_solutions(n: i64, queen: i64) -> Lists sync {
+    if queen == 0 {
+        return Lists::Cons(List::Nil, Lists::Nil)
+    }
+    return extend(n, Lists::Nil, find_solutions(n, queen - 1))
+}
+
+fn length(xss: Lists) -> i64 sync {
+    let mut n = 0
+    let mut rest = xss
+    while true {
+        match rest {
+            Lists::Cons(_, more) => {
+                n = n + 1
+                rest = more
+            }
+            Lists::Nil => {
+                return n
+            }
+        }
+    }
+}
+
+fn main() throws {
+    let n = text::parse_i64(cli::args().nth(1) ?? "13") ?? 13
+    println(length(find_solutions(n, n)))
+}

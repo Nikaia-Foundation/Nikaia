@@ -46,7 +46,7 @@ fn main() throws {
     fs::write("tokens.txt", tmp, f"{abs}/other.md 9 9 1 1 1\n{abs}/d9-1252-run.md 1000 79 700 200 60\n")
     fs::write("cost.txt", tmp, "2026-11-05 4.5\n2026-11-05 0.255\n")
     for brief in [a, b] {
-        let out = process::command(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--run-body", lane.clone(), brief.clone()]).dir(repo).run()
+        let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--run-body", lane.clone(), brief.clone()]).dir(repo).run()
         print(out.stdout.replace(abs.clone(), "T").replace(f"{repo}/{lane}", "T").replace(lane.clone(), "T"))
         println("====")
     }

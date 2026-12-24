@@ -35,7 +35,7 @@ pub enum Instruction {
 /// every other name - the baseline `x86-64`, the empty text of no level - has
 /// none. `native` is not a name this table knows: what this machine has is
 /// asked of the machine.
-pub fn level_has(level: ref String, arch: ref String, i: Instruction) -> bool sync {
+pub fn level_has(level: String, arch: String, i: Instruction) -> bool sync {
 	if arch == "aarch64" {
 		return i == Instruction::ByteLookup
 	}

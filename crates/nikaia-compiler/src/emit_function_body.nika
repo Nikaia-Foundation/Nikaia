@@ -191,6 +191,7 @@ impl EmitState {
 			tasks_channel: "",
 			tasks_function: "",
 			either_rule: false,
+			fails_with: [],
 		}
 
 		// A function body's last statement is the *function's* value, which is

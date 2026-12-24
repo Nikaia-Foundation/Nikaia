@@ -22,7 +22,7 @@ pub struct SpreadCall {
     pub value: Expr,
 }
 
-pub fn spread_plan(intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, widths: collections::BTreeMap<i64, SpreadWidth>) -> SpreadPlan {
+pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, widths: collections::BTreeMap<i64, SpreadWidth>) -> SpreadPlan {
     let mut wide: i64 = 0;
     let mut named: i64 = 0;
     for (_, found) in widths.iter() {
@@ -87,8 +87,8 @@ pub(crate) fn spread_still(expr: &Expr) -> bool {
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); spread_still(value) && spread_still(fallback) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); spread_still(start) && spread_still(end) },
         Expr::ListRepeat { value, count, .. } => { let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count); spread_still(value) && spread_still(count) },
-        Expr::Tuple(items, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { spread_still(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Expr::ListLit { items, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { spread_still(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Tuple(items, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { spread_still(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::ListLit { items, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { spread_still(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => false,
     }
 }
@@ -111,7 +111,7 @@ pub(crate) fn spread_names_of(items: &[Expr]) -> i64 {
 pub fn spread_names(receiver: &Expr, args: &[Expr], at: i64, value: &Expr) -> i64 {
     if spread_in_place(value) { return 0; }
     let mut names = spread_names_before(receiver).saturating_add(1);
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
         if i < at { names = names.saturating_add(spread_names_before(arg)); }
     } } } }
@@ -122,7 +122,7 @@ pub fn spread_names(receiver: &Expr, args: &[Expr], at: i64, value: &Expr) -> i6
 // this was written - see `contracts::sync`.
 pub fn spread_known(plan: &SpreadPlan, args: &[Expr]) -> Option<(i64, i64)> {
     let mut found: Option<(i64, i64)> = None;
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
         if spread_value(plan.word, arg).is_some() {
             if found.is_some() { return None; }
@@ -165,7 +165,7 @@ pub fn spread_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, at: i6
     let nothing = Expr::LitNull(node_id::NodeId::parsed());
     let mut spread = nothing.clone();
     let mut span = Span::nowhere();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
         if i == at {
             spread = nikaia_std::index::or(match spread_value(plan.word, arg) {

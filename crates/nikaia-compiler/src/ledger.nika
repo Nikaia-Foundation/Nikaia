@@ -44,7 +44,7 @@ pub enum LedgerLine {
 	/// A table header that opens and does not close.
 	Unterminated,
 	/// A line that is none of these.
-	Bad(ref String),
+	Bad(String),
 }
 
 /// Why a ledger is refused, in the words the compiler reports.
@@ -1382,7 +1382,7 @@ grammar SignatureText {
 	// One unit of a type: a bracket group with what is inside it, a quoted
 	// string, or one character.
 	// A brace group too: a default may be a struct, `Point { x: 1, y: 2 }`
-	// (ADR-318 D3), whose commas are its own.
+	// (ADR-option-default-v1 D3), whose commas are its own.
 	rule SPAN = PARENS -> { } | BRACKETS -> { } | BRACES -> { } | STRING -> { } | any -> { }
 	rule PARENS = "(" IN_PARENS* ")" -> { }
 	rule BRACES = "{" IN_BRACES* "}" -> { }

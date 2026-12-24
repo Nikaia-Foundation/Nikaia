@@ -161,22 +161,7 @@ impl ModulesHost for Parsing {
                 Some(kept.len() as i64 - 1)
             }
             Err(error) => {
-                let shown_as = path.display().to_text();
-                let refused = match crate::diagnostics::refused_finding(&error) {
-                    Some(finding) => {
-                        crate::diagnostics::collect_finding(&shown_as, finding);
-                        crate::diagnostics::refuse(
-                            crate::diagnostics::render_finding(finding, &shown_as, source)
-                                .trim_end()
-                                .to_text(),
-                        )
-                    }
-                    None => {
-                        crate::diagnostics::collect_refusal(&shown_as, &format!("{error:#}"), 0);
-                        error.context(shown_as)
-                    }
-                };
-                *self.failed.borrow_mut() = Some(refused);
+                *self.failed.borrow_mut() = Some(a_parse_refusal(path, source, error));
                 None
             }
         }
@@ -256,11 +241,66 @@ impl Parsing {
                 spreads: parser::Spreads::new(),
             })
             .collect();
-        // **Each package's text tiers, once all its files are parsed**
-        // ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
-        refine_groups(&mut units);
+        complete(&mut units)?;
         Ok(units)
     }
+}
+
+/// **The files of a build completed, once all of them are parsed**: what each
+/// says of the others' grammars, the copies of a library's grammar a package
+/// calls with its types, and each package's text tiers
+/// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
+fn complete(units: &mut Vec<Unit>) -> Result<()> {
+    // **What a file says of the others' grammars** (#3583), once all the
+    // files of its package are parsed.
+    let ranges = groups(units);
+    let called: Vec<Vec<Option<String>>> = ranges
+        .iter()
+        .map(|of| {
+            ranges
+                .iter()
+                .map(|range| called_by(&units[of.start], units[range.start].package.as_ref()?))
+                .collect()
+        })
+        .collect();
+    let mut packages = Vec::new();
+    let mut left = &mut units[..];
+    for (range, called) in ranges.iter().zip(called) {
+        let (these, rest) = left.split_at_mut(range.len());
+        left = rest;
+        let files = these.iter_mut().map(|unit| &mut unit.parsed).collect();
+        packages.push(parser::PackageFiles { files, called });
+    }
+    let completed = parser::complete_packages(&mut packages);
+    drop(packages);
+    let copied = completed.map_err(|((package, file), error)| {
+        let unit = &units[ranges[package].start + file];
+        a_parse_refusal(&unit.path, &unit.source, error)
+    })?;
+    // A copy of a library's grammar is a file of the package that calls
+    // it, after its own; the last package first, so the places hold.
+    let read: Vec<(PathBuf, String, parser::Spreads)> = copied
+        .iter()
+        .map(|copy| &units[ranges[copy.from.0].start + copy.from.1])
+        .map(|from| (from.path.clone(), from.source.clone(), from.spreads.clone()))
+        .collect();
+    for (copy, (path, source, spreads)) in copied.into_iter().zip(read).rev() {
+        let of = &units[ranges[copy.package].start];
+        let mut unit = Unit {
+            package: of.package.clone(),
+            renames: of.renames.clone(),
+            path,
+            source,
+            parsed: copy.parsed,
+            proved: None,
+            spreads,
+        };
+        unit.parsed.package = of.parsed.package.clone();
+        unit.parsed.package_root = of.parsed.package_root.clone();
+        units.insert(ranges[copy.package].end, unit);
+    }
+    refine_groups(units);
+    Ok(())
 }
 
 /// Each package's text tiers decided, its files together.
@@ -279,8 +319,17 @@ fn refine_groups(units: &mut [Unit]) {
 /// written out, and everything after the parse is decided on that.
 fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<Unit>> {
     let tested = units.iter().any(|unit| unit.proved.is_some());
-    for (unit, found) in units.iter_mut().zip(found) {
-        unit.spreads.extend(found);
+    // A copy of a library's grammar is read with the file it is copied from
+    // (ADR-specialization-1 D9), and made again of that.
+    let mut by_file: BTreeMap<PathBuf, parser::Spreads> = BTreeMap::new();
+    for (unit, found) in units.iter().zip(found) {
+        by_file.entry(unit.path.clone()).or_default().extend(found);
+    }
+    units.retain(|unit| unit.parsed.copied_from.is_none());
+    for unit in &mut units {
+        if let Some(found) = by_file.remove(&unit.path) {
+            unit.spreads.extend(found);
+        }
         let mut again = parser::parse_spread(&unit.source, &unit.spreads)
             .with_context(|| format!("{} with its spreads", unit.path.display()))?;
         again.package = unit.parsed.package.take();
@@ -288,11 +337,59 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
         unit.parsed = again;
         unit.proved = None;
     }
-    refine_groups(&mut units);
+    complete(&mut units)?;
     Ok(match tested {
         true => with_tests_as_functions(units)?.0,
         false => units,
     })
+}
+
+/// What the package of `unit` calls the package the build calls `package`:
+/// its own word for it where it has one, `None` for itself.
+fn called_by(unit: &Unit, package: &String) -> Option<String> {
+    if unit.package.as_ref() == Some(package) {
+        return None;
+    }
+    let renamed = unit.renames.iter().find(|(_, is)| *is == package);
+    Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
+}
+
+/// **Whether the package at `root` offers an entry that takes types**: a
+/// program that calls it holds a copy of the grammar (ADR-specialization-1
+/// D9), which reaches what the grammar reaches, so the package is lowered for
+/// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
+/// refusal of a private name stays the checker's.
+pub fn offers_typed_rules(root: &Path) -> bool {
+    let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
+        return false;
+    };
+    paths.iter().any(|path| {
+        std::fs::read_to_string(path)
+            .ok()
+            .filter(|text| text.contains("grammar"))
+            .and_then(|text| parser::parse_unrefined(&text).ok())
+            .is_some_and(|parsed| parser::offers_typed_rules(&parsed))
+    })
+}
+
+/// A refusal of one file as it was parsed or completed, rendered here where
+/// its path is known, and kept for `nikaia lsp`.
+fn a_parse_refusal(path: &Path, source: &str, error: anyhow::Error) -> anyhow::Error {
+    let shown_as = path.display().to_text();
+    match crate::diagnostics::refused_finding(&error) {
+        Some(finding) => {
+            crate::diagnostics::collect_finding(&shown_as, finding);
+            crate::diagnostics::refuse(
+                crate::diagnostics::render_finding(finding, &shown_as, source)
+                    .trim_end()
+                    .to_text(),
+            )
+        }
+        None => {
+            crate::diagnostics::collect_refusal(&shown_as, &format!("{error:#}"), 0);
+            error.context(shown_as)
+        }
+    }
 }
 
 /// The same rule for any set of files that is one package: a project's, and
@@ -974,6 +1071,10 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         self.units[at as usize].parsed.spread_left
     }
 
+    fn unit_is_copy(&self, at: i64) -> bool {
+        self.units[at as usize].parsed.copied_from.is_some()
+    }
+
     fn trust_table(&self) -> Vec<String> {
         crate::contracts::program_trust_table()
     }
@@ -1312,6 +1413,8 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         }
         let mut again = parser::parse_spread(&units[at].source, &units[at].spreads)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
+        parser::complete_again(&mut again, &units[at].parsed)
+            .with_context(|| format!("{} with its tests", units[at].path.display()))?;
         crate::text_tiers::refine_with(&mut again, &beside_all);
         let proved = std::mem::replace(&mut units[at].parsed, again);
         units[at].proved = Some(proved);
@@ -1330,6 +1433,8 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         DISPATCH,
     ));
     let mut parsed = parser::parse_spread(&text, &entry.spreads)
+        .with_context(|| format!("{} with its tests", entry.path.display()))?;
+    parser::complete_again(&mut parsed, &entry.parsed)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     // Against the published fields of the program's own files, as the entry
     // was without its tests (ADR-text-representation-v2 D17, #956).

@@ -220,7 +220,7 @@ pub fn report_in_nikaia_terms(table: impl Into<Places>) {
             .and_then(|what| crate::runtime::proof_failed(what, &said))
             .map(|named| format!("{named}"))
             .unwrap_or(said);
-        // **A task's panic ends the task** (ADR-326 D4), and the sentence
+        // **A task's panic ends the task** (ADR-net-serve-v1 D12), and the sentence
         // says which ended.
         if crate::task::in_a_task() {
             eprintln!("{file}:{line}: a task stopped: {said}");

@@ -17,13 +17,15 @@ pub fn types_checked(names: &winnow_grammar::InternerContext, items: &[Spanned<I
     let known = known_names(own, library, declared);
     let traits = known_traits(names, items, own, library);
     let plain = types_plain_enums(names, items);
+    let mut settled = views.copy_owned();
+    types_built_in_text(names, items, &mut settled);
     for k in 0..items.len() as i64 {
         let mut here = known.copy_owned();
         here.extend(generic_names(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node));
         here.extend((*(&impl_parameters[(k) as usize])).iter().cloned());
         bounds_of(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &traits, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         trait_arguments_written(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
-        item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, views, own, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
+        item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, &settled, own, items, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         inherent_at_home(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, library, declared, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
     }
     found
@@ -75,7 +77,7 @@ pub(crate) fn known_names(own: &Ledger, library: &Ledger, declared: &collections
     }
     for (key, _) in library.functions.iter() {
         let before = before_last_segment(key);
-        if before.contains("::") { known.insert(nikaia_std::block::Text::from(before.to_string())); }
+        if before.contains("::") { known.insert(before); }
         library_module(key, &mut known);
     }
     for (key, _) in own.types.iter() { with_its_last_segment(key, &mut known); }
@@ -122,7 +124,7 @@ pub(crate) fn bounds_in(names: &winnow_grammar::InternerContext, generics: &[Gen
     for parameter in generics.iter() {
         for bound in parameter.bounds.iter() {
             let bound = *bound;
-            let name = nikaia_std::block::Text::from(names.resolve(bound.copy_owned()).to_string());
+            let name = nikaia_std::block::Text::from(names.resolve(bound).to_string());
             if !name.contains("::") && !traits.contains(nikaia_std::index::as_text(&name)) { out.push(refusal("NK1135", span.clone(), format!("There's no trait called `{}`.", name), vec![String::from("A bound names a trait the caller's type has to implement, and no trait by this name is declared.")], format!("Declare `{}` with `trait`, or remove the bound. (Without a bound, the value can only be moved and passed on.)", name))); }
         }
     }
@@ -196,7 +198,7 @@ pub(crate) fn a_symbols_text(names: &winnow_grammar::InternerContext, name: Opti
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, plain: &collections::BTreeSet<String>, views: &collections::BTreeSet<String>, own: &Ledger, owner: &str, span: &Span, out: &mut Vec<Finding>) {
+pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, plain: &collections::BTreeSet<String>, views: &collections::BTreeSet<String>, own: &Ledger, items: &[Spanned<Item>], owner: &str, span: &Span, out: &mut Vec<Finding>) {
     match item {
         Item::Fn { name, args, config, ret_type, body, is_extern, .. } => {
             let is_extern = *is_extern; let name = *name;
@@ -209,7 +211,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                 if !is_extern {
                     types_word_by_ref(names, &arg.ty, plain, "parameter", span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
                     let word = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
-                    if ref_may_change_the_keep(own, &key, &word) {
+                    if ref_may_change_the_keep(own, &key, &word) || ref_may_change_the_body(names, &arg.ty, body, &word, items) {
                         at += 1;
                         continue;
                     }
@@ -227,10 +229,8 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
             }
             result_written(names, (ret_type).as_ref(), known, span, out);
             widths_written_maybe(names, (ret_type).as_ref(), is_extern, span, out);
-            if !is_extern {
-                types_word_by_ref_maybe(names, (ret_type).as_ref(), plain, span, span, "", out);
-                types_text_by_ref_maybe(names, (ret_type).as_ref(), "result", views, &format!("result {}", key), span, span, "", out);
-            }
+            if !is_extern { types_word_by_ref_maybe(names, (ret_type).as_ref(), plain, span, span, "", out); }
+            if !is_extern && ref_result_is_a_view_without(names, args, (ret_type).as_ref(), body) { types_text_by_ref_maybe(names, (ret_type).as_ref(), "result", views, &format!("result {}", key), span, span, "", out); }
             block_types(names, body, known, views, plain, out);
         },
         Item::Struct { name, fields, is_extern, .. } => {
@@ -297,7 +297,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
             for method in methods.iter() {
                 let mut here = known.copy_owned();
                 here.extend(generic_names(names, &method.node));
-                item_types(names, &method.node, &here, plain, views, own, &prefix, &method.span, out);
+                item_types(names, &method.node, &here, plain, views, own, items, &prefix, &method.span, out);
             }
         },
         Item::Grammar(def) => {
@@ -368,6 +368,143 @@ pub(crate) fn ref_may_change_the_keep(own: &Ledger, key: &str, parameter: &str) 
     let contract = match own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     nikaia_std::list::contains(&contract.keeps, &parameter) || points_into(contract, parameter)
 }
+
+pub(crate) fn ref_may_change_the_body(names: &winnow_grammar::InternerContext, ty: &Type, body: &Block, parameter: &str, items: &[Spanned<Item>]) -> bool {
+    if !a_ref_text(names, ty) { return false; }
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+    a_body_takes_text(names, body, parameter, items, &mut seen)
+}
+
+pub(crate) fn a_body_takes_text(names: &winnow_grammar::InternerContext, body: &Block, parameter: &str, items: &[Spanned<Item>], seen: &mut collections::BTreeSet<String>) -> bool {
+    if rebinds(body, parameter, names) || gives_to_a_mut(body, parameter, names) { return true; }
+    for expr in visited_in_block(body) {
+        for arm in tail_arms(expr) { if a_name_is(names, arm, parameter) { return true; } }
+        match expr {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                for at in 0..args.len() as i64 { if a_name_is(names, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, parameter) && a_callee_takes_text(names, func, at, items, seen) { return true; } }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn a_name_is(names: &winnow_grammar::InternerContext, expr: &Expr, name: &str) -> bool {
+    match expr {
+        Expr::Variable(word, _) => { let word = *word; names.resolve(word) == name },
+        _ => false,
+    }
+}
+
+#[inline(always)]
+pub(crate) fn a_callee_takes_text(names: &winnow_grammar::InternerContext, func: &Expr, at: i64, items: &[Spanned<Item>], seen: &mut collections::BTreeSet<String>) -> bool {
+    let called = match func {
+        Expr::Variable(word, _) => { let word = *word; names.resolve(word) },
+        _ => return false,
+    };
+    if !seen.insert(format!("{} {}", called, at)) { return false; }
+    for item in items.iter() {
+        match &item.node {
+            Item::Fn { name, args, body, .. } => {
+                let name = *name;
+                let word = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if names.resolve(word) != called || ((at) as usize) >= args.len() { continue; }
+                if a_body_takes_text(names, body, names.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), items, seen) { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn a_ref_text(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { ty.is_view && names.resolve(ty.name) == "String" }
+
+#[inline(always)]
+pub(crate) fn ref_result_is_a_view_without(names: &winnow_grammar::InternerContext, args: &[FnArg], result: Option<&Type>, body: &Block) -> bool {
+    let written = match result { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if !a_ref_text(names, written) { return false; }
+    for way in hb_ways_out(body) {
+        for arm in hb_text_arms(way) {
+            let same = match arm {
+                Expr::LitStr { .. } => true,
+                Expr::LitNull(_) => true,
+                Expr::MethodCall { .. } => false,
+                Expr::Variable(word, _) => { let word = *word; types_text_parameter(names, args, body, names.resolve(word)) },
+                _ => {
+                    if written.is_nullable { return false; }
+                    let root = match hb_field_chain_root(arm, names) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    root == "self" || types_lent_parameter(names, args, body, &root)
+                },
+            };
+            if !same { return false; }
+        }
+    }
+    true
+}
+
+pub(crate) fn types_text_parameter(names: &winnow_grammar::InternerContext, args: &[FnArg], body: &Block, word: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { names.resolve(arg.name) == word && names.resolve(arg.ty.name) == "String" }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !rebinds(body, word, names) }
+
+pub(crate) fn types_lent_parameter(names: &winnow_grammar::InternerContext, args: &[FnArg], body: &Block, word: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { names.resolve(arg.name) == word && arg.ty.is_view }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !rebinds(body, word, names) }
+
+pub(crate) fn types_built_in_text(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], views: &mut collections::BTreeSet<String>) {
+    #[allow(unused_mut)] let mut waiting: Vec<String> = vec![];
+    for item in items.iter() {
+        match &item.node {
+            Item::Comptime { ty, value, .. } => {
+                types_named_in_maybe(names, (ty).as_ref(), &mut waiting);
+                for part in visited_in_expr(value) {
+                    match part {
+                        Expr::StructLit { name, .. } => { let name = *name; waiting.push(nikaia_std::block::Text::from(names.resolve(name).to_string())); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut waiting = waiting;
+    loop {
+        let of = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        if !seen.insert(nikaia_std::block::Text::from(of.to_string())) { continue; }
+        for item in items.iter() {
+            match &item.node {
+                Item::Struct { name, fields, .. } => {
+                    let name = *name;
+                    if names.resolve(name) != of { continue; }
+                    for field in fields.iter() {
+                        views.insert(format!("field {} {}", of, names.resolve(field.name)));
+                        types_named_in(names, &field.ty, &mut waiting);
+                    }
+                },
+                Item::Enum { name, variants, .. } => {
+                    let name = *name;
+                    if names.resolve(name) != of { continue; }
+                    for variant in variants.iter() {
+                        match &variant.fields {
+                            VariantFields::Tuple(parts) => {
+                                for at in 0..parts.len() as i64 {
+                                    views.insert(format!("variant {} {} {}", of, names.resolve(variant.name), at));
+                                    types_named_in(names, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &mut waiting);
+                                }
+                            },
+                            VariantFields::Named(fields) => { for field in fields.iter() { types_named_in(names, &field.ty, &mut waiting); } },
+                            _ => { },
+                        }
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+}
+
+pub(crate) fn types_named_in(names: &winnow_grammar::InternerContext, ty: &Type, out: &mut Vec<String>) {
+    out.push(nikaia_std::block::Text::from(names.resolve(ty.name).to_string()));
+    for argument in ty.generics.iter() { types_named_in(names, argument, out); }
+}
+
+pub(crate) fn types_named_in_maybe(names: &winnow_grammar::InternerContext, ty: Option<&Type>, out: &mut Vec<String>) { types_named_in(names, match ty { Some(__nikaia_value) => __nikaia_value, None => return }, out); }
 
 pub(crate) fn types_plain_enums(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut plain: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -537,7 +674,7 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
 pub(crate) fn a_projection(name: &str, known: &collections::BTreeSet<String>) -> bool {
     if name.contains("::") { return false; }
     let (prefix, _) = match name.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => return false };
-    AsRef::<str>::as_ref(&(prefix)) == AsRef::<str>::as_ref(&("Self")) || known.contains(nikaia_std::index::as_text(&prefix))
+    ::core::convert::AsRef::<str>::as_ref(&(prefix)) == ::core::convert::AsRef::<str>::as_ref(&("Self")) || known.contains(nikaia_std::index::as_text(&prefix))
 }
 
 pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>, span: &Span) -> Finding {
@@ -552,13 +689,13 @@ pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<St
     #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
     for key in known.iter() {
-        if key.starts_with(AsRef::<str>::as_ref(&prefix)) && (key.as_bytes().len() as i64) > prefix.as_bytes().len() as i64 {
-            let rest = nikaia_std::index::or(key.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+        if key.starts_with(::core::convert::AsRef::<str>::as_ref(&prefix)) && (key.as_bytes().len() as i64) > prefix.as_bytes().len() as i64 {
+            let rest = nikaia_std::index::or(key.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)), || "");
             let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
             if !rest.contains("::") && !c.is_empty() && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } >= 'A' && *unsafe { nikaia_std::proven::read(&c, (0) as usize) } <= 'Z' { offered.push_in(format!("`{}`", rest), nikaia_std::block::place::Block); }
         }
     }
-    let name_only = nikaia_std::index::or(name.strip_prefix(AsRef::<str>::as_ref(&prefix)), || "");
+    let name_only = nikaia_std::index::or(name.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)), || "");
     let note = if offered.is_empty() { format!("`std::{}` declares no type.", module) } else { format!("The types of `std::{}` are {}.", module, nikaia_std::block::Text::from(offered.join(", "))) };
     out.push(refusal("NK1135", span.clone(), format!("There's no type called `{}`.", name), vec![format!("`std::{}` does not declare `{}`.", module, name_only), note], String::from("Check the spelling, or use one of the module's types.")));
 }
@@ -570,8 +707,8 @@ pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
     for at in 0..c.len() as i64 { if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ':' && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == ':' { last = at; } }
     let wanted = if last < 0 { format!("::{}", name) } else { format!("{}::", slice(&c, 0, last)) };
     for ledger in [own, library] {
-        for (key, _) in ledger.types.iter() { if last < 0 && key.ends_with(AsRef::<str>::as_ref(&wanted)) || last >= 0 && key.starts_with(AsRef::<str>::as_ref(&wanted)) { return false; } }
-        for (key, _) in ledger.functions.iter() { if last >= 0 && key.starts_with(AsRef::<str>::as_ref(&wanted)) { return false; } }
+        for (key, _) in ledger.types.iter() { if last < 0 && key.ends_with(::core::convert::AsRef::<str>::as_ref(&wanted)) || last >= 0 && key.starts_with(::core::convert::AsRef::<str>::as_ref(&wanted)) { return false; } }
+        for (key, _) in ledger.functions.iter() { if last >= 0 && key.starts_with(::core::convert::AsRef::<str>::as_ref(&wanted)) { return false; } }
     }
     true
 }
@@ -579,7 +716,7 @@ pub(crate) fn nobody_knows(name: &str, own: &Ledger, library: &Ledger) -> bool {
 pub(crate) fn std_module_of(name: &str, known: &collections::BTreeSet<String>) -> String {
     let ending = format!("::{}", name);
     for key in known.iter() {
-        if key.ends_with(AsRef::<str>::as_ref(&ending)) {
+        if key.ends_with(::core::convert::AsRef::<str>::as_ref(&ending)) {
             let c: Vec<scalar> = nikaia_std::list::scalars(key.chars());
             let at = find_text(&c, 0, "::");
             let module = slice(&c, 0, at);

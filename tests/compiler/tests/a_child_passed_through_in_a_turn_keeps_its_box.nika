@@ -1,0 +1,46 @@
+// #4763 with ADR-327 D9, D18 (#3865): a box moved through keeps its place.
+// A tree built and rebuilt in a loop's turn passes its right children
+// through: the rebuild asks only for the boxes of the new spine, and the
+// turn's end gives them all back, the ones moved through with them.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), depth, build(depth - 1))
+}
+
+fn grow(t: Tree, k: i64) -> Tree sync {
+	match t {
+		Tree::Leaf => Tree::Node(Tree::Leaf, k, Tree::Leaf),
+		Tree::Node(l, x, r) => Tree::Node(grow(l, k), x, r),
+	}
+}
+
+fn size(t: ref Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, _, r) => 1 + size(l) + size(r),
+	}
+}
+
+fn main() throws {
+	let base = mem::usage()
+	let mut nodes = 0
+	let mut requests = 0
+	for k in 0..<3 {
+		let t = build(3)
+		let asked = mem::allocations()
+		let u = grow(t, k)
+		requests = mem::allocations() - asked
+		nodes = nodes + size(u)
+	}
+	let after = mem::usage()
+	println(f"nodes: {nodes}")
+	println(f"requests for one rebuild at depth 3: {requests}")
+	println(f"after the turns, the usage fell back: {after == base}")
+}

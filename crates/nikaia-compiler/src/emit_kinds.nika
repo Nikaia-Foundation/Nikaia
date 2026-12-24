@@ -347,6 +347,16 @@ impl EmitFlow {
 		return self with { statement: statement }
 	}
 
+	/// **Where a refusal stands** (#1222): the statement's start, or nowhere
+	/// where the walk knows none (`-1`). An `EmitRefused` takes its place from
+	/// here, never from `statement` itself.
+	fn refused_at(ref self) -> i64? {
+		if self.statement < 0 {
+			return null
+		}
+		return self.statement
+	}
+
 	pub fn widened(keep self) -> EmitFlow {
 		return self with { widen: true }
 	}
@@ -381,6 +391,10 @@ pub struct EmitScope {
 	/// the view or the text of its own it is, as a function's does. A lambda
 	/// starts without it.
 	pub either_rule: bool,
+	/// **What code outside any function's own body fails with** (#3846): the
+	/// set of a lambda a `std` step fails through, which `channel` carries and
+	/// no `function` names.
+	pub fails_with: Vec[String],
 }
 
 impl EmitScope {
@@ -399,6 +413,7 @@ impl EmitScope {
 			tasks_channel: "",
 			tasks_function: "",
 			either_rule: false,
+			fails_with: [],
 		}
 	}
 }

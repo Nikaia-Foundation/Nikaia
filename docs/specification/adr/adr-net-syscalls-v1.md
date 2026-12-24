@@ -11,7 +11,7 @@ for now
 **Related:**
 [ADR-platform-layer-v1](adr-platform-layer-v1.md) D1-D3 - a primitive is one platform call plus its error mapping, declared in `std.contracts`, the whole list in every backend;
 [ADR-ip-address-v1](adr-ip-address-v1.md) D3, §6 - the edge this record moves down;
-[ADR-289](adr-289.md) D6, D13 - the socket `std` lends;
+[ADR-net-serve-v1](adr-net-serve-v1.md) D1, [ADR-http-server-v1](adr-http-server-v1.md) D2 - the socket `std` lends;
 [ADR-121](adr-121.md) D4 - waiting for readiness;
 [ADR-external-waits-v1](adr-external-waits-v1.md) - the `within:` deadlines;
 [ADR-c-boundary-v2](adr-c-boundary-v2.md) - the way into C this record does not take;

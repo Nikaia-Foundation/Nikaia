@@ -1,0 +1,40 @@
+error[NK2302]: `into_a_mut` keeps `nodes` after this call, but `nodes: ref Vec[Node]` doesn't say whose data it points into.
+   --> tests/a_local_list_of_views_handed_to_a_keeper_is_kept.nika:19:3
+    |
+ 19 | 		arms.push(Arm { tail: node })
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Arm.tail`.
+    = note: `Arm.tail` is a `ref Node`, so it points into some data, but `nodes: ref Vec[Node]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { nodes: ref Vec[Node] }
+           …
+           fn into_a_mut(…, held: Held) { … held.nodes … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `copied_into_a_mut` keeps `nodes` after this call, but `nodes: ref Vec[Node]` doesn't say whose data it points into.
+   --> tests/a_local_list_of_views_handed_to_a_keeper_is_kept.nika:33:3
+    |
+ 33 | 		arms.push(Arm { tail: node })
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Arm.tail`.
+    = note: `Arm.tail` is a `ref Node`, so it points into some data, but `nodes: ref Vec[Node]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { nodes: ref Vec[Node] }
+           …
+           fn copied_into_a_mut(…, held: Held) { … held.nodes … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `handed_back` keeps `nodes` after this call, but `nodes: ref Vec[Node]` doesn't say whose data it points into.
+   --> tests/a_local_list_of_views_handed_to_a_keeper_is_kept.nika:49:3
+    |
+ 49 | 		arms.push(Arm { tail: node })
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Arm.tail`.
+    = note: `Arm.tail` is a `ref Node`, so it points into some data, but `nodes: ref Vec[Node]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { nodes: ref Vec[Node] }
+           …
+           fn handed_back(…, held: Held) { … held.nodes … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+3 views kept past the call that was given it

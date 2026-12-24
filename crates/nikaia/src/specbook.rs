@@ -221,6 +221,9 @@ fn reach_spread(
     let Ok(mut parsed) = crate::parser::parse_spread(source, &spreads) else {
         return (Stage::Fragment, BTreeSet::new());
     };
+    if crate::parser::complete_package(&mut [&mut parsed]).is_err() {
+        return (Stage::Fragment, BTreeSet::new());
+    }
     crate::text_tiers::refine(&mut parsed);
     let place = reads.build_time_dir().place();
     let own = crate::comptime_run::defaults_compiled_in(place, || {

@@ -22,6 +22,7 @@ impl CheckState {
         let at = match nikaia_std::text::find_first(&shown, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
         let package = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&shown, 0, __nikaia_at) } }.to_string());
         let of_std = self.std_modules.contains(nikaia_std::index::as_text(&package)) && !self.modules.contains(nikaia_std::index::as_text(&package));
+        if package == self.flow.copied_from { return; }
         if !self.modules.contains(nikaia_std::index::as_text(&package)) && !of_std { return; }
         let name = &field.name;
         if of_std { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(package.to_string())); }
@@ -35,6 +36,7 @@ impl CheckState {
         let module = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
         let item = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
         let helper = of_std && self.std_modules.contains(nikaia_std::index::as_text(&module)) && !self.modules.contains(nikaia_std::index::as_text(&module));
+        if module == self.flow.copied_from { return; }
         if !(self.modules.contains(nikaia_std::index::as_text(&module)) || helper) || contract.public { return; }
         if helper { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(module.to_string())); }
         let help: String = if self.modules.contains(nikaia_std::index::as_text(&module)) { format!("Write `pub fn {}` in `{}`, or use something it makes public.", item, module) } else { format!("`{}` is a helper inside `std`; use something `{}` makes public.", item, module) };

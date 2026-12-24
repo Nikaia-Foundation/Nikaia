@@ -458,7 +458,7 @@ fn defects_keep(given: String?, mut into: Vec[String]) {
     into.push(one)
 }
 
-fn defects_holds(xs: ref Vec[String], name: ref String) -> bool {
+fn defects_holds(xs: ref Vec[String], name: String) -> bool {
     return xs.contains(name)
 }
 
@@ -483,13 +483,13 @@ test "a jump a fallback and a list of text" {
 // (#125): `let first = seen[name] ?? return …` is the `Some` of a `get` below, a
 // `&String` or a `&i64`, and comparing it with a value of its own reached
 // `rustc` as `&String == String`. It is read as a `for` binding is now.
-fn defects_same(seen: ref collections::BTreeMap[String, String], name: ref String) -> bool {
+fn defects_same(seen: ref collections::BTreeMap[String, String], name: String) -> bool {
     let kind: String = "fn"
     let first = seen[name] ?? return false
     return first == kind
 }
 
-fn defects_counted(counts: ref collections::BTreeMap[String, i64], name: ref String, n: i64) -> bool {
+fn defects_counted(counts: ref collections::BTreeMap[String, i64], name: String, n: i64) -> bool {
     let count = counts[name] ?? return false
     return count == n
 }
@@ -519,7 +519,7 @@ fn defects_keep_long(names: ref Vec[String], mut short: Vec[String]) -> i64 {
             kept.push(name)
             continue
         }
-        short.push(name.clone())
+        short.push(name)
     }
     return kept.len()
 }
@@ -617,7 +617,7 @@ test "a position a tuple part a lent name and a join" {
 // #125): nothing was, so a function that split a name once was taken to pause,
 // and its count is an `i64` the lowering converts, as `chunks`' is (ADR-chain-loop-v2
 // D8).
-fn defects_head(name: ref String, n: i64) -> String sync {
+fn defects_head(name: String, n: i64) -> String sync {
     let parts: Vec[ref String] = name.splitn(n, "::").collect()
     return parts[parts.len() - 1].clone()
 }
@@ -631,7 +631,7 @@ test "splitting at most n times is sync" {
 // `BTreeSet::remove` is described (found moving `contracts::send` into
 // Nikaia, #125): nothing was, so a walk that marks a name and takes the mark
 // off again was taken to pause and lowered `async`.
-fn defects_visit(mut seen: collections::BTreeSet[String], name: ref String) -> bool sync {
+fn defects_visit(mut seen: collections::BTreeSet[String], name: String) -> bool sync {
     if !seen.insert(name.clone()) {
         return false
     }
@@ -744,7 +744,7 @@ enum DefectsNode {
 }
 
 fn defects_lookup(nodes: ref Vec[DefectsNode], at: i64, given: ref collections::BTreeMap[String, i64]) -> i64 {
-    let node = nodes[at].clone()
+    let node = nodes[at]
     return match node {
         DefectsNode::Var(name) => given.get(name) ?? -1,
         DefectsNode::Int(n) => n,
@@ -816,13 +816,13 @@ struct DefectsNames {
 }
 
 impl DefectsNames {
-    fn add(ref mut self, name: ref String) -> i64 {
+    fn add(ref mut self, name: String) -> i64 {
         self.all.push(name.clone())
         return self.all.len()
     }
 }
 
-fn defects_length_named(name: ref String) -> String {
+fn defects_length_named(name: String) -> String {
     return f"{name}.len()"
 }
 
@@ -887,7 +887,7 @@ struct DefectsWalk {
 }
 
 impl DefectsWalk {
-    fn named(ref self, function: ref String?) -> String {
+    fn named(ref self, function: String?) -> String {
         let f = function ?? return "none"
         return f.clone()
     }
@@ -1104,7 +1104,7 @@ test "text literals beside a nullable call in a match" {
 enum DefectsKind { A, B }
 struct DefectsIds { index: collections::BTreeMap[String, i64] }
 impl DefectsIds {
-    fn id(ref mut self, key: ref String) -> i64 {
+    fn id(ref mut self, key: String) -> i64 {
         let found = self.index[key]
         if found != null {
             return found ?? 0
@@ -1113,7 +1113,7 @@ impl DefectsIds {
         self.index.insert(key.clone(), fresh)
         return fresh
     }
-    fn of(ref mut self, a: ref String, b: ref String) -> i64 {
+    fn of(ref mut self, a: String, b: String) -> i64 {
         let key = f"{a}::{b}"
         return self.id(key)
     }

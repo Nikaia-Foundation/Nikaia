@@ -464,7 +464,7 @@ fn an_opaque_handle_is_an_address_and_a_cleanup() {
     );
     // Part I 6.4's `cleanup` read at the C boundary: the release runs at the
     // end of the handle's scope, so a handle cannot be forgotten.
-    assert!(rust.contains("impl Drop for FILE"), "{rust}");
+    assert!(rust.contains("impl ::core::ops::Drop for FILE"), "{rust}");
     assert!(
         rust.contains("let _released = unsafe { fclose(self.lent()) };"),
         "{rust}"
@@ -923,7 +923,7 @@ fn sqlite3_from_end_to_end() {
         // D1: a buffer lent for the call.
         "sql: *const u8",
         // D3: a handle, its cleanup, and the lending.
-        "impl Drop for sqlite3",
+        "impl ::core::ops::Drop for sqlite3",
         "sqlite3_step(stmt.lent_mut())",
         // ADR-c-boundary-v2 D10 and D11: the out-parameter, one pointer to one pointer.
         "out: *mut Option<sqlite3>",

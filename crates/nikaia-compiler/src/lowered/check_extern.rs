@@ -181,7 +181,7 @@ pub(crate) struct ExtWalk {
     pub(crate) built: bool,
 }
 
-pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, triple: &str) -> Vec<CheckFinding> {
+pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, triple: &str) -> Vec<CheckFinding> {
     let mut found: Vec<CheckFinding> = vec![];
     for item in view.items.iter() {
         match &item.node {
@@ -203,7 +203,7 @@ pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ow
 }
 
 #[inline(always)]
-pub(crate) fn ext_reach(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str, contract: &FnContract, seen: &[Seen]) -> Option<ExtReach> {
+pub(crate) fn ext_reach(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, key: &str, contract: &FnContract, seen: &[Seen]) -> Option<ExtReach> {
     let mut walk = ExtWalk { visited: collections::BTreeSet::new(), built: false };
     walk.visited.insert(nikaia_std::block::Text::from(key.to_string()));
     let walked = ext_walk(view, own, library, &mut *holes_of, seen, &mut walk);
@@ -215,7 +215,7 @@ pub(crate) fn ext_reach(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, o
     None
 }
 
-pub(crate) fn ext_walk(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, seen: &[Seen], walk: &mut ExtWalk) -> Option<ExtReach> {
+pub(crate) fn ext_walk(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, seen: &[Seen], walk: &mut ExtWalk) -> Option<ExtReach> {
     for one in seen.iter() {
         match one {
             Seen::Call { name, .. } => {
@@ -245,7 +245,7 @@ pub(crate) fn ext_walk(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ow
     None
 }
 
-pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str) -> Option<Vec<Seen>> {
+pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, key: &str) -> Option<Vec<Seen>> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, body, .. } => {
@@ -271,7 +271,7 @@ pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>,
 }
 
 #[inline(always)]
-pub(crate) fn ext_reaching(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, kind: &str) -> String {
+pub(crate) fn ext_reaching(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, kind: &str) -> String {
     for one in seen.iter() {
         match one {
             Seen::Call { name, .. } => {
@@ -281,7 +281,7 @@ pub(crate) fn ext_reaching(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, 
                     Callee::Library { ref key, .. } => match *nikaia_std::index::get(&library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue },
                     _ => continue,
                 };
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.kind == kind }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return format!("the call to `{}`", name); }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.kind == kind }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return format!("the call to `{}`", name); }
             },
             _ => { },
         }

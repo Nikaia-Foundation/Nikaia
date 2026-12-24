@@ -212,7 +212,7 @@ fn row(what: String, c: Count, python: Count) -> String {
 
 fn main() throws {
 	let repo = must("git rev-parse --show-toplevel", "the repository")
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let work = f"{repo}/target/hello-bench"
 	let out = f"{work}/out"
 	must(f"command -v valgrind && mkdir -p {out}", "hello needs valgrind (callgrind):")

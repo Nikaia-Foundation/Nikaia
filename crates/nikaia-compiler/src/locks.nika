@@ -383,7 +383,7 @@ fn rules_reaches(
 			continue
 		}
 		let key = f"{named}::{names.resolve(rule.name)}"
-		let mut reaches = Reaches { itself: whole.itself.clone(), callees: whole.callees.clone() }
+		let mut reaches = Reaches { itself: whole.itself, callees: whole.callees.clone() }
 		resolved_into(calls[key], false, reaches)
 		graph.insert(key, reaches)
 	}
@@ -499,12 +499,12 @@ fn settled(touches: ref collections::BTreeMap[String, Lock], own: ref Ledger) ->
 			let field = slice(c, 6, c.len())
 			// **A published field is stored into by packages that do not exist
 			// yet** (ADR-230 D1), so what this one stores is not all there is.
-			let settled = if published(own, field) { holds.clone().or(Lock::Undecided) } else {
-				holds.clone()
+			let settled = if published(own, field) { holds.or(Lock::Undecided) } else {
+				holds
 			}
 			answer.fields.insert(field, settled)
 		} else if own.functions.contains_key(name) {
-			answer.functions.insert(name.clone(), holds.clone())
+			answer.functions.insert(name.clone(), holds)
 		}
 	}
 	return answer

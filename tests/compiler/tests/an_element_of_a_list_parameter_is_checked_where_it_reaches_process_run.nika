@@ -27,7 +27,7 @@ fn main() throws {
 			args.push(a)
 		}
 		args.push(word)
-		bound(args.clone()) catch {
+		bound(args) catch {
 			println(f"bound refused: {error}")
 		}
 		outer(args) catch {

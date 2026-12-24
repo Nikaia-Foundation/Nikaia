@@ -137,8 +137,8 @@ pub(crate) fn check_walks_starts_the_handle(world: &CheckWorld<'_, '_, '_, '_, '
     if names.len() != 1 { return false; }
     match stmt {
         Stmt::Expr(value) => match value {
-            Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.is_empty() && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(method))), AsRef::<str>::as_ref(&("start")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) } => { let receiver = nikaia_std::boxed::open(receiver); match receiver {
-                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(word))), AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+            Expr::MethodCall { receiver, method, args, .. } if { let method = *method; args.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(method))), ::core::convert::AsRef::<str>::as_ref(&("start")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) } => { let receiver = nikaia_std::boxed::open(receiver); match receiver {
+                Expr::Variable(word, _) => { let word = *word; ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(word))), ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
                 _ => false,
             } },
             _ => false,
@@ -808,7 +808,7 @@ pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '
         let mut what = format!("`{}`", row.resource);
         if key == "stdout" { what = String::from("standard output"); } else if key == "stderr" { what = String::from("standard error"); } else if key == "files" { what = format!("the file `{}`", row.resource); }
         let message = format!("These two tasks meet on {}, and the order between them isn't fixed.", what);
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK2128" && found.span.start == task.start && found.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK2128" && found.span.start == task.start && found.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let why = capitalised(&nikaia_std::block::Text::from(row.status.replace("allowed: ", "")));
         out.push(CheckFinding { severity: CheckSeverity::Warning, span: task.clone(), code: String::from("NK2128"), message, notes: vec![format!("{}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{}` to `warn`.", why, key)], help: Some(format!("If the order matters, write it with a wait between the two and set `{} = \"deny\"`; to accept it without a word, `{} = \"allow\"`.", key, key)), labels: vec![CheckLabel { span: task.clone(), word: String::from(""), text: String::from("this task"), main: true }, CheckLabel { span: beside.clone(), word: String::from(""), text: String::from("runs beside it"), main: false }], edit: None });
     }
@@ -993,7 +993,7 @@ impl CheckState {
             }
             for (other, names) in self.flow.task_names.iter() {
                 let other = *other;
-                if other != task && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { moved.contains(&named.1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { again = true; }
+                if other != task && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { moved.contains(&named.1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { again = true; }
             }
             if !again { self.facts.async_pooled.insert(task); } else { self.facts.async_pooled_lent.insert(task); }
         }

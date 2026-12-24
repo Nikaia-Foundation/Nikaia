@@ -39,7 +39,7 @@ fn main() throws {
     git(tmp, ["add", "a.txt"])
     git(tmp, ["commit", "-q", "-m", "base"])
     git(tmp, ["branch", "base"])
-    case(nikaia.clone(), gate.clone(), tmp, "nothing changed", [])
+    case(nikaia, gate.clone(), tmp, "nothing changed", [])
     process::command("mkdir", ["-p", f"{tmp.path().to_text()}/tests/compiler/tests", f"{tmp.path().to_text()}/crates/nikaia-compiler/src"]).run()
     for f in ["tests/compiler/tests/foo.nika", "tests/compiler/tests/foo.stdout", "crates/nikaia-compiler/src/x.nika"] {
         fs::write(f"{f}", tmp, "x\n")
@@ -49,7 +49,7 @@ fn main() throws {
     for f in ["tests/compiler/tests/bar.nika", "tests/compiler/tests/bar.stderr", "tests/compiler/tests/baz.nika", "other.txt"] {
         fs::write(f"{f}", tmp, "x\n")
     }
-    case(nikaia.clone(), gate.clone(), tmp, "a tools file and tests", ["--files", "tests/compiler/tests/bar.stderr", "--tests", "baz", "qux"])
-    case(nikaia.clone(), gate.clone(), tmp, "the emitter", ["--files", "crates/nikaia/src/emit/mod.rs"])
-    case(nikaia.clone(), gate.clone(), tmp, "the complete suite", ["--all"])
+    case(nikaia, gate.clone(), tmp, "a tools file and tests", ["--files", "tests/compiler/tests/bar.stderr", "--tests", "baz", "qux"])
+    case(nikaia, gate.clone(), tmp, "the emitter", ["--files", "crates/nikaia/src/emit/mod.rs"])
+    case(nikaia, gate, tmp, "the complete suite", ["--all"])
 }
