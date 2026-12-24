@@ -1,0 +1,105 @@
+== both raised it
+MERGE walk version 36.0, 35.1: 37.0
+MERGE <Merge branch 'develop' of ../origin into develop> regenerated crates/nikaia-compiler/src/lowered/a.rs
+exit 0
+HEAD Merge branch 'develop'
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "37.0"
+
+// end
+made
+== both raised it and lowered
+MERGE walk version 35.2, 109.4: 110.0
+MERGE <Merge branch 'develop' of ../origin into develop> re-lowered crates/nikaia-compiler/src/lowered/a.rs
+exit 0
+HEAD Merge branch 'develop'
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "110.0"
+
+// end
+made
+== the base shown in the conflict
+MERGE walk version 36.0, 36.1: 37.0
+MERGE <Merge branch 'develop' of ../origin into develop> regenerated crates/nikaia-compiler/src/lowered/a.rs
+exit 0
+HEAD Merge branch 'develop'
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "37.0"
+
+// end
+made
+== one more conflict in the file
+ESCALATE drive: push rejected, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika, merge aborted
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: push rejected, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika, merge aborted
+exit 2
+HEAD the lane raises it
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "36.0"
+
+// ours
+base
+== a line beside the version
+ESCALATE drive: push rejected, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika, merge aborted
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: push rejected, merge conflicted in crates/nikaia-compiler/src/bounds_proven.nika, merge aborted
+exit 2
+HEAD the lane raises it
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "36.0"
+// "ours"
+
+// end
+base
+== a conflict in another source
+ESCALATE drive: push rejected, merge conflicted in crates/a.nika crates/nikaia-compiler/src/bounds_proven.nika, merge aborted
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: push rejected, merge conflicted in crates/a.nika crates/nikaia-compiler/src/bounds_proven.nika, merge aborted
+exit 2
+HEAD the lane raises it
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "36.0"
+
+// end
+base
+== before a lane's next issue
+MERGE walk version 36.0, 35.1: 37.0
+MERGE <Merge branch 'develop' of ../origin into develop> regenerated crates/nikaia-compiler/src/lowered/a.rs
+MERGE <Merge branch 'develop' of ../origin into develop> pulled 1 commits
+exit 0
+HEAD Merge branch 'develop'
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "37.0"
+
+// end
+made
+== the integrator
+bugs <the lane raises it> 1 commits, 1 files, 0 reports: conflicts only in the walk version; not checked, 0 issues
+exit 0
+MERGE walk version 35.1, 36.0: 37.0
+QUEUE-MERGED bugs <the lane raises it>: 0 reports
+QUEUE regenerated 1 files
+QUEUE HEAD <queue: regenerate the generated files of bugs>
+exit 0
+HEAD queue: regenerate the generated files
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "37.0"
+
+// end
+made
+== the lane once it landed
+MERGE moved onto origin/develop: only the driver's merges lay beyond it
+MERGE <develop raises it again> pulled 3 commits
+exit 0
+HEAD develop raises it again
+no merge open
+// The walk.
+pub comptime WALK_VERSION: ref String = "40.0"
+
+// end
+made

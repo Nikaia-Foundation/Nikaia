@@ -151,7 +151,8 @@
 // it merges onto develop and its checked mark, below; marked work first),
 // `--queue-merge DIR LANE[@checked]...` (the lanes' refs or marked commits
 // merged into HEAD one after the other without regenerating, a lane with a
-// conflict in a source skipped, then the generated files made again once for
+// conflict in a source skipped (not one in `WALK_VERSION` alone,
+// drive_walk_settle), then the generated files made again once for
 // the batch; the due reports written into DIR as `queue-<lane>-<name>` for
 // the release), `--merge-check BASE` (the short check of HEAD) and
 // `--land DIR` (HEAD landed as the integrating driver lands it: short checks,
@@ -317,7 +318,9 @@
 // 2026-11-07, 576d862e). A conflict only in the generated
 // `crates/nikaia-compiler/src/lowered/*.rs` is re-lowered (#1430,
 // drive_merge_relower: their side, `lower-std` and the build until the
-// lowered files settle, `MERGE <sha8> re-lowered <paths>`); any other is
+// lowered files settle, `MERGE <sha8> re-lowered <paths>`); one in the line of
+// `WALK_VERSION` alone, raised by both sides, is settled above both (`MERGE
+// walk version <ours>, <theirs>: <new>`, drive_walk_settle); any other is
 // never left open in the shared checkout (2026-10-31: both lanes write
 // docs/briefs/, and the checkout stayed mid-rebase until fixed by hand): the
 // conflicted paths are noted, `git merge --abort` (HEAD and the autostash
@@ -1266,7 +1269,7 @@ fn drive_merged_tree(a: String, b: String) -> String throws {
 // Whether HEAD holds beyond the `^REF`s SHARED nothing but merges as git and
 // the regeneration make them: each merge's tree is the one git makes of its
 // two parents but for generated files. A conflict resolved by hand is work of
-// its own.
+// its own; the walk version the driver settled (drive_walk_settle) is not.
 fn drive_only_merges(shared: Vec[String]) -> bool throws {
 	let mut own: Vec[String] = ["rev-list", "--count", "--no-merges", "HEAD"]
 	let mut merges: Vec[String] = ["rev-list", "--parents", "--merges", "HEAD"]
@@ -1282,11 +1285,17 @@ fn drive_only_merges(shared: Vec[String]) -> bool throws {
 		let merge = drive_operand(words[0].clone())
 		let plain = drive_merged_tree(drive_operand(words[1].clone()), drive_operand(words[2].clone()))
 		if plain == "" { return false }
-		let diff = process::command("git", ["diff", "--name-only", plain, merge, "--"]).run()
+		let diff = process::command("git", ["diff", "--name-only", plain.clone(), merge.clone(), "--"]).run()
 		if !diff.ok { return false }
 		for l in diff.stdout.split("\n") {
 			let p = l.trim().clone()
-			if p != "" && !drive_is_generated(p) && !drive_is_expectation(p) { return false }
+			if p == "" || drive_is_generated(p) || drive_is_expectation(p) { continue }
+			// The walk version as the merge itself settles it (drive_walk_settle).
+			if p == drive_walk_file() {
+				let (settled, _) = drive_walk_settled(drive_file_at(plain, p)) ?? ("", "")
+				if settled != "" && settled == drive_file_at(merge, p) { continue }
+			}
+			return false
 		}
 	}
 	return true
@@ -1522,8 +1531,9 @@ fn drive_waited(seconds: i64) -> String {
 }
 
 // How NAME merges onto ONTO (git merge-tree, nothing written): `merges
-// clean`, `conflicts only in generated files: <paths>` or `conflicts in
-// <paths>`.
+// clean`, `conflicts only in generated files: <paths>`, `conflicts only in
+// the walk version[ and generated files: <paths>]` (drive_walk_settle) or
+// `conflicts in <paths>`.
 fn drive_merge_how(onto: String, name: String) -> String throws {
 	let merged = process::command("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", onto, name]).run()
 	if merged.ok { return "merges clean" }
@@ -1534,6 +1544,10 @@ fn drive_merge_how(onto: String, name: String) -> String throws {
 		let p = lines[k].trim().clone()
 		if p == "" { continue }
 		if drive_is_generated(p) { generated.push(p) } else { sources.push(p) }
+	}
+	if drive_walk_alone_in(drive_operand(lines[0].trim().clone()), sources) {
+		if generated.len() == 0 { return "conflicts only in the walk version" }
+		return "conflicts only in the walk version and generated files: " + generated.join(" ")
 	}
 	if sources.len() > 0 { return "conflicts in " + sources.join(" ") }
 	return "conflicts only in generated files: " + generated.join(" ")
@@ -1547,7 +1561,8 @@ fn drive_merge_how(onto: String, name: String) -> String throws {
 // `origin/queue/<lane>` is fetched and merged without regenerating anything
 // (seconds, red lane 2026-12-15: a regeneration per lane took 22-27 min):
 // a conflict only in generated files (drive_is_generated) takes HEAD's copy,
-// since they are all generated again below; a conflict in anything else
+// since they are all generated again below; one in the walk version alone is
+// settled (drive_walk_settle); a conflict in anything else
 // aborts that lane's merge alone, prints `QUEUE-SKIPPED <lane> <sha8>:
 // conflicts in <paths>` and goes on with the next lane. Each merged lane
 // prints `QUEUE-MERGED <lane> <sha8>[ (already in HEAD)]: <n> reports`, its
@@ -1644,7 +1659,8 @@ fn drive_lane_name(name: String) throws {
 
 // Merges TIP, what the ref FROM (`queue/<lane>` or `checked/<lane>`) names, into HEAD without regenerating (drive_queue_merge):
 // a conflict only in generated files takes the lane's copy (the regeneration
-// starts from it, as a pull's does) and the merge is committed; any other
+// starts from it, as a pull's does), one in the walk version alone is settled
+// (drive_walk_settle), and the merge is committed; any other
 // conflict, or a merge git refuses, is aborted. Whether the merge happened is
 // read from HEAD, not from git's exit codes (red lane, 2026-12-15: a merge
 // reported failed was in HEAD, and the next lane's line was taken for it):
@@ -1684,7 +1700,7 @@ fn drive_queue_merge_try(from: String, tip: String) -> String throws {
 		}
 		if !took.ok { sources.push(path) }
 	}
-	if sources.len() > 0 {
+	if sources.len() > 0 && !drive_walk_settle(sources) {
 		process::command("git", ["merge", "--abort"]).run()
 		drive_autostash_settle(f"merging {from}")
 		return f"conflicts in {sources.join(" ")}"
@@ -3008,7 +3024,8 @@ fn drive_pull_develop(cause: String, lane: String, lower: String, build: String,
 
 // The sources in which merging B into A conflicts, asked of git without
 // touching the checkout; a file the merge writes again (drive_is_generated,
-// drive_is_expectation) is none.
+// drive_is_expectation) is none, nor is a walk version the merge settles
+// (drive_walk_settle).
 fn drive_merge_sources(a: String, b: String) -> Vec[String] throws {
 	let mut out: Vec[String] = []
 	let merged = process::command("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", a, b]).run()
@@ -3018,7 +3035,92 @@ fn drive_merge_sources(a: String, b: String) -> Vec[String] throws {
 		let p = lines[k].trim().clone()
 		if p != "" && !drive_is_generated(p) && !drive_is_expectation(p) { out.push(p) }
 	}
+	if drive_walk_alone_in(drive_operand(lines[0].trim().clone()), out) { out.clear() }
 	return out
+}
+
+// The file that holds the version of the prover's walk, `WALK_VERSION`.
+fn drive_walk_file() -> String {
+	return "crates/nikaia-compiler/src/bounds_proven.nika"
+}
+
+// PATH as the commit or tree AT holds it, "" where it does not.
+fn drive_file_at(at: String, path: String) -> String throws {
+	return process::command("git", ["show", drive_operand(f"{at}:{path}")]).run().stdout.clone()
+}
+
+// The version in LINE where it is the walk's version line and nothing else.
+fn drive_walk_line(line: String) -> String? {
+	let rest = line.strip_prefix("pub comptime WALK_VERSION: ref String = \"") ?? return null
+	let version = rest.strip_suffix("\"") ?? return null
+	let (x, y) = version.split_once(".") ?? return null
+	if text::parse_i64(x) == null || text::parse_i64(y) == null { return null }
+	return version.clone()
+}
+
+// TEXT, the walk's file as git left it in a conflict, with the conflict
+// settled, and what the log says of it: `<ours>, <theirs>: <new>`. Only where
+// its one conflict block holds the version line alone on both sides (#4962):
+// the new version is `<max x + 1>.0`, above both, since a walk kept by either
+// side's walker may not hold for the merged one (ADR-prover-loops-v1 D19).
+// Null for anything else. A `|||||||` part (merge.conflictStyle diff3) is the
+// base's and is left out.
+fn drive_walk_settled(conflicted: String) -> (String, String)? {
+	let mut out: Vec[String] = []
+	let mut ours: Vec[String] = []
+	let mut theirs: Vec[String] = []
+	let mut said = ""
+	let mut part = ""
+	for line in conflicted.split("\n") {
+		if part == "" {
+			if !line.starts_with("<<<<<<< ") {
+				out.push(line.clone())
+				continue
+			}
+			if said != "" { return null }
+			part = "ours"
+		} else if part == "ours" && line.starts_with("||||||| ") {
+			part = "base"
+		} else if part != "theirs" && line == "=======" {
+			part = "theirs"
+		} else if part == "theirs" && line.starts_with(">>>>>>> ") {
+			if ours.len() != 1 || theirs.len() != 1 { return null }
+			let a = drive_walk_line(ours[0]) ?? return null
+			let b = drive_walk_line(theirs[0]) ?? return null
+			let (ax, _) = a.split_once(".") ?? return null
+			let (bx, _) = b.split_once(".") ?? return null
+			let x = (text::parse_i64(ax) ?? return null).max(text::parse_i64(bx) ?? return null)
+			out.push(f"pub comptime WALK_VERSION: ref String = \"{x + 1}.0\"")
+			said = f"{a}, {b}: {x + 1}.0"
+			part = ""
+		} else if part == "ours" {
+			ours.push(line.clone())
+		} else if part == "theirs" {
+			theirs.push(line.clone())
+		}
+	}
+	if said == "" || part != "" { return null }
+	return (out.join("\n"), said)
+}
+
+// Whether SOURCES, the sources in conflict in the merged TREE git wrote
+// (merge-tree), are the walk's file alone with a conflict the merge settles.
+fn drive_walk_alone_in(tree: String, sources: Vec[String]) -> bool throws {
+	if sources.len() != 1 || sources[0] != drive_walk_file() { return false }
+	return drive_walk_settled(drive_file_at(tree, sources[0])) != null
+}
+
+// Settles the open merge's conflict in SOURCES where that is the walk's
+// version alone (drive_walk_settled): writes and stages the file, logs `MERGE
+// walk version <ours>, <theirs>: <new>`. False, and nothing touched, for any
+// other conflict: the caller aborts the merge.
+fn drive_walk_settle(sources: Vec[String]) -> bool throws {
+	if sources.len() != 1 || sources[0] != drive_walk_file() { return false }
+	let (settled, said) = drive_walk_settled(drive_read(drive_walk_file())) ?? return false
+	fs::write(drive_walk_file(), drive_here(), settled)
+	if !process::command("git", ["add", "--", drive_walk_file()]).run().ok { return false }
+	drive_log(f"MERGE walk version {said}")
+	return true
 }
 
 // The file in lane DIR naming the sources of the conflict with develop the
@@ -3457,7 +3559,8 @@ fn drive_suite_done() -> bool throws {
 // merge is committed, so the regeneration below never meets them). A clean
 // merge is regenerated by drive_merge_regenerate with the commands LOWER,
 // BUILD and BADGES (#1333); a conflict only in the generated lowered files is
-// resolved by drive_merge_relower; a merge git refused for generated files in
+// resolved by drive_merge_relower; one in the walk version alone is settled
+// first (drive_walk_settle, #4962); a merge git refused for generated files in
 // the way moves them aside and is tried once more (#1820); any other conflict,
 // or a failed resolution, aborts and escalates. All under the merge lock
 // (drive_merge_lock, #1916).
@@ -3523,7 +3626,7 @@ fn drive_merge_try(cause: String, lower: String, build: String, badges: String, 
 		drive_merge_regenerate(cause, "", lower, build, badges)
 		return
 	}
-	let unmerged = process::command(
+	let mut unmerged = process::command(
 		"git",
 		["diff", "--name-only", "--diff-filter=U"],
 	).run().stdout.trim().split("\n").collect().join(" ")
@@ -3546,6 +3649,8 @@ fn drive_merge_try(cause: String, lower: String, build: String, badges: String, 
 	// merged tree (a `packages/logic/nikaia.lock` conflict, 2026-11-20).
 	// A conflicted bounds expectation of a compiler test (drive_is_expectation)
 	// takes their side too and is blessed again with the merged compiler.
+	// The walk's version alone is settled (drive_walk_settle), and the rest is
+	// a merge without a conflict in sources.
 	let mut sources: Vec[String] = []
 	let mut lowered = false
 	for p in unmerged.split(" ") {
@@ -3557,7 +3662,16 @@ fn drive_merge_try(cause: String, lower: String, build: String, badges: String, 
 	}
 	if sources.len() > 0 {
 		let after = if lowered { " (lowered files re-lowered after)" } else { "" }
-		drive_merge_abort_paths(cause, sources.join(" ") + after, "")
+		if !drive_walk_settle(sources) { drive_merge_abort_paths(cause, sources.join(" ") + after, "") }
+		let mut left: Vec[String] = []
+		for p in unmerged.split(" ") {
+			if p != drive_walk_file() { left.push(p.clone()) }
+		}
+		unmerged = left.join(" ")
+	}
+	if unmerged == "" {
+		drive_merge_regenerate(cause, "", lower, build, badges)
+		return
 	}
 	drive_merge_relower(cause, unmerged, lower, build, badges)
 }

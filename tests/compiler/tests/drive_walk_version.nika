@@ -1,0 +1,150 @@
+// scripts/drive.nika where both sides of a merge raised `WALK_VERSION`, the
+// version of the prover's walk (#4962): the one conflicting line is settled
+// above both and logged, by the merge of `origin/develop` (`--merge-fetched`),
+// by the one before a lane's next issue (`--take-shared`) and by the
+// integrator's (`--queue-merge-using`). With one more conflict, in that file or
+// in another source, the merge is aborted as any other. In temp repositories
+// with a bare remote; LOWER is a stub that writes the lowered file.
+use std::env
+use std::fs
+use std::process
+
+comptime WALK: ref String = "crates/nikaia-compiler/src/bounds_proven.nika"
+comptime LOWERED: ref String = "crates/nikaia-compiler/src/lowered/a.rs"
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// What the driver said in WORK, each commit named by its subject, without the
+// seconds of a regeneration.
+fn drive(work: String, args: Vec[String]) -> String throws {
+	let mut all: Vec[String] = ["run", f"{root()}/scripts/drive.nika", "--"]
+	for a in args { all.push(a.clone()) }
+	let ran = process::command(toolchain(), all).dir(work).env("NIKAIA_DRIVE_MERGE_WAIT", "0").run()
+	let mut out = ran.stdout.trim().clone()
+	for line in sh(work, "git log --all --format='%H %s'").split("\n") {
+		let parts: Vec[String] = line.splitn(2, " ").collect()
+		if parts.len() == 2 { out = out.replace(parts[0].bytes[0..<8].text(), f"<{parts[1]}>") }
+	}
+	let mut lines: Vec[String] = []
+	for line in out.split("\n") {
+		if !line.starts_with("MERGE timing ") && !line.starts_with("QUEUE timing ") {
+			lines.push(line.clone())
+		}
+	}
+	return f"{lines.join("\n")}\nexit {ran.code}"
+}
+
+// A script that writes the walk's file with VERSION and the line LAST at its end.
+fn walk(version: String, last: String) -> String {
+	return f"printf '// The walk.\\npub comptime WALK_VERSION: ref String = \"{version}\"\\n\\nfn a\\nfn b\\nfn c\\n{last}\\n' > {WALK}"
+}
+
+// A clone `lane` of a bare `origin` whose develop holds the walk at 35.0, and
+// the integrator's clone `red`, in BASE/NAME.
+fn setup(base: String, name: String) -> String throws {
+	let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'briefs/\\ntarget/\\n' >> .git/info/exclude"
+	sh(base, f"mkdir {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop lane")
+	let at = f"{base}/{name}"
+	sh(
+		f"{at}/lane",
+		f"{id}; mkdir -p crates/nikaia-compiler/src/lowered assets/badges; {walk("35.0", "// end")}; echo base > {LOWERED}; echo index > crates/nikaia-compiler/src/lowered.rs; echo old > assets/badges/b.svg; echo base > crates/a.nika; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop",
+	)
+	sh(at, f"git clone -q -b develop origin.git red; cd red; {id}")
+	return at
+}
+
+fn commit(at: String, clone: String, subject: String, script: String) throws {
+	sh(f"{at}/{clone}", f"{script}; git add -A; git commit -q -m '{subject}'")
+}
+
+fn state(work: String) throws {
+	println(sh(
+		work,
+		f"git log -1 --format='HEAD %s' | sed 's/ of .*//'; test -f .git/MERGE_HEAD && echo merge open || echo no merge open; git status --porcelain; grep -v '^fn' {WALK}; cat {LOWERED}",
+	))
+}
+
+// The lane raised the version by OURS, develop by THEIRS; `origin/develop` is
+// fetched and merged.
+fn merge(base: String, name: String, ours: String, theirs: String) throws {
+	println(f"== {name}")
+	let at = setup(base, name.replace(" ", "-"))
+	let lane = f"{at}/lane"
+	commit(at, "red", "develop raises it", theirs)
+	sh(f"{at}/red", "git push -q origin develop")
+	commit(at, "lane", "the lane raises it", ours)
+	sh(lane, "git fetch -q origin develop")
+	println(drive(lane, ["--merge-fetched", f"echo made > {LOWERED}", "true", "true"]))
+	state(lane)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let base = tmp.path().to_text()
+	merge(base, "both raised it", walk("36.0", "// end"), walk("35.1", "// end"))
+	merge(
+		base,
+		"both raised it and lowered",
+		f"{walk("35.2", "// end")}; echo ours > {LOWERED}",
+		f"{walk("109.4", "// end")}; echo theirs > {LOWERED}",
+	)
+	merge(
+		base,
+		"the base shown in the conflict",
+		f"git config merge.conflictStyle diff3; {walk("36.0", "// end")}",
+		walk("36.1", "// end"),
+	)
+	merge(base, "one more conflict in the file", walk("36.0", "// ours"), walk("35.1", "// theirs"))
+	merge(
+		base,
+		"a line beside the version",
+		walk("36.0\"\\n// \"ours", "// end"),
+		walk("35.1", "// end"),
+	)
+	merge(
+		base,
+		"a conflict in another source",
+		f"{walk("36.0", "// end")}; echo ours > crates/a.nika",
+		f"{walk("35.1", "// end")}; echo theirs > crates/a.nika",
+	)
+
+	let at = setup(base, "lanes")
+	let lane = f"{at}/lane"
+	let red = f"{at}/red"
+	let lower = f"echo made > {LOWERED}"
+	commit(at, "lane", "the lane raises it", walk("36.0", "// end"))
+	sh(lane, "git push -q origin HEAD:refs/heads/queue/bugs")
+	commit(at, "red", "develop raises it", walk("35.1", "// end"))
+	sh(red, "git push -q origin develop")
+	println("== before a lane's next issue")
+	println(drive(lane, ["--take-shared", "briefs/bugs", "green", lower.clone(), "true", "true"]))
+	state(lane)
+	println("== the integrator")
+	println(drive(red, ["--queue-list"]))
+	println(drive(
+		red,
+		["--queue-merge-using", lower.clone(), "true", "true", "briefs/red", "bugs"],
+	))
+	state(red)
+	// Develop holds the lane's commit: what the lane has beyond it is the
+	// driver's merge, the version it settled included.
+	println("== the lane once it landed")
+	commit(at, "red", "develop raises it again", walk("40.0", "// end"))
+	sh(red, "git push -q origin develop")
+	println(drive(lane, ["--take-shared", "briefs/bugs", "green", lower, "true", "true"]))
+	state(lane)
+}

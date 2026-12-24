@@ -268,7 +268,7 @@ reports under *Briefs and reports*.
   fix forward), and when to land; no strategy is prescribed. Its tools:
   `nikaia run scripts/drive.nika -- --queue-list` (each queue ref ahead of
   `develop`: commits, files, reports, whether it merges clean, conflicts
-  only in generated files, or conflicts in sources, and its checked mark;
+  only in generated files or the walk version, or conflicts in sources, and its checked mark;
   marked work first), `-- --queue-merge DIR
   LANE[@checked]...` (the lanes' refs, or their marked commits, merged into
   HEAD one after the other in seconds, without regenerating: a conflict only in generated files takes the
@@ -691,6 +691,12 @@ What the owner expects from such a round:
     the first changed more than the index's `LOWERED_DIGEST` line (#2154), then
     the badges and the ledgers; `MERGE timing build <n>s, round 1 build <n>s,
     lower-std <n>s, ..., total <n>s` logs each step.
+  * **Both sides raised the prover's walk version** (`WALK_VERSION` in
+    `bounds_proven.nika`): where that line is the only conflict in a source,
+    the driver's merges of `develop` and the integrator's `--queue-merge` set
+    it above both, to `<max x + 1>.0`, and log `MERGE walk version <ours>,
+    <theirs>: <new>`. One more conflict, in that file or another source, stops
+    the merge as before, and nothing is settled.
   * **Red short checks start QA** on `DIR/qa/qa-task.md` (the lane's own copy of
     `docs/qa-task.md`, so its report and run files land in `DIR/qa/`; input
     `DIR/qa-input.txt`, log `DIR/suite.log`), at most two rounds, then
