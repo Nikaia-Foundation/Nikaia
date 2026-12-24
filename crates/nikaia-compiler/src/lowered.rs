@@ -3442,7 +3442,7 @@ pub mod check_buildtime {}
 pub mod check_buildtime2 {}
 pub mod check_calls {
     #[allow(unused_imports)]
-    pub use super::{check_callees};
+    pub use super::{check_callees, check_package_callees};
 }
 pub mod check_claims {
     #[allow(unused_imports)]
