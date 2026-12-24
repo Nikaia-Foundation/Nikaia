@@ -985,6 +985,8 @@ fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk)
 /// Whether a method of that name the ledgers know lends its argument
 /// `index`, counted after the subject, by reference (#1300).
 fn vc_method_lends(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+	// An argument's position, never near the limit: `index + 1` is proved.
+	if index < 0 || index > 65535 { return false }
 	let known = walk.methods[method] ?? return false
 	for entry in known {
 		if entry.0 {
