@@ -1,0 +1,418 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: nikaia test of the changed tests, scripts and areas; cargo clippy --all-targets
+
+nikaia test of the changed tests, scripts and areas
+running 98 tests
+program "a_c_handle_release_with_a_word_is_refused" (tests/a_c_handle_release_with_a_word_is_refused.nika) ... ok
+program "a_c_owned_list_without_a_release_is_refused" (tests/a_c_owned_list_without_a_release_is_refused.nika) ... ok
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "a_parameter_no_precondition_bounds_names_its_gate" (tests/a_parameter_no_precondition_bounds_names_its_gate.nika) ... ok
+program "a_span_times_a_literal_above_i32_takes_the_ledgers_u32" (tests/a_span_times_a_literal_above_i32_takes_the_ledgers_u32.nika) ... ok
+program "an_own_strategy_under_a_gate_sees_time_pass" (tests/an_own_strategy_under_a_gate_sees_time_pass.nika) ... ok
+program "async_gated_task_in_an_inner_block" (tests/async_gated_task_in_an_inner_block.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_cache_limit" (tests/drive_cache_limit.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_check_branch" (tests/drive_check_branch.nika) ... ok
+program "drive_check_mark" (tests/drive_check_mark.nika) ... ok
+program "drive_check_queue" (tests/drive_check_queue.nika) ... ok
+program "drive_check_turn" (tests/drive_check_turn.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_found_cut" (tests/drive_found_cut.nika) ... ok
+program "drive_found_lane" (tests/drive_found_lane.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_check" (tests/drive_merge_check.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_red_next" (tests/drive_red_next.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_repair_check" (tests/drive_repair_check.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_take_shared" (tests/drive_take_shared.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "gate_all_red_after_lower_std" (tests/gate_all_red_after_lower_std.nika) ... FAILED
+program "gate_all_says_how_far" (tests/gate_all_says_how_far.nika) ... FAILED
+program "gate_full_dry_run" (tests/gate_full_dry_run.nika) ... FAILED
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "par_iter_gate_options" (tests/par_iter_gate_options.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... ok
+program "perfgate_cpu" (tests/perfgate_cpu.nika) ... ok
+program "perfgate_run_environment" (tests/perfgate_run_environment.nika) ... ok
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "prove_a_surrogate_pair_decodes_to_a_scalar" (tests/prove_a_surrogate_pair_decodes_to_a_scalar.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "release_builds_the_program_optimised" (tests/release_builds_the_program_optimised.nika) ... ok
+program "release_heading" (tests/release_heading.nika) ... ok
+program "release_prepare" (tests/release_prepare.nika) ... ok
+program "release_released_list" (tests/release_released_list.nika) ... ok
+program "release_rows_added" (tests/release_rows_added.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "release_sha" (tests/release_sha.nika) ... ok
+program "release_stages_own_version_lines" (tests/release_stages_own_version_lines.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+
+failures:
+
+--- program "gate_all_red_after_lower_std" (tests/gate_all_red_after_lower_std.nika)
+standard output (- expected, + printed):
+  == nothing rewritten
++ exit 1
+- build green
+- lower-std green fixpoint
+- fmt green
+- clippy green
+- pre-push green
+- test green
+- guards green part of the test step (--all)
+- Gate: green
+- exit 0
+  == a forgotten lowered file
+- build green
+- lower-std red checked-in files rewritten: crates/nikaia-compiler/src/lowered/x.rs
+- Gate: red lower-std
+  exit 1
+  == a lock only
++ exit 1
+- build green
+- lower-std green fixpoint
+- fmt green
+- clippy green
+- pre-push green
+- test green
+- guards green part of the test step (--all)
+- Gate: green
+- exit 0
+  == an edited .nika in the tree
++ exit 1
+- build green
+- lower-std green fixpoint after one rebuild
+- fmt green
+- clippy green
+- pre-push green
+- test green
+- guards green part of the test step (--all)
+- Gate: green
+- exit 0
+
+--- program "gate_all_says_how_far" (tests/gate_all_says_how_far.nika)
+standard output (- expected, + printed):
+- part cargo test --workspace: red late
+- part packages/logic-sound: green
+- part tests/compiler: red late
+- build green
+- lower-std green fixpoint
+- fmt green
+- clippy green
+- pre-push green
+- test red late tests/compiler: late
+- guards green part of the test step (--all)
+- Gate: red test
+  exit 1
+
+--- program "gate_full_dry_run" (tests/gate_full_dry_run.nika)
+standard output (- expected, + printed):
+  == nothing changed
++ 
+- changed: none
+- build would run: cargo build --profile fast -p nikaia
+- lower-std green skipped: no crates/nikaia-compiler/src/*.nika changed
+- fmt would run: cargo fmt --all -- --check
+- clippy would run: cargo clippy --all-targets -- -D warnings
+- pre-push would run: nikaia run scripts/pre-push.nika
+- test green no touched tests
+- guards would run: cargo test --profile fast -p nikaia --test it -- (the guard set)
+- Gate: dry-run
+  == a tools file and tests
++ 
+- changed: crates/nikaia-compiler/src/x.nika tests/compiler/tests/foo.nika tests/compiler/tests/foo.stdout tests/compiler/tests/bar.stderr
+- build would run: cargo build --profile fast -p nikaia
+- lower-std would run: target/fast/nikaia lower-std (red on a lowered file that drifts from its committed .nika), and to the fixpoint
+- fmt would run: cargo fmt --all -- --check
+- clippy would run: cargo clippy --all-targets -- -D warnings
+- pre-push would run: nikaia run scripts/pre-push.nika
+- test would run: target/fast/nikaia test --both-settings on foo bar baz
+- guards would run: cargo test --profile fast -p nikaia --test it -- (the guard set)
+- Gate: dry-run
+  == the emitter
++ 
+- changed: crates/nikaia-compiler/src/x.nika tests/compiler/tests/foo.nika tests/compiler/tests/foo.stdout crates/nikaia/src/emit/mod.rs
+- build would run: cargo build --profile fast -p nikaia
+- lower-std would run: target/fast/nikaia lower-std (red on a lowered file that drifts from its committed .nika), and to the fixpoint
+- fmt would run: cargo fmt --all -- --check
+- clippy would run: cargo clippy --all-targets -- -D warnings
+- pre-push would run: nikaia run scripts/pre-push.nika
+- test would run: target/fast/nikaia test --both-settings --project tests/compiler (the checker or the emitter changed)
+- guards would run: cargo test --profile fast -p nikaia --test it -- (the guard set)
+- Gate: dry-run
+  == the complete suite
++ 
+- changed: crates/nikaia-compiler/src/x.nika tests/compiler/tests/foo.nika tests/compiler/tests/foo.stdout
+- build would run: cargo build --profile fast -p nikaia
+- lower-std would run: target/fast/nikaia lower-std (red on a lowered file that drifts from its committed .nika), and to the fixpoint
+- fmt would run: cargo fmt --all -- --check
+- clippy would run: cargo clippy --all-targets -- -D warnings
+- pre-push would run: nikaia run scripts/pre-push.nika
+- test would run: cargo test --workspace --profile fast --no-fail-fast -- --skip nikaia_test::the_compiler_test_package_passes_at_both_settings, and beside it target/fast/nikaia test --both-settings --project tests/compiler, then target/fast/nikaia test --project packages/logic-sound
+- guards green part of the test step (--all)
+- Gate: dry-run
+
+test result: FAILED. 95 passed; 3 failed
+
+cargo clippy --all-targets
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error: could not compile `nikaia-compiler` (lib)
+
+Caused by:
+  process didn't exit successfully: `/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/clippy-driver /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc --crate-name nikaia_compiler --edition=2024 crates/nikaia-compiler/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata -C opt-level=1 -C embed-bitcode=no -C debug-assertions=on --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("trace"))' -C metadata=f9aad0d37a48459c -C extra-filename=-4a59ac77783ed730 --out-dir /home/user/Nikaia/target/debug/build/nikaia-compiler/4a59ac77783ed730/out -C incremental=/home/user/Nikaia/target/debug/incremental -C strip=debuginfo -L dependency=/home/user/Nikaia/target/debug/build/ahash/602d580db123dea0/out -L dependency=/home/user/Nikaia/target/debug/build/aho-corasick/1928c1cd14245aaa/out -L dependency=/home/user/Nikaia/target/debug/build/allocator-api2/f7cb128af229d3c8/out -L dependency=/home/user/Nikaia/target/debug/build/base85n/13db2de47a5f5ffb/out -L dependency=/home/user/Nikaia/target/debug/build/bitflags/b79a7110606d980f/out -L dependency=/home/user/Nikaia/target/debug/build/byte-blocks/cefed19a6d53bafd/out -L dependency=/home/user/Nikaia/target/debug/build/byte-window/23d9ccc023d696e4/out -L dependency=/home/user/Nikaia/target/debug/build/c-boundary/3cc3365f6e2b9711/out -L dependency=/home/user/Nikaia/target/debug/build/c-text/6025ec59c73f75b5/out -L dependency=/home/user/Nikaia/target/debug/build/cfg-if/a3a6a2ea645c128b/out -L dependency=/home/user/Nikaia/target/debug/build/checked-text/675463d835af9b46/out -L dependency=/home/user/Nikaia/target/debug/build/child-usage/033f94e0cfb6794c/out -L dependency=/home/user/Nikaia/target/debug/build/crc32c/a42799ddbd6afe4d/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-deque/0825d242cd0077bd/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-epoch/606f6ef4a3dd6d17/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-utils/29466eec77a3650c/out -L dependency=/home/user/Nikaia/target/debug/build/dashmap/ae96ee89db6014cc/out -L dependency=/home/user/Nikaia/target/debug/build/either/aad3a15faf99c5fd/out -L dependency=/home/user/Nikaia/target/debug/build/file-ring/76879e27d60e095f/out -L dependency=/home/user/Nikaia/target/debug/build/float-lanes/6afdbd78dd6b9518/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/a76359c23bdb7676/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/ab793a949ed85a05/out -L dependency=/home/user/Nikaia/target/debug/build/hashbrown/129a6a78ddceb7df/out -L dependency=/home/user/Nikaia/target/debug/build/io-uring/2db58b342abf5da3/out -L dependency=/home/user/Nikaia/target/debug/build/joined-borrow/a2e0bf73451041b4/out -L dependency=/home/user/Nikaia/target/debug/build/lasso/9ef3293657f23236/out -L dependency=/home/user/Nikaia/target/debug/build/libc/7bf28be2b0553123/out -L dependency=/home/user/Nikaia/target/debug/build/linux-raw-sys/7b08f02394553d9e/out -L dependency=/home/user/Nikaia/target/debug/build/lock_api/b53dcc677a388d75/out -L dependency=/home/user/Nikaia/target/debug/build/low-bits/2b23e1eaa09ce4c9/out -L dependency=/home/user/Nikaia/target/debug/build/memchr/bd74284b3e732eb8/out -L dependency=/home/user/Nikaia/target/debug/build/memmap2/3fdc408dfe3484b5/out -L dependency=/home/user/Nikaia/target/debug/build/moved-task/a5e7d0addba27894/out -L dependency=/home/user/Nikaia/target/debug/build/once_cell/7a55af533a77bc97/out -L dependency=/home/user/Nikaia/target/debug/build/openssl-probe/7402dbe604250319/out -L dependency=/home/user/Nikaia/target/debug/build/parking_lot_core/6ce95371b1d543a9/out -L dependency=/home/user/Nikaia/target/debug/build/paste/d8c2c17acb6d0022/out -L dependency=/home/user/Nikaia/target/debug/build/polled/ace50518bdc0d1eb/out -L dependency=/home/user/Nikaia/target/debug/build/polling/7bdf928f53279a95/out -L dependency=/home/user/Nikaia/target/debug/build/privileged-start/c72df0c0f52cfb66/out -L dependency=/home/user/Nikaia/target/debug/build/proc-macro2/f7f2faafca148802/out -L dependency=/home/user/Nikaia/target/debug/build/proven-index/8b330e2839029550/out -L dependency=/home/user/Nikaia/target/debug/build/quote/4dea327cdcbf760a/out -L dependency=/home/user/Nikaia/target/debug/build/rayon-core/e1cfe4a751e5057b/out -L dependency=/home/user/Nikaia/target/debug/build/rayon/d4c6c85439572122/out -L dependency=/home/user/Nikaia/target/debug/build/ref-or-box/63c3036f515cf718/out -L dependency=/home/user/Nikaia/target/debug/build/regex-automata/816f3c326b63c6af/out -L dependency=/home/user/Nikaia/target/debug/build/regex-syntax/f7c5744464a0d71e/out -L dependency=/home/user/Nikaia/target/debug/build/register-hint/79abfb98a17ff1de/out -L dependency=/home/user/Nikaia/target/debug/build/ring/163bce62119f097b/out -L dependency=/home/user/Nikaia/target/debug/build/rustix/8abef427d9e04dbd/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-native-certs/7960a70ad8ddb26c/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-pki-types/e48092bf427eb75a/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-webpki/af89fae99e96c65f/out -L dependency=/home/user/Nikaia/target/debug/build/rustls/52e3a1094b7f5e34/out -L dependency=/home/user/Nikaia/target/debug/build/scopeguard/f836ba586b41f1b3/out -L dependency=/home/user/Nikaia/target/debug/build/sha256-ni/4eb34d9a9567d356/out -L dependency=/home/user/Nikaia/target/debug/build/shared-bytes/82cdbf5ba2b993fb/out -L dependency=/home/user/Nikaia/target/debug/build/simdutf8/38039b27ba703da8/out -L dependency=/home/user/Nikaia/target/debug/build/single-lock/e160ec49d9684734/out -L dependency=/home/user/Nikaia/target/debug/build/smallvec/8f77966b23f017aa/out -L dependency=/home/user/Nikaia/target/debug/build/sockets/9fd02ad454dd00e9/out -L dependency=/home/user/Nikaia/target/debug/build/stand-in/ddf94b43ba933ef5/out -L dependency=/home/user/Nikaia/target/debug/build/subtle/5ec7e0e9643e2c12/out -L dependency=/home/user/Nikaia/target/debug/build/task-block/6bc843abbb1c38a9/out -L dependency=/home/user/Nikaia/target/debug/build/tether/7fbb856289bd0496/out -L dependency=/home/user/Nikaia/target/debug/build/text-key/3c7ad66a5149787f/out -L dependency=/home/user/Nikaia/target/debug/build/tinyvec/003d0e3c99c89505/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-ident/5b7aca299fa85960/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-normalization/09e514fc8f21edd6/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-segmentation/ef8a902975438862/out -L dependency=/home/user/Nikaia/target/debug/build/untrusted/b679f8114355e0bd/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-macros/c3572da796716e25/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-rt/9d27404b9eb48711/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar/89c7a0242df8a046/out -L dependency=/home/user/Nikaia/target/debug/build/winnow/d71b849101b3cfd7/out -L dependency=/home/user/Nikaia/target/debug/build/zerocopy/6712146e150e30f2/out -L dependency=/home/user/Nikaia/target/debug/build/zeroize/363f5be1b88b9a77/out --extern nikaia_std=/home/user/Nikaia/target/debug/build/nikaia-std/58f14517e7040be3/out/libnikaia_std-58f14517e7040be3.rmeta --extern winnow=/home/user/Nikaia/target/debug/build/winnow/d71b849101b3cfd7/out/libwinnow-d71b849101b3cfd7.rmeta --extern winnow_grammar=/home/user/Nikaia/target/debug/build/winnow-grammar/89c7a0242df8a046/out/libwinnow_grammar-89c7a0242df8a046.rmeta --force-warn=unused_crate_dependencies -L native=/home/user/Nikaia/target/debug/build/ring/dbd7b877a015753a/out` (signal: 9, SIGKILL: kill)
+warning: unused dependency `hashbrown`
+  --> benches/fallible/Cargo.toml:15:1
+   |
+15 | hashbrown = { version = "0.17", default-features = false, features = ["allocator-api2", "inline-more"] }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `hashbrown`
+warning: unused dependency `crc32c`
+   --> crates/nikaia-std/Cargo.toml:120:1
+    |
+120 | crc32c = { path = "../unsafe/crc32c" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `crc32c`
+warning: unused dependency `float-lanes`
+   --> crates/nikaia-std/Cargo.toml:114:1
+    |
+114 | float-lanes = { path = "../unsafe/float-lanes" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `float-lanes`
+warning: unused dependency `low-bits`
+   --> crates/nikaia-std/Cargo.toml:111:1
+    |
+111 | low-bits = { path = "../unsafe/low-bits" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `low-bits`
+warning: unused dependency `sha256-ni`
+   --> crates/nikaia-std/Cargo.toml:122:1
+    |
+122 | sha256-ni = { path = "../unsafe/sha256-ni" }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+help: consider removing the dependency on `sha256-ni`
+warning: unused dependency `single-lock`
+  --> crates/nikaia-std/Cargo.toml:98:1
+   |
+98 | single-lock = { path = "../unsafe/single-lock" }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `single-lock`
+warning: unused dependency `which`
+  --> crates/orchestrator/Cargo.toml:16:1
+   |
+16 | which = "6.0"
+   | ^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `which`
+
+2 steps red: nikaia test of the changed tests, scripts and areas; cargo clippy --all-targets
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+fbc29fbee2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b7547cc1a8 project_drive: hand cargo metadata its paths as --opt=value (two NK1308 above the census)
+3f34ab5590 badges: regenerate for the tree under test
+5d019af670 Merge origin/develop 0f08053dfd into the bug lane
+adcfcfac67 ADR-prover-method-facts-v1 cites ADR-touch-kinds-v2, which replaced v1
+6be694d215 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f3ac042b4c Merge origin/develop b75682853c into the bug lane, the last part of a name still read in one place
+094682147b Merge origin/develop 9bc68655dc into the bug lane, walk version 36.0 kept
+f89c6150c7 A let mut view through a proved T? borrows its place mut (NK1343)
+bf8b78bf38 tests: a known defect, a let mut view through a narrowed option borrows it shared (#3816)
+dc167b16f1 Merge origin/develop bdad651f18 into the bug lane, walk version 36.0
+0e7f58aee8 A call a function's tail or a choice hands back takes the function's hasher (NK1343)
+9e082249d3 A compound write through a proved T? lends the option mut (NK1343)
+fdabbf5dc8 A field, element or method result of a proved T? is lent and wrapped as a whole (NK1343)
+5741da7880 tests: a known defect, a field of a narrowed option is lent whole (#3815)
+24e9c06e80 tests: drive_cleanup and perfgate_trust print a failed run's standard error
+8c3c919335 tests: an exclusive head in the match-arm test, so the range-spelling guard passes
+88c23e3c69 tests: the failing-call-between fixture hands back a clone, a part of its own (NK1106)
+f000b79c74 A `for` at a list's last use takes the elements where a package's function, a method or a variant keeps them (ADR-views-v5 D34)
+e3d4df06e3 A lent value put whole into a variant is refused as a struct's field refuses it (NK1106)
+b6c0e08ee6 A value handed over as one arm of a `match` may be read in another arm of it (ADR-collections-v4 D41)
+86bd292e6d known defects: a `for` at a list's last use lends where a path, a method or a variant keeps the element
+3417c9aabb check: a `for` in a test block `lower-std` checks in place takes the elements at the list's last use (ADR-views-v5 D34)
+f3e7fa896e known defect: a `for` in a test block `lower-std` checks lends at the list's last use
+fe261520d3 tests: a text made after a list and kept there by a method lives as long as the list (ADR-views-v5 D32)
+a59a23557a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2946b76c9f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c86f9fe9da stored_arguments, vc_kept_by: compare parameter positions before the method's offset, so unproved.nika --check is current again
+aa1e2958ac Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+31b01fe5cd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+258375e0d6 views: what a call stores into a `mut` argument is seen through a method, a bound and a second function (ADR-views-v5 D32)
+ea814598cc known defects: what a call stores into a `mut` argument is not seen through a method, a bound or a second function
+7d3be2548b checker: a call written with a path (`xlib::plain(base)`, `Bag::of(base)`) keeps, changes and views its arguments as a bare name's does
+108f966460 known defect: a call written with a path is not seen to keep, change or view what it is given
+1bbe82192d check.gate inside its bound again: the last part of a name read once, the lane's three checks asked only where they apply
+92caae9dcc Regenerate the lowered files on red/next bac68225e4
+57525f4681 Walk version 17.0 over red/next's 16.6, its copies of two test files
+4a99ff4412 scripts, tests: no new warning above the census: outside data guarded before process::command, redundant clones gone
+d7026e665d tests: the run-walks probe asks the solver, so lib's book has entries to lose
+1dd2a87328 ledgers: regenerate for the tree under test
+899ed9e7f2 nikaia.unproved: written lower
+561a5dcf7f Regenerate the lowered files on red/next 0ee0d5c877
+d46552bded tests: the raw-sink messages name process::command
+2505f0f8af A cut handed back is no element: `return whole[7..<13]` over Bytes builds again
+9dcad446c9 A text a block makes and ends with is moved out of the block
+03842662d6 Take the lane's own tests to red/next's process::command, walk version 17
+64efd2a282 ledgers: regenerate for the tree under test
+73cf097075 A test pins that a named variant's field built from a parameter is a view of it
+a1ee784e7a A struct or a variant a step's lambda builds from a lent list's elements is a view of the list
+ec795359cc known defect: a struct built in a step's lambda over a lent list is refused
+0363d70546 ledgers: regenerate for the tree under test
+3633607009 A struct or a variant built from a lent struct's text and handed back is a view of it
+e245638b58 known defects: a variant part handed back from a lent struct's field is refused where the struct twin passes
+c157331e61 A text's `.bytes` and a lent parameter look a key up in a map or a set as the views they are
+6c83634a8d ledgers: regenerate packages/logic's proofs on red/next 896f602ef4
+c3a4f5a071 test: a fold's counter grows by what the folded rule is proved within, over a26acdd004's walk
+947ebe83ef Regenerate the lowered files on red/next 896f602ef4
+8d4d468496 Regenerate the lowered files on red/next 896775832e
+6f35f7d63d A checked list keeps its proof when bound to another name or extended by another checked list; tools/kani.nika checks its test names
+d3eca240db tests: the Kani stand-ins read the crate's manifest from --manifest-path=PATH
+d9f9c2acba checker: a map nothing types is NK1153 inside a hull or a tuple too
+e5f110de9e checker: Vec() and a hull over an empty list that nothing types are NK1153, as [] is
+692a0a34cb checker: a map's or a list's read kept in a field, a with, or behind ?? null is copied out where T copies, else refused with the copy to write
+ffbbe8c1bb tests: the raw-sink help names a root, as red/next's prover writes it
+b22f918eda ledgers: regenerate the lowered files on red/next 9c1ce4f982
+e54641d261 A raw sink climbs a call chain without one walk per call level (check.gate and check.chain green again)
+fd93b63774 fold_bound: callees and their given ranges walked as pairs, no given[i] index (unproved.nika --check red)
+9b6f07bb78 Guard the unproved sites 305fa1d35d and a21c9e2293 added: param_keeps.get, fold growth ranges bounded to 2^60
+6be22754bc emit: struct literal not inlined into emit_expr_written, the variant of a joined chain in its own fn: a 1,000-call method chain lowers on the default stack again
+95e2393f4b A number read out of its view costs at opt-level 0 nearly what *x costs: num::value is inlined always
+151292d046 lower-std checks a package against std's library, its dependencies in own: a compiler method's lent parameter is lent from crates/nikaia
+17f9fcb10f known defects: a list's read kept in a field or behind ?? null
+7e57abaa5b checker: a list's first() or last() is read as its get is - one T? over a Vec[T?], copied out or refused where a T? of its own is kept
+26186b1d3d known defects: a list's first() or last() kept as a T? of its own, and over a Vec[T?]
+9677bd4f48 A text key costs at opt-level 0 what its plain read costs: index::as_text reads through an inlined AsText
+e3abb01ec9 A `??` at opt-level 0 costs a match, not index::or's call chain (-10 Ir a read, -31 to a view)
+b028c301ec compiler: a fixed array of copied elements handed back whole is a copy, not a view
+93b2c2e060 tests: known defect, a fixed array parameter handed back whole is lowered as a view
+adc2a28f8e check, emit: a lambda typed by its first use is awaited where called by name
+be01f04648 tests: known defect, a lambda typed by its first use is not awaited where called directly
+800ac72a87 A lambda typed by its written parameter types that fails hands back the boxed Result its call opens
+f0152f2dd6 A lambda typed by its written parameter types that fails is a known defect when called
+dd5a7df388 calls: a within: call reaches its X(within) entry for every analysis, so read_line(within:) throws TimedOut
+c296c98349 tests: pin an uncaught read_line(within:) losing task::TimedOut as a known defect
+564f087218 ledgers: regenerate for the tree under test
+dd6cb2a390 An option element of a lent list bound by a let and handed back is refused with NK1104, not NK1343
+38b1e965df A lent list's option element bound by a let and handed back: pin it as a known defect
+a48c7c8e76 An option element of a lent list handed back by value is refused with NK1131, not NK1343
+0f7a82251f A raw pointer's read as an unsafe block's value draws no warning: pin it with a test
+e4276e07c1 An element handed back is checked as owned only while its list is in scope
+9fd23e301b An element of a list that is not lent, handed back by value, is refused with NK1131
+e6030b6cb7 Known defect: an element of a list that is not lent, handed back by value, is an internal compiler error
+cb946a43a4 ledgers: regenerate for the tree under test
+c048585cfb A struct's type parameter no field names is held by a hidden PhantomData field
+07723b94d2 Known defect: a struct's type parameter no field names passes the checker, then rustc refuses it
+5ae1ccf15a NK2720: a task waiting on the one channel it sends on is shown the local frontier and a collector, not try_send (ADR-wait-order-v1 D5)
+1b491a2309 pre-push expectations_tests hands fs::Root::Dir a clone of the copy path (NK2105 broke pre-push)
+a10eda977a No new Nikaia warning: drop redundant ref and clone, give cargo its paths as --opt=value, guard gate and pre-push inputs
+42c5b07cb7 NK2104: keep SharedMut::any_order where a callee writes the lock it is handed (ADR-races-v1 D4)
+e5c1b700f1 Known defect: SharedMut::any_order is lost where a callee writes the lock it is handed
+6887a8148b A wait_until beside the task that writes its lock is no race (ADR-281 D39)
+0d6e27b4f6 Known defect: wait_until beside the task that writes its lock draws NK2104
+2a9ea312ec A kept fn type that takes code with a text parameter lowers without a second for<'call>
+eeca977e3f A lambda handed for code with a nullable result wraps its plain ends in Some (Part I 2.3)
+19ab0785e9 A thrown struct's text is its own: a view of a lent value stored in it is refused in the checker, not by rustc (#2659)
+0413531650 A function type's keep column is checked: a lambda keeping a lent code parameter is refused (ADR-views-v5 D2)
+4806fb2174 An instant difference takes a Duration method directly: pin it with a test
+ec3c68767a NK1302 is not drawn for an outside index the bounds walk proves (ADR-prover-refusals-v1 D9)
+f320126822 Known defect: NK1302 refuses an outside index the bounds walk proves (#3629)
+cfe8718435 Prover D11 proposes 0 <= x for a parameter shifted right by a positive literal
+44cf343a56 Known defect: a parameter shifted right by a literal proposes no derived 0 <= x
+dfb1f85218 NK1308 follows outside data into process::run through a list a private function fills from a list parameter
+487ef66bf4 Known defect: NK1308 is missed when outside data reaches process::run through a list a private function fills
+8e59663823 An optional buffer a call hands back is kept where the result views it; a call result that borrows its argument is no buffer
+ee0e5d1f08 known defect: an owned `String?` call result the returned value views is not kept (#3598)
+d5769e2b4b a lambda that says `mut b` handed to a program's own `fn(Box)` is NK1102, as the reverse is, instead of reaching rustc
+43618cac4f Admission keeps the machine's figures: read once per 1024 asks and before a refusal, not at every start
+54d6a4d488 ledgers: regenerate for the tree under test
+a7ec64ec84 a `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes too: `here` is a u32 offset, `span(p)` a byte span
+c94955b5e3 grammar `here` consumes nothing in a lexical rule: its template rule is upper case, so it skips no whitespace at its start
+074b8c98c3 bounds walk: a value taken out of an optional keeps the facts of what it holds, and only where it holds one
+79b56340c6 logic: pin LassoRanker Fig1 4-piece past the old whole-query big_budget
+eb3700c0cc ADR-prover-method-facts-v1: a method that is one expression is its expression, fields included
+fc7d9ff5fa Refuse a field or a variant declared twice in the checker (NK1315, NK1317)
+9c9955d6af emit: par walks joined by a list, an if or a match are nested rayon Eithers
+06895b49d7 checker: a sequence a list's get, first, last or iter() lends is not used up (NK2702)
+
+Briefs and reports of this batch (docs/briefs/bugs/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs/issue-3815.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3815.md.report.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3816.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3816.md.report.md
+docs/briefs/bugs/qa/qa-task.md
+docs/briefs/bugs/qa/qa-task.md.report.md
+docs/briefs/bugs/qa/qa-task.md
+docs/briefs/bugs/qa/qa-task.md.report.md
