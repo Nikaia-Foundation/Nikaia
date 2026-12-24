@@ -325,7 +325,7 @@ impl nikaia_std::block::DeepSize for CheckRebuildCall {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_rebuilding_call_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, given: &[Expr], found: &[Ty], span: &Span) {
+    pub(crate) fn a_rebuilding_call_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, given: &[Expr], found: &[Ty], span: &Span) {
         if self.reading_only || contract.rebuilds.is_empty() { return; }
         let parameter = rebuilds_parameter(contract);
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -369,7 +369,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_rebuilt_name_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, key: &str, node: i64, tree: bool, span: &Span) {
+    pub(crate) fn a_rebuilt_name_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, key: &str, node: i64, tree: bool, span: &Span) {
         if !self.a_let_handed_to_itself(name) { return; }
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };
         let bound = self.frame_of(name);

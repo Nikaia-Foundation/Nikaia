@@ -2202,7 +2202,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             && foreign.over_std.types.is_empty()
             && newly.throws.is_empty()
             && newly.keeps.is_empty()
-            && promised == program.contracts;
+            && promised == *program.contracts;
         let units = program
             .units
             .iter()
@@ -2570,13 +2570,14 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             .expect("the program is read first");
         // **The described crates' boundary reaches the emitter**
         // (ADR-rust-boundary-1 D20), which the checker above already read it for.
-        program.described = self
-            .foreign
-            .borrow()
-            .as_ref()
-            .expect("the program is checked first")
-            .descriptions
-            .clone();
+        program.described = std::sync::Arc::new(
+            self.foreign
+                .borrow()
+                .as_ref()
+                .expect("the program is checked first")
+                .descriptions
+                .clone(),
+        );
         program.checked_facts = std::mem::take(&mut *self.checked_facts.borrow_mut());
         // **Kept, not taken**: [`Lowered`] hands them to `report`.
         program.raw_path_checks = self.raw_path_checks.borrow().clone();
@@ -2599,7 +2600,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn contracts(&self) -> Ledger {
-        self.program().contracts.clone()
+        Ledger::clone(&self.program().contracts)
     }
 
     fn published(&self) -> BTreeMap<String, crate::prove::Published> {
@@ -2831,7 +2832,7 @@ pub struct Around<'a> {
     /// **What the program's own units read alike, made once for all of
     /// them** (#2685, #3110), for an own unit checked against
     /// `checking.promised`; `None` where each check works it out itself.
-    pub package: Option<&'a check::PackageFacts>,
+    pub package: Option<&'a check::PackageFacts<'a>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2921,7 +2922,7 @@ struct CheckHost<'a> {
     /// The packages whose own `tests/` the unit is a program of (ADR-403 D1).
     tested: &'a BTreeSet<String>,
     /// The package's facts made once for its own units (#2685, #3110).
-    package_facts: Option<&'a check::PackageFacts>,
+    package_facts: Option<&'a check::PackageFacts<'a>>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
@@ -4147,7 +4148,7 @@ impl Project {
                     // lowering, or an item the build wrote a `const` for is
                     // refused here and the backend's message never arrives.
                     let reads = reads_for(&layout, allowlist)?;
-                    program.described = foreign.descriptions.clone();
+                    program.described = std::sync::Arc::new(foreign.descriptions.clone());
                     // …and the same run-time checks of raw paths
                     // (ADR-raw-sinks-1), or every line after the first check
                     // is placed too far down.

@@ -35,6 +35,15 @@ fn real_cargo() -> String throws {
     return env::var("CARGO") ?? process::command("sh", ["-c", "command -v cargo"]).run().stdout.trim().clone()
 }
 
+// The drive's own temp directory: after the ledgers it removes the sandboxes
+// of dead runs from it and says so on stdout, so one left in the shared
+// temp directory by a killed run made this test red (#3256).
+fn own_temp(tmp: ref fs::Root) -> String throws {
+    let dir = f"{tmp.path().to_text()}/drive-tmp"
+    sh(tmp.path().to_text(), "mkdir -p drive-tmp")
+    return dir
+}
+
 fn sh(dir: String, script: String) -> String throws {
     let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
@@ -63,10 +72,11 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, committed
         sh(work, f"echo walk-2 > {src}")
     }
     let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
-    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", real_cargo()).run()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", real_cargo()).env("TMPDIR", own_temp(tmp)).run()
     println(f"== {name}")
     println(out.stdout.trim())
     println(f"exit ok: {out.ok}")
+    if !out.ok { eprintln(f"drive_ledgers_tree {name}: the drive failed, its stderr:\n{out.stderr}") }
     println(sh(work, "git log --format=%s -1; git status --porcelain --untracked-files=all; git show --format= --name-only HEAD; git show HEAD:examples/a/nikaia.proofs; cat examples/a/nikaia.proofs"))
 }
 
@@ -98,7 +108,12 @@ fn again(nikaia: String, repo: String, tmp: ref fs::Root) throws {
         }
         if step == "same tree after a failure" { sh(work, "rm red") }
         sh(work, ": > runs")
-        process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "true"]).dir(work).envs([("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())]).run()
+        let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "true"]).dir(work).envs([("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo()), ("TMPDIR", own_temp(tmp))]).run()
+        // One run ended without its output (#3256); only one step's refresh is
+        // meant to fail.
+        if !out.ok && !step.starts_with("changed") {
+            eprintln(f"drive_ledgers_tree {step}: the drive failed, its stderr:\n{out.stderr}")
+        }
         println(f"{step}: {sh(work, "grep -c run runs || true")} runs, ledger {sh(work, "git show HEAD:examples/a/nikaia.proofs")}")
     }
     println(f"told to build no program: {sh(work, "grep -c -e --unbuilt told || true")} of {sh(work, "grep -c -e --refresh told")}")

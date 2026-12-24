@@ -49,8 +49,8 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> nikaia_std::block::DeepSize for EmitWorld
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmitState {
     pub facts: CheckFacts,
-    pub own_contracts: Ledger,
-    pub described: Ledger,
+    pub own_contracts: std::sync::Arc<Ledger>,
+    pub described: std::sync::Arc<Ledger>,
     pub borrowing: collections::BTreeSet<String>,
     pub tethered: collections::BTreeSet<String>,
     pub view_slots: collections::BTreeMap<String, Vec<String>>,

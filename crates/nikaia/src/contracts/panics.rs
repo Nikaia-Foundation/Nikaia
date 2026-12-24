@@ -169,17 +169,13 @@ pub fn infer(
     use nikaia_compiler::package_plan as plan_of;
     let besides: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> =
         walking.iter().map(|p| p.bounds_beside()).collect();
+    let mentions = nikaia_compiler::bounds_derived::bounds_mentions(&besides);
     let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> = (0..walking.len())
         .map(|at| {
-            let others: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> = besides
-                .iter()
-                .enumerate()
-                .filter(|(other, _)| *other != at)
-                .map(|(_, b)| *b)
-                .collect();
             nikaia_compiler::bounds_derived::bounds_offered(
                 &walking[at].program,
-                &others,
+                besides[at],
+                &mentions,
                 &walking[at].interner,
             )
         })

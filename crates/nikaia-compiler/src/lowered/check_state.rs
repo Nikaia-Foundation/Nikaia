@@ -491,7 +491,7 @@ impl nikaia_std::block::DeepSize for CheckEditPart {
 pub(crate) fn check_refusal(code: &str, span: &Span, message: String, notes: Vec<String>, help: Option<String>) -> CheckFinding { CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: nikaia_std::block::Text::from(code.to_string()), message, notes, help, labels: vec![], edit: None } }
 
 #[derive(Debug, Clone)]
-pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub words: &'a winnow_grammar::InternerContext,
     pub own: &'a1 Ledger,
     pub library: &'a2 Ledger,
@@ -500,24 +500,25 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
     pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
     pub here_at: i64,
-    pub fields_by_base: collections::BTreeMap<String, Vec<Ty>>,
+    pub fields_by_base: &'a7 collections::BTreeMap<String, Vec<Ty>>,
     pub parts_beside: collections::BTreeMap<String, Vec<Ty>>,
     pub newly_throws: collections::BTreeMap<String, Vec<String>>,
     pub newly_keeps: collections::BTreeMap<String, Vec<(String, bool, String)>>,
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
-    pub package: Option<&'a7 CheckPackage>,
+    pub package: Option<&'a8 CheckPackage>,
     pub raw_sinks_warn: bool,
     pub races: Vec<String>,
     pub callees: collections::BTreeMap<String, CheckCallee>,
+    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
 #[automatically_derived]
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> nikaia_std::block::DeepSize for CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> nikaia_std::block::DeepSize for CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.here) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.here_at) + nikaia_std::__nikaia_deep_size!(self.fields_by_base) + nikaia_std::__nikaia_deep_size!(self.parts_beside) + nikaia_std::__nikaia_deep_size!(self.newly_throws) + nikaia_std::__nikaia_deep_size!(self.newly_keeps) + nikaia_std::__nikaia_deep_size!(self.keepers) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.raw_sinks_warn) + nikaia_std::__nikaia_deep_size!(self.races) + nikaia_std::__nikaia_deep_size!(self.callees)
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.here) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.here_at) + nikaia_std::__nikaia_deep_size!(self.fields_by_base) + nikaia_std::__nikaia_deep_size!(self.parts_beside) + nikaia_std::__nikaia_deep_size!(self.newly_throws) + nikaia_std::__nikaia_deep_size!(self.newly_keeps) + nikaia_std::__nikaia_deep_size!(self.keepers) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.raw_sinks_warn) + nikaia_std::__nikaia_deep_size!(self.races) + nikaia_std::__nikaia_deep_size!(self.callees) + nikaia_std::__nikaia_deep_size!(self.package_files)
     }
 }
 
@@ -540,11 +541,12 @@ pub struct CheckPackage {
     pub names_read: CheckNamesRead,
     pub walks_fields: collections::BTreeMap<String, String>,
     pub boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub callees: collections::BTreeMap<String, CheckCallee>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckPackage {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.names_read) + nikaia_std::__nikaia_deep_size!(self.walks_fields) + nikaia_std::__nikaia_deep_size!(self.boxed_members)
+        nikaia_std::__nikaia_deep_size!(self.names_read) + nikaia_std::__nikaia_deep_size!(self.walks_fields) + nikaia_std::__nikaia_deep_size!(self.boxed_members) + nikaia_std::__nikaia_deep_size!(self.callees)
     }
 }
 

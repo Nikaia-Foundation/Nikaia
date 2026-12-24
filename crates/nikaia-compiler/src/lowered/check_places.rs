@@ -67,7 +67,7 @@ impl CheckState {
     pub(crate) fn an_async_inside_a_loop(&mut self, span: &Span) { self.findings.push(check_refusal("NK2120", span, String::from("This `async` hands a value out of a loop's body, but there `async` starts only statement tasks."), vec![String::from("A loop would hand out one value, handle or deferred task each time round, and nothing counts them."), String::from("A statement `async e` in a loop starts one task per pass into the group around the loop.")], Some(String::from("To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_select_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm], span: &Span) {
+    pub(crate) fn a_select_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm], span: &Span) {
         let edit = select_rewritten(world, whole, arms);
         let mut help: String = String::from("Write `async(race) { … }` with each arm's call as a statement of its own line: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win.");
         if edit.is_some() { help = format!("{} `nikaia fix --only NK2126` makes the edit.", help); } else { help = format!("{} An arm whose body uses its value becomes a statement of the block on its own line: `x = a()`.", help); }
@@ -107,7 +107,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_owned_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, on: &Ty) -> bool {
+    pub(crate) fn an_owned_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, on: &Ty) -> bool {
         let a_name = matches!(on, Ty::Named { .. });
         if on.is_a_view() || !a_name { return false; }
         let mut root = value;
@@ -155,7 +155,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn kept_arguments_are_its_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], params: &[Ty]) {
+    pub(crate) fn kept_arguments_are_its_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], params: &[Ty]) {
         let mut at: i64 = 0;
         while at < args.len() as i64 && at < params.len() as i64 {
             let built = self.text_literal(world, unsafe { nikaia_std::proven::read(&params, (at) as usize) }, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, true);
@@ -164,7 +164,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_match_over_several_error_types(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
+    pub(crate) fn a_match_over_several_error_types(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
         if !self.flow.caught_several || !several_errors_of(on).is_empty() { return; }
         let is_error = match value {
             Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == "error" },
@@ -179,7 +179,7 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn select_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm]) -> Option<CheckEdit> {
+pub(crate) fn select_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm]) -> Option<CheckEdit> {
     if arms.len() < 2 { return None; }
     let at = match world.here.spans.get(&id_of(whole)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut gives = 0;
@@ -204,7 +204,7 @@ pub(crate) fn select_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn select_gives_its_binding(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arm: &SelectArm) -> bool {
+pub(crate) fn select_gives_its_binding(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arm: &SelectArm) -> bool {
     let name = match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return false };
     if arm.body.stmts.len() != 1 { return false; }
     match &unsafe { nikaia_std::proven::read(&arm.body.stmts, (0) as usize) }.node {

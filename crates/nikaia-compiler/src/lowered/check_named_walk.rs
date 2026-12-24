@@ -33,7 +33,7 @@ impl nikaia_std::block::DeepSize for NamedReads {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_list_walked_once<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block) {
+    pub(crate) fn a_named_list_walked_once<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block) {
         if self.reading_only || !self.task_bindings.is_empty() { return; }
         let mut at = block.stmts.len() as i64;
         while at > 0 {
@@ -59,7 +59,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
-    pub(crate) fn a_named_list_at<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block, at: i64, list: &str, chain: &Expr, typed: bool) {
+    pub(crate) fn a_named_list_at<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block, at: i64, list: &str, chain: &Expr, typed: bool) {
         let start = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start as i64;
         let before = nikaia_std::index::or(self.facts.unbuilt_lets.remove(&start), || -1);
         self.facts.unbuilt_loops.remove(&before);
@@ -85,7 +85,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_walk_written(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Spanned<Stmt>, list: &str, chain: &Expr, start: i64) {
+    pub(crate) fn a_named_walk_written(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Spanned<Stmt>, list: &str, chain: &Expr, start: i64) {
         if self.facts.unbuilt_lets.contains_key(&(stmt.span.start as i64)) { return; }
         match &stmt.node {
             Stmt::For { bindings, mutable, mut_names, iter, handler, .. } => {
@@ -114,7 +114,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_consumer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str, chain: &Expr, start: i64) {
+    pub(crate) fn a_named_consumer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str, chain: &Expr, start: i64) {
         match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -152,7 +152,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_spine(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str, chain: &Expr) -> Option<Expr> {
+    pub(crate) fn a_named_spine(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str, chain: &Expr) -> Option<Expr> {
         match expr {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -206,7 +206,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_chain_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, chain: &Expr, reads: &mut NamedReads) -> bool {
+    pub(crate) fn a_named_chain_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, chain: &Expr, reads: &mut NamedReads) -> bool {
         match chain {
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -231,7 +231,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_lambda_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lambda: &Expr, reads: &mut NamedReads) -> bool {
+    pub(crate) fn a_named_lambda_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, lambda: &Expr, reads: &mut NamedReads) -> bool {
         match lambda {
             Expr::Closure { params, mutable, body, .. } => {
                 if !mutable.is_empty() { return false; }
@@ -254,7 +254,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_block_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, reads: &mut NamedReads) -> bool {
+    pub(crate) fn a_named_block_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, reads: &mut NamedReads) -> bool {
         for stmt in block.stmts.iter() {
             match &stmt.node {
                 Stmt::Let { names, mutable, value, .. } => {
@@ -269,7 +269,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_named_part_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, reads: &mut NamedReads) -> bool {
+    pub(crate) fn a_named_part_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, reads: &mut NamedReads) -> bool {
         match expr {
             Expr::LitInt { .. } => return true,
             Expr::LitFloat(_, _) => return true,
@@ -316,7 +316,7 @@ pub(crate) fn named_walk_steps_on(receiver: &Expr) -> bool { matches!(receiver, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_walk_bound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, reads: &mut NamedReads) -> bool {
+pub(crate) fn named_walk_bound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, reads: &mut NamedReads) -> bool {
     match expr {
         Expr::LitInt { .. } => return true,
         Expr::Variable(name, _) => {
@@ -359,7 +359,7 @@ pub(crate) fn named_walk_copying_list(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, chain: &Expr) -> bool {
+pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, chain: &Expr) -> bool {
     match chain {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -390,7 +390,7 @@ pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_walk_typed_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn named_walk_typed_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
     match expr {
         Expr::Variable(name, _) => { let name = *name; names.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); named_walk_typed_part(world, expr, names) },
@@ -402,7 +402,7 @@ pub(crate) fn named_walk_typed_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_walk_rebound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) -> bool {
+pub(crate) fn named_walk_rebound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) -> bool {
     let count = block.stmts.len() as i64;
     let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     while next < count {
@@ -420,7 +420,7 @@ pub(crate) fn named_walk_rebound(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_walk_only(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, list: &str) -> i64 {
+pub(crate) fn named_walk_only(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, list: &str) -> i64 {
     let count = block.stmts.len() as i64;
     let mut found: i64 = -1;
     let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -436,7 +436,7 @@ pub(crate) fn named_walk_only(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_walk_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str) -> bool {
+pub(crate) fn named_walk_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str) -> bool {
     match expr {
         Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == list },
         _ => false,
@@ -445,7 +445,7 @@ pub(crate) fn named_walk_is(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_walk_iter_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str) -> bool {
+pub(crate) fn named_walk_iter_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && world.words.resolve(method) == "iter" && named_walk_is(world, receiver, list) },
         _ => false,
@@ -462,7 +462,7 @@ pub(crate) fn named_walk_on(expr: &Expr, over: &Expr) -> Expr {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_walk_look<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, stmt: &Stmt, walk: bool, turns: bool, look: &mut NamedLook) {
+pub(crate) fn named_walk_look<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, stmt: &Stmt, walk: bool, turns: bool, look: &mut NamedLook) {
     let mut inside = turns;
     match stmt {
         Stmt::Return(_) => { if !walk { look.refused = true; } },
@@ -480,11 +480,11 @@ pub(crate) fn named_walk_look<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_walk_look_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block, turns: bool, look: &mut NamedLook) { for stmt in block.stmts.iter() { named_walk_look(world, host, &stmt.node, false, turns, look); } }
+pub(crate) fn named_walk_look_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block, turns: bool, look: &mut NamedLook) { for stmt in block.stmts.iter() { named_walk_look(world, host, &stmt.node, false, turns, look); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_walk_look_at<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, look: &mut NamedLook) {
+pub(crate) fn named_walk_look_at<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, look: &mut NamedLook) {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;

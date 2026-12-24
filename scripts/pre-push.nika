@@ -91,6 +91,9 @@
 // `area-tests` and `warnings`: on the
 // merge commit of a hand push nothing is staged (`--since origin/develop`).
 //
+// `--cache-limit FREE HELD` prints the cache limit of the compiler runs for so
+// many MB free and held (cache_limit_for) and runs nothing.
+//
 // `--only NAME,NAME` runs only the named checks after `index` (the names of
 // their lines: `fmt`, `adr-refs`, `badges`, `version`, `lowered-digest`,
 // `derived`, `page-examples`, `expectations`, `area-tests`, `walk-version`,
@@ -107,11 +110,31 @@ use std::fs
 use std::hash
 use std::path
 use std::process
+use std::text
 
 // The cache limit of the compiler runs started here: the caller's where it
-// gave one, else 2G. A fixed 2G, from the tests of this script, emptied the
-// cache all of a run's tests share, whatever limit the run had.
-fn cache_limit() -> String { return env::var("NIKAIA_CACHE_LIMIT") ?? "2G" }
+// gave one, else what the disk has room for. A fixed 2G emptied the cache all
+// runs of this machine share: of 2236 kept walks and 40 MB of `lower-std`'s
+// results one run left 201 and 1 MB, and the next `lower-std` made them again.
+fn cache_limit() -> String throws {
+    let given = env::var("NIKAIA_CACHE_LIMIT") ?? ""
+    if given != "" { return given.clone() }
+    let held = process::command(
+        "sh",
+        ["-c", "du -sm \"${NIKAIA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nikaia}\" 2>/dev/null | cut -f1"],
+    ).run().stdout
+    let free = (fs::free_space("/", fs::Root::Anywhere) catch { 0 }) / 1048576
+    return cache_limit_for(free, text::parse_i64(held.trim()) ?? 0)
+}
+
+// The limit for so many MB free and so many the cache holds, by their sum, as
+// the driver's `drive_cache_limit_for`: 16G from 40 GB on, the compiler's own
+// 8G from 24 GB on, else 2G.
+fn cache_limit_for(free: i64, held: i64) -> String {
+    let room = free + held
+    if room >= 40 * 1024 { return "16G" }
+    return if room >= 24 * 1024 { "8G" } else { "2G" }
+}
 
 fn check(name: String, cmd: String, args: Vec[String], dir: String) -> bool throws {
     let out = process::command(cmd, args).dir(dir).run()
@@ -599,6 +622,10 @@ fn walk_version(staged: ref Vec[String], since: String) -> bool throws {
 fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
+    if args.len() == 4 && args[1] == "--cache-limit" {
+        println(cache_limit_for(text::parse_i64(args[2]) ?? 0, text::parse_i64(args[3]) ?? 0))
+        return
+    }
     let mut given: String = ""
     let mut since: String = ""
     let mut only: Vec[String] = []

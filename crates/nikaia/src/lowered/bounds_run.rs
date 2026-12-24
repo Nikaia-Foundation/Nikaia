@@ -426,6 +426,7 @@ impl nikaia_std::block::DeepSize for BoundsAsked {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsHashed {
     pub(crate) sum: BoundsHash,
+    pub(crate) library: BoundsHash,
     pub(crate) reads: collections::BTreeMap<String, u64>,
     pub(crate) read: u64,
     pub(crate) trees: String,
@@ -433,7 +434,7 @@ pub struct BoundsHashed {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BoundsHashed {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.sum) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.read) + nikaia_std::__nikaia_deep_size!(self.trees)
+        nikaia_std::__nikaia_deep_size!(self.sum) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.read) + nikaia_std::__nikaia_deep_size!(self.trees)
     }
 }
 
@@ -456,7 +457,7 @@ impl BoundsHashed {
             }
         } ::core::mem::drop(layers);
         let trees = if (bounds::walker()).map(|x0| nikaia_std::block::Text::from(x0)).is_none() { String::from("") } else { nikaia_std::block::Text::from(bounds::trees(units)) };
-        BoundsHashed { sum: bounds_functions_hash(own), reads, read, trees }
+        BoundsHashed { sum: bounds_functions_hash(own), library: bounds_ledger_hash(library), reads, read, trees }
     }
 }
 
@@ -506,7 +507,10 @@ pub(crate) fn bounds_asked_of(facts: &compiler::CheckFacts, ledgers: &[&compiler
     if ledgers.len() > 1 { layers.push(bounds_layers_hash(ledgers, unsafe { nikaia_std::proven::sub::<i64>(ledgers.len() as i64, 1) }, hashed)); }
     match ledgers.last() {
         None => { },
-        Some(last) => { layers.push(bounds_ledger_hash(last)); },
+        Some(last) => { layers.push(nikaia_std::index::or(match hashed.as_ref().map(|__nikaia_it| &__nikaia_it.library) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }, || bounds_ledger_hash(last))); },
     }
     BoundsAsked { read, ledgers: layers }
 }

@@ -57,7 +57,8 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
     context.around.rules_unread = rules.1;
     context.around.rule_types = rules.2;
     context.around.rules_open = rules.3;
-    context.around.derived = derived_of(program, beside, foreign, taken, words);
+    let met = derived_met(program, beside, words);
+    context.around.derived = derived_of(program, &met, foreign, taken, words);
     let seen = fields_seen(program, beside, &context.around, words);
     context.around.fields = seen.keys;
     context.around.field_writers = seen.writers;

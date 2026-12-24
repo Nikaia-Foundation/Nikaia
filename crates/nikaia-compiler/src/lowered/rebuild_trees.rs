@@ -130,7 +130,7 @@ impl nikaia_std::block::DeepSize for RebuildPlaces {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_places(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, local: &collections::BTreeSet<String>, turned: &collections::BTreeSet<String>, whole: &collections::BTreeSet<String>, in_block: &collections::BTreeSet<String>) -> RebuildPlaces {
+pub(crate) fn rebuild_places(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, local: &collections::BTreeSet<String>, turned: &collections::BTreeSet<String>, whole: &collections::BTreeSet<String>, in_block: &collections::BTreeSet<String>) -> RebuildPlaces {
     let mut levels: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for item in world.here.items.iter() {
         match &item.node {
@@ -148,7 +148,7 @@ pub(crate) fn rebuild_places(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_trees_placed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces) -> collections::BTreeSet<i64> {
+pub(crate) fn rebuild_trees_placed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces) -> collections::BTreeSet<i64> {
     let mut handed: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let calls = state.facts.tree_calls.copy_owned();
     #[allow(unused_mut)] let mut reached: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -178,7 +178,7 @@ pub(crate) fn rebuild_trees_placed(state: &mut CheckState, world: &CheckWorld<'_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_tree_at(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str) -> i64 {
+pub(crate) fn rebuild_tree_at(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str) -> i64 {
     if !places.levels.contains_key(nikaia_std::index::as_text(&key)) || state.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key)) { return -1; }
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let parameter = rebuilds_parameter(contract);
@@ -188,7 +188,7 @@ pub(crate) fn rebuild_tree_at(state: &CheckState, world: &CheckWorld<'_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_handed_over(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, call: &CheckTreeCall) -> Option<i64> {
+pub(crate) fn rebuild_handed_over(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, call: &CheckTreeCall) -> Option<i64> {
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name, args, body, .. } => {
@@ -222,7 +222,7 @@ pub(crate) fn rebuild_holds(exprs: &[&Expr], node: i64) -> bool { ::core::conver
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_handed_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, call: &CheckTreeCall, owner: &str, params: &[String], body: &Block) -> Option<i64> {
+pub(crate) fn rebuild_handed_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, call: &CheckTreeCall, owner: &str, params: &[String], body: &Block) -> Option<i64> {
     for expr in visited_in_block(body) {
         if node_key(expr) != call.node { continue; }
         let __keep_9938 = nikaia_std::tether::Keep::new();
@@ -253,7 +253,7 @@ pub(crate) fn rebuild_handed_in(state: &CheckState, world: &CheckWorld<'_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_only_let<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &'r Block, name: &str) -> Option<&'r Expr> {
+pub(crate) fn rebuild_only_let<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &'r Block, name: &str) -> Option<&'r Expr> {
     let mut found: Option<&Expr> = None;
     let mut count = 0;
     for block in check_visit_blocks_within(body) {
@@ -274,7 +274,7 @@ pub(crate) fn rebuild_only_let<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_level(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, expr: &Expr, owner: &str) -> i64 {
+pub(crate) fn rebuild_level(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, expr: &Expr, owner: &str) -> i64 {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -315,7 +315,7 @@ pub(crate) fn rebuild_level(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_plan(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str) -> Vec<String> {
+pub(crate) fn rebuild_plan(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str) -> Vec<String> {
     let mut more: Vec<String> = vec![];
     for item in world.here.items.iter() {
         match &item.node {
@@ -349,7 +349,7 @@ impl nikaia_std::block::DeepSize for RebuildPart {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str, tree: &str, arm: &MatchArm, more: &mut Vec<String>) {
+pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str, tree: &str, arm: &MatchArm, more: &mut Vec<String>) {
     let body = node_key(&arm.body);
     let stand_in = match rebuild_stand_in(&world.here, tree) { Some(__nikaia_value) => __nikaia_value, None => return };
     if arm.guard.is_some() || state.facts.set_positions.contains_key(&body) || state.facts.set_alternatives.contains_key(&body) { return; }
@@ -466,7 +466,7 @@ pub(crate) fn rebuild_runs_once(exprs: &[&Expr], blocks: &[&Block]) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_binds_again(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], blocks: &[&Block], bound: &[String]) -> bool {
+pub(crate) fn rebuild_binds_again(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], blocks: &[&Block], bound: &[String]) -> bool {
     for expr in exprs.iter() {
         let expr = *expr;
         match expr {
@@ -488,7 +488,7 @@ pub(crate) fn rebuild_binds_again(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_only_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], name: &str) -> bool {
+pub(crate) fn rebuild_only_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], name: &str) -> bool {
     let mut lent: i64 = 0;
     for expr in exprs.iter() {
         let expr = *expr;
@@ -519,7 +519,7 @@ pub(crate) fn rebuild_only_lent(state: &CheckState, world: &CheckWorld<'_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_handed_on(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str, exprs: &[&Expr], name: &str) -> Vec<(i64, String)> {
+pub(crate) fn rebuild_handed_on(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, places: &RebuildPlaces, key: &str, exprs: &[&Expr], name: &str) -> Vec<(i64, String)> {
     let mut out: Vec<(i64, String)> = vec![];
     for expr in exprs.iter() {
         let expr = *expr;
@@ -669,7 +669,7 @@ pub(crate) fn rebuild_exits_in<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_fill(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, exit: &Expr, parts: &[RebuildPart], takes: &[(i64, i64, String)], slots: &mut Vec<(i64, i64)>) {
+pub(crate) fn rebuild_fill(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, exit: &Expr, parts: &[RebuildPart], takes: &[(i64, i64, String)], slots: &mut Vec<(i64, i64)>) {
     #[allow(unused_mut)] let mut open: Vec<&Expr> = vec![];
     rebuild_open_boxes(world, tree, exit, &mut open);
     let mut spent: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -707,7 +707,7 @@ pub(crate) fn rebuild_fill(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, t
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_open_boxes<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, expr: &'a Expr, open: &mut Vec<&'a Expr>) {
+pub(crate) fn rebuild_open_boxes<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, expr: &'a Expr, open: &mut Vec<&'a Expr>) {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);

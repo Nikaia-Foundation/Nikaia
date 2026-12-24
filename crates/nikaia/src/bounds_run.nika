@@ -708,6 +708,8 @@ struct BoundsAsked {
 pub struct BoundsHashed {
 	/// The package's functions, hashed and summed ([`bounds_layers_hash`]).
 	sum: BoundsHash,
+	/// The library's, which every unit's questions read too (#727).
+	library: BoundsHash,
 	/// What the walk reads of each function of the two, by its key, where it
 	/// reads any, and the sum ([`bounds_ledger_reads`]).
 	reads: collections::BTreeMap[String, u64],
@@ -744,6 +746,7 @@ impl BoundsHashed {
 		let trees = if bounds::walker() == null { "" } else { bounds::trees(units) }
 		return BoundsHashed {
 			sum: bounds_functions_hash(own),
+			library: bounds_ledger_hash(library),
 			reads: reads,
 			read: read,
 			trees: trees,
@@ -807,7 +810,7 @@ fn bounds_asked_of(
 	}
 	match ledgers.last() {
 		null => {},
-		last => layers.push(bounds_ledger_hash(last)),
+		last => layers.push(hashed?.library?.clone() ?? bounds_ledger_hash(last)),
 	}
 	return BoundsAsked { read: read, ledgers: layers }
 }
