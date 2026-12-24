@@ -1,0 +1,14 @@
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+PERF check.gate 1120060904 1062689445 +5.40 per token 38596.17 37740.23 +2.27 counted again with the release build
+PERF check.chain 481631827 505379362 -4.70 per token 18312.30 19803.26 -7.53
+PERF brc.nikaia 16010739 16120481 -0.68
+PERF fannkuch-redux-v3.nikaia 24718386 23270516 +6.22 counted again with the release build
+PERF reverse-complement-v3.nikaia 4866261 4838225 +0.58 counted again with the release build
+Perf: basis callgrind-x86_64
+PERF check.gate 1120426438 1062689445 +5.43 per token 38608.76 37740.23 +2.30 over 2%
+PERF fannkuch-redux-v3.nikaia 24736110 23270516 +6.30 over 1%
+PERF reverse-complement-v3.nikaia 4866261 4838225 +0.58
+Perf: red check.gate fannkuch-redux-v3.nikaia
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from this tree\nPerf: compiler /home/user/Nikaia/target/release/nikaia built from this tree\n
