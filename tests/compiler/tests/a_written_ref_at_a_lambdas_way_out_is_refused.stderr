@@ -1,0 +1,17 @@
+error[NK1137]: You don't need the `ref` here: a lambda hands back what the place it is written in asks for.
+   --> tests/a_written_ref_at_a_lambdas_way_out_is_refused.nika:24:48
+    |
+ 24 | 	let last = books.iter().filter_map(fn(book) { ref book.functions.get("a1") }).map(fn(e) { e.name.clone() }).collect()
+    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A place read through what the lambda is lent is handed back as a view of it where a view is asked for; the value handed back writes no `ref` (ADR-views-v5 D4).
+    = help: Remove the `ref`.
+error[NK1137]: You don't need the `ref` here: a lambda hands back what the place it is written in asks for.
+   --> tests/a_written_ref_at_a_lambdas_way_out_is_refused.nika:26:34
+    |
+ 26 | 		if book.functions.len() == 0 { return ref book.functions.get("a2") }
+    |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A place read through what the lambda is lent is handed back as a view of it where a view is asked for; the value handed back writes no `ref` (ADR-views-v5 D4).
+    = help: Remove the `ref`.
+2 type errors

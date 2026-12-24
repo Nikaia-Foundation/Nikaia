@@ -954,6 +954,11 @@ fn check_core_lambda_parts_handed_back[H: CheckHost](
 		let chosen = is_a_choice(value) || check_arm_leaves_a_block(value)
 		for leaf in state.value_leaves(world, value) {
 			let at = check_span_at(world, leaf, span)
+			// **A written `ref` is `NK1137`**, as at a function's last value
+			// (ADR-views-v5 D4): passed on, it reached Rust as a `&`.
+			if state.a_way_out_writes_no_reference(leaf, at) {
+				continue
+			}
 			// An arm's other values may name what its pattern bound, which
 			// is out of scope here: only a place read through a lent
 			// parameter or a borrowed `self` is asked, as a named

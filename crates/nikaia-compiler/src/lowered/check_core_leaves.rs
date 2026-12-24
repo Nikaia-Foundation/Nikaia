@@ -541,6 +541,7 @@ pub(crate) fn check_core_lambda_parts_handed_back<H: CheckHost>(state: &mut Chec
         let chosen = is_a_choice(value) || check_arm_leaves_a_block(value);
         for leaf in state.value_leaves(world, value) {
             let at = check_span_at(world, leaf, span);
+            if state.a_way_out_writes_no_reference(leaf, &at) { continue; }
             if chosen {
                 if !state.a_place_of_a_lent_parameter(world, leaf) { continue; }
                 let ty = check_core_expr(state, world, host, leaf, &at);
