@@ -277,8 +277,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `minimize=0` (#4436), symmetries broken within `sym` work (none,
 /// #4448), products of clauses replaced by fresh atoms within `bva` work
 /// (none, #4447), variables eliminated between restarts unless `elim=0`,
-/// and by their gate definitions unless `elim=1` (#4435); a `c EXPECT: sat` or `unsat` line is held against
-/// the answer.
+/// and by their gate definitions unless `elim=1` (#4435); a
+/// `c EXPECT: sat` or `unsat` line is held against the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
 	let mut budget: i64 = 10000000
@@ -364,18 +364,7 @@ fn sv_euf_line(
 	unames: ref collections::BTreeSet[String],
 	arrays: ref collections::BTreeMap[String, SvArraySort],
 ) -> String {
-	let done = sv_euf_engine(
-		arena,
-		facts,
-		goal,
-		budget,
-		theory,
-		reals,
-		settings,
-		apps,
-		unames,
-		arrays,
-	)
+	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings, apps, unames, arrays)
 		?? return f"unknown (settings {settings}) 0"
 	let run = done.run
 	if done.why == "budget" {
@@ -387,8 +376,7 @@ fn sv_euf_line(
 			let mut why = lg_why()
 			let ar = sv_array_facts(scratch, facts, done.lemmas, apps, arrays, unames)
 				?? return f"wrong (lemma rejected) {run.work}"
-			let all = sv_euf_facts(scratch, ar.facts, done.pairs)
-				?? return f"wrong (query not re-derived) {run.work}"
+			let all = sv_euf_facts(scratch, ar.facts, done.pairs) ?? return f"wrong (query not re-derived) {run.work}"
 			let cnf = sv_cnf_euf(scratch, all, goal, reals, ar.apps, ar.unames, why)
 				?? return f"wrong (query not re-derived) {run.work}"
 			let verdict = sv_check(cnf.query, steps)

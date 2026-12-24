@@ -109,6 +109,7 @@ impl SvSat {
 			}
 		}
 		for (x, i, j) in halves {
+			self.inproc.ticks += halves.len()
 			for (z, m, n) in halves {
 				if z == (x ^ 1) {
 					self.inproc.gate[0][i] = true
