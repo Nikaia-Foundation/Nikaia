@@ -948,41 +948,26 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let whole = error_sets(&direct, &calls, &fatal_calls, &fatal, &own, &places);
     let first = error_sets_callees_first(&direct, &calls, &fatal_calls, &fatal, &own, &places);
     if !(whole == first) { nikaia_std::abort::assertion_failed("assert(whole == first)", None, &[("whole", (&&nikaia_std::abort::Operand(&(whole))).shown()), ("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&first, "a") {
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "a") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()) == vec!["E"]) { nikaia_std::abort::assertion_failed("assert((first[\"a\"]?.clone() ?? []) == [\"E\"])", None, &[("first[\"a\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "a") {
+    }, || vec![].into())), &(vec!["E"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((first[\"a\"]?.clone() ?? []) == [\"E\"])", None, &[("first[\"a\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"E\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "q") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into())))).shown()), ("[\"E\"]", (&&nikaia_std::abort::Operand(&(vec!["E"]))).shown()), ]) };
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&first, "q") {
+    }, || vec![].into())), &(vec!["F"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((first[\"q\"]?.clone() ?? []) == [\"F\"])", None, &[("first[\"q\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"F\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "s") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()) == vec!["F"]) { nikaia_std::abort::assertion_failed("assert((first[\"q\"]?.clone() ?? []) == [\"F\"])", None, &[("first[\"q\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "q") {
+    }, || vec![].into())), &(vec!["Boom"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((first[\"s\"]?.clone() ?? []) == [\"Boom\"])", None, &[("first[\"s\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"Boom\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "m") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into())))).shown()), ("[\"F\"]", (&&nikaia_std::abort::Operand(&(vec!["F"]))).shown()), ]) };
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&first, "s") {
+    }, || vec![].into())), &(vec!["?"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((first[\"m\"]?.clone() ?? []) == [\"?\"])", None, &[("first[\"m\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"?\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "h") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()) == vec!["Boom"]) { nikaia_std::abort::assertion_failed("assert((first[\"s\"]?.clone() ?? []) == [\"Boom\"])", None, &[("first[\"s\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "s") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into())))).shown()), ("[\"Boom\"]", (&&nikaia_std::abort::Operand(&(vec!["Boom"]))).shown()), ]) };
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&first, "m") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into()) == vec!["?"]) { nikaia_std::abort::assertion_failed("assert((first[\"m\"]?.clone() ?? []) == [\"?\"])", None, &[("first[\"m\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "m") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into())))).shown()), ("[\"?\"]", (&&nikaia_std::abort::Operand(&(vec!["?"]))).shown()), ]) };
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&first, "h") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into()) == vec!["G", "from(h::f)"]) { nikaia_std::abort::assertion_failed("assert((first[\"h\"]?.clone() ?? []) == [\"G\", \"from(h::f)\"])", None, &[("first[\"h\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&first, "h") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into())))).shown()), ("[\"G\", \"from(h::f)\"]", (&&nikaia_std::abort::Operand(&(vec!["G", "from(h::f)"]))).shown()), ]) };
+    }, || vec![].into())), &(vec!["G", "from(h::f)"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((first[\"h\"]?.clone() ?? []) == [\"G\", \"from(h::f)\"])", None, &[("first[\"h\"]?.clone() ?? []", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"G\", \"from(h::f)\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let units = throws_callees_first(&direct, &calls, &fatal_calls);
     let mut groups = 0;
     for unit in units.iter() { if unit.len() > 1 { groups = groups + 1; } }
@@ -995,13 +980,10 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let head = throws_of_unit(&alone, &direct, &calls, &fatal_calls, &fatal, &stored, &own, &places);
     let mut expected: collections::BTreeSet<String> = collections::BTreeSet::new();
     expected.insert(String::from("E"));
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&head, "a") {
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&head, "a") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || collections::BTreeSet::new().into()) == expected) { nikaia_std::abort::assertion_failed("assert((head[\"a\"]?.clone() ?? collections::BTreeSet()) == expected)", None, &[("head[\"a\"]?.clone() ?? collections::BTreeSet()", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&head, "a") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || collections::BTreeSet::new().into())))).shown()), ("expected", (&&nikaia_std::abort::Operand(&(expected))).shown()), ]) };
+    }, || collections::BTreeSet::new().into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == expected) { nikaia_std::abort::assertion_failed("assert((head[\"a\"]?.clone() ?? collections::BTreeSet()) == expected)", None, &[("head[\"a\"]?.clone() ?? collections::BTreeSet()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("expected", (&&nikaia_std::abort::Operand(&(expected))).shown()), ]) } };
     Ok(())
 }
 

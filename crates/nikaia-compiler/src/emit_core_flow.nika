@@ -797,7 +797,9 @@ impl EmitState {
 		// **A text compared with an `f"…"` of text parts** (#2405): the
 		// lengths, then the parts, in place; the formatted text never built.
 		if (op == BinaryOp::Eq || op == BinaryOp::Ne)
-			&& self.facts.compared_formats.contains(site) {
+			&& self.facts.compared_formats.contains(site)
+			&& !walk.held.contains_key(node_key(lhs))
+			&& !walk.held.contains_key(node_key(rhs)) {
 				let kind: String = if op == BinaryOp::Eq { "==" } else { "!=" }
 				if self.emit_format_compared(
 					world,

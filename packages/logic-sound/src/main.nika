@@ -239,8 +239,7 @@ pub fn sv_sound_extend(
 	let mq = bigint::BigInt::of(m).mul(logic::sv_column_value(q, a))
 	let lv = logic::sv_row_value(l, a)
 	assert(mq <= lv)
-	let top = mq.add(bigint::BigInt::of(m - 1))
-	assert(lv <= top)
+	assert(lv <= mq.add(bigint::BigInt::of(m - 1)))
 	assert(sv_sound_all_hold(atoms, ruled.got, a))
 	return true
 }

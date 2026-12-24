@@ -387,6 +387,8 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, op: &BinaryOp, lhs: &Expr, rhs: &Expr, at: &Span, span: &Span) -> Ty {
+    let claimed = state.flow.claimed_at == at.start as i64;
+    if claimed { state.flow.claimed_at = -1; }
     let arithmetic = check_core_ops_arithmetic(&op);
     let reached: Option<String> = match state.flow.reached.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -421,6 +423,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     if value_of_a_copy(&walked_right.unseen()) == byte && state.text_literal(world, &byte, lhs, false).is_some() { left = byte.clone(); }
     let mut right: Ty = walked_right;
     if value_of_a_copy(&left.unseen()) == byte && state.text_literal(world, &byte, rhs, false).is_some() { right = byte; }
+    if claimed { state.flow.claimed_words = (state.a_word_by_its_kind(world, &left.unseen()), state.a_word_by_its_kind(world, &right.unseen())); }
     if !check_simd_kind(&value_of_a_copy(&left.unseen())).is_empty() || !check_simd_kind(&value_of_a_copy(&right.unseen())).is_empty() {
         let lanes = state.a_lane_operation(&op, &value_of_a_copy(&left.unseen()), rhs, &value_of_a_copy(&right.unseen()), at);
         if lanes.is_some() { return nikaia_std::index::or(lanes, || Ty::Unknown); }

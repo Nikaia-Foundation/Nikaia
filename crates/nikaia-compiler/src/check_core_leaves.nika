@@ -1695,7 +1695,14 @@ fn check_core_an_assert[H: CheckHost](
 	}
 	let condition = args[0]
 	state.stored_frames.push(CheckStoredCode::empty())
+	state.flow.claimed_words = (false, false)
+	state.flow.claimed_at = match condition {
+		Expr::Binary { span: operator, .. } => operator.start as i64,
+		else => -1,
+	}
 	let found = check_core_expr(state, world, host, condition, span)
+	state.flow.claimed_at = -1
+	let (left_word, right_word) = state.flow.claimed_words
 	let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
 	let at = check_span_at(world, condition, span)
 	state.expect_bool(found, at, "An `assert` checks a `bool`.")
@@ -1779,6 +1786,8 @@ fn check_core_an_assert[H: CheckHost](
 			written: claimed,
 			left: left,
 			right: right,
+			left_word: left_word,
+			right_word: right_word,
 			assumed: assumed,
 			before_call: before_call,
 		},

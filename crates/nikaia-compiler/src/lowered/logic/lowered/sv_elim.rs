@@ -703,7 +703,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("");
     for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_elim_test_both(&format!("{}.smt2", name), text))); }
     let expected = vec!["even-odd.smt2: simplex proved, log of 10 steps checked; fm proved, log of 10 steps checked; both proved, log of 10 steps checked", "gcd.smt2: simplex proved, log of 4 steps checked; fm proved, log of 4 steps checked; both proved, log of 4 steps checked", "even-even.smt2: simplex refuted; fm refuted; both refuted"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -711,7 +711,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("");
     for n in 2i64..13i64 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_elim_test_both(&format!("sum-{}.smt2", n), &sv_elim_test_sum(n)))); }
     let expected = vec!["sum-2.smt2: simplex proved, log of 54 steps checked; fm proved, log of 56 steps checked; both proved, log of 54 steps checked", "sum-3.smt2: simplex refuted; fm refuted; both refuted", "sum-4.smt2: simplex proved, log of 100 steps checked; fm proved, log of 106 steps checked; both proved, log of 100 steps checked", "sum-5.smt2: simplex refuted; fm refuted; both refuted", "sum-6.smt2: simplex proved, log of 146 steps checked; fm proved, log of 156 steps checked; both proved, log of 146 steps checked", "sum-7.smt2: simplex refuted; fm refuted; both refuted", "sum-8.smt2: simplex proved, log of 192 steps checked; fm proved, log of 206 steps checked; both proved, log of 192 steps checked", "sum-9.smt2: simplex refuted; fm refuted; both refuted", "sum-10.smt2: simplex proved, log of 238 steps checked; fm proved, log of 256 steps checked; both proved, log of 238 steps checked", "sum-11.smt2: simplex refuted; fm refuted; both refuted", "sum-12.smt2: simplex proved, log of 284 steps checked; fm proved, log of 306 steps checked; both proved, log of 284 steps checked"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -734,7 +734,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("");
     for n in [2i64, 4i64, 8i64, 16i64] { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_elim_test_both(&format!("referendum-{}.smt2", n), &sv_elim_test_referendum(n)))); }
     let expected = vec!["referendum-2.smt2: simplex proved, log of 66 steps checked; fm proved, log of 66 steps checked; both proved, log of 66 steps checked", "referendum-4.smt2: simplex proved, log of 116 steps checked; fm proved, log of 116 steps checked; both proved, log of 116 steps checked", "referendum-8.smt2: simplex proved, log of 216 steps checked; fm proved, log of 216 steps checked; both proved, log of 216 steps checked", "referendum-16.smt2: simplex proved, log of 416 steps checked; fm proved, log of 416 steps checked; both proved, log of 416 steps checked"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -915,7 +915,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("70241a + 76389b + 66512c + 11267d + 9158e = 82, 55644a + 74117b - 29262c - 76416d - 75644e = -175, -5 <= a..e <= 5\n"); #[allow(clippy::redundant_locals)] let names = names;
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names, &sv_omega_test_big(), "")));
     let expected = vec!["70241a + 76389b + 66512c + 11267d + 9158e = 82, 55644a + 74117b - 29262c - 76416d - 75644e = -175, -5 <= a..e <= 5", "  exact: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; checked"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -928,7 +928,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     sv_omega_test_boxed(&mut omega, 3, 1, -50, 50);
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &vec![String::from("x"), String::from("y"), String::from("z")], &omega, ""))); __nikaia_value };
     let expected = vec!["7x + 12y + 31z = 17, 3x + 5y + 14z = 7, 1 <= x <= 40, -50 <= y <= 50", "  exact: consistent, x = 12, y = -3, z = -1; the atoms hold"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -938,7 +938,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     sv_omega_test_eq(&mut gcd, &vec![4, 6], -5);
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &vec![String::from("x"), String::from("y")], &gcd, ""))); __nikaia_value };
     let expected = vec!["4x + 6y = 5", "  exact: conflict; 0 extend, 2 combine, 2 round, 1 farkas, 1 learn; checked"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -948,7 +948,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names.copy_owned(), &sv_omega_test_big(), "divisor")));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names, &sv_omega_test_big(), "round")));
     let expected = vec!["broken: the first extension's divisor one too large, the first rounding by 1 (none)", "  exact, divisor: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 17: round: the coefficient -9160 of x5 is not divisible by 9159", "  exact, round: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 39: round: the coefficient -707520802296 of x0 is not divisible by 298"];
-    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -964,7 +964,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     let held = vec![SvHeld { row: r.clone(), src: SvSrc::Lit(0) }, SvHeld { row: SvRow { cols: vec![1, 5, 40], ks: vec![1, 2, 1], constant: 0 }, src: SvSrc::Lit(1) }];
     let uses = sv_column_uses(&held, &SvRow { cols: vec![1, 5], ks: vec![1, 1], constant: 0 });
     if !(uses.len() == 6 && *(&uses[1]) == 1 && *(&uses[5]) == 2 && *(&uses[2]) == 1) { nikaia_std::abort::assertion_failed("assert(uses.len() == 6 && uses[1] == 1 && uses[5] == 2 && uses[2] == 1)", None, &[]) };
-    if !(nikaia_std::index::or(sv_unit_column(&r, &sv_column_uses(&held, &r)), || 0u32) == 5u32) { nikaia_std::abort::assertion_failed("assert((sv_unit_column(r, sv_column_uses(held, r)) ?? 0) == 5)", None, &[("sv_unit_column(r, sv_column_uses(held, r)) ?? 0", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(sv_unit_column(&r, &sv_column_uses(&held, &r)), || 0u32)))).shown()), ]) };
+    match ((nikaia_std::index::or(sv_unit_column(&r, &sv_column_uses(&held, &r)), || 0u32)), ) { (__nikaia_left, ) => if !(__nikaia_left == 5u32) { nikaia_std::abort::assertion_failed("assert((sv_unit_column(r, sv_column_uses(held, r)) ?? 0) == 5)", None, &[("sv_unit_column(r, sv_column_uses(held, r)) ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     if !(sv_has_unit(&r) && !sv_has_unit(&SvRow { cols: vec![1], ks: vec![2], constant: 0 })) { nikaia_std::abort::assertion_failed("assert(sv_has_unit(r) && !sv_has_unit(…))", None, &[]) };
     Ok(())
 }
@@ -972,7 +972,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut held = vec![SvHeld { row: SvRow { cols: vec![1], ks: vec![1], constant: 0 }, src: SvSrc::Lit(0) }, SvHeld { row: sv_dead_row(), src: SvSrc::Lit(1) }, SvHeld { row: SvRow { cols: vec![2], ks: vec![1], constant: -1 }, src: SvSrc::Lit(2) }, SvHeld { row: SvRow { cols: vec![], ks: vec![], constant: -3 }, src: SvSrc::Lit(3) }, SvHeld { row: SvRow { cols: vec![3], ks: vec![2], constant: 0 }, src: SvSrc::Lit(4) }];
     if !(sv_is_dead(&(&held[1]).row) && !sv_is_dead(&(&held[3]).row)) { nikaia_std::abort::assertion_failed("assert(sv_is_dead(held[1].row) && !sv_is_dead(held[3].row))", None, &[]) };
-    if !(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3]) == 1) { nikaia_std::abort::assertion_failed("assert(sv_column_uses(held, …)[3] == 1)", None, &[("sv_column_uses(held, …)[3]", (&&nikaia_std::abort::Operand(&(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3])))).shown()), ]) };
+    match ((*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3])), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(sv_column_uses(held, …)[3] == 1)", None, &[("sv_column_uses(held, …)[3]", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     sv_compact(&mut held);
     if !(held.len() == 4) { nikaia_std::abort::assertion_failed("assert(held.len() == 4)", None, &[("held.len()", (&&nikaia_std::abort::Operand(&(held.len() as i64))).shown()), ]) };
     let mut lits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -982,7 +982,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
             _ => String::from("fact"),
         }, nikaia_std::block::place::Block);
     }
-    if !(lits.join(",") == "0,2,3,4") { nikaia_std::abort::assertion_failed("assert(lits.join(\",\") == \"0,2,3,4\")", None, &[("lits.join(\",\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(lits.join(","))))).shown()), ]) };
+    match (&(nikaia_std::block::Text::from(lits.join(","))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "0,2,3,4") { nikaia_std::abort::assertion_failed("assert(lits.join(\",\") == \"0,2,3,4\")", None, &[("lits.join(\",\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

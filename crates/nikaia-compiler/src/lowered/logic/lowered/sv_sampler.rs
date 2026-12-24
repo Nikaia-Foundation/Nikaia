@@ -149,8 +149,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let again = sv_hints_text(&back);
     if !(log == "0f0.0f1.0b0.0b1") { nikaia_std::abort::assertion_failed("assert(log == \"0f0.0f1.0b0.0b1\")", None, &[("log", (&&nikaia_std::abort::Operand(&(log))).shown()), ]) };
     if !(again == log) { nikaia_std::abort::assertion_failed("assert(again == log)", None, &[("again", (&&nikaia_std::abort::Operand(&(again))).shown()), ("log", (&&nikaia_std::abort::Operand(&(log))).shown()), ]) };
-    if !(sv_hints_read("0x1").is_none()) { nikaia_std::abort::assertion_failed("assert(sv_hints_read(\"0x1\") == null)", None, &[("sv_hints_read(\"0x1\")", (&&nikaia_std::abort::Operand(&(sv_hints_read("0x1")))).shown()), ]) };
-    if !(nikaia_std::index::or(sv_hints_read(""), || vec![SvHint { restart: 1, var: 1, bump: true, phase: true }].into()).is_empty()) { nikaia_std::abort::assertion_failed("assert((sv_hints_read(\"\") ?? […]).len() == 0)", None, &[("(sv_hints_read(\"\") ?? […]).len()", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(sv_hints_read(""), || vec![SvHint { restart: 1, var: 1, bump: true, phase: true }].into()).len() as i64))).shown()), ]) };
+    match (&(sv_hints_read("0x1")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(sv_hints_read(\"0x1\") == null)", None, &[("sv_hints_read(\"0x1\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match ((nikaia_std::index::or(sv_hints_read(""), || vec![SvHint { restart: 1, var: 1, bump: true, phase: true }].into()).len() as i64), ) { (__nikaia_left, ) => if !((__nikaia_left) == 0) { nikaia_std::abort::assertion_failed("assert((sv_hints_read(\"\") ?? […]).len() == 0)", None, &[("(sv_hints_read(\"\") ?? […]).len()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     Ok(())
 }
 

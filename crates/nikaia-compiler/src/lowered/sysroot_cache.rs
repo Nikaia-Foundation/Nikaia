@@ -828,13 +828,13 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(kept.provenance == Provenance::Untrusted) { nikaia_std::abort::assertion_failed("assert(kept.provenance == Provenance::Untrusted)", None, &[("kept.provenance", (&&nikaia_std::abort::Operand(&(kept.provenance))).shown()), ("Provenance::Untrusted", (&&nikaia_std::abort::Operand(&(Provenance::Untrusted))).shown()), ]) };
     if !(kept.found == found) { nikaia_std::abort::assertion_failed("assert(kept.found == found)", None, &[("kept.found", (&&nikaia_std::abort::Operand(&(kept.found))).shown()), ("found", (&&nikaia_std::abort::Operand(&(found))).shown()), ]) };
     let tabbed: Vec<(String, String)> = vec![(String::from("a\tb"), String::from("row"))];
-    if !(sysroot_ledger_text(&ledger, &Provenance::Trusted, &tabbed).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_text(ledger, Provenance::Trusted, tabbed) == null)", None, &[("sysroot_ledger_text(ledger, Provenance::Trusted, tabbed)", (&&nikaia_std::abort::Operand(&(sysroot_ledger_text(&ledger, &Provenance::Trusted, &tabbed)))).shown()), ]) };
+    match (&(sysroot_ledger_text(&ledger, &Provenance::Trusted, &tabbed)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_text(ledger, Provenance::Trusted, tabbed) == null)", None, &[("sysroot_ledger_text(ledger, Provenance::Trusted, tabbed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(text.contains("v\ttake\ta\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"v\\ttake\\ta\\n\"))", None, &[]) };
     if !(text.contains("s\ttake\ta:b\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"s\\ttake\\ta:b\\n\"))", None, &[]) };
     if !(text.contains("h\ttake\tb\n")) { nikaia_std::abort::assertion_failed("assert(text.contains(\"h\\ttake\\tb\\n\"))", None, &[]) };
     let unknown = nikaia_std::block::Text::from(text.replace("l\tPool.run\tno\n", "x\tPool.run\tno\n"));
     if !(unknown != text) { nikaia_std::abort::assertion_failed("assert(unknown != text)", None, &[("unknown", (&&nikaia_std::abort::Operand(&(unknown))).shown()), ("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
-    if !(sysroot_ledger_read(&unknown).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_read(unknown) == null)", None, &[("sysroot_ledger_read(unknown)", (&&nikaia_std::abort::Operand(&(sysroot_ledger_read(&unknown)))).shown()), ]) };
+    match (&(sysroot_ledger_read(&unknown)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_ledger_read(unknown) == null)", None, &[("sysroot_ledger_read(unknown)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

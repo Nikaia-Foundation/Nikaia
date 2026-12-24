@@ -487,6 +487,8 @@ fn check_walked_proved(
 				written: written.clone(),
 				left: null,
 				right: null,
+				left_word: false,
+				right_word: false,
 				assumed: false,
 				before_call: false,
 			},

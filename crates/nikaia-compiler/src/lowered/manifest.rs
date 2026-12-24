@@ -602,7 +602,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     };
     if !(manifest.build.is_empty()) { nikaia_std::abort::assertion_failed("assert(manifest.build.is_empty())", None, &[]) };
     if !(manifest.notes.is_empty()) { nikaia_std::abort::assertion_failed("assert(manifest.notes.is_empty())", None, &[]) };
-    if !(nikaia_std::index::or(manifest.name.as_deref(), || "") == "x") { nikaia_std::abort::assertion_failed("assert((manifest.name ?? \"\") == \"x\")", None, &[("manifest.name ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(manifest.name.as_deref(), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(manifest.name.as_deref(), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "x") { nikaia_std::abort::assertion_failed("assert((manifest.name ?? \"\") == \"x\")", None, &[("manifest.name ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
@@ -631,15 +631,15 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
             return Ok(());
         },
     };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "") == "yes") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"reentrancy-check\"] ?? \"\") == \"yes\")", None, &[("manifest.build[\"reentrancy-check\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "yes") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"reentrancy-check\"] ?? \"\") == \"yes\")", None, &[("manifest.build[\"reentrancy-check\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let codegen = nikaia_std::index::or(match *nikaia_std::index::get(&manifest.codegen, "x86_64-linux") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeMap::new().into());
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "opt-level"), || "") == "3") { nikaia_std::abort::assertion_failed("assert((codegen[\"opt-level\"] ?? \"\") == \"3\")", None, &[("codegen[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "opt-level"), || "")))).shown()), ]) };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "lto"), || "") == "true") { nikaia_std::abort::assertion_failed("assert((codegen[\"lto\"] ?? \"\") == \"true\")", None, &[("codegen[\"lto\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "lto"), || "")))).shown()), ]) };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "incremental"), || "") == "false") { nikaia_std::abort::assertion_failed("assert((codegen[\"incremental\"] ?? \"\") == \"false\")", None, &[("codegen[\"incremental\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "incremental"), || "")))).shown()), ]) };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "debug"), || "") == "2") { nikaia_std::abort::assertion_failed("assert((codegen[\"debug\"] ?? \"\") == \"2\")", None, &[("codegen[\"debug\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "debug"), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "opt-level"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "3") { nikaia_std::abort::assertion_failed("assert((codegen[\"opt-level\"] ?? \"\") == \"3\")", None, &[("codegen[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "lto"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "true") { nikaia_std::abort::assertion_failed("assert((codegen[\"lto\"] ?? \"\") == \"true\")", None, &[("codegen[\"lto\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "incremental"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "false") { nikaia_std::abort::assertion_failed("assert((codegen[\"incremental\"] ?? \"\") == \"false\")", None, &[("codegen[\"incremental\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&codegen, "debug"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "2") { nikaia_std::abort::assertion_failed("assert((codegen[\"debug\"] ?? \"\") == \"2\")", None, &[("codegen[\"debug\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !((*nikaia_std::index::get(&manifest.codegen, "wasm32-unknown")).is_none()) { nikaia_std::abort::assertion_failed("assert(manifest.codegen[\"wasm32-unknown\"] == null)", None, &[("manifest.codegen[\"wasm32-unknown\"]", (&&nikaia_std::abort::Operand(&(*nikaia_std::index::get(&manifest.codegen, "wasm32-unknown")))).shown()), ]) };
     Ok(())
 }
@@ -654,11 +654,11 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
         },
     };
     let written = manifest_codegen_for(&manifest, "x86_64-linux", true);
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&written, "opt-level"), || "") == "\"s\"") { nikaia_std::abort::assertion_failed("assert((written[\"opt-level\"] ?? \"\") == \"\\\"s\\\"\")", None, &[("written[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&written, "opt-level"), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&written, "opt-level"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "\"s\"") { nikaia_std::abort::assertion_failed("assert((written[\"opt-level\"] ?? \"\") == \"\\\"s\\\"\")", None, &[("written[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(written.len() == 1) { nikaia_std::abort::assertion_failed("assert(written.len() == 1)", None, &[("written.len()", (&&nikaia_std::abort::Operand(&(written.len() as i64))).shown()), ]) };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "opt-level"), || "") == "\"s\"") { nikaia_std::abort::assertion_failed("assert((manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"opt-level\"] ?? \"\") == \"\\\"s\\\"\")", None, &[("manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "opt-level"), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&manifest_codegen_for(&manifest, "x86_64-linux", false), "opt-level"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "\"s\"") { nikaia_std::abort::assertion_failed("assert((manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"opt-level\"] ?? \"\") == \"\\\"s\\\"\")", None, &[("manifest_codegen_for(manifest, \"x86_64-linux\", false)[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let released = manifest_codegen_for(&manifest, "aarch64-linux", true);
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&released, "opt-level"), || "") == "3") { nikaia_std::abort::assertion_failed("assert((released[\"opt-level\"] ?? \"\") == \"3\")", None, &[("released[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&released, "opt-level"), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&released, "opt-level"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "3") { nikaia_std::abort::assertion_failed("assert((released[\"opt-level\"] ?? \"\") == \"3\")", None, &[("released[\"opt-level\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(released.len() == 1) { nikaia_std::abort::assertion_failed("assert(released.len() == 1)", None, &[("released.len()", (&&nikaia_std::abort::Operand(&(released.len() as i64))).shown()), ]) };
     if !(manifest_codegen_for(&manifest, "aarch64-linux", false).is_empty()) { nikaia_std::abort::assertion_failed("assert(manifest_codegen_for(manifest, \"aarch64-linux\", false).is_empty())", None, &[]) };
     Ok(())
@@ -703,7 +703,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
         },
     };
     let http = *nikaia_std::index::get(&manifest.dependencies, "http");
-    if !(nikaia_std::index::or(http.as_ref().and_then(|__nikaia_it| __nikaia_it.path.as_deref()), || "") == "../http") { nikaia_std::abort::assertion_failed("assert((http?.path ?? \"\") == \"../http\")", None, &[("http?.path ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(http.as_ref().and_then(|__nikaia_it| __nikaia_it.path.as_deref()), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(http.as_ref().and_then(|__nikaia_it| __nikaia_it.path.as_deref()), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "../http") { nikaia_std::abort::assertion_failed("assert((http?.path ?? \"\") == \"../http\")", None, &[("http?.path ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     if !(manifest_foreign_crates(&manifest).contains("hyper_shim")) { nikaia_std::abort::assertion_failed("assert(manifest_foreign_crates(manifest).contains(\"hyper_shim\"))", None, &[]) };
     Ok(())
 }
@@ -718,9 +718,9 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
         },
     };
     let compiler = *nikaia_std::index::get(&manifest.dependencies, "compiler");
-    if !(nikaia_std::index::or(compiler.as_ref().and_then(|__nikaia_it| __nikaia_it.lowered.as_deref()), || "") == "nikaia_compiler") { nikaia_std::abort::assertion_failed("assert((compiler?.lowered ?? \"\") == \"nikaia_compiler\")", None, &[("compiler?.lowered ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(compiler.as_ref().and_then(|__nikaia_it| __nikaia_it.lowered.as_deref()), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(compiler.as_ref().and_then(|__nikaia_it| __nikaia_it.lowered.as_deref()), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nikaia_compiler") { nikaia_std::abort::assertion_failed("assert((compiler?.lowered ?? \"\") == \"nikaia_compiler\")", None, &[("compiler?.lowered ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let json = *nikaia_std::index::get(&manifest.dependencies, "json");
-    if !(json.as_ref().and_then(|__nikaia_it| __nikaia_it.lowered.as_deref()).is_none()) { nikaia_std::abort::assertion_failed("assert(json?.lowered == null)", None, &[("json?.lowered", (&&nikaia_std::abort::Operand(&(json.as_ref().and_then(|__nikaia_it| __nikaia_it.lowered.as_deref())))).shown()), ]) };
+    match (&(json.as_ref().and_then(|__nikaia_it| __nikaia_it.lowered.as_deref())), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(json?.lowered == null)", None, &[("json?.lowered", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
@@ -781,7 +781,7 @@ pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::E
             return Ok(());
         },
     };
-    if !(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "") == "false") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"reentrancy-check\"] ?? \"\") == \"false\")", None, &[("manifest.build[\"reentrancy-check\"] ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "")))).shown()), ]) };
+    match (&(nikaia_std::index::or(*nikaia_std::index::get(&manifest.build, "reentrancy-check"), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "false") { nikaia_std::abort::assertion_failed("assert((manifest.build[\"reentrancy-check\"] ?? \"\") == \"false\")", None, &[("manifest.build[\"reentrancy-check\"] ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

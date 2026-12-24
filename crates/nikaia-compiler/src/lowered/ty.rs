@@ -1808,8 +1808,8 @@ pub(crate) fn ty_test_name(name: String) -> Ty { Ty::Named { name, args: vec![],
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for written in ["i32", "ref String", "String", "Vec[Row]", "HashMap[ref String, Stats]", "(Op, i64)", "Vec[(ref String, i64)]", "?"] {
         let ty = parse(written);
-        if !(AsRef::<str>::as_ref(&(ty.text())) == AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(ty.text() == written)", None, &[("ty.text()", (&&nikaia_std::abort::Operand(&(ty.text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) };
-        if !(parse(&ty.text()) == ty) { nikaia_std::abort::assertion_failed("assert(parse(ty.text()) == ty)", None, &[("parse(ty.text())", (&&nikaia_std::abort::Operand(&(parse(&ty.text())))).shown()), ("ty", (&&nikaia_std::abort::Operand(&(ty))).shown()), ]) };
+        match (&(ty.text()), ) { (__nikaia_left, ) => if !(AsRef::<str>::as_ref(&((*__nikaia_left))) == AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(ty.text() == written)", None, &[("ty.text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) } };
+        match (&(parse(&ty.text())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == ty) { nikaia_std::abort::assertion_failed("assert(parse(ty.text()) == ty)", None, &[("parse(ty.text())", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("ty", (&&nikaia_std::abort::Operand(&(ty))).shown()), ]) } };
     }
     Ok(())
 }
@@ -1818,8 +1818,8 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let pairs = nikaia_std::block::List::from_array_in([("&str", "ref String"), ("&String", "ref String"), ("&Stats", "ref Stats"), ("&mut sqlite3", "ref mut sqlite3"), ("&[u8]", "ref Array[u8]"), ("ref [u8]", "ref Array[u8]"), ("&$V", "ref $V"), ("HashMap[&str, Stats]", "HashMap[ref String, Stats]")], nikaia_std::block::place::Block);
     for (old, new) in pairs.iter() {
         let old = *old;let new = *new;
-        if !(parse(old) == parse(new)) { nikaia_std::abort::assertion_failed("assert(parse(old) == parse(new))", None, &[("parse(old)", (&&nikaia_std::abort::Operand(&(parse(old)))).shown()), ("parse(new)", (&&nikaia_std::abort::Operand(&(parse(new)))).shown()), ]) };
-        if !(parse(old).text() == new) { nikaia_std::abort::assertion_failed("assert(parse(old).text() == new)", None, &[("parse(old).text()", (&&nikaia_std::abort::Operand(&(parse(old).text()))).shown()), ("new", (&&nikaia_std::abort::Operand(&(new))).shown()), ]) };
+        match (&(parse(old)), &(parse(new)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parse(old) == parse(new))", None, &[("parse(old)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("parse(new)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+        match (&(parse(old).text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == new) { nikaia_std::abort::assertion_failed("assert(parse(old).text() == new)", None, &[("parse(old).text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("new", (&&nikaia_std::abort::Operand(&(new))).shown()), ]) } };
     }
     Ok(())
 }
@@ -1849,7 +1849,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    for written in ["fn()", "fn(ref Stats)", "fn(ref String, i64)", "fn(?)"] { if !(AsRef::<str>::as_ref(&(parse(written).text())) == AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(parse(written).text() == written)", None, &[("parse(written).text()", (&&nikaia_std::abort::Operand(&(parse(written).text()))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) }; }
+    for written in ["fn()", "fn(ref Stats)", "fn(ref String, i64)", "fn(?)"] { match (&(parse(written).text()), ) { (__nikaia_left, ) => if !(AsRef::<str>::as_ref(&((*__nikaia_left))) == AsRef::<str>::as_ref(&(written))) { nikaia_std::abort::assertion_failed("assert(parse(written).text() == written)", None, &[("parse(written).text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) } }; }
     Ok(())
 }
 
@@ -1860,7 +1860,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
         _ => vec![],
     };
     if !(params.len() == 1) { nikaia_std::abort::assertion_failed("assert(params.len() == 1)", None, &[("params.len()", (&&nikaia_std::abort::Operand(&(params.len() as i64))).shown()), ]) };
-    if !(*(&params[0]) == ty_test_view(String::from("Stats"))) { nikaia_std::abort::assertion_failed("assert(params[0] == ty_test_view(\"Stats\"))", None, &[("params[0]", (&&nikaia_std::abort::Operand(&(*(&params[0])))).shown()), ("ty_test_view(\"Stats\")", (&&nikaia_std::abort::Operand(&(ty_test_view(String::from("Stats"))))).shown()), ]) };
+    match (&(*(&params[0])), &(ty_test_view(String::from("Stats"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(params[0] == ty_test_view(\"Stats\"))", None, &[("params[0]", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("ty_test_view(\"Stats\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
@@ -1877,47 +1877,41 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(parse("$V") == Ty::Var { name: String::from("V"), view: false }) { nikaia_std::abort::assertion_failed("assert(parse(\"$V\") == …)", None, &[("parse(\"$V\")", (&&nikaia_std::abort::Operand(&(parse("$V")))).shown()), ("…", (&&nikaia_std::abort::Operand(&(Ty::Var { name: String::from("V"), view: false }))).shown()), ]) };
-    if !(parse("ref $V").text() == "ref $V") { nikaia_std::abort::assertion_failed("assert(parse(\"ref $V\").text() == \"ref $V\")", None, &[("parse(\"ref $V\").text()", (&&nikaia_std::abort::Operand(&(parse("ref $V").text()))).shown()), ]) };
-    if !(parse("$V").text() == "$V") { nikaia_std::abort::assertion_failed("assert(parse(\"$V\").text() == \"$V\")", None, &[("parse(\"$V\").text()", (&&nikaia_std::abort::Operand(&(parse("$V").text()))).shown()), ]) };
-    if !(parse("Entry[$V]").text() == "Entry[$V]") { nikaia_std::abort::assertion_failed("assert(parse(\"Entry[$V]\").text() == \"Entry[$V]\")", None, &[("parse(\"Entry[$V]\").text()", (&&nikaia_std::abort::Operand(&(parse("Entry[$V]").text()))).shown()), ]) };
-    if !(parse("fn(ref $V)").text() == "fn(ref $V)") { nikaia_std::abort::assertion_failed("assert(parse(\"fn(ref $V)\").text() == \"fn(ref $V)\")", None, &[("parse(\"fn(ref $V)\").text()", (&&nikaia_std::abort::Operand(&(parse("fn(ref $V)").text()))).shown()), ]) };
-    if !(parse("V") == ty_test_name(String::from("V"))) { nikaia_std::abort::assertion_failed("assert(parse(\"V\") == ty_test_name(\"V\"))", None, &[("parse(\"V\")", (&&nikaia_std::abort::Operand(&(parse("V")))).shown()), ("ty_test_name(\"V\")", (&&nikaia_std::abort::Operand(&(ty_test_name(String::from("V"))))).shown()), ]) };
+    match (&(parse("$V")), &(Ty::Var { name: String::from("V"), view: false }), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parse(\"$V\") == …)", None, &[("parse(\"$V\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("…", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(parse("ref $V").text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "ref $V") { nikaia_std::abort::assertion_failed("assert(parse(\"ref $V\").text() == \"ref $V\")", None, &[("parse(\"ref $V\").text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(parse("$V").text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "$V") { nikaia_std::abort::assertion_failed("assert(parse(\"$V\").text() == \"$V\")", None, &[("parse(\"$V\").text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(parse("Entry[$V]").text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "Entry[$V]") { nikaia_std::abort::assertion_failed("assert(parse(\"Entry[$V]\").text() == \"Entry[$V]\")", None, &[("parse(\"Entry[$V]\").text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(parse("fn(ref $V)").text()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "fn(ref $V)") { nikaia_std::abort::assertion_failed("assert(parse(\"fn(ref $V)\").text() == \"fn(ref $V)\")", None, &[("parse(\"fn(ref $V)\").text()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(parse("V")), &(ty_test_name(String::from("V"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parse(\"V\") == ty_test_name(\"V\"))", None, &[("parse(\"V\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("ty_test_name(\"V\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let bound = ty_test_bound("&HashMap[$K, $V]", "HashMap[&str, Stats]");
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "K") {
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "K") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || Ty::Unknown) == ty_test_view(String::from("str"))) { nikaia_std::abort::assertion_failed("assert((bound[\"K\"]?.clone() ?? Ty::Unknown) == ty_test_view(\"str\"))", None, &[("bound[\"K\"]?.clone() ?? Ty::Unknown", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "K") {
+    }, || Ty::Unknown)), &(ty_test_view(String::from("str"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((bound[\"K\"]?.clone() ?? Ty::Unknown) == ty_test_view(\"str\"))", None, &[("bound[\"K\"]?.clone() ?? Ty::Unknown", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("ty_test_view(\"str\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "V") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || Ty::Unknown)))).shown()), ("ty_test_view(\"str\")", (&&nikaia_std::abort::Operand(&(ty_test_view(String::from("str"))))).shown()), ]) };
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "V") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || Ty::Unknown) == ty_test_name(String::from("Stats"))) { nikaia_std::abort::assertion_failed("assert((bound[\"V\"]?.clone() ?? Ty::Unknown) == ty_test_name(\"Stats\"))", None, &[("bound[\"V\"]?.clone() ?? Ty::Unknown", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "V") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || Ty::Unknown)))).shown()), ("ty_test_name(\"Stats\")", (&&nikaia_std::abort::Operand(&(ty_test_name(String::from("Stats"))))).shown()), ]) };
+    }, || Ty::Unknown)), &(ty_test_name(String::from("Stats"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((bound[\"V\"]?.clone() ?? Ty::Unknown) == ty_test_name(\"Stats\"))", None, &[("bound[\"V\"]?.clone() ?? Ty::Unknown", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("ty_test_name(\"Stats\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let bound = ty_test_bound("&HashMap[$K, $V]", "HashMap[?, ?]");
-    if !(substitute(&parse("Entry[$V]"), &bound) == parse("Entry[?]")) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"Entry[$V]\"), bound) == parse(\"Entry[?]\"))", None, &[("substitute(parse(\"Entry[$V]\"), bound)", (&&nikaia_std::abort::Operand(&(substitute(&parse("Entry[$V]"), &bound)))).shown()), ("parse(\"Entry[?]\")", (&&nikaia_std::abort::Operand(&(parse("Entry[?]")))).shown()), ]) };
+    match (&(substitute(&parse("Entry[$V]"), &bound)), &(parse("Entry[?]")), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"Entry[$V]\"), bound) == parse(\"Entry[?]\"))", None, &[("substitute(parse(\"Entry[$V]\"), bound)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("parse(\"Entry[?]\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let none = ty_test_bound("&HashMap[$K, $V]", "Vec[i64]");
     if !(none.is_empty()) { nikaia_std::abort::assertion_failed("assert(none.len() == 0)", None, &[("none.len()", (&&nikaia_std::abort::Operand(&(none.len() as i64))).shown()), ]) };
-    if !(substitute(&parse("$V"), &none) == Ty::Unknown) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"$V\"), none) == Ty::Unknown)", None, &[("substitute(parse(\"$V\"), none)", (&&nikaia_std::abort::Operand(&(substitute(&parse("$V"), &none)))).shown()), ("Ty::Unknown", (&&nikaia_std::abort::Operand(&(Ty::Unknown))).shown()), ]) };
+    match (&(substitute(&parse("$V"), &none)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == Ty::Unknown) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"$V\"), none) == Ty::Unknown)", None, &[("substitute(parse(\"$V\"), none)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("Ty::Unknown", (&&nikaia_std::abort::Operand(&(Ty::Unknown))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let empty: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-    if !(substitute(&parse("$V"), &empty) == Ty::Unknown) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"$V\"), empty) == Ty::Unknown)", None, &[("substitute(parse(\"$V\"), empty)", (&&nikaia_std::abort::Operand(&(substitute(&parse("$V"), &empty)))).shown()), ("Ty::Unknown", (&&nikaia_std::abort::Operand(&(Ty::Unknown))).shown()), ]) };
-    if !(substitute(&parse("fn(&$V)"), &empty) == parse("fn(?)")) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"fn(&$V)\"), empty) == parse(\"fn(?)\"))", None, &[("substitute(parse(\"fn(&$V)\"), empty)", (&&nikaia_std::abort::Operand(&(substitute(&parse("fn(&$V)"), &empty)))).shown()), ("parse(\"fn(?)\")", (&&nikaia_std::abort::Operand(&(parse("fn(?)")))).shown()), ]) };
+    match (&(substitute(&parse("$V"), &empty)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == Ty::Unknown) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"$V\"), empty) == Ty::Unknown)", None, &[("substitute(parse(\"$V\"), empty)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("Ty::Unknown", (&&nikaia_std::abort::Operand(&(Ty::Unknown))).shown()), ]) } };
+    match (&(substitute(&parse("fn(&$V)"), &empty)), &(parse("fn(?)")), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(substitute(parse(\"fn(&$V)\"), empty) == parse(\"fn(?)\"))", None, &[("substitute(parse(\"fn(&$V)\"), empty)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("parse(\"fn(?)\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     if !(parse("$V").fits(&ty_test_name(String::from("i32")))) { nikaia_std::abort::assertion_failed("assert(parse(\"$V\").fits(ty_test_name(\"i32\")))", None, &[]) };
     if !(ty_test_name(String::from("i32")).fits(&parse("$V"))) { nikaia_std::abort::assertion_failed("assert(ty_test_name(\"i32\").fits(parse(\"$V\")))", None, &[]) };
     Ok(())
@@ -1926,22 +1920,19 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
 pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let at_entry = ty_test_bound("&HashMap[$K, $V]", "HashMap[&str, Stats]");
     let entry = substitute(&parse("Entry[$V]"), &at_entry);
-    if !(entry == parse("Entry[Stats]")) { nikaia_std::abort::assertion_failed("assert(entry == parse(\"Entry[Stats]\"))", None, &[("entry", (&&nikaia_std::abort::Operand(&(entry))).shown()), ("parse(\"Entry[Stats]\")", (&&nikaia_std::abort::Operand(&(parse("Entry[Stats]")))).shown()), ]) };
+    match (&(parse("Entry[Stats]")), ) { (__nikaia_right, ) => if !(entry == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(entry == parse(\"Entry[Stats]\"))", None, &[("entry", (&&nikaia_std::abort::Operand(&(entry))).shown()), ("parse(\"Entry[Stats]\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let at_and_modify = ty_test_bound("Entry[$V]", &entry.text());
     let lambda = substitute(&parse("fn(&$V)"), &at_and_modify);
-    if !(lambda == parse("fn(&Stats)")) { nikaia_std::abort::assertion_failed("assert(lambda == parse(\"fn(&Stats)\"))", None, &[("lambda", (&&nikaia_std::abort::Operand(&(lambda))).shown()), ("parse(\"fn(&Stats)\")", (&&nikaia_std::abort::Operand(&(parse("fn(&Stats)")))).shown()), ]) };
+    match (&(parse("fn(&Stats)")), ) { (__nikaia_right, ) => if !(lambda == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(lambda == parse(\"fn(&Stats)\"))", None, &[("lambda", (&&nikaia_std::abort::Operand(&(lambda))).shown()), ("parse(\"fn(&Stats)\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let bound = ty_test_bound("&Vec[$T]", "Vec[i64]");
-    if !(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "T") {
+    match (&(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "T") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || Ty::Unknown) == ty_test_name(String::from("i64"))) { nikaia_std::abort::assertion_failed("assert((bound[\"T\"]?.clone() ?? Ty::Unknown) == ty_test_name(\"i64\"))", None, &[("bound[\"T\"]?.clone() ?? Ty::Unknown", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(match *nikaia_std::index::get(&bound, "T") {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || Ty::Unknown)))).shown()), ("ty_test_name(\"i64\")", (&&nikaia_std::abort::Operand(&(ty_test_name(String::from("i64"))))).shown()), ]) };
+    }, || Ty::Unknown)), &(ty_test_name(String::from("i64"))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((bound[\"T\"]?.clone() ?? Ty::Unknown) == ty_test_name(\"i64\"))", None, &[("bound[\"T\"]?.clone() ?? Ty::Unknown", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("ty_test_name(\"i64\")", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 

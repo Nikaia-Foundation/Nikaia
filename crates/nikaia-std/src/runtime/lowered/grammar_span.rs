@@ -91,16 +91,16 @@ pub(crate) fn under_caret(out: &str) -> Option<scalar> {
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let src: String = String::from("let x = 1;\nlet yy = 2;\n");
     let start = line_column(&src, 0);
-    if !(start == (1, 1)) { nikaia_std::abort::assertion_failed("assert(start == (1, 1))", None, &[("start", (&&nikaia_std::abort::Operand(&(start))).shown()), ("(1, 1)", (&&nikaia_std::abort::Operand(&((1, 1)))).shown()), ]) };
+    match (&((1, 1)), ) { (__nikaia_right, ) => if !(start == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(start == (1, 1))", None, &[("start", (&&nikaia_std::abort::Operand(&(start))).shown()), ("(1, 1)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let x = line_column(&src, 4);
-    if !(x == (1, 5)) { nikaia_std::abort::assertion_failed("assert(x == (1, 5))", None, &[("x", (&&nikaia_std::abort::Operand(&(x))).shown()), ("(1, 5)", (&&nikaia_std::abort::Operand(&((1, 5)))).shown()), ]) };
+    match (&((1, 5)), ) { (__nikaia_right, ) => if !(x == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(x == (1, 5))", None, &[("x", (&&nikaia_std::abort::Operand(&(x))).shown()), ("(1, 5)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let yy = line_column(&src, 15);
-    if !(yy == (2, 5)) { nikaia_std::abort::assertion_failed("assert(yy == (2, 5))", None, &[("yy", (&&nikaia_std::abort::Operand(&(yy))).shown()), ("(2, 5)", (&&nikaia_std::abort::Operand(&((2, 5)))).shown()), ]) };
+    match (&((2, 5)), ) { (__nikaia_right, ) => if !(yy == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(yy == (2, 5))", None, &[("yy", (&&nikaia_std::abort::Operand(&(yy))).shown()), ("(2, 5)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let two: String = String::from("alpha\nbeta gamma\n");
     let text = span_text(&two, 11, 16);
     if !(text == "gamma") { nikaia_std::abort::assertion_failed("assert(text == \"gamma\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     let places = span_line_columns(&two, 11, 16);
-    if !(places == ((2, 6), (2, 11))) { nikaia_std::abort::assertion_failed("assert(places == ((2, 6), (2, 11)))", None, &[("places", (&&nikaia_std::abort::Operand(&(places))).shown()), ("((2, 6), (2, 11))", (&&nikaia_std::abort::Operand(&(((2, 6), (2, 11))))).shown()), ]) };
+    match (&(((2, 6), (2, 11))), ) { (__nikaia_right, ) => if !(places == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(places == ((2, 6), (2, 11)))", None, &[("places", (&&nikaia_std::abort::Operand(&(places))).shown()), ("((2, 6), (2, 11))", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let out = span_caret(&two, 11, 16);
     if !(out == "   2 | beta gamma\n            ^^^^^") { nikaia_std::abort::assertion_failed("assert(out == \"   2 | beta gamma\\n            ^^^^^\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
@@ -111,20 +111,20 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let text = span_text(&src, 8, 12);
     if !(text == "beta") { nikaia_std::abort::assertion_failed("assert(text == \"beta\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     let places = span_line_columns(&src, 8, 12);
-    if !(places == ((2, 3), (2, 7))) { nikaia_std::abort::assertion_failed("assert(places == ((2, 3), (2, 7)))", None, &[("places", (&&nikaia_std::abort::Operand(&(places))).shown()), ("((2, 3), (2, 7))", (&&nikaia_std::abort::Operand(&(((2, 3), (2, 7))))).shown()), ]) };
+    match (&(((2, 3), (2, 7))), ) { (__nikaia_right, ) => if !(places == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(places == ((2, 3), (2, 7)))", None, &[("places", (&&nikaia_std::abort::Operand(&(places))).shown()), ("((2, 3), (2, 7))", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let place = line_column("füür x", 6);
-    if !(place == (1, 5)) { nikaia_std::abort::assertion_failed("assert(place == (1, 5))", None, &[("place", (&&nikaia_std::abort::Operand(&(place))).shown()), ("(1, 5)", (&&nikaia_std::abort::Operand(&((1, 5)))).shown()), ]) };
+    match (&((1, 5)), ) { (__nikaia_right, ) => if !(place == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(place == (1, 5))", None, &[("place", (&&nikaia_std::abort::Operand(&(place))).shown()), ("(1, 5)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let src: String = String::from("ab\n");
     let place = line_column(&src, 999);
-    if !(place == (2, 1)) { nikaia_std::abort::assertion_failed("assert(place == (2, 1))", None, &[("place", (&&nikaia_std::abort::Operand(&(place))).shown()), ("(2, 1)", (&&nikaia_std::abort::Operand(&((2, 1)))).shown()), ]) };
+    match (&((2, 1)), ) { (__nikaia_right, ) => if !(place == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(place == (2, 1))", None, &[("place", (&&nikaia_std::abort::Operand(&(place))).shown()), ("(2, 1)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let text = span_text(&src, 1, 999);
     if !(text == "b\n") { nikaia_std::abort::assertion_failed("assert(text == \"b\\n\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     Ok(())
@@ -160,7 +160,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     let out = caret(&src, 200, 1);
     let (text, _) = nikaia_std::index::or(out.split_once("\n"), || ("", ""));
     if !(text.contains('…') && text.ends_with('…')) { nikaia_std::abort::assertion_failed("assert(text.contains(\"…\") && text.ends_with(\"…\"); message: text)", Some(&(nikaia_std::text::escape_control(&format!("{}", text)))), &[]) };
-    if !((text.chars().count() as i64) <= unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }) { nikaia_std::abort::assertion_failed("assert(text.scalars.count() <= 96 + \"   1 | \".bytes.len() + 2; message: text)", Some(&(nikaia_std::text::escape_control(&format!("{}", text)))), &[("text.scalars.count()", (&&nikaia_std::abort::Operand(&(text.chars().count() as i64))).shown()), ("96 + \"   1 | \".bytes.len() + 2", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }))).shown()), ]) };
+    match ((text.chars().count() as i64), ) { (__nikaia_left, ) => if !((__nikaia_left) <= unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }) { nikaia_std::abort::assertion_failed("assert(text.scalars.count() <= 96 + \"   1 | \".bytes.len() + 2; message: text)", Some(&(nikaia_std::text::escape_control(&format!("{}", text)))), &[("text.scalars.count()", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("96 + \"   1 | \".bytes.len() + 2", (&&nikaia_std::abort::Operand(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(96, "   1 | ".as_bytes().len() as i64), 2) }))).shown()), ]) } };
     let under = nikaia_std::index::or(under_caret(&out), || ' '.into());
     if !(under == 'X') { nikaia_std::abort::assertion_failed("assert(under == 'X')", None, &[("under", (&&nikaia_std::abort::Operand(&(under))).shown()), ]) };
     Ok(())
