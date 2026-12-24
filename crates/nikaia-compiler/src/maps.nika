@@ -1961,12 +1961,15 @@ pub fn mp_analyse(
 	}
 	let mut callees: collections::BTreeMap[String, MpFnMaps] = collections::BTreeMap()
 	let mut out: Vec[MpFnMaps] = []
+	// A round reads its callees' groups and what they put in (`callee_adds`),
+	// so it is the last one only when neither changed: the groups may settle
+	// a round before the keys of a callee's callee are known.
 	for _ in 0..<6 {
 		out = mp_pass(held, structs, reached, key, arity, callees, pending)
 		let mut changed = false
 		for f in out {
 			match callees[f.key] {
-				prior => if prior.shape.groups != f.shape.groups {
+				prior => if prior.shape.groups != f.shape.groups || prior.adds != f.adds {
 					changed = true
 				},
 				null => {

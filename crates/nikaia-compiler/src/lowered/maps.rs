@@ -1327,7 +1327,7 @@ pub fn mp_analyse(held: &MpHeld<'_>, reached: &collections::BTreeSet<String>, ke
         let mut changed = false;
         for f in out.iter() {
             match *nikaia_std::index::get(&callees, &f.key) {
-                Some(prior) => { if prior.shape.groups != f.shape.groups { changed = true; } },
+                Some(prior) => { if prior.shape.groups != f.shape.groups || prior.adds != f.adds { changed = true; } },
                 None => { changed = true; },
             }
         }
