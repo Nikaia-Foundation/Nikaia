@@ -1,0 +1,49 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 990 (ledger 985), overflow 1015 (ledger 1005)
+  emit_contracts.nika index 1 (ledger 0)
+  rebuilds.nika index 4 (ledger 0), overflow 10 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+5534f3e7e5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+98cc0e7346 A function that rebuilds its list writes into the list's buffer at the caller's last use (ADR-views-v5 D36)
+c307863547 ADR-views-v5 D36: the decided text, taken over as it stands on queue/memory-gaps
+994a2f1aca benches/wasm counts Nikaia and Rust in WebAssembly beside the native figures
+deae8e32e7 A library's entry point lends the bytes it only reads, without copying them first
+9053536e25 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5aaeeaecc7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+cf641d48a0 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f46be29930 io::byte_lines and io::read_line search a long line for its end once, not once a read
+9a99f1d7c5 fannkuch-redux: speed.nika hands par_iter n (n-1) blocks instead of n
+a98207bfdd simd: a select of sixteen byte lanes is one pblendvb where the CPU level has SSE4.1
+75e72067d6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d9790e12d5 A ledger's method index splits each key at one character, so check.gate is back under the perf gate's limit
+228192e716 Merge red/batchE into the performance lane: the warnings census leaves out a `warn` package's unproved claims
+dda5a0c268 ledgers: regenerate for the tree under test
+5c84903820 The warnings batch E left above the census are fixed: needless clones, and gate.nika runs logic-sound by the built compiler's literal path
+a931289924 Merge red/batchE into the performance lane: its fixed point after the warnings
+417c9b7ef5 Merge red/batchE into the performance lane: the fixes for batch E's red checks
+a4487ff34d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a4c99ba130 bench-history: the run ends red when a count failed, naming the counts
+3ec1dd9038 The pc-omits test starts its programs with `process::command` (ADR-process-command-v1); lowered output regenerated for the rebased tree
+4100cb94a0 Benches: the Rust references link glibc statically, and game and yaml count Nikaia's default build, checks off as a second row
+107555bb63 A mapped file handed to a method that reads its Bytes is lent, and a result from a lent list and a struct handed over names one lifetime (both were NK1343)
+8aacc84903 A static link that fails on a library its `.pc` omits is linked again dynamically, with NK1266 (ADR-static-link-v1 D2)
+3888e61d7a `xs[i].field ?? other` reads the text a list's element holds, and is NK1131 where it would move the field out (was NK1343)
+7c950bd974 Known defect: a static link that fails on a dependency the `.pc` omits stops the build with NK1343 (#4597)
+23d3847fa5 Perf gate: each row is counted with an empty user cache of its own, not the caller's
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-4750.md
+/home/user/Nikaia/docs/briefs/performance/issue-4750.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-4760.md
+/home/user/Nikaia/docs/briefs/performance/issue-4760.md.report.md
