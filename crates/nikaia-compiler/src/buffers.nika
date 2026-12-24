@@ -5361,6 +5361,22 @@ fn origins_of(
 			origins_of(rhs, ask, holes_of, unaliased, walk)
 			none
 		}
+		// **A `return` inside an expression hands back what a `return`
+		// statement does** (`?? return made(k)`): its views leave with the
+		// caller's keep, and nothing of it is the expression's value.
+		Expr::Return(value, _) => {
+			let returned = value ?? return none
+			let handed = origins_of(returned, ask, holes_of, unaliased, walk)
+			if walk.result_carries && !is_the_buffer(returned, ask, walk) {
+				escape_all(handed, Escape::Returned, walk)
+			}
+			none
+		}
+		// A thrown value's call keeps into this frame (#3731).
+		Expr::Throw(thrown, _) => {
+			origins_of(thrown, ask, holes_of, unaliased, walk)
+			none
+		}
 		else => none,
 	}
 }

@@ -3212,6 +3212,18 @@ pub(crate) fn origins_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_
             origins_of(rhs, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             none
         },
+        Expr::Return(value, _) => {
+            let value = nikaia_std::boxed::open(value);
+            let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return none };
+            let handed = origins_of(returned, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            if walk.result_carries && !is_the_buffer(returned, ask, &walk) { escape_all(&handed, &Escape::Returned, walk); }
+            none
+        },
+        Expr::Throw(thrown, _) => {
+            let thrown = nikaia_std::boxed::open(thrown);
+            origins_of(thrown, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            none
+        },
         _ => none,
     }
 }
