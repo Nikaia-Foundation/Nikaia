@@ -78,6 +78,9 @@ pub struct VcAsk {
 	/// The values lent into a `ref` field of a struct literal, by their
 	/// nodes (`lent_fields`, ADR-views-v5 D5, #3019).
 	pub lent_fields: ref collections::BTreeSet[i64],
+	/// The names and calls read as a copy that holds no view, by their
+	/// nodes (`copied_apart`, ADR-387 D1, #4817): no view of their source.
+	pub copied: ref collections::BTreeSet[i64],
 }
 
 struct VcView {
@@ -1414,6 +1417,9 @@ fn vc_view_of(
 		Expr::StructLit { fields, .. } => {
 			let mut held: VcView? = null
 			for field in fields {
+				if field.value != null && ask.copied.contains(node_key(field.value ?? continue)) {
+					continue
+				}
 				let mut part = match field.value {
 					// `Line { text }` takes the variable `text`.
 					null => {
@@ -2406,6 +2412,11 @@ fn vc_let(
 			}
 		}
 	}
+	// **A copy that holds no view reads nothing of its source** (ADR-387 D1,
+	// #4817): `let d: P = same(r)` leaves `r` free to change.
+	if ask.copied.contains(node_key(value)) {
+		return
+	}
 	match vc_view_of(at, name, value, views, ask) {
 		null => {}
 		view => {
@@ -2509,6 +2520,9 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 					null => out.push((label.clone(), f"{name}.{label}", -1)),
 					given => {
 						let item = given ?? continue
+						if ask.copied.contains(node_key(item)) {
+							continue
+						}
 						out.push((
 							vc_variable(item, ask) ?? continue,
 							f"{name}.{label}",
@@ -2520,11 +2534,17 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 		}
 		Expr::Tuple(items, _) => {
 			for item in items {
+				if ask.copied.contains(node_key(item)) {
+					continue
+				}
 				out.push((vc_variable(item, ask) ?? continue, name.clone(), node_key(item)))
 			}
 		}
 		Expr::ListLit { items, .. } => {
 			for item in items {
+				if ask.copied.contains(node_key(item)) {
+					continue
+				}
 				out.push((vc_variable(item, ask) ?? continue, name.clone(), node_key(item)))
 			}
 		}

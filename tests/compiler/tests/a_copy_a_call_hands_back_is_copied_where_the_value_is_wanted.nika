@@ -1,4 +1,4 @@
-// Known defect: a copy handed back by a call is refused as a view where the value is wanted (#4817)
+// A copy a call hands back is copied where the value is wanted (ADR-387 D1, #4817).
 struct P {
 	a: i64,
 }
@@ -54,13 +54,17 @@ fn bump(p: P?) -> i64 {
 }
 
 /// A list of values takes a copy of a view, a call's or a name's.
-fn lists(v: Vec[P]) -> i64 {
+fn lists(v: Vec[P]) -> i64 throws {
 	let r: ref P = v[0]
 	let mut mixed = [same(r), P { a: 2 }]
 	mixed[0].a = 10
 	let named = [P { a: 2 }, r]
 	let declared: Vec[P] = [r]
 	let counted: Array[P, 2] = [same(r), r]
+	let mut maybe: Vec[P?] = [same(r)]
+	maybe.push(r)
+	maybe.push(same(r))
+	println(maybe.len())
 	return mixed[0].a + named[1].a + declared[0].a + counted[0].a + counted[1].a
 }
 
@@ -72,8 +76,9 @@ fn main() throws {
 	let mut three: P = same(q)
 	three.a = 5
 	let mut four = P { a: 1 }
-	four = same(q)
 	four.a = 6
+	println(four.a)
+	four = same(q)
 	println(f"{one.a} {bump(two)} {three.a} {four.a} {q.a}")
 	let mut five = same(q)
 	five.a = 9
@@ -84,7 +89,7 @@ fn main() throws {
 	pushed.push(checked(q))
 	println(f"{five.a} {listed.len()} {pushed.len()} {pushed[2].a} {q.a}")
 	let pair: (P, i64) = (same(q), 1)
-	let held = E::Held(same(q))
+	let held = if q.a > 0 { E::Held(same(q)) } else { E::Empty }
 	let seen = match held {
 		E::Held(p) => p.a,
 		E::Empty => 0,

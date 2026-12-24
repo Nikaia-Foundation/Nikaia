@@ -553,6 +553,7 @@ pub trait CheckWalkedPasses {
 		cut_gives: ref collections::BTreeSet[i64],
 		positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
 		lent_fields: ref collections::BTreeSet[i64],
+		copied: ref collections::BTreeSet[i64],
 	) -> Vec[CheckFinding] sync
 	/// The buffer plans, kept for the emitter where they are made against
 	/// `std` alone, as it makes them (#727), and the tether's refusals
@@ -662,6 +663,7 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 		state.facts.cut_gives,
 		state.facts.pos_views,
 		state.facts.lent_fields,
+		state.facts.copied_apart,
 	))
 	// A view handed back that points into a buffer the body owns (`NK2303`).
 	let (plans, refused) = passes.tethered()

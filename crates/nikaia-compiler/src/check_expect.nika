@@ -114,6 +114,12 @@ fn expect_code(what: String) -> String sync {
 	}
 }
 
+/// Whether a tuple's part already is what its place wants: that type, or a
+/// number written there, which takes the place's (ADR-285 D24).
+fn expect_part_stays(found: ref Ty, want: ref Ty) -> bool sync {
+	return found == want || found.is_open() && found.fits(want)
+}
+
 impl CheckState {
 	/// **A float written out beyond the `f32` range, in an `f32` place**
 	/// (Part I 2.2, ADR-285 D33, #737): `NK1116`, as for `as f32`.
@@ -276,8 +282,9 @@ impl CheckState {
 
 	/// **A view of a value that copies, where the value is wanted** (ADR-387
 	/// D1, widening ADR-233 D4 from a call to every such place): a name of a
-	/// `ref C` where a `C` or a `C?` is wanted is copied out of, `*name`
-	/// below. A `*` on what an operator made is not Rust, so only a name.
+	/// `ref C`, or a call that hands one back (#4817), where a `C` or a `C?`
+	/// is wanted is copied out of, `*name` and `*same(d)` below. A `*` on
+	/// what an operator made is not Rust, so only these.
 	fn a_view_copied_out(
 		ref mut self,
 		world: ref CheckWorld,
@@ -288,6 +295,8 @@ impl CheckState {
 		let given = value ?? return false
 		let named = match given {
 			Expr::Variable(_, _) => true,
+			Expr::Call { .. } => true,
+			Expr::MethodCall { .. } => true,
 			Expr::Tuple(parts, _) => return self.a_tuple_copied_out(world, found, want, parts),
 			else => false,
 		}
@@ -307,7 +316,10 @@ impl CheckState {
 		// so `return known` reads an `Option<u32>`, not an `Option<&u32>`.
 		let symbol = match given {
 			Expr::Variable(symbol, _) => symbol,
-			else => return true,
+			else => {
+				self.copied_out_at(given, value_of)
+				return true
+			},
 		}
 		let local = self.binding(world.words.resolve(symbol).clone())
 		if local != null {
@@ -316,12 +328,21 @@ impl CheckState {
 				return true
 			}
 		}
-		self.facts.copied_views.insert(id_of(given) as i64)
+		self.copied_out_at(given, value_of)
 		return true
 	}
 
+	/// The copy `given` is read as, a `copied`, and whether it stands apart
+	/// from what it was made from.
+	fn copied_out_at(ref mut self, given: ref Expr, copied: ref Ty) sync {
+		self.facts.copied_views.insert(id_of(given) as i64)
+		if !self.copy_holds_a_view(copied, 0) {
+			self.facts.copied_apart.insert(id_of(given) as i64)
+		}
+	}
+
 	/// **A tuple literal whose named parts are views of values that copy**
-	/// (ADR-387 D1, #2738): each such part is copied out as a lone name is,
+	/// (ADR-387 D1, #2738): each such part is copied out as a lone name or call is,
 	/// `(self, false)` from a `self` of `u64` where a `(u64, bool)` is
 	/// wanted; every other part already is what is wanted.
 	fn a_tuple_copied_out(
@@ -345,9 +366,11 @@ impl CheckState {
 		let mut copied = false
 		let mut at = 0
 		for part in parts {
-			if found_parts[at] != want_parts[at] {
+			if !expect_part_stays(found_parts[at], want_parts[at]) {
 				let named = match part {
 					Expr::Variable(_, _) => true,
+					Expr::Call { .. } => true,
+					Expr::MethodCall { .. } => true,
 					else => false,
 				}
 				if !named
@@ -364,7 +387,7 @@ impl CheckState {
 		}
 		at = 0
 		for part in parts {
-			if found_parts[at] != want_parts[at] {
+			if !expect_part_stays(found_parts[at], want_parts[at]) {
 				let one: Expr? = part.clone()
 				self.a_view_copied_out(world, found_parts[at], want_parts[at], one)
 			}

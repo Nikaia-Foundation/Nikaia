@@ -298,6 +298,11 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr_as_written_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let key = node_key(node);
+        if self.facts.copied_views.contains(&key) && !self.facts.copied_args.contains(&key) {
+            let a_call = matches!(node, Expr::Call { .. } | Expr::MethodCall { .. });
+            if a_call { out.push("*"); }
+        }
         if self.facts.kept_text_bytes.contains(&node_key(node)) {
             if self.facts.counted_cuts.contains(&node_key(node)) && self.emit_cut_has_an_owner(world, node, scope) {
                 self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)?;

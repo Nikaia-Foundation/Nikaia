@@ -1,0 +1,28 @@
+// A copy taken of a view that holds none itself reads nothing of its source,
+// which may be changed while the copy is used (ADR-387 D1, #4817).
+
+struct P {
+	a: i64,
+}
+
+struct H {
+	p: P,
+}
+
+fn same(p: P) -> P {
+	return p
+}
+
+fn main() throws {
+	let mut v: Vec[P] = [P { a: 3 }]
+	let h = H { p: same(v[0]) }
+	let l: Vec[P] = [same(v[0]), P { a: 9 }]
+	let t: (P, i64) = (same(v[0]), 1)
+	let o: P? = same(v[0])
+	v.push(P { a: 4 })
+	v[0].a = 8
+	println(h.p.a)
+	println(l[0].a)
+	println(t.0.a)
+	println((o ?? P { a: 0 }).a)
+}

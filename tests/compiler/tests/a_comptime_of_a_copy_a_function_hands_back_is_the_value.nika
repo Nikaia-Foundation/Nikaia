@@ -1,4 +1,4 @@
-// Known defect: a `comptime` of a `time::Duration` handed back by a function is refused as a view (#4817)
+// A `comptime` of a copy a function hands back is the value (ADR-387 D1, #4817).
 use std::time
 
 struct P {

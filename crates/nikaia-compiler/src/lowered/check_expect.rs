@@ -78,6 +78,10 @@ pub(crate) fn expect_code(what: &str) -> String {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn expect_part_stays(found: &Ty, want: &Ty) -> bool { found == want || found.is_open() && found.fits(want) }
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -172,6 +176,8 @@ impl CheckState {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
         let named = match given {
             Expr::Variable(_, _) => true,
+            Expr::Call { .. } => true,
+            Expr::MethodCall { .. } => true,
             Expr::Tuple(parts, _) => return self.a_tuple_copied_out(world, found, want, parts),
             _ => false,
         };
@@ -184,15 +190,24 @@ impl CheckState {
         if !wanted { return false; }
         let symbol = match given {
             Expr::Variable(symbol, _) => { let symbol = *symbol; symbol },
-            _ => return true,
+            _ => {
+                self.copied_out_at(given, &value_of);
+                return true;
+            },
         };
         let local = self.binding(&nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
         if local.is_some() {
             let bound: CheckLocal = match local { Some(__nikaia_value) => __nikaia_value, None => return true };
             if self.flow.declared_options.contains(&bound.id) { return true; }
         }
-        self.facts.copied_views.insert(id_of(given) as i64);
+        self.copied_out_at(given, &value_of);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn copied_out_at(&mut self, given: &Expr, copied: &Ty) {
+        self.facts.copied_views.insert(id_of(given) as i64);
+        if !self.copy_holds_a_view(copied, 0) { self.facts.copied_apart.insert(id_of(given) as i64); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -210,8 +225,8 @@ impl CheckState {
         let mut copied = false;
         let mut at: i64 = 0;
         for part in parts.iter() {
-            if *unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) } != *unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) } {
-                let named = matches!(part, Expr::Variable(_, _));
+            if !expect_part_stays(unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) }) {
+                let named = matches!(part, Expr::Variable(_, _) | Expr::Call { .. } | Expr::MethodCall { .. });
                 if !named || !self.a_view_that_copies(world, unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) }) || unviewed_type(unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) }) != *unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) } { return false; }
                 copied = true;
             }
@@ -220,7 +235,7 @@ impl CheckState {
         if !copied { return false; }
         at = 0;
         for part in parts.iter() {
-            if *unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) } != *unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) } {
+            if !expect_part_stays(unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) }) {
                 let one: Option<Expr> = Some(part.clone());
                 self.a_view_copied_out(world, unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) }, (one).as_ref());
             }

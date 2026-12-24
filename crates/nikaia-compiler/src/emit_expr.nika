@@ -554,6 +554,20 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **A call that hands back a view of a value that copies, where the
+		// value is wanted** (ADR-387 D1, #4817): copied out of what it hands
+		// back, inside the wrap its slot asks for. A name writes its own `*`.
+		let key = node_key(node)
+		if self.facts.copied_views.contains(key) && !self.facts.copied_args.contains(key) {
+			let a_call = match node {
+				Expr::Call { .. } => true,
+				Expr::MethodCall { .. } => true,
+				else => false,
+			}
+			if a_call {
+				out.push("*")
+			}
+		}
 		if self.facts.kept_text_bytes.contains(node_key(node)) {
 			// **A cut of a `Bytes` kept is the same owner at a count**
 			// (ADR-373 D1, D3, #2190); a text's bytes are copied (ADR-320 D11).
