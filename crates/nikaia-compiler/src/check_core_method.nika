@@ -935,6 +935,31 @@ fn check_core_method_views_self(contract: ref FnContract?) -> bool sync {
 	return found.borrows.contains("self")
 }
 
+/// **Whether `get` on this type points into it** (#4921): the element or the
+/// value of a `std` container that keeps it whole. A view it holds, a number
+/// and any other value that copies are copied out.
+fn check_core_method_gets_a_view(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+) -> bool sync {
+	return match on {
+		Ty::Named { name, args, .. } => {
+			if args.len() == 0 || !is_a_container_name(name) {
+				return false
+			}
+			let held = args[args.len() as i64 - 1]
+			match held {
+				Ty::Named { name: item, .. } => !held.is_a_view()
+					&& !state.copied(world, held)
+					&& !state.copies_in_the_package.contains(item),
+				else => false,
+			}
+		}
+		else => false,
+	}
+}
+
 fn check_core_method_called[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1095,13 +1120,14 @@ fn check_core_method_called[H: CheckHost](
 		// **A view field read is a copy of the view** (ADR-views-v5 D5,
 		// #3529): `self.rest.before(m)` points into what `rest` views, not
 		// into `self`, so a new value of `self.rest` leaves it alone. Marked
-		// by the receiver's node beside the call's.
+		// by the receiver's node beside the call's. So is an element that is
+		// one, `parts[0].trim()` over a `Vec[ref String]` (#4921).
 		let a_view = match on {
 			Ty::Named { view, .. } => view,
 			else => false,
 		}
 		match receiver {
-			Expr::Field { .. } => {
+			Expr::Field { .. } | Expr::Index { .. } => {
 				if a_view {
 					state.facts.receiver_views.insert(id_of(receiver) as i64)
 				}
@@ -1337,6 +1363,10 @@ fn check_core_method_called[H: CheckHost](
 	// so handing `r` to a `keep` parameter while `a` is used is NK2305.
 	let own_callee: String = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
 	if check_core_method_views_self(world.own.functions[own_callee]) {
+		state.facts.receiver_views.insert(id_of(expr) as i64)
+		state.holds_views_itself(receiver, on)
+	}
+	if name == "get" && check_core_method_gets_a_view(state, world, on) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 	}
 	// **A method of a seen value is the held value's** (ADR-281 D23, #2334):

@@ -666,6 +666,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.flow.call_written = String::from("");
     check_core_call_options_handed_over(state, world, contract, name, config, &typed_options, span);
     check_core_call_copied_whole(state, world, key, args, found, name, span);
+    if !contract.borrows.is_empty() { check_core_call_held_views(state, args, found); }
     let mut bound = argument_bindings(contract, found);
     check_arguments_owned_literals_bind(&state, contract, args, &mut bound);
     let unmet = bindings_read_off_impls(world, key, &mut bound);
@@ -676,6 +677,23 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     check_core_call_on_weighed_through(state, key, &bound);
     let typed: Ty = nikaia_std::index::or(constructed, || substitute(&result, &bound).into());
     state.stamped_through(contract, found, false, typed)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_held_views(state: &mut CheckState, args: &[Expr], found: &[Ty]) {
+    for (given, ty) in args.iter().zip(found.iter()) {
+        state.holds_views_itself(given, ty);
+        let a_view = match ty {
+            Ty::Named { view, .. } => { let view = *view; view },
+            _ => false,
+        };
+        if !a_view { continue; }
+        match given {
+            Expr::Field { .. } | Expr::Index { .. } => { state.facts.receiver_views.insert(id_of(given) as i64); },
+            _ => { },
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

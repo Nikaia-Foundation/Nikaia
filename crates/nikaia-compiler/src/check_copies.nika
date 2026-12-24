@@ -379,6 +379,23 @@ impl CheckState {
 		}
 	}
 
+	/// **What a call is made on or handed holds views itself** (#4921): a
+	/// view the call hands back of it, `l.peek()` over a `rest: ref String`,
+	/// may point into what those view and not into `l`, so the change walk is
+	/// not sure of it. Marked by the node of what is given.
+	fn holds_views_itself(ref mut self, given: ref Expr, ty: ref Ty) sync {
+		let holds = match ty {
+			Ty::Named { name, args, .. } => self.copy_holds_a_view(
+				Ty::Named { name: name.clone(), args: args.clone(), view: false },
+				0,
+			),
+			else => self.copy_holds_a_view(ty, 0),
+		}
+		if holds {
+			self.facts.view_holders.insert(id_of(given) as i64)
+		}
+	}
+
 	/// [`copy_layout`] of a struct or a tuple made of `parts`.
 	fn copy_layout_of_parts(ref self, parts: ref Vec[Ty], depth: i64) -> (i64, i64)? sync {
 		let mut at: i64 = 0

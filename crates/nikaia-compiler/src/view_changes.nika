@@ -63,11 +63,15 @@ pub struct VcAsk {
 	/// The `let mut`s that bind a mutable view of an element or a field of a
 	/// `mut` place, by the id of the value (`mut_view_reads`, #959, #962).
 	pub mut_viewed: ref collections::BTreeSet[i64],
-	/// The calls of a text method whose result is a view of the text it is
-	/// called on, by the call's node (`receiver_views`, #1478), and the
-	/// receivers among them that read a view field, by the receiver's node
-	/// (#3529).
+	/// The calls whose result is a view of what they are called on, by the
+	/// call's node (`receiver_views`, #1478): a text method, a `get` of an
+	/// element that is not copied out, and a method written `from self`; and
+	/// the fields and elements read there, or handed to a call its result
+	/// views, that hold a view themselves, by their own nodes (#3529, #4921).
 	pub receiver_views: ref collections::BTreeSet[i64],
+	/// What such a call is made on or handed whose type holds views itself, by
+	/// its own node (`view_holders`, #4921).
+	pub view_holders: ref collections::BTreeSet[i64],
 	/// The cuts a `let mut` changes that take their source's own buffer, by
 	/// the node of the cut (`cut_gives`, ADR-text-representation-v2 D32, #2243).
 	pub cut_gives: ref collections::BTreeSet[i64],
@@ -113,6 +117,12 @@ struct VcView {
 	/// arm's name), watched only by a call that changes the place and is
 	/// handed it (ADR-views-v5 D11, #1300); its later uses are not followed.
 	lent_only: bool,
+	/// Whether it may not point into its roots at all (#4921): a `get` the
+	/// checker did not say points into what it is called on (`receiver_views`),
+	/// since a held view or a number is copied out, or a view handed back of
+	/// what holds views itself (`view_holders`). No call is refused for one
+	/// it makes, nor is a value made of one followed.
+	unsure: bool,
 	/// Whether it is a raw pointer into a place (`raw::address(xs[0])`,
 	/// ADR-pointers-v1 D4): a change other than through it, a move of the
 	/// place and a new value of it each end it, and a use afterwards is
@@ -179,6 +189,10 @@ struct VcCall {
 	/// it names one (#1300).
 	receiver_read: Vec[i64],
 	paths: Vec[String],
+	/// At a method call, each argument made in the call that may be a view,
+	/// by position (#4921): it is read before the receiver is lent, but what
+	/// it points into is lent on for the call.
+	made: Vec[(i64, Expr)],
 	/// At a function call, each root handed to a `mut` parameter with the
 	/// place it is handed (#3181): the call changes that place, so no loop
 	/// around it lends it.
@@ -549,10 +563,15 @@ fn vc_call_at(
 			// lent; a place read or a lambda is read while it is (#1300).
 			let path = vc_path_of(receiver, ask.names)
 			let mut receiver_read: Vec[i64] = []
+			let mut made: Vec[(i64, Expr)] = []
 			if path != "" {
 				for j in 0..<args.len() {
 					let bound_ahead = made_in_the_call(args[j]) && !emit_arg_is_closure(args[j])
-					if !bound_ahead && vc_reads_path(args[j], path, ask.names, holes_of) {
+					if bound_ahead {
+						if vc_may_view(args[j], ask) {
+							made.push((j, args[j].clone()))
+						}
+					} else if vc_reads_path(args[j], path, ask.names, holes_of) {
 						receiver_read.push(j)
 					}
 				}
@@ -567,6 +586,7 @@ fn vc_call_at(
 				lent_and_read: [],
 				receiver_read: receiver_read,
 				paths: paths,
+				made: made,
 				lent_mut: [],
 				lent_args: [],
 				lent_at: [],
@@ -613,12 +633,34 @@ fn vc_call_at(
 				lent_and_read: lent_and_read,
 				receiver_read: [],
 				paths: [],
+				made: [],
 				lent_args: if lent_at.len() > 0 { args.clone() } else { [] },
 				lent_mut: lent_mut,
 				lent_at: lent_at,
 			})
 		}
 		else => {}
+	}
+}
+
+/// Whether a value made in a call may be a view, by its form: only such an
+/// argument is kept for `vc_receiver_lent` to look at.
+fn vc_may_view(expr: ref Expr, ask: ref VcAsk) -> bool {
+	return match expr {
+		Expr::MethodCall { method, .. } => ask.receiver_views.contains(id_of(expr) as i64)
+			|| ask.names.resolve(method) == "get",
+		Expr::Call { func, .. } => {
+			let callee = vc_variable(func, ask) ?? return false
+			let contract = ask.own.functions[callee] ?? ask.library.functions[callee]
+				?? return false
+			contract.borrows.len() > 0
+		}
+		Expr::Coalesce { .. } => true,
+		Expr::If { .. } => true,
+		Expr::Match { .. } => true,
+		Expr::Block(_, _) => true,
+		Expr::Unsafe(_, _) => true,
+		else => false,
 	}
 }
 
@@ -1027,7 +1069,9 @@ fn vc_lent_mut(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 /// (ADR-views-v5 D11, ADR-text-representation-v2, #1300): `self.use_it(self.f)` lends `self`
 /// `mut` and `self.f` by reference at once. An argument lent by reference
 /// that reads the receiver's place, as written or through a view, is
-/// refused; one the method takes by value, or a scalar, is read first.
+/// refused; one the method takes by value, or a scalar, is read first. **So
+/// is a view the call makes** (#4921): `w[0].push_str(w[1].trim())` reads
+/// `w[1]` before `w` is lent, and hands on a view into it.
 fn vc_receiver_lent(
 	call: ref VcCall,
 	root: String,
@@ -1040,9 +1084,20 @@ fn vc_receiver_lent(
 	for index in 0..<call.roots.len() {
 		let mut reads = call.receiver_read.contains(index)
 		if !reads {
-			let name = call.names[index] ?? continue
-			let v = vc_last_named(views, name)
-			reads = v >= 0 && vc_reads_into(views[v], root, call.path)
+			match call.names[index] {
+				null => {
+					for (position, arg) in call.made {
+						if position == index {
+							let view = vc_sure(vc_handed_view(at, arg, views, ask)) ?? continue
+							reads = vc_reads_into(view, root, call.path)
+						}
+					}
+				}
+				name => {
+					let v = vc_last_named(views, name)
+					reads = v >= 0 && vc_reads_into(views[v], root, call.path)
+				}
+			}
 		}
 		if !reads || !vc_method_lends(method, index, ask, walk) {
 			continue
@@ -1097,25 +1152,7 @@ fn vc_view_beside_mut(
 			if j == i || !vc_fn_lends(callee, j, ask) {
 				continue
 			}
-			// `e ?? ""` hands what `e` views.
-			let named = match call.lent_args[j] {
-				Expr::Coalesce { value: left, .. } => vc_variable(left, ask),
-				else => match call.names[j] {
-					null => null,
-					name => name.clone(),
-				},
-			}
-			let view = match named {
-				null => vc_view_of(at, "", call.lent_args[j], views, ask),
-				name => {
-					let v = vc_last_named(views, name)
-					if v < 0 {
-						continue
-					}
-					views[v].clone()
-				},
-			}
-			let seen = view ?? continue
+			let seen = vc_handed_view(at, call.lent_args[j], views, ask) ?? continue
 			if !vc_reads_into(seen, root, path) {
 				continue
 			}
@@ -1136,6 +1173,132 @@ fn vc_view_beside_mut(
 			})
 			return
 		}
+	}
+}
+
+/// The view the argument `arg` hands a call: the one a name is bound to, or
+/// one the call makes.
+fn vc_handed_view(
+	at: ref Span,
+	arg: ref Expr,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	return match arg {
+		Expr::Variable(name, _) => vc_named_view(ask.names.resolve(name), views),
+		// `e ?? ""` hands what `e` views.
+		Expr::Coalesce { value: Expr::Variable(name, _), fallback, .. } => vc_either_view(
+			vc_named_view(ask.names.resolve(name), views),
+			vc_sure(vc_handed_view(at, fallback, views, ask)),
+		),
+		else => vc_view_of(at, "", arg, views, ask),
+	}
+}
+
+/// A view that is known to point into its roots.
+fn vc_sure(view: VcView?) -> VcView? {
+	let one = view ?? return null
+	if one.unsure {
+		return null
+	}
+	return one
+}
+
+fn vc_named_view(name: String, views: ref Vec[VcView]) -> VcView? {
+	let held = vc_last_named(views, name)
+	if held < 0 {
+		return null
+	}
+	return views[held].clone()
+}
+
+/// The view a value is that is one of two: it points into what either does.
+/// One the checker is not sure of adds nothing to one it is.
+fn vc_either_view(first: VcView?, second: VcView?) -> VcView? {
+	let one = first ?? return second
+	let other = second ?? return one
+	if one.unsure != other.unsure {
+		return if one.unsure { other } else { one }
+	}
+	let mut both = one
+	both.roots.extend(other.roots)
+	both.parts.extend(other.parts)
+	both.lent_only = both.lent_only && other.lent_only
+	return both
+}
+
+/// The view a block's last value is, with the views its own `let`s bind.
+/// What it declares itself is gone at its end, so no root is one of its own.
+fn vc_block_view(
+	at: ref Span,
+	name: String,
+	block: ref Block,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	if block.stmts.len() == 0 {
+		return null
+	}
+	let mut bound: Vec[String] = []
+	let mut views: Vec[VcView] = []
+	for each in block.stmts {
+		match each.node {
+			Stmt::Let { names, value, .. } => {
+				if bound.len() == 0 {
+					views = outer.clone()
+				}
+				for one in names {
+					bound.push(ask.names.resolve(one).clone())
+				}
+				if names.len() == 1 {
+					let local = ask.names.resolve(names[0]).clone()
+					views.push(vc_view_of(each.span, local, value, views, ask) ?? continue)
+				}
+			}
+			else => {}
+		}
+	}
+	let last = match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(value) => value,
+		else => return null,
+	}
+	if bound.len() == 0 {
+		return vc_view_of(at, name, last, outer, ask)
+	}
+	return vc_without(vc_view_of(at, name, last, views, ask), bound)
+}
+
+/// A view that does not point into the names `bound`; none where it points
+/// into nothing else.
+fn vc_without(view: VcView?, bound: ref Vec[String]) -> VcView? {
+	let mut left = view ?? return null
+	for name in bound {
+		left.roots.remove(name)
+	}
+	if left.roots.len() == 0 {
+		return null
+	}
+	return left
+}
+
+/// The view a method hands on of what it is called on: of a view a call
+/// makes (`w[1].trim().trim_start()`), of what a held view points into
+/// (`self.rest.trim()`), or of the place.
+fn vc_receiver_view(
+	at: ref Span,
+	name: String,
+	receiver: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	return match receiver {
+		Expr::MethodCall { .. } => vc_sure(vc_view_of(at, name, receiver, outer, ask)),
+		Expr::Call { .. } => vc_sure(vc_view_of(at, name, receiver, outer, ask)),
+		else => if ask.receiver_views.contains(id_of(receiver) as i64) {
+			vc_field_view(at, name, receiver, outer, ask)
+		} else {
+			vc_place_view(at, name, receiver, outer, ask)
+		},
 	}
 }
 
@@ -1342,9 +1505,18 @@ fn vc_view_of(
 			if ask.mut_viewed.contains(id_of(value) as i64) {
 				return vc_mut_view(at, name, left, outer, ask)
 			}
-			// `m.get(k) ?? return` points into `m` (#1300).
+			// `m.get(k) ?? return` points into `m` (#1300), and
+			// `a.strip_suffix(";") ?? b.trim()` into `a` or `b`.
 			match left {
-				Expr::MethodCall { .. } => return vc_got_view(at, name, left, outer, ask),
+				Expr::MethodCall { .. } => {
+					let other = match fallback {
+						Expr::MethodCall { .. } => vc_sure(
+							vc_view_of(at, name, fallback, outer, ask),
+						),
+						else => null,
+					}
+					return vc_either_view(vc_got_view(at, name, left, outer, ask), other)
+				}
 				// **Memory a handle owns, or the fallback** (ADR-c-boundary-v2
 				// D19): `unsafe { sqlite3_column_blob(stmt, 0) } ?? []` is a
 				// view of `stmt` as the call alone is; the fallback is static.
@@ -1364,12 +1536,41 @@ fn vc_view_of(
 			let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut way_out: collections::BTreeMap[String, String] = collections::BTreeMap()
+			let mut unsure = false
 			for borrowed in contract.borrows {
 				let index = vc_param_index(signature, borrowed)
 				if index < 0 || index >= args.len() {
 					continue
 				}
-				let root = root_of(ask.names, args[index]) ?? continue
+				let handed = args[index]
+				// A view handed on, `cut(w[1].trim())`, or read out of a
+				// place that holds it, `cut(self.rest)`: the result points
+				// into what it points into (#4921).
+				let passed = match handed {
+					Expr::MethodCall { .. } => vc_sure(vc_view_of(at, name, handed, outer, ask)),
+					Expr::Call { .. } => vc_sure(vc_view_of(at, name, handed, outer, ask)),
+					else => if ask.receiver_views.contains(id_of(handed) as i64) {
+						vc_field_view(at, name, handed, outer, ask)
+					} else {
+						null
+					},
+				}
+				match passed {
+					null => {}
+					view => {
+						for root in view.roots {
+							way_out.insert(root.clone(), vc_returning(callee, borrowed, ask))
+						}
+						roots.extend(view.roots)
+						parts.extend(view.parts)
+						continue
+					}
+				}
+				if ask.receiver_views.contains(id_of(handed) as i64) {
+					continue
+				}
+				let root = root_of(ask.names, handed) ?? continue
+				unsure = unsure || ask.view_holders.contains(id_of(handed) as i64)
 				way_out.insert(root.clone(), vc_returning(callee, borrowed, ask))
 				// A field given (`parse(c.input)`) is the part read: a change
 				// to `c.pos` leaves the view alone (#944). Any other argument
@@ -1405,6 +1606,7 @@ fn vc_view_of(
 				looped: false,
 				exclusive: false,
 				lent_only: false,
+				unsure: unsure,
 				pointer: false,
 				into_a_part: false,
 				writes: false,
@@ -1434,10 +1636,36 @@ fn vc_view_of(
 			if !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
-			if ask.receiver_views.contains(id_of(receiver) as i64) {
-				return vc_field_view(at, name, receiver, outer, ask)
+			let mut view = vc_receiver_view(at, name, receiver, outer, ask) ?? return null
+			view.unsure = view.unsure || ask.view_holders.contains(id_of(receiver) as i64)
+			return view
+		}
+		// **A value of a branch is what the branch's last value is** (#4921):
+		// `if c { s.trim() } else { "" }` points into `s`.
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return null
+			return vc_either_view(
+				vc_sure(vc_block_view(at, name, then_branch, outer, ask)),
+				vc_sure(vc_block_view(at, name, otherwise, outer, ask)),
+			)
+		}
+		Expr::Block(block, _) => return vc_sure(vc_block_view(at, name, block, outer, ask)),
+		Expr::Match { value: over, arms, .. } => {
+			let mut found: VcView? = null
+			for arm in arms {
+				let mut bound: Vec[String] = []
+				frame_pattern_names(arm.pattern, ask.names, bound)
+				let one = match vc_arm_view(at, arm.pattern, over, outer, ask) {
+					null => vc_view_of(at, name, arm.body, outer, ask),
+					taken => {
+						let mut views = outer.clone()
+						views.push(taken)
+						vc_view_of(at, name, arm.body, views, ask)
+					},
+				}
+				found = vc_either_view(found, vc_sure(vc_without(one, bound)))
 			}
-			return vc_place_view(at, name, receiver, outer, ask)
+			return found
 		}
 		// **A struct literal holds the views its fields are given** (#1478):
 		// `Line { text: s.trim(), at: n }` points into `s`. A field that
@@ -1515,6 +1743,7 @@ fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 		looped: true,
 		exclusive: viewed,
 		lent_only: false,
+		unsure: false,
 		pointer: false,
 		into_a_part: false,
 		writes: false,
@@ -1529,6 +1758,7 @@ fn vc_place_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	let root = root_of(ask.names, place) ?? return null
+	let held = vc_last_named(outer, root)
 	let (roots, parts) = vc_through(root, vc_path_of(place, ask.names), outer)
 	return VcView {
 		name: name.clone(),
@@ -1545,6 +1775,7 @@ fn vc_place_view(
 		looped: false,
 		exclusive: false,
 		lent_only: false,
+		unsure: held >= 0 && outer[held].unsure,
 		pointer: false,
 		into_a_part: false,
 		writes: false,
@@ -1758,6 +1989,7 @@ fn vc_kept_in_places(
 			looped: false,
 			exclusive: false,
 			lent_only: false,
+			unsure: false,
 			pointer: false,
 			into_a_part: false,
 			writes: false,
@@ -1993,6 +2225,7 @@ fn vc_stored_in(
 				looped: false,
 				exclusive: false,
 				lent_only: false,
+				unsure: false,
 				pointer: false,
 				into_a_part: false,
 				writes: false,
@@ -2305,12 +2538,9 @@ fn vc_got_view(
 				&& !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
-			let mut view = if ask.receiver_views.contains(id_of(receiver) as i64) {
-				vc_field_view(at, name, receiver, outer, ask) ?? return null
-			} else {
-				vc_place_view(at, name, receiver, outer, ask) ?? return null
-			}
+			let mut view = vc_receiver_view(at, name, receiver, outer, ask) ?? return null
 			view.lent_only = true
+			view.unsure = view.unsure || !ask.receiver_views.contains(id_of(value) as i64)
 			return view
 		}
 		else => return null,
@@ -2502,6 +2732,7 @@ fn vc_let(
 			looped: false,
 			exclusive: false,
 			lent_only: false,
+			unsure: false,
 			pointer: false,
 			into_a_part: false,
 			writes: false,

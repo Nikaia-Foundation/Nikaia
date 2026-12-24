@@ -594,6 +594,22 @@ pub(crate) fn check_core_method_views_self(contract: Option<&FnContract>) -> boo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_gets_a_view(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
+    match on {
+        Ty::Named { name, args, .. } => {
+            if args.is_empty() || !is_a_container_name(name) { return false; }
+            let held = unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) };
+            match held {
+                Ty::Named { name: item, .. } => !held.is_a_view() && !state.copied(world, held) && !state.copies_in_the_package.contains(nikaia_std::index::as_text(&item)),
+                _ => false,
+            }
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
@@ -700,7 +716,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             _ => false,
         };
         match receiver {
-            Expr::Field { .. } => { if a_view { state.facts.receiver_views.insert(id_of(receiver) as i64); } },
+            Expr::Field { .. } | Expr::Index { .. } => { if a_view { state.facts.receiver_views.insert(id_of(receiver) as i64); } },
             _ => { },
         }
     }
@@ -819,7 +835,11 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &own_callee)) { state.facts.receiver_views.insert(id_of(expr) as i64); }
+    if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &own_callee)) {
+        state.facts.receiver_views.insert(id_of(expr) as i64);
+        state.holds_views_itself(receiver, &on);
+    }
+    if name == "get" && check_core_method_gets_a_view(&state, world, &on) { state.facts.receiver_views.insert(id_of(expr) as i64); }
     let restamp = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64)) && answered.is_seen();
     let on: Ty = on.unseen();
     let mut value: Ty = answered.clone();

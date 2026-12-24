@@ -291,7 +291,7 @@ pub fn keep_buffer_plans_indexed(parsed: &Parsed, beside: Option<&compiler::Keep
     }
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let no_positions: collections::BTreeMap<i64, Vec<(String, compiler::Expr)>> = collections::BTreeMap::new();
-    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none };
+    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, view_holders: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none };
     let given_up = compiler::vc_analyse(&asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }).give_ups.kept;
     let ask = compiler::BufferAsk { names: &parsed.interner, own: ledger, own_methods, library, library_methods, items: &parsed.program.items, context: &context, given_up: &given_up, viewed: &parsed.viewed_arms, given: &parsed.given_pushes, grown: &parsed.grown_lets };
     compiler::buffer_plans(&parsed.program, &ask, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |path| { parsed.unaliased(path) })

@@ -1206,6 +1206,9 @@ fn check_core_call_described[H: CheckHost](
 	state.flow.call_written = ""
 	check_core_call_options_handed_over(state, world, contract, name, config, typed_options, span)
 	check_core_call_copied_whole(state, world, key, args, found, name, span)
+	if contract.borrows.len() > 0 {
+		check_core_call_held_views(state, args, found)
+	}
 	// **What the arguments tell the signature** (ADR-295 D2), and a bound
 	// (D16). A parameter named only in a bound's arguments is then read off
 	// the bound's `impl` (ADR-generic-traits-v1 D5).
@@ -1219,6 +1222,33 @@ fn check_core_call_described[H: CheckHost](
 	check_core_call_on_weighed_through(state, key, bound)
 	let typed: Ty = constructed ?? substitute(result, bound)
 	return state.stamped_through(contract, found, false, typed)
+}
+
+/// **A held view handed to a call whose result views it** (#4921): in
+/// `cut(self.rest)`, `cut(parts[0])` the result points into what the field or
+/// the element views, not into `self` or `parts` (ADR-views-v5 D5), as a text
+/// method's does. Marked by the argument's node.
+fn check_core_call_held_views(
+	mut state: CheckState,
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+) sync {
+	for (given, ty) in args.iter().zip(found.iter()) {
+		state.holds_views_itself(given, ty)
+		let a_view = match ty {
+			Ty::Named { view, .. } => view,
+			else => false,
+		}
+		if !a_view {
+			continue
+		}
+		match given {
+			Expr::Field { .. } | Expr::Index { .. } => {
+				state.facts.receiver_views.insert(id_of(given) as i64)
+			},
+			else => {},
+		}
+	}
 }
 
 /// **`NK1394`: a value made for the call, lent to a parameter the callee
