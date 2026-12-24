@@ -2083,7 +2083,7 @@ impl EmitState {
 				// The result's empty `let` is written over by the walk, and a
 				// version another file may call is not called by all of them.
 				if owned_version {
-					out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n")
+					out.push("#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]\n")
 					out.push(pad)
 				}
 				// **A function takes the parameters the program wrote** (#459).

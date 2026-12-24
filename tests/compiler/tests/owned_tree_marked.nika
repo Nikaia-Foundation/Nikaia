@@ -1,0 +1,35 @@
+// ADR-views-v5 D36 (#577): `--tethers` prints one line per call that hands its
+// tree to the owned version of a function that rebuilds it, by one `match` over
+// it that builds a node of the same type. None for a function whose result
+// points into the tree, for a tree with a part whose cleanup the program wrote,
+// for a parameter an arm reads again, for a function that builds no node, for an
+// enum without a variant that can stand in, or for a tree read after the call.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let program = "enum Tree { Leaf, Node(Tree, i64, Tree) }\nstruct Res { n: i64 }\n\nimpl Cleanup for Res {\n    fn cleanup(mut self) sync {}\n}\n\nenum Held { None, More(Held, Res) }\nstruct Tag { n: i64 }\nenum Chain { End(Tag), Link(Chain, i64) }\n\nfn inc(t: Tree) -> Tree {\n    return match t {\n        Tree::Leaf => Tree::Leaf,\n        Tree::Node(l, v, r) => Tree::Node(inc(l), v + 1, inc(r)),\n    }\n}\n\nfn left(t: ref Tree) -> ref Tree {\n    return match t {\n        Tree::Node(l, _, _) => l,\n        else => t,\n    }\n}\n\nfn held(h: Held) -> Held {\n    return match h {\n        Held::None => Held::None,\n        Held::More(m, r) => Held::More(held(m), Res { n: r.n + 1 }),\n    }\n}\n\nfn chain(c: Chain) -> Chain {\n    return match c {\n        Chain::End(r) => Chain::End(Tag { n: r.n }),\n        Chain::Link(m, n) => Chain::Link(chain(m), n + 1),\n    }\n}\n\nfn size(t: Tree) -> i64 {\n    return match t {\n        Tree::Leaf => 0,\n        Tree::Node(l, _, r) => size(l) + 1 + size(r),\n    }\n}\n\nfn again(t: Tree) -> Tree {\n    return match t {\n        Tree::Leaf => Tree::Leaf,\n        Tree::Node(l, v, r) => Tree::Node(again(l), v + size(t), again(r)),\n    }\n}\n\nfn empty(t: Tree) -> Tree {\n    return match t {\n        Tree::Leaf => Tree::Leaf,\n        else => Tree::Leaf,\n    }\n}\n\nfn made() -> Tree { return Tree::Node(Tree::Leaf, 1, Tree::Leaf) }\n\nfn main() throws {\n    let a = made()\n    println(size(inc(a)))\n    println(size(inc(made())))\n    let b = made()\n    println(size(inc(b)))\n    println(size(b))\n    println(size(left(made())))\n    println(size(again(made())))\n    println(size(empty(made())))\n    match held(Held::More(Held::None, Res { n: 1 })) {\n        Held::More(_, r) => println(r.n),\n        else => {},\n    }\n    match chain(Chain::Link(Chain::End(Tag { n: 1 }), 1)) {\n        Chain::Link(_, n) => println(n),\n        else => {},\n    }\n}\n"
+	fs::write("main.nika", tmp, program)
+	let out = process::command(toolchain(), ["lower", "--tethers", "main.nika"])
+		.dir(tmp.path().to_text())
+		.run()
+	for line in out.stdout.lines() {
+		if line.starts_with("main.nika:") {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
+	print(out.stderr)
+	let rust = fs::read_to_string("main.rs", tmp)
+	for name in ["inc", "left", "held", "chain", "size", "again", "empty"] {
+		println(f"{name}: {if rust.contains(f"fn {name}__owned(") { "two versions" } else { "one version" }}")
+	}
+}

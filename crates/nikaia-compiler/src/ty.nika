@@ -2065,7 +2065,8 @@ pub struct FnContract {
 	/// one element for each of its own, by a `for` that pushes or by
 	/// `xs.iter().map(…).collect()`. Such a function has an owned version
 	/// beside the lent one, which a call at the argument's last use takes
-	/// (`rebuilds_parameter`). Worked out from the body for this unit's own
+	/// (`rebuilds_parameter`). **Or the tree** (#577): `t` where the body is one
+	/// `match` over `t` that builds a node of `t`'s own enum. Worked out from the body for this unit's own
 	/// functions, with `keeps`; not spelled.
 	pub rebuilds: Vec[String],
 	/// **The one push at a list's end its body makes** (ADR-views-v5 D37,

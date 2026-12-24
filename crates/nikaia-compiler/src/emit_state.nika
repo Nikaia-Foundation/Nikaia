@@ -448,6 +448,9 @@ pub struct EmitWalk {
 	/// **The arguments handed to an owned version by the calls being
 	/// written**, by their nodes (D36): each is moved, not lent.
 	pub owned_arguments: collections::BTreeSet[i64],
+	/// **The arm being written works in the boxes it took apart** (#577), so
+	/// its calls take the parts and its node goes into their boxes.
+	pub owned_tree: bool,
 	/// The result's node in the `push` that ends an owned version's walk,
 	/// which is written as what it pushes; `-1` elsewhere.
 	pub owned_push: i64,
@@ -759,6 +762,7 @@ impl EmitWalk {
 			here_block: false,
 			owned_param: "",
 			owned_arguments: collections::BTreeSet(),
+			owned_tree: false,
 			owned_push: -1,
 			kept_fold: false,
 			method_callee: null,

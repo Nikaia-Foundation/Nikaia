@@ -939,7 +939,7 @@ impl EmitState {
                     out.push(&pad);
                 }
                 if owned_version {
-                    out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n");
+                    out.push("#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]\n");
                     out.push(&pad);
                 }
                 if unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, recv) } > 7 {
