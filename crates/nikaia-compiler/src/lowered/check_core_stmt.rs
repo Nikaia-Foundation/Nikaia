@@ -2118,7 +2118,10 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         state.a_map_read_assigned(world, &into, value, span);
         check_fields_map_first_written(state, world, target, value, &found, span);
     }
-    if op.is_none() { check_core_a_kept_lambda(state, world, host, &into, value, span); }
+    if op.is_none() {
+        if !cut_write { check_core_a_mut_parameter_given_away(state, world, host, value, span, "assigned"); }
+        check_core_a_kept_lambda(state, world, host, &into, value, span);
+    }
     if op.is_none() {
         check_pos_assigned(state, world, target, value, span);
         check_pos_place_renewed(state, world, target);

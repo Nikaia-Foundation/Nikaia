@@ -3747,6 +3747,11 @@ fn check_core_stmt_assign[H: CheckHost](
 	}
 	// **An assignment keeps what it is given** (ADR-text-representation-v2 D3, ADR-collections-v4 D38).
 	if op == null {
+		// `field = xs` of a `mut xs` gives it away as `let` does (#4432); a
+		// cut's write copies.
+		if !cut_write {
+			check_core_a_mut_parameter_given_away(state, world, host, value, span, "assigned")
+		}
 		check_core_a_kept_lambda(state, world, host, into, value, span)
 	}
 	if op == null {

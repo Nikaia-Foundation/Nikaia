@@ -1,0 +1,25 @@
+error[NK1131]: You can't give away `xs` here: a `mut` parameter is only borrowed.
+  --> tests/a_mut_parameter_assigned_whole_is_given_away.nika:8:9
+   |
+ 8 |         self.field = xs
+   |         ^^^^^^^^^^^^^^^
+   |
+   = note: `mut xs` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. Giving it away would take it from them.
+   = help: Write `xs.clone()` for a copy, or, if the function is meant to use up its value, take `keep xs` and change a local of its own: `let mut own = xs`.
+error[NK1131]: You can't give away `xs` here: a `mut` parameter is only borrowed.
+   --> tests/a_mut_parameter_assigned_whole_is_given_away.nika:13:5
+    |
+ 13 |     k.field = xs
+    |     ^^^^^^^^^^^^
+    |
+    = note: `mut xs` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. Giving it away would take it from them.
+    = help: Write `xs.clone()` for a copy, or, if the function is meant to use up its value, take `keep xs` and change a local of its own: `let mut own = xs`.
+error[NK1131]: You can't give away `xs` here: a `mut` parameter is only borrowed.
+   --> tests/a_mut_parameter_assigned_whole_is_given_away.nika:18:5
+    |
+ 18 |     ys = xs
+    |     ^^^^^^^
+    |
+    = note: `mut xs` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. Giving it away would take it from them.
+    = help: Write `xs.clone()` for a copy, or, if the function is meant to use up its value, take `keep xs` and change a local of its own: `let mut own = xs`.
+3 type errors
