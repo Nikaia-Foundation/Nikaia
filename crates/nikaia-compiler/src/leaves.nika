@@ -13,6 +13,43 @@
 // not every block an expression holds, and is kept so, because what the
 // prover believes has to be what it believed.
 
+/// **Which ways out are asked about**: each way but a `continue`, each way, a
+/// `break` of the loop alone, or a `continue` of it alone.
+enum LeaveWays {
+	NoContinue,
+	Every,
+	Breaks,
+	Continues,
+}
+
+impl LeaveWays {
+	/// Whether what ends the function counts.
+	fn out(ref self) -> bool {
+		return match self {
+			LeaveWays::NoContinue | LeaveWays::Every => true,
+			else => false,
+		}
+	}
+
+	fn breaks(ref self) -> bool {
+		return match self {
+			LeaveWays::Continues => false,
+			else => true,
+		}
+	}
+
+	fn continues(ref self) -> bool {
+		return match self {
+			LeaveWays::Every | LeaveWays::Continues => true,
+			else => false,
+		}
+	}
+}
+
+fn leave_ways(with_continue: bool) -> LeaveWays {
+	return if with_continue { LeaveWays::Every } else { LeaveWays::NoContinue }
+}
+
 /// Whether `stmt` can leave before what follows it.
 fn leaves_stmt(
 	stmt: ref Stmt,
@@ -20,7 +57,7 @@ fn leaves_stmt(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	with_continue: bool,
 ) -> bool {
-	return leaves_stmt_at(stmt, throwing, holes_of, with_continue, false)
+	return leaves_stmt_at(stmt, throwing, holes_of, leave_ways(with_continue), false)
 }
 
 /// Whether any statement of `block` can leave.
@@ -30,7 +67,7 @@ fn leaves_block(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	with_continue: bool,
 ) -> bool {
-	return leaves_block_at(block, throwing, holes_of, with_continue, false)
+	return leaves_block_at(block, throwing, holes_of, leave_ways(with_continue), false)
 }
 
 /// Whether `expr` can leave: an expression in it that does, or a block its
@@ -41,8 +78,8 @@ fn leaves_expr(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	with_continue: bool,
 ) -> bool {
-	return leaves_within(expr, throwing, holes_of, with_continue, false)
-		|| blocks_leave(expr, throwing, holes_of, with_continue, false)
+	return leaves_within(expr, throwing, holes_of, leave_ways(with_continue), false)
+		|| blocks_leave(expr, throwing, holes_of, leave_ways(with_continue), false)
 }
 
 /// [`leaves_stmt`] where `in_loop` says the statement stands in a loop
@@ -52,42 +89,42 @@ fn leaves_stmt_at(
 	stmt: ref Stmt,
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	match stmt {
-		Stmt::Return(_) => return true,
-		Stmt::Break if !in_loop => return true,
-		Stmt::Continue if with_continue && !in_loop => return true,
+		Stmt::Return(_) if ways.out() => return true,
+		Stmt::Break if ways.breaks() && !in_loop => return true,
+		Stmt::Continue if ways.continues() && !in_loop => return true,
 		else => {},
 	}
 	let found = match stmt {
-		Stmt::Let { value, .. } => leaves_within(value, throwing, holes_of, with_continue, in_loop),
+		Stmt::Let { value, .. } => leaves_within(value, throwing, holes_of, ways, in_loop),
 		Stmt::Comptime { value, .. } => leaves_within(
 			value,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Stmt::Assign { target, value, .. } => leaves_within(
 			target,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| leaves_within(value, throwing, holes_of, with_continue, in_loop),
-		Stmt::For { iter, .. } => leaves_within(iter, throwing, holes_of, with_continue, in_loop),
-		Stmt::While { cond, .. } => leaves_within(cond, throwing, holes_of, with_continue, in_loop),
+			|| leaves_within(value, throwing, holes_of, ways, in_loop),
+		Stmt::For { iter, .. } => leaves_within(iter, throwing, holes_of, ways, in_loop),
+		Stmt::While { cond, .. } => leaves_within(cond, throwing, holes_of, ways, in_loop),
 		Stmt::Return(value) => maybe_leaves_within(
 			value,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
-		Stmt::Expr(value) => leaves_within(value, throwing, holes_of, with_continue, in_loop),
+		Stmt::Expr(value) => leaves_within(value, throwing, holes_of, ways, in_loop),
 		else => false,
 	}
 	if found {
@@ -98,36 +135,36 @@ fn leaves_stmt_at(
 			body,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			true,
 		)
 			|| match handler {
-				null => false,
-				caught => leaves_block_at(caught, throwing, holes_of, with_continue, true),
-			},
-		Stmt::While { body, .. } => leaves_block_at(body, throwing, holes_of, with_continue, true),
-		Stmt::Let { value, .. } => blocks_leave(value, throwing, holes_of, with_continue, in_loop),
+			null => false,
+			caught => leaves_block_at(caught, throwing, holes_of, ways, true),
+		},
+		Stmt::While { body, .. } => leaves_block_at(body, throwing, holes_of, ways, true),
+		Stmt::Let { value, .. } => blocks_leave(value, throwing, holes_of, ways, in_loop),
 		Stmt::Comptime { value, .. } => blocks_leave(
 			value,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
-		Stmt::Expr(value) => blocks_leave(value, throwing, holes_of, with_continue, in_loop),
+		Stmt::Expr(value) => blocks_leave(value, throwing, holes_of, ways, in_loop),
 		Stmt::Assign { target, value, .. } => blocks_leave(
 			target,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| blocks_leave(value, throwing, holes_of, with_continue, in_loop),
+			|| blocks_leave(value, throwing, holes_of, ways, in_loop),
 		Stmt::Return(value) => maybe_blocks_leave(
 			value,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		else => false,
@@ -139,11 +176,11 @@ fn leaves_block_at(
 	block: ref Block,
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	for stmt in block.stmts {
-		if leaves_stmt_at(stmt.node, throwing, holes_of, with_continue, in_loop) {
+		if leaves_stmt_at(stmt.node, throwing, holes_of, ways, in_loop) {
 			return true
 		}
 	}
@@ -154,18 +191,18 @@ fn leaves_block_at(
 fn leaves_here(
 	e: ref Expr,
 	throwing: fn(ref Expr) -> bool sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	return match e {
-		Expr::Throw(_, _) => true,
-		Expr::Return(_, _) => true,
-		Expr::Break(_) => !in_loop,
-		Expr::Try(_, _) => true,
-		Expr::Continue(_) => with_continue && !in_loop,
-		Expr::Call { .. } => throwing(e),
-		Expr::MethodCall { .. } => throwing(e),
-		Expr::SafeMethod { .. } => throwing(e),
+		Expr::Throw(_, _) => ways.out(),
+		Expr::Return(_, _) => ways.out(),
+		Expr::Break(_) => ways.breaks() && !in_loop,
+		Expr::Try(_, _) => ways.out(),
+		Expr::Continue(_) => ways.continues() && !in_loop,
+		Expr::Call { .. } => ways.out() && throwing(e),
+		Expr::MethodCall { .. } => ways.out() && throwing(e),
+		Expr::SafeMethod { .. } => ways.out() && throwing(e),
 		else => false,
 	}
 }
@@ -176,118 +213,118 @@ fn leaves_within(
 	expr: ref Expr,
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
-	if leaves_here(expr, throwing, with_continue, in_loop) {
+	if leaves_here(expr, throwing, ways, in_loop) {
 		return true
 	}
 	for hole in holes_of(expr) {
-		if leaves_within(hole, throwing, holes_of, with_continue, in_loop) {
+		if leaves_within(hole, throwing, holes_of, ways, in_loop) {
 			return true
 		}
 	}
 	return match expr {
 		Expr::Call { func, args, config, .. } => {
-			if leaves_within(func, throwing, holes_of, with_continue, in_loop) {
+			if leaves_within(func, throwing, holes_of, ways, in_loop) {
 				return true
 			}
-			any_leaves_within(args, throwing, holes_of, with_continue, in_loop)
-				|| config_leaves_within(config, throwing, holes_of, with_continue, in_loop)
+			any_leaves_within(args, throwing, holes_of, ways, in_loop)
+				|| config_leaves_within(config, throwing, holes_of, ways, in_loop)
 		},
 		Expr::MethodCall { receiver, args, config, .. } => leaves_within(
 			receiver,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| any_leaves_within(args, throwing, holes_of, with_continue, in_loop)
-			|| config_leaves_within(config, throwing, holes_of, with_continue, in_loop),
+			|| any_leaves_within(args, throwing, holes_of, ways, in_loop)
+			|| config_leaves_within(config, throwing, holes_of, ways, in_loop),
 		Expr::SafeMethod { receiver, args, config, .. } => leaves_within(
 			receiver,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| any_leaves_within(args, throwing, holes_of, with_continue, in_loop)
-			|| config_leaves_within(config, throwing, holes_of, with_continue, in_loop),
+			|| any_leaves_within(args, throwing, holes_of, ways, in_loop)
+			|| config_leaves_within(config, throwing, holes_of, ways, in_loop),
 		Expr::Binary { lhs, rhs, .. } => leaves_within(
 			lhs,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| leaves_within(rhs, throwing, holes_of, with_continue, in_loop),
-		Expr::Unary { expr, .. } => leaves_within(expr, throwing, holes_of, with_continue, in_loop),
-		Expr::Try(inner, _) => leaves_within(inner, throwing, holes_of, with_continue, in_loop),
+			|| leaves_within(rhs, throwing, holes_of, ways, in_loop),
+		Expr::Unary { expr, .. } => leaves_within(expr, throwing, holes_of, ways, in_loop),
+		Expr::Try(inner, _) => leaves_within(inner, throwing, holes_of, ways, in_loop),
 		Expr::Async(inner, _, _, _, _) => leaves_within(
 			inner,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
-		Expr::Throw(inner, _) => leaves_within(inner, throwing, holes_of, with_continue, in_loop),
-		Expr::Cast { expr, .. } => leaves_within(expr, throwing, holes_of, with_continue, in_loop),
-		Expr::Field { base, .. } => leaves_within(base, throwing, holes_of, with_continue, in_loop),
+		Expr::Throw(inner, _) => leaves_within(inner, throwing, holes_of, ways, in_loop),
+		Expr::Cast { expr, .. } => leaves_within(expr, throwing, holes_of, ways, in_loop),
+		Expr::Field { base, .. } => leaves_within(base, throwing, holes_of, ways, in_loop),
 		Expr::SafeField { base, .. } => leaves_within(
 			base,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::Index { base, index, .. } => leaves_within(
 			base,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| leaves_within(index, throwing, holes_of, with_continue, in_loop),
+			|| leaves_within(index, throwing, holes_of, ways, in_loop),
 		Expr::Range { start, end, .. } => leaves_within(
 			start,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| leaves_within(end, throwing, holes_of, with_continue, in_loop),
+			|| leaves_within(end, throwing, holes_of, ways, in_loop),
 		Expr::Tuple(parts, _) => any_leaves_within(
 			parts,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::Coalesce { value, fallback, .. } => leaves_within(
 			value,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| leaves_within(fallback, throwing, holes_of, with_continue, in_loop),
+			|| leaves_within(fallback, throwing, holes_of, ways, in_loop),
 		Expr::TryCatch { expr, .. } => leaves_within(
 			expr,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
-		Expr::If { cond, .. } => leaves_within(cond, throwing, holes_of, with_continue, in_loop),
+		Expr::If { cond, .. } => leaves_within(cond, throwing, holes_of, ways, in_loop),
 		Expr::Match { value, arms, .. } => {
-			if leaves_within(value, throwing, holes_of, with_continue, in_loop) {
+			if leaves_within(value, throwing, holes_of, ways, in_loop) {
 				return true
 			}
 			for arm in arms {
-				if maybe_leaves_within(arm.guard, throwing, holes_of, with_continue, in_loop)
-					|| leaves_within(arm.body, throwing, holes_of, with_continue, in_loop) {
-						return true
-					}
+				if maybe_leaves_within(arm.guard, throwing, holes_of, ways, in_loop)
+					|| leaves_within(arm.body, throwing, holes_of, ways, in_loop) {
+					return true
+				}
 			}
 			false
 		},
@@ -295,42 +332,42 @@ fn leaves_within(
 			fields,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::ListRepeat { value, count, .. } => leaves_within(
 			value,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| leaves_within(count, throwing, holes_of, with_continue, in_loop),
+			|| leaves_within(count, throwing, holes_of, ways, in_loop),
 		Expr::ListLit { items, .. } => any_leaves_within(
 			items,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::With { base, fields, .. } => leaves_within(
 			base,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| fields_leave_within(fields, throwing, holes_of, with_continue, in_loop),
+			|| fields_leave_within(fields, throwing, holes_of, ways, in_loop),
 		Expr::Return(value, _) => maybe_leaves_within(
 			value,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {
-				if leaves_within(arm.value, throwing, holes_of, with_continue, in_loop) {
+				if leaves_within(arm.value, throwing, holes_of, ways, in_loop) {
 					return true
 				}
 			}
@@ -345,11 +382,11 @@ fn maybe_leaves_within(
 	expr: ref Expr?,
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	let present = expr ?? return false
-	return leaves_within(present, throwing, holes_of, with_continue, in_loop)
+	return leaves_within(present, throwing, holes_of, ways, in_loop)
 }
 
 /// [`blocks_leave`] of an expression that may not be there.
@@ -357,22 +394,22 @@ fn maybe_blocks_leave(
 	expr: ref Expr?,
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	let present = expr ?? return false
-	return blocks_leave(present, throwing, holes_of, with_continue, in_loop)
+	return blocks_leave(present, throwing, holes_of, ways, in_loop)
 }
 
 fn any_leaves_within(
 	exprs: ref Vec[Expr],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	for e in exprs {
-		if leaves_within(e, throwing, holes_of, with_continue, in_loop) {
+		if leaves_within(e, throwing, holes_of, ways, in_loop) {
 			return true
 		}
 	}
@@ -383,11 +420,11 @@ fn config_leaves_within(
 	config: ref Vec[ConfigArg],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	for c in config {
-		if leaves_within(c.value, throwing, holes_of, with_continue, in_loop) {
+		if leaves_within(c.value, throwing, holes_of, ways, in_loop) {
 			return true
 		}
 	}
@@ -398,11 +435,11 @@ fn fields_leave_within(
 	fields: ref Vec[FieldInit],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	for field in fields {
-		if maybe_leaves_within(field.value, throwing, holes_of, with_continue, in_loop) {
+		if maybe_leaves_within(field.value, throwing, holes_of, ways, in_loop) {
 			return true
 		}
 	}
@@ -416,75 +453,79 @@ fn blocks_leave(
 	expr: ref Expr,
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	return match expr {
-		Expr::Block(block, _) => leaves_block_at(block, throwing, holes_of, with_continue, in_loop),
+		Expr::Block(block, _) => leaves_block_at(block, throwing, holes_of, ways, in_loop),
 		Expr::AsyncGroup(block, _, _, _, _) => leaves_block_at(
 			block,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::Unsafe(block, _) => leaves_block_at(
 			block,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::Closure { body, .. } => leaves_block_at(
 			body,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		),
 		Expr::Call { func, args, config, .. } => {
-			if blocks_leave(func, throwing, holes_of, with_continue, in_loop) {
+			if blocks_leave(func, throwing, holes_of, ways, in_loop) {
 				return true
 			}
-			any_blocks_leave(args, throwing, holes_of, with_continue, in_loop)
-				|| config_blocks_leave(config, throwing, holes_of, with_continue, in_loop)
+			any_blocks_leave(args, throwing, holes_of, ways, in_loop)
+				|| config_blocks_leave(config, throwing, holes_of, ways, in_loop)
 		},
 		Expr::MethodCall { receiver, args, config, .. } => blocks_leave(
 			receiver,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| any_blocks_leave(args, throwing, holes_of, with_continue, in_loop)
-			|| config_blocks_leave(config, throwing, holes_of, with_continue, in_loop),
+			|| any_blocks_leave(args, throwing, holes_of, ways, in_loop)
+			|| config_blocks_leave(config, throwing, holes_of, ways, in_loop),
 		Expr::SafeMethod { receiver, args, config, .. } => blocks_leave(
 			receiver,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| any_blocks_leave(args, throwing, holes_of, with_continue, in_loop)
-			|| config_blocks_leave(config, throwing, holes_of, with_continue, in_loop),
-		Expr::If { then_branch, else_branch, .. } => {
-			if leaves_block_at(then_branch, throwing, holes_of, with_continue, in_loop) {
+			|| any_blocks_leave(args, throwing, holes_of, ways, in_loop)
+			|| config_blocks_leave(config, throwing, holes_of, ways, in_loop),
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			if blocks_leave(cond, throwing, holes_of, ways, in_loop)
+				|| leaves_block_at(then_branch, throwing, holes_of, ways, in_loop) {
 				return true
 			}
 			let otherwise = else_branch ?? return false
-			leaves_block_at(otherwise, throwing, holes_of, with_continue, in_loop)
+			leaves_block_at(otherwise, throwing, holes_of, ways, in_loop)
 		},
 		Expr::TryCatch { expr, handler, .. } => blocks_leave(
 			expr,
 			throwing,
 			holes_of,
-			with_continue,
+			ways,
 			in_loop,
 		)
-			|| leaves_block_at(handler, throwing, holes_of, with_continue, in_loop),
-		Expr::Match { arms, .. } => {
+			|| leaves_block_at(handler, throwing, holes_of, ways, in_loop),
+		Expr::Match { value, arms, .. } => {
+			if blocks_leave(value, throwing, holes_of, ways, in_loop) {
+				return true
+			}
 			for arm in arms {
-				if blocks_leave(arm.body, throwing, holes_of, with_continue, in_loop) {
+				if blocks_leave(arm.body, throwing, holes_of, ways, in_loop) {
 					return true
 				}
 			}
@@ -492,12 +533,52 @@ fn blocks_leave(
 		},
 		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {
-				if leaves_block_at(arm.body, throwing, holes_of, with_continue, in_loop) {
+				if leaves_block_at(arm.body, throwing, holes_of, ways, in_loop) {
 					return true
 				}
 			}
 			false
 		},
+		// A block below any other expression: `x ?? { break }`.
+		Expr::Coalesce { value, fallback, .. } => blocks_leave(
+			value,
+			throwing,
+			holes_of,
+			ways,
+			in_loop,
+		)
+			|| blocks_leave(fallback, throwing, holes_of, ways, in_loop),
+		Expr::Binary { lhs, rhs, .. } => blocks_leave(lhs, throwing, holes_of, ways, in_loop)
+			|| blocks_leave(rhs, throwing, holes_of, ways, in_loop),
+		Expr::Unary { expr, .. } => blocks_leave(expr, throwing, holes_of, ways, in_loop),
+		Expr::Cast { expr, .. } => blocks_leave(expr, throwing, holes_of, ways, in_loop),
+		Expr::Try(inner, _) => blocks_leave(inner, throwing, holes_of, ways, in_loop),
+		Expr::Throw(inner, _) => blocks_leave(inner, throwing, holes_of, ways, in_loop),
+		Expr::Field { base, .. } => blocks_leave(base, throwing, holes_of, ways, in_loop),
+		Expr::SafeField { base, .. } => blocks_leave(base, throwing, holes_of, ways, in_loop),
+		Expr::Index { base, index, .. } => blocks_leave(base, throwing, holes_of, ways, in_loop)
+			|| blocks_leave(index, throwing, holes_of, ways, in_loop),
+		Expr::Range { start, end, .. } => blocks_leave(start, throwing, holes_of, ways, in_loop)
+			|| blocks_leave(end, throwing, holes_of, ways, in_loop),
+		Expr::Tuple(parts, _) => any_blocks_leave(parts, throwing, holes_of, ways, in_loop),
+		Expr::ListLit { items, .. } => any_blocks_leave(items, throwing, holes_of, ways, in_loop),
+		Expr::ListRepeat { value, count, .. } => blocks_leave(
+			value,
+			throwing,
+			holes_of,
+			ways,
+			in_loop,
+		)
+			|| blocks_leave(count, throwing, holes_of, ways, in_loop),
+		Expr::StructLit { fields, .. } => fields_blocks_leave(
+			fields,
+			throwing,
+			holes_of,
+			ways,
+			in_loop,
+		),
+		Expr::With { base, fields, .. } => blocks_leave(base, throwing, holes_of, ways, in_loop)
+			|| fields_blocks_leave(fields, throwing, holes_of, ways, in_loop),
 		else => false,
 	}
 }
@@ -506,11 +587,11 @@ fn any_blocks_leave(
 	exprs: ref Vec[Expr],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	for e in exprs {
-		if blocks_leave(e, throwing, holes_of, with_continue, in_loop) {
+		if blocks_leave(e, throwing, holes_of, ways, in_loop) {
 			return true
 		}
 	}
@@ -521,11 +602,111 @@ fn config_blocks_leave(
 	config: ref Vec[ConfigArg],
 	throwing: fn(ref Expr) -> bool sync,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-	with_continue: bool,
+	ways: LeaveWays,
 	in_loop: bool,
 ) -> bool {
 	for c in config {
-		if blocks_leave(c.value, throwing, holes_of, with_continue, in_loop) {
+		if blocks_leave(c.value, throwing, holes_of, ways, in_loop) {
+			return true
+		}
+	}
+	return false
+}
+
+fn fields_blocks_leave(
+	fields: ref Vec[FieldInit],
+	throwing: fn(ref Expr) -> bool sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	ways: LeaveWays,
+	in_loop: bool,
+) -> bool {
+	for field in fields {
+		let value = field.value ?? continue
+		if blocks_leave(value, throwing, holes_of, ways, in_loop) {
+			return true
+		}
+	}
+	return false
+}
+
+/// **Whether `stmt` may end the loop, or the turn, from inside an
+/// expression** (`let x = f() ?? break`, `if (f() ?? continue) > 3`): the
+/// `break` and the `continue`, each alone. An `if` is asked for its condition
+/// only, whose branches the loop's walk reads statement by statement, and a
+/// loop inside for its condition or iterable.
+fn leaves_the_turn(
+	stmt: ref Stmt,
+	throwing: fn(ref Expr) -> bool sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	ways: LeaveWays,
+) -> bool {
+	let within = match stmt {
+		Stmt::Expr(expr) => match expr {
+			Expr::If { cond, .. } => cond,
+			else => return leaves_stmt_at(stmt, throwing, holes_of, ways, false),
+		},
+		Stmt::While { cond, .. } => cond,
+		Stmt::For { iter, .. } => iter,
+		Stmt::Break => return false,
+		Stmt::Continue => return false,
+		else => return leaves_stmt_at(stmt, throwing, holes_of, ways, false),
+	}
+	return leaves_within(within, throwing, holes_of, ways, false)
+		|| blocks_leave(within, throwing, holes_of, ways, false)
+}
+
+/// **Whether a value `block` binds, assigns or hands on may leave** (`let x =
+/// f() ?? return null`, `n = g()?`, `out.push(f() ?? return null)`), in it, in a branch of an `if` statement or in a
+/// loop inside: a way out in a condition, or a statement of its own, does not
+/// count, and in a loop inside (`in_loop`) neither does a `break` or a
+/// `continue`, which end or turn that loop alone.
+fn leaves_from_a_value(
+	block: ref Block,
+	throwing: fn(ref Expr) -> bool sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	in_loop: bool,
+) -> bool {
+	for stmt in block.stmts {
+		let found = match stmt.node {
+			Stmt::Let { .. } | Stmt::Assign { .. } => leaves_stmt_at(
+				stmt.node,
+				throwing,
+				holes_of,
+				LeaveWays::Every,
+				in_loop,
+			),
+			Stmt::While { body, .. } => leaves_from_a_value(body, throwing, holes_of, true),
+			Stmt::For { body, .. } => leaves_from_a_value(body, throwing, holes_of, true),
+			Stmt::Expr(expr) => match expr {
+				Expr::If { then_branch, else_branch, .. } => leaves_from_a_value(
+					then_branch,
+					throwing,
+					holes_of,
+					in_loop,
+				)
+					|| match else_branch {
+					null => false,
+					otherwise => leaves_from_a_value(otherwise, throwing, holes_of, in_loop),
+				},
+				Expr::Call { args, .. } => any_leaves_within(
+					args,
+					throwing,
+					holes_of,
+					LeaveWays::Every,
+					in_loop,
+				),
+				Expr::MethodCall { args, .. } => any_leaves_within(
+					args,
+					throwing,
+					holes_of,
+					LeaveWays::Every,
+					in_loop,
+				),
+				else => false,
+			},
+			else => false,
+		}
+		if found {
 			return true
 		}
 	}

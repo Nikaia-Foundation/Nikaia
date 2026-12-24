@@ -1,0 +1,26 @@
+struct Negative { why: String }
+impl Error for Negative { fn message(ref self) -> String { return self.why.clone() } }
+fn checked(n: i64, scoped: fn(i64) -> i64 sync throws) -> i64 sync throws {
+	if n > 100 {
+		throw Negative { why: "big" }
+	}
+	return scoped(n)
+}
+fn show(n: i64) throws {
+	let k: fn(i64) -> i64 sync throws = fn(x) {
+		if x < 0 {
+			throw Negative { why: "negative" }
+		}
+		return x * 2
+	}
+	let d = checked(n, fn(n) { return k(n) }) catch {
+		println(f"refused: {error}")
+		return
+	}
+	println(f"{d}")
+}
+fn main() throws {
+	show(21)
+	show(101)
+	show(-1)
+}

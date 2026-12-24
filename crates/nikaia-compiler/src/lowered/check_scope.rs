@@ -135,7 +135,7 @@ pub(crate) fn resolve_method<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 
         have = true;
     }
     let ends = method_keys(world.library_methods, key);
-    if !ends.is_empty() && (!have || AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&ends, (0) as usize) })) < AsRef::<str>::as_ref(&(best))) {
+    if !ends.is_empty() && (!have || ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&ends, (0) as usize) })) < ::core::convert::AsRef::<str>::as_ref(&(best))) {
         best = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&ends, (0) as usize) }).to_string());
         have = true;
     }

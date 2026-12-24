@@ -67,6 +67,7 @@ pub(crate) fn check_core_ops_empty_list(value: &Expr) -> bool {
 pub(crate) fn check_core_ops_view_of_a_list(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, view, .. } => { let view = *view; view && type_last_segment(name) == "Vec" },
+        Ty::Pointed { slice, mutable, .. } => { let mutable = *mutable; let slice = *slice; slice && !mutable },
         _ => false,
     }
 }
@@ -525,7 +526,7 @@ pub(crate) fn check_core_ops_behind_a_view(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_calls(value: &Expr) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { matches!(each, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::SafeMethod { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn check_core_ops_calls(value: &Expr) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { matches!(each, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::SafeMethod { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -765,7 +766,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }
     }
-    if nullable && inner.is_open() && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
+    if nullable && inner.is_open() && !leaves && !(inner.is_open_integer() && other.is_open_integer()) && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
         let shown = arith_shown(&written_expression(world.words, value));
         state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }

@@ -1,0 +1,10 @@
+error[NK2305]: `w` is changed here, inside the loop that lends it.
+  --> tests/a_struct_changed_while_its_field_is_walked.nika:8:11
+   |
+ 7 | 	for g in w.goals {
+   |           ------- `w.goals` is lent to this loop
+ 8 | 		if bump(w, g) { return true }
+   |           ^ `w` changes here
+   |
+   = help: Collect what the loop wants to add in a list of its own and add it after the loop with `w.goals.extend(more)`, or walk `0..<n` with `let n = w.goals.len()` before the loop.
+1 change to data a view still to be used may point into

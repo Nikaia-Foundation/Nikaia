@@ -102,7 +102,7 @@ impl PrTrivia {
 			self.doc.push_str("\n")
 		}
 		let line = if rest.starts_with(" ") { (rest.strip_prefix(" ") ?? "").clone() } else {
-			rest.clone()
+			rest
 		}
 		self.doc.push_str(line)
 		self.doc_end = end

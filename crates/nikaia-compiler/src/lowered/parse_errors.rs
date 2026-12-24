@@ -64,12 +64,12 @@ pub(crate) fn trimmed_len(c: &[scalar], to: i64) -> i64 {
     end
 }
 
-pub(crate) fn parses_further(input: &str, past: i64, stops_at: &mut impl FnMut(&str) -> i64) -> bool {
+pub(crate) fn parses_further(input: &str, past: i64, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> bool {
     let stop = stops_at(input);
     stop < 0 || stop > past
 }
 
-pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at: &mut impl FnMut(&str) -> i64) -> Option<ParseReading> {
+pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Option<ParseReading> {
     let source = slice(c, 0, c.len() as i64);
     let prev_end = trimmed_len(c, at);
     let prev = previous_token(&source, prev_end);
@@ -158,7 +158,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
     }
     let closer_wanted = lists(&error.expected, "`}`") || lists(&error.expected, "`)`") || lists(&error.expected, "`]`");
     if closer_wanted && has_found {
-        let word = nikaia_std::block::Text::from(found_word.to_string());
+        let word = found_word;
         if !word.is_empty() {
             let letters: Vec<scalar> = nikaia_std::list::scalars(word.chars());
             if letters.is_empty() { return None; }
@@ -211,7 +211,7 @@ pub(crate) fn alternatives_grouped(c: &[scalar], at: i64) -> Option<String> {
     Some(format!("({} | {}) -> {}", first, rest, action))
 }
 
-pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mut impl FnMut(&str) -> i64) -> Option<String> {
+pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Option<String> {
     if !last_line_to(c, at).trim().is_empty() || unclosed_bracket(before) >= 0 { return None; }
     let mut end = at;
     while end < c.len() as i64 && *(&c[nikaia_std::index::at(end)]) != '\n' { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
@@ -227,7 +227,7 @@ pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mu
     Some(constant)
 }
 
-pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at: i64, stops_at: &mut impl FnMut(&str) -> i64) -> Option<String> {
+pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at: i64, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Option<String> {
     if !has_found { return None; }
     let token = nikaia_std::block::Text::from(found.to_string());
     let mut listed = false;
@@ -237,7 +237,7 @@ pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at:
     }
     if !listed { return None; }
     let rest = slice(c, at, c.len() as i64);
-    if !rest.starts_with(AsRef::<str>::as_ref(&token)) { return None; }
+    if !rest.starts_with(::core::convert::AsRef::<str>::as_ref(&token)) { return None; }
     let letters: Vec<scalar> = nikaia_std::list::scalars(token.chars());
     let width = letters.len() as i64;
     if token == "pub" && a_declaration_word(&word_after(c, at + width)) { return None; }
@@ -261,7 +261,7 @@ pub(crate) fn word_after(c: &[scalar], from: i64) -> String {
 }
 
 pub(crate) fn a_declaration_word(word: &str) -> bool {
-    for each in ["rule", "entry", "grammar", "fn", "struct", "enum", "trait", "comptime", "extern", "sync", "async", "use", "dsl", "test", "impl"] { if AsRef::<str>::as_ref(&(each)) == AsRef::<str>::as_ref(&(word)) { return true; } }
+    for each in ["rule", "entry", "grammar", "fn", "struct", "enum", "trait", "comptime", "extern", "sync", "async", "use", "dsl", "test", "impl"] { if ::core::convert::AsRef::<str>::as_ref(&(each)) == ::core::convert::AsRef::<str>::as_ref(&(word)) { return true; } }
     false
 }
 
@@ -271,7 +271,7 @@ pub(crate) fn sorted_words(list: &[String]) -> Vec<String> {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut at: i64 = 0;
         let mut seen = false;
-        while ((at) as usize) < out.len() && AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&out, (at) as usize) })) < AsRef::<str>::as_ref(&(item)) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+        while ((at) as usize) < out.len() && ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&out, (at) as usize) })) < ::core::convert::AsRef::<str>::as_ref(&(item)) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
         if ((at) as usize) < out.len() && *unsafe { nikaia_std::proven::read(&out, (at) as usize) } == *item { seen = true; }
         if !seen {
             let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -300,7 +300,7 @@ pub(crate) fn what_was_expected(error: &Failure) -> String {
     }
     let mut found: Option<String> = None;
     if error.has_found {
-        let word = nikaia_std::block::Text::from(error.found.to_string());
+        let word = &error.found;
         if word == "newline" { found = Some(String::from("the end of the line")); } else { found = Some(format!("`{}`", word)); }
     }
     if wanted.is_some() && found.is_some() { return format!("Expected {} here, but found {}.", nikaia_std::index::or(wanted.as_deref(), || ""), nikaia_std::index::or(found.as_deref(), || "")); }
@@ -315,7 +315,7 @@ pub(crate) fn if_empty(first: &[String], second: &[String]) -> Vec<String> {
     out
 }
 
-pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl FnMut(&str) -> i64) -> ParseReading {
+pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> ParseReading {
     let c: Vec<scalar> = nikaia_std::list::scalars(source.chars());
     let mut at = error.offset;
     if at > c.len() as i64 { at = c.len() as i64; }
@@ -355,7 +355,7 @@ pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl F
         }
     }
     let mut word: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    if error.has_found && slice(&c, at, c.len() as i64).starts_with(AsRef::<str>::as_ref(&said_word)) { word = said_word; }
+    if error.has_found && slice(&c, at, c.len() as i64).starts_with(::core::convert::AsRef::<str>::as_ref(&said_word)) { word = said_word; }
     ParseReading { at, word, message, notes, help }
 }
 

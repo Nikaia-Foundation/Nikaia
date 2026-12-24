@@ -16,7 +16,7 @@ replaced by the endings of D3 here; their rules for the environment, `PATH`,
 the deadline and the streams carry over);
 [ADR-raw-sinks-1](adr-raw-sinks-1.md) D9, D10, D18, D19 (no shell; the program
 and its arguments are raw sinks, at every step);
-[ADR-289](adr-289.md) D2 (an operating-system resource belongs in `std`);
+[ADR-http-v1](adr-http-v1.md) D1 (an operating-system resource belongs in `std`);
 [ADR-platform-layer-v1](adr-platform-layer-v1.md) (starting a process and
 joining two of its streams are platform primitives);
 [#3609](https://github.com/Nikaia-Foundation/Nikaia/issues/3609) (text and

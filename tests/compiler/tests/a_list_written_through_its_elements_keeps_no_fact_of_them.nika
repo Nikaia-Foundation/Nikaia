@@ -1,0 +1,164 @@
+// What `for mut x in xs` writes through `x`, and what a `mut` parameter
+// writes through the element it is handed, are writes of the list's
+// elements: no fact, found rule or bound of a field stands past them. The
+// length does, and so does a list handed on by a parameter that is not
+// `mut`.
+struct Marks {
+	ys: Vec[i64],
+}
+
+struct Rows {
+	zs: Vec[Vec[i64]],
+}
+
+struct Positions {
+	xs: Vec[i64],
+	vals: Vec[i64],
+}
+
+struct Kept {
+	ks: Vec[i64],
+}
+
+fn fill(mut v: Vec[i64], at: i64) {
+	v.push(at)
+}
+
+fn bump(mut x: i64, to: i64) {
+	x = to
+}
+
+fn twice(x: i64) -> i64 {
+	return x + x
+}
+
+fn turned(to: i64) -> i64 {
+	let vals = [1, 2, 3]
+	let mut xs = [0, 1]
+	for mut x in xs {
+		x = to
+	}
+	return vals[xs[0]]
+}
+
+fn filled(to: i64) -> i64 {
+	let vals = [1, 2, 3]
+	let mut xs = [[0], [1]]
+	fill(xs[0], to)
+	let mut s = 0
+	for r in xs {
+		for x in r {
+			s ^= vals[x]
+		}
+	}
+	return s
+}
+
+fn given(mut xs: Vec[i64], to: i64) -> i64 {
+	let vals = [1, 2, 3]
+	if xs.len() < 1 {
+		return 0
+	}
+	xs[0] = 1
+	for mut x in xs {
+		x = to
+	}
+	return vals[xs[0]]
+}
+
+impl Marks {
+	fn add(ref mut self) {
+		self.ys.push(1)
+	}
+	fn turn(ref mut self, to: i64) {
+		for mut y in self.ys {
+			y = to
+		}
+	}
+	fn read(ref self) -> i64 {
+		let vals = [1, 2, 3]
+		if self.ys.len() == 0 {
+			return 0
+		}
+		return vals[self.ys[0]]
+	}
+}
+
+impl Rows {
+	fn add(ref mut self) {
+		self.zs.push([1])
+	}
+	fn fill_first(ref mut self, to: i64) {
+		if self.zs.len() > 0 {
+			fill(self.zs[0], to)
+		}
+	}
+	fn read(ref self) -> i64 {
+		let vals = [1, 2, 3]
+		let mut s = 0
+		for r in self.zs {
+			for x in r {
+				s ^= vals[x]
+			}
+		}
+		return s
+	}
+}
+
+impl Positions {
+	fn add(ref mut self) {
+		self.xs.push(self.vals.len())
+		self.vals.push(1)
+	}
+	fn bump_first(ref mut self, to: i64) {
+		if self.xs.len() > 0 {
+			bump(self.xs[0], to)
+		}
+	}
+	fn read(ref self) -> i64 {
+		if self.xs.len() == 0 {
+			return 0
+		}
+		return self.vals[self.xs[0]]
+	}
+}
+
+impl Kept {
+	fn add(ref mut self) {
+		self.ks.push(1)
+	}
+	fn doubled(ref self) -> i64 {
+		if self.ks.len() == 0 {
+			return 0
+		}
+		return twice(self.ks[0])
+	}
+	fn read(ref self) -> i64 {
+		let vals = [1, 2, 3]
+		if self.ks.len() == 0 {
+			return 0
+		}
+		return vals[self.ks[0]]
+	}
+}
+
+fn main() throws {
+	let mut k = Kept { ks: [] }
+	k.add()
+	println(f"kept {k.doubled()} {k.read()}")
+	println(f"turned {turned(2)}")
+	println(f"filled {filled(2)}")
+	println(f"given {given([1], 2)}")
+	let mut m = Marks { ys: [] }
+	m.add()
+	m.turn(2)
+	println(f"marks {m.read()}")
+	let mut n = Rows { zs: [] }
+	n.add()
+	n.fill_first(2)
+	println(f"rows {n.read()}")
+	let mut p = Positions { xs: [], vals: [] }
+	p.add()
+	p.bump_first(0)
+	println(f"places {p.read()}")
+}

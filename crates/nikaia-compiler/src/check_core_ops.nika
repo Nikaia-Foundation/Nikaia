@@ -156,6 +156,9 @@ fn check_core_ops_empty_list(value: ref Expr) -> bool sync {
 fn check_core_ops_view_of_a_list(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Named { name, view, .. } => view && type_last_segment(name) == "Vec",
+		// **And a run's** (`ref Array[T]`): `&[]` is either's
+		// (ADR-c-boundary-v2 D19: `sqlite3_column_blob(stmt, 0) ?? []`).
+		Ty::Pointed { slice, mutable, .. } => slice && !mutable,
 		else => false,
 	}
 }
@@ -1315,9 +1318,13 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **A left side that holds a type nothing can tell is refused** (#1322,
 	// `NK1342`): the fallback would be converted into a type the language
 	// below has to guess. A number or a jump as the fallback leaves the type to
-	// what the left side holds, as `NK1245` does (C.4).
+	// what the left side holds, as `NK1245` does (C.4). A block that leaves is
+	// such a jump, and a fallback that is an open number itself, as the left
+	// side is, is such a number: `xs.get(k) ?? ys.get(k) ?? return` (#947).
 	if nullable
 		&& inner.is_open()
+		&& !leaves
+		&& !(inner.is_open_integer() && other.is_open_integer())
 		&& !state.jumps(world, fallback)
 		&& !state.number_shaped(world, fallback) {
 			let shown = arith_shown(written_expression(world.words, value))

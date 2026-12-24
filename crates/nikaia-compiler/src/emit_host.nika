@@ -18,7 +18,7 @@ pub trait EmitHost {
 	fn wants_widening(ref self, node: ref Expr) -> bool sync
 
 	/// Whether `block` mentions `name` anywhere (`order::block_mentions`).
-	fn block_mentions(ref self, block: ref Block, name: ref String) -> bool sync
+	fn block_mentions(ref self, block: ref Block, name: String) -> bool sync
 
 	/// The type of the error a `throw` raises (`throws::error_type`).
 	fn error_type(ref self, node: ref Expr) -> String? sync
@@ -59,7 +59,7 @@ pub trait EmitHost {
 	/// How the `pub` function or method of this key (`Type::name` for a
 	/// method) declares its hidden map parameters, from the maps' analysis
 	/// (ADR-010 D9); `null` where it has no shape.
-	fn seeds_shape(ref self, key: ref String) -> EmitSeedsShape? sync
+	fn seeds_shape(ref self, key: String) -> EmitSeedsShape? sync
 
 	/// The parameters of the program's own `main`.
 	fn set_main_params(ref self, params: ref Vec[String]) sync

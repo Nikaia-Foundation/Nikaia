@@ -179,7 +179,7 @@ impl EmitState {
             out.push("#[allow(unused_imports)]\npub use nikaia_std::prelude::*;\n");
             out.push(&block_types_import(self.on_block_types()));
         }
-        if self.fails { out.push("#[allow(unused_imports)]\npub use nikaia_std::error::Full;\n"); }
+        if self.fails { out.push("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n"); }
         out.push("\n");
     }
     pub(crate) fn emit_program_shadow_types(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut) {
@@ -212,7 +212,7 @@ impl EmitState {
             if ty == "&str" {
                 types.push(String::from("String"));
                 passing.push(String::from("&{}"));
-            } else if ty == "Option<&str>" {
+            } else if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(ty)), ::core::convert::AsRef::<str>::as_ref(&(self.rust_option())), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "<&str>".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("<&str>")).is_some() }) {
                 types.push(format!("{}<String>", self.rust_option()));
                 passing.push(String::from("{}.as_deref()"));
             } else if ty.starts_with("&[") && ty.ends_with(']') {
@@ -223,7 +223,7 @@ impl EmitState {
                 types.push(nikaia_std::block::Text::from(nikaia_std::index::or(ty.strip_prefix('&'), || "").to_string()));
                 passing.push(String::from("&{}"));
             } else {
-                let mut owned = nikaia_std::block::Text::from(ty.to_string());
+                let mut owned = ty;
                 while owned.starts_with("&mut ") { owned = nikaia_std::block::Text::from(nikaia_std::index::or(owned.strip_prefix("&mut "), || "").to_string()); }
                 types.push(owned);
                 passing.push(String::from("{}"));

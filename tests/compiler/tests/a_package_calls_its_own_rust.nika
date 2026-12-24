@@ -27,19 +27,19 @@ fn checked(nikaia: String, tmp: ref fs::Root, case: String) throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     process::command("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()]).run()
     let demo = tmp.join("demo")
-    checked(nikaia.clone(), tmp, "described")
+    checked(nikaia, tmp, "described")
     let source = fs::read_to_string("src/demo.nika", demo)
     let nine: String = "\n/// Nine times: `words::thrice` has no entry.\npub fn nine(x: i64) -> i64 sync {\n    return words::thrice(words::thrice(x))\n}\n"
     fs::write("src/demo.nika", demo, f"{source}{nine}")
-    checked(nikaia.clone(), tmp, "no entry")
+    checked(nikaia, tmp, "no entry")
     fs::write("src/demo.nika", demo, source)
     let entries = fs::read_to_string("contracts/crate.contracts", demo)
     fs::write("contracts/crate.contracts", demo, entries.replace("pub = false", "pub = true"))
-    checked(nikaia.clone(), tmp, "pub = true")
+    checked(nikaia, tmp, "pub = true")
     fs::write("contracts/crate.contracts", demo, entries)
     let rust = fs::read_to_string("rust/words.rs", demo)
     fs::write("rust/words.rs", demo, f"{rust}\n// Changed since the review.\n")

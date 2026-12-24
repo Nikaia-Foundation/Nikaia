@@ -358,3 +358,119 @@ pub(crate) fn check_boxes_a_whole_struct(world: &CheckWorld<'_, '_, '_, '_, '_, 
     }
 }
 
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn a_box_moved_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, built: &str, at: i64, field: &str, arg: &Expr, given: &Ty, want: &Ty) {
+        if !check_boxes_one_plain_type(given, want) { return; }
+        let parts: Vec<&str> = built.split("::").collect::<Vec<_>>();
+        let mut owner = nikaia_std::block::Text::from(built.to_string()); #[allow(clippy::redundant_locals)] let parts = parts;
+        let mut member = nikaia_std::block::Text::from(field.to_string()); #[allow(clippy::redundant_locals)] let parts = parts;
+        if parts.len() >= 2 {
+            owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }).to_string());
+            member = boxed_member(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }, at, field);
+        }
+        if !self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) { return; }
+        let members = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.boxed_members, &owner) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        if !members.contains(nikaia_std::index::as_text(&member)) { return; }
+        match arg {
+            Expr::Variable(symbol, _) => {
+                let symbol = *symbol;
+                let local = match self.binding(&nikaia_std::block::Text::from(world.words.resolve(symbol).to_string())) { Some(__nikaia_value) => __nikaia_value, None => return };
+                self.facts.boxes_moved_in.insert((local.id, id_of(arg) as i64));
+            },
+            _ => { },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn boxes_passed_through<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, guard: Option<&Expr>, body: &Expr) {
+        let at = id_of(body) as i64;
+        let guarded = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.guards_reading_boxes, &at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        let lent = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.lent_bindings, &at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        for name in self.boxed_names(world, pattern) {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            if guarded.contains(nikaia_std::index::as_text(&name)) || lent.contains(nikaia_std::index::as_text(&name)) || self.facts.changed_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.cloned_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) { continue; }
+            let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if local.lent || self.narrowing.in_place_refs.contains(&local.id) || self.narrowing.lent_part_refs.contains(&local.id) || self.narrowing.got_refs.contains(&local.id) || self.narrowing.option_refs.contains(&local.id) { continue; }
+            let mut kept: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            for (id, arg) in self.facts.boxes_moved_in.iter() {
+                let id = *id;let arg = *arg;
+                if id == local.id { kept.push_in(arg, nikaia_std::block::place::Block); }
+            }
+            if kept.len() != 1 { continue; }
+            let mut reads = check_boxes_reads_deep(world, host, body, &name);
+            if guard.is_some() {
+                let g: &Expr = match guard { Some(__nikaia_value) => __nikaia_value, None => continue };
+                reads += check_boxes_reads_deep(world, host, g, &name);
+            }
+            if reads != 1 { continue; }
+            self.facts.boxes_passed.insert((at, nikaia_std::block::Text::from(name.to_string())));
+            self.facts.boxes_kept.insert(*unsafe { nikaia_std::proven::read(&kept, (0) as usize) });
+        }
+    }
+}
+
+pub(crate) fn check_boxes_one_plain_type(given: &Ty, want: &Ty) -> bool {
+    match given {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            match want {
+                Ty::Named { name: wanted, args: wanted_args, view: wanted_view } => {
+                    let wanted_view = *wanted_view;
+                    return name == wanted && args.is_empty() && wanted_args.is_empty() && !view && !wanted_view;
+                },
+                _ => return false,
+            }
+        },
+        _ => return false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_boxes_reads_deep<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str) -> i64 {
+    let mut count = check_boxes_reads_in(world, host, expr, name);
+    for block in check_visit_expr_blocks(expr) { count += check_boxes_reads_block(world, host, block, name); }
+    count
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_boxes_reads_block<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block, name: &str) -> i64 {
+    let mut count: i64 = 0;
+    for stmt in block.stmts.iter() {
+        for root in emit_holes_stmt_roots(&stmt.node) { count += check_boxes_reads_in(world, host, root, name); }
+        for inner in check_visit_stmt_blocks(&stmt.node) { count += check_boxes_reads_block(world, host, inner, name); }
+    }
+    count
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_boxes_reads_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str) -> i64 {
+    let mut count: i64 = 0;
+    match expr {
+        Expr::Variable(symbol, _) => {
+            let symbol = *symbol;
+            if world.words.resolve(symbol) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
+        },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(field.name) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; } } },
+        _ => { },
+    }
+    if check_visit_has_holes(expr) { for hole in host.literal_holes(expr) { count += check_boxes_reads_in(world, host, &hole, name); } }
+    for child in check_visit_children(expr) { count += check_boxes_reads_in(world, host, child, name); }
+    count
+}
+

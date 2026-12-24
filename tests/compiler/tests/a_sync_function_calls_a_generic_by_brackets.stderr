@@ -1,0 +1,28 @@
+warning[NK1233]: `id[…]` names a type the arguments of the call already say.
+   --> tests/a_sync_function_calls_a_generic_by_brackets.nika:15:2
+    |
+ 15 | 	return id[i64](3)
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `id(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning: Unnecessary braces around block return value.
+   --> tests/a_sync_function_calls_a_generic_by_brackets.nika:19:2
+    |
+ 19 | 	for f in T::fields {
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Remove these braces.
+warning: Unnecessary braces around block return value.
+   --> tests/a_sync_function_calls_a_generic_by_brackets.nika:19:2
+    |
+ 19 | 	for f in T::fields {
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Remove these braces.
+warning: Struct `Contact` is never constructed.
+  --> tests/a_sync_function_calls_a_generic_by_brackets.nika:5:1
+   |
+ 5 | struct Contact {
+   | ^^^^^^^^^^^^^^^^
+   |

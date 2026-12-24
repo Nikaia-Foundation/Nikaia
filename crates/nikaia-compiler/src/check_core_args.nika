@@ -1477,6 +1477,15 @@ fn check_core_list_literal[H: CheckHost](
 			return Ty::Named { name: "Vec", args: [element_ty], view: false }
 		}
 	}
+	// **And a list of tuples with a `null` in one holds a `T?` at that place**
+	// (#1164): `[("a", 0), ("b", null)]`.
+	let mut rows: Vec[CheckArm] = []
+	for (item, found) in items.iter().zip(walked.iter()) {
+		rows.push(CheckArm { tail: item, ty: found.clone() })
+	}
+	let met_rows = state.tuples_meet_at_null(world, rows)
+	let met_at_null = met_rows != null
+	walked = met_rows ?? walked
 	// **A text literal takes its neighbours' text** (ADR-text-representation-v2 D4).
 	let mut holds_text = false
 	for found in walked {
@@ -1531,7 +1540,12 @@ fn check_core_list_literal[H: CheckHost](
 	let mut open_integers = false
 	let mut k = 0
 	for item in items {
-		let found: Ty = check_core_args_declared_nulls(item, founds[k], declared)
+		let first = founds.get(k) ?? break
+		let found: Ty = if met_at_null {
+			first.clone()
+		} else {
+			check_core_args_declared_nulls(item, first, declared)
+		}
 		k += 1
 		// **A number beside text, where neither has a type yet** (Part III C.1).
 		let shape = element_kind(item, found)

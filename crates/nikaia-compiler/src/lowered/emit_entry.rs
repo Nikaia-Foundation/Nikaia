@@ -51,7 +51,7 @@ impl EmitState {
         text = format!("{}{}", text, reads);
         let body: &'static str = "__nikaia_main";
         let never = self.main_is_never(world);
-        let closing: &'static str = if !never { "" } else if fails { ".map(|never| -> () { never.absurd() })" } else { ".absurd()" };
+        let closing: String = if !never { String::from("") } else if fails { nikaia_std::block::Text::from(".map(|never| -> () { never.absurd() })") } else { String::from(".absurd()") };
         let returns: &'static str = if never && !fails { " -> ()" } else { "" };
         text = format!("{}{}{}", text, self.fatal_registrations(world), self.crossing_registrations(world));
         if plain { text = format!("{}    nikaia_std::block::count_nothing_outside();\n", text); }
@@ -142,7 +142,7 @@ impl EmitState {
             let mut kind: &'static str = "Option";
             if ty == "bool" { kind = "Flag"; }
             reads = format!("{}    let {}: {} = match __nikaia_words.option({}) {{ Some(__nikaia_word) => __nikaia_word, None => {} }};\n", reads, local, rust, at, default);
-            if at < passing.len() as i64 { passed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (at) as usize) }).replace("{}", &local)), nikaia_std::block::place::Block); } else { passed.push_in(nikaia_std::block::Text::from(local.to_string()), nikaia_std::block::place::Block); }
+            if at < passing.len() as i64 { passed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (at) as usize) }).replace("{}", &local)), nikaia_std::block::place::Block); } else { passed.push_in(local, nikaia_std::block::place::Block); }
             params.push_in(format!("nikaia_std::cli::Param {{ name: {}, ty: {}, kind: nikaia_std::cli::Kind::{}, default: {}, pre: &[{}] }}", rust_string(&param), rust_string(&ty), kind, rust_string(&shown), main_claims_of(&checks, &param)), nikaia_std::block::place::Block);
         }
         let mut text: String = format!("    static __NIKAIA_INTERFACE: nikaia_std::cli::Interface = nikaia_std::cli::Interface {{ about: {}, params: &[{}] }};\n", rust_string(about), nikaia_std::block::Text::from(params.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;

@@ -35,9 +35,9 @@ fn main() throws {
     m.insert("a", 5)
     let k: String = "a"
     let gone: String = "b"
-    println(f"{by_match(m.clone(), k.clone(), true) ?? 0} {by_match(m.clone(), k.clone(), false) ?? 0}")
-    println(f"{by_brackets(m.clone(), k.clone(), true) ?? 0} {by_brackets(m.clone(), gone.clone(), true) ?? 0}")
-    println(f"{by_if(m.clone(), k.clone(), true) ?? 0} {by_if(m.clone(), k.clone(), false) ?? 0}")
+    println(f"{by_match(m, k, true) ?? 0} {by_match(m, k, false) ?? 0}")
+    println(f"{by_brackets(m, k, true) ?? 0} {by_brackets(m, gone, true) ?? 0}")
+    println(f"{by_if(m, k, true) ?? 0} {by_if(m, k, false) ?? 0}")
     let listed = in_a_list(m, k)
     println(f"{listed.len()} {listed[0] ?? 0} {listed[2] == null}")
 }

@@ -122,7 +122,7 @@ fn main() throws {
 	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
 	must(f"mkdir -p {out}", "mkdir")
 	fs::write(f"{out}/io-blocking.toml", fs::Root::Anywhere, "io-method = \"blocking\"\n")
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	build(nikaia, repo, out)
 
 	let three = ["nikaia", "emu", "native"]
@@ -156,7 +156,7 @@ fn main() throws {
 			n: 20000,
 			units: 1,
 			unit: "16-byte block",
-			programs: three.clone(),
+			programs: three,
 		},
 	]
 

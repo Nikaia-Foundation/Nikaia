@@ -337,7 +337,7 @@ pub(crate) fn number_text(v: &Value, asked: &str) -> Result<String, nikaia_std::
 }
 
 pub(crate) fn zero_fraction(text: &str) -> Option<String> {
-    let mut whole = String::new();
+    let mut whole = String::with_capacity(nikaia_std::count::of(text.as_bytes().len() as i64));
     let mut seen = false;
     for c in text.chars() {
         if c == 'e' || c == 'E' { return None; }
@@ -354,15 +354,15 @@ pub(crate) fn zero_fraction(text: &str) -> Option<String> {
 // this was written - see `contracts::sync`.
 pub fn as_i64(v: &Value) -> Result<i64, nikaia_std::error::Thrown<ConvertError>> {
     let t = number_text(&v, "an i64")?;
-    let direct = text::parse_i64(&nikaia_std::block::Text::from(t.to_string()));
+    let direct = text::parse_i64(&t);
     if direct.is_some() { return Ok(nikaia_std::index::or(direct, || 0)); }
-    let whole = zero_fraction(&nikaia_std::block::Text::from(t.to_string()));
+    let whole = zero_fraction(&t);
     if whole.is_some() {
         let n = text::parse_i64(nikaia_std::index::or(whole.as_deref(), || ""));
         if n.is_some() { return Ok(nikaia_std::index::or(n, || 0)); }
         return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` does not fit in an i64", t) }, &"as_i64"));
     }
-    let x = nikaia_std::index::or(text::parse_f64(&nikaia_std::block::Text::from(t.to_string())), || 0.0);
+    let x = nikaia_std::index::or(text::parse_f64(&t), || 0.0);
     if x == x.trunc() && x.abs() < 9007199254740992.0 { return Ok(nikaia_std::num::to_i64(x)); }
     return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` is not a whole number that fits in an i64", t) }, &"as_i64"))
 }
@@ -371,15 +371,15 @@ pub fn as_i64(v: &Value) -> Result<i64, nikaia_std::error::Thrown<ConvertError>>
 // this was written - see `contracts::sync`.
 pub fn as_u64(v: &Value) -> Result<u64, nikaia_std::error::Thrown<ConvertError>> {
     let t = number_text(&v, "a u64")?;
-    let direct = text::parse_u64(&nikaia_std::block::Text::from(t.to_string()));
+    let direct = text::parse_u64(&t);
     if direct.is_some() { return Ok(nikaia_std::index::or(direct, || 0u64)); }
-    let whole = zero_fraction(&nikaia_std::block::Text::from(t.to_string()));
+    let whole = zero_fraction(&t);
     if whole.is_some() {
         let n = text::parse_u64(nikaia_std::index::or(whole.as_deref(), || ""));
         if n.is_some() { return Ok(nikaia_std::index::or(n, || 0u64)); }
         return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` does not fit in a u64", t) }, &"as_u64"));
     }
-    let x = nikaia_std::index::or(text::parse_f64(&nikaia_std::block::Text::from(t.to_string())), || 0.0);
+    let x = nikaia_std::index::or(text::parse_f64(&t), || 0.0);
     if x == x.trunc() && x >= 0.0 && x < 9007199254740992.0 { return Ok(nikaia_std::num::to_u64(x)); }
     return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` is not a whole number that fits in a u64", t) }, &"as_u64"))
 }
@@ -388,7 +388,7 @@ pub fn as_u64(v: &Value) -> Result<u64, nikaia_std::error::Thrown<ConvertError>>
 // this was written - see `contracts::sync`.
 pub fn as_f64(v: &Value) -> Result<f64, nikaia_std::error::Thrown<ConvertError>> {
     let t = number_text(&v, "an f64")?;
-    let x = nikaia_std::index::or(text::parse_f64(&nikaia_std::block::Text::from(t.to_string())), || 0.0);
+    let x = nikaia_std::index::or(text::parse_f64(&t), || 0.0);
     if x - x != 0.0 { return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` does not fit in an f64", t) }, &"as_f64")); }
     Ok(x)
 }

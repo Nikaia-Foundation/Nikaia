@@ -872,7 +872,7 @@ impl Slots {
 		self.id(key)
 		if !self.handles.contains_key(key) {
 			self.handles.insert(
-				key.clone(),
+				key,
 				Handle {
 					function: function.clone(),
 					value: value.clone(),
@@ -2404,7 +2404,7 @@ fn struct_field(
 		// Duplicated where the name is read again (ADR-312 D1, D2, #1502).
 		let mut stored = false
 		if field.value == null {
-			stored = walk.moves.stored_fields.contains((literal, field_name.clone()))
+			stored = walk.moves.stored_fields.contains((literal, field_name))
 		} else {
 			stored = walk.moves.stored.contains(node_key(value))
 		}
@@ -2746,7 +2746,7 @@ fn a_handle_handed_on(
 	}
 	let known = described ?? return
 	if at >= known.params.len() {
-		let callee = called.callee?.clone() ?? "the callee"
+		let callee = called.callee ?? "the callee"
 		walk.slots.force(
 			function,
 			handle,

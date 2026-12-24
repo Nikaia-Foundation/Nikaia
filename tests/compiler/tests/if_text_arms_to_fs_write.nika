@@ -14,7 +14,7 @@ fn main() throws {
         let source = f"x{i}"
         fs::write("a.txt", tmp, source.clone())
         let z3 = if i == 0 { "unsat" } else { "sat" }
-        let kept: String = if z3 == "unknown" { source } else { shout(source, z3.clone()) }
+        let kept: String = if z3 == "unknown" { source } else { shout(source, z3) }
         fs::write("d.txt", tmp, kept)
         println(fs::read_to_string("d.txt", tmp))
         if i == 0 { println(source) }

@@ -1,0 +1,117 @@
+// `NK1350` and `NK1261` ask for a deletion the program still checks after
+// (#4360). None of these may warn: without the clone or the `ref` each is
+// refused. The empty `.stderr` beside this file says so.
+use std::collections
+
+struct Counts {
+	of: Vec[i64],
+}
+
+impl Counts {
+	fn grow(ref mut self) -> i64 {
+		self.of.push(1)
+		return self.of.len()
+	}
+}
+
+fn counts(n: i64) -> Counts {
+	return Counts { of: [n, n] }
+}
+
+fn grown(mut c: Counts) -> i64 {
+	c.of.push(2)
+	return c.of.len()
+}
+
+// The copy is what changes, and the name was declared without `mut`
+// (`NK1139`): handed to a `mut` parameter, changed by a method.
+fn changed_copies() -> i64 {
+	let a = counts(1)
+	let b = counts(2)
+	return grown(a.clone()) + b.clone().grow()
+}
+
+struct Run {
+	out: String,
+	names: Vec[String],
+}
+
+fn ran(n: i64) -> Run {
+	return Run { out: f"a{n}", names: [f"x{n}", f"y{n}"] }
+}
+
+// A `let` over a field of a value this body owns takes the field out of it,
+// and the field is read again (`NK2105`): the field, and a part of it.
+fn field_read_again() -> String {
+	let res = ran(4)
+	let copied = res.out.clone()
+	let names = res.names.clone()
+	return f"{copied} {names.len()} {res.out} {res.names[0]}"
+}
+
+fn kept(x: String) -> Vec[String] {
+	let mut v: Vec[String] = Vec()
+	v.push(x)
+	return v
+}
+
+// Text lent, beside text of the body's own in the other arm (`NK2105` at the
+// second call, `NK1103` where the `let` says its type).
+fn mixed(s: ref String, own: bool) -> i64 {
+	let y = if own { f"{own}" } else { s }
+	return kept(y).len()
+}
+
+fn mixed_typed(s: ref String, n: i64) -> i64 {
+	let y: String = match n {
+		0 => s,
+		else => f"{n}",
+	}
+	return y.bytes.len()
+}
+
+// Handed on to a function that puts it in a `let mut` and hands a view of
+// that back (`NK2302` there).
+fn suffix(s: String, p: String) -> String? sync {
+	let mut full = s
+	if !p.is_empty() {
+		full = f"{p}{full}"
+	}
+	return full.strip_prefix("!!")
+}
+
+fn kind(s: ref String, p: String) -> i64 sync {
+	return match suffix(s, p) ?? "" {
+		"int" => 1
+		else => 0
+	}
+}
+
+// One source, a copy of the rule per type: an `i64` copies by itself, a
+// `String` does not (`NK1104`).
+grammar G {
+	entry rule read[T] -> T = v:Value[T] eof -> { v }
+	rule L -> i64 = x:any if(x >= 'a' && x <= 'z') -> { 1 }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Text => s:text(L+) -> { s }
+		Map(K, V) => "{" es:list(Entry[V], ",") "}" -> {
+			let mut m: T = T()
+			for (k, x) in es {
+				m.insert(k.clone(), x.clone())
+			}
+			m
+		}
+	}
+	rule Entry[V] -> (String, V) = k:text(L+) "=" v:Value[V] -> { (k.clone(), v.clone()) }
+}
+
+fn main() throws {
+	println(f"{changed_copies()} {field_read_again()}")
+	let a = "hi"
+	println(f"{mixed(a, true)} {mixed(a, false)} {mixed_typed(a, 0)} {mixed_typed(a, 123)}")
+	println(f"{kind("!!int", "")} {kind("int", "!!")}")
+	let texts: collections::BTreeMap[String, String] = G::read[collections::BTreeMap[String, String]]("{a=x,b=y}")
+	let numbers: collections::BTreeMap[String, i64] = G::read[collections::BTreeMap[String, i64]]("{a=1,b=2}")
+	println(f"{texts.len()} {numbers.len()}")
+}

@@ -9,7 +9,7 @@ grammar says what a field too long for it is
 (`item_cap:`, the bound a stream holds, which stays); [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md)
 D12 (Subject ; Config: options by name after `;`), D3 (a bound `{n,m}` is an
 `i64`); [ADR-byte-lines-v1](adr-byte-lines-v1.md) D3 (a line too long is cut, not
-lost); [ADR-289](adr-289.md) D13 (the names of limits); winnow-grammar ADR 31
+lost); [ADR-http-server-v1](adr-http-server-v1.md) D2 (the names of limits); winnow-grammar ADR 31
 (the backend's `until(t; max: n)` and `until(t; keep: n)`, pinned at its main
 `40f67e9`)
 
@@ -78,7 +78,7 @@ that says neither.
 
 ### D5 — Names.
 
-`max:` and `keep:` are not resource limits, which ADR-289 D13
+`max:` and `keep:` are not resource limits, which ADR-http-server-v1 D2
 names `…_cap`. They say what the input is: a field longer than `max` is not
 this field, a field is its first `keep` bytes. They change what a grammar
 matches and yields, as `{n,m}` does, so they take the words of a condition.

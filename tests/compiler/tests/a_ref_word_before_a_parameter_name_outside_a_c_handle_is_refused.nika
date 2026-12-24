@@ -1,0 +1,11 @@
+// `ref` before a parameter's name says something only about a C handle
+// (ADR-c-boundary-v2 D20): anywhere else a parameter without `mut` is
+// read-only already, and the word is `NK1406`.
+
+fn f(ref x: i64) -> i64 {
+	return x + 1
+}
+
+fn main() throws {
+	println(f(1))
+}

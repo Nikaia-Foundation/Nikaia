@@ -31,15 +31,15 @@ fn effort_of(out: String) -> String {
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     fs::write("low.md", tmp, "---\nagent: builder\neffort: low\n---\nbody\n")
     fs::write("plain.md", tmp, "---\nagent: builder\n---\nbody\n")
     fs::write("huge.md", tmp, "---\nagent: builder\neffort: huge\n---\nbody\n")
     for name in ["low", "plain", "huge"] {
         let brief = f"{name}.md"
-        let dry = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", brief.clone(), "--dry-run"]).dir(tmp.path().to_text()).run()
-        let info = process::command(nikaia.clone(), ["run", f"{repo}/scripts/agent.nika", "--", "--info", brief.clone()]).dir(tmp.path().to_text()).run()
-        println(f"{name}: exit {dry.code} {effort_of(dry.stdout.clone()).replace(tmp.path().to_text(), "T")} | info {info.stdout.trim()}")
+        let dry = process::command(nikaia, ["run", f"{repo}/scripts/agent.nika", "--", brief.clone(), "--dry-run"]).dir(tmp.path().to_text()).run()
+        let info = process::command(nikaia, ["run", f"{repo}/scripts/agent.nika", "--", "--info", brief]).dir(tmp.path().to_text()).run()
+        println(f"{name}: exit {dry.code} {effort_of(dry.stdout).replace(tmp.path().to_text(), "T")} | info {info.stdout.trim()}")
     }
     println(f"no ESCALATE file: {!fs::exists("ESCALATE", tmp)}")
 }
