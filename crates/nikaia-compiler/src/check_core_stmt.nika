@@ -8274,7 +8274,7 @@ fn check_core_place_boxes(mut state: CheckState, world: ref CheckWorld, block: r
 							for (one, loops) in rebuilt {
 								if one == key {
 									let home = if state.facts.placed_in_turn.contains(key) {
-										state.repeats[state.repeats.len() as i64 - 1].opened
+										state.repeats.last()?.opened ?? -1
 									} else {
 										-1
 									}
@@ -11134,14 +11134,16 @@ fn check_core_a_variant(world: ref CheckWorld, func: ref Expr) -> bool sync {
 	if segments.len() != 2 {
 		return false
 	}
+	let owner = segments.first() ?? return false
+	let variant = segments.get(1) ?? return false
 	for item in world.here.items {
 		match item.node {
 			Item::Enum { name, variants, .. } => {
-				if world.words.resolve(name) != world.words.resolve(segments[0]) {
+				if world.words.resolve(name) != world.words.resolve(owner) {
 					continue
 				}
 				return variants.iter().any(
-					fn(one) { world.words.resolve(one.name) == world.words.resolve(segments[1]) },
+					fn(one) { world.words.resolve(one.name) == world.words.resolve(variant) },
 				)
 			},
 			else => {},
@@ -11197,7 +11199,7 @@ fn check_core_scalar_bound(
 						bound += 1
 					}
 				}
-				bound += check_core_scalar_in(state, world, body, name) ?? return null
+				bound = bound.wrapping_add(check_core_scalar_in(state, world, body, name) ?? return null)
 				return bound
 			},
 			else => {},
@@ -11225,12 +11227,13 @@ fn check_core_scalar_in(
 				}
 			},
 			Expr::Block(inner, _) => {
-				bound += check_core_scalar_lets(state, world, inner, name) ?? return null
+				bound = bound.wrapping_add(check_core_scalar_lets(state, world, inner, name) ?? return null)
 			},
 			Expr::If { then_branch, else_branch, .. } => {
-				bound += check_core_scalar_lets(state, world, then_branch, name) ?? return null
-				bound += check_core_scalar_lets(state, world, else_branch ?? continue, name)
+				bound = bound.wrapping_add(check_core_scalar_lets(state, world, then_branch, name) ?? return null)
+				let beside = check_core_scalar_lets(state, world, else_branch ?? continue, name)
 					?? return null
+				bound = bound.wrapping_add(beside)
 			},
 			else => {},
 		}
@@ -11264,7 +11267,7 @@ fn check_core_scalar_lets(
 				if !scalar {
 					return null
 				}
-				bound += 1
+				bound = bound.wrapping_add(1)
 			},
 			Stmt::Comptime { name: sym, .. } => {
 				if world.words.resolve(sym) == name {
@@ -11279,15 +11282,15 @@ fn check_core_scalar_lets(
 							if bindings.len() > 1 {
 								return null
 							}
-							bound += 1
+							bound = bound.wrapping_add(1)
 						},
 						else => return null,
 					}
 				}
-				bound += check_core_scalar_lets(state, world, body, name) ?? return null
+				bound = bound.wrapping_add(check_core_scalar_lets(state, world, body, name) ?? return null)
 			},
 			Stmt::While { body, .. } => {
-				bound += check_core_scalar_lets(state, world, body, name) ?? return null
+				bound = bound.wrapping_add(check_core_scalar_lets(state, world, body, name) ?? return null)
 			},
 			else => {},
 		}
@@ -11614,7 +11617,7 @@ fn check_core_returned_counted(
 	let mut grammars = counted.grammars
 	if counted.with_here {
 		match check_core_names_read_in(world.here) {
-			null => { grammars -= 1 },
+			null => { grammars = grammars.wrapping_sub(1) },
 			read => { mine = read.clone() },
 		}
 	}
@@ -11625,7 +11628,7 @@ fn check_core_returned_counted(
 	for name in candidates {
 		let mut files = counted.named[name] ?? 0
 		if mine.contains(name) {
-			files -= 1
+			files = files.wrapping_sub(1)
 		}
 		if files > 0 {
 			named.insert(name.clone())
@@ -11694,10 +11697,10 @@ fn check_core_names_read(files: ref Vec[ParsedView], with_here: bool) -> CheckNa
 	let mut grammars = 0
 	for file in files {
 		match check_core_names_read_in(file) {
-			null => { grammars += 1 },
+			null => { grammars = grammars.wrapping_add(1) },
 			read => {
 				for name in read {
-					named.insert(name.clone(), (named[name] ?? 0) + 1)
+					named.insert(name.clone(), (named[name] ?? 0).wrapping_add(1))
 				}
 			},
 		}
@@ -11939,7 +11942,7 @@ fn check_core_assigned_in(world: ref CheckWorld, block: ref Block, name: String)
 					let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 					names_in(target, world.words, read)
 					if read.contains(name) {
-						count += 1
+						count = count.wrapping_add(1)
 					}
 				},
 				else => {},
@@ -12400,7 +12403,7 @@ fn check_core_a_whole_name(
 	let task = own ?? return check_core_scalar_name(state, world, owner, name)
 	let outside = check_core_scalar_bound(state, world, owner, name) ?? return false
 	let inside = check_core_scalar_in(state, world, task, name) ?? return false
-	return outside + inside > 0
+	return outside.wrapping_add(inside) > 0
 }
 
 /// The parts of the constructor `expr`, and of the ones written into it,

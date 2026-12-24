@@ -148,6 +148,15 @@ pub fn rebuilds_parameter(contract: ref FnContract) -> String sync {
 	return parameter
 }
 
+/// Why `rebuilds_parameter` finds none, for `--reuse` (#4762).
+fn rebuilds_no_parameter(contract: ref FnContract, key: String) -> String sync {
+	let rebuilt = contract.rebuilds.first() ?? ""
+	if rebuilds_a_tree(contract) && contract.keeps.contains(rebuilt) {
+		return f"`{key}` puts a part of `{rebuilt}` into its result as it is"
+	}
+	return f"`{key}` has no version that works in what it is handed"
+}
+
 /// The name of the list `body` rebuilds into its result, by one of D36's two
 /// shapes.
 fn rebuilds_shape(words: ref winnow_grammar::InternerContext, body: ref Block) -> String? sync {
@@ -509,22 +518,30 @@ impl CheckState {
 		}
 		let parameter = rebuilds_parameter(contract)
 		let signature = contract.signature ?? return
-		if parameter == "" || given.len() != found.len() || given.len() != signature.params.len() {
+		if given.len() != found.len() || given.len() != signature.params.len() {
 			return
 		}
-		let at = copy_run_param_at(signature, parameter)
-		if at < 0 || at >= found.len() || at >= signature.params.len()
-			|| !rebuilds_handed_fits(found[at], signature.params[at].1) {
+		let at = copy_run_param_at(signature, contract.rebuilds[0])
+		if at < 0 || at >= found.len() {
+			return
+		}
+		let node = id_of(given[at]) as i64
+		self.a_rebuilding_call_noted(world, key, contract, given[at], signature.params[at].1, span)
+		if parameter == "" || !rebuilds_handed_fits(found[at], signature.params[at].1) {
 			return
 		}
 		// **A cleanup the program wrote runs where the caller's block ends**
 		// (D36), so its list is not handed over; nor is one whose elements
 		// hold views, which end where what they view does.
 		let list = signature.params[at].1.clone()
-		if self.copy_holds_a_view(list) || self.cleanup_of(world, list) != null {
+		if self.copy_holds_a_view(list) {
+			self.a_rebuilding_call_left(node, "it holds views", -1)
 			return
 		}
-		let node = id_of(given[at]) as i64
+		if self.cleanup_of(world, list) != null {
+			self.a_rebuilding_call_left(node, "its values have a cleanup", -1)
+			return
+		}
 		let tree = rebuilds_a_tree(contract)
 		match given[at] {
 			Expr::Variable(symbol, _) => {
@@ -560,6 +577,79 @@ impl CheckState {
 		}
 	}
 
+	/// **The call as `--reuse` reports it** (#4762), with the reason that
+	/// holds until a later question finds another, or hands the value over.
+	fn a_rebuilding_call_noted(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		contract: ref FnContract,
+		given: ref Expr,
+		taken: ref Ty,
+		span: ref Span,
+	) sync {
+		let node = id_of(given) as i64
+		if self.facts.reuse_notes.contains_key(node) {
+			return
+		}
+		let whose = match given {
+			Expr::Variable(symbol, _) => f"`{world.words.resolve(symbol)}`",
+			Expr::Call { func, .. } => f"what `{copy_run_function_key(world.words, func)}` made",
+			else => "the value made for it",
+		}
+		let why = if !contract.sync_claim.is_sync() {
+			f"`{key}` may pause"
+		} else if !rebuilds_a_tree(contract)
+			&& (!contract.fails_with.is_empty() || !contract.throws_from.is_empty()) {
+			f"`{key}` may fail"
+		} else if rebuilds_parameter(contract) == "" {
+			rebuilds_no_parameter(contract, key)
+		} else {
+			match given {
+				Expr::Variable(_, _) => f"{whose} is lent",
+				Expr::Call { .. } => f"{whose} is lent",
+				else => "only a name, a call's result or a list made here is handed over",
+			}
+		}
+		let made = match contract.signature {
+			null => 0,
+			signature => rebuilds_scalar_width(signature.result),
+		}
+		let old = rebuilds_scalar_width(taken)
+		let alike = match contract.signature {
+			null => false,
+			signature => match signature.result {
+				null => false,
+				result => result == taken,
+			},
+		}
+		self.facts.reuse_notes.insert(node, CheckReuseNote {
+			at: span.start as i64,
+			key: key.clone(),
+			whose: whose,
+			why: why,
+			read: -1,
+			larger: old > 0 && made > old,
+			unsized: !rebuilds_a_tree(contract) && !alike && (old == 0 || made == 0),
+		})
+	}
+
+	/// Why the call that hands over the argument `node` lends it, and the byte
+	/// of the statement that reads the value again, -1 for none.
+	fn a_rebuilding_call_left(ref mut self, node: i64, why: String, read: i64) sync {
+		let mut note = self.facts.reuse_notes[node] ?? return
+		note.why = why.clone()
+		note.read = read
+	}
+
+	/// What the report calls the value the call `node` hands over.
+	fn a_rebuilding_call_shown(ref self, node: i64, whose: String) -> String sync {
+		return match self.facts.reuse_notes.get(node) {
+			null => whose.clone(),
+			note => note.whose.clone(),
+		}
+	}
+
 	fn a_rebuilding_call_takes(
 		ref mut self,
 		key: String,
@@ -570,6 +660,12 @@ impl CheckState {
 	) sync {
 		// Where the boxes live is known once every body is walked.
 		if tree {
+			let shown = self.a_rebuilding_call_shown(node, whose)
+			self.a_rebuilding_call_left(
+				node,
+				f"{shown} does not live as long as what `{key}` makes in this file",
+				-1,
+			)
 			if !self.facts.tree_calls.iter().any(fn(call) { call.node == node }) {
 				self.facts.tree_calls.push(CheckTreeCall {
 					key: key.clone(),
@@ -599,6 +695,19 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		if !self.a_let_handed_to_itself(name) {
+			let parameter = match self.binding(name) {
+				null => false,
+				local => match local.without_mut {
+					null => local.changing,
+					kept => kept.kind == CheckKind::Parameter,
+				},
+			}
+			let why = if parameter {
+				f"`{name}` is a parameter, the caller still has its value"
+			} else {
+				f"`{name}` is lent, or not a list or tree this function owns alone"
+			}
+			self.a_rebuilding_call_left(node, why, -1)
 			return
 		}
 		let local = self.binding(name) ?? return
@@ -659,28 +768,46 @@ impl CheckState {
 		let calls = self.flow.rebuild_calls.clone()
 		self.flow.rebuild_calls = []
 		if self.flow.starts_async {
+			for call in calls {
+				self.a_rebuilding_call_left(call.one.node, "the function starts a task", -1)
+			}
 			return
 		}
 		for call in calls {
 			let one = call.one.clone()
-			let mut used = RebuildUse { itself: false, at: -1 }
-			if self.facts.landed_reads.contains_key(one.node)
-				|| !rebuilds_last_use(words, body, one.node, one.name, used) {
+			let mut used = RebuildUse { itself: false, at: -1, why: "", read: -1 }
+			if self.facts.landed_reads.contains_key(one.node) {
+				self.a_rebuilding_call_left(one.node, f"`{one.name}` landed in a list", -1)
+				continue
+			}
+			if !rebuilds_last_use(words, body, one.node, one.name, used) {
+				self.a_rebuilding_call_left(one.node, used.why, used.read)
 				continue
 			}
 			// A value that landed in a list, read beside the call, is a view of
 			// the list the call would take (ADR-views-v5 D37).
 			if self.flow.landed_reads.iter().any(fn(read) {
-				self.reads_on_paths[read].at == used.at
+				(self.reads_on_paths.get(read)?.at ?? -1) == used.at
 			}) {
+				self.a_rebuilding_call_left(one.node, "the call reads a value landed in a list", -1)
 				continue
 			}
 			if self.facts.view_list_drops.values().any(fn(names) { names.contains(one.name) }) {
+				self.a_rebuilding_call_left(one.node, f"a list of views reads `{one.name}`", -1)
 				continue
 			}
 			// **`xs = f(xs)`** gives the name its next list, so a later read
 			// is of that one, and a loop around hands over a new one a turn.
 			if !used.itself && (call.again || self.a_clone_read_after(one)) {
+				self.a_rebuilding_call_left(
+					one.node,
+					if call.again {
+						f"a loop around the call reads `{one.name}` again"
+					} else {
+						f"`{one.name}` may be read again after the call"
+					},
+					-1,
+				)
 				continue
 			}
 			let mut lent = false
@@ -694,9 +821,11 @@ impl CheckState {
 					lent = true
 				}
 			}
-			if !lent {
-				self.a_rebuilding_call_takes(call.key, one.node, one.name, call.tree, one.span)
+			if lent {
+				self.a_rebuilding_call_left(one.node, f"a view of `{one.name}` is read after the call", -1)
+				continue
 			}
+			self.a_rebuilding_call_takes(call.key, one.node, one.name, call.tree, one.span)
 		}
 	}
 }
@@ -706,6 +835,25 @@ impl CheckState {
 struct RebuildUse {
 	itself: bool,
 	at: i64,
+	/// Why it is not the last use, and where the statement is that reads it.
+	why: String,
+	read: i64,
+}
+
+/// The bytes of the element of a list of scalars, 0 for any other type.
+fn rebuilds_scalar_width(ty: ref Ty?) -> i64 sync {
+	let list = ty ?? return 0
+	return match list {
+		Ty::Named { name, args, .. } => if name == "Vec" && args.len() == 1 {
+			match args[0] {
+				Ty::Named { name: element, .. } => copies_scalar_bytes(element),
+				else => 0,
+			}
+		} else {
+			0
+		},
+		else => 0,
+	}
 }
 
 /// **Whether the argument `node`, the name `name`, is its last use by the words
@@ -737,6 +885,7 @@ fn rebuilds_last_use(
 		}
 		if within {
 			if rebuilds_around_views(words, stmt, seen, name) {
+				used.why = f"a `match`, `for` or lambda around the call views `{name}`"
 				return false
 			}
 		} else {
@@ -754,6 +903,8 @@ fn rebuilds_last_use(
 			}
 			let wanted = if used.itself { 2 } else { 1 }
 			if rebuilds_mentions_in(words, seen, name) != wanted {
+				used.why = f"`{name}` is read again"
+				used.read = used.at
 				return false
 			}
 		}
@@ -762,6 +913,8 @@ fn rebuilds_last_use(
 		}
 		for later in at + 1..<count {
 			if rebuilds_names(words, block.stmts[later].node, name) {
+				used.why = f"`{name}` is read again"
+				used.read = block.stmts[later].span.start as i64
 				return false
 			}
 		}

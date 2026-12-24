@@ -92,7 +92,7 @@ fn lands_param_type(signature: ref Signature, name: String) -> Ty? sync {
 	if at < 0 {
 		return null
 	}
-	return signature.params[at].1.clone()
+	return (signature.params.get(at) ?? return null).1.clone()
 }
 
 /// The element's type of the `mut` parameter `name`, where it is a `Vec`.
@@ -187,7 +187,7 @@ fn lands_once(
 		if lands_changes(words, expr, ledger, list) {
 			return false
 		}
-		reads += lands_reads(words, expr, ledger, list)
+		reads = reads.wrapping_add(lands_reads(words, expr, ledger, list))
 	}
 	for block in check_visit_blocks_within(body) {
 		for stmt in block.stmts {
@@ -210,7 +210,7 @@ fn lands_once(
 							return false
 						}
 						if copy_run_variable(words, iter) == list {
-							reads += 1
+							reads = reads.wrapping_add(1)
 						}
 					}
 				},
@@ -247,8 +247,8 @@ fn lands_statement(
 		Expr::Call { func, args, .. } => {
 			let contract = ledger.functions.get(copy_run_function_key(words, func)) ?? return false
 			for (onto, value) in lands_places(contract, args.len() as i64) {
-				if copy_run_variable(words, args[onto]) == list
-					&& copy_run_variable(words, args[value]) == p {
+				if copy_run_variable(words, args.get(onto) ?? continue) == list
+					&& copy_run_variable(words, args.get(value) ?? continue) == p {
 					return true
 				}
 			}
@@ -474,7 +474,7 @@ fn check_landed_push(
 	if state.reading_only || state.task_bindings.len() > 0 || state.handed.is_empty() {
 		return
 	}
-	let stmt = block.stmts[at]
+	let stmt = block.stmts.get(at) ?? return
 	let from = stmt.span.start as i64
 	let (place, value) = landed_pair(state, world, stmt.node) ?? return
 	let list = copy_run_variable(world.words, place)
@@ -542,8 +542,8 @@ fn check_landed_push(
 		onto: onto.id,
 		lent: onto.changing,
 		within: state.frame_of(list) == state.scope.len() as i64 - 1,
-		until: block.stmts[last].span.end as i64,
-		block_end: block.stmts[count - 1].span.end as i64,
+		until: (block.stmts.get(last) ?? return).span.end as i64,
+		block_end: (block.stmts.last() ?? return).span.end as i64,
 	})
 }
 
@@ -599,7 +599,7 @@ fn landed_arguments(
 		return null
 	}
 	for (list, value) in lands_places(contract, args.len() as i64) {
-		return (args[list].clone(), args[value].clone())
+		return ((args.get(list) ?? continue).clone(), (args.get(value) ?? continue).clone())
 	}
 	return null
 }
@@ -663,7 +663,7 @@ fn landed_walk(
 		if now.over {
 			return
 		}
-		let stmt = block.stmts[i]
+		let stmt = block.stmts.get(i) ?? return
 		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in_statement(stmt.node, world.words, named)
 		if named.contains(one.list) || named.contains(one.name) {
@@ -720,7 +720,7 @@ fn landed_statement(
 	let effect = landed_effect(state, world, one, stmt, span, own)
 	let looping = landed_is_a_loop(stmt)
 	let catches = caught || landed_catches(stmt, own)
-	let inside = if looping { loops + 1 } else { loops }
+	let inside = if looping { loops.wrapping_add(1) } else { loops }
 	let mut within = landed_nothing_yet()
 	for inner in blocks {
 		landed_block_effect(state, world, one, inner, inside, catches, within)
@@ -828,7 +828,7 @@ fn landed_reads_judged(
 			&& !landed_moved(state, world, one, node, moving, around)
 		let found = reads.get(node) ?? continue
 		for index in found {
-			let read = state.reads_on_paths[index].clone()
+			let read = (state.reads_on_paths.get(index) ?? continue).clone()
 			// `p = p.add(x)` works in the value's own buffer, which the list has.
 			if read.binding != one.binding || state.facts.consumed_last_uses.contains(node) {
 				continue
@@ -837,7 +837,7 @@ fn landed_reads_judged(
 				let added = state.flow.landed_reads.insert(index)
 				state.facts.landed_reads.insert(node, one.from)
 				state.facts.landed_pushes.insert(one.from, one.place.clone())
-				state.facts.pos_views.insert(-1 - one.from, [(one.name.clone(), one.place.clone())])
+				state.facts.pos_views.insert(one.from.wrapping_mul(-1).wrapping_sub(1), [(one.name.clone(), one.place.clone())])
 				state.reads_on_paths.push(CheckRead {
 					path: one.list.clone(),
 					at: read.at,
@@ -885,7 +885,7 @@ fn landed_moved(
 		at = id_of(place) as i64
 	}
 	let held = ty ?? Ty::Unknown
-	if moving.contains(-2 - at) {
+	if moving.contains(at.wrapping_mul(-1).wrapping_sub(2)) {
 		return !landed_text_or_none(held) && !a_copy_by_value(held)
 	}
 	return moving.contains(at) && !a_copy_by_value(held)
@@ -959,7 +959,7 @@ fn landed_moving(
 			Expr::Coalesce { value, fallback, .. } => {
 				let left = id_of(value) as i64
 				let wanted = out.contains(id_of(expr) as i64)
-				let added = out.insert(if wanted { left } else { -2 - left })
+				let added = out.insert(if wanted { left } else { left.wrapping_mul(-1).wrapping_sub(2) })
 				let more = out.insert(id_of(fallback) as i64)
 			},
 			Expr::Match { arms, .. } => {
@@ -1011,7 +1011,7 @@ fn landed_effect(
 	let (_, from, to) = state.flow.statement_changes.get(start)?.clone() ?? (0, 0, 0)
 	let mut changed = false
 	for i in from..<to {
-		let (_, binding) = state.flow.changes_bound[i].clone()
+		let (_, binding) = state.flow.changes_bound.get(i)?.clone() ?? break
 		if (one.binding ?? -1) == binding && !whole {
 			out.gone = true
 		}
@@ -1032,8 +1032,8 @@ fn landed_effect(
 			ends = true
 		}
 		let (read, grows) = landed_reads_of(state, world, one, expr)
-		reads += read
-		grown += grows
+		reads = reads.wrapping_add(read)
+		grown = grown.wrapping_add(grows)
 	}
 	match stmt {
 		Stmt::Assign { target, .. } => {
@@ -1061,7 +1061,7 @@ fn landed_effect(
 					ends = true
 					what = "handed over"
 				} else if copy_run_variable(world.words, iter) == one.list {
-					reads += 1
+					reads = reads.wrapping_add(1)
 				}
 			}
 			if lands_root(world.words, iter) == one.name
@@ -1072,7 +1072,7 @@ fn landed_effect(
 		else => {},
 	}
 	let mentions = rebuilds_mentions_in(world.words, own, one.list)
-	if mentions > 0 && mentions != reads + grown {
+	if mentions > 0 && mentions != reads.wrapping_add(grown) {
 		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in_statement(stmt, world.words, named)
 		if named.contains(one.list) {
@@ -1121,7 +1121,7 @@ fn landed_block_effect(
 		if effect.gone || landed_gives_whole(world, stmt.node, one.name) {
 			out.gone = true
 		}
-		let inside = if landed_is_a_loop(stmt.node) { loops + 1 } else { loops }
+		let inside = if landed_is_a_loop(stmt.node) { loops.wrapping_add(1) } else { loops }
 		for inner in blocks {
 			landed_block_effect(
 				state,
@@ -1280,7 +1280,7 @@ fn landed_reads_of(
 				}
 			}
 			let (read, grown) = landed_lent_to(world, one, key, args)
-			return (reads + read, grows + grown)
+			return (reads.wrapping_add(read), grows.wrapping_add(grown))
 		},
 		Expr::Index { base, .. } => {
 			return if copy_run_variable(world.words, base) == one.list { (1, 0) } else { (0, 0) }
@@ -1496,7 +1496,7 @@ fn landed_said(
 				},
 			)
 		}
-		if state.reads_on_paths[used].at < one.block_end {
+		if (state.reads_on_paths.get(used) ?? return null).at < one.block_end {
 			return null
 		}
 		let why = if one.within {

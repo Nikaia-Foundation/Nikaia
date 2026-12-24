@@ -3204,6 +3204,9 @@ pub struct Explain {
     pub races: bool,
     /// #3666's report: each syntax construct a file uses, with its line.
     pub constructs: bool,
+    /// #4762's report: where a function works in the memory of the value it
+    /// consumes, and why where it does not (ADR-views-v5 D38).
+    pub reuse: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
@@ -3236,6 +3239,7 @@ impl Explain {
             self.trust,
             self.order_free,
             self.constructs,
+            self.reuse,
             self.races
                 .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
@@ -3437,6 +3441,15 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 &unit.parsed.program,
                 &unit.parsed.expr_spans,
                 &unit.source,
+            ),
+            // What the check's walk recorded, handed through as it is
+            // (ADR-views-v5 D38, ADR-platform-layer-v1).
+            "reuse" => nikaia_compiler::reuse_report(
+                &unit.parsed.view(),
+                &program.contracts,
+                &self.propagation(at as usize),
+                &unit.source,
+                unit.path.display().to_text(),
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),

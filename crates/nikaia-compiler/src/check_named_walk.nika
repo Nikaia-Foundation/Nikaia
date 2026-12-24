@@ -140,13 +140,14 @@ impl CheckState {
 		}
 		let mut next = at + 1
 		while next <= walk {
-			named_walk_look(world, host, block.stmts[next].node, next == walk, false, look)
-			next += 1
+			let stmt = block.stmts.get(next) ?? return
+			named_walk_look(world, host, stmt.node, next == walk, false, look)
+			next = next.wrapping_add(1)
 		}
 		if look.refused || look.uses != 1 || look.seen != look.allowed {
 			return
 		}
-		self.a_named_walk_written(world, block.stmts[walk], list, chain, start)
+		self.a_named_walk_written(world, block.stmts.get(walk) ?? return, list, chain, start)
 	}
 
 	// **The walk**, a `for` or a chain a statement computes: where it is one,
@@ -169,7 +170,7 @@ impl CheckState {
 				if mutable || mut_names.iter().any(fn(one) { one }) || handler != null {
 					return
 				}
-				let name = world.words.resolve(bindings[0]).clone()
+				let name = world.words.resolve(bindings.first() ?? return).clone()
 				let direct = named_walk_is(world, iter, list)
 					|| named_walk_iter_of(world, iter, list)
 				// The elements copy, so parts of one come from the walk's own
@@ -583,7 +584,8 @@ fn named_walk_typed_chain(world: ref CheckWorld, chain: ref Expr) -> bool sync {
 			if name != "map" {
 				return true
 			}
-			match args[0] {
+			let given = args.first() ?? return true
+			match given {
 				Expr::Closure { params, body, .. } => {
 					let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 					for param in params {
@@ -750,10 +752,10 @@ fn named_walk_look_at[H: CheckHost](
 		Expr::Variable(name, _) => {
 			let read = world.words.resolve(name)
 			if read == look.list {
-				look.uses += 1
+				look.uses = look.uses.wrapping_add(1)
 			}
 			if look.strict.contains(read) {
-				look.seen += 1
+				look.seen = look.seen.wrapping_add(1)
 			}
 		},
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -761,7 +763,7 @@ fn named_walk_look_at[H: CheckHost](
 			if args.len() == 0 && (name == "len" || name == "is_empty") {
 				match receiver {
 					Expr::Variable(of, _) => if look.strict.contains(world.words.resolve(of)) {
-						look.allowed += 1
+						look.allowed = look.allowed.wrapping_add(1)
 					},
 					else => {},
 				}
@@ -774,7 +776,7 @@ fn named_walk_look_at[H: CheckHost](
 			}
 			match base {
 				Expr::Variable(of, _) => if one && look.fixed.contains(world.words.resolve(of)) {
-					look.allowed += 1
+					look.allowed = look.allowed.wrapping_add(1)
 				},
 				else => {},
 			}

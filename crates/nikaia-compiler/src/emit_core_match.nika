@@ -2115,7 +2115,7 @@ impl EmitState {
 			// (ADR-views-v5 D36, #577).
 			if self.facts.tree_arms.contains_key(key)
 				&& self.emit_owned_subject(world, walk, value) {
-				self.emit_owned_arm(world, walk, out, host, value, arm, depth + 1, flow, scope)
+				self.emit_owned_arm(world, walk, out, host, value, arm, depth.wrapping_add(1), flow, scope)
 				continue
 			}
 			// **An arm that takes a part out of a `mut` parameter works on the value

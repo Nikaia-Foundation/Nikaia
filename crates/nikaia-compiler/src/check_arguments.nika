@@ -531,18 +531,17 @@ fn check_arguments[H: CheckHost](
 			if at < state.flow.option_literals.len()
 				&& state.flow.option_literals[at]
 				&& a_plain_string(option.ty) {
-				state.facts.owned_texts.insert(state.flow.option_values[at])
+				let value = state.flow.option_values.get(at) ?? continue
+				state.facts.owned_texts.insert(value)
 				continue
 			}
 			// ...and inside a kept `String?` option, `Some(…)` of one (#1729).
 			if at < state.flow.option_literals.len()
 				&& state.flow.option_literals[at]
 				&& check_arguments_a_plain_string_option(option.ty) {
-				state.facts.owned_texts.insert(state.flow.option_values[at])
-				state.facts.nullable_args.insert(
-					state.flow.option_values[at],
-					FactWrap::Constructor,
-				)
+				let value = state.flow.option_values.get(at) ?? continue
+				state.facts.owned_texts.insert(value)
+				state.facts.nullable_args.insert(value, FactWrap::Constructor)
 				continue
 			}
 			// **An option of a `ref` type lends what it is passed** (#455),
@@ -1084,6 +1083,7 @@ fn check_arguments[H: CheckHost](
 			// **An `if` or a `match` asked arm by arm** is wrapped arm by arm
 			// below (#562).
 			if argument.arm
+				&& at >= 0
 				&& at < given.len()
 				&& check_arguments_a_choice(given[at])
 				&& given_here != null {

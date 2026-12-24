@@ -993,7 +993,7 @@ fn project_check_json(text: String) -> String {
 
 /// **The per-unit reports a run asked for** (`Explain`'s switches), in the
 /// order they are printed in: overlaps, sharing, tethers, asserts, bounds,
-/// trust, order-free, constructs (#3666), and the races last (`races`:
+/// trust, order-free, constructs (#3666), reuse (#4762), and the races last (`races`:
 /// what `--races` keeps, `null` where it is not asked).
 pub fn project_check_explain_kinds(
 	overlaps: bool,
@@ -1004,6 +1004,7 @@ pub fn project_check_explain_kinds(
 	trust: bool,
 	order_free: bool,
 	constructs: bool,
+	reuse: bool,
 	races: String?,
 ) -> Vec[String] {
 	let mut kinds: Vec[String] = [
@@ -1015,6 +1016,7 @@ pub fn project_check_explain_kinds(
 		("trust", trust),
 		("order-free", order_free),
 		("constructs", constructs),
+		("reuse", reuse),
 	]
 		.iter()
 		.filter(fn((_, asked)) {

@@ -1688,14 +1688,7 @@ fn vc_kept_in_places(
 	let signature = contract.signature ?? return []
 	let mut out: Vec[VcView] = []
 	for entry in contract.stores {
-		let pieces: Vec[ref String] = entry.split(":").collect()
-		if pieces.len() < 2 {
-			continue
-		}
-		let place = pieces[0].clone()
-		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch {
-			continue
-		}
+		let (place, source) = entry.split_once(":") ?? continue
 		let held_at = vc_param_index(signature, place)
 		let source_at = vc_param_index(signature, source)
 		// A value storing its own views (`v:v`) holds no view of another.

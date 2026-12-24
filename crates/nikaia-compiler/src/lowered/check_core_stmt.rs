@@ -4674,7 +4674,7 @@ pub(crate) fn check_core_place_boxes(state: &mut CheckState, world: &CheckWorld<
                             for (one, loops) in rebuilt.iter() {
                                 let one = *one;
                                 if one == key {
-                                    let home = if state.facts.placed_in_turn.contains(&key) { (&state.repeats[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(state.repeats.len() as i64, 1) })]).opened } else { -1 };
+                                    let home = if state.facts.placed_in_turn.contains(&key) { nikaia_std::index::or(state.repeats.last().map(|__nikaia_it| __nikaia_it.opened), || -1) } else { -1 };
                                     state.facts.rebuilt_sites.insert(key, (home, loops.copy_owned()));
                                 }
                             }
@@ -6418,12 +6418,14 @@ pub(crate) fn check_core_a_variant(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         _ => return false,
     };
     if segments.len() != 2 { return false; }
+    let owner = match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let variant = match segments.get(1).copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
     for item in world.here.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                if world.words.resolve(name) != world.words.resolve(*(&segments[0])) { continue; }
-                return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one.name) == world.words.resolve(*(&segments[1])) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                if world.words.resolve(name) != world.words.resolve(owner) { continue; }
+                return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { world.words.resolve(one.name) == world.words.resolve(variant) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             },
             _ => { },
         }
@@ -6453,7 +6455,7 @@ pub(crate) fn check_core_scalar_bound(state: &CheckState, world: &CheckWorld<'_,
                         bound = unsafe { nikaia_std::proven::add::<i64>(bound, 1) };
                     }
                 }
-                bound += match check_core_scalar_in(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                bound = bound.wrapping_add(match check_core_scalar_in(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None });
                 return Some(bound);
             },
             _ => { },
@@ -6469,10 +6471,11 @@ pub(crate) fn check_core_scalar_in(state: &CheckState, world: &CheckWorld<'_, '_
     for expr in visited_in_block(body) {
         match expr {
             Expr::Match { arms, .. } => { for arm in arms.iter() { if nikaia_std::list::contains(&pattern_names(world, &arm.pattern), &name) { return None; } } },
-            Expr::Block(inner, _) => { bound += match check_core_scalar_lets(state, world, inner, name) { Some(__nikaia_value) => __nikaia_value, None => return None }; },
+            Expr::Block(inner, _) => { bound = bound.wrapping_add(match check_core_scalar_lets(state, world, inner, name) { Some(__nikaia_value) => __nikaia_value, None => return None }); },
             Expr::If { then_branch, else_branch, .. } => {
-                bound += match check_core_scalar_lets(state, world, then_branch, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                bound += match check_core_scalar_lets(state, world, match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue }, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                bound = bound.wrapping_add(match check_core_scalar_lets(state, world, then_branch, name) { Some(__nikaia_value) => __nikaia_value, None => return None });
+                let beside = match check_core_scalar_lets(state, world, match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue }, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                bound = bound.wrapping_add(beside);
             },
             _ => { },
         }
@@ -6496,7 +6499,7 @@ pub(crate) fn check_core_scalar_lets(state: &CheckState, world: &CheckWorld<'_, 
                     Some(written) => check_core_scalar_written(world, written),
                 };
                 if !scalar { return None; }
-                bound += 1;
+                bound = bound.wrapping_add(1);
             },
             Stmt::Comptime { name: sym, .. } => {
                 let sym = *sym;
@@ -6507,14 +6510,14 @@ pub(crate) fn check_core_scalar_lets(state: &CheckState, world: &CheckWorld<'_, 
                     match iter {
                         Expr::Range { .. } => {
                             if bindings.len() > 1 { return None; }
-                            bound += 1;
+                            bound = bound.wrapping_add(1);
                         },
                         _ => { return None; },
                     }
                 }
-                bound += match check_core_scalar_lets(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                bound = bound.wrapping_add(match check_core_scalar_lets(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None });
             },
-            Stmt::While { body, .. } => { bound += match check_core_scalar_lets(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None }; },
+            Stmt::While { body, .. } => { bound = bound.wrapping_add(match check_core_scalar_lets(state, world, body, name) { Some(__nikaia_value) => __nikaia_value, None => return None }); },
             _ => { },
         }
     }
@@ -6719,7 +6722,7 @@ pub(crate) fn check_core_returned_counted(world: &CheckWorld<'_, '_, '_, '_, '_,
     let mut grammars = counted.grammars;
     if counted.with_here {
         match check_core_names_read_in(&world.here) {
-            None => { grammars -= 1; },
+            None => { grammars = grammars.wrapping_sub(1); },
             Some(ref read) => { mine = read.copy_owned(); },
         }
     }
@@ -6727,7 +6730,7 @@ pub(crate) fn check_core_returned_counted(world: &CheckWorld<'_, '_, '_, '_, '_,
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in candidates.iter() {
         let mut files = nikaia_std::index::or(*nikaia_std::index::get(&counted.named, name), || 0);
-        if mine.contains(nikaia_std::index::as_text(&name)) { files -= 1; }
+        if mine.contains(nikaia_std::index::as_text(&name)) { files = files.wrapping_sub(1); }
         if files > 0 { named.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     named
@@ -6776,8 +6779,8 @@ pub(crate) fn check_core_names_read(files: &[ParsedView<'_, '_, '_, '_, '_, '_, 
     let mut grammars: i64 = 0;
     for file in files.iter() {
         match check_core_names_read_in(file) {
-            None => { grammars += 1; },
-            Some(ref read) => { for name in read.iter() { named.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&named, name), || 0) + 1); } },
+            None => { grammars = grammars.wrapping_add(1); },
+            Some(ref read) => { for name in read.iter() { named.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&named, name), || 0).wrapping_add(1)); } },
         }
     }
     CheckNamesRead { named, grammars, with_here }
@@ -6906,7 +6909,7 @@ pub(crate) fn check_core_assigned_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
                 Stmt::Assign { target, .. } => {
                     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                     names_in(target, world.words, &mut read);
-                    if read.contains(nikaia_std::index::as_text(&name)) { count += 1; }
+                    if read.contains(nikaia_std::index::as_text(&name)) { count = count.wrapping_add(1); }
                 },
                 _ => { },
             }
@@ -7137,7 +7140,7 @@ pub(crate) fn check_core_a_whole_name(state: &CheckState, world: &CheckWorld<'_,
     let task = match own { Some(__nikaia_value) => __nikaia_value, None => return check_core_scalar_name(state, world, owner, name) };
     let outside = match check_core_scalar_bound(state, world, owner, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let inside = match check_core_scalar_in(state, world, task, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    outside + inside > 0
+    outside.wrapping_add(inside) > 0
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

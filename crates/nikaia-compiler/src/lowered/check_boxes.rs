@@ -470,7 +470,7 @@ impl CheckState {
             MatchPattern::Tuple { path, parts } => {
                 for at in 0..parts.len() as i64 {
                     match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
-                        MatchPattern::Path(one) => { if one.len() == 1 && self.boxed_part(world, path, at) { out.push(nikaia_std::block::Text::from(world.words.resolve(*(&one[0])).to_string())); } },
+                        MatchPattern::Path(one) => { if one.len() == 1 && self.boxed_part(world, path, at) { out.push(nikaia_std::block::Text::from(world.words.resolve(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
                         _ => { out.extend(self.boxes_bound_whole(world, unsafe { nikaia_std::proven::read(&parts, (at) as usize) })); },
                     }
                 }
@@ -478,7 +478,7 @@ impl CheckState {
             MatchPattern::Named { path, fields, .. } => {
                 for field in fields.iter() {
                     match &field.pat {
-                        MatchPattern::Path(one) => { if one.len() == 1 && self.boxed_field(world, path, field.name) { out.push(nikaia_std::block::Text::from(world.words.resolve(*(&one[0])).to_string())); } },
+                        MatchPattern::Path(one) => { if one.len() == 1 && self.boxed_field(world, path, field.name) { out.push(nikaia_std::block::Text::from(world.words.resolve(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
                         _ => { out.extend(self.boxes_bound_whole(world, &field.pat)); },
                     }
                 }

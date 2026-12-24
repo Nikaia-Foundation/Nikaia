@@ -2951,6 +2951,17 @@ mod render_lowered {
 pub use render_lowered::*;
 
 #[allow(unsafe_code)]
+mod reuse_report_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/reuse_report.rs");
+}
+#[allow(unused_imports)]
+pub use reuse_report_lowered::*;
+
+#[allow(unsafe_code)]
 mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4081,7 +4092,7 @@ pub mod prover_walk {
 }
 pub mod rebuild_trees {
     #[allow(unused_imports)]
-    pub use super::{CheckTreeCall};
+    pub use super::{CheckTreeCall, CheckReuseNote};
 }
 pub mod rebuilds {
     #[allow(unused_imports)]
@@ -4090,6 +4101,10 @@ pub mod rebuilds {
 pub mod render {
     #[allow(unused_imports)]
     pub use super::{Marked, Shown, rendered, rendered_in, Pause, paused, Relayed, relayed};
+}
+pub mod reuse_report {
+    #[allow(unused_imports)]
+    pub use super::{reuse_report};
 }
 pub mod rust {
     #[allow(unused_imports)]
@@ -4283,4 +4298,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "2a92472a347d58060f435a2ffea6e1887b57f6b243b139e92dd722c10b9d5b61";
+pub const LOWERED_DIGEST: &str = "6a7298e27d9bfb6c6a5a1eb70ce258fa3cc276f918105b3170f08a8be0f0d9cd";
