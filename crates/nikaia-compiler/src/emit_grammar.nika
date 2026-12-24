@@ -171,6 +171,9 @@ fn emit_cut_range(at: String) -> String {
 fn emit_cut_ends(names: ref Vec[String], mut ranges: Vec[String], cuts: ref Vec[bool]) -> String {
 	let mut out = ""
 	for i in 0..<names.len() {
+		if i >= ranges.len() || i >= cuts.len() {
+			break
+		}
 		if cuts[i] {
 			let at = f"__nikaia_{names[i]}_cut"
 			out = f"{out}let {at} = {ranges[i]}; let {at} = {emit_cut_range(at)}; "

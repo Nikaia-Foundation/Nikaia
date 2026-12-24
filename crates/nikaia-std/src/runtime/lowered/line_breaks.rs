@@ -29,13 +29,15 @@ impl LineBreaks {
         let mut low: i64 = 0;
         let mut high = self.runs.len() as i64;
         while low < high {
+            if low < 0 || high > self.runs.len() as i64 { break; }
             let middle = unsafe { nikaia_std::proven::add::<i64>(low, (nikaia_std::proven::sub::<i64>(high, low)) / 2) };
+            if middle < 0 || middle >= self.runs.len() as i64 { break; }
             let (from, _) = *unsafe { nikaia_std::proven::read(&self.runs, (middle) as usize) };
             if from < end { low = unsafe { nikaia_std::proven::add::<i64>(middle, 1) }; } else { high = middle; }
         }
         let mut at = end;
-        while low > 0 {
-            let (from, to) = *(&self.runs[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(low, 1) })]);
+        while low > 0 && low <= self.runs.len() as i64 {
+            let (from, to) = *unsafe { nikaia_std::proven::read(&self.runs, (nikaia_std::proven::sub::<i64>(low, 1)) as usize) };
             if to != at || from < start { break; }
             at = from;
             low = unsafe { nikaia_std::proven::sub::<i64>(low, 1) };

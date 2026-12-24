@@ -97,9 +97,10 @@ pub(crate) fn emit_cut_range(at: &str) -> String { format!("{}.start.._state.use
 pub(crate) fn emit_cut_ends(names: &[String], ranges: &mut Vec<String>, cuts: &[bool]) -> String {
     let mut out = String::from("");
     for i in 0..names.len() as i64 {
-        if *(&cuts[(i) as usize]) {
+        if ((i) as usize) >= ranges.len() || ((i) as usize) >= cuts.len() { break; }
+        if *unsafe { nikaia_std::proven::read(&cuts, (i) as usize) } {
             let at = format!("__nikaia_{}_cut", *unsafe { nikaia_std::proven::read(&names, (i) as usize) });
-            out = format!("{}let {} = {}; let {} = {}; ", out, at, *(&ranges[(i) as usize]), at, emit_cut_range(&at));
+            out = format!("{}let {} = {}; let {} = {}; ", out, at, *unsafe { nikaia_std::proven::read(&ranges, (i) as usize) }, at, emit_cut_range(&at));
             { let __nikaia_stored = at; unsafe { nikaia_std::proven::write(&mut *ranges, (i) as usize, __nikaia_stored) }; }
         }
     }

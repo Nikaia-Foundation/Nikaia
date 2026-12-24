@@ -71,7 +71,13 @@ impl LineBreaks {
         let mut low: i64 = 0
         let mut high = self.runs.len() as i64
         while low < high {
+            if low < 0 || high > self.runs.len() {
+                break
+            }
             let middle = low + (high - low) / 2
+            if middle < 0 || middle >= self.runs.len() {
+                break
+            }
             let (from, _) = self.runs[middle]
             if from < end {
                 low = middle + 1
@@ -80,7 +86,7 @@ impl LineBreaks {
             }
         }
         let mut at = end
-        while low > 0 {
+        while low > 0 && low <= self.runs.len() {
             let (from, to) = self.runs[low - 1]
             if to != at || from < start {
                 break
