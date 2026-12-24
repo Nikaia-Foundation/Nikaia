@@ -1,0 +1,20 @@
+// Known defect: A struct literal that lends an inner block's local to an outer variable ends in NK1343 (#5140)
+
+struct Tree {
+	name: String,
+}
+
+struct View {
+	t: ref Tree,
+	n: i64,
+}
+
+fn main() throws {
+	let first = Tree { name: f"a{1}" }
+	let mut v = View { t: first, n: 1 }
+	if v.n == 1 {
+		let t = Tree { name: f"b{2}" }
+		v = View { t: t, n: 2 }
+	}
+	println(f"{v.t.name} {v.n}")
+}

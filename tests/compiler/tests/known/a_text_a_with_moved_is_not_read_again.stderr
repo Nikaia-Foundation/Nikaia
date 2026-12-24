@@ -1,0 +1,10 @@
+error[NK2105]: You're using `b.text` again, but it was stored in `Row.text`.
+   --> tests/a_text_a_with_moved_is_not_read_again.nika:11:2
+    |
+ 11 | 	println(f"{w.text} {b.text}")
+    |  ^
+    |
+    = note: `b.text` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `b.text.clone()`.
+

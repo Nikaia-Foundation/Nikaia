@@ -1,0 +1,12 @@
+error[NK2305]: `a` is changed here, but `w` may point into its data and is used later.
+   --> tests/a_change_under_a_view_read_out_of_a_field_is_refused.nika:15:2
+    |
+ 14 | 	let w = View { t: v.t }
+    |      - `w` keeps a view into `a` here
+ 15 | 	a.n = 5
+    |  ^ `a` changes here
+ 16 | 	println(w.t.n)
+    |          - `w` is used here, after the change
+    |
+    = help: Use `w` before this change, or put a copy of the text into it with `.clone()`.
+1 change to data a view still to be used may point into
