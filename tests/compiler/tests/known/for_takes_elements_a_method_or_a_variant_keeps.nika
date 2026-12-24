@@ -1,0 +1,139 @@
+// Known defect: a `for` at a list's last use lends where a method, an associated function or a variant keeps the element (#3810)
+// A `for` over a list nothing reads later takes the elements (ADR-views-v5
+// D34) also where the body hands one to an associated function (`Slot::of`),
+// a method of the program's own type (`shelf.add`), a trait's method or an
+// enum's variant that keeps it, over text as over a struct; and a `keep` list
+// of a method is the method's own, as a function's is.
+struct Part { name: String }
+
+struct Slot { part: Part }
+
+struct Shelf { parts: Vec[Part], labels: Vec[String] }
+
+struct Label { text: String }
+
+enum Node { Leaf(Part), Pair(i64, Part) }
+
+trait Sink {
+	fn take(ref mut self, keep one: Part)
+}
+
+struct Bin { parts: Vec[Part] }
+
+impl Sink for Bin {
+	fn take(ref mut self, keep one: Part) {
+		self.parts.push(one)
+	}
+}
+
+// Another `add`, which keeps nothing: the receiver says which one is meant.
+struct Sum { named: i64 }
+
+impl Sum {
+	fn add(ref mut self, one: Part) {
+		if !one.name.is_empty() {
+			self.named += 1
+		}
+	}
+}
+
+impl Slot {
+	fn of(keep part: Part) -> Slot {
+		return Slot { part: part }
+	}
+}
+
+impl Label {
+	fn of(keep text: String) -> Label {
+		return Label { text: text }
+	}
+}
+
+impl Shelf {
+	fn add(ref mut self, keep one: Part) {
+		self.parts.push(one)
+	}
+
+	fn name(ref mut self, keep one: String) {
+		self.labels.push(one)
+	}
+
+	fn name_all(ref mut self, keep more: Vec[String]) {
+		for one in more {
+			self.labels.push(one)
+		}
+	}
+}
+
+fn make(text: String) -> String {
+	let mut g = String()
+	g.push_str(text)
+	return g
+}
+
+fn crew() -> Vec[Part] {
+	return [Part { name: make("a") }, Part { name: make("b") }]
+}
+
+fn names() -> Vec[String] {
+	return [make("c"), make("d")]
+}
+
+fn main() throws {
+	let mut slots: Vec[Slot] = []
+	let first = crew()
+	for one in first {
+		slots.push(Slot::of(one))
+	}
+	println(slots[1].part.name)
+
+	let mut shelf = Shelf { parts: [], labels: [] }
+	let second = crew()
+	for one in second {
+		shelf.add(one)
+	}
+	println(shelf.parts[1].name)
+
+	let mut sum = Sum { named: 0 }
+	let read = crew()
+	for one in read {
+		sum.add(one)
+	}
+	println(sum.named)
+
+	let mut bin = Bin { parts: [] }
+	let third = crew()
+	for one in third {
+		bin.take(one)
+	}
+	println(bin.parts[1].name)
+
+	let mut nodes: Vec[Node] = []
+	let fourth = crew()
+	for one in fourth {
+		nodes.push(Node::Leaf(one))
+	}
+	let fifth = crew()
+	for one in fifth {
+		nodes.push(Node::Pair(7, one))
+	}
+	for node in nodes {
+		match node {
+			Node::Leaf(part) => println(part.name),
+			Node::Pair(n, part) => println(f"{n} {part.name}"),
+		}
+	}
+
+	let mut labels: Vec[Label] = []
+	let words = names()
+	for one in words {
+		labels.push(Label::of(one))
+	}
+	println(labels[1].text)
+	let more = names()
+	for one in more {
+		shelf.name(one)
+	}
+	shelf.name_all(names())
+	println(shelf.labels.join(" "))
+}

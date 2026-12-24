@@ -1,0 +1,62 @@
+// Known defect: a `for` at a list's last use lends where a package's function keeps the element (#3810)
+// A `for` over a list nothing reads later takes the elements (ADR-views-v5
+// D34) also where the body hands one to another package's function that keeps
+// it, by its path (`lib::enrol`), through an alias, or to a method of that
+// package's type: no `.drain()`, no `.clone()`. A list read later is lent, and
+// the hand-over is refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn ran(title: String, code: String) throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{root}/lib/src", f"{root}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub struct Part {\n\tpub name: String,\n}\n\npub struct Team {\n\tpub parts: Vec[Part],\n}\n\nimpl Team {\n\tpub fn add(ref mut self, keep one: Part) {\n\t\tself.parts.push(one)\n\t}\n}\n\npub fn enrol(mut team: Vec[Part], keep one: Part) {\n\tteam.push(one)\n}\n\npub fn crew() -> Vec[Part] {\n\treturn [Part { name: \"a\" }, Part { name: \"b\" }]\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write("app/src/main.nika", tmp, code)
+	let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{root}/app").run()
+	println(f"{title}: exit {out.code}")
+	print(out.stdout)
+	for line in out.stderr.lines() {
+		if line.contains("NK") {
+			println(line)
+		}
+	}
+}
+
+fn main() throws {
+	ran(
+		"a function",
+		"use lib\n\nfn main() throws {\n\tlet all = lib::crew()\n\tlet mut team: Vec[lib::Part] = []\n\tfor one in all {\n\t\tlib::enrol(team, one)\n\t}\n\tprintln(team.len())\n}\n",
+	)
+	ran(
+		"an alias",
+		"use lib as l\n\nfn main() throws {\n\tlet all = l::crew()\n\tlet mut team: Vec[l::Part] = []\n\tfor one in all {\n\t\tl::enrol(team, one)\n\t}\n\tprintln(team.len())\n}\n",
+	)
+	ran(
+		"a method",
+		"use lib\n\nfn main() throws {\n\tlet all = lib::crew()\n\tlet mut team = lib::Team { parts: [] }\n\tfor one in all {\n\t\tteam.add(one)\n\t}\n\tprintln(team.parts.len())\n}\n",
+	)
+	ran(
+		"read later",
+		"use lib\n\nfn main() throws {\n\tlet all = lib::crew()\n\tlet mut team: Vec[lib::Part] = []\n\tfor one in all {\n\t\tlib::enrol(team, one)\n\t}\n\tprintln(all.len())\n}\n",
+	)
+}
