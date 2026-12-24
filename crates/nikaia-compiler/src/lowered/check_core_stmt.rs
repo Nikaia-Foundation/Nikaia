@@ -5529,7 +5529,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
     let mut local: collections::BTreeSet<String> = if has_grammar { collections::BTreeSet::new() } else { candidates.copy_owned() }; #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
     let mut why: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
     if has_grammar { for named in candidates.iter() { why.insert(nikaia_std::block::Text::from(named.to_string()), String::from("a grammar in this file reads code the walk does not follow")); } }
-    for named in check_core_returned_beside(world, &candidates) { if local.remove(nikaia_std::index::as_text(&named)) { why.insert(nikaia_std::block::Text::from(named.to_string()), String::from("another file of the package names it, where the walk does not follow")); } }
+    for named in check_core_placed_beside(world, &candidates) { if local.remove(nikaia_std::index::as_text(&named)) { why.insert(nikaia_std::block::Text::from(named.to_string()), String::from("another file of the package names it, where the walk does not follow")); } }
     let mut changed = true;
     while changed {
         changed = false;
@@ -6319,16 +6319,40 @@ pub fn check_core_returned_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn check_core_returned_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, counted: &CheckNamesRead, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
-    let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut grammars = counted.grammars;
-    if counted.with_here {
-        match check_core_names_read_in(&world.here) {
-            None => { grammars -= 1; },
-            Some(ref read) => { mine = read.copy_owned(); },
+pub(crate) fn check_core_placed_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut grammars = match world.package {
+        None => check_core_grammars_in(&world.beside),
+        Some(given) => given.names_read.grammars,
+    };
+    let with_here = match world.package {
+        None => world.here_at >= 0,
+        Some(given) => given.names_read.with_here,
+    };
+    if with_here && check_core_holds_a_grammar(&world.here) { grammars -= 1; }
+    if grammars > 0 { return candidates.copy_owned(); }
+    check_core_returned_beside(world, candidates)
+}
+
+pub(crate) fn check_core_grammars_in(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> i64 {
+    let mut holding: i64 = 0;
+    for file in files.iter() { if check_core_holds_a_grammar(file) { holding = unsafe { nikaia_std::proven::add::<i64>(holding, 1) }; } }
+    holding
+}
+
+#[inline(always)]
+pub(crate) fn check_core_holds_a_grammar(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> bool {
+    for item in file.items.iter() {
+        match &item.node {
+            Item::Grammar(_) => { return true; },
+            _ => { },
         }
     }
-    if grammars > 0 { return candidates.copy_owned(); }
+    false
+}
+
+pub(crate) fn check_core_returned_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, counted: &CheckNamesRead, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if counted.with_here { mine = check_core_names_read_in(&world.here); }
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in candidates.iter() {
         let mut files = nikaia_std::index::or(*nikaia_std::index::get(&counted.named, name), || 0);
@@ -6338,7 +6362,7 @@ pub(crate) fn check_core_returned_counted(world: &CheckWorld<'_, '_, '_, '_, '_,
     named
 }
 
-pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> Option<collections::BTreeSet<String>> {
+pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in file.items.iter() {
         match &item.node {
@@ -6369,23 +6393,22 @@ pub(crate) fn check_core_names_read_in(file: &ParsedView<'_, '_, '_, '_, '_, '_,
                 }
                 for rule in rules.iter() { names_in(&rule.node, file.words, &mut read); }
             },
-            Item::Grammar(_) => { return None; },
+            Item::Grammar(def) => { names_in_grammar(def, file.words, &mut read); },
             _ => { },
         }
     }
-    Some(read)
+    read
 }
 
 pub(crate) fn check_core_names_read(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], with_here: bool) -> CheckNamesRead {
     let mut named: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    let mut grammars: i64 = 0;
     for file in files.iter() {
-        match check_core_names_read_in(file) {
-            None => { grammars += 1; },
-            Some(ref read) => { for name in read.iter() { named.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&named, name), || 0) + 1); } },
+        for name in check_core_names_read_in(file) {
+            let files_before = nikaia_std::index::or(*nikaia_std::index::get(&named, &name), || 0);
+            named.insert(name, files_before + 1);
         }
     }
-    CheckNamesRead { named, grammars, with_here }
+    CheckNamesRead { named, grammars: check_core_grammars_in(files), with_here }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -6722,7 +6745,7 @@ pub(crate) fn check_core_place_params(state: &mut CheckState, world: &CheckWorld
             _ => { },
         }
     }
-    let mut unwalked: collections::BTreeSet<String> = check_core_returned_beside(world, &candidates); #[allow(unused_mut, clippy::redundant_locals)] let mut owners = owners;
+    let mut unwalked: collections::BTreeSet<String> = check_core_placed_beside(world, &candidates); #[allow(unused_mut, clippy::redundant_locals)] let mut owners = owners;
     for (named, _) in leaves.iter() { unwalked.insert(nikaia_std::block::Text::from(named.to_string())); }
     let mut uses: Vec<Vec<&Expr>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut at: i64 = 0;

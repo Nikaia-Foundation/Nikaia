@@ -3907,7 +3907,7 @@ pub mod named_steps {
 }
 pub mod names {
     #[allow(unused_imports)]
-    pub use super::{names_in, names_in_block, diamond_waiters, received_reads, names_in_statement};
+    pub use super::{names_in, names_in_block, names_in_grammar, diamond_waiters, received_reads, names_in_statement};
 }
 pub mod node_numbers {
     #[allow(unused_imports)]
@@ -4276,4 +4276,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e6bc5080ac884eeef8dc15fa399e38416b09f9dd7b4f7d7a8fdccdbb41eec713";
+pub const LOWERED_DIGEST: &str = "c6be00701b5db09d82f2f16dac87bb61cd453969610e0b90e34d5b4add6f8104";

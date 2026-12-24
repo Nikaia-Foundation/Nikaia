@@ -217,6 +217,113 @@ pub fn names_in_block(
 	}
 }
 
+/// **Every name the code in a grammar mentions**: in a rule's action, in the
+/// default of an option, and in the values a pattern hands on, compares or
+/// folds. The rules it calls are counted too, as a call's name is anywhere.
+pub fn names_in_grammar(
+	def: ref GrammarDef,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for rule in def.rules {
+		for option in rule.config {
+			names_in(option.default, words, out)
+		}
+		names_in_alternatives(rule.alts, words, out)
+	}
+}
+
+fn names_in_alternatives(
+	alts: ref Vec[GrammarAlt],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for alt in alts {
+		names_in_pattern(alt.pattern.node, words, out)
+		maybe_names_in_block(alt.action, words, out)
+	}
+}
+
+fn names_in_pattern(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				names_in_pattern(part.node, words, out)
+			}
+		}
+		Pattern::Choice(parts) => {
+			for part in parts {
+				names_in_pattern(part.node, words, out)
+			}
+		}
+		Pattern::Bind { pat, .. } => names_in_pattern(pat.node, words, out),
+		Pattern::Literal(_) => {}
+		Pattern::Ref { name, args, config, .. } => {
+			out.insert(words.resolve(name).clone())
+			for arg in args {
+				names_in_pattern(arg.node, words, out)
+			}
+			for setting in config {
+				names_in(setting.value, words, out)
+			}
+		}
+		Pattern::Repeat { pat, .. } => names_in_pattern(pat.node, words, out),
+		Pattern::Group(inner) => names_in_pattern(inner.node, words, out),
+		Pattern::Cut => {}
+		Pattern::Fold(spec) => {
+			out.insert(words.resolve(spec.rule).clone())
+			for arg in spec.args {
+				names_in(arg, words, out)
+			}
+			for setting in spec.options {
+				names_in(setting.value, words, out)
+			}
+			names_in(spec.init, words, out)
+			names_in(spec.step, words, out)
+			maybe_names_in(spec.merge, words, out)
+			for setting in spec.config {
+				names_in(setting.value, words, out)
+			}
+		}
+		Pattern::Call { name, args, config, .. } => {
+			out.insert(words.resolve(name).clone())
+			for arg in args {
+				names_in(arg, words, out)
+			}
+			for setting in config {
+				names_in(setting.value, words, out)
+			}
+		}
+		Pattern::Counted { pat, low, high, .. } => {
+			names_in_pattern(pat.node, words, out)
+			names_in(low, words, out)
+			maybe_names_in(high, words, out)
+		}
+		Pattern::Guard { cond, .. } => names_in(cond, words, out),
+		Pattern::Choose { value, arms } => {
+			names_in(value, words, out)
+			for arm in arms {
+				names_in_alternatives(arm.alts, words, out)
+			}
+		}
+		Pattern::Members { key, value, sep, on_null, on_unknown, on_name, fields, .. } => {
+			names_in_pattern(key.node, words, out)
+			out.insert(words.resolve(value).clone())
+			names_in_pattern(sep.node, words, out)
+			a_symbol(on_null, words, out)
+			a_symbol(on_unknown, words, out)
+			a_symbol(on_name, words, out)
+			for field in fields {
+				out.insert(words.resolve(field.value).clone())
+			}
+		},
+	}
+}
+
 /// **The waiters of a diamond whose read can be abandoned** (ADR-async-v7
 /// D41, D8), by statement index: `let a = async e` with no fallback, which
 /// two tasks or more read and the main line never names; every reader after

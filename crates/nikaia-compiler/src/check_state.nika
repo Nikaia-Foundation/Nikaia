@@ -791,9 +791,9 @@ pub struct CheckPackage {
 }
 
 /// **The names the files of a package read** (#2685): how many files read
-/// each, in a body, a constant, a field's default or a rule, and how many
-/// hold a grammar; `with_here` says whether the file being checked is among
-/// those counted.
+/// each, in a body, a constant, a field's default, a rule or a grammar,
+/// and how many hold a grammar; `with_here` says whether the file being
+/// checked is among those counted.
 pub struct CheckNamesRead {
 	pub named: collections::BTreeMap[String, i64],
 	pub grammars: i64,

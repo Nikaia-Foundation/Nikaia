@@ -1,0 +1,23 @@
+// A grammar in the file that does not name the function changes nothing: the
+// callers of `past_the_least` only read, so `NK1350` names its copy (#4980).
+
+struct Counted {
+	name: String,
+	size: i64,
+}
+
+fn past_the_least(counted: Counted, least: i64) -> Counted? {
+	if counted.size < least { return null }
+	return counted.clone()
+}
+
+grammar Sizes {
+	entry rule size -> i64 = n:dec[i64](digit+) eof -> { n }
+}
+
+fn main() throws {
+	let size = Sizes::size("2") catch { 0 }
+	let counted = Counted { name: "n2", size: size }
+	println(past_the_least(counted, 1)?.name ?? "none")
+	println(past_the_least(counted, 3)?.name ?? "none")
+}

@@ -1416,7 +1416,7 @@ impl CheckState {
                     }
                     for rule in rules.iter() { names_in(&rule.node, world.words, &mut beside); }
                 },
-                Item::Grammar(_) => { return; },
+                Item::Grammar(def) => { names_in_grammar(def, world.words, &mut beside); },
                 _ => { },
             }
         }

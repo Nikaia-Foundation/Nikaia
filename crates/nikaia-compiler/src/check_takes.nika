@@ -2860,7 +2860,7 @@ impl CheckState {
 					}
 					for rule in rules { names_in(rule.node, world.words, beside) }
 				},
-				Item::Grammar(_) => return,
+				Item::Grammar(def) => names_in_grammar(def, world.words, beside),
 				else => {},
 			}
 		}

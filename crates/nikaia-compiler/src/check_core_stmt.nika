@@ -9796,7 +9796,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 	}
 	// A function the other files of the package name is called where this
 	// walk does not follow: it stays outside.
-	for named in check_core_returned_beside(world, candidates) {
+	for named in check_core_placed_beside(world, candidates) {
 		if local.remove(named) {
 			why.insert(
 				named.clone(),
@@ -10999,8 +10999,7 @@ fn check_core_returned_leaves(
 }
 
 /// **The candidates the other files of the package name**, in a body, a
-/// constant, a field's default or a rule; all of them where one of those
-/// files holds a grammar, whose code the walk does not read (ADR-327 D17).
+/// constant, a field's default, a rule or a grammar (ADR-327 D17).
 /// A name is enough: which of them hold a call of this file's function the
 /// walk does not tell, so the answer stays on the safe side. The package's
 /// files are read once for all its file checks (`CheckPackage::names_read`,
@@ -11019,6 +11018,53 @@ pub fn check_core_returned_beside(
 	}
 }
 
+/// **The candidates no place is judged for** (ADR-327 D17): those the other
+/// files name (`check_core_returned_beside`), and all of them where one of
+/// those files holds a grammar: judging them too placed the compiler's own
+/// values and loop turns, which cost it 1.7 % more instructions.
+fn check_core_placed_beside(
+	world: ref CheckWorld,
+	candidates: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	let mut grammars = match world.package {
+		null => check_core_grammars_in(world.beside),
+		given => given.names_read.grammars,
+	}
+	let with_here = match world.package {
+		null => world.here_at >= 0,
+		given => given.names_read.with_here,
+	}
+	if with_here && check_core_holds_a_grammar(world.here) {
+		grammars -= 1
+	}
+	if grammars > 0 {
+		return candidates.clone()
+	}
+	return check_core_returned_beside(world, candidates)
+}
+
+/// How many of `files` hold a grammar.
+fn check_core_grammars_in(files: ref Vec[ParsedView]) -> i64 {
+	let mut holding = 0
+	for file in files {
+		if check_core_holds_a_grammar(file) {
+			holding += 1
+		}
+	}
+	return holding
+}
+
+/// Whether `file` holds a grammar.
+fn check_core_holds_a_grammar(file: ref ParsedView) -> bool {
+	for item in file.items {
+		match item.node {
+			Item::Grammar(_) => { return true },
+			else => {},
+		}
+	}
+	return false
+}
+
 /// `check_core_returned_beside` over the names `counted` the package's files
 /// read.
 fn check_core_returned_counted(
@@ -11027,15 +11073,8 @@ fn check_core_returned_counted(
 	candidates: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let mut mine: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut grammars = counted.grammars
 	if counted.with_here {
-		match check_core_names_read_in(world.here) {
-			null => { grammars -= 1 },
-			read => { mine = read.clone() },
-		}
-	}
-	if grammars > 0 {
-		return candidates.clone()
+		mine = check_core_names_read_in(world.here)
 	}
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	for name in candidates {
@@ -11051,9 +11090,8 @@ fn check_core_returned_counted(
 }
 
 /// **The names one file reads** (ADR-327 D17), in a body, a constant, a
-/// field's default or a rule; `null` where it holds a grammar, whose code
-/// the walk does not read.
-fn check_core_names_read_in(file: ref ParsedView) -> collections::BTreeSet[String]? {
+/// field's default, a rule or a grammar.
+fn check_core_names_read_in(file: ref ParsedView) -> collections::BTreeSet[String] {
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in file.items {
 		match item.node {
@@ -11090,9 +11128,7 @@ fn check_core_names_read_in(file: ref ParsedView) -> collections::BTreeSet[Strin
 					names_in(rule.node, file.words, read)
 				}
 			},
-			Item::Grammar(_) => {
-				return null
-			},
+			Item::Grammar(def) => names_in_grammar(def, file.words, read),
 			else => {},
 		}
 	}
@@ -11107,18 +11143,17 @@ fn check_core_names_read_in(file: ref ParsedView) -> collections::BTreeSet[Strin
 /// package fact the files beside it.
 fn check_core_names_read(files: ref Vec[ParsedView], with_here: bool) -> CheckNamesRead {
 	let mut named: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	let mut grammars = 0
 	for file in files {
-		match check_core_names_read_in(file) {
-			null => { grammars += 1 },
-			read => {
-				for name in read {
-					named.insert(name.clone(), (named[name] ?? 0) + 1)
-				}
-			},
+		for name in check_core_names_read_in(file) {
+			let files_before = named[name] ?? 0
+			named.insert(name, files_before + 1)
 		}
 	}
-	return CheckNamesRead { named: named, grammars: grammars, with_here: with_here }
+	return CheckNamesRead {
+		named: named,
+		grammars: check_core_grammars_in(files),
+		with_here: with_here,
+	}
 }
 
 /// **Where each statement of `block` sends the values it computes**, in
@@ -11841,7 +11876,7 @@ fn check_core_place_params(mut state: CheckState, world: ref CheckWorld) sync {
 	}
 	// A function named where no call is walked: a default, a constant, a
 	// rule, another file of the package; every parameter keeps the address.
-	let mut unwalked: collections::BTreeSet[String] = check_core_returned_beside(world, candidates)
+	let mut unwalked: collections::BTreeSet[String] = check_core_placed_beside(world, candidates)
 	for (named, _) in leaves {
 		unwalked.insert(named.clone())
 	}
