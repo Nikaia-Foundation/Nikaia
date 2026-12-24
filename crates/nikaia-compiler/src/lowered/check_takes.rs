@@ -5,11 +5,12 @@
 pub struct CheckUse {
     pub at: i64,
     pub path: String,
+    pub index: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckUse {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.path)
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.index)
     }
 }
 
@@ -286,7 +287,7 @@ impl CheckState {
             let read = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) };
             let mut before_the_end = true;
             if taken.until.is_some() { before_the_end = read.at < nikaia_std::index::or(taken.until, || 0); }
-            if a_path_overlaps(&read.path, &taken.path) && read.binding == taken.binding && !choices_apart(&taken.choices, &read.choices) && before_the_end && (read.at >= taken.at || read.at == taken.from && read.seq > taken.seq) {
+            if a_path_overlaps(&read.path, &taken.path) && read.binding == taken.binding && !choices_apart(&taken.choices, &read.choices) && before_the_end && !self.flow.landed_reads.contains(&at) && (read.at >= taken.at || read.at == taken.from && read.seq > taken.seq) {
                 if best < 0 { best = at; } else {
                     let held = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) };
                     if read.at < held.at || read.at == held.at && read.seq < held.seq { best = at; }
@@ -297,7 +298,7 @@ impl CheckState {
         if best < 0 { return None; }
         let used = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.at;
         for written in self.written_at.iter() { if a_path_revives(&written.0, &taken.path) && written.1 >= taken.from && written.1 <= used && !self.given_on_another_path(&written.0, written.1, taken) { return None; } }
-        Some(CheckUse { at: used, path: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.path.to_string()) })
+        Some(CheckUse { at: used, path: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.path.to_string()), index: best })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -576,7 +577,7 @@ impl CheckState {
     pub(crate) fn concatenated_names_read_again(&mut self) {
         let pending = self.flow.pending_concatenations.copy_owned();
         self.flow.pending_concatenations = vec![];
-        for one in pending { if self.read_beside(&one.taken) || self.first_read_after(&one.taken).is_some() { self.facts.lent_concatenated.insert(one.node); } }
+        for one in pending { if self.facts.landed_reads.contains_key(&one.node) || self.read_beside(&one.taken) || self.first_read_after(&one.taken).is_some() { self.facts.lent_concatenated.insert(one.node); } }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -642,7 +643,7 @@ impl CheckState {
         self.flow.pending_handles = vec![];
         for one in pending {
             if !one.task && self.flow.starts_async { continue; }
-            if !one.task && self.read_later_beside(&one.taken) || self.first_read_after(&one.taken).is_some() { continue; }
+            if self.facts.landed_reads.contains_key(&one.node) || !one.task && self.read_later_beside(&one.taken) || self.first_read_after(&one.taken).is_some() { continue; }
             if one.text && one.task { self.facts.step_text_clones.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else if one.text { self.facts.texts_read_again.remove(&one.node); } else if one.task { self.facts.task_handles.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else if one.field != "" { self.facts.stored_handle_fields.remove(&(one.node, nikaia_std::block::Text::from(one.field.to_string()))); } else {
                 self.facts.stored_handles.remove(&one.node);
                 self.facts.moved_handles.insert(one.node);
@@ -699,7 +700,16 @@ impl CheckState {
                 found.push_in(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`: a task's handle is not copied, and its `join()`, `cancel()` and `detach()` take it.", name, taken.ty.shown())], Some(String::from("Take the handle once: bind what `join()` gives with `let` and use that."))), nikaia_std::block::place::Block);
                 continue;
             }
-            found.push_in(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.", name, taken.ty.shown()), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")], Some(format!("If both need it, hand over a copy: `{}`.", a_copy_said(&name, &taken.ty)))), nikaia_std::block::place::Block);
+            let mut finding = check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.", name, taken.ty.shown()), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")], Some(format!("If both need it, hand over a copy: `{}`.", a_copy_said(&name, &taken.ty))));
+            match landed_said(self, taken, used.index) {
+                None => { },
+                Some((why, label)) => {
+                    finding.notes.insert(0, why);
+                    finding.labels.push(CheckLabel { span: finding.span.clone(), word: String::from(""), text: String::from(""), main: true });
+                    finding.labels.push(label);
+                },
+            }
+            found.push_in(finding, nikaia_std::block::place::Block);
         }
         self.handed = vec![];
         self.gives = vec![];
@@ -1149,7 +1159,7 @@ impl CheckState {
         let replaces = self.flow.replaces.copy_owned();
         self.flow.replaces = vec![];
         for (one, by) in replaces {
-            if self.a_clone_read_after(&one) { continue; }
+            if self.facts.landed_reads.contains_key(&one.node) || self.a_clone_read_after(&one) { continue; }
             let mut lent = false;
             for loan in self.flow.clone_loans.iter() { if loan.1 == one.binding && self.a_view_read_after(&loan.0, &one) { lent = true; } }
             if !lent && self.facts.consumed_last_uses.insert(one.node) { let said = self.facts.narrated.insert((one.span.start as i64, format!("{} works in the buffer of {}", by, one.name))); }
@@ -1396,7 +1406,7 @@ impl CheckState {
         self.flow.clone_loans = vec![];
         self.flow.clone_owners.clear();
         for one in clones.iter() {
-            if self.a_clone_read_after(one) { continue; }
+            if self.facts.landed_reads.contains_key(&one.node) || self.a_clone_read_after(one) { continue; }
             let mut lent = false;
             for loan in loans.iter() { if loan.1 == one.binding && self.a_view_read_after(&loan.0, one) { lent = true; } }
             if lent { continue; }

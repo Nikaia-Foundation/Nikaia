@@ -69,7 +69,7 @@ impl CheckState {
                     let mutable = *mutable;
                     if !mutable && names.len() == 1 {
                         let chain = a_collect_of_a_chain(world, value);
-                        if chain.is_some() && self.flow.listed_collects.contains(&(id_of(value) as i64)) { self.a_collect_only_reread_at(world, block, at, &nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, &stmt.span); }
+                        if chain.is_some() && !self.facts.unbuilt_lets.contains_key(&(stmt.span.start as i64)) && self.flow.listed_collects.contains(&(id_of(value) as i64)) { self.a_collect_only_reread_at(world, block, at, &nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), match chain { Some(__nikaia_value) => __nikaia_value, None => return }, &stmt.span); }
                     }
                 },
                 _ => { },

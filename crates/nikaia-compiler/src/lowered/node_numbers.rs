@@ -353,29 +353,26 @@ pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
 pub(crate) fn numbers_condition(expr: Expr, st: &mut NodeNumbersState) -> Expr {
     match expr {
         Expr::Call { func, args, config, id } => {
-            let func = nikaia_std::boxed::open(func);
-            let weight = numbers_weight(&st, &func, &args, &config);
-            if weight < 0 { return numbers_expr(Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id }, st); }
+            let weight = numbers_weight(&st, &(*nikaia_std::boxed::peek(&func)), &args, &config);
+            if weight < 0 { return numbers_expr(Expr::Call { func, args, config, id }, st); }
             let mut taken = args;
             let inner = numbers_condition(taken.remove(0), st);
             st.weights.push((node_key(&inner), weight == 1));
             return inner;
         },
         Expr::Binary { op, lhs, rhs, span, grouped, id } => {
-            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             let logical = matches!(op, BinaryOp::And | BinaryOp::Or);
-            if !logical { return numbers_expr(Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span, grouped, id }, st); }
+            if !logical { return numbers_expr(Expr::Binary { op, lhs, rhs, span, grouped, id }, st); }
             let id2 = numbers_id(id, st);
-            let lhs2 = numbers_condition(lhs, st);
-            let rhs2 = numbers_condition(rhs, st);
+            let lhs2 = numbers_condition(nikaia_std::boxed::open(lhs), st);
+            let rhs2 = numbers_condition(nikaia_std::boxed::open(rhs), st);
             return Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs2), rhs: nikaia_std::block::Boxed::new(rhs2), span, grouped, id: id2 };
         },
         Expr::Unary { op, expr: inner, id } => {
-            let inner = nikaia_std::boxed::open(inner);
             let not = matches!(op, UnaryOp::Not);
-            if !not { return numbers_expr(Expr::Unary { op, expr: nikaia_std::block::Boxed::new(inner), id }, st); }
+            if !not { return numbers_expr(Expr::Unary { op, expr: inner, id }, st); }
             let id2 = numbers_id(id, st);
-            return Expr::Unary { op, expr: nikaia_std::block::Boxed::new(numbers_condition(inner, st)), id: id2 };
+            return Expr::Unary { op, expr: nikaia_std::block::Boxed::new(numbers_condition(nikaia_std::boxed::open(inner), st)), id: id2 };
         },
         other => return numbers_expr(other, st),
     }

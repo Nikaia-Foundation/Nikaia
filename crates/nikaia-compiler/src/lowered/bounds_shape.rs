@@ -46,6 +46,7 @@ pub struct Around {
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
     pub changing_receivers: collections::BTreeSet<String>,
+    pub lands: collections::BTreeMap<String, Vec<i64>>,
     pub frames: collections::BTreeMap<String, BoundsChanged>,
     pub rules: Vec<BoundsRule>,
     pub rules_unread: collections::BTreeSet<String>,
@@ -67,7 +68,7 @@ pub struct Around {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Around {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.changing_methods) + nikaia_std::__nikaia_deep_size!(self.changing_params) + nikaia_std::__nikaia_deep_size!(self.changing_receivers) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.rules_unread) + nikaia_std::__nikaia_deep_size!(self.rules_open) + nikaia_std::__nikaia_deep_size!(self.rule_types) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_reads) + nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.field_writers) + nikaia_std::__nikaia_deep_size!(self.field_bounds) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.rule_seeds) + nikaia_std::__nikaia_deep_size!(self.rule_phase) + nikaia_std::__nikaia_deep_size!(self.rule_seen) + nikaia_std::__nikaia_deep_size!(self.rule_unseeded)
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.changing_methods) + nikaia_std::__nikaia_deep_size!(self.changing_params) + nikaia_std::__nikaia_deep_size!(self.changing_receivers) + nikaia_std::__nikaia_deep_size!(self.lands) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.rules_unread) + nikaia_std::__nikaia_deep_size!(self.rules_open) + nikaia_std::__nikaia_deep_size!(self.rule_types) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_reads) + nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.field_writers) + nikaia_std::__nikaia_deep_size!(self.field_bounds) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.rule_seeds) + nikaia_std::__nikaia_deep_size!(self.rule_phase) + nikaia_std::__nikaia_deep_size!(self.rule_seen) + nikaia_std::__nikaia_deep_size!(self.rule_unseeded)
     }
 }
 

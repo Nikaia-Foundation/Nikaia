@@ -482,7 +482,7 @@ pub(crate) fn rec_strictly(on: &[(i64, bool)]) -> Vec<(i64, bool)> {
 }
 
 #[allow(non_snake_case)]
-#[allow(dead_code, unused_assignments, unused_mut)]
+#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]
 pub(crate) fn rec_strictly__owned(on: Vec<(i64, bool)>) -> Vec<(i64, bool)> {
     let mut out: Vec<(i64, bool)> = vec![];
     out = { fn __nikaia_rebuilt<T, U>(from: nikaia_std::block::List<T>, make: impl FnMut(T) -> U) -> nikaia_std::block::List<U> { if from.is_outside() { ::std::vec::Vec::from(from).into_iter().map(make).collect::<::std::vec::Vec<U>>().into() } else { from.into_iter().map(make).collect() } } __nikaia_rebuilt(on, |__nikaia_owned| {
