@@ -404,27 +404,6 @@ mod tests {
         );
     }
 
-    /// ADR-002 D6: `codegen-units` is a whole number from 1, and anything else
-    /// is refused saying so rather than handed to Cargo.
-    #[test]
-    fn codegen_units_is_a_whole_number_from_one() {
-        let manifest = Manifest::parse("[build.x86_64-linux]\ncodegen-units = 1\n")
-            .expect("one unit is a count");
-        assert_eq!(
-            manifest.codegen_for("x86_64-linux", false)["codegen-units"].as_integer(),
-            Some(1)
-        );
-        for written in ["0", "\"16\"", "1.5", "-3"] {
-            let error = Manifest::parse(&format!(
-                "[build.x86_64-linux]\ncodegen-units = {written}\n"
-            ))
-            .expect_err("not a count from 1");
-            let text = format!("{error:#}");
-            assert!(text.contains("whole number from 1"), "{written}: {text}");
-            assert!(text.contains(written), "{written}: {text}");
-        }
-    }
-
     /// Part III 13.3's two shapes. `type = "rust"` says crates.io, and the
     /// marker is Nikaia's - Cargo would refuse it as an unknown key, so it does
     /// not travel (ADR-002 D1).

@@ -12,7 +12,7 @@
 use std::regex
 
 /// `pattern`, compiled on the floor engine (D8).
-pub fn compiled_known(pattern: ref String) -> regex::Regex[regex::Dynamic] sync {
+pub fn compiled_known(pattern: String) -> regex::Regex[regex::Dynamic] sync {
 	return regex::dynamic(pattern) catch {
 		panic(f"a pattern checked while the program was built does not compile: {error}")
 	}

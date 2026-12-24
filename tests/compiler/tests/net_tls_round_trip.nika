@@ -1,4 +1,4 @@
-// ADR-289 D34, #118: TLS on `rustls`. A server on a listener of
+// ADR-net-serve-v1 D7, #118: TLS on `rustls`. A server on a listener of
 // `net::listen(at; tls: net::Tls::files(...))` answers a client of
 // `net::connect(at; tls: net::Tls::trusting(...))`; a plain client on the same
 // port fails its handshake, which is said on stderr and ends that connection

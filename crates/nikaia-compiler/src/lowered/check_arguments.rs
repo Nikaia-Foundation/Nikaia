@@ -31,8 +31,8 @@ pub(crate) fn check_arguments_var_name(ty: &Ty) -> Option<String> {
 pub(crate) fn check_arguments_names_a_var(ty: &Ty) -> bool {
     match ty {
         Ty::Var { .. } => true,
-        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_names_a_var(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_names_a_var(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_names_a_var(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_names_a_var(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_names_a_var(inner) },
         Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_names_a_var(item) },
         _ => false,
@@ -44,8 +44,8 @@ pub(crate) fn check_arguments_names_a_var(ty: &Ty) -> bool {
 pub(crate) fn check_arguments_holds_a_sequence(ty: &Ty) -> bool {
     match ty {
         Ty::Seq { .. } => true,
-        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_holds_a_sequence(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_holds_a_sequence(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_holds_a_sequence(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_holds_a_sequence(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_holds_a_sequence(inner) },
         Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_holds_a_sequence(item) },
         _ => false,
@@ -373,7 +373,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         if !known { state.no_such_option(key, name, signature, span); }
     }
-    if contract.interns && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match passed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.0 == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+    if contract.interns && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match passed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.0 == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let result = signature.result_or_unit();
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         if check_holds_a_symbol(&state, world, &result, &mut seen) { state.findings.push(check_refusal("NK1330", span, format!("`{}` hands back `{}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.", key, result.shown()), vec![String::from("Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11).")], Some(format!("Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{}(input; words: table)`; `table.resolve(symbol)` reads a name back.", key)))); }
@@ -479,7 +479,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 }
             }
         }
-        let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match keeps.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |k| { k.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
+        let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match keeps.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |k| { k.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
         if moved.is_some() {
             let kept_now = match moved { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_cleanup_that_moved(world, key, &name, kept_now.1, &kept_now.2, &want, given_here, span);

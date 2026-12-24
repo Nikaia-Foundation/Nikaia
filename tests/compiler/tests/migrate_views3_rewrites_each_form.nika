@@ -22,6 +22,6 @@ fn main() throws {
     let first = process::command(nikaia, ["migrate", "views-3", file.clone()]).run()
     print(f"{first.stdout}{first.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("forms.nika", tmp))
-    let second = process::command(nikaia, ["migrate", "views-3", file.clone()]).run()
+    let second = process::command(nikaia, ["migrate", "views-3", file]).run()
     println(f"second run: [{second.stdout}{second.stderr}]")
 }

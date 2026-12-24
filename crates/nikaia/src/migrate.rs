@@ -191,6 +191,9 @@ fn keeps_in_package(file: &Path) -> Result<Package> {
         texts.push(text);
     }
     let mut refs: Vec<&mut Parsed> = units.iter_mut().collect();
+    if crate::parser::complete_package(&mut refs).is_err() {
+        return Ok(Package::None);
+    }
     crate::text_tiers::refine_package(&mut refs);
     drop(refs);
     let shared: Vec<&Parsed> = units.iter().collect();

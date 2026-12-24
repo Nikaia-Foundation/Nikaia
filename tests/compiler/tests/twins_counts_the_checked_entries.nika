@@ -25,7 +25,7 @@ fn toolchain(repo: String) -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	// What the emitter writes for them (`nikaia lower`), the checks cut
 	// short; a function without a precondition, and a call of a twin from
 	// elsewhere, count for nothing.
@@ -50,7 +50,7 @@ fn main() throws {
 	fs::write("p.rs", tmp, rows.join("\n") + "\n")
 	fs::write("plain.rs", tmp, "fn main() {}\n")
 	let out = process::command(
-		nikaia.clone(),
+		nikaia,
 		["run", f"{repo}/scripts/twins.nika", "--", "p.rs", "plain.rs"],
 	).dir(tmp.path().to_text()).run()
 	println(f"exit {out.code}")

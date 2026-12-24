@@ -16,19 +16,23 @@
 // permutation's, are known below 16, and a flip's indices are proved below
 // 16 by the selection on the sign: no lookup needs a mask, nor `unsafe`
 // (ADR-311 D17, ADR-377 D10). No permutation allocates.
-// The permutations are split by their two highest digits into n (n-1)
-// blocks of (n-2)! permutations, and `par_iter` walks the blocks on every
-// core, their checksums summed and the most flips the largest. The n blocks
-// of the highest digit alone are too few to share out evenly: 10 on 4 cores
-// are 3 rounds where 2.5 would do (#4534). A CPU level without a lookup of
-// sixteen bytes (the baseline `x86-64`, no `pshufb`) would look each byte up
-// alone, sixteen loads and stores a flip: there the permutation is an array
-// of bytes, a flip reversed item by item (ADR-371 D6).
+// The permutations are split by the two highest counts into n (n-1) blocks:
+// block b starts from the n items turned left b / (n-1) times, then the first
+// n-1 of them b % (n-1) times, and counts the (n-2)! permutations below it.
+// `par_iter` hands them out one at a time (`piece: 1`), so a core that is
+// done takes the next: n blocks, split by the highest count alone, left cores
+// idle for up to a sixth of the run, 10 blocks on 4 cores taking 3 rounds
+// where 2.5 would do (#4534). The checksums are summed and the most flips is
+// the largest. A CPU level without a lookup of sixteen bytes (the baseline
+// `x86-64`, no `pshufb`) would look each byte up alone, sixteen loads and
+// stores a flip: there the permutation is an array of bytes, a flip reversed
+// item by item (ADR-371 D6).
 //
 //     nikaia run speed.nika -- 7
 //     228
 //     Pfannkuchen(7) = 16
 use std::cli
+use std::hint
 use std::simd
 use std::target
 use std::text
@@ -81,12 +85,11 @@ comptime TURN_ONCE: Array[simd::Fixed[u8, 16], 16] = table(true)
 // `TURN` of that digit's position does. The digits are the lanes of one
 // vector, so the position is the first lane of a comparison and the digits
 // change by two selections, with no loop. Block `b` is the permutations
-// whose highest digit is `b / (n - 1)` and whose next one is `b % (n - 1)`:
-// the n items turned left as often as the first says, the first n - 1 as
-// often as the second, then the (n-2)! permutations of the digits below. A
-// single item is one permutation with no flips.
+// whose two highest digits are `b / (n-1)` and `b % (n-1)`: the items turned
+// left by each, then the (n-2)! permutations of the digits below.
 fn fannkuch(n: i64, b: i64) -> Counts sync {
-	// A permutation of more items than the 16 lanes is not counted.
+	// A permutation of more items than the 16 lanes is not counted, and one
+	// item is one permutation with no flips.
 	if n < 2 || n > 16 {
 		return Counts { checksum: 0, flips: 0 }
 	}
@@ -158,6 +161,9 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 		let level: simd::Fixed[i8, 16] = simd::splat(i)
 		digits = simd::select(rank.lt(level), zero, digits)
 			.wrapping_add(simd::select(rank.eq(level), one, zero))
+		// The digits are computed here, not after the flips, where LLVM would
+		// move them and pay a register copy a permutation (#4603).
+		hint::here(digits)
 		perm = perm.lookup(TURN[i])
 		let mut flips = 0
 		if current.lane(0) != 0 {
@@ -204,9 +210,9 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 
 // `fannkuch` with the permutation in an array of 16 bytes, a flip reversing
 // the prefix item by item and the next permutation rotating it the same way:
-// the path at a level without a lookup of sixteen bytes. Block `b` starts
-// as `fannkuch`'s does and ends where the second highest level would turn.
-// One item is one permutation with no flips.
+// the path at a level without a lookup of sixteen bytes. Block `b` turns the
+// items left as `fannkuch`'s does and ends where the two top levels would
+// turn. One item is one permutation with no flips.
 fn fannkuch_bytes(n: i64, b: i64) -> Counts sync {
 	if n < 2 || n > 16 {
 		return Counts { checksum: 0, flips: 0 }
@@ -235,7 +241,7 @@ fn fannkuch_bytes(n: i64, b: i64) -> Counts sync {
 		size = size * j
 	}
 	let mut even = b * size % 2 == 0
-	let mut r = n
+	let mut r = n - 1
 	while true {
 		while r != 1 {
 			count[r - 1] = r
@@ -300,7 +306,7 @@ fn main() throws {
 	for b in 0..<n * (n - 1) {
 		blocks.push(b)
 	}
-	let result = blocks.par_iter().fold(
+	let result = blocks.par_iter(piece: 1).fold(
 		fn { Counts { checksum: 0, flips: 0 } },
 		fn(acc, b) { merged(acc, if BYTE_LOOKUP { fannkuch(n, b) } else { fannkuch_bytes(n, b) }) },
 		merged,

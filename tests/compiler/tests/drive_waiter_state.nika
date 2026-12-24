@@ -22,6 +22,11 @@ fn case(nikaia: String, repo: String, dir: String, name: String) throws {
     println(f"{name}: {out.stdout.trim()}")
 }
 
+// A process id a shell printed, sent to `kill` only where it is no option.
+fn end(pid: String) throws {
+    if process::is_operand(pid) { process::command("kill", [pid]).run() }
+}
+
 fn main() throws {
     let tmp = fs::scratch()
     let dir = tmp.path().to_text()
@@ -29,14 +34,14 @@ fn main() throws {
     let nikaia = toolchain()
     let lock = f"{dir}/target/suite.lock"
     process::command("mkdir", ["-p", lock.clone()]).run()
-    case(nikaia.clone(), repo.clone(), dir.clone(), "no pid file")
+    case(nikaia, repo, dir, "no pid file")
     let live = process::command("sh", ["-c", "sleep 60 > /dev/null 2>&1 & echo $!"]).run().stdout.trim().clone()
     fs::write(f"{lock}/wait-abc.pid", fs::Root::Anywhere, live.clone() + "\n")
-    case(nikaia.clone(), repo.clone(), dir.clone(), "waiter running")
-    process::command("kill", [live]).run()
+    case(nikaia, repo, dir, "waiter running")
+    end(live)
     let dead = process::command("sh", ["-c", "echo $$"]).run().stdout.trim().clone()
     fs::write(f"{lock}/wait-abc.pid", fs::Root::Anywhere, dead + "\n")
-    case(nikaia.clone(), repo.clone(), dir.clone(), "waiter ended without a result")
+    case(nikaia, repo, dir, "waiter ended without a result")
     fs::write(f"{lock}/exit-abc", fs::Root::Anywhere, "0\n")
     case(nikaia, repo, dir, "exit file written")
 }

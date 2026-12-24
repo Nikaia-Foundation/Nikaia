@@ -1,7 +1,7 @@
 # ADR-views-v5: A Parameter That Keeps Its Argument Says `keep`, `ref` Leaves the Language, a Result's Source Is Inferred or Written `from`, a `let mut` or `for mut` View of a Place Writes Through and Gives Back What It Takes, and a `for` Over a Local List at Its Last Use Takes the Elements
 
 **Status:** Accepted
-**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); December 23, 2026 (D36 added, owner, #4760); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
+**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); December 23, 2026 (D36 added, owner, #4760; D37 added, the owner's idea, #4773); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
 **Answers:** whether a signature says that a parameter keeps its argument, and
 with which word; how a view is written once that is said; how a result that
 points into a parameter is written (#1213, which absorbed #1211); how a program
@@ -10,7 +10,8 @@ one in, without a copy (#949, #979); what `for mut x in xs` means, and how a
 loop changes the elements of a list or an array in place without an index loop
 (#951); whether a `for` over a list the function owns and no longer reads takes
 the elements without a written `.drain()` (#3692); whether a function that
-rebuilds its argument may write into the argument's memory (#4760)
+rebuilds its argument may write into the argument's memory (#4760);
+what a name means after its value was pushed onto a list (#4773)
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
 **Supersedes / Related:** the next version of
 views-v4 (archived), whose D1-D32 keep their
@@ -827,6 +828,59 @@ beside "stored" (D2), so an unneeded `keep` stays the warning it is. A
 promise that a function reuses in place, checked by the compiler, is asked on
 its own (#4762).
 
+### D37 — A value pushed onto a list is read where it landed.
+
+After `team.push(p)` the value of `p` is the last element of `team`. A later
+read of `p` reads that element, where it was refused with `NK2105` before.
+Nothing is copied, `team` stays a `Vec[Person]`, and a program that compiled
+before means what it meant.
+
+```nika
+fn enrol(mut team: Vec[Person], keep p: Person) {
+	team.push(p)
+}
+
+fn main() throws {
+	let mut team: Vec[Person] = []
+	let p = Person { name: "Ada" }
+	enrol(team, p)
+	team.push(Person { name: "Bob" })
+	println(p.name)          // Ada, read in `team`
+}
+```
+
+**What lands**: a whole variable the function owns, of a type that does not
+copy, pushed onto a list that is a whole local variable or a `mut` parameter.
+The push stands in the function itself, or in a function it calls whose only
+change of that list is one push of that parameter at its end, on every path
+that returns. That is inferred from the body and recorded beside the inferred
+`keep`, not in the signature, so a caller's freedom follows from the callee's
+body, as it does for D8 and D32. A call whose callee is not known when it is
+compiled, through a function value or a trait object, lands nothing, and
+neither does one whose failure is caught.
+
+**What the name is afterwards**: a read of the element, and nothing more. It
+is not changed through the name and not handed over again: both stay `NK2105`,
+so a value put into two lists still needs its `.clone()`. A view taken from it
+is a view of the list, and D9 judges it as one. An assignment `p = …` gives the
+name a new value, as it always did.
+
+**What ends it**: any change of the list other than a push at its end (an
+element removed, replaced or written, a sort, an assignment), the list handed
+over, and the end of its block. A push on one path only, and one in a loop
+that `p` is declared outside of, land nothing for a read after them. A lambda
+or a task does not read a landed value, and neither does a call that changes
+the same list. In each of these the read is `NK2105` as before, and where a
+line ended it the message names that line.
+
+**Cleanup** runs where the list's elements are cleaned up, as for every value
+that was kept (D6); the later read does not move it.
+
+Weighed against it: a list of references to values still in use makes the
+list's type depend on what is pushed into it (#4769), and a copy is never
+inserted (D2). Changing the element through the name was refused because
+`p.age = 40` would then change `team` with nothing on the line that says so.
+
 ## 5. Consequences
 
 A signature tells a reader what a function does with each argument: kept
@@ -867,6 +921,11 @@ is done with the old one (D36). The cost accepted is code size where both
 versions are called, and that a read added below a call brings the second
 buffer back without a word (#4760).
 
+A value can be stored and read again without `.clone()` and without looking it
+up (D37). The costs accepted: a change of the list, or of the body of a
+function that pushes, brings `NK2105` back at a read further down; and a read
+may cost a bounds check where the position is not proved (#4773).
+
 ## 6. What this does not decide
 
 * Opt-in automatic sharing for types that declare themselves cheap to share
@@ -899,6 +958,9 @@ buffer back without a word (#4760).
 * **A field of a whole local at its last use**, `for x in cfg.items` where
   `cfg` is not read again: a partial handover, not decided with D34; the loop
   lends, and `cfg.items.drain()` takes the elements.
+* **A value landed elsewhere than at the end of a list** (D37): in a struct's
+  field, in a list that is one, or in a map or a set, where each later read
+  would be a lookup the source does not show.
 * **Whether a `.drain()` that D34 makes redundant is warned about.** It is
   accepted and means what the head means.
 
@@ -922,7 +984,10 @@ whole variable, are lowered as `into_iter`; `xs.drain()` on a place the caller
 keeps empties it (`std::mem::take`). **An owned version (D36)** is a second
 Rust function that takes the parameter by value and lowers its rebuilding `for`
 or `map` to `into_iter().map(…).collect()`, which writes into the list's own
-buffer where the new elements fit it. **A `let` over a place that copies does
+buffer where the new elements fit it. **A landed value (D37)** has its position bound
+right after the push, `len() - 1`, and each later read of the name is the
+element at it; a push that moves the buffer leaves the position right, and
+nothing is bound where the name is not read again. **A `let` over a place that copies does
 not lend**, because a reference there is a borrow held across whatever writes
 the same place.
 

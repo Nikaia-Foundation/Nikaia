@@ -250,7 +250,7 @@ is left is 3 and 4, and neither is a performance question.
    * **The `postgres` block**, a deferred-parameter DSL (ADR-grammar-build-time-v1 D11): the
      statement has to reach a driver intact, which is a different machinery
      from the template that is built.
-   * **G6, the runtime binding.** [ADR-289](specification/adr/adr-289.md)
+   * **G6, the runtime binding.** [ADR-http-v1](specification/adr/adr-http-v1.md)
      decided what a handler *is* — the request as its first implicit argument,
      and what each return type answers with — and nothing of it can be built
      before there is a server to bind to. That is the roadmap line after the

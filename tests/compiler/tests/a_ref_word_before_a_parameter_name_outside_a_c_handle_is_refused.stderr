@@ -1,0 +1,9 @@
+error[NK1406]: `ref` before `x` is a word for a C handle only.
+  --> tests/a_ref_word_before_a_parameter_name_outside_a_c_handle_is_refused.nika:5:6
+   |
+ 5 | fn f(ref x: i64) -> i64 {
+   |      ^^^^^^^^^^
+   |
+   = note: `ref NAME: T` is written on a handle parameter of an `extern` declaration that is not the handle's release, where it says the C function only reads the handle. Anywhere else a parameter without `mut` is read-only already.
+   = help: Remove `ref` before `x`; write `mut x` if the function changes it.
+1 type error

@@ -1,0 +1,31 @@
+8 ab 4 1 10
+9 1
+5 1 q
+4
+5
+bad 5 at line 1, column 7
+exit 0
+running 1 test
+test "a test block calls it" (src/main.nika:30) ... ok
+
+test result: ok. 1 passed; 0 failed
+exit 0
+error[NK1110]: You can't use `step` from here: it's private to `lib`.
+  --> TMP/app/src/main.nika:5:2
+   |
+ 5 | 	println(f"{lib::step(n)}")
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Everything is private to its package unless it's declared `pub`.
+   = help: Write `pub fn step` in `lib`, or use something it makes public.
+1 type error
+exit 1
+error[NK1250]: `lib::J::read[f64]` can't read a `f64`: no arm of the `match` in `Value` takes `F64`.
+  --> TMP/app/src/main.nika:4:15
+   |
+ 4 | 	let n: f64 = lib::J::read[f64]("4")
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `Value` chooses its pattern by `T::kind` (ADR-grammar-typed-read-v2 D6), reached by `lib::J::read[f64]` then `Value[f64]`.
+   = help: Add an arm for `F64` to the `match` in `Value`, or call it with a type an arm takes.
+exit 1

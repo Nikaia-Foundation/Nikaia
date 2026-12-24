@@ -1,4 +1,4 @@
-fn longest(a: ref String, b: ref String) -> ref String {
+fn longest(a: String, b: String) -> String {
     if a.bytes.len() >= b.bytes.len() {
         return a
     }

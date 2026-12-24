@@ -2200,7 +2200,7 @@ impl StepFails for TimedLineFailed {
 }
 
 /// **What `read(within:)` fails with**: the socket's error, or the deadline
-/// that ran out first (ADR-326 D8). Two of `std`'s errors at once, as
+/// that ran out first (ADR-net-serve-v1 D13). Two of `std`'s errors at once, as
 /// [`crate::task::Late`] is for `join(within:)`; a program's sum of both takes
 /// it apart, and a `catch` sees the one inside. Here, not in `net`, since
 /// standard input's timed reads have it where `std` has no sockets (#3828).

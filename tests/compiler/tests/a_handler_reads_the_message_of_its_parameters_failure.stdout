@@ -1,0 +1,13 @@
+run: boom 1
+caught
+run: bang 2
+caught bang 2
+whole: boom 3
+caught boom 3
+whole: bang 4
+caught bang 4
+turn 0
+turn 2
+looped: boom 5
+caught boom 5
+0

@@ -40,6 +40,13 @@ pub enum FactKeyForm {
 	/// Text of its own looked up in a map keyed by views of text: read as the
 	/// `str` it holds, which every key of text borrows as (#659).
 	Viewed,
+	/// Text looked up among keys that are an `fs::Path`: a view of one, made
+	/// without a copy (ADR-319 D2, #1116).
+	PathView,
+	/// ...looked for in a list, which asks for a name of its own, lent.
+	PathLent,
+	/// ...and kept as a key: the `fs::Path` made from it.
+	PathKept,
 }
 
 /// What a reach is a view of.
@@ -727,8 +734,23 @@ pub struct CheckFacts {
 	/// *Built whole in the turn*), by the argument's key: the result of a
 	/// call that builds it whole in the turn, of a type that holds nothing
 	/// but memory. The turn's end gives it back, so the emitter writes it
-	/// in a `ManuallyDrop` and its tree is not walked.
+	/// in a `ManuallyDrop` and its tree is not walked. A call a `let` binds
+	/// stands here too where the name is only lent after: the name is then a
+	/// view, and its arguments are in `views_handed_on`.
 	pub unwalked_in_turn: collections::BTreeSet[i64],
+	/// **The `let`s of `unwalked_in_turn` whose place is given back before
+	/// the turn ends** (ADR-327 D21, *Lives that nest take a mark*), by the
+	/// value's key, with the start of the statement of the same block that
+	/// uses the name last: the emitter takes a mark of the region before the
+	/// `let` and goes back to it after that statement
+	/// (`check_core_give_back_early`).
+	pub given_back_early: collections::BTreeMap[i64, i64],
+	/// **The `let`s of `unwalked_in_turn` cut into a region of their own**
+	/// (ADR-327 D21, *Lives that cross take separate regions*), by the
+	/// value's key, with the region, 1 to 3, and the start of the statement
+	/// of the same block after which it is emptied, -1 where the block's end
+	/// does (`check_core_regions_of`).
+	pub turn_regions: collections::BTreeMap[i64, (i64, i64)],
 	/// **The lists of views a `let` binds what they may view after** (#490),
 	/// by the `let`'s start, with whether the list's `let` said `mut`: the
 	/// emitter binds each list again right after it, so the list is dropped
@@ -788,6 +810,17 @@ pub struct CheckFacts {
 	/// (#3253): the arm binds them again for the body, and a `let` that binds
 	/// one the body does not read is not reported as unused.
 	pub guards_reading_boxes: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// **A name put whole into a boxed part or field, by its binding**
+	/// (#4763): the binding's id and the argument's node, each place a
+	/// name of the same type as the boxed member is handed into one.
+	pub boxes_moved_in: collections::BTreeSet[(i64, i64)],
+	/// **A name an arm bound out of a boxed part and only moves whole into
+	/// a boxed part it builds**, by the arm's body (#4763): the arm does not
+	/// open it, and the part it goes into keeps its box (`boxes_kept`).
+	pub boxes_passed: collections::BTreeSet[(i64, String)],
+	/// **The argument or field value a box is moved through** (#4763): the
+	/// name of `boxes_passed`, written bare, without a new box.
+	pub boxes_kept: collections::BTreeSet[i64],
 	pub collected_into: collections::BTreeSet[i64],
 	/// **A `collect` of text views read from `String` slots**, by the
 	/// receiver (#1388): the items are `&String` below, so they are made the
@@ -975,6 +1008,12 @@ pub struct CheckFacts {
 	/// that element alone with `task::OverBudget`, kept among the call's
 	/// failures (`par::in_block`).
 	pub blocked_lambdas: collections::BTreeSet[i64],
+	/// **The `par_iter` lambdas whose element can fail over its budget where
+	/// the call stands** (ADR-async-v7 D28, ADR-327 D13), by node, whether
+	/// they place an allocation or not: the throw set asks that of each once
+	/// the ledger says which functions place (`throws_infer`), with the
+	/// question `blocked_lambdas` was answered by.
+	pub budgeted_lambdas: collections::BTreeSet[i64],
 	/// A lambda where the function type hands back nothing (#1321): its
 	/// body's last value is dropped, as a named function's is that declares
 	/// no result.
@@ -1776,6 +1815,8 @@ impl CheckFacts {
 			placed_maps: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
+			given_back_early: collections::BTreeMap(),
+			turn_regions: collections::BTreeMap(),
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),
@@ -1796,6 +1837,9 @@ impl CheckFacts {
 			arm_subjects: collections::BTreeMap(),
 			guards_inside_boxes: collections::BTreeMap(),
 			guards_reading_boxes: collections::BTreeMap(),
+			boxes_moved_in: collections::BTreeSet(),
+			boxes_passed: collections::BTreeSet(),
+			boxes_kept: collections::BTreeSet(),
 			collected_into: collections::BTreeSet(),
 			text_slot_collects: collections::BTreeSet(),
 			tuple_collects: collections::BTreeSet(),
@@ -1851,6 +1895,7 @@ impl CheckFacts {
 			lent_walks: collections::BTreeSet(),
 			kept_failure_ends: collections::BTreeSet(),
 			blocked_lambdas: collections::BTreeSet(),
+			budgeted_lambdas: collections::BTreeSet(),
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			changing_lambdas: collections::BTreeMap(),

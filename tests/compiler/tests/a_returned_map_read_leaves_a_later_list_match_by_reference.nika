@@ -65,6 +65,6 @@ fn main() throws {
 	m.insert(7, Pos { key: "seven" })
 	let p = held(m, T::Leaf("1"))
 	let t = T::Node { name: "o", args: [T::Node { name: "n", args: [T::Leaf("x")] }] }
-	println(f"{p?.key ?? "none"} {first_name(t.clone())}")
-	println(f"{named_after(m, 7, t.clone()) ?? "none"} {named_after(m, 1, t) ?? "none"}")
+	println(f"{p?.key ?? "none"} {first_name(t)}")
+	println(f"{named_after(m, 7, t) ?? "none"} {named_after(m, 1, t) ?? "none"}")
 }

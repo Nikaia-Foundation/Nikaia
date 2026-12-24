@@ -1,0 +1,266 @@
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  --> tests/views_result_source_accepted.nika:8:24
+   |
+ 8 | fn pick(a: ref String, b: ref String) -> ref String {
+   |                        ^ written `ref String`
+   |
+   = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+   = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:19:2
+    |
+ 19 | 	fn label(ref self, world: ref World) -> ref String {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:34:30
+    |
+ 34 | fn first_long(a: ref String, b: ref String) -> ref String? {
+    |                              ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a field written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:45:18
+    |
+ 45 | struct Reading { name: ref String, temp: i32 }
+    |                  ^^^^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:54:32
+    |
+ 54 | fn name_or_none(a: ref String, b: ref String) -> ref String {
+    |                                ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:54:1
+    |
+ 54 | fn name_or_none(a: ref String, b: ref String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:62:9
+    |
+ 62 | fn kind(a: ref String, b: ref String) -> ref String {
+    |         ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:62:24
+    |
+ 62 | fn kind(a: ref String, b: ref String) -> ref String {
+    |                        ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:62:1
+    |
+ 62 | fn kind(a: ref String, b: ref String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:70:24
+    |
+ 70 | fn skip(a: ref String, b: ref String, n: i64) -> ref String {
+    |                        ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:78:25
+    |
+ 78 | fn first(a: ref String, b: ref String) -> ref String {
+    |                         ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:78:1
+    |
+ 78 | fn first(a: ref String, b: ref String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:81:24
+    |
+ 81 | fn wrap(x: ref String, y: ref String) -> ref String {
+    |                        ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:86:1
+    |
+ 86 | fn first_of(a: String, b: String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:91:30
+    |
+ 91 | fn first_copy(a: ref String, b: ref String) -> ref String {
+    |                              ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:91:1
+    |
+ 91 | fn first_copy(a: ref String, b: ref String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a field written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:97:18
+    |
+ 97 | struct Summary { label: ref String }
+    |                  ^^^^^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+   --> tests/views_result_source_accepted.nika:99:2
+    |
+ 99 | 	fn pick(ref self, name: ref String) -> ref String sync {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:105:1
+     |
+ 105 | fn longest(a: ref String, b: ref String) -> ref String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a field written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:121:15
+     |
+ 121 | struct Pair { l: ref String }
+     |               ^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:129:1
+     |
+ 129 | fn either(x: ref String, y: ref String) -> ref String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a field written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:144:15
+     |
+ 144 | struct Both { l: ref String, r: ref String }
+     |               ^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a field written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:144:30
+     |
+ 144 | struct Both { l: ref String, r: ref String }
+     |                              ^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:153:2
+     |
+ 153 | 	fn get(ref self, b: String) -> ref String {
+     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:160:1
+     |
+ 160 | fn get(s: ref S, b: String) -> ref String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a field written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:168:14
+     |
+ 168 | struct Txt { n: ref String }
+     |              ^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:172:1
+     |
+ 172 | fn name_of(t: ref Txt) -> ref String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> tests/views_result_source_accepted.nika:181:26
+     |
+ 181 | fn pick_a(a: ref String, b: ref String) -> ref String {
+     |                          ^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning: Unused variable: `b`.
+  --> tests/views_result_source_accepted.nika:8:1
+   |
+ 8 | fn pick(a: ref String, b: ref String) -> ref String {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: If this is intentional, prefix it with an underscore.
+warning: Unused variable: `b`.
+   --> tests/views_result_source_accepted.nika:34:1
+    |
+ 34 | fn first_long(a: ref String, b: ref String) -> ref String? {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+warning: Unused variable: `b`.
+   --> tests/views_result_source_accepted.nika:54:1
+    |
+ 54 | fn name_or_none(a: ref String, b: ref String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+warning: Unused variable: `b`.
+   --> tests/views_result_source_accepted.nika:78:1
+    |
+ 78 | fn first(a: ref String, b: ref String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+warning: Unused variable: `b`.
+   --> tests/views_result_source_accepted.nika:86:1
+    |
+ 86 | fn first_of(a: String, b: String) -> ref String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+warning: Unused variable: `c`.
+   --> tests/views_result_source_accepted.nika:92:2
+    |
+ 92 | 	let c = b.clone()
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.

@@ -30,6 +30,28 @@ pub(crate) fn an_arm_is_a_number(arm: &CheckArm<'_>) -> bool {
 
 pub(crate) fn a_written_number(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitFloat(_, _)) }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn a_number_beside_another_kind(arms: &[CheckArm<'_>], plain: Option<&Ty>) -> bool {
+    let mut whole = false;
+    let mut float = false;
+    for arm in arms.iter() {
+        if an_arm_is_a_number(arm) {
+            let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if an_integer_literal(tail) { whole = true; } else { float = true; }
+        }
+    }
+    if !whole && !float { return false; }
+    if whole && float { return true; }
+    let beside = match plain { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let kind = match beside {
+        Ty::Named { name, .. } => match a_kind_by_name(name) { Some(__nikaia_value) => __nikaia_value, None => return false },
+        _ => return false,
+    };
+    kind != "a number" || a_float_type(&value_of_a_copy(beside)) != float
+}
+
 pub(crate) fn an_arm_is_a_text_literal(arm: &CheckArm<'_>) -> bool {
     let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => return false };
     matches!(tail, Expr::LitStr { .. })
@@ -115,7 +137,11 @@ pub(crate) fn the_plain_type_agrees(plain: Option<&Ty>, inner: &Ty) -> bool {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn arms_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>]) -> Option<Ty> {
+    pub(crate) fn arms_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>]) -> Option<Ty> { self.arms_or_parts_meet_at_null(world, arms, false) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn arms_or_parts_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>], parts: bool) -> Option<Ty> {
         let mut asked = false;
         for arm in arms.iter() {
             if an_arm_ends_in_null(arm) || an_arm_is_a_nullable(arm) { asked = true; }
@@ -129,18 +155,28 @@ impl CheckState {
             if an_arm_is_owned_text(arm, &text) { literals_own = true; }
             if !(an_arm_ends_in_null(arm) || an_arm_is_a_text_literal(arm)) { all_literals = false; }
         }
-        literals_own = literals_own || all_literals;
+        literals_own = literals_own || all_literals && !parts;
         let mut plain: Option<Ty> = None;
         let mut literals = false;
+        let mut whole = false;
+        let mut untyped = false;
         for arm in arms.iter() {
-            if an_arm_ends_in_null(arm) || an_arm_is_a_number(arm) { continue; }
+            if an_arm_ends_in_null(arm) { continue; }
+            if an_arm_is_a_number(arm) {
+                let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
+                whole = whole || an_integer_literal(tail);
+                continue;
+            }
             if literals_own && an_arm_is_a_text_literal(arm) {
                 literals = true;
                 continue;
             }
             let inner = the_type_inside(&arm.ty);
-            if arm.tail.is_none() { return None; }
-            if inner.is_unknown() { continue; }
+            if arm.tail.is_none() && !an_arm_is_a_nullable(arm) { return None; }
+            if inner.is_unknown() {
+                untyped = true;
+                continue;
+            }
             let seen: Ty = nikaia_std::index::or(plain, || Ty::Unknown);
             plain = Some(match the_types_meet_with_holes(&seen, &inner) { Some(__nikaia_value) => __nikaia_value, None => return None });
         }
@@ -148,12 +184,78 @@ impl CheckState {
             if !the_plain_type_agrees((plain).as_ref(), &text) { return None; }
             if plain.is_none() { plain = Some(text.clone()); }
         }
+        if a_number_beside_another_kind(arms, (plain).as_ref()) { return None; }
         for arm in arms.iter() { self.an_arm_beside_a_null(world, arm, literals, &text); }
         self.reads_beside_an_owned_arm(world, arms);
+        if whole && !untyped && plain.is_none() { return Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::OpenInteger))); }
         Some(Ty::Nullable(nikaia_std::block::Boxed::new(nikaia_std::index::or(plain, || Ty::Unknown))))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn tuples_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>]) -> Option<Vec<Ty>> {
+        let mut rows: Vec<Vec<Ty>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for arm in arms.iter() {
+            match &arm.ty {
+                Ty::Tuple(parts) => { rows.push_in(parts.copy_owned(), nikaia_std::block::place::Block); },
+                _ => { return None; },
+            }
+        }
+        if rows.len() < 2 { return None; }
+        let width = (*unsafe { nikaia_std::proven::read(&rows, (0) as usize) }).len() as i64;
+        for row in rows.iter() { if (row.len() as i64) != width { return None; } }
+        let mut any = false;
+        for p in 0..width {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            let mut column: Vec<CheckArm<'_>> = vec![];
+            let mut starts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            let mut r: i64 = 0;
+            starts.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() {
+                let row = match rows.get(nikaia_std::count::of(r)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let ty = match match row.get(nikaia_std::count::of(p)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+                starts.push_in(column.len() as i64, nikaia_std::block::place::Block);
+                let mut written = false;
+                if arm.tail.is_some() {
+                    let tail: &Expr = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let direct = matches!(tail, Expr::Tuple(_, _));
+                    if direct || !check_overflow_a_nullable(&ty) && ends_in_tuple(tail) {
+                        for end in tuple_ends(tail) {
+                            let parts = literal_tuple_parts(end);
+                            if (parts.len() as i64) == width {
+                                column.push(CheckArm { tail: Some(*unsafe { nikaia_std::proven::read(&parts, (p) as usize) }), ty: ty.clone() });
+                                written = true;
+                            }
+                        }
+                    }
+                }
+                if !written { column.push(CheckArm { tail: None, ty }); }
+            }
+            let met = self.arms_or_parts_meet_at_null(world, &column, true);
+            if met.is_some() {
+                any = true;
+                let part = nikaia_std::index::or(met, || Ty::Unknown);
+                for i in 0..rows.len() as i64 { tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, &part); }
+                continue;
+            }
+            let deeper = match self.tuples_meet_at_null(world, &column) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            any = true;
+            for i in 0..rows.len() as i64 {
+                let start = match starts.get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let part = match deeper.get(nikaia_std::count::of(start)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, &part);
+            }
+        }
+        if !any { return None; }
+        let mut out: Vec<Ty> = vec![];
+        out.reserve(rows.iter().size_hint().0); for row in rows.iter() { out.push(Ty::Tuple(row.copy_owned())); }
+        Some(out)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn reads_beside_an_owned_arm(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>]) {
         let mut owned = false;
         for arm in arms.iter() {
@@ -261,4 +363,8 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
     }
     Some(check_refusal("NK1245", span, format!("The arms of this {} are {}, so the compiler can't tell what type its value is.", article, listed), vec![format!("What is not known is not checked, so the value of a `{}` whose arms disagree is refused rather than left to the language below.", word)], Some(format!("Make the arms of the {} the same type.", article))))
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tuple_part_set(row: &mut Vec<Ty>, p: i64, part: &Ty) { if p >= 0 && ((p) as usize) < row.len() { { let __nikaia_stored = part.clone(); unsafe { nikaia_std::proven::write(&mut *row, (p) as usize, __nikaia_stored) }; } } }
 

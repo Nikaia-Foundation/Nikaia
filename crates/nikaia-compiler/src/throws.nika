@@ -111,7 +111,7 @@ pub fn throws_places(
 	mut stored: collections::BTreeMap[String, CheckStoredCode],
 	mut graph: ThrowsGraph,
 ) -> collections::BTreeSet[String] {
-	let open = params_as_places(own, stored)
+	let open = params_as_places(own, library, stored)
 	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 	for (field, code) in stored {
 		places.insert(field.clone())
@@ -340,12 +340,13 @@ fn stored_throws(
 }
 
 /// **A parameter of code is a place** (ADR-351 D1, D4), given what every
-/// caller of this package hands it. One whose callers this package cannot
-/// all see - a `pub` function, or one used as a value - is `from(F::p)`
-/// besides: the callers this package does not see hand it more. Those places
-/// are returned.
+/// caller of this package hands it, a method's as a function's (#3835). One
+/// whose callers this package cannot all see - a `pub` function, one used as
+/// a value, or a method that answers a trait - is `from(F::p)` besides: the
+/// callers this package does not see hand it more. Those places are returned.
 fn params_as_places(
 	own: ref Ledger,
+	library: ref Ledger,
 	mut stored: collections::BTreeMap[String, CheckStoredCode],
 ) -> collections::BTreeSet[String] {
 	let mut open: collections::BTreeSet[String] = collections::BTreeSet()
@@ -373,23 +374,42 @@ fn params_as_places(
 		}
 	}
 	for (name, contract) in own.functions {
-		if name.contains("::") {
-			continue
-		}
 		let signature: ref Signature = contract.signature ?? continue
 		for (param, ty) in signature.params {
-			if !check_core_stmt_holds_code(ty) {
+			if param == "self" || !check_core_stmt_holds_code(ty) {
 				continue
 			}
 			let key = f"{name}::{param}"
 			let entry: CheckStoredCode = stored.remove(key) ?? CheckStoredCode::empty()
-			if contract.public || kept.contains(name) {
+			if contract.public
+				|| kept.contains(name)
+				|| throws_answers_a_trait(own, library, name) {
 				open.insert(key.clone())
 			}
 			stored.insert(key, entry)
 		}
 	}
 	return open
+}
+
+/// **Whether the method `key` answers a trait's declaration**, or is one: a
+/// call through the trait reaches it without naming it, so not every caller
+/// is seen by its key.
+pub fn throws_answers_a_trait(own: ref Ledger, library: ref Ledger, key: String) -> bool {
+	let (owner, method) = key.rsplit_once("::") ?? return false
+	if own.traits.contains_key(owner) {
+		return true
+	}
+	for (declared, types) in own.implementations {
+		if !types.contains(owner) {
+			continue
+		}
+		let methods = own.traits.get(declared) ?? library.traits.get(declared) ?? continue
+		if methods.contains(method) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **A set member that stands for the code a parameter was given** (ADR-351

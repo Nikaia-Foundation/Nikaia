@@ -939,7 +939,7 @@ fn tm_field_named(
 ) -> winnow_grammar::Symbol? {
 	return match receiver {
 		Expr::Field { name, .. } => {
-			if tm_a_map_field(name, words, env) { name.clone() } else { null }
+			if tm_a_map_field(name, words, env) { name } else { null }
 		},
 		else => null,
 	}
@@ -1097,11 +1097,11 @@ fn tm_walk_function(
 		}
 		let id = walk.given.len()
 		walk.given.push([tm_never()])
-		walk.nodes.push(node.clone())
+		walk.nodes.push(node)
 		let name = arg.name.clone()
-		walk.made.push(MapMade { at: -1, name: name.clone(), id: id })
+		walk.made.push(MapMade { at: -1, name: name, id: id })
 		tm_count_binding(name, walk)
-		first.insert(name.clone(), id)
+		first.insert(name, id)
 		at = at + 1
 	}
 	walk.scopes.push(first)
@@ -1231,19 +1231,19 @@ fn tm_bind(
 	}])
 	tm_count_binding(name, walk)
 	let last = walk.scopes.len() - 1
-	walk.scopes[last].insert(name.clone(), id)
+	walk.scopes[last].insert(name, id)
 	return id
 }
 
 fn tm_opaque(name: winnow_grammar::Symbol, mut walk: MapWalk) {
 	tm_count_binding(name, walk)
 	let last = walk.scopes.len() - 1
-	walk.scopes[last].insert(name.clone(), -1)
+	walk.scopes[last].insert(name, -1)
 }
 
 fn tm_count_binding(name: winnow_grammar::Symbol, mut walk: MapWalk) {
 	let before = walk.bound.get(name) ?? 0
-	walk.bound.insert(name.clone(), before + 1)
+	walk.bound.insert(name, before + 1)
 }
 
 /// The binding a name reads here: `-2` where nothing binds it, `-1` where
@@ -1288,13 +1288,13 @@ fn tm_walk_block(
 					let id = tm_bind(name, given, node, walk)
 					walk.made.push(MapMade {
 						at: stmt.span.start as i64,
-						name: name.clone(),
+						name: name,
 						id: id,
 					})
 				} else {
 					tm_walk_expr(value, words, library, env, classes, walk)
 					for one in names {
-						tm_opaque(one.clone(), walk)
+						tm_opaque(one, walk)
 					}
 				}
 			},
@@ -1323,7 +1323,7 @@ fn tm_walk_block(
 				match target {
 					Expr::Variable(name, _) => {
 						let given = tm_deps_of(value, words, library, env, walk)
-						let id = tm_resolve(name.clone(), walk)
+						let id = tm_resolve(name, walk)
 						if id >= 0 {
 							walk.given[id].push(given)
 						}
@@ -1334,7 +1334,7 @@ fn tm_walk_block(
 			Stmt::For { bindings, iter, body, .. } => {
 				match iter {
 					Expr::Variable(name, _) => {
-						let id = tm_resolve(name.clone(), walk)
+						let id = tm_resolve(name, walk)
 						if id >= 0 {
 							walk.kept.push(MapKept { id: id, deps: tm_nothing() })
 						}
@@ -1353,7 +1353,7 @@ fn tm_walk_block(
 				walk.scopes.push(collections::BTreeMap())
 				for one in bindings {
 					let node = f"b:{walk.given.len()}"
-					tm_bind(one.clone(), given, node, walk)
+					tm_bind(one, given, node, walk)
 				}
 				tm_walk_block(body, words, library, env, classes, walk)
 				walk.scopes.pop()
@@ -1392,8 +1392,8 @@ fn tm_private_callee(
 ) -> winnow_grammar::Symbol? {
 	return match func {
 		Expr::Variable(name, _) => {
-			if tm_resolve(name.clone(), walk) == -2 && env.privates.contains_key(name) {
-				name.clone()
+			if tm_resolve(name, walk) == -2 && env.privates.contains_key(name) {
+				name
 			} else {
 				null
 			}
@@ -1448,7 +1448,7 @@ fn tm_flow(
 ) {
 	match value {
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 {
 				let node = walk.nodes[id].clone()
 				mc_union(classes, sink, node)
@@ -1502,7 +1502,7 @@ fn map_named(
 ) -> i64 {
 	return match receiver {
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 { id } else { -1 }
 		},
 		else => -1,
@@ -1684,7 +1684,7 @@ fn tm_walk_expr(
 			}
 		},
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 {
 				walk.escapes.insert(id)
 			}
@@ -1767,7 +1767,7 @@ fn tm_walk_expr(
 		Expr::Closure { params, body, .. } => {
 			walk.scopes.push(collections::BTreeMap())
 			for p in params {
-				tm_opaque(p.clone(), walk)
+				tm_opaque(p, walk)
 			}
 			let ret = walk.ret.clone()
 			let returned = f"c:{walk.at}"
@@ -1821,7 +1821,7 @@ fn tm_deps_of(
 		Expr::LitBool(_, _) => tm_nothing(),
 		Expr::LitNull(_) => tm_nothing(),
 		Expr::Variable(name, _) => {
-			let id = tm_resolve(name.clone(), walk)
+			let id = tm_resolve(name, walk)
 			if id >= 0 { tm_reading(id) } else { tm_never() }
 		},
 		Expr::LitInterpolated { parts, .. } => {
@@ -2064,7 +2064,7 @@ fn es_walk_function(
 		let name = arg.name.clone()
 		walk.given.push([tm_from(f"the parameter `{words.resolve(name)}`")])
 		walk.nodes.push("p")
-		first.insert(name.clone(), id)
+		first.insert(name, id)
 	}
 	walk.scopes.push(first)
 	tm_walk_block(body, words, library, env, classes, walk)
@@ -2145,7 +2145,7 @@ fn es_sink_name(
 	return match func {
 		Expr::Variable(name, _) => {
 			let written = words.resolve(name)
-			if tm_resolve(name.clone(), walk) == -2
+			if tm_resolve(name, walk) == -2
 				&& !env.own.contains(written)
 				&& (written == "eprint" || written == "eprintln" || written == "panic" || written == "assert") {
 				written.clone()

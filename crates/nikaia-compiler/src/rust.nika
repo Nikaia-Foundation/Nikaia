@@ -83,16 +83,16 @@
 // A named part: a parameter, a field, an enum variant. `ty` is the text of the
 // type as it was written, which is what the translation step reads.
 pub struct Part {
-	pub name: ref String,
-	pub ty: ref String,
+	pub name: String,
+	pub ty: String,
 }
 
 pub struct Fun {
-	pub name: ref String,
+	pub name: String,
 	// The crate's own type parameters, as the text between the angle brackets
 	// and empty where there are none. Not split here, for the reason
 	// `Item::Export` gives: splitting a list is string work.
-	pub generics: ref String,
+	pub generics: String,
 	// Every path this body calls, in the order it calls them, with duplicates.
 	//
 	// **The other row's evidence** ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md)
@@ -115,13 +115,13 @@ pub struct Fun {
 	// or in `generics` above
 	// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D9). A reader
 	// that dropped this would see half the bounds a crate writes.
-	pub wheres: ref String,
+	pub wheres: String,
 	// `async fn` - a plain `fn` is `sync` (ADR-rust-boundary-1 D3).
 	pub pauses: bool,
 	pub parts: Vec[Part],
 	// The text after `->`, or empty where there is none. Empty is *no result
 	// was written*, which in Rust is the unit type.
-	pub result: ref String,
+	pub result: String,
 	// Whether a body follows, rather than the semicolon a trait's own
 	// declaration ends with: a trait method with one has a default
 	// (ADR-rust-traits-v1 D1).
@@ -131,8 +131,8 @@ pub struct Fun {
 // A named type with parts: a `struct` or an `enum`. `what` says which, because
 // the two differ in what a part means and nothing else here cares.
 pub struct Rec {
-	pub what: ref String,
-	pub name: ref String,
+	pub what: String,
+	pub name: String,
 	pub parts: Vec[Part],
 	// The text inside each `#[derive(…)]` in front of it, one entry per
 	// attribute, as written: `Clone, Copy, PartialEq`. Whether the type copies
@@ -148,15 +148,15 @@ pub struct Rec {
 // the methods inside belong to the *type*, and `unsafe impl Send for X` is a
 // claim about the *trait* - which is the one ADR-rust-boundary-1 D9's flag is after.
 pub struct Group {
-	pub what: ref String,
-	pub name: ref String,
-	pub via: ref String,
+	pub what: String,
+	pub name: String,
+	pub via: String,
 	// The text between the angle brackets after `trait`, `impl` (or the
 	// name of a trait), empty where there are none.
-	pub generics: ref String,
+	pub generics: String,
 	// A trait's supertraits as written after its `:`, empty for every other
 	// scope (ADR-rust-traits-v1 D1).
-	pub supers: ref String,
+	pub supers: String,
 	// Whether the scope itself is reachable from outside the crate. False for
 	// a `mod` that is not `pub`.
 	//
@@ -198,7 +198,7 @@ pub enum RustItem {
 	// table would miss every crate that imports what it calls. It offers
 	// nothing to anybody outside, which is what makes it a different variant
 	// from `Export` beside it.
-	Used(ref String),
+	Used(String),
 	// A `pub use`, kept as the text between the keyword and the semicolon.
 	//
 	// **Not split here on purpose.** Which name a re-export makes reachable at
@@ -208,7 +208,7 @@ pub enum RustItem {
 	// them. What matters is that the item is **seen**: a `pub fn` inside a
 	// private `mod` is reachable after all when a `pub use` says so, and a
 	// reader that did not look for one would refuse a call that is correct.
-	Export(ref String),
+	Export(String),
 	// A `type` item inside a trait or an `impl`, as the text between the
 	// keyword and the semicolon: `Item`, `Item: Clone`, `Item = u8`. A
 	// trait's associated types are named in a draft's note, not drafted
@@ -225,7 +225,7 @@ pub enum Found {
 
 // What one piece of a function body turned out to be.
 pub enum Called {
-	One(ref String),
+	One(String),
 	Many(Vec[ref String]),
 	Nothing,
 }

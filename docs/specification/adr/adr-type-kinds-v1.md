@@ -7,7 +7,7 @@ description, a schema, a form - down through the types its fields have; and
 how a generic function works on a value of its type parameter in the arm of a
 `match` on the kind (#3546)
 **History:** the record this one replaces is archived in [`docs/history/adr`](../../history/adr/README.md): D1-D9 keep their numbers, D3 holds
-[ADR-332](adr-332.md) D1 (a function type's kind is `Fn(F)`); D10 is new
+[ADR-function-reflection-v1](adr-function-reflection-v1.md) D1 (a function type's kind is `Fn(F)`); D10 is new
 (supervisor, 2026-12-11, #3546); D11 is new (owner, 2026-12-12)
 **Related:**
 [ADR-304](adr-304.md) D4, D6 (reflection, unrolled per type);
@@ -103,7 +103,7 @@ member more, and nothing else changes.
 | a `struct` | `Struct(T)` |
 | an `enum` | `Enum(T)` |
 | a type whose inside is not the program's to see | `Opaque(T)` |
-| a function type | `Fn(F)` ([ADR-332](adr-332.md) D1) |
+| a function type | `Fn(F)` ([ADR-function-reflection-v1](adr-function-reflection-v1.md) D1) |
 
 A type of `std` has the kind of what it is, wherever Nikaia can say it: a
 struct of `std` is `Struct`. It is `Opaque` only where `std` reserves the right
@@ -157,7 +157,7 @@ run a type crosses as its full name.
 A grammar's package cannot see the program that uses it, so `Named("Mode")` was
 a name as text, resolved at the block. No grammar, example or test used it; a
 row is mapped onto a type of the program from the program's side, with
-`-> Contact` ([ADR-database-v1](adr-database-v1.md) D15); and ending a type that holds itself,
+`-> Contact` ([ADR-database-v2](adr-database-v2.md) D15); and ending a type that holds itself,
 its other use, is the type's own (D2).
 
 A type the caller hands to a grammar's entry as a type argument is not such a
