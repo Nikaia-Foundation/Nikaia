@@ -1,0 +1,87 @@
+// ADR-270 D21 and D22: a question the book records as `unknown` by an older
+// solver is searched again by a build that searches, and what it finds is
+// what the file holds afterwards. A walk on a worker's thread found the
+// answer and dropped it when its book was folded back, since the build's
+// book already held the key: the file kept the old `unknown` beside the
+// trace of a walk that rested on the new answer, and no `--locked` build of
+// those sources passed.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn old_answers(book: String) -> i64 {
+	let mut n = 0
+	for line in book.split("\n") {
+		if line.ends_with(" unknown fourier-motzkin-1+sv-1") {
+			n += 1
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let src = tmp.join("pk/src")
+	process::run("mkdir", ["-p", src.path().to_text(), f"{at}/cache"])
+	let p = f"{at}/pk"
+	fs::write("nikaia.toml", tmp.join("pk"), "[package]\nname = \"pk\"\n")
+	// Sums of three terms: more than the cheap tier decides, so each is
+	// written to the book. Two modules, so their proofs are walked on
+	// workers.
+	for (file, names) in [("first.nika", ["one", "two"]), ("second.nika", ["three", "four"])] {
+		let mut code = ""
+		for name in names {
+			code = code
+				+ "pub fn "
+				+ name
+				+ "(v: ref Vec[i64], i: i64, j: i64, k: i64) -> i64 {\n\tif i >= 0 && j >= 0 && k >= 0 && 3 * i + 5 * j + 7 * k < v.len() as i64 {\n\t\treturn v[i + j + k]\n\t}\n\treturn 0\n}\n\n"
+		}
+		fs::write(file, src, code)
+	}
+	fs::write(
+		"main.nika",
+		src,
+		"fn main() throws {\n\tlet v: Vec[i64] = [1, 2, 3]\n\tprintln(f\"{one(v, 0, 0, 0) + two(v, 0, 0, 0) + three(v, 0, 0, 0) + four(v, 0, 0, 0)}\")\n}\n",
+	)
+	let env = [
+		("RUST_BACKTRACE", "0"),
+		("NIKAIA_CACHE_DIR", f"{at}/cache"),
+		("NIKAIA_NO_CACHE", "1"),
+	]
+	let first = process::run(nikaia, ["build"]; dir: p, env: env.clone())
+	println(f"built: {first.code == 0}")
+	let written = fs::read_to_string("nikaia.proofs", tmp.join("pk"))
+	let mut aged = ""
+	for line in written.split("\n") {
+		if line.starts_with("trace ") || line.is_empty() {
+			continue
+		}
+		if line.starts_with("#") || !line.contains(" proved ") {
+			aged = aged + line + "\n"
+			continue
+		}
+		for key in line.split(" ") {
+			aged = aged + key + " unknown fourier-motzkin-1+sv-1\n"
+			break
+		}
+	}
+	println(f"old answers before: {old_answers(aged) > 0}")
+	fs::write("nikaia.proofs", tmp.join("pk"), aged)
+	let again = process::run(nikaia, ["build"]; dir: p, env: env.clone())
+	println(f"built again: {again.code == 0}")
+	let after = fs::read_to_string("nikaia.proofs", tmp.join("pk"))
+	println(f"old answers left: {old_answers(after)}")
+	let locked = process::run(nikaia, ["build", "--locked"]; dir: p, env: env)
+	println(f"locked: {locked.code == 0}")
+}
