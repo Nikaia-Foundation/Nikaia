@@ -777,13 +777,13 @@ pub(crate) fn lg_contradictory_in<__S0: nikaia_std::hash::Seed>(atoms: &[LgLin],
         now.downs.push(0);
         now.occ.push(vec![]);
     }
-    let mut index = 0;
+    let mut index: i64 = 0;
     for at in places.iter() {
         let at = *at;
         let bound = (&atoms[nikaia_std::index::at(at)]);
         steps.push(LgStep::Hypothesis(index));
         held.push(lg_tighten_step(lg_form_of(&bound.terms, &ranks), bound.constant, &mut steps));
-        index += 1;
+        index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
     for one in held.iter() { if one.form.is_empty() && one.constant > 0 { return LgClosed::Refuted(lg_traced(&steps, one.step)); } }
     for place in 0..held.len() as i64 { lg_now_admit(now, &held, place); }

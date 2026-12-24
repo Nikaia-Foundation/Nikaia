@@ -1922,10 +1922,10 @@ pub(crate) fn variant_handed_on(written: &str, ask: &TierAsk<'_, '_, '_, '_, '_,
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let (of, variant) = variant_named(written);
-    let mut at = 0;
+    let mut at: i64 = 0;
     for part in parts.iter() {
         flow_type(&TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), part, &mut vec![], &owned_kinds(), ask, walk);
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
 }
 
@@ -4535,10 +4535,10 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
             late_kept_literals(&callee, args, ask, late);
             if late.variants.contains(nikaia_std::index::as_text(&callee)) {
                 let (of, variant) = variant_named(&callee);
-                let mut at = 0;
+                let mut at: i64 = 0;
                 for arg in args.iter() {
                     late_moved_into(arg, &TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), nikaia_std::block::Text::from(callee.to_string()), ask, late);
-                    at += 1;
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
             }
         },
@@ -6532,10 +6532,10 @@ pub(crate) fn own_stream_items(ret_type: Option<&Type>, ask: &TierAsk<'_, '_, '_
     for (key, parts) in walk.declared.variants.iter() {
         if key.starts_with(&*prefix) {
             let (of, variant) = variant_named(key);
-            let mut at = 0;
+            let mut at: i64 = 0;
             owners.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
                 owners.push_in((TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), part.clone()), nikaia_std::block::place::Block);
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         }
     }
@@ -6676,7 +6676,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
         } } } }
         lent
     } else { hb_text_field_roots(item, ask.names, &walk.declared.private_structs, &walk.declared.private_fields, (free).as_deref(), &held) };
-    let mut at = 0;
+    let mut at: i64 = 0;
     for arg in args.iter() {
         let owner = TextOwner::Param(nikaia_std::block::Text::from(key.to_string()), at);
         let kinds = kinds_of(&owner, &arg.ty, &mut vec![], ask, walk);
@@ -6685,7 +6685,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
         if lent_fields.contains(nikaia_std::index::as_text(&(ask.names.resolve(arg.name)))) { ty.is_view = true; }
         let local = TierLocal { kinds, of: Some(of), literal: -1, declared: Some(Declaring { owner, ty }), from: None, empty: -1, listed: -1, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, inner: None, lent_walk: None, walked_list: None };
         bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string()), local, walk);
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     for option in config.iter() { kept_unseen(&option.default, ask, walk); }
     walk.lent_self = false;
@@ -8556,10 +8556,10 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
         let element = binding.is_some() || hb_an_element_read(value) || hb_an_element_call(value, words) || hb_a_field_of_an_element(value);
         let mut list = false;
         if element && free {
-            let mut at = 0;
+            let mut at: i64 = 0;
             for arg in args.iter() {
                 if words.resolve(arg.name) == root && hb_a_list_type(&arg.ty, words) && !held.contains(nikaia_std::index::as_text(&(position_word(&TextOwner::Param(nikaia_std::block::Text::from(function.to_string()), at), &vec![])))) { list = true; }
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         }
         if hb_an_element_call(value, words) && !list { continue; }
