@@ -1,0 +1,45 @@
+// A method of a struct whose text field is a view hands back text that field
+// views, not text of the struct (#3363): the struct may change while the
+// result lives, also where the text is named on the way. Before, the change
+// was refused (NK2305) once the method was asked about by its type. Text the
+// struct itself holds is still a view of it
+// (`a_method_hands_back_its_subjects_own_text_and_it_is_changed`).
+
+struct Cursor {
+	input: String,
+	pos: i64,
+}
+
+impl Cursor {
+	fn named(mut self) -> String {
+		self.pos += 1
+		let r = self.input
+		return r.trim()
+	}
+
+	fn cut(mut self) -> String {
+		self.pos += 1
+		let r = self.input.trim()
+		return r
+	}
+
+	fn line(mut self, step: i64) -> String? {
+		let rest = self.input.lines().skip(self.pos).collect()
+		if rest.len() == 0 {
+			return null
+		}
+		self.pos += step
+		return rest[0].trim()
+	}
+}
+
+fn main() throws {
+	let text = f"a: 1\n  b: two\n- x{1}\n"
+	let mut a = Cursor { input: text, pos: 0 }
+	let a1 = a.line(1)
+	let a2 = a.line(1)
+	println(f"[{a1 ?? ""}][{a2 ?? ""}]")
+	let b1 = a.named()
+	let b2 = a.cut()
+	println(f"{b1.bytes.len()} {b2.bytes.len()} {a.pos}")
+}

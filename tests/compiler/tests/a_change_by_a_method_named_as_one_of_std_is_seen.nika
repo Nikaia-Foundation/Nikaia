@@ -1,0 +1,37 @@
+// **A method is asked about by its type, not by its name** (ADR-views-v5 D9):
+// `Cursor.trimmed` changes its cursor, also where `std` has a `trimmed` that
+// changes nothing. `a1` points into `a`, so the second call is refused while
+// `a1` is still read. `Peek.trimmed` only reads, and is not.
+
+struct Cursor {
+	input: String,
+	pos: i64,
+}
+
+impl Cursor {
+	fn trimmed(mut self) -> String {
+		self.pos += 1
+		return self.input.trim()
+	}
+}
+
+struct Peek {
+	input: String,
+}
+
+impl Peek {
+	fn trimmed(ref self) -> String {
+		return self.input.trim()
+	}
+}
+
+fn main() throws {
+	let mut a = Cursor { input: f" b{1} ", pos: 0 }
+	let a1 = a.trimmed()
+	let a2 = a.trimmed()
+	println(f"[{a1}][{a2}] {a.pos}")
+	let p = Peek { input: f" c{1} " }
+	let p1 = p.trimmed()
+	let p2 = p.trimmed()
+	println(f"[{p1}][{p2}]")
+}

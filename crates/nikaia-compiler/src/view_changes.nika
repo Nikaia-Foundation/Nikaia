@@ -78,6 +78,10 @@ pub struct VcAsk {
 	/// The values lent into a `ref` field of a struct literal, by their
 	/// nodes (`lent_fields`, ADR-views-v5 D5, #3019).
 	pub lent_fields: ref collections::BTreeSet[i64],
+	/// The ledger key each method call resolved to, by the node of its
+	/// receiver (`method_callees`): a method is asked about by its type, not
+	/// by a name other types share.
+	pub method_callees: ref collections::BTreeMap[i64, String],
 }
 
 struct VcView {
@@ -166,6 +170,9 @@ struct VcEnded {
 struct VcCall {
 	method: bool,
 	callee: String?,
+	/// At a method call, the node of the receiver, which `method_callees`
+	/// knows it by.
+	on: i64,
 	root: String?,
 	path: String,
 	roots: Vec[String?],
@@ -560,6 +567,7 @@ fn vc_call_at(
 			out.push(VcCall {
 				method: true,
 				callee: ask.names.resolve(method).clone(),
+				on: id_of(receiver) as i64,
 				root: root_of(ask.names, receiver),
 				path: path,
 				roots: roots,
@@ -606,6 +614,7 @@ fn vc_call_at(
 			out.push(VcCall {
 				method: false,
 				callee: callee,
+				on: 0,
 				root: null,
 				path: "",
 				roots: roots,
@@ -750,12 +759,31 @@ fn vc_first_use(
 	return null
 }
 
+/// Whether the method call on the receiver `on` can mean the method of the
+/// ledger key `entry`: the one the checker resolved it to, or any of the name
+/// where it resolved none a ledger knows.
+fn vc_meant(on: i64, entry: String, ask: ref VcAsk) -> bool {
+	let key = ask.method_callees[on] ?? return true
+	if !ask.own.functions.contains_key(key) && !ask.library.functions.contains_key(key) {
+		return true
+	}
+	return key == entry
+}
+
 /// Whether every method of that name the ledgers know takes its subject as
 /// its own (`keep self`, ADR-views-v5 D2): neither lent nor written `mut`.
-fn vc_methods_all_take_self(method: String, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_methods_all_take_self(
+	method: String,
+	on: i64,
+	ask: ref VcAsk,
+	walk: ref VcWalk,
+) -> bool {
 	let known = walk.methods[method] ?? return false
 	let mut found = false
 	for entry in known {
+		if !vc_meant(on, entry.1, ask) {
+			continue
+		}
 		let contract = if entry.0 {
 			ask.own.functions[entry.1] ?? continue
 		} else {
@@ -779,29 +807,50 @@ fn vc_takes_self(contract: ref FnContract) -> bool {
 
 /// Whether every method of that name the ledgers know changes its subject
 /// (`mutates`), or leaves it (`!mutates`).
-fn vc_methods_all(method: String, mutates: bool, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_methods_all(
+	method: String,
+	on: i64,
+	mutates: bool,
+	ask: ref VcAsk,
+	walk: ref VcWalk,
+) -> bool {
 	let known = walk.methods[method] ?? return false
+	let mut found = false
 	for entry in known {
+		if !vc_meant(on, entry.1, ask) {
+			continue
+		}
 		if entry.0 {
 			let contract = ask.own.functions[entry.1] ?? continue
 			if contract.mutates != mutates {
 				return false
 			}
+			found = true
 		} else {
 			let contract = ask.library.functions[entry.1] ?? continue
 			if contract.mutates != mutates {
 				return false
 			}
+			found = true
 		}
 	}
-	return true
+	return found
 }
 
 /// Whether a method of that name the ledgers know keeps its argument
 /// `index`, counted after the subject.
-fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_method_keeps(
+	method: String,
+	on: i64,
+	index: i64,
+	ask: ref VcAsk,
+	walk: ref VcWalk,
+) -> bool {
 	let known = walk.methods[method] ?? return false
 	for entry in known {
+		if !vc_meant(on, entry.1, ask) {
+			continue
+		}
 		if entry.0 {
 			let contract = ask.own.functions[entry.1] ?? continue
 			if vc_subject_first(contract) && vc_owns(contract, index + 1) {
@@ -819,9 +868,18 @@ fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk)
 
 /// Whether a method of that name the ledgers know lends its argument
 /// `index`, counted after the subject, by reference (#1300).
-fn vc_method_lends(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_method_lends(
+	method: String,
+	on: i64,
+	index: i64,
+	ask: ref VcAsk,
+	walk: ref VcWalk,
+) -> bool {
 	let known = walk.methods[method] ?? return false
 	for entry in known {
+		if !vc_meant(on, entry.1, ask) {
+			continue
+		}
 		if entry.0 {
 			let contract = ask.own.functions[entry.1] ?? continue
 			if vc_subject_first(contract) && lends_in_own(contract, index + 1, [ask.library]) {
@@ -872,7 +930,7 @@ fn vc_changes(
 		if call.method {
 			let root = call.root ?? continue
 			let method = call.callee ?? continue
-			if root == name && !vc_methods_all(method, false, ask, walk) {
+			if root == name && !vc_methods_all(method, call.on, false, ask, walk) {
 				return true
 			}
 			continue
@@ -1029,7 +1087,7 @@ fn vc_receiver_lent(
 			let v = vc_last_named(views, name)
 			reads = v >= 0 && vc_reads_into(views[v], root, call.path)
 		}
-		if !reads || !vc_method_lends(method, index, ask, walk) {
+		if !reads || !vc_method_lends(method, call.on, index, ask, walk) {
 			continue
 		}
 		let shown = call.paths[index]
@@ -1197,7 +1255,7 @@ fn vc_changes_in(
 		}
 		let root = call.root ?? continue
 		let method = call.callee ?? continue
-		if vc_methods_all(method, true, ask, walk) {
+		if vc_methods_all(method, call.on, true, ask, walk) {
 			changed.push((root.clone(), call.path.clone()))
 			vc_receiver_lent(call, root, method, at, views, ask, walk)
 		}
@@ -1243,7 +1301,7 @@ fn vc_changes_in(
 		if call.method {
 			for index in 0..<call.names.len() {
 				let name = call.names[index] ?? continue
-				if vc_method_keeps(callee, index, ask, walk) {
+				if vc_method_keeps(callee, call.on, index, ask, walk) {
 					handed.push((name.clone(), callee.clone(), false))
 				}
 			}
@@ -1251,7 +1309,7 @@ fn vc_changes_in(
 			// handed over too** (ADR-views-v5 D2, D9, #3720): `r.tags()`
 			// takes `r`.
 			let root = call.root ?? continue
-			if call.path == root && vc_methods_all_take_self(callee, ask, walk) {
+			if call.path == root && vc_methods_all_take_self(callee, call.on, ask, walk) {
 				handed.push((root.clone(), callee.clone(), true))
 			}
 			continue
@@ -1419,7 +1477,8 @@ fn vc_view_of(
 			if !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
-			if ask.receiver_views.contains(id_of(receiver) as i64) {
+			if ask.receiver_views.contains(id_of(receiver) as i64)
+				|| vc_views_past_self(receiver, ask) {
 				return vc_field_view(at, name, receiver, outer, ask)
 			}
 			return vc_place_view(at, name, receiver, outer, ask)
@@ -1559,6 +1618,68 @@ fn vc_field_view(
 	return view
 }
 
+/// Whether the method called on `receiver` hands back text its view fields
+/// view, and none `self` itself holds: `fn next(mut self) -> String` of a
+/// `Cursor { input: text, pos: 0 }`. A later change to the receiver leaves
+/// such a view alone, as it does a cut of a view field (`vc_field_view`).
+/// Judged as the lowering judges the result's lifetime (#3363), for a method
+/// of a struct of this file; any other hands back a view of its receiver.
+fn vc_views_past_self(receiver: ref Expr, ask: ref VcAsk) -> bool {
+	let key = ask.method_callees[id_of(receiver) as i64] ?? return false
+	for item in ask.items {
+		match item.node {
+			Item::Impl { trait_name, target, methods, .. } => {
+				let owner = ask.names.resolve(target.name)
+				if trait_name == null && key.starts_with(f"{owner}::") {
+					for method in methods {
+						if vc_hands_back_past_self(method.node, owner, key, ask) {
+							return true
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+fn vc_hands_back_past_self(method: ref Item, owner: String, key: String, ask: ref VcAsk) -> bool {
+	match method {
+		Item::Fn { name, receiver, args, ret_type, body, .. } => {
+			let called = name ?? return false
+			if f"{owner}::{ask.names.resolve(called)}" != key {
+				return false
+			}
+			let subject = receiver ?? return false
+			let result = ret_type ?? return false
+			// Only text: what is asked below is which text is lent.
+			if !subject.is_ref
+				|| ask.names.resolve(result.name) != "String"
+				|| !result.generics.is_empty() {
+				return false
+			}
+			for each in args {
+				if emit_may_hold_a_view(ask.names, ask.items, each.ty, collections::BTreeSet())
+					|| emit_holds_own_text(ask.names, ask.items, each.ty, collections::BTreeSet()) {
+					return false
+				}
+			}
+			let held = emit_struct_named(ask.names, ask.items, owner) ?? return false
+			if !emit_may_hold_a_view(ask.names, ask.items, held, collections::BTreeSet()) {
+				return false
+			}
+			let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+			callers.insert(f"S|{key}#self")
+			if subject.is_mut {
+				callers.insert("|mut")
+			}
+			return !emit_lends_own_text(ask.names, ask.items, body, "self", held, callers)
+		},
+		else => return false,
+	}
+}
+
 /// The view a `let mut` over an element or a field of a `mut` place binds
 /// (`&mut v[i]`, #959, #962): exclusive, so a read of the place is refused too.
 fn vc_mut_view(
@@ -1693,7 +1814,9 @@ fn vc_kept_in_places(
 			continue
 		}
 		let place = pieces[0].clone()
-		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch { continue }
+		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch {
+			continue
+		}
 		let held_at = vc_param_index(signature, place)
 		let source_at = vc_param_index(signature, source)
 		// A value storing its own views (`v:v`) holds no view of another.
@@ -1936,7 +2059,7 @@ fn vc_stored_in(
 				Expr::MethodCall { receiver, method, args, .. } => {
 					let name = ask.names.resolve(method)
 					for i in 0..<args.len() {
-						if vc_method_keeps(name, i as i64, ask, walk) {
+						if vc_method_keeps(name, id_of(receiver) as i64, i as i64, ask, walk) {
 							vc_lent_parts(args[i], ask, parts)
 						}
 					}
@@ -2290,7 +2413,9 @@ fn vc_got_view(
 				&& !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
 			}
-			let mut view = if ask.receiver_views.contains(id_of(receiver) as i64) {
+			let past_self = ask.receiver_views.contains(id_of(receiver) as i64)
+				|| vc_views_past_self(receiver, ask)
+			let mut view = if past_self {
 				vc_field_view(at, name, receiver, outer, ask) ?? return null
 			} else {
 				vc_place_view(at, name, receiver, outer, ask) ?? return null
@@ -3416,7 +3541,7 @@ fn vc_pointer_escapes(
 					continue
 				}
 				for i in 0..<args.len() {
-					if !vc_method_keeps(called, i, ask, walk) {
+					if !vc_method_keeps(called, id_of(receiver) as i64, i, ask, walk) {
 						continue
 					}
 					match vc_pointer_carried(args[i], at, views, ask) {

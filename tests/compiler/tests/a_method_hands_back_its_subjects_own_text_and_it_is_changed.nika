@@ -1,0 +1,25 @@
+// A method that hands back text its struct holds hands back a view of the
+// struct: changing it while the result is used is refused (ADR-views-v5 D9).
+// The view field beside it does not make the result a view past `self`
+// (`a_method_hands_back_a_view_past_its_changed_subject`).
+
+struct Pair {
+	seen: String,
+	own: String,
+	pos: i64,
+}
+
+impl Pair {
+	fn owned_part(mut self) -> String {
+		self.pos += 1
+		return self.own.trim()
+	}
+}
+
+fn main() throws {
+	let text = f" t{1} "
+	let mut p = Pair { seen: text, own: f" o{1} " + "!", pos: 0 }
+	let a = p.owned_part()
+	let b = p.owned_part()
+	println(f"[{a}][{b}][{p.seen}]")
+}

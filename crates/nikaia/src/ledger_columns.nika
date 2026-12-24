@@ -457,7 +457,14 @@ fn keep_infer(
 		let mut changed = false
 		let own_methods = compiler::method_index(ledger)
 		for parsed in units {
-			let found = keep_buffer_plans_indexed(parsed, package, ledger, library, own_methods, library_methods)
+			let found = keep_buffer_plans_indexed(
+				parsed,
+				package,
+				ledger,
+				library,
+				own_methods,
+				library_methods,
+			)
 			for plan in found {
 				let mut contract = ledger.functions.get(plan.key) ?? continue
 				for position in keeping_positions(plan) {
@@ -560,6 +567,7 @@ pub fn keep_buffer_plans_indexed(
 	// is used afterwards (ADR-views-v5 D9): they live in the frame's keep.
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
 	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
+	let no_callees: collections::BTreeMap[i64, String] = collections::BTreeMap()
 	let asked = compiler::VcAsk {
 		names: parsed.interner,
 		items: parsed.program.items,
@@ -574,6 +582,7 @@ pub fn keep_buffer_plans_indexed(
 		cut_gives: none,
 		positions: no_positions,
 		lent_fields: none,
+		method_callees: no_callees,
 	}
 	let given_up = compiler::vc_analyse(asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)
@@ -789,6 +798,7 @@ pub fn maps_keyed_functions(
 	let found = maps_analyse(units)
 	return found.iter().map(fn(each) { return each.key.clone() }).filter(fn(key) {
 		let contract = ledger.functions.get(f"{package}::{key}") ?? return true
-		return contract.maps.is_empty() || contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
+		return contract.maps.is_empty()
+			|| contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
 	}).collect()
 }
