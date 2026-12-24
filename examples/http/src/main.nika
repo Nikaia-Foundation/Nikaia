@@ -263,12 +263,20 @@ pub fn render(response: Response) -> String {
     }
 }
 
+// A line about an answer, written out before the client has all of it: a
+// socket write does not empty the thread's output buffer
+// (ADR-output-buffering-v1 D5.5).
+fn log(line: String) {
+    println(line) catch {}
+    io::stdout().flush() catch {}
+}
+
 // The answer, written to the connection, or a `500` where it cannot be sent
 // as the handler made it.
 fn send(mut connection: net::Connection, response: Response, closing: bool) throws {
     let why = unsendable(response)
     if !why.is_empty() {
-        println(f"http: an answer was sent as a 500: {why}") catch {}
+        log(f"http: an answer was sent as a 500: {why}")
         write_answer(connection, broken(), closing)
         return
     }
@@ -291,7 +299,7 @@ fn write_answer(mut connection: net::Connection, response: Response, closing: bo
         Body::Bytes(bytes) => connection.write(bytes)
         Body::File(file) => {
             let read = fs::read(file.path, file.root) catch {
-                println(f"http: {file.path} could not be read after its head was sent: {error}") catch {}
+                log(f"http: {file.path} could not be read after its head was sent: {error}")
                 throw error
             }
             let length = file.size.max(0)
@@ -303,7 +311,7 @@ fn write_answer(mut connection: net::Connection, response: Response, closing: bo
             connection.write(read)
             if given < length {
                 let short = f"{file.path} gave {given} bytes where its head said {length}"
-                println(f"http: {short}") catch {}
+                log(f"http: {short}")
                 throw io::IoError::Other(short)
             }
         }
