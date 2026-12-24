@@ -1,0 +1,27 @@
+// Known defect: a `comptime` of a `time::Duration` handed back by a function is refused as a view (#4817)
+use std::time
+
+struct P {
+	a: i64,
+}
+
+fn same(d: time::Duration) -> time::Duration sync {
+	return d
+}
+
+fn point(p: P) -> P sync {
+	return p
+}
+
+comptime D: time::Duration = same(3.seconds())
+comptime E = same(4.seconds())
+comptime Q: P = point(P { a: 7 })
+comptime R = point(point(P { a: 8 }))
+comptime N: time::Duration? = same(5.seconds())
+
+fn main() throws {
+	println(D.in_seconds())
+	println(E.in_seconds())
+	println((N ?? D).in_seconds())
+	println(f"{Q.a} {R.a}")
+}
