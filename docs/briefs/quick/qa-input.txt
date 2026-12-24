@@ -1,0 +1,96 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/quick/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+        ),
+        labels: [
+            CheckLabel {
+                span: Span {
+                    start: 382,
+                    end: 416,
+                },
+                word: "rebuilt",
+                text: "can fail while the part is out",
+                main: true,
+            },
+            CheckLabel {
+                span: Span {
+                    start: 382,
+                    end: 416,
+                },
+                word: "b",
+                text: "taken out of `e` here",
+                main: false,
+            },
+        ],
+        edit: None,
+    },
+    CheckFinding {
+        severity: Error,
+        span: Span {
+            start: 393,
+            end: 403,
+        },
+        code: "NK1106",
+        message: "`E::Add` holds an `E` of its own, but you're giving it a view of an `E`.",
+        notes: [],
+        help: Some(
+            "Write `.clone()` to turn this view into a value of its own.",
+        ),
+        labels: [],
+        edit: None,
+    },
+]
+  left: ["NK2108", "NK1106"]
+ right: ["NK2108"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (24883) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_variable_given_back_beside_a_shadowing_name_is_read_again.nika:67: for i in 0..2 {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_shadowing_name_gives_the_outer_variable_nothing_back.nika:47: for i in 0..2 {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_part_of_a_variant_takes_what_a_field_takes.nika:150: for which in 0..7 {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_value_given_out_of_a_block_is_the_blocks_own.nika:83: for i in 0..2 {
+
+
+failures:
+    mut_parameter_parts::a_failing_call_inside_the_value_that_is_assigned_back_is_between
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 396.11s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+deea1613dd Re-lower the quick lane on develop
+8546dcb0ed Only an assignment to the variable handed over gives it back, not one to an inner variable of its name
+d990ab4316 A value given out of a block is the block's own local, not the outer variable of the same name
+5650b735c9 A match written on a get, a first or a last binds the numbers of its parts by value
+510908d036 Known defect: a block's own local given into a constructor is taken for the outer variable
+af8d9ed5fd Re-lower the quick lane on red/next
+a6338b87e6 A part of a variant is asked what a field is, so a lent element put into one is NK1106
+4d7d504e19 Known defect: a lent element put into an enum variant ends in NK1343
+9d4c4e4575 view changes: the argument position vc_method_lends adds one to is bounded, so the unproved ratchet is green
+9085a51293 A part that copies is read before its root is lent mut, one that moves is NK2305
+2f100bb9a0 A cut by a counter nothing typed takes a method
+cd414a711c A let mut over a cut of bytes owns the Bytes it keeps
+21d52e3e93 An extend with a whole Bytes copies its bytes, into a list and into a set
+76a9a2a4f7 A lambda a `let` binds writes its parameters as the `fn` type it is handed to does
+f541947255 Pin that fmt keeps a repetition bound whole; D35 covers the arms of an `if`
+1c3b8074c1 `cloned()` over a lent list of `T?` hands owned values
+57cd9b24ac `collect()` of plain items builds the `C[T]` a declared `C[T]?` names
+b3211344d8 test: plain items collected into a declared `C[T]?`, as a known defect
+549e36b0e9 Test: drive_cleanup prints drive.nika's error output when it exits 101
+80e8f329c5 A literal chosen by `if` for a `String?` is pinned by a test; NK2302's help is a plain `if` again
+
+Briefs and reports of this batch (docs/briefs/quick/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/quick/issue-4807.md
+/home/user/Nikaia/docs/briefs/quick/issue-4807.md.report.md
+/home/user/Nikaia/docs/briefs/quick/issue-4806.md
+/home/user/Nikaia/docs/briefs/quick/issue-4806.md.report.md
