@@ -2737,7 +2737,7 @@ pub(crate) fn tier_statement(stmt: &Stmt, at: i64, ask: &TierAsk<'_, '_, '_, '_,
                 walk.flows.grown_lets.insert(node_key(value));
                 return no_kinds();
             }
-            if mutable && names.len() == 1 && walk.grown_texts.contains(nikaia_std::index::as_text(&(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && !a_literal_text(value) {
+            if mutable && names.len() == 1 && walk.grown_texts.contains(nikaia_std::index::as_text(&(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && (ty.is_none() || !a_literal_text(value)) {
                 let name = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 let mut local = match tier_local(&name, &walk) { Some(__nikaia_value) => __nikaia_value, None => return no_kinds() };
                 if local.kinds.view || local.kinds.lasting || local.kinds.still || local.kinds.either {

@@ -4,7 +4,9 @@
 // SAT core's input format and the run over it.
 //
 // * `p cnf VARS CLAUSES` heads the file; `c` lines are comments; a clause
-//   is its literals (`3`, `-7`) ended by `0`, and may span lines.
+//   is its literals (`3`, `-7`) ended by `0`, and may span lines. A `%`
+//   line ends the file, as SATLIB's files do: the lone `0` after it is no
+//   empty clause.
 // * An `x` line is one XOR constraint, the dialect CryptoMiniSat reads:
 //   `x1 -2 3 0` (or `x 1 -2 3 0`) says the XOR of the literals is true,
 //   so `x1 2 0` is `x1 ≠ x2` and `x-1 2 0` is `x1 = x2`. It stays an XOR
@@ -38,7 +40,10 @@ pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
 	for raw in source.lines() {
 		line_no += 1
 		let line = raw.replace("\t", " ").trim().clone()
-		if line.is_empty() || line.starts_with("c") || line.starts_with("%") {
+		if line.starts_with("%") {
+			break
+		}
+		if line.is_empty() || line.starts_with("c") {
 			continue
 		}
 		if line.starts_with("p") {
@@ -160,13 +165,14 @@ pub fn sv_dimacs_line_limited(
 	steps: i64,
 	stats: bool,
 ) -> String sync {
-	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, stats)
+	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 1, stats)
 }
 
 /// `sv_dimacs_line_limited` with learned-clause minimization on or off
 /// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
 /// #4448) and products of clauses replaced by fresh atoms within `bva`
-/// work (`0`: none, #4447).
+/// work (`0`: none, #4447) and variables eliminated between restarts
+/// (`elim`, `0`: none, #4435).
 pub fn sv_dimacs_line_set(
 	source: String,
 	budget: i64,
@@ -177,6 +183,7 @@ pub fn sv_dimacs_line_set(
 	minimize: bool,
 	sym: i64,
 	bva: i64,
+	elim: i64,
 	stats: bool,
 ) -> String sync {
 	let query = match sv_dimacs_read(source) {
@@ -187,6 +194,7 @@ pub fn sv_dimacs_line_set(
 		?? return "unknown (overflow)"
 	s.book.log.limit = steps
 	s.minimize = minimize
+	s.inproc.elim = elim
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -204,13 +212,21 @@ pub fn sv_dimacs_line_set(
 		let a = s.stats
 		let g = s.gauss.stats
 		out = out
-			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}"
+			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}, shrinkable literals {a.shrinkable}, shrunken literals {a.shrunk}"
 		if a.breaks > 0 {
 			out = out + f"; symmetry breaks {a.breaks}"
 		}
 		if a.defined > 0 {
 			out = out
 				+ f"; bva definitions {a.defined}, clauses replaced {a.replaced}, clauses added {a.added}"
+		}
+		if s.inproc.rounds > 0 {
+			out = out
+				+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+		}
+		if s.inproc.eliminated > 0 {
+			out = out
+				+ f"; variables eliminated {s.inproc.eliminated}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
 		}
 		if g.switched_off > 0 {
 			out = out
