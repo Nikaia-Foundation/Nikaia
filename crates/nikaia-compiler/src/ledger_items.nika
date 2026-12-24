@@ -891,7 +891,8 @@ fn computed_defaults(
 		else => return,
 	}
 	for at in computed_options(function) {
-		if source_is_here(view.words, view.aliases, config[at].default) {
+		let option = config.get(at) ?? continue
+		if source_is_here(view.words, view.aliases, option.default) {
 			continue
 		}
 		into.push(ComputedAt {

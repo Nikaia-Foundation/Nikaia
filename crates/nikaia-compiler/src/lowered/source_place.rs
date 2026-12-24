@@ -91,11 +91,11 @@ pub(crate) fn source_line_column(source: &str, at: i64) -> (i64, i64) {
     let mut offset: i64 = 0;
     for c in source.chars() {
         if offset >= at { break; }
-        offset += utf8_width(c);
+        offset = offset.saturating_add(utf8_width(c));
         if c == '\n' {
-            line += 1;
+            line = line.saturating_add(1);
             column = 1;
-        } else { column += 1; }
+        } else { column = column.saturating_add(1); }
     }
     (line, column)
 }
@@ -136,9 +136,11 @@ pub(crate) fn source_asked_by(words: &winnow_grammar::InternerContext, aliases: 
         Expr::Path(path, _) if path.len() == 2 => path,
         _ => return None,
     };
-    let last = words.resolve(*(&path[1]));
+    let first = match path.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let second = match path.get(1).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let last = words.resolve(second);
     if last != "here" && last != "package" { return None; }
-    let name = unaliased_in(aliases, &format!("{}::{}", words.resolve(*(&path[0])), last));
+    let name = unaliased_in(aliases, &format!("{}::{}", words.resolve(first), last));
     if name == SOURCE_HERE || name == SOURCE_PACKAGE { return Some(name); }
     None
 }

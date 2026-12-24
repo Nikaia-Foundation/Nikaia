@@ -473,7 +473,8 @@ pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64
         _ => return,
     };
     for at in computed_options(function) {
-        if source_is_here(view.words, view.aliases, &(&config[nikaia_std::index::at(at)]).default) { continue; }
+        let option = match config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if source_is_here(view.words, view.aliases, &option.default) { continue; }
         into.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit, item, method, option: view.text((&config[nikaia_std::index::at(at)]).name), field: false });
     }
 }

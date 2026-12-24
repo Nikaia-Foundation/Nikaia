@@ -141,12 +141,12 @@ fn source_line_column(source: String, at: i64) -> (i64, i64) {
 		if offset >= at {
 			break
 		}
-		offset += utf8_width(c)
+		offset = offset.saturating_add(utf8_width(c))
 		if c == '\n' {
-			line += 1
+			line = line.saturating_add(1)
 			column = 1
 		} else {
-			column += 1
+			column = column.saturating_add(1)
 		}
 	}
 	return (line, column)
@@ -228,11 +228,13 @@ fn source_asked_by(
 		Expr::Path(path, _) if path.len() == 2 => path,
 		else => return null,
 	}
-	let last = words.resolve(path[1])
+	let first = path.get(0) ?? return null
+	let second = path.get(1) ?? return null
+	let last = words.resolve(second)
 	if last != "here" && last != "package" {
 		return null
 	}
-	let name = unaliased_in(aliases, f"{words.resolve(path[0])}::{last}")
+	let name = unaliased_in(aliases, f"{words.resolve(first)}::{last}")
 	if name == SOURCE_HERE || name == SOURCE_PACKAGE {
 		return name
 	}

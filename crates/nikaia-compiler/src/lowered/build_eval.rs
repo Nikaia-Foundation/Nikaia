@@ -139,7 +139,7 @@ pub(crate) fn bt_expr<H: BtHost>(expr: &Expr, host: &H, units: &[ParsedView<'_, 
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let unit = (&units[nikaia_std::index::at(state.unit)]);
+            let unit = match units.get(nikaia_std::count::of(state.unit)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(BtRefusal::Unevaluable, &"bt_expr")) };
             match source_asked(unit.words, unit.aliases, expr) {
                 None => { },
                 Some(ref asked) => {

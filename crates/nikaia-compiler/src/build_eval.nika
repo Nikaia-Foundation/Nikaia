@@ -227,7 +227,7 @@ fn bt_expr[H: BtHost](
 		Expr::Call { func, args, config, .. } => {
 			// **Where it stands and its package, which the compiler answers**
 			// (ADR-source-place-v1 D1, D4).
-			let unit = units[state.unit]
+			let unit = units.get(state.unit) ?? throw BtRefusal::Unevaluable
 			match source_asked(unit.words, unit.aliases, expr) {
 				null => {},
 				asked => {
