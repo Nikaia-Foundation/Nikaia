@@ -694,10 +694,15 @@ impl EmitState {
 				// **A type in the parameter list is no parameter of a copy**
 				// (ADR-type-kinds-v1 D1): the call names the copy, and hands the rest.
 				let mut args: Vec[FnArg] = []
+				// Where each stands in the signature, which counts the type.
+				let mut places: Vec[i64] = []
+				let mut standing = 0
 				for each in written_args {
 					if emit_text(world, each.name) != "" {
 						args.push(each.clone())
+						places.push(standing)
 					}
+					standing += 1
 				}
 				let has_owner = owner_target != null
 				let target: String = owner_target?.clone() ?? ""
@@ -1014,7 +1019,8 @@ impl EmitState {
 					if at >= 0 && self.emit_fn_lowered_as_a_view(world, key, recv, at, args[at]) {
 						// A parameter that holds views of its own has two
 						// lifetimes, which elision cannot choose between.
-						let loan = args[at].ty.is_view || self.emit_fn_lends(world, key, at + recv)
+						let loan = args[at].ty.is_view
+							|| self.emit_fn_lends(world, key, (places.get(at) ?? at) + recv)
 						let mut inside = false
 						for g in args[at].ty.generics {
 							// Static text inside (`&[&'static str]`) is a
@@ -1080,7 +1086,7 @@ impl EmitState {
 						let mut owned_views = false
 						if at >= 0 {
 							owned_views = !args[at].ty.is_view
-								&& !self.emit_fn_lends(world, key, at + recv)
+								&& !self.emit_fn_lends(world, key, (places.get(at) ?? at) + recv)
 								&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
 								&& self.carries_a_view(world, args[at].ty)
 								&& args[at].ty.generics.is_empty()
@@ -1348,7 +1354,7 @@ impl EmitState {
 						) || self.emit_fn_lends(
 							world,
 							key,
-							at + recv,
+							(places.get(at) ?? at) + recv,
 						))
 					runs.push(lent_run)
 					if any && !lent_run {
@@ -1384,7 +1390,7 @@ impl EmitState {
 					}
 					let is_source = (source_at ?? -1) == k || several_at.contains(k)
 					let pname = emit_text(world, each.name)
-					let at = k + recv
+					let at = (places.get(k) ?? k) + recv
 					let changes = self.emit_fn_changes(key, pname)
 					// **An owned version takes its list by value** (D36).
 					let handed = walk.owned_param == pname
@@ -1502,6 +1508,26 @@ impl EmitState {
 						walk.trusting = fast
 						spelled = self.emit_fn_ty(world, walk, host, ty, position, key, pname)
 						walk.trusting = outer
+						// **A copy lent text inside a type takes either kind**
+						// (ADR-type-kinds-v1 D10, #4619).
+						if walk.slotted
+							&& reference == "&"
+							&& each.ty.generics.is_empty()
+							&& !each.ty.is_nullable
+							&& !each.ty.is_slice
+							&& emit_text(world, each.ty.name) == (walk.specialising?.first ?? "") {
+							let mut texts: Vec[String] = []
+							let taken = self.copy_type_lent(
+								parse(walk.specialising?.second ?? ""),
+								texts,
+							)
+							if texts.len() > 0 {
+								spelled = taken
+								for text in texts {
+									open.push(f"{text}: ::core::ops::Deref<Target = str> + ::core::convert::AsRef<str> + ::core::fmt::Display + ::core::clone::Clone + ::core::cmp::Ord + ::core::hash::Hash")
+								}
+							}
+						}
 						// **A lent list whose elements alone are stored**
 						// (#3324) is lent for the call: `&Vec<&'a T>`.
 						if reference == ""
@@ -2120,11 +2146,23 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.specialising != null
+				if walk.slotted {
+					// A copy holds the one arm its type takes, so what only
+					// another arm uses is no mistake of the program's, nor is a
+					// copy for a type only such an arm hands on.
+					out.push("#[allow(non_snake_case, dead_code, unused_mut)]\n")
+					out.push(pad)
+				} else if walk.specialising != null
 					|| walk.instance
 					|| walk.value_copy != null
 					|| owned_version {
 					out.push("#[allow(non_snake_case)]\n")
+					out.push(pad)
+				} else if own_name.trim_start_matches("_").contains("__") {
+					// A function that hands its type to a grammar's rule is
+					// copied before it comes here (`grammar_types_functions`);
+					// a test build may hold a copy only `main` calls.
+					out.push("#[allow(non_snake_case, dead_code)]\n")
 					out.push(pad)
 				}
 				// **A copy of a run its callers may read in place** (ADR-views-v5

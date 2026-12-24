@@ -1331,6 +1331,10 @@ grammar SignatureText {
 		| n:raw_ident COLON t:TYPE -> {
 			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false, reads: false }
 		}
+		// A parameter that is a type alone, which has no name (ADR-type-kinds-v1 D1).
+		| COLON t:TYPE -> {
+			Piece::Named { name: "", ty: t, mutable: false, kept: false, known: false, reads: false }
+		}
 		| t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
 	rule settings -> Vec[Setting] = ";" ss:list(setting, ",") TRAILING -> { ss } | empty -> {
@@ -1971,6 +1975,10 @@ fn receiver(written: String, key: String, mutates: bool) -> String {
 // hold a `::`, or be a view, `ref str`, whose word after `ref` no `:` follows.
 fn is_named(part: String) -> bool {
 	let mut rest = trimmed(part)
+	// `: T`, a parameter that is a type alone (ADR-type-kinds-v1 D1).
+	if rest.starts_with(": ") {
+		return true
+	}
 	while rest.starts_with("mut ") || rest.starts_with("ref ") {
 		rest = from_char(rest, 4)
 	}

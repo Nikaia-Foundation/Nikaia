@@ -755,12 +755,54 @@ impl EmitState {
 	/// arm's type writes its type in the parameter's place, read back from
 	/// the copy's name for it (`check_reflect_plain`).
 	fn copy_type_spelled(ref self, ty: ref Ty) -> String {
+		let mut texts: Vec[String] = []
+		return self.copy_type_within(ty, false, texts)
+	}
+
+	/// **The type a lent parameter of a copy is written as** (ADR-type-kinds-v1
+	/// D10): `copy_type_spelled`, and where a field a walk reads holds views
+	/// (`copies_view_text`), each text inside is a type parameter, declared
+	/// into `texts`: `&Vec<__Text0>` takes the `Vec<&str>` one struct's field
+	/// is and the `Vec<String>` another's is (ADR-text-representation-v2 D1).
+	/// Text that is the whole type is lent as `&str`, whatever it is.
+	fn copy_type_lent(ref self, ty: ref Ty, mut texts: Vec[String]) -> String {
+		let whole = match ty {
+			Ty::Named { args, .. } => args.len() == 0,
+			else => false,
+		}
+		return self.copy_type_within(ty, !whole && self.copies_view_text(), texts)
+	}
+
+	/// Whether a field of a struct a walk reads holds, inside its type, text
+	/// that is not of its own: a view, or either kind.
+	fn copies_view_text(ref self) -> bool {
+		for (owner, fields) in self.facts.type_fields {
+			let mixed = self.own_contracts.types.get(owner)?.mixed?.clone() ?? []
+			for field in fields {
+				let inside = match field.ty {
+					Ty::Named { args, .. } => args.len() > 0,
+					Ty::Nullable(_) => true,
+					Ty::Tuple(_) => true,
+					else => false,
+				}
+				if inside && (holds_a_view(field.ty) || mixed.contains(field.name)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	/// The type as written, its texts each a parameter of `texts` where they
+	/// are `open`.
+	fn copy_type_within(ref self, ty: ref Ty, open: bool, mut texts: Vec[String]) -> String {
 		return match ty {
-			Ty::Nullable(inner) => f"{self.rust_option()}<{self.copy_type_spelled(inner)}>",
+			Ty::Nullable(inner) => f"{self.rust_option()}<{self.copy_type_within(inner, open, texts)}>",
 			Ty::Tuple(parts) => {
-				let spelled: Vec[String] = parts.iter().map(fn(part) {
-					self.copy_type_spelled(part)
-				}).collect()
+				let mut spelled: Vec[String] = []
+				for part in parts {
+					spelled.push(self.copy_type_within(part, open, texts))
+				}
 				if spelled.len() == 1 {
 					f"({spelled[0]},)"
 				} else {
@@ -768,9 +810,15 @@ impl EmitState {
 				}
 			},
 			Ty::Named { name, args, .. } => {
-				let spelled: Vec[String] = args.iter().map(fn(part) {
-					self.copy_type_spelled(part)
-				}).collect()
+				if open && args.len() == 0 && (name == "String" || name == "str") {
+					let text = f"__Text{texts.len()}"
+					texts.push(text.clone())
+					return text
+				}
+				let mut spelled: Vec[String] = []
+				for part in args {
+					spelled.push(self.copy_type_within(part, open, texts))
+				}
 				if name == ARRAY && spelled.len() == 2 {
 					return f"[{spelled[0]}; {spelled[1]}]"
 				}

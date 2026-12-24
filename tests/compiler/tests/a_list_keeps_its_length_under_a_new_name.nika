@@ -1,0 +1,52 @@
+// A list given another name is as long under it: bound by a `let`, assigned
+// to a name or to a field (#4742). One shortened under its new name is not as
+// long as the old one was.
+struct Shelf {
+	books: Vec[i64],
+}
+
+fn bound(xs: Vec[i64], i: i64) -> i64 {
+	let n = xs.len()
+	let ys = xs
+	if i < 0 || i >= n {
+		return 0
+	}
+	return ys[i]
+}
+
+fn assigned(keep xs: Vec[i64], i: i64) -> i64 {
+	let n = xs.len()
+	let mut ys: Vec[i64] = []
+	ys = xs
+	if i < 0 || i >= n {
+		return 0
+	}
+	return ys[i]
+}
+
+fn shelved(keep xs: Vec[i64], mut shelf: Shelf, i: i64) -> i64 {
+	let n = xs.len()
+	shelf.books = xs
+	if i < 0 || i >= n {
+		return 0
+	}
+	return shelf.books[i]
+}
+
+fn shortened(keep xs: Vec[i64], i: i64) -> i64 {
+	let n = xs.len()
+	let mut ys = xs
+	ys.truncate(1)
+	if i < 0 || i >= n {
+		return 0
+	}
+	return ys[i]
+}
+
+fn main() throws {
+	let mut shelf = Shelf { books: [] }
+	println(f"{bound([1, 2], 1)}")
+	println(f"{assigned([1, 2], 1)}")
+	println(f"{shelved([1, 2], shelf, 1)}")
+	println(f"{shortened([1, 2], 0)}")
+}
