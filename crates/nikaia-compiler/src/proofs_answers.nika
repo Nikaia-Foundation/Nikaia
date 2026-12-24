@@ -1192,7 +1192,12 @@ fn proofs_cheap(
 	if book.beneath.cheap.contains_key(key) {
 		return proofs_cheap_again(normal, book.beneath.cheap.get(key) ?? return null)
 	}
-	logic::sv_count("book.cheap.solved")
+	// The key is written only where the counters are on: the test of #3399
+	// tells a question solved twice by it, and a build without them does not
+	// format it.
+	if env::var(logic::SV_ASK_COUNT) != null {
+		logic::sv_count(f"book.cheap.solved {key}")
+	}
 	let found = proofs_solved(normal, true)
 	if book.cheap.len() >= PROOFS_ANSWERED {
 		book.cheap.clear()
