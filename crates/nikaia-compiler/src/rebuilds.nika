@@ -627,7 +627,15 @@ impl CheckState {
 		for call in calls {
 			let one = call.one.clone()
 			let mut used = RebuildUse { itself: false, at: -1 }
-			if !rebuilds_last_use(words, body, one.node, one.name, used) {
+			if self.facts.landed_reads.contains_key(one.node)
+				|| !rebuilds_last_use(words, body, one.node, one.name, used) {
+					continue
+				}
+			// A value that landed in a list, read beside the call, is a view of
+			// the list the call would take (ADR-views-v5 D37).
+			if self.flow.landed_reads.iter().any(fn(read) {
+				self.reads_on_paths[read].at == used.at
+			}) {
 				continue
 			}
 			if self.facts.view_list_drops.values().any(fn(names) { names.contains(one.name) }) {

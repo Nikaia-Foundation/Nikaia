@@ -292,6 +292,13 @@ pub struct CheckFacts {
 	pub stream_lets: collections::BTreeMap[i64, i64],
 	pub stream_let_loops: collections::BTreeMap[i64, i64],
 	pub walked_stream_lets: collections::BTreeSet[i64],
+	/// **A named list that is not built** (ADR-chain-loop-v2 D1, #4770,
+	/// `check_named_walk`): the `let`'s start to its one walk, which is a
+	/// `for`, by its start, or a chain's end, by its node. The chain is
+	/// written there, as the walk's own.
+	pub unbuilt_lets: collections::BTreeMap[i64, i64],
+	pub unbuilt_loops: collections::BTreeMap[i64, Expr],
+	pub unbuilt_chains: collections::BTreeMap[i64, Expr],
 	pub copied_loop_bindings: collections::BTreeSet[(i64, String)],
 	pub copied_view_bindings: collections::BTreeSet[(i64, String)],
 	pub unsigned_literals: collections::BTreeMap[i64, String],
@@ -725,6 +732,11 @@ pub struct CheckFacts {
 	/// there. An empty map points at the static group whatever its place
 	/// (ADR-pointers-v1 D18); its growing calls are in `grown_in_block`.
 	pub placed_maps: collections::BTreeSet[i64],
+	/// **The sites that rebuild a name in place** (`t = Tree::Node(t, …)`,
+	/// #4778), of `placed_in_block`, by the same keys: the start of the loop
+	/// whose turn the name ends with, -1 where it is the block's, and the
+	/// starts of the loops between the name's `let` and the site.
+	pub rebuilt_sites: collections::BTreeMap[i64, (i64, Vec[i64])],
 	/// **The loops whose turn takes a mark of the region** (ADR-327 D18),
 	/// by the loop's start: a turn-local site stands in the body, or a call
 	/// of a turn-local function. The emitter opens the body with a
@@ -738,6 +750,16 @@ pub struct CheckFacts {
 	/// stands here too where the name is only lent after: the name is then a
 	/// view, and its arguments are in `views_handed_on`.
 	pub unwalked_in_turn: collections::BTreeSet[i64],
+	/// **The `let`s of a value the body builds whole itself, or a task's own
+	/// body binds, and only lends after** (ADR-327 D18, #4778), by the value's
+	/// key: written as the ones of `unwalked_in_turn` are. The end of the turn
+	/// or of the task's block gives the memory back.
+	pub unwalked_in_block: collections::BTreeSet[i64],
+	/// **The names a loop or an assignment builds up whole and that are only
+	/// lent after** (ADR-327 D18, #4778), by the start of the last statement
+	/// that builds one: the emitter binds each again there, as a view of the
+	/// value, which no drop then walks.
+	pub unwalked_after: collections::BTreeMap[i64, Vec[String]],
 	/// **The `let`s of `unwalked_in_turn` whose place is given back before
 	/// the turn ends** (ADR-327 D21, *Lives that nest take a mark*), by the
 	/// value's key, with the start of the statement of the same block that
@@ -821,6 +843,20 @@ pub struct CheckFacts {
 	/// **The argument or field value a box is moved through** (#4763): the
 	/// name of `boxes_passed`, written bare, without a new box.
 	pub boxes_kept: collections::BTreeSet[i64],
+	/// **A name handed over whole, by its binding** (#4763): the binding's
+	/// id and the read's node, each place the name is moved, not lent.
+	pub boxes_handed: collections::BTreeSet[(i64, i64)],
+	/// **A box left shut, opened where it is handed on** (#4763): the read
+	/// of a name `boxes_passed` holds that goes anywhere but into a box,
+	/// written `nikaia_std::boxed::open(name)`.
+	pub boxes_opened_at: collections::BTreeSet[i64],
+	/// **A name lent whole to a call, by its binding** (#4763): the
+	/// binding's id and the read's node, each place the callee only reads it.
+	pub boxes_lent: collections::BTreeSet[(i64, i64)],
+	/// **A box left shut, read through where it is lent** (#4763): the read
+	/// of a name `boxes_passed` holds that a call only reads, written
+	/// `(*nikaia_std::boxed::peek(&name))`, the place the box holds.
+	pub boxes_peeked_at: collections::BTreeSet[i64],
 	pub collected_into: collections::BTreeSet[i64],
 	/// **A `collect` of text views read from `String` slots**, by the
 	/// receiver (#1388): the items are `&String` below, so they are made the
@@ -923,6 +959,14 @@ pub struct CheckFacts {
 	/// `text::Pos` or `text::Match` parameter and its one text parameter. A
 	/// change in place of that text while the position is used is `NK2305`.
 	pub pos_views: collections::BTreeMap[i64, Vec[(String, Expr)]],
+	/// **The pushes whose value is read where it landed** (ADR-views-v5 D37),
+	/// by the push's first byte: the list, whose last place is bound after it...
+	pub landed_pushes: collections::BTreeMap[i64, Expr],
+	/// ...and each read of the value by its node: the push it landed by.
+	pub landed_reads: collections::BTreeMap[i64, i64],
+	/// The list and the name of each push that a later statement names: that
+	/// statement is counted as reading the list.
+	pub landed_onto: collections::BTreeSet[(String, String)],
 	/// **How often a text was given a new value** (D9, #2523), by the key
 	/// `check_core_places_text_key` writes without it: a position taken
 	/// before is one of the old text, so a cut of the new one with it is
@@ -1688,6 +1732,9 @@ impl CheckFacts {
 			stream_lets: collections::BTreeMap(),
 			stream_let_loops: collections::BTreeMap(),
 			walked_stream_lets: collections::BTreeSet(),
+			unbuilt_lets: collections::BTreeMap(),
+			unbuilt_loops: collections::BTreeMap(),
+			unbuilt_chains: collections::BTreeMap(),
 			owned_loops: collections::BTreeSet(),
 			replayed_loops: collections::BTreeSet(),
 			copied_loop_bindings: collections::BTreeSet(),
@@ -1813,8 +1860,11 @@ impl CheckFacts {
 			grown_in_turn: collections::BTreeSet(),
 			grown_outside: collections::BTreeSet(),
 			placed_maps: collections::BTreeSet(),
+			rebuilt_sites: collections::BTreeMap(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
+			unwalked_in_block: collections::BTreeSet(),
+			unwalked_after: collections::BTreeMap(),
 			given_back_early: collections::BTreeMap(),
 			turn_regions: collections::BTreeMap(),
 			view_list_rebinds: collections::BTreeMap(),
@@ -1840,6 +1890,10 @@ impl CheckFacts {
 			boxes_moved_in: collections::BTreeSet(),
 			boxes_passed: collections::BTreeSet(),
 			boxes_kept: collections::BTreeSet(),
+			boxes_handed: collections::BTreeSet(),
+			boxes_opened_at: collections::BTreeSet(),
+			boxes_lent: collections::BTreeSet(),
+			boxes_peeked_at: collections::BTreeSet(),
 			collected_into: collections::BTreeSet(),
 			text_slot_collects: collections::BTreeSet(),
 			tuple_collects: collections::BTreeSet(),
@@ -1868,6 +1922,9 @@ impl CheckFacts {
 			pos_input_bytes: collections::BTreeSet(),
 			action_interns: collections::BTreeSet(),
 			pos_views: collections::BTreeMap(),
+			landed_pushes: collections::BTreeMap(),
+			landed_reads: collections::BTreeMap(),
+			landed_onto: collections::BTreeSet(),
 			text_given: collections::BTreeMap(),
 			pos_cuts: collections::BTreeSet(),
 			owned_entry_keys: collections::BTreeSet(),

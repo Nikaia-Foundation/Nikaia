@@ -2066,6 +2066,9 @@ The standard library provides types for groups of values.
     and an overflow may stop the chain after its last element instead of at its
     own; it stops only for a reason a step has on a value the chain computes as
     written, and the message names the line that overflowed.
+    A list a `let` names and one full walk reads, and nothing else does, is
+    not built either: its elements are computed in that walk, where nothing the
+    chain reads changes in between.
     A map has no order, so a program that prints one says which.
 * **Tuple:** a fixed number of values of *different* types, with no name for
     the group and no names for the parts. It is written and read by position:

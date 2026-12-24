@@ -1026,6 +1026,17 @@ mod check_name_in_text_lowered {
 pub use check_name_in_text_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_named_walk_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_named_walk.rs");
+}
+#[allow(unused_imports)]
+pub use check_named_walk_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_names_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2267,6 +2278,17 @@ mod keeps_lowered {
 }
 #[allow(unused_imports)]
 pub use keeps_lowered::*;
+
+#[allow(unsafe_code)]
+mod landed_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/landed.rs");
+}
+#[allow(unused_imports)]
+pub use landed_lowered::*;
 
 #[allow(unsafe_code)]
 mod leaves_lowered {
@@ -3521,6 +3543,7 @@ pub mod check_main {}
 pub mod check_may_fail {}
 pub mod check_members {}
 pub mod check_name_in_text {}
+pub mod check_named_walk {}
 pub mod check_names {}
 pub mod check_narrow {
     #[allow(unused_imports)]
@@ -3840,6 +3863,10 @@ pub mod keep {
 pub mod keeps {
     #[allow(unused_imports)]
     pub use super::{KeepsBody, uses_in, KeepsColumn, KeepsKeeper, KeepsImplRow, KeepsIndexes, KeepsFound, keeps_infer};
+}
+pub mod landed {
+    #[allow(unused_imports)]
+    pub use super::{keeps_lands, lands_places, Landing, LandedEnd};
 }
 pub mod leaves {}
 pub mod ledger {
