@@ -1,0 +1,118 @@
+// Known defect: A `name:` function that reads a text attribute declared in another package fails at build time (#4691)
+//
+// Part II 10 reads another package's attribute with `field.attribute(lib::Name)`,
+// also where the reading function runs while the program is built: a
+// grammar's `name:` function, a `comptime` over a program's own type and over
+// the dependency's, and a dependency's `comptime` over a third package's
+// attribute. The attribute's text stands in the build-time program as the
+// owned text its field holds.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn package(tmp: ref fs::Root, name: String, dependencies: String, source: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	let head = f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
+	fs::write(f"{name}/nikaia.toml", tmp, f"{head}\n[dependencies]\n{dependencies}")
+	fs::write(f"{name}/src/main.nika", tmp, source)
+}
+
+fn ran(tmp: ref fs::Root, name: String) throws {
+	let app = f"{tmp.path().to_text()}/{name}"
+	let out = process::command(toolchain(), ["run"]).dir(app).env("RUST_BACKTRACE", "0").run()
+	println(f"{name} (exit {out.code}):\n{out.stdout.trim()}")
+	if out.code != 0 {
+		println(out.stderr.trim())
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let lib = "lib = { path = \"../lib\" }\n"
+	package(tmp, "lib", "", LIB)
+	package(tmp, "wire", lib, WIRE)
+	package(tmp, "walk", lib, WALK)
+	package(tmp, "between", lib, BETWEEN)
+	package(
+		tmp,
+		"outer",
+		"between = { path = \"../between\" }\n",
+		"use between\n\nfn main() throws { between::show() }\n",
+	)
+	ran(tmp, "wire")
+	ran(tmp, "walk")
+	ran(tmp, "outer")
+}
+
+comptime LIB: ref String = "use std::meta
+
+@meta::Attribute(field)
+pub struct Name { pub value: String, pub other: String? = null }
+pub struct User { @Name(\"createdAt\"; other: \"o\") pub created_at: i64, pub name: String }
+"
+
+comptime WIRE: ref String = "use lib
+use std::meta
+
+struct Pair { @lib::Name(\"ex\") a: i64, b: i64, }
+
+fn wire(f: meta::Field) -> String? { return f.attribute(lib::Name)?.value ?? f.name }
+
+grammar J {
+	rule WS = \"\" -> { }
+	entry rule read -> Pair = \"{\" => m:members[Pair](Key, Num[_], \",\"; name: wire) \"}\" eof -> { m }
+	rule Ch -> i64 = x:any if(x != '\"') -> { 1 }
+	rule Key -> String = \"\\\"\" s:text(Ch*) \"\\\"\" \":\" -> { s }
+	rule Num[T] -> T = d:dec[T](digit+) -> { d }
+}
+
+fn main() throws { let p = J::read(\"{\\\"ex\\\":1,\\\"b\\\":2}\"); println(f\"{p.a} {p.b}\") }
+"
+
+comptime WALK: ref String = "use lib
+use std::meta
+
+struct Item { @lib::Name(\"itemId\") item_id: i64, b: i64 }
+
+fn wire(f: meta::Field) -> String { return f.attribute(lib::Name)?.value ?? f.name }
+fn other(f: meta::Field) -> String { return f.attribute(lib::Name)?.other ?? \"none\" }
+
+fn show[T: Struct](_value: T) throws {
+	for field in T::fields {
+		comptime w: String = wire(field)
+		comptime o: String = other(field)
+		println(f\"{w} {o}\")
+	}
+}
+
+fn main() throws {
+	show(Item { item_id: 1, b: 2 })
+	show(lib::User { created_at: 1, name: \"x\" })
+}
+"
+
+comptime BETWEEN: ref String = "use lib
+use std::meta
+
+pub struct Pair { @lib::Name(\"ex\") pub a: i64, pub b: i64 }
+
+fn wire(f: meta::Field) -> String { return f.attribute(lib::Name)?.value ?? f.name }
+
+pub fn show() throws { names(Pair { a: 1, b: 2 }) }
+
+fn names[T: Struct](_value: T) throws {
+	for field in T::fields {
+		comptime w: String = wire(field)
+		println(w)
+	}
+}
+"
