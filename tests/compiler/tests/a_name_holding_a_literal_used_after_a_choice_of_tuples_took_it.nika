@@ -1,0 +1,24 @@
+// A name that holds a text literal, in a tuple beside a call that builds its text, is used again (#4884)
+fn built(n: i64) -> (i64, String) {
+	return (n, f"n{n}")
+}
+
+fn used_after(c: bool) -> String {
+	let word = "none"
+	let (n, text) = if c { built(1) } else { (0, word) }
+	return f"{n} {text} {word}"
+}
+
+fn in_a_loop() throws {
+	let word = "none"
+	for i in 0..<3 {
+		let (n, text) = if i == 1 { built(i) } else { (0, word) }
+		println(f"{n} {text}")
+	}
+}
+
+fn main() throws {
+	println(used_after(true))
+	println(used_after(false))
+	in_a_loop()
+}

@@ -1,0 +1,54 @@
+// A choice of tuples through `catch`, through a throwing function and through a tuple bound first, with literals beside built text (#4883, #4884)
+enum Refused {
+	Odd,
+}
+
+impl Error for Refused {
+	fn message(ref self) -> String {
+		return "odd"
+	}
+}
+
+fn yes(n: i64) -> (i64, String) {
+	return (n, "yes")
+}
+
+fn no() -> (i64, String) {
+	return (0, "no")
+}
+
+fn pick(c: bool) -> i64 throws {
+	let (n, text) = if c { yes(1) } else { no() }
+	println(text)
+	return n
+}
+
+fn mixed(c: bool) throws {
+	let word = "w"
+	let (a, b) = if c { (word, f"x{c}") } else { (word, f"y{c}") }
+	println(f"{a}{b}")
+	let t = (f"a{c}", "b")
+	let (d, e) = if c { t } else { (f"x{c}", word) }
+	println(f"{d} {e}")
+}
+
+fn built(c: bool) -> (i64, String) throws {
+	if !c {
+		throw Refused::Odd
+	}
+	return (5, f"n{c}")
+}
+
+fn caught(c: bool) throws {
+	let word = "w"
+	let (n, text) = built(c) catch { (0, word) }
+	println(f"{n} {text}")
+}
+
+fn main() throws {
+	println(f"{pick(true)} {pick(false)}")
+	mixed(true)
+	mixed(false)
+	caught(true)
+	caught(false)
+}
