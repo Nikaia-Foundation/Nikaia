@@ -117,7 +117,7 @@ reports under *Briefs and reports*.
   a merge by judgment: it reads what the incoming commits touch, and where
   they share no files and no topic with the batch and the short checks are
   green, it pushes the merge. This is not about a lane's checked mark, which
-  saves the integrator no check (*The checked mark*). The full suite runs
+  names no full suite (*The checked mark*). The full suite runs
   again only for red short checks, a conflict outside `lowered/*.rs`, or an
   overlap in topic. CI on
   `develop` stays the final gate; a red `develop` is fixed forward by the red
@@ -420,8 +420,8 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   hands the ref over for integration when it chooses, at least once a day
   and whenever another lane needs a fix from it, with `--handover DIR` run
   before (the pinned lane's compiler-wide checks, above), and tells the
-  integrator so. The complete suite and its mark are the driver's own and
-  need no handover (*The checked mark*). The integrator lands a handed-over
+  integrator so. The check for the mark is the driver's own and
+  needs no handover (*The checked mark*). The integrator lands a handed-over
   ref as any other.
 * **The solver session integrates its own sub-lanes; two queues with two
   priorities** (owner, 2026-12-21). The solver lane's sub-lanes (`sat-search`,
@@ -451,8 +451,8 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   as `pre-push.nika -- push`, for a session that pushes by hand. After every
   block of builders (#2022: focus.txt's `block`, else 2) and when the batch
   ends, the driver lands HEAD after short checks (owner, 2026-12-01). The
-  complete suite does not hold a landing: it runs beside the lane's issues,
-  for the mark (owner, 2026-12-24, *The checked mark*):
+  check for the mark does not hold a landing: it runs beside the lane's issues
+  (owner, 2026-12-24, *The checked mark*):
   * **its own short checks** here: the compiler built, the tests named after
     the changed scripts and the changed tests, and the tests of the areas the
     change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
@@ -710,7 +710,7 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   escalation: an `OWNER` line, `ESCALATE` of `agent.nika`, a stop line,
   `--max` reached, a push rejected whose merge of `origin/develop` conflicted
   (a conflict only in the generated `lowered/*.rs` the driver resolves itself
-  by re-lowering, #1430), short checks or a complete suite still red after two
+  by re-lowering, #1430), short checks or a check for the mark still red after two
   QA rounds.
 * **Starting the driver, detached** (owner, 2026-12-16, #3965; before, two
   commands copied from here, 2026-11-21). A driver under `run_in_background`
@@ -797,7 +797,7 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   to its queue ref, one landing at a time per checkout (lock
   `target/suite.lock`). The `SUITE <sha8>` lines are that landing's (`red in the
   short checks, not pushed`, `held`, `queued for the integration`), the `CHECK
-  <sha8>` lines the complete suite's (*The checked mark*).
+  <sha8>` lines the mark's (*The checked mark*).
   * **A push to `develop` rejected because `develop` moved** (the integrator's)
     is merged with `origin/develop`, short-checked and pushed, up to three
     rounds (`MERGE <sha8> round <k>`, #2008, owner 2026-11-17: green is green);
@@ -866,8 +866,8 @@ role is removed; its duties are the supervisor's).
 | :--- | :--- | :--- |
 | Owner | the person | Sets goals, stages and priorities; decides what is theirs |
 | Main session (supervisor) | the session the owner started, all tools | Talks to the owner; decides what is built next and how; writes ADR and specification text, briefs and issues; runs `scripts/drive.nika`; raises versions; watches CI and cost; improves the process |
-| Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, reports, ends; the driver runs the short checks and the complete suite, and pushes |
-| QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks or a red complete suite; reads the unpushed briefs and reports, fixes forward, commits locally |
+| Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, reports, ends; the driver runs the short checks and pushes |
+| QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
 
 The supervisor coordinates by briefs, and `drive.nika` runs them. A builder
 that hit an error does not go on: its report comes to the supervisor, whose
@@ -962,71 +962,64 @@ from a `Found:` (`## Cause not marked`, `## Check missing`).
 
 ## The checked mark (owner, 2026-12-24)
 
-Lanes ran only the short checks, so the complete suite first ran on `develop`:
-of 39 finished runs there since 2026-12-20, 23 were not green, and each red one
-held every lane. The owner decided on 2026-12-24 that work arrives tested in
-full, by a mark and a collector (#4838). This replaces the rule of 2026-12-01
-that a lane never runs the complete suite.
+A mark says which commit of a lane is ready to land, and on which `develop`
+(#4838). The complete suite is not part of it: it runs only on `ci/integrator`,
+once for a package, and a green run there lands.
 
-* **`checked/<lane>` is the commit whose complete suite was green**: a state of
-  the lane merged with `origin/develop`, tested as `gate.nika -- --all` runs it.
-  `checked-at/<lane>` beside it holds when and how it was set. Only the driver
-  sets the two, both in one push; no person and no agent sets or moves them by
-  hand, and a `checked/` ref without its matching `checked-at/` counts as no
-  mark. A red, incomplete, skipped or timed-out suite sets none, and the mark
-  before it stays.
-* **When.** Before each issue the lane's driver looks (`drive_check_turn`): 10
-  finished issues past the mark, or the oldest of them a day old, and it starts
-  the suite and goes on with its issues. `nikaia run scripts/drive.nika --
-  --check DIR` takes one such look for a lane whose driver does not run. The
-  integrator's driver has none.
+* **`checked/<lane>` is a commit with the newest `develop` merged in, on which
+  these were green**: the build, the short checks (`--merge-check` and the
+  warnings census) and the tests the lane's changes affect
+  (`nikaia run scripts/drive.nika -- --check-short DEVELOP` runs them on HEAD).
+* **The mark names three things.** The message of `checked-at/<lane>` is
+  `checked <kind> <tested commit> <the develop commit in it>`, its commit date
+  the time. Only the driver sets the two refs, both in one push; no person and
+  no agent sets or moves them by hand. A `checked/` ref whose `checked-at/` is
+  missing, names another commit or names no `develop` counts as no mark. A
+  check that is red or did not finish sets none, and the mark before it stays.
+* **An active lane.** Before each issue the lane's driver looks
+  (`drive_check_turn`): has the lane work of its own and does its mark not hold
+  `develop`'s head, it starts the check on HEAD merged with `develop` and goes
+  on with its issues. `nikaia run scripts/drive.nika -- --check DIR` takes one
+  such look for a lane whose driver does not run. The integrator's driver has
+  none.
+* **An inactive lane, or a stranded branch, is the collector's**, a session that
+  calls `nikaia run scripts/drive.nika -- --check-branch BRANCH NAME`: the same
+  merge, the same check, and on green `checked/<NAME>`. It takes
+  `queue/<NAME>` once that has not moved for 12 hours; another branch under a
+  lane's name is refused. Exit 0 marked, 1 red or a conflict, 3 no result yet
+  (call it again), 2 refused. It never pushes the branch.
 * **Where.** Detached, in the worktree `target/check-tree` with its own
   `target/`, one per checkout; it outlives the driver, and the next look handles
   its result (`DIR/check-result.txt`, log `DIR/check.log`, `CHECK` lines in the
-  drive log). The test step says each finished part (`part ...`) in that log and
-  each test in `target/check-tree/target/gate-tests-*.log` as it ends, so a run
-  that is cut off still tells how far it got.
-* **A suite that changes a checked-in file is red**, for the mark names a commit.
-  One difference is taken back first: a `nikaia.lock` that differs only in its
-  `toolchain` line, which names the machine's rustc.
-  The files are compared right after lower-std, so a forgotten lowered file is
-  red within minutes and with its name, and again after the tests.
+  drive log). A check that changes a checked-in file is red, for the mark names
+  a commit; only a `nikaia.lock` that differs in nothing but its `toolchain`
+  line, which names the machine's rustc, is taken back first.
 * **Beside a builder.** It starts only with 8 GB of memory and 8 GB of disk free
-  (20 GB the first time), takes half the cores at the lowest priority, is what
-  the kernel ends first, and is stopped below 1 GB of memory or 3 GB of disk
-  and after four hours. A suite stopped so is incomplete and runs again; twice in
-  a row escalates, and so does a day without room.
-* **A red `develop`** delays the start, since its failure would be the lane's
-  result too; once an issue is a day old the suite runs all the same.
+  (20 GB the first time) and while `develop` is not red, takes half the cores at
+  a low priority, and is stopped below 1 GB of memory or 3 GB of disk. A check
+  stopped so runs again; twice in a row escalates.
 * **Red comes before new issues.** The driver starts QA on `DIR/check.log`
-  before it takes the next issue, and the suite runs again. After two QA rounds,
-  or on a conflict with `develop`, it escalates, and again at each start until
-  the lane's HEAD has moved.
-* **The integrator takes marked work first.** `--queue-list` shows for each lane
-  the marked commit, how long it waits and how many commits and issues of
-  `queue/<lane>` lie beyond it, in the order to take them. `--queue-merge DIR
-  <lane>@checked` merges the marked commit, `<lane>` alone the tip.
-  **The checks after merging stay as they are**, also when `develop` has not
-  moved since the mark: a mark saves no check.
-* **The collector** is a session that tests stranded branches, each alone, by the
-  same code: `nikaia run scripts/drive.nika -- --check-branch BRANCH NAME`
-  merges `develop`, runs the complete suite and on green sets `checked/<NAME>`.
-  Exit 0 marked, 1 red or a conflict, 3 no result yet (call it again), 2
-  refused; the name of another lane is refused. It never pushes the branch. `--queue-list`
-  shows how long a collected mark has waited: behind the lanes' marks for three
-  days, then in front of them.
-* **What it does not find**: failures on ARM (the suite runs on the lane's own
-  machine) and failures from the interplay of two lanes. Only the CI run on
-  `develop` finds those, and the red lane repairs them.
+  before it takes the next issue, and the check runs again. After two QA rounds
+  it escalates, and again at each start until the lane's HEAD has moved. A
+  conflict with `develop` sets no mark and does not stop the lane.
+* **The integrator takes marked work first.** `--queue-list` gives the order:
+  priority packages (`queue/<day.month>.priority.<word>`), then marked states,
+  the newest `develop` first, then unmarked ones, then landed ones; for each
+  mark its `develop`, how long it waits, and what of `queue/<lane>` lies beyond
+  it. `--queue-merge DIR <lane>@checked` merges the marked commit, `<lane>`
+  alone the tip.
+* **What it does not find**: a failure in a test the changes were not known to
+  affect, on another machine, or from the interplay of two lanes. The complete
+  suite on `ci/integrator` finds those.
 
 ## Driver, suite and QA (owner, 2026-10-31)
 
 Builders commit locally and push nothing. After each block the driver runs
 its short checks and pushes to its queue ref (`--integrate`, the integrator's
 driver: to `develop`, #3826) when `develop` is green (one landing
-at a time per checkout, lock `target/suite.lock`). The complete suite runs
-beside the issues and sets the lane's mark (*The checked mark*, above); CI runs
-it again on each push to `develop`. Red short checks write `qa-input.txt` and start QA
+at a time per checkout, lock `target/suite.lock`). The check for
+the lane's mark runs beside the issues (*The checked mark*, above); the complete
+suite runs in CI only. Red short checks write `qa-input.txt` and start QA
 (`docs/qa-task.md`), at most two rounds, then `ESCALATE`. A red run of its
 own push is the red lane's (owner, 2026-12-05): the driver logs it and waits
 for green like any red `develop`; the other lanes neither merge nor push

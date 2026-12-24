@@ -2,19 +2,24 @@
 queue empty
 exit 0
 == the queue with marks
-stranded collected, checked <issue 8> waits 3 days, merges clean
-old <issue 6> 4 commits, 4 files, 0 reports: merges clean; checked <issue 4> waits 30 h, merges clean, 3 commits and 2 issues beyond it
-young <issue 3> 1 commits, 1 files, 0 reports: merges clean; checked <issue 3> waits 5 h, merges clean, 0 commits and 0 issues beyond it
-clash <the clash work> 1 commits, 1 files, 0 reports: conflicts in notes; checked <the clash work> waits 2 h, conflicts in notes, 0 commits and 0 issues beyond it
-fresh collected, checked <issue 7> waits 2 days, merges clean
+24.12.priority.repair <issue 14> 1 commits, 1 files, 0 reports: merges clean; not checked, 1 issues
+newest collected, checked <issue 12> on develop <develop moves> waits 1 h, merges clean
+stranded collected, checked <issue 8> on develop <base> waits 3 days, merges clean
+fresh collected, checked <issue 7> on develop <base> waits 2 days, merges clean
+old <issue 6> 4 commits, 4 files, 0 reports: merges clean; checked <issue 4> on develop <base> waits 30 h, merges clean, 3 commits and 2 issues beyond it
+young <issue 3> 1 commits, 1 files, 0 reports: merges clean; checked <issue 3> on develop <base> waits 5 h, merges clean, 0 commits and 0 issues beyond it
+clash <the clash work> 1 commits, 1 files, 0 reports: conflicts in notes; checked <the clash work> on develop <base> waits 2 h, conflicts in notes, 0 commits and 0 issues beyond it
 byhand <issue 10> 2 commits, 2 files, 0 reports: merges clean; not checked, 2 issues
+oldform <issue 13> 1 commits, 1 files, 0 reports: merges clean; not checked, 1 issues
 plain <issue 2> 2 commits, 2 files, 0 reports: merges clean; not checked, 2 issues
+24.12-2 <issue 15> 2 commits, 2 files, 0 reports: merges clean; not checked, 2 issues
+24.12.priority <issue 16> 3 commits, 3 files, 0 reports: merges clean; not checked, 3 issues
 spent landed
 exit 0
 == the marked commits, not the tips
 QUEUE-MERGED old <issue 4>: 0 reports
 QUEUE-MERGED stranded <issue 8>: 0 reports
-QUEUE-SKIPPED byhand <issue 10>: checked/byhand was not set by a complete suite (checked-at/byhand names another commit)
+QUEUE-SKIPPED byhand <issue 10>: checked/byhand was not set by a check (checked-at/byhand names another commit or no develop)
 QUEUE-SKIPPED plain: checked/plain not fetched: fatal: couldn't find remote ref refs/heads/checked/plain
 QUEUE-SKIPPED clash <the clash work>: conflicts in notes
 RED-NEXT waits for the short check: --merge-check origin/develop --publish
@@ -22,8 +27,14 @@ QUEUE HEAD <merge of Merge checked/old into develop>
 exit 0
 Merge checked/stranded into develop
 Merge checked/old into develop
+issue 16
+issue 15
+issue 14
 briefs
 issue11
+issue14
+issue15
+issue16
 issue4
 issue8
 notes
@@ -35,6 +46,9 @@ QUEUE HEAD <merge of Merge checked/stranded into develop>
 exit 0
 briefs
 issue11
+issue14
+issue15
+issue16
 issue4
 issue5
 issue6
@@ -43,7 +57,7 @@ more
 notes
 target
 == no lane names
-refused: old@tip is no lane name (letters, digits, - and _)
+refused: old@tip is no lane name (letters, digits, ., - and _)
 exit 2
-refused:  is no lane name (letters, digits, - and _)
+refused:  is no lane name (letters, digits, ., - and _)
 exit 2

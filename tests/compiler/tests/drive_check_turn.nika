@@ -1,11 +1,12 @@
-// scripts/drive.nika --check DIR (#4838; owner, 2026-12-24): a red complete
-// suite comes before the lane's next issue. Each turn first handles what the
-// suite before it left: red goes to the QA agent and the suite runs again, a
-// third red in a row and a conflict escalate until HEAD has moved; incomplete
-// runs again, twice in a row escalates; a green one whose mark did not get
-// through is marked without a second run. A red develop holds a suite back,
-// but not one a day overdue. `cargo`, `gh`, the compiler and the agent are
-// stubs: `bin/gate` is what the gate does, `bin/runs` what gh says of CI.
+// scripts/drive.nika --check DIR (#4838; owner, 2026-12-24): red short checks
+// come before the lane's next issue. Each turn first handles what the check
+// before it left: red goes to the QA agent and the check runs again, a third
+// red in a row escalates until HEAD has moved; incomplete runs again, twice in
+// a row escalates; a green one whose mark did not get through is marked
+// without a second run; a conflict with develop is said and the lane goes on.
+// A red develop and a full machine hold a check back. `cargo`, `gh`, the
+// compiler and the agent are stubs: `bin/gate` is what the short checks do,
+// `bin/runs` what gh says of CI.
 use std::env
 use std::fs
 use std::process
@@ -46,7 +47,7 @@ struct Bench {
 	cargo: String,
 }
 
-// One turn of the lane, then waits for the suite it started: what the driver
+// One turn of the lane, then waits for the check it started: what the driver
 // said, whether the QA agent ran and what is marked.
 fn turn(bench: ref Bench, title: String, gate: String) throws {
 	let work = bench.work.clone()
@@ -84,7 +85,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/nikaia",
 		tmp,
-		f"#!/bin/sh\ncase \"$*\" in\n*scripts/gate.nika*) . {work}/bin/gate ;;\n*scripts/agent.nika*) head -n 1 docs/briefs/lane/qa-input.txt > {work}/bin/qa; echo fixed >> repaired; git add -A; git commit -q -m \"a repair\"; echo \"done qa-task\" ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) . {work}/bin/gate ;;\n*scripts/agent.nika*) head -n 1 docs/briefs/lane/qa-input.txt > {work}/bin/qa; echo fixed >> repaired; git add -A; git commit -q -m \"a repair\"; echo \"done qa-task\" ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
 	)
 	fs::write(
 		"work/bin/cargo",
@@ -105,45 +106,44 @@ fn main() throws {
 		memory: "16000",
 		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
 	}
-	let steps = "for s in build lower-std fmt clippy pre-push test guards; do echo \"$s green (1 s)\"; done"
-	let green = f"{steps}; echo 'Gate: green'; exit 0\n"
-	let red = f"{steps}; echo 'test red (3 s)'; echo 'Gate: red test'; exit 1\n"
-	let unfinished = f"{steps}; exit 0\n"
+	let green = "echo 'CHECK green'; exit 0\n"
+	let red = "echo 'a.rs differs'; echo 'CHECK red'; echo 'lower-std tests'; exit 1\n"
+	let unfinished = "echo 'no verdict'; exit 0\n"
 	let issue = "issue() { echo \"$1\" > \"issue$1\"; git add -A; git commit -q -m \"issue $1\" -m \"Fixes #$1\"; }"
-	let late = f"{issue}; export GIT_COMMITTER_DATE=\"$(date -d '2 days ago' '+%s +0000')\""
-	sh(work, f"{late}; issue 1")
+	// Develop moves by a commit beside the lane, so its mark is behind.
+	let beside = "cd ../other; echo x >> beside; git add -A; git commit -q -m \"beside $(git rev-list --count HEAD)\"; git push -q origin develop"
+	sh(work, "git clone -q ../origin.git ../other; cd ../other; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git checkout -q develop")
+	sh(work, f"{issue}; issue 1")
 	turn(bench, "owed: started", red)
-	turn(bench, "red: repaired first, then a new suite", red)
+	turn(bench, "red: repaired first, then a new check", red)
 	turn(bench, "red again: the second round", red)
 	turn(bench, "red a third time", red)
 	turn(bench, "the driver started again, HEAD as it was", green)
 	sh(work, "echo hand >> repaired; git commit -q -am 'a repair by hand'")
 	turn(bench, "HEAD moved", green)
 	turn(bench, "green: nothing left to do", green)
-	sh(work, f"{late}; issue 2")
+	sh(work, beside)
 	turn(bench, "owed again", unfinished)
 	turn(bench, "incomplete: runs again", unfinished)
 	turn(bench, "incomplete twice", green)
 	turn(bench, "after the escalation", green)
-	sh(work, f"{late}; issue 3")
+	sh(work, beside)
 	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")
 	sh(base, "chmod +x origin.git/hooks/pre-receive")
 	turn(bench, "green, the mark's push refused", green)
 	sh(base, "rm origin.git/hooks/pre-receive")
 	turn(bench, "marked without a second run", red)
-	// Ten fresh issues are owed, but may wait for develop and for room.
-	sh(work, f"{issue}; for i in 4 5 6 7 8 9 10 11 12 13; do issue $i; done; echo '77 completed failure' > bin/runs")
+	// An owed check waits for develop and for room.
+	sh(work, beside)
+	sh(work, "echo '77 completed failure' > bin/runs")
 	turn(bench, "develop is red", green)
 	sh(work, "rm bin/runs")
 	let mut small = bench
 	small.memory = "5000"
 	turn(small, "no room beside a builder", green)
-	sh(work, f"{late}; issue 14; echo '77 completed failure' > bin/runs")
-	turn(small, "no room, a day overdue", green)
 	small.memory = "16000"
-	turn(small, "develop red, a day overdue", green)
-	sh(work, "cd ../other 2> /dev/null || { git clone -q ../origin.git ../other; cd ../other; }; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git checkout -q develop; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
-	sh(work, f"{late}; echo ours > notes; issue 15")
+	sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
+	sh(work, f"{issue}; echo ours > notes; issue 2")
 	turn(small, "a conflict with develop", green)
-	turn(small, "the conflict is the supervisor's", green)
+	turn(small, "the conflict again: the lane goes on", green)
 }

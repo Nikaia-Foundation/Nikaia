@@ -1,10 +1,11 @@
-// scripts/drive.nika --check DIR (#4838; owner, 2026-12-24): the complete
-// suite of a lane's commits merged with develop, in a worktree of its own, and
-// the mark `checked/<lane>` for exactly the commit that was green. It starts at
-// 10 finished issues past the mark or one a day old. No mark for a suite that
-// is red, skipped a step, lost its last line, ran out of time or of its
-// process, nor for a conflict with develop; the mark before it stays. `cargo`,
-// `gh` and the compiler are stubs: `bin/gate` is what the gate does.
+// scripts/drive.nika --check DIR (#4838; owner, 2026-12-24): the short checks
+// of a lane's commits merged with develop, in a worktree of its own, and the
+// mark `checked/<lane>` for exactly the commit that was green, naming that
+// commit and the develop commit in it. They are owed while the lane has work
+// and its mark does not hold develop's head. No mark for a check that is red,
+// lost its last line, ran out of time or of its process, nor for a conflict
+// with develop; the mark before it stays. `cargo`, `gh` and the compiler are
+// stubs: `bin/gate` is what the short checks do.
 use std::env
 use std::fs
 use std::process
@@ -44,8 +45,8 @@ struct Bench {
 	cargo: String,
 }
 
-// One `--check` of the lane, then waits for the suite it started; LIMIT is
-// the suite's time in minutes.
+// One `--check` of the lane, then waits for the check it started; LIMIT is
+// the check's time in minutes.
 fn check(bench: ref Bench, title: String, gate: String, limit: String) throws {
 	let work = bench.work.clone()
 	println(f"== {title}")
@@ -62,7 +63,7 @@ fn check(bench: ref Bench, title: String, gate: String, limit: String) throws {
 	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done")
 	println(f"exit {out.code}, result: {named(work, sh(work, "cat docs/briefs/lane/check-result.txt 2> /dev/null || echo none"))}")
 	let left = sh(work, "pgrep -f \"$(pwd -P)/target/check-run/suite.sh\" | grep -vx $$ | wc -l")
-	if left != "0" { println(f"{left} processes of the suite still run") }
+	if left != "0" { println(f"{left} processes of the check still run") }
 	let moved = if sh(work, "git rev-parse HEAD") == head { "stays" } else { "moved" }
 	println(f"the lane's HEAD {moved}, marked: {marks(work)}")
 }
@@ -83,7 +84,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/nikaia",
 		tmp,
-		f"#!/bin/sh\ncase \"$*\" in\n*scripts/gate.nika*) pwd -P > {work}/bin/where; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
 	)
 	fs::write(
 		"work/bin/cargo",
@@ -102,43 +103,40 @@ fn main() throws {
 		path: sh(work, "echo $PATH"),
 		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
 	}
-	let steps = "for s in build lower-std fmt clippy pre-push test guards; do echo \"$s green (1 s)\"; done"
-	let green = f"{steps}; echo 'Gate: green'; exit 0\n"
+	let green = "echo 'CHECK green'; exit 0\n"
 	let issue = "issue() { echo \"$1\" > \"issue$1\"; git add -A; git commit -q -m \"issue $1\" -m \"Fixes #$1\"; }"
-	sh(work, f"{issue}; for i in 1 2 3 4 5 6 7 8 9; do issue $i; done")
-	check(bench, "9 finished issues", green, "5")
-	// Develop has moved: what is tested and marked is the merge.
-	sh(work, "git clone -q ../origin.git ../other; cd ../other; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git checkout -q develop; echo x > beside; git add -A; git commit -q -m 'a commit beside'; git push -q origin develop")
-	sh(work, f"{issue}; issue 10")
-	check(bench, "10 finished issues, green", green, "5")
+	// Develop moves by a commit beside the lane, so its mark is behind.
+	let beside = "cd ../other; echo x >> beside; git add -A; git commit -q -m \"beside $(git rev-list --count HEAD)\"; git push -q origin develop"
+	sh(work, "git clone -q ../origin.git ../other; cd ../other; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git checkout -q develop")
+	check(bench, "no work of its own", green, "5")
+	sh(work, beside)
+	sh(work, f"{issue}; issue 1")
+	check(bench, "work and no mark, green", green, "5")
 	println(f"in {sh(work, "cat bin/where").replace(sh(work, "pwd -P"), "<work>")}")
 	println(f"marked commit holds HEAD: {sh(work, "git merge-base --is-ancestor HEAD origin/checked/lane && echo yes || echo no")}, develop: {sh(work, "git merge-base --is-ancestor origin/develop origin/checked/lane && echo yes || echo no")}")
 	println(f"its message: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/lane"))}")
-	check(bench, "nothing finished since the mark", green, "5")
-	let late = f"{issue}; export GIT_COMMITTER_DATE=\"$(date -d '2 days ago' '+%s +0000')\""
-	sh(work, f"{late}; issue 11")
-	check(bench, "one issue two days old, red", f"{steps}; echo 'test red (3 s)'; echo 'Gate: red test'; exit 1\n", "5")
-	check(bench, "a step skipped", f"{steps.replace("clippy ", "")}; echo 'clippy green skipped: no crate touched'; echo 'Gate: green'; exit 0\n", "5")
-	check(bench, "a step without a line", f"{steps.replace("guards", "")}; echo 'Gate: green'; exit 0\n", "5")
-	check(bench, "no last line", f"{steps}; exit 0\n", "5")
-	check(bench, "green lines, but a red status", f"{steps}; echo 'Gate: green'; exit 1\n", "5")
-	check(bench, "out of disk", f"{steps}; echo 'x: No space left on device'; echo 'Gate: red test'; exit 1\n", "5")
+	sh(work, f"{issue}; issue 2")
+	check(bench, "develop has not moved since the mark", green, "5")
+	sh(work, beside)
+	check(bench, "develop moved, red", "echo 'a.rs differs'; echo 'CHECK red'; echo 'lower-std tests'; exit 1\n", "5")
+	check(bench, "no verdict", "echo 'the build is done'; exit 0\n", "5")
+	check(bench, "green, but a red status", "echo 'CHECK green'; exit 1\n", "5")
+	check(bench, "out of disk", "echo 'x: No space left on device'; echo 'CHECK red'; echo tests; exit 1\n", "5")
 	check(bench, "out of time", "sleep 300\n", "0")
 	check(bench, "its process is killed", "kill -KILL $(cat ../check-run/group)\nsleep 5\n", "5")
-	check(bench, "the suite changes a file", f"echo changed > notes; {green}", "5")
-	check(bench, "the suite changes a lock's toolchain and source", f"sed -i 's/rustc 1/rustc 2/; s/\"a\"/\"b\"/' lib/nikaia.lock; {green}", "5")
-	check(bench, "lower-std rewrites a file", "echo 'build green (1 s)'; echo 'lower-std red checked-in files rewritten: crates/a.rs crates/b.rs'; echo 'Gate: red lower-std'; exit 1\n", "5")
+	check(bench, "the check changes a file", f"echo changed > notes; {green}", "5")
+	check(bench, "the check changes a lock's toolchain and source", f"sed -i 's/rustc 1/rustc 2/; s/\"a\"/\"b\"/' lib/nikaia.lock; {green}", "5")
 	// A claim whose process is gone.
 	sh(work, "mkdir target/check-run; echo \"$(git rev-parse HEAD) lane lane docs/briefs/lane\" > target/check-run/run; echo 999999999 > target/check-run/pid")
 	check(bench, "a claim whose process is gone", green, "5")
-	sh(work, f"{late}; issue 14")
-	check(bench, "the suite changes a lock's toolchain only", f"sed -i 's/rustc 1/rustc 2/' lib/nikaia.lock; {green}", "5")
-	sh(work, f"{late}; issue 12")
+	sh(work, beside)
+	check(bench, "the check changes a lock's toolchain only", f"sed -i 's/rustc 1/rustc 2/' lib/nikaia.lock; {green}", "5")
+	sh(work, beside)
 	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")
 	sh(base, "chmod +x origin.git/hooks/pre-receive")
 	check(bench, "green, the mark's push refused", green, "5")
 	sh(base, "rm origin.git/hooks/pre-receive")
 	sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
-	sh(work, f"{late}; echo ours > notes; issue 13")
+	sh(work, f"{issue}; echo ours > notes; issue 3")
 	check(bench, "a conflict with develop", green, "5")
 }

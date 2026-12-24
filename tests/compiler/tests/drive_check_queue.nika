@@ -1,10 +1,11 @@
 // scripts/drive.nika's queue with the lanes' marks (#4838; owner, 2026-12-24):
-// `--queue-list` shows each lane's marked commit, how long it waits and what
-// lies beyond it, in the order work is taken in: collected marks that waited
-// three days, the lanes' marks, the other collected ones, unmarked lanes, what
-// landed. A mark whose `checked-at/<name>` names another commit was not set by
-// the driver and is none. `--queue-merge DIR LANE@checked` merges the marked
-// commit, not the lane's tip. In a temp repository with a bare remote.
+// `--queue-list` shows each lane's marked commit, the develop commit in it, how
+// long it waits and what lies beyond it, in the order work is taken in:
+// priority packages, marks with the newest develop first, unmarked lanes, what
+// landed. A mark of the old form, without a develop commit, is none; so is one
+// whose `checked-at/<name>` names another commit. `--queue-merge DIR
+// LANE@checked` merges the marked commit, not the lane's tip. In a temp
+// repository with a bare remote.
 use std::env
 use std::fs
 use std::process
@@ -58,8 +59,8 @@ fn main() throws {
 	println(drive(work, ["--queue-list"]))
 	// `issue N` commits a finished issue, `mark NAME KIND HOURS` marks HEAD as
 	// drive_check_mark does, HOURS ago.
-	let defs = "issue() { echo \"$1\" > \"issue$1\"; git add -A; git commit -q -m \"issue $1\" -m \"Fixes #$1\"; }; mark() { at=$(GIT_COMMITTER_DATE=\"$(( $(date +%s) - $3 * 3600 )) +0000\" git commit-tree $(git hash-object -w -t tree /dev/null) -m \"checked $2 $(git rev-parse HEAD)\"); git push -q origin +HEAD:refs/heads/checked/$1 +$at:refs/heads/checked-at/$1; }; on() { git checkout -q -B $1 origin/develop; }"
-	sh(work, f"{defs}; on plain; issue 1; issue 2; git push -q origin plain:queue/plain")
+	let defs = "issue() { echo \"$1\" > \"issue$1\"; git add -A; git commit -q -m \"issue $1\" -m \"Fixes #$1\"; }; mark() { at=$(GIT_COMMITTER_DATE=\"$(( $(date +%s) - $3 * 3600 )) +0000\" git commit-tree $(git hash-object -w -t tree /dev/null) -m \"checked $2 $(git rev-parse HEAD)$(test \"$2\" = old || echo \" $(git merge-base HEAD origin/develop)\")\"); git push -q origin +HEAD:refs/heads/checked/$1 +$at:refs/heads/checked-at/$1; }; on() { git checkout -q -B $1 origin/develop; }"
+	sh(work, f"{defs}; on plain; export GIT_COMMITTER_DATE=\"$(( $(date +%s) - 3600 )) +0000\"; issue 1; issue 2; git push -q origin plain:queue/plain")
 	sh(work, f"{defs}; on young; issue 3; mark young lane 5; git push -q origin young:queue/young")
 	sh(work, f"{defs}; on old; issue 4; mark old lane 30; issue 5; echo more > more; git add -A; git commit -q -m 'work without an issue'; issue 6; git push -q origin old:queue/old")
 	sh(work, f"{defs}; on fresh; issue 7; mark fresh collected 50")
@@ -67,6 +68,10 @@ fn main() throws {
 	sh(work, f"{defs}; on byhand; issue 9; mark byhand lane 1; issue 10; git push -q origin byhand:queue/byhand +byhand:checked/byhand")
 	sh(work, f"{defs}; on clash; echo clash > notes; git commit -q -am 'the clash work'; mark clash lane 2; git push -q origin clash:queue/clash")
 	sh(work, f"{defs}; on spent; issue 11; mark spent lane 90; git push -q origin spent:queue/spent; git checkout -q develop; git merge -q --ff-only spent; echo develop > notes; git commit -q -am 'develop moves'; git push -q origin develop")
+	// On the develop that moved: the newest one, though its mark is the youngest.
+	sh(work, f"{defs}; on newest; issue 12; mark newest collected 1")
+	sh(work, f"{defs}; on oldform; issue 13; mark oldform old 1; git push -q origin oldform:queue/oldform")
+	sh(work, f"{defs}; on urgent; issue 14; git push -q origin urgent:queue/24.12.priority.repair; issue 15; git push -q origin urgent:queue/24.12-2; issue 16; git push -q origin urgent:queue/24.12.priority")
 	println("== the queue with marks")
 	println(drive(work, ["--queue-list"]))
 	println("== the marked commits, not the tips")

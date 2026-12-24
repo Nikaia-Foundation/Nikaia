@@ -179,8 +179,8 @@ several runs: take as much of its *To build* as the run holds, in order.
   `lower-std` and its fixpoint when a `tools/*.nika` changed, `cargo fmt --all`,
   `cargo clippy --all-targets -- -D warnings` when Rust changed, and
   `nikaia run scripts/pre-push.nika`. No `gate.nika`, no push: after your commit the
-  driver runs its short checks and pushes when they are green; the complete
-  suite it runs from time to time for the lane's work together
+  driver runs its short checks and pushes when they are green; it runs them
+  again on the lane's work merged with `develop`, for the lane's mark
   (`docs/supervisor.md`, *The checked mark*). When either is red,
   a QA agent gets your brief and report and fixes forward. So your report
   must say plainly what you changed and why: it is what QA reads. A guard
@@ -191,7 +191,7 @@ several runs: take as much of its *To build* as the run holds, in order.
   `benches/work.baseline` or `benches/perf.baseline` is never raised, by hand
   or `--bless`; more work is fixed in the code, or `Result: blocked` with the
   measurement and `Needs: owner decision`.
-* **Never run the full suite yourself**: the driver does.
+* **Never run the full suite yourself**: CI does.
   Measure (callgrind, counts) only when your order has a *Measure* line, and
   then on one file or a small program, never on a whole `lower-std` or a test
   run. An order with a stop threshold ("more than 25 %, stop") is measured
