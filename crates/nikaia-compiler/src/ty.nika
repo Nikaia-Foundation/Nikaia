@@ -2048,7 +2048,8 @@ pub struct FnContract {
 	/// pushes `t.clone()` into `mut out`, `ts:out:` where it is one
 	/// `.clone()` of the whole into `out`. A caller that hands such a
 	/// parameter a value made for the call is warned. Worked out from the
-	/// body for this unit's own functions, with `keeps`; not spelled.
+	/// body with `keeps`, and written to the ledger for the callers in
+	/// another package.
 	pub copies_whole: Vec[String],
 	/// **The parameters its result is a copy of a run of** (ADR-views-v5
 	/// D35, #4059): `t,A,B,K` where the body copies `t[A..<B]` into a list
@@ -2057,8 +2058,9 @@ pub struct FnContract {
 	/// `@p` for a parameter `p`, `#n` for a whole number written out, or
 	/// `len` for `t.len()`; `K` is `incl` where the end is included. A
 	/// caller where no program could tell the copy from the run reads the
-	/// run in place and is warned (`NK2310`). Worked out from the body for
-	/// this unit's own functions, with `keeps`; not spelled.
+	/// run in place and is warned (`NK2310`). Worked out from the body with
+	/// `keeps`, and written to the ledger for the callers in another
+	/// package.
 	pub copies_run: Vec[String],
 	/// **The kept parameters only a value built in the body holds while it
 	/// stays there** (ADR-views-v5 D5, #3940): a struct, list or tuple
