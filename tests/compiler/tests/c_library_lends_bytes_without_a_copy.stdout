@@ -1,0 +1,5 @@
+build: exit 0
+size: 1000000, copies 0
+feed: copies 0
+keep: 1000007, copies 1
+host: exit 0

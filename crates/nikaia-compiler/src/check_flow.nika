@@ -683,6 +683,9 @@ pub struct CheckFlow {
 	/// read follows work in the text's own buffer. So do the calls of a
 	/// method with a consuming twin (D42), each with the name narrated.
 	pub replaces: Vec[(CheckClone, String)],
+	/// **The calls that may hand their list to an owned version**
+	/// (ADR-views-v5 D36, #4760), asked where the body ends.
+	pub rebuild_calls: Vec[CheckRebuildCall],
 	/// **A part of a list's element put into a tuple** (#3516), by the
 	/// part's node, with the `NK1131` it draws, asked where the body ends:
 	/// only a part no view slot lent (`lent_reads`, `text_parts`,
@@ -983,6 +986,7 @@ impl CheckFlow {
 			replaces: [],
 			element_parts_in_tuples: [],
 			lone_texts: collections::BTreeSet(),
+			rebuild_calls: [],
 			last_walks: collections::BTreeMap(),
 			clone_owners: collections::BTreeSet(),
 			place_clones: [],

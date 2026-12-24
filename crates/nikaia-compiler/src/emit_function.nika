@@ -1286,6 +1286,8 @@ impl EmitState {
 					let pname = emit_text(world, each.name)
 					let at = k + recv
 					let changes = self.emit_fn_changes(key, pname)
+					// **An owned version takes its list by value** (D36).
+					let handed = walk.owned_param == pname
 					// **A `T?` the body only reads is the option of a view**
 					// (#1256): `Option<&T>`, `Option<&str>`, as `ref T?` is
 					// written, so a caller hands `Some("lit")` or `s.as_deref()`.
@@ -1319,7 +1321,7 @@ impl EmitState {
 						} else {
 							reference = "&mut "
 						}
-					} else if self.emit_fn_lends(world, key, at) && !written_as_a_view {
+					} else if self.emit_fn_lends(world, key, at) && !written_as_a_view && !handed {
 						if !is_source && emit_store_source(stores, pname) {
 							reference = "&'a "
 						} else if lifted {
@@ -1333,7 +1335,7 @@ impl EmitState {
 					if lifted && emit_store_source(stores, pname) {
 						source_stored = true
 					}
-					let read_only = changes || self.emit_fn_lends(world, key, at)
+					let read_only = changes || (self.emit_fn_lends(world, key, at) && !handed)
 					// **A list of views handed over into a `mut` place**
 					// (ADR-tether-v1 D27, #2924): `v: Vec<&str>` pushed into
 					// `all: &mut Vec<Vec<&'a str>>` is written over that `'a`.
@@ -1982,6 +1984,11 @@ impl EmitState {
 				if walk.instance {
 					emitted = f"{emitted}__atomic"
 				}
+				// **The owned version** (ADR-views-v5 D36, #4760).
+				let owned_version = walk.owned_param != ""
+				if owned_version {
+					emitted = f"{emitted}{REBUILDS_OWNED}"
+				}
 				if emitted == "__nikaia_main" {
 					host.set_main_params(params)
 				}
@@ -2008,7 +2015,10 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.specialising != null || walk.instance || walk.value_copy != null {
+				if walk.specialising != null
+					|| walk.instance
+					|| walk.value_copy != null
+					|| owned_version {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
 				}
@@ -2016,6 +2026,18 @@ impl EmitState {
 				// D35, #4059): where every call is a view, nothing calls it.
 				if !(self.own_contracts.functions.get(key)?.copies_run?.is_empty() ?? true) {
 					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
+				// **Where every call takes the owned version**, nothing calls
+				// the lent one, and the program holds it no more (D36).
+				if !owned_version && !has_owner && self.facts.owned_calls.contains(own_name) {
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
+				// The result's empty `let` is written over by the walk, and a
+				// version another file may call is not called by all of them.
+				if owned_version {
+					out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n")
 					out.push(pad)
 				}
 				// **A function takes the parameters the program wrote** (#459).
@@ -2075,6 +2097,7 @@ impl EmitState {
 				// ADR-proof-kani-v1 D3).
 				let mut harness: String? = null
 				if self.kani != null
+					&& !owned_version
 					&& depth == 0
 					&& !has_owner
 					&& receiver == null
@@ -2130,6 +2153,7 @@ impl EmitState {
 					&& !has_owner
 					&& walk.specialising == null
 					&& !walk.instance
+					&& !owned_version
 					&& pausing == ""
 					&& checks.is_empty()
 					&& params.len() == args.len()

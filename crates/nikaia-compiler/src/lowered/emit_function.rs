@@ -596,6 +596,7 @@ impl EmitState {
                     let pname = emit_text(world, each.name);
                     let at = k + recv;
                     let changes = self.emit_fn_changes(&key, &pname);
+                    let handed = walk.owned_param == pname;
                     let lent_option = !changes && each.ty.is_nullable && (!each.ty.is_view || each.ty.either) && !each.ty.is_slice && (*each.ty.code).is_none() && self.emit_fn_lends(world, &key, at);
                     let written_as_a_view = lent_option || self.emit_fn_written_as_view(&key, at);
                     let mut ty = each.ty.clone();
@@ -606,9 +607,9 @@ impl EmitState {
                     }
                     let lifted = is_source && shared && !source_nested;
                     let mut reference: String = String::from("");
-                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view { if !is_source && emit_store_source(&stores, &pname) { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
+                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
                     if lifted && emit_store_source(&stores, &pname) { source_stored = true; }
-                    let read_only = changes || self.emit_fn_lends(world, &key, at);
+                    let read_only = changes || self.emit_fn_lends(world, &key, at) && !handed;
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
                     let mut how = self.emit_how(&sig, each.name, &pname, viewed, read_only);
                     if ty.is_view && self.emit_store_nested(world, &args, &stores, each) { how = EmitLifetimes::Inner; }
@@ -897,6 +898,8 @@ impl EmitState {
                     None => { },
                 }
                 if walk.instance { emitted = format!("{}__atomic", emitted); }
+                let owned_version = walk.owned_param != "";
+                if owned_version { emitted = format!("{}{}", emitted, REBUILDS_OWNED); }
                 if emitted == "__nikaia_main" { host.set_main_params(&params); }
                 let mut declared_pausing = false;
                 if has_declared_by && !is_bridged { declared_pausing = self.emit_fn_declared_pausing(&format!("{}::{}", declared_by, own_name)); }
@@ -907,7 +910,7 @@ impl EmitState {
                     out.push("#[cfg(test)]\n");
                     out.push(&pad);
                 }
-                if walk.specialising.is_some() || walk.instance || walk.value_copy.is_some() {
+                if walk.specialising.is_some() || walk.instance || walk.value_copy.is_some() || owned_version {
                     out.push("#[allow(non_snake_case)]\n");
                     out.push(&pad);
                 }
@@ -916,6 +919,14 @@ impl EmitState {
                     None => None,
                 }, || true) {
                     out.push("#[allow(dead_code)]\n");
+                    out.push(&pad);
+                }
+                if !owned_version && !has_owner && self.facts.owned_calls.contains(nikaia_std::index::as_text(&own_name)) {
+                    out.push("#[allow(dead_code)]\n");
+                    out.push(&pad);
+                }
+                if owned_version {
+                    out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n");
                     out.push(&pad);
                 }
                 if unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, recv) } > 7 {
@@ -948,7 +959,7 @@ impl EmitState {
                 let mut check_lines: String = String::from("");
                 for each in checks.iter() { check_lines.push_str(&emit_call_failed_check(each)); }
                 let mut harness: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(world, host, written, body) {
+                if self.kani.is_some() && !owned_version && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(world, host, written, body) {
                     let contract = self.kani_contract(world, &key, &emitted, &checks, &params, &args, &ret);
                     if contract.2 {
                         out.push(&contract.0);
@@ -965,7 +976,7 @@ impl EmitState {
                 let kani_lets_outer = walk.kani_lets.copy_owned();
                 walk.kani_lets = collections::BTreeMap::new();
                 let mut pending: Option<&'static str> = None;
-                let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
+                let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && !owned_version && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
                 let outer_here = walk.here_block;
                 if value_lets != "" {
                     out.push("#[allow(unused_braces)]\n");
