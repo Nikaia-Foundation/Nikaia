@@ -25,7 +25,7 @@ WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
 12 queues, 10 pairs: 2 clash in sources, 0 only in generated files
 exit 0
 nothing moved: true
-== queue_clash late
+== queue_clash --with origin/red/batch-2 late
 WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
 DEVELOP late: 1 sources
 12 queues, 10 pairs: 0 clash in sources, 0 only in generated files
@@ -33,7 +33,7 @@ exit 0
 == queue_clash --no-fetch landed
 landed has no queue ahead of develop
 WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
-12 queues, 0 pairs: 0 clash in sources, 0 only in generated files
+11 queues, 0 pairs: 0 clash in sources, 0 only in generated files
 exit 0
 == queue_clash --sideways
 usage: nikaia run scripts/queue_clash.nika -- [--no-fetch] [--with REF]... [LANE...]

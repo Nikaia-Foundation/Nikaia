@@ -1,0 +1,54 @@
+// ADR-327 D18, *Built whole in the turn* (#4778): a boxed field a literal
+// leaves out takes its default, whose box is made outside the turn. The value
+// keeps its drop at the turn's end, which gives that box back. A scalar left
+// out has no box. The thread's bytes in use (ADR-400 D2) are the same after
+// each loop as before it.
+use std::mem
+
+struct Cell { value: i64, weight: i64 = 2, next: Cell? = null }
+
+/// `next` is left out.
+fn one(value: i64) -> Cell sync {
+	return Cell { value: value }
+}
+
+/// `next` is left out inside the returned literal.
+fn two(value: i64) -> Cell sync {
+	return Cell { value: value, next: Cell { value: 1 } }
+}
+
+/// Only the scalar is left out.
+fn given(value: i64) -> Cell sync {
+	return Cell { value: value, next: null }
+}
+
+fn read(cell: ref Cell) -> i64 sync {
+	return match cell.next {
+		null => cell.value * cell.weight,
+		more => cell.value * cell.weight + read(more),
+	}
+}
+
+fn main() throws {
+	let mut total = 0
+	let first = mem::usage()
+	for i in 0..<1000 {
+		let cell = one(i)
+		total = total + read(cell)
+	}
+	let second = mem::usage()
+	for i in 0..<1000 {
+		let cell = two(i)
+		total = total + read(cell)
+	}
+	let third = mem::usage()
+	for i in 0..<1000 {
+		let cell = given(i)
+		total = total + read(cell)
+	}
+	let last = mem::usage()
+	println(f"read: {total}")
+	println(f"left out: {second - first}")
+	println(f"left out inside: {third - second}")
+	println(f"all given: {last - third}")
+}

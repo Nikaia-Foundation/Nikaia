@@ -164,6 +164,7 @@ impl EmitState {
             out.push(&self.emit_stmt_late_puts(walk, &scope.function, stmt.span.start as i64));
             self.emit_view_list_drops(out, stmt.span.start as i64);
             self.emit_view_list_rebinds(out, stmt.span.start as i64);
+            self.emit_unwalked_after(out, stmt.span.start as i64);
             out.push("\n");
             if framed && i < last && (walk.async_rests.len() as i64) > base {
                 let line = emit_async_line(&walk.async_gates);

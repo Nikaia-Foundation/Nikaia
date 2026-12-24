@@ -3,9 +3,8 @@
 The owner's decision (2026-10-28): self-hosting is finished as a **complete
 bootstrap**. At most two parallel move lanes, one lane for lowering defects,
 one for compiler bugs; parallelism that lowers quality is counterproductive,
-and token cost counts. This file is the plan; the supervisor's *State*
-(`docs/supervisor.md`) and the plan rows (`docs/selfhosting-plan.md`) stay
-where they are and point here.
+and token cost counts. This file is the plan; the plan rows are in
+`docs/selfhosting-plan.md`.
 
 **Paused for the specification (owner, 2026-11-03, #1214).** The bootstrap
 waits while the compiler catches up with the specification. Two language

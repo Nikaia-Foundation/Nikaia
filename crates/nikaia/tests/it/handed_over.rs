@@ -60,12 +60,14 @@ const PERSON: &str = "struct Person {\n    name: String,\n}\n\n";
 
 #[test]
 fn a_value_pushed_is_given_away() {
+    // A read after the push is read where the value landed
+    // (ADR-views-v5 D37), so what gives it away twice is a second push.
     one_refusal(
         "fn main() throws {\n\
          \x20   let mut xs: Vec[String] = []\n\
          \x20   let name: String = f\"b\"\n\
          \x20   xs.push(name)\n\
-         \x20   println(name)\n\
+         \x20   xs.push(name)\n\
          }\n",
         "`name` again, but it was passed to `push`, which keeps it",
     );
@@ -420,8 +422,8 @@ fn the_text_form_of_text_is_the_text() {
 /// loop's `more.len()` was taken for a read of the first loop's `more`. It was
 /// found when a `catch` began to have a type, so `packages/http`'s
 /// `connection.read() catch { return }` was data at last. A `let` gives the
-/// name a value again, as an assignment does; a real read after a hand-over is
-/// still refused.
+/// name a value again, as an assignment does; a second hand-over of one value
+/// is still refused.
 #[test]
 fn a_name_bound_again_is_not_the_one_handed_over() {
     let source = |tail: &str| {
@@ -453,7 +455,7 @@ fn a_name_bound_again_is_not_the_one_handed_over() {
     assert!(refused(source("")).is_empty(), "{:?}", refused(source("")));
 
     let reused = refused(source(
-        "    let kept = next() catch { return }\n    all.push(kept)\n    println(f\"{kept.len()}\")\n",
+        "    let kept = next() catch { return }\n    all.push(kept)\n    all.push(kept)\n",
     ));
     assert_eq!(reused.len(), 1, "{reused:?}");
     assert!(reused[0].contains("`kept`"), "{reused:?}");

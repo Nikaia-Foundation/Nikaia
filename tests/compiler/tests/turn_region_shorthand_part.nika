@@ -1,0 +1,65 @@
+// ADR-327 D18, *Built whole in the turn* (#4777): a field's shorthand,
+// `Node { left, right }`, is a part like `left: left`. One that holds a
+// parameter's tree keeps the drop at the turn's end, else its pages stay held.
+// The thread's bytes in use (ADR-400 D2) are the same after each loop as
+// before it.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node { left: Tree, value: i64, right: Tree },
+}
+
+/// The parameter's tree by its shorthand.
+fn wrap(left: Tree) -> Tree sync {
+	return Tree::Node { left, value: 1, right: Tree::Leaf }
+}
+
+/// The same in a constructor inside the returned one.
+fn wrap_inside(right: Tree) -> Tree sync {
+	return Tree::Node {
+		left: Tree::Node { left: Tree::Leaf, value: 1, right },
+		value: 2,
+		right: Tree::Leaf,
+	}
+}
+
+/// A scalar by its shorthand, beside parts built here.
+fn build(value: i64) -> Tree sync {
+	if value == 0 { return Tree::Leaf }
+	return Tree::Node { left: build(value - 1), value, right: build(value - 1) }
+}
+
+fn sum(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 0 }
+		Tree::Node { left, value, right } => { return sum(left) + value + sum(right) }
+	}
+}
+
+fn built() -> (i64, i64) {
+	let before = mem::usage()
+	let mut total = 0
+	for _ in 0..<100 {
+		total = total + sum(build(5))
+	}
+	return (total, mem::usage() - before)
+}
+
+fn from_outside() -> (i64, i64) {
+	let base = Tree::Node { left: Tree::Leaf, value: 3, right: Tree::Leaf }
+	let before = mem::usage()
+	let mut total = 0
+	for _ in 0..<100 {
+		total = total + sum(wrap(base.clone()))
+		total = total + sum(wrap_inside(base.clone()))
+	}
+	return (total, mem::usage() - before)
+}
+
+fn main() throws {
+	let (total, held) = built()
+	println(f"built here: {total}, held after the loop: {held}")
+	let (total_outside, held_outside) = from_outside()
+	println(f"from outside: {total_outside}, held after the loop: {held_outside}")
+}

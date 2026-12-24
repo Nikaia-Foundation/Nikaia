@@ -773,6 +773,13 @@ pub struct CheckFlow {
 	/// `changes_bound` its walk added. An outer statement replaces one nested
 	/// in it that starts at the same byte.
 	pub statement_changes: collections::BTreeMap[i64, (i64, i64, i64)],
+	/// The pushes of the body whose value may be read where it landed
+	/// (ADR-views-v5 D37), decided where the body ends (`landed_reads_decided`).
+	pub landings: Vec[Landing],
+	/// The reads, by their place in `reads_on_paths`, that are the element's...
+	pub landed_reads: collections::BTreeSet[i64],
+	/// ...and those that are not because a statement before them ended it.
+	pub landed_ends: collections::BTreeMap[i64, LandedEnd],
 }
 
 /// **A lookup's proof or a lane read's bound that rests on `let mut`
@@ -1034,6 +1041,9 @@ impl CheckFlow {
 			task_names: collections::BTreeMap(),
 			pool_moves: [],
 			statement_changes: collections::BTreeMap(),
+			landings: [],
+			landed_reads: collections::BTreeSet(),
+			landed_ends: collections::BTreeMap(),
 		}
 	}
 }

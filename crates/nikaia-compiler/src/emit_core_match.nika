@@ -2069,6 +2069,10 @@ impl EmitState {
 			out.push(if self.facts.changed_scrutinees.contains(node_key(value)) { "&mut " } else {
 				"&"
 			})
+		} else if self.emit_owned_subject(world, walk, value) {
+			// An owned version looks at its tree, as the lent one does, and an arm
+			// that works in its boxes takes it apart (ADR-views-v5 D36, #577).
+			out.push("&")
 		}
 		let subject_flow = flow with { subject_copies: emit_match_is_match(value) }
 		emit_match_subject(
@@ -2107,6 +2111,13 @@ impl EmitState {
 				out.push("#[allow(unreachable_patterns)] ")
 			}
 			let key = node_key(arm.body)
+			// **An arm of an owned version that works in the boxes of its tree**
+			// (ADR-views-v5 D36, #577).
+			if self.facts.tree_arms.contains_key(key)
+				&& self.emit_owned_subject(world, walk, value) {
+				self.emit_owned_arm(world, walk, out, host, value, arm, depth.wrapping_add(1), flow, scope)
+				continue
+			}
 			// **An arm that takes a part out of a `mut` parameter works on the value
 			// taken out of the place** (ADR-views-v5 D33, #576): the place holds a
 			// stand-in meanwhile, the arm binds the parts by value, and writes the

@@ -70,7 +70,7 @@ pub(crate) fn check_functions_listed(state: &CheckState, name: &str) -> Vec<Stri
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_functions_record_for(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, on: &str) {
+pub(crate) fn check_functions_record_for(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, on: &str) {
     let listing = check_functions_listed(&state, name);
     if listing.is_empty() { return; }
     for (parameter, one) in check_walk_pairs(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&name)) {
@@ -81,7 +81,7 @@ pub(crate) fn check_functions_record_for(state: &mut CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_functions_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &str) {
+pub(crate) fn check_functions_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str) {
     let __keep_frame = nikaia_std::tether::Keep::new();
     let key = format!("{}::functions", on);
     if state.facts.type_fields.contains_key(nikaia_std::index::as_text(&key)) { return; }
@@ -356,7 +356,7 @@ pub(crate) fn check_fn_is_code(signature: &Signature, ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+pub(crate) fn check_fn_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let walked = match match state.walks_fields.get(nikaia_std::index::as_text(&name)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -371,7 +371,7 @@ pub(crate) fn check_fn_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> String {
+pub(crate) fn check_fn_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> String {
     let current: String = match match state.current.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -395,7 +395,7 @@ pub(crate) fn check_fn_own(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_is_open_call(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+pub(crate) fn check_fn_is_open_call(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     if state.flow.fn_copy.is_some() { return false; }
     match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); check_fn_own(state, world, func) != "" },
@@ -520,7 +520,7 @@ pub(crate) fn check_fn_given_lambda(found: &Ty, names: &[String]) -> CheckFnGive
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, span: &Span) -> CheckFnGiven {
+pub(crate) fn check_fn_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, span: &Span) -> CheckFnGiven {
     let named: String = match arg {
         Expr::Closure { params, types, .. } => {
             let mut names: Vec<String> = vec![];
@@ -558,7 +558,7 @@ pub(crate) fn check_fn_given<H: CheckHost>(state: &mut CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_record<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &str, fields: &[FieldContract]) {
+pub(crate) fn check_fn_record<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &str, fields: &[FieldContract]) {
     state.facts.type_kinds.insert(nikaia_std::block::Text::from(on.to_string()), String::from("Fn"));
     state.facts.type_parts.insert(nikaia_std::block::Text::from(on.to_string()), vec![nikaia_std::block::Text::from(on.to_string())]);
     state.facts.type_fields.insert(nikaia_std::block::Text::from(on.to_string()), fields.copy_owned());
@@ -569,7 +569,7 @@ pub(crate) fn check_fn_record<H: CheckHost>(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_record_result(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &str, ty: &Ty) {
+pub(crate) fn check_fn_record_result(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &str, ty: &Ty) {
     match ty {
         Ty::Fn { result, .. } => {
             let result = nikaia_std::boxed::open(result);
@@ -589,7 +589,7 @@ pub(crate) fn check_fn_answers_result(state: &CheckState, name: &str) -> bool {
     nikaia_std::list::contains(&bounds, &"Fn") || nikaia_std::list::contains(&bounds, &"$Fn")
 }
 
-pub(crate) fn check_fn_asked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> Option<(String, String)> {
+pub(crate) fn check_fn_asked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> Option<(String, String)> {
     if segments.len() == 2 { return Some((nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }).to_string()))); }
     if segments.len() == 3 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && check_fn_answers_result(state, world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { return Some((format!("{}::result", world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) }).to_string()))); }
     None
@@ -621,14 +621,14 @@ pub(crate) fn check_fn_filled_contract(contract: &FnContract, walked: &str, by: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_fn_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: String, call: i64, contract: &FnContract, args: &[Expr], span: &Span) -> FnContract {
+pub(crate) fn check_fn_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: String, call: i64, contract: &FnContract, args: &[Expr], span: &Span) -> FnContract {
     if check_fn_walked(&state, world, &name).is_empty() { return contract.clone(); }
     check_core_walked_call(state, world, host, name, call, contract, args, None, span)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_fn_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, parameter: &str, arg: &Expr, span: &Span) -> ((String, Vec<FieldContract>), Option<Ty>) {
+pub(crate) fn check_fn_part<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, parameter: &str, arg: &Expr, span: &Span) -> ((String, Vec<FieldContract>), Option<Ty>) {
     let mut part: String = String::from("");
     let mut on: String = String::from("");
     let mut fields: Vec<FieldContract> = vec![];
@@ -668,10 +668,10 @@ pub(crate) fn check_fn_part<H: CheckHost>(state: &mut CheckState, world: &CheckW
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn no_function_for_fn(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, parameter: &str, arg: &Expr, span: &Span) { self.findings.push(check_refusal("NK1164", span, format!("`{}` needs a `Fn` here, but `{}` isn't one.", key, arith_shown(&written_expression(world.words, arg))), vec![format!("`[{}: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly.", parameter)], Some(String::from("Pass a lambda, or a function by its name.")))); }
+    pub(crate) fn no_function_for_fn(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, parameter: &str, arg: &Expr, span: &Span) { self.findings.push(check_refusal("NK1164", span, format!("`{}` needs a `Fn` here, but `{}` isn't one.", key, arith_shown(&written_expression(world.words, arg))), vec![format!("`[{}: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly.", parameter)], Some(String::from("Pass a lambda, or a function by its name.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_function_of_untold_types(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, arg: &Expr, span: &Span) {
+    pub(crate) fn a_function_of_untold_types(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, arg: &Expr, span: &Span) {
         let shown = arith_shown(&written_expression(world.words, arg));
         let mut message = format!("The compiler can't tell what type `{}` of `{}` is.", parameter, shown);
         let mut help = format!("Write the parameter's type: `fn({}: T) {{ … }}`.", parameter);

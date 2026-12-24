@@ -91,27 +91,27 @@ the reference. A `ref` written at the call is refused as unnecessary
 
 ## Handing a value over
 
-A function that keeps what it is given, here by putting it into a list, takes the value over.
-After the call the value belongs to the list, and the caller's name for it is gone:
+A function that keeps what it is given, here by putting it into a field, takes the value over.
+After the call the value belongs to the team, and the caller's name for it is gone:
 
 ```nika
 struct Person { name: String, age: int }
+struct Team { lead: Person }
 
-fn enrol(mut team: Vec[Person], keep p: Person) {
-    team.push(p)
+fn led_by(keep p: Person) -> Team {
+    return Team { lead: p }
 }
 
 fn main() throws {
     let ada = Person { name: "Ada", age: 36 }
-    let mut team: Vec[Person] = []
-    enrol(team, ada)
-    println(team.len())
+    let team = led_by(ada)
+    println(team.lead.name)
     println(ada.name)               // does not compile: NK2105
 }
 ```
 
 ```text
-error[NK2105]: You're using `ada.name`, but `ada` was passed to `enrol`, which keeps it.
+error[NK2105]: You're using `ada.name`, but `ada` was passed to `led_by`, which keeps it.
    --> main.nika:12:5
     |
  12 |     println(ada.name)               // does not compile: NK2105
@@ -122,8 +122,8 @@ error[NK2105]: You're using `ada.name`, but `ada` was passed to `enrol`, which k
     = help: If both need it, hand over a copy: `ada.clone()`.
 ```
 
-If both places need the value, the program says so with `.clone()`, and the list gets a copy
-of its own. On the last use, no copy is needed:
+If both places need the value, the program says so with `.clone()`, and the one that keeps it
+gets a copy of its own. On the last use, no copy is needed:
 
 ```nika
 struct Person { name: String, age: int }
@@ -152,7 +152,10 @@ and copied wherever they are used, so there is nothing to hand over: `let age = 
 leaves `ada` whole.
 
 The same rule holds for a list you push into, a field you assign, and a `let` that gives the
-value a second name: each takes the value over.
+value a second name: each takes the value over. After a push the old name can still be read:
+it reads the element where it now lies in the list, and nothing is copied. That ends when the
+list changes in another way than by a push at its end, is handed over, or ends; a read after
+that is `NK2105`.
 
 **Specification:** [Part I, §6.5 References and borrowing](../docs/specification/10-nikaia-light.md#65-references-and-borrowing)
 
