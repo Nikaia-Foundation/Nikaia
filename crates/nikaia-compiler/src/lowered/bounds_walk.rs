@@ -2710,6 +2710,10 @@ pub(crate) fn bounding_fits_asked<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
                 return true;
             }
         }
+        if (facts.facts.len() as i64) > most_facts() && bounding_proves_as(walk, facts, goal, &mut *ask, true) {
+            bounding_traced(walk, facts, goal, true, &mut *ask);
+            return true;
+        }
         if !relatives.is_empty() {
             relatives.insert(0, goal);
             goal = walk.arena.or(relatives);

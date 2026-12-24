@@ -594,7 +594,7 @@ impl EmitState {
                     }
                     let is_source = nikaia_std::index::or(source_at, || -1) == k || several_at.contains(&k);
                     let pname = emit_text(world, each.name);
-                    let at = k + recv;
+                    let at = unsafe { nikaia_std::proven::add::<i64>(k, recv) };
                     let changes = self.emit_fn_changes(&key, &pname);
                     let handed = walk.owned_param == pname;
                     let lent_option = !changes && each.ty.is_nullable && (!each.ty.is_view || each.ty.either) && !each.ty.is_slice && (*each.ty.code).is_none() && self.emit_fn_lends(world, &key, at);

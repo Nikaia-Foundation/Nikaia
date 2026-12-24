@@ -4953,6 +4953,13 @@ fn bounding_fits_asked(
 				return true
 			}
 		}
+		// **Once more with the wider facts** (ADR-prover-walk-v1 D7, #4881), as
+		// an index's goal: the nearest of a counter two branches change are
+		// its own turns, and the loop's condition is a farther one.
+		if facts.facts.len() > most_facts() && bounding_proves_as(walk, facts, goal, ask, true) {
+			bounding_traced(walk, facts, goal, true, ask)
+			return true
+		}
 		// Left open: a loop's invariant may prove either goal (ADR-prover-loops-v1 D2).
 		if !relatives.is_empty() {
 			relatives.insert(0, goal)
