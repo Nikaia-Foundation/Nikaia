@@ -1,0 +1,23 @@
+struct Block { stmts: Vec[i64] }
+enum Item { If { cond: i64, other: Block? }, None }
+struct Held { item: Item }
+fn add(mut b: Block) { b.stmts.push(7) }
+fn go(mut h: Held) {
+	match h.item {
+		Item::If { other, .. } => {
+			if other != null {
+				add(other)
+				other.stmts.push(8)
+			}
+		},
+		else => {},
+	}
+}
+fn main() throws {
+	let mut h = Held { item: Item::If { cond: 1, other: Block { stmts: [1] } } }
+	go(h)
+	match h.item {
+		Item::If { cond, other } => println(f"{cond} {(other ?? Block { stmts: [] }).stmts.len()}"),
+		else => println("n"),
+	}
+}

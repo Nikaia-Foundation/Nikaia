@@ -57,7 +57,7 @@ fn main() throws {
 	}
 	println(f"shared: built {shared.code}; {recorded(log, at)}")
 
-	let mut own = env.clone()
+	let mut own = env
 	own.push(("CARGO_TARGET_DIR", f"{at}/own"))
 	let asked = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(own).run()
 	if asked.code != 0 {

@@ -41,7 +41,7 @@ impl PrTrivia {
         }
         if !self.doc_live || self.doc_reaches != start { self.doc = String::from(""); }
         if !self.doc.is_empty() { self.doc.push_str("\n"); }
-        let line = if rest.starts_with(' ') { nikaia_std::block::Text::from(nikaia_std::index::or(rest.strip_prefix(' '), || "").to_string()) } else { nikaia_std::block::Text::from(rest.to_string()) };
+        let line = if rest.starts_with(' ') { nikaia_std::block::Text::from(nikaia_std::index::or(rest.strip_prefix(' '), || "").to_string()) } else { rest };
         self.doc.push_str(&line);
         self.doc_end = end;
         self.doc_reaches = end;

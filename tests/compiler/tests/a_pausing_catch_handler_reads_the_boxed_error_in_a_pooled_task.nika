@@ -1,5 +1,5 @@
 // **A pausing catch handler that reads the boxed error builds in a pooled
-// task** (#1725, ADR-326 D8): `error.message()` borrows the box before the
+// task** (#1725, ADR-net-serve-v1 D13): `error.message()` borrows the box before the
 // pause, and the task still goes to the pool: there is one build, every
 // task `Send` (ADR-threads-v3 D1).
 use std::time

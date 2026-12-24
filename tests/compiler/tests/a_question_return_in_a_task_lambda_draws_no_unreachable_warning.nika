@@ -1,0 +1,12 @@
+use std::channel
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[i64](1)
+	let a = async(detached) fn {
+		let got = rx.recv() ?? return 0
+		return got
+	}
+	tx.send(7)
+	println("started")
+	println(f"{a.join()}")
+}

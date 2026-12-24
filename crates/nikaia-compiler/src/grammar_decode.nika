@@ -191,7 +191,7 @@ fn gr_shaped(tag: String, mut at: GrCursor) -> BuildValue? {
 	} else if tag == "b" {
 		return BuildValue::Bool(at.word() == "true")
 	} else if tag == "c" {
-		// **A `std` type as its constructor and the parts it takes** (ADR-318
+		// **A `std` type as its constructor and the parts it takes** (ADR-option-default-v1
 		// D5): `(c time::Duration::new (i 30) (i 0))`.
 		let constructor = at.word()
 		let parts = gr_items(at)

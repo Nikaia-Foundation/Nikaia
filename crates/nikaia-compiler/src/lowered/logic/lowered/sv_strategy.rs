@@ -203,7 +203,7 @@ pub(crate) fn sv_strategy_table_row(table: &str, class: &str) -> String {
         let row = line.trim();
         if row.starts_with('#') { continue; }
         let (key, pipeline) = match row.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if AsRef::<str>::as_ref(&(key)) == AsRef::<str>::as_ref(&(class)) { return format!("{}", pipeline.trim()); }
+        if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(class)) { return format!("{}", pipeline.trim()); }
     }
     String::from("")
 }
@@ -261,7 +261,7 @@ pub(crate) fn sv_stage_apply(stage: &SvStage, p: &mut SvParams) -> bool {
     if stage.name == "cube" { p.cube = true; } else if stage.name == "hermite" || stage.name == "gomory" || stage.name == "turns" { p.cut_family = nikaia_std::block::Text::from(stage.name.to_string()); } else if stage.name == "encode" { p.encode = true; } else if stage.name == "lattice" { p.lattice = true; }
     for setting in stage.settings.iter() {
         let (name, value) = match setting.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&("stages")) || AsRef::<str>::as_ref(&(name)) == AsRef::<str>::as_ref(&("pipeline")) { return false; }
+        if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("stages")) || ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("pipeline")) { return false; }
         if !sv_params_set(p, name, value) { return false; }
     }
     true
@@ -963,7 +963,7 @@ pub(crate) fn sv_strategy_stages(arena: &TermArena, facts: &[i64], goal: i64, gi
             let used = sv_walk_units(walk.steps, &s.walk);
             match sv_strategy_model(arena, facts, goal, cnf, &walk) {
                 None => { },
-                Some(answer) => { return SvEngineRun { driven: SvDriven::Answer(answer), work: spent + used, path: sv_strategy_path(&path, "walk"), carried: vec![], stats: run.stats.clone(), hints: String::from("") }; },
+                Some(answer) => { return SvEngineRun { driven: SvDriven::Answer(answer), work: spent + used, path: sv_strategy_path(&path, "walk"), carried: vec![], stats: run.stats, hints: String::from("") }; },
             }
             spent += used;
             charged += used;
@@ -1023,7 +1023,7 @@ pub(crate) fn sv_strategy_stages(arena: &TermArena, facts: &[i64], goal: i64, gi
 
 pub(crate) fn sv_strategy_test_each(name: &str, source: &str) -> String {
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let script = match sv_smtlib_script(&nikaia_std::block::Text::from(source.to_string())) {
+    let script = match sv_smtlib_script(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
             reals = sorts.reals.copy_owned();
             s.clone()
@@ -1093,7 +1093,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let choice = sv_walk_test_smt("sat", "Int", &vec!["x", "y"], "(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n");
     let unsat = sv_walk_test_smt("unsat", "Int", &vec!["x", "y"], "(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n");
     let mut out: String = String::from("");
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("choice under steps: {}\n", sv_line(&nikaia_std::block::Text::from(choice.to_string()), "new:steps=300000"))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("choice under steps: {}\n", sv_line(&choice, "new:steps=300000"))));
     for (name, text) in [("dense", nikaia_std::block::Text::from(dense.to_string())), ("choice", choice), ("unsat", nikaia_std::block::Text::from(unsat.to_string()))] {
         let picked = sv_line(&text, "new");
         let staged = sv_line(&text, "new:stages=walk@250>lineality>search>walk");
@@ -1123,8 +1123,8 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let text = sv_walk_test_smt("unsat", "Int", &vec!["x", "y"], "(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n");
-    let at = sv_line(&nikaia_std::block::Text::from(text.to_string()), "new:pipeline=walk-first,table=false");
-    let above = sv_line(&nikaia_std::block::Text::from(text.to_string()), "new:pipeline=walk-first,cases=1048576,table=false");
+    let at = sv_line(&text, "new:pipeline=walk-first,table=false");
+    let above = sv_line(&text, "new:pipeline=walk-first,cases=1048576,table=false");
     let below = sv_line(&text, "new:pipeline=walk-first,cases=512,table=false");
     if !(at == "proved 257/walk+pre") { nikaia_std::abort::assertion_failed("assert(at == \"proved 257/walk+pre\")", None, &[("at", (&&nikaia_std::abort::Operand(&(at))).shown()), ]) };
     if !(above == at) { nikaia_std::abort::assertion_failed("assert(above == at)", None, &[("above", (&&nikaia_std::abort::Operand(&(above))).shown()), ("at", (&&nikaia_std::abort::Operand(&(at))).shown()), ]) };
@@ -1134,7 +1134,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let text = sv_walk_test_smt("unsat", "Int", &vec!["x", "y"], "(assert (or (< x 0) (> x 5)))\n(assert (or (< y 0) (> y 5)))\n(assert (= (+ x y) 2))\n(assert (<= (- x y) 4))\n(assert (<= (- y x) 4))\n");
-    let sampled = sv_line_stats(&nikaia_std::block::Text::from(text.to_string()), "new:stages=walk@100>search,table=false,log=true", true);
+    let sampled = sv_line_stats(&text, "new:stages=walk@100>search,table=false,log=true", true);
     let lines = sampled.split("\n").collect::<Vec<_>>();
     if !(lines.len() == 3) { nikaia_std::abort::assertion_failed("assert(lines.len() == 3)", None, &[("lines.len()", (&&nikaia_std::abort::Operand(&(lines.len() as i64))).shown()), ]) };
     let log = nikaia_std::index::or((*(&lines[2])).strip_prefix("hints: "), || "");

@@ -895,7 +895,7 @@ pub fn project_tests_promote_known(
 		}
 		match project_tests_moved(program, root) {
 			null => moved.push((program.name.clone(), issues)),
-			why => stuck.push((program.name.clone(), why ?? "")),
+			why => stuck.push((program.name.clone(), why)),
 		}
 	}
 	let total = programs.len()
@@ -1425,8 +1425,8 @@ pub trait ProjectTestsProgramHost {
 	/// program that spawns `nikaia` sees the warnings it tests.
 	fn compiler(
 		ref self,
-		verb: ref String,
-		setting: ref String,
+		verb: String,
+		setting: String,
 		project: ref fs::Path,
 		dir: ref fs::Path,
 		own: ref fs::Path,
@@ -1454,7 +1454,7 @@ pub trait ProjectTestsProgramHost {
 	/// it runs at the `user-pool` `setting`, as for `compiler`.
 	fn built(
 		ref self,
-		setting: ref String,
+		setting: String,
 		project: ref fs::Path,
 		dir: ref fs::Path,
 		own: ref fs::Path,
@@ -1472,7 +1472,7 @@ pub trait ProjectTestsProgramHost {
 	/// D4).
 	fn batched(
 		ref self,
-		setting: ref String,
+		setting: String,
 		project: ref fs::Path,
 		own: ref fs::Path,
 		list: ref fs::Path,
@@ -2422,7 +2422,7 @@ pub trait ProjectTestsHost {
 	/// ended and what it printed.
 	fn block_outcome(
 		ref self,
-		setting: ref String,
+		setting: String,
 		binary: ref fs::Path,
 		k: i64,
 	) -> ProjectTestsOutcome sync throws

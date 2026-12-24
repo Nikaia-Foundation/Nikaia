@@ -162,6 +162,9 @@ grammar ParserGrammar {
 		| KW_TYPE -> { }
 		| KW_RELEASED -> { }
 		| KW_BY -> { }
+		| KW_OF -> { }
+		| KW_LEN -> { }
+		| KW_GROWN -> { }
 		| KW_LIBRARY -> { }
 		| KW_USE -> { }
 		| KW_WHILE -> { }
@@ -215,6 +218,9 @@ grammar ParserGrammar {
 	rule KW_TYPE = "type" not(ident) -> { }
 	rule KW_RELEASED = "released" not(ident) -> { }
 	rule KW_BY = "by" not(ident) -> { }
+	rule KW_OF = "of" not(ident) -> { }
+	rule KW_LEN = "len" not(ident) -> { }
+	rule KW_GROWN = "grown" not(ident) -> { }
 	rule KW_LIBRARY = "library" not(ident) -> { }
 	rule KW_USE = "use" not(ident) -> { }
 	rule KW_WHILE = "while" not(ident) -> { }
@@ -539,7 +545,7 @@ grammar ParserGrammar {
 			pg_code_type(intern("fn"), params ?? [], result, s != null, t != null)
 		}
 
-	// `ref`, and whether a `mut` followed it (ADR-c-boundary-v1 D5,
+	// `ref`, and whether a `mut` followed it (ADR-c-boundary-v2 D5,
 	// ADR-184 D1).
 	rule amp -> bool = KW_REF m:kw_mut? -> { m != null }
 
@@ -638,7 +644,7 @@ grammar ParserGrammar {
 		Item::Test { name: title, body: body }
 	}
 
-	// `extern(library: "sqlite3") { … }` (ADR-c-boundary-v1 D1, D7, ADR-324
+	// `extern(library: "sqlite3") { … }` (ADR-c-boundary-v2 D1, D7, ADR-324
 	// D2): signatures and opaque types, in any order. `extern "C"` still
 	// parses, so the checker says `NK1227`.
 	rule extern_item -> Item =
@@ -658,9 +664,29 @@ grammar ParserGrammar {
 
 	rule extern_member -> ExternMember =
 		o:opaque_item -> { ExternMember::Opaque(o) }
-		| d:trait_method -> { ExternMember::Declared(d) }
+		| d:trait_method of:extern_result_of? released:extern_result_released? grown:extern_result_grown? length:extern_result_len? -> {
+			d.node.ret_of = of
+			d.node.ret_released = released
+			d.node.ret_grown = grown
+			d.node.ret_len = length
+			ExternMember::Declared(d)
+		}
 
-	// `opaque type T released by f` (ADR-c-boundary-v1 D7); none of the four
+	// `-> ref Array[u8]? of stmt len sqlite3_column_bytes(stmt, column)` and
+	// `-> Vec[u8]? released by sqlite3_free grown by sqlite3_realloc64 len size`
+	// (ADR-c-boundary-v2 D15, D16, D18, D19): whose memory a C function hands
+	// back, what gives it back, what grows it and where its length comes from.
+	// None of the words is reserved. After `len` stands any expression, so that
+	// the checker says which it takes (`NK1407`).
+	rule extern_result_of -> winnow_grammar::Symbol = KW_OF name:NAME -> { name }
+
+	rule extern_result_released -> winnow_grammar::Symbol = KW_RELEASED KW_BY name:NAME -> { name }
+
+	rule extern_result_grown -> winnow_grammar::Symbol = KW_GROWN KW_BY name:NAME -> { name }
+
+	rule extern_result_len -> Expr = KW_LEN source:expr -> { source }
+
+	// `opaque type T released by f` (ADR-c-boundary-v2 D7); none of the four
 	// words is reserved.
 	rule opaque_item -> Spanned[OpaqueType] =
 		range:span(KW_OPAQUE KW_TYPE name:NAME KW_RELEASED KW_BY released_by:NAME) -> {
@@ -777,6 +803,10 @@ grammar ParserGrammar {
 				ret_from: ret_from,
 				is_sync: is_sync,
 				can_throw: can_throw,
+				ret_of: null,
+				ret_released: null,
+				ret_grown: null,
+				ret_len: null,
 			}, pg_span(range), d, a)
 		}
 
@@ -867,7 +897,7 @@ grammar ParserGrammar {
 			ConfigParam { name: name, ty: ty, default: default, default_span: default_span }
 		}
 
-	// The default and where it is written (ADR-318 D7).
+	// The default and where it is written (ADR-option-default-v1 D7).
 	rule option_default -> (Expr, Span) = range:span(default:expr) -> { (default, pg_span(range)) }
 
 	rule config_param -> ConfigParam =
@@ -884,7 +914,7 @@ grammar ParserGrammar {
 			}
 		}
 
-	// A literal, as an option's default once had to be (ADR-318 D1).
+	// A literal, as an option's default once had to be (ADR-option-default-v1 D1).
 	rule literal_expr -> Expr =
 		b:bool_lit -> { b }
 		| s:str_lit -> { s }
@@ -1038,7 +1068,9 @@ grammar ParserGrammar {
 	rule fn_arg_def_tail -> FnArg = "," arg:fn_arg_def -> { arg }
 
 	// `keep item: Item` (ADR-views-v5 D2), `comptime? n` (ADR-specialization-1
-	// D1), `comptime n` (ADR-333 D3), `mut p: ref T`, which is `mut p: T` (Part
+	// D1), `comptime n` (ADR-333 D3), `ref stmt: T`, a C
+	// declaration's claim that the call only reads (ADR-c-boundary-v2 D20, the
+	// checker says where it belongs), `mut p: ref T`, which is `mut p: T` (Part
 	// I 6.5), `_` (ADR-291 D6), and a type alone (ADR-type-kinds-v1 D1), whose
 	// slot has the empty name no program can write. `keep` is no reserved word
 	// (D13).
@@ -1048,6 +1080,7 @@ grammar ParserGrammar {
 				name: name,
 				ty: ty,
 				mutable: false,
+				is_ref: false,
 				keep: true,
 				is_comptime: false,
 				maybe_comptime: false,
@@ -1061,6 +1094,7 @@ grammar ParserGrammar {
 				name: name,
 				ty: ty,
 				mutable: false,
+				is_ref: false,
 				keep: false,
 				is_comptime: false,
 				maybe_comptime: true,
@@ -1074,8 +1108,23 @@ grammar ParserGrammar {
 				name: name,
 				ty: ty,
 				mutable: false,
+				is_ref: false,
 				keep: false,
 				is_comptime: true,
+				maybe_comptime: false,
+				from_param: null,
+				span: pg_span(range),
+				attributes: attributes,
+			}
+		}
+		| range:span(attributes:attribute* KW_REF name:NAME ":" ty:type_ref) -> {
+			FnArg {
+				name: name,
+				ty: ty,
+				mutable: false,
+				is_ref: true,
+				keep: false,
+				is_comptime: false,
 				maybe_comptime: false,
 				from_param: null,
 				span: pg_span(range),
@@ -1088,6 +1137,7 @@ grammar ParserGrammar {
 				name: name,
 				ty: ty,
 				mutable: mutable != null,
+				is_ref: false,
 				keep: false,
 				is_comptime: false,
 				maybe_comptime: false,
@@ -1101,6 +1151,7 @@ grammar ParserGrammar {
 				name: intern("_"),
 				ty: ty,
 				mutable: false,
+				is_ref: false,
 				keep: false,
 				is_comptime: false,
 				maybe_comptime: false,
@@ -1114,6 +1165,7 @@ grammar ParserGrammar {
 				name: intern(""),
 				ty: ty,
 				mutable: false,
+				is_ref: false,
 				keep: false,
 				is_comptime: false,
 				maybe_comptime: false,
@@ -1127,6 +1179,7 @@ grammar ParserGrammar {
 				name: intern(""),
 				ty: ty,
 				mutable: false,
+				is_ref: false,
 				keep: false,
 				is_comptime: false,
 				maybe_comptime: false,
@@ -2817,7 +2870,7 @@ grammar ParserGrammar {
 		UNDERSCORE -> { null }
 		| n:NAME -> { n }
 
-	// `unsafe { … }` (ADR-c-boundary-v1 D3).
+	// `unsafe { … }` (ADR-c-boundary-v2 D3).
 	rule unsafe_expr -> Expr = KW_UNSAFE b:block -> { Expr::Unsafe(b, node_id::NodeId::parsed()) }
 
 	// `S {}` is a struct literal too (#726), its braces on the line of its

@@ -81,7 +81,7 @@ pub(crate) fn is_a_container_name(callee: &str) -> bool {
 pub(crate) fn plain_string(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_view && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
 
 pub(crate) fn container_of(names: &winnow_grammar::InternerContext, ty: &Type) -> Option<String> {
-    if ty.is_view || ty.is_nullable || ty.is_tuple || (*ty.code).is_some() { return None; }
+    if ty.is_view || ty.is_tuple || (*ty.code).is_some() { return None; }
     let name = last_segment(names.resolve(ty.name));
     if is_a_container_name(&name) { return Some(name); }
     None

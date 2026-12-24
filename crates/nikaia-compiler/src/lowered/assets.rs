@@ -22,7 +22,7 @@ pub fn allowlist_entries(text: &str) -> collections::BTreeSet<String> {
 
 pub fn leaves_the_root(path: &str) -> bool {
     if path.starts_with('/') { return true; }
-    for part in path.split('/') { if AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&("..")) { return true; } }
+    for part in path.split('/') { if ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&("..")) { return true; } }
     false
 }
 

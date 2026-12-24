@@ -1,0 +1,16 @@
+bounds in tests/a_checked_conversion_is_the_number_it_took.nika: 6 indexes, 1 proved; 5 operations, 0 proved
+    21  self.values[self.starts[k]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    21  self.starts[k]               proved
+    30  xs[at]                       checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    37  xs[k.checked_u32() ?? …]     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    42  a + b                        checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    45  xs[at]                       checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    50  b[at]                        checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    57  k - d                        checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    59  0 - d                        checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    62  less + turned + next         checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    62  less + turned                checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+  derived  at: 0 <= k, proved at the calls on lines 69, 69, 69
+  derived  converted: 0 <= k, k <= xs.len(), k < xs.len(), proved at the calls on lines 71
+  derived  inside: 0 <= k, k <= xs.len(), k < xs.len(), proved at the calls on lines 71
+  derived  summed: 0 <= a, a <= xs.len(), a < xs.len(), a <= b, 0 <= b, b <= xs.len(), b < xs.len(), b <= a, proved at the calls on lines 71

@@ -22,7 +22,7 @@ pub fn lookup[T](table: ref Vec[T], generated: int, line: fn(ref T) -> int sync)
 /// the canonical path `canonical` the table names the file by, and the
 /// spelling `written` the run was given it as, `\u{1f}` between
 /// (`env.nika`'s `SHOWN_VAR`).
-pub fn shown_value(canonical: ref String, written: ref String) -> String sync {
+pub fn shown_value(canonical: String, written: String) -> String sync {
 	return f"{canonical}\u{1f}{written}"
 }
 
@@ -32,7 +32,7 @@ pub fn shown_value(canonical: ref String, written: ref String) -> String sync {
 /// the table has it. A program is built under the canonical path, so one
 /// build serves every spelling of it, and the stop still reads as the run
 /// was asked.
-pub fn shown_file(file: ref String, shown: ref String) -> String? sync {
+pub fn shown_file(file: String, shown: String) -> String? sync {
 	let (canonical, written) = shown.split_once("\u{1f}") ?? return null
 	if canonical != file || written.is_empty() {
 		return null
@@ -52,7 +52,7 @@ pub fn place_key(line: int, column: int) -> int sync {
 /// the message that names the proof and the compiler as at fault, with the
 /// language's message as the values; else nothing, and the hook writes
 /// `said` (Part III A.2), for another check that failed at the same place.
-pub fn proof_failed(what: ref String, said: ref String) -> String? sync {
+pub fn proof_failed(what: String, said: String) -> String? sync {
 	let kind = (what.split(" ").next() ?? "").clone()
 	let mut starts: Vec[String] = []
 	if kind == "sum" {

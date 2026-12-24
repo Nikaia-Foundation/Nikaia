@@ -431,7 +431,7 @@ fn number_text(v: Value, asked: String) -> String throws {
 // Whether `text` is a whole number written with a zero fraction (`12.0`, `-3.00`)
 // and no exponent; `whole` is then the part before the point.
 fn zero_fraction(text: String) -> String? {
-    let mut whole = String()
+    let mut whole = String(capacity: text.bytes.len())
     let mut seen = false
     for c in text.scalars {
         if c == 'e' || c == 'E' {
@@ -456,11 +456,11 @@ fn zero_fraction(text: String) -> String? {
 // number beyond `i64` are not.
 pub fn as_i64(v: Value) -> i64 sync throws {
     let t = number_text(v, "an i64")
-    let direct = text::parse_i64(t.clone())
+    let direct = text::parse_i64(t)
     if direct != null {
         return direct ?? 0
     }
-    let whole = zero_fraction(t.clone())
+    let whole = zero_fraction(t)
     if whole != null {
         let n = text::parse_i64(whole ?? "")
         if n != null {
@@ -468,7 +468,7 @@ pub fn as_i64(v: Value) -> i64 sync throws {
         }
         throw ConvertError { message: f"`{t}` does not fit in an i64" }
     }
-    let x = text::parse_f64(t.clone()) ?? 0.0
+    let x = text::parse_f64(t) ?? 0.0
     if x == x.trunc() && x.abs() < 9007199254740992.0 {
         return x as i64
     }
@@ -478,11 +478,11 @@ pub fn as_i64(v: Value) -> i64 sync throws {
 // As `as_i64`, for a `u64`.
 pub fn as_u64(v: Value) -> u64 sync throws {
     let t = number_text(v, "a u64")
-    let direct = text::parse_u64(t.clone())
+    let direct = text::parse_u64(t)
     if direct != null {
         return direct ?? 0
     }
-    let whole = zero_fraction(t.clone())
+    let whole = zero_fraction(t)
     if whole != null {
         let n = text::parse_u64(whole ?? "")
         if n != null {
@@ -490,7 +490,7 @@ pub fn as_u64(v: Value) -> u64 sync throws {
         }
         throw ConvertError { message: f"`{t}` does not fit in a u64" }
     }
-    let x = text::parse_f64(t.clone()) ?? 0.0
+    let x = text::parse_f64(t) ?? 0.0
     if x == x.trunc() && x >= 0.0 && x < 9007199254740992.0 {
         return x as u64
     }
@@ -500,7 +500,7 @@ pub fn as_u64(v: Value) -> u64 sync throws {
 // The number as an `f64`; one beyond the range of an `f64` (`1e999`) is not.
 pub fn as_f64(v: Value) -> f64 sync throws {
     let t = number_text(v, "an f64")
-    let x = text::parse_f64(t.clone()) ?? 0.0
+    let x = text::parse_f64(t) ?? 0.0
     if x - x != 0.0 {
         throw ConvertError { message: f"`{t}` does not fit in an f64" }
     }

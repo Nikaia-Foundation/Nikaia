@@ -1,7 +1,8 @@
 // Shapes no other test's text holds, read by the compiler's Rust grammar and
 // by the Nikaia grammar that takes its place (#4032), `nikaia grammars`: the
 // brackets of `f[…](…)` that spell a type, the `async` forms, `;` between
-// statements, a grammar's forms, and what each refuses. The last two differ
+// statements, a grammar's forms, what a C function's result says of itself,
+// and what each refuses. The last two differ
 // on purpose (ADR-grammar-syntax-v1 D17, D19): a line break inside a block
 // comment is one, and a `///` before a statement is refused.
 use std::env
@@ -73,6 +74,17 @@ fn main() throws {
 	]
 	for r in rules {
 		println(f"{r} => {compared(nikaia, tmp, f"grammar G {{\n\t{r}\n}}\n")}")
+	}
+	let externs: Vec[String] = [
+		"fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1",
+		"fn a(size: ref i64) -> Vec[u8]? released by f grown by g len size",
+		"fn a() -> i64 len 3",
+		"fn a(ref mut n: i64)",
+		"fn a() -> i64 grown by g released by f",
+		"fn a() -> i64 released f",
+	]
+	for e in externs {
+		println(f"{e} => {compared(nikaia, tmp, f"extern \"C\" {{\n\t{e}\n}}\n")}")
 	}
 }
 

@@ -55,7 +55,7 @@ pub fn translate(written: &str, crate_word: &str, parameters: &[String], types: 
     }
     for parameter in parameters.iter() { if text == parameter { return Translated { ty: Ty::Var { name: nikaia_std::block::Text::from(text.to_string()), view: false }, kept: true }; } }
     let (head, member) = nikaia_std::index::or(text.split_once("::"), || ("", ""));
-    if AsRef::<str>::as_ref(&(head)) == AsRef::<str>::as_ref(&("Self")) && nikaia_std::list::contains(&parameters, &format!("Self.{}", member)) { return Translated { ty: Ty::Var { name: format!("Self.{}", member), view: false }, kept: true }; }
+    if ::core::convert::AsRef::<str>::as_ref(&(head)) == ::core::convert::AsRef::<str>::as_ref(&("Self")) && nikaia_std::list::contains(&parameters, &format!("Self.{}", member)) { return Translated { ty: Ty::Var { name: format!("Self.{}", member), view: false }, kept: true }; }
     if is_plain(text) { return Translated { ty: Ty::Named { name: nikaia_std::block::Text::from(text.to_string()), args: vec![], view: false }, kept: false }; }
     if text == "String" { return Translated { ty: Ty::Named { name: String::from("String"), args: vec![], view: false }, kept: true }; }
     if types.contains(nikaia_std::index::as_text(&text)) {
@@ -130,7 +130,7 @@ pub(crate) fn unreferenced(ty: &str) -> String {
     if trimmed.starts_with("mut ") {
         let t: Vec<scalar> = nikaia_std::list::scalars(trimmed.chars());
         let after = slice(&t, 4, t.len() as i64);
-        return nikaia_std::block::Text::from(after.to_string());
+        return after;
     }
     nikaia_std::block::Text::from(trimmed.to_string())
 }

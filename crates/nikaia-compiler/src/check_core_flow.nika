@@ -324,7 +324,15 @@ fn check_core_flow_meet(
 	if at_null != null {
 		return at_null ?? Ty::Unknown
 	}
-	let with_holes = arms_meet_with_holes(arms)
+	// **Tuples with a `null` in one meet at a `T?` there** (#1164).
+	let met_tuples = state.tuples_meet_at_null(world, arms)
+	let mut met: Vec[CheckArm] = []
+	if met_tuples != null {
+		for (arm, ty) in arms.iter().zip((met_tuples ?? []).iter()) {
+			met.push(CheckArm { tail: arm.tail, ty: ty.clone() })
+		}
+	}
+	let with_holes = arms_meet_with_holes(if met.len() > 0 { met } else { arms })
 	if with_holes != null {
 		return with_holes ?? Ty::Unknown
 	}
@@ -332,7 +340,7 @@ fn check_core_flow_meet(
 	return Ty::Unknown
 }
 
-/// **`unsafe { … }`** (ADR-c-boundary-v1 D3): a block whose calls may name an `extern`.
+/// **`unsafe { … }`** (ADR-c-boundary-v2 D3): a block whose calls may name an `extern`.
 fn check_core_flow_unsafe[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2142,6 +2150,11 @@ fn check_core_flow_arm[H: CheckHost](
 	if mut_subject != null && !through_the_reference {
 		check_core_flow_kept_in_place(state, arm.body, in_place)
 	}
+	// **A boxed part the arm only moves into a box it builds keeps its box**
+	// (#4763), once the arm says what it lends, copies and changes.
+	if mut_subject == null && !by_reference && !typed.is_a_view() && !lent_parts {
+		state.boxes_passed_through(world, host, arm.pattern, arm.guard, arm.body)
+	}
 	state.branch.pop()
 	state.scope.pop()
 	// An arm whose value is never there (Part I 7.1, ADR-276 D20) is not
@@ -2255,8 +2268,12 @@ fn check_core_flow_match[H: CheckHost](
 		typed = check_core_flow_inside(typed)
 	}
 	let lendable = state.an_owned_place(world, value, typed)
-	// **A `match` over a `mut` parameter, or a place in one** (#576).
-	let mut_subject: String? = state.a_mut_parameter_place(world, value)
+	// **A `match` over a `mut` parameter, or a place in one** (#576), and over
+	// the element of a `for mut`, which is as much a `&mut` (#3583).
+	let mut_subject: String? = state.a_place_matched_in_place(world, value)
+	// The loop lends that element to its body, but to be changed: its parts
+	// are the place's own, not views of it.
+	let a_changed_view = mut_subject != null && state.a_mut_parameter_place(world, value) == null
 	let a_variable = match value {
 		Expr::Variable(_, _) => true,
 		else => false,
@@ -2281,10 +2298,12 @@ fn check_core_flow_match[H: CheckHost](
 			world,
 			value,
 		))
-	let through_the_reference = (mut_subject != null && a_variable)
+	// The element of a `for mut` is matched as the place `*p`, whose arms bind
+	// `ref mut` as a field's do.
+	let through_the_reference = (mut_subject != null && a_variable && !a_changed_view)
 		|| in_place_name
 		|| a_lent_parameter
-	let through_a_view = check_core_flow_through_a_view(state, world, value)
+	let through_a_view = !a_changed_view && check_core_flow_through_a_view(state, world, value)
 	// **An owned `String` matched against a text literal is matched as a
 	// view** (#704): the language below compares a literal with a `&str`,
 	// so a name the arms bind is a view of the subject.
@@ -2346,8 +2365,8 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	// **And so is a name lent to this function's walk**, and a `let` over a
 	// place (#567).
-	let lent_name = check_core_flow_a_lent_name(state, world, value)
-		|| state.a_lent_let(world, value)
+	let lent_name = !a_changed_view
+		&& (check_core_flow_a_lent_name(state, world, value) || state.a_lent_let(world, value))
 	if lent_name && !typed.is_a_view() && state.takes_away(world, typed) {
 		typed = a_view_of_type(typed) ?? typed
 	}

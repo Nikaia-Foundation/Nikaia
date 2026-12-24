@@ -41,7 +41,7 @@ impl ParseError {
     }
     pub fn also(&self) -> Vec<Expected> {
         if self.failure.not_text.is_some() { return vec![]; }
-        let more: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.failure.also.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&one| { AsRef::<str>::as_ref(&(one)) != AsRef::<str>::as_ref(&("whitespace")) && !nikaia_std::list::contains(&self.failure.expected, &one) }) { continue; } 
+        let more: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.failure.also.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&one| { ::core::convert::AsRef::<str>::as_ref(&(one)) != ::core::convert::AsRef::<str>::as_ref(&("whitespace")) && !nikaia_std::list::contains(&self.failure.expected, &one) }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { nikaia_std::block::Text::from(one.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         expected_parts(&more)
     }
@@ -67,7 +67,7 @@ pub fn parse_failed(failure: EngineFailure) -> ParseError { ParseError { failure
 pub(crate) fn expected_parts(texts: &[String]) -> Vec<Expected> {
     let mut sorted = texts.copy_owned();
     sorted.sort();
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sorted.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { expected_part(text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sorted.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { expected_part(text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 pub(crate) fn expected_part(text: &str) -> Expected {

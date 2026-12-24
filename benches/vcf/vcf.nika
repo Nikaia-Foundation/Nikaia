@@ -35,7 +35,8 @@
 // does not block in the executor's `io_uring_enter` wait, #1874), its
 // manifest trusting standard input and the command line, which the harness
 // writes (ADR-trust-v1 D1); the control by `rustc -C opt-level=3 -C
-// codegen-units=1`; bcftools 1.16 with htslib 1.16 (the version nikaia-vcf's
+// codegen-units=1 -C target-feature=+crt-static`, glibc linked statically as a
+// Nikaia program links it (ADR-static-link-v1); bcftools 1.16 with htslib 1.16 (the version nikaia-vcf's
 // counts were pinned against), cloned from GitHub and built with their own
 // flags (`-g -O2`) and no curl, bzip2 or lzma. Where bcftools cannot be
 // built (no network, no compiler), the run says so and compares and counts
@@ -377,7 +378,7 @@ args = true
 
 fn build_rust(repo: String, work: String) -> Program throws {
 	must(
-		f"mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/vcf.rust {repo}/benches/vcf/control.rs",
+		f"mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -C target-feature=+crt-static -o {work}/bin/vcf.rust {repo}/benches/vcf/control.rs",
 		"rustc of benches/vcf/control.rs",
 	)
 	return Program {

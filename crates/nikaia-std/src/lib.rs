@@ -61,6 +61,7 @@ pub mod func;
 pub mod grammar;
 pub mod graphemes;
 pub mod hash;
+pub mod hint;
 pub mod html;
 pub mod http1;
 pub mod index;
@@ -397,6 +398,8 @@ pub mod prelude {
     pub use crate::bytes::ByteReads as _;
     // `simd::Lanes`, `simd::Fixed`, `simd::Mask` and their operations (ADR-377).
     pub use crate::simd;
+    // `hint::here` (ADR-hint-here-v1).
+    pub use crate::hint;
     // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
     pub use crate::raw;
     // `p.to_address()` of a raw pointer (ADR-pointers-v1 D2).
@@ -424,13 +427,13 @@ pub mod prelude {
     pub use crate::either_text::{EitherItems, EitherPairs, IntoEither, IntoEitherMaybe};
     pub use crate::error::Full;
     // **The C boundary's one `std` type**
-    // ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D8): a program
+    // ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D8): a program
     // that declares `fn getenv(name: &[u8]) -> CStr` has to be able to name
     // it, and until [ADR-313](../../../docs/specification/adr/adr-313.md)
     // decides what the prelude is, this is how a name reaches a program.
     pub use crate::foreign::CStr;
     pub use crate::fs;
-    // **The socket `std` lends** (ADR-289 D6). Here for `fs`'s reason: a module
+    // **The socket `std` lends** (ADR-net-serve-v1 D1). Here for `fs`'s reason: a module
     // a program reaches through its prefix has to be in scope in the generated
     // file, and nothing a program writes says where it comes from.
     #[cfg(feature = "async-io")]
@@ -473,8 +476,8 @@ pub mod prelude {
     // **What an `impl Hash`'s `hash` feeds** (ADR-010 D12): any hasher of the
     // standard library's, behind the `mut` reference the parameter lowers to.
     pub type Hasher<'a> = dyn std::hash::Hasher + 'a;
-    // **HTTP/1.1's text half** ([ADR-289](../../../docs/specification/adr/adr-289.md)
-    // D5), which the `http` package calls. **Not named `http`**: a program
+    // **HTTP/1.1's text half** ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md)
+    // D1), which the `http` package calls. **Not named `http`**: a program
     // reaches a *package* by that word, and a `std` module of the same name
     // would make `http::Response` mean two things.
     // `hash::crc32c` (ADR-371 D5).

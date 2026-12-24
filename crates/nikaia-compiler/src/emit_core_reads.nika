@@ -541,7 +541,7 @@ impl EmitState {
 		}
 		let callee = call_callee_name(world.words, world.aliases, call) ?? return
 		let contract = self.own_contracts.functions.get(callee) ?? return
-		let borrows = contract.borrows?.clone() ?? return
+		let borrows = contract.borrows
 		let signature = contract.signature?.clone() ?? return
 		if signature.takes_a_receiver() {
 			return
@@ -824,7 +824,7 @@ impl EmitState {
 	/// value made for the statement rather than a place that outlives it.
 	fn emit_core_made_at_base(ref self, at: ref Expr) -> bool {
 		return match at {
-			Expr::MethodCall { receiver, .. } => self.emit_core_made_at_base(receiver ?? return false),
+			Expr::MethodCall { receiver, .. } => self.emit_core_made_at_base(receiver),
 			Expr::Field { base, .. } => self.emit_core_made_at_base(base),
 			Expr::Index { base, .. } => self.emit_core_made_at_base(base),
 			else => emit_read_a_call(at) || self.emit_core_a_concatenation(at),
@@ -963,7 +963,7 @@ impl EmitState {
 			}
 			throw EmitRefused {
 				message: f"This lambda calls `{named}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{named}` outside the lambda and pass in the value.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		out.push("(")
@@ -1620,7 +1620,7 @@ impl EmitState {
 		if count < 2 {
 			throw EmitRefused {
 				message: "A `select` needs at least two arms to choose between.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// All or none (D1): one channel for every arm where any fails, handled
@@ -1658,6 +1658,7 @@ impl EmitState {
 				origin: scope.origin.clone(),
 				function: scope.function.clone(),
 				channel: channel.clone(),
+				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")
@@ -1764,7 +1765,7 @@ impl EmitState {
 		if count < 2 {
 			throw EmitRefused {
 				message: "An `async(race)` block needs at least two tasks to race.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		let id = id_of(expr) as i64
@@ -1773,7 +1774,7 @@ impl EmitState {
 			&& !emit_race_first_ends(world, policy) {
 				throw EmitRefused {
 					message: "`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 		let gives = self.facts.race_values.contains(id)
@@ -1793,7 +1794,7 @@ impl EmitState {
 		if deadline != "" && !flow.can_throw && !flow.handled_here {
 			throw EmitRefused {
 				message: "`async(race, within: d)` ends with `task::TimedOut` on running out, which the function must be able to throw.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// **`limit: n`** (D15, D44): each task waits, unstarted, for a place
@@ -1848,6 +1849,7 @@ impl EmitState {
 				origin: scope.origin.clone(),
 				function: scope.function.clone(),
 				channel: channel.clone(),
+				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 			}
 			if fallible {
 				out.push(f"Ok::<_, {channel}>(")
@@ -1912,9 +1914,9 @@ impl EmitState {
 					all.push("task::TimedOut")
 				}
 				let outer = self.channel_of(world, all, true, "'_", "'static", false)
-				out.push(f"{inner}Err(__nikaia_all) => Err(<{outer} as From<nikaia_std::task::AllFailed>>::from({failed})),\n")
+				out.push(f"{inner}Err(__nikaia_all) => Err(<{outer} as ::core::convert::From<nikaia_std::task::AllFailed>>::from({failed})),\n")
 			} else {
-				out.push(f"{inner}Err(__nikaia_all) => {{ let __nikaia_never: Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({failed}); match __nikaia_never? {{}} }}\n")
+				out.push(f"{inner}Err(__nikaia_all) => {{ let __nikaia_never: ::core::result::Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({failed}); match __nikaia_never? {{}} }}\n")
 			}
 		}
 		out.push(f"{pad}}}")

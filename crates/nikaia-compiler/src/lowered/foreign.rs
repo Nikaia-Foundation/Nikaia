@@ -17,19 +17,19 @@ pub enum Seen {
     Joins { construct: String, span: Span },
 }
 
-pub fn written_in(program: &Program, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl FnMut(&str) -> i64) -> Vec<Seen> {
+pub fn written_in(program: &Program, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Vec<Seen> {
     let mut found = Walked { seen: vec![], with_names: false };
     for item in program.items.iter() { item_names(&item.node, &item.span, names, &mut *unaliased, &mut *holes_of, &mut *root_at, &mut found); }
     found.seen
 }
 
-pub(crate) fn seen_in(block: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl FnMut(&str) -> i64, with_names: bool) -> Vec<Seen> {
+pub(crate) fn seen_in(block: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl ::core::ops::FnMut(&str) -> i64, with_names: bool) -> Vec<Seen> {
     let mut found = Walked { seen: vec![], with_names };
     block_names(block, names, &mut *unaliased, &mut *holes_of, &mut *root_at, &mut found);
     found.seen
 }
 
-pub(crate) fn seen_in_expression(expr: &Expr, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl FnMut(&str) -> i64, with_names: bool) -> Vec<Seen> {
+pub(crate) fn seen_in_expression(expr: &Expr, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl ::core::ops::FnMut(&str) -> i64, with_names: bool) -> Vec<Seen> {
     let mut found = Walked { seen: vec![], with_names };
     let nowhere = Span::nowhere();
     expression_paths(expr, &nowhere, names, &mut *unaliased, &mut *holes_of, &mut *root_at, &mut found);
@@ -37,7 +37,7 @@ pub(crate) fn seen_in_expression(expr: &Expr, names: &winnow_grammar::InternerCo
     found.seen
 }
 
-pub(crate) fn item_names(item: &Item, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) {
+pub(crate) fn item_names(item: &Item, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     for name in trait_paths(item, names) {
         let unaliased_name = unaliased(&name);
         if unaliased_name.contains("::") { found.seen.push(named_at(unaliased_name, span)); }
@@ -106,16 +106,16 @@ pub fn foreign_traits_refused(program: &Program, names: &winnow_grammar::Interne
     out
 }
 
-pub(crate) fn type_names(ty: &Type, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, found: &mut Walked) {
+pub(crate) fn type_names(ty: &Type, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, found: &mut Walked) {
     let name = unaliased(names.resolve(ty.name));
     if name.contains("::") { found.seen.push(named_at(name, span)); }
     for argument in ty.generics.iter() { type_names(argument, span, names, &mut &mut *unaliased, found); }
     maybe_type_names((*ty.code).as_ref().and_then(|__nikaia_it| (*__nikaia_it.result).as_ref()), span, names, &mut &mut *unaliased, found);
 }
 
-pub(crate) fn maybe_type_names(ty: Option<&Type>, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, found: &mut Walked) { type_names(match ty { Some(__nikaia_value) => __nikaia_value, None => return }, span, names, &mut &mut *unaliased, found); }
+pub(crate) fn maybe_type_names(ty: Option<&Type>, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, found: &mut Walked) { type_names(match ty { Some(__nikaia_value) => __nikaia_value, None => return }, span, names, &mut &mut *unaliased, found); }
 
-pub(crate) fn block_names(block: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) {
+pub(crate) fn block_names(block: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { ty, .. } => { maybe_type_names((ty).as_ref(), &stmt.span, names, &mut &mut *unaliased, found); },
@@ -126,7 +126,7 @@ pub(crate) fn block_names(block: &Block, names: &winnow_grammar::InternerContext
     }
 }
 
-pub(crate) fn statement_paths(stmt: &Stmt, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl FnMut(&str) -> i64, found: &mut Walked) {
+pub(crate) fn statement_paths(stmt: &Stmt, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     match stmt {
         Stmt::Let { value, .. } => { expression_paths(value, span, names, &mut *unaliased, &mut *holes_of, &mut *root_at, found); },
         Stmt::Comptime { value, .. } => { expression_paths(value, span, names, &mut *unaliased, &mut *holes_of, &mut *root_at, found); },
@@ -146,14 +146,14 @@ pub(crate) fn a_raced_walk(receiver: &Expr, method: &winnow_grammar::Symbol, nam
     let step = names.resolve(*method);
     if step != "map" && step != "for_each" { return false; }
     match receiver {
-        Expr::MethodCall { method, config, .. } => { let method = *method; names.resolve(method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(setting.name) == "race" }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Expr::MethodCall { method, config, .. } => { let method = *method; names.resolve(method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(setting.name) == "race" }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         _ => false,
     }
 }
 
-pub(crate) fn maybe_expression_paths(expr: Option<&Expr>, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) { expression_paths(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
+pub(crate) fn maybe_expression_paths(expr: Option<&Expr>, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) { expression_paths(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
 
-pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) {
+pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     match expr {
         Expr::Spawn { .. } => { found.seen.push(Seen::Spawn { span: span.clone() }); },
         Expr::Dsl { .. } => { found.seen.push(Seen::Opaque { span: span.clone() }); },
@@ -248,7 +248,7 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
     }
 }
 
-pub(crate) fn statement_blocks(stmt: &Stmt, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) {
+pub(crate) fn statement_blocks(stmt: &Stmt, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     match stmt {
         Stmt::For { body, .. } => { block_names(body, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
         Stmt::While { body, .. } => { block_names(body, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
@@ -264,7 +264,7 @@ pub(crate) fn statement_blocks(stmt: &Stmt, names: &winnow_grammar::InternerCont
     }
 }
 
-pub(crate) fn expression_blocks(expr: &Expr, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) {
+pub(crate) fn expression_blocks(expr: &Expr, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     for hole in holes_of(expr) { expression_blocks(&hole, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
     match expr {
         Expr::Block(block, _) => { block_names(block, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
@@ -359,10 +359,10 @@ pub(crate) fn expression_blocks(expr: &Expr, names: &winnow_grammar::InternerCon
     }
 }
 
-pub(crate) fn maybe_expression_blocks(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) { expression_blocks(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
+pub(crate) fn maybe_expression_blocks(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) { expression_blocks(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
 
 #[inline(always)]
-pub(crate) fn path_name(segments: &[winnow_grammar::Symbol], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String) -> String {
+pub(crate) fn path_name(segments: &[winnow_grammar::Symbol], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> String {
     let mut name = unaliased(names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
     for k in 1..segments.len() as i64 {
         let segment = names.resolve(*unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
@@ -374,7 +374,7 @@ pub(crate) fn path_name(segments: &[winnow_grammar::Symbol], names: &winnow_gram
 pub(crate) fn named_at(name: String, span: &Span) -> Seen { Seen::Path { name, span: span.clone() } }
 
 #[inline(always)]
-pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], span: &Span, names: &winnow_grammar::InternerContext, root_at: &mut impl FnMut(&str) -> i64, found: &mut Walked) {
+pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], span: &Span, names: &winnow_grammar::InternerContext, root_at: &mut impl ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     let name = match func {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
         Expr::Path(segments, _) => written_path(names, segments),
@@ -419,7 +419,7 @@ pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
         let line = *line;
         let mut start: i64 = 0;
         let mut end: i64 = 0;
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, text) = __nikaia_item; 
             if at as i64 + 1 == line {
                 end = start + text.trim_end().as_bytes().len() as i64;

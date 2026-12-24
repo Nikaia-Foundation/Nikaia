@@ -8,7 +8,7 @@ Part II 12.3 (the lock order, `access_all`: the same idea for locks, and the mod
 Part II 12.5 (channels are bounded, `send` pauses, `recv` returns `T?`);
 [ADR-async-v7](adr-async-v7.md) (tasks, groups, `join`, `async(race)`; `select` deprecated, `NK2126`);
 [ADR-stream-buffers-v1](adr-stream-buffers-v1.md) D2 (a channel whose receiver is the task that sends on it is refused: the smallest case of this rule, kept);
-[ADR-touch-kinds-v1](adr-touch-kinds-v1.md) (the function summaries this rule adds a column to);
+[ADR-touch-kinds-v2](adr-touch-kinds-v2.md) (the function summaries this rule adds a column to);
 [ADR-steps-v1](adr-steps-v1.md) (`tick` is not a wait);
 [ADR-platform-layer-v1](adr-platform-layer-v1.md) (the two Rust parts: `try_send` and the reply slot)
 
@@ -266,7 +266,7 @@ count, a value at run time. It is refused like any other such program; one
 ### D10 - Function summaries carry the waits
 
 The check is interprocedural. Each function's summary gets a column beside the
-touch kinds (ADR-touch-kinds-v1): the wait points it may reach, each with the
+touch kinds (ADR-touch-kinds-v2): the wait points it may reach, each with the
 obligations alive there, written in terms of its parameters, captures and the
 ends it creates, and the obligations it hands back. A call applies the summary
 at the call site. A call through `dyn` takes the union of the implementations

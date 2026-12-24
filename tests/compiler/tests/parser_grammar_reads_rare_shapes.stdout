@@ -38,3 +38,9 @@ rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 
 rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> { 1 } => the same tree
 pub rule a = b -> { 1 } => refused by both
 rule a = b { 1 } => refused by both
+fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1 => the same tree
+fn a(size: ref i64) -> Vec[u8]? released by f grown by g len size => the same tree
+fn a() -> i64 len 3 => the same tree
+fn a(ref mut n: i64) => refused by both
+fn a() -> i64 grown by g released by f => refused by both
+fn a() -> i64 released f => refused by both

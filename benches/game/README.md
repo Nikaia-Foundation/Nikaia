@@ -46,7 +46,7 @@ nikaia run benches/game/game.nika -- json     # json-small, -large, -deep
 |---|---|---|---|---|---|---|---|
 | n-body | floats in a tight loop | [`speed.nika`](n-body/speed.nika): `simd::Fixed[f64, 4]` | no unsafe needed | [Rust #3](n-body/rust-safe-3.rs) | [Rust #9](n-body/rust-9.rs) | [gcc #9](n-body/c-9.c) | [g++ #0](n-body/cpp-0.cpp) |
 | spectral-norm | floats, nested loops, calls | [`speed.nika`](spectral-norm/speed.nika): `simd::Fixed[f64, 2]` | no unsafe needed | [Rust #5](spectral-norm/rust-safe-5.rs), threads | [Rust #6](spectral-norm/rust-6.rs), threads | [gcc #6](spectral-norm/c-6.c), OpenMP | [g++ #6](spectral-norm/cpp-6.cpp), OpenMP |
-| fannkuch-redux | small arrays, permutations | [`speed.nika`](fannkuch-redux/speed.nika): `simd::Fixed[u8, 16]` lookups by tables computed at the build, the next permutation by vector counts as gcc #6, no allocation, threads (`par_iter` over the first item's n blocks) | no unsafe needed | [Rust #4](fannkuch-redux/rust-safe-4.rs), threads | [Rust #6](fannkuch-redux/rust-6.rs), threads | [gcc #6](fannkuch-redux/c-6.c), threads | [g++ #6](fannkuch-redux/cpp-6.cpp), OpenMP |
+| fannkuch-redux | small arrays, permutations | [`speed.nika`](fannkuch-redux/speed.nika): `simd::Fixed[u8, 16]` lookups by tables computed at the build, the next permutation by vector counts as gcc #6, no allocation, threads (`par_iter` over n (n-1) blocks, one at a time) | no unsafe needed | [Rust #4](fannkuch-redux/rust-safe-4.rs), threads | [Rust #6](fannkuch-redux/rust-6.rs), threads | [gcc #6](fannkuch-redux/c-6.c), threads | [g++ #6](fannkuch-redux/cpp-6.cpp), OpenMP |
 | binary-trees | many short-lived small objects | [`main.nika`](binary-trees/main.nika): a recursive enum; the faster form is an arena, which Nikaia does not offer | no unsafe needed | [Rust #5](binary-trees/rust-5.rs), the fastest entry, safe | the same | [gcc #5](binary-trees/c-5.c), threads | [g++ #5](binary-trees/cpp-5.cpp), threads |
 | fasta | generated text, a random generator, output | [`speed.nika`](fasta/speed.nika): a letter table, `Bytes` written a block at a time | [`speed-unsafe.nika`](fasta/speed-unsafe.nika): one `assume` on the letter table's index | [Rust #9](fasta/rust-safe-9.rs), held to one core | [Rust #7](fasta/rust-7.rs), held to one core | [gcc #9](fasta/c-9.c) | [g++ #6](fasta/cpp-6.cpp), threads, held to one core |
 | k-nucleotide | hash maps keyed by short text | [`speed.nika`](k-nucleotide/speed.nika): section THREE found with one search, its two-bit codes written a line at a time by `extend`, `u64` keys, each map sized ahead for every key it can meet | no unsafe needed | [Rust #3](k-nucleotide/rust-3.rs), threads: the fastest entry without an unmaintained crate, safe | the same | none: gcc #1 needs khash | [g++ #2](k-nucleotide/cpp-2.cpp), threads |
@@ -65,16 +65,24 @@ By [`docs/measuring.md`](../../docs/measuring.md):
   (`valgrind --tool=callgrind --branch-sim=yes`, conditional and indirect)
   over the whole process, divided by the problem's unit (a step, a node, a
   letter). A count does not move from one run to the next.
-* **Builds.** Each program is a binary of its own. The Rust entry is built as
-  the game builds it: `opt-level = 3`, one codegen unit, its `target-cpu`.
-  The Nikaia program with the same `opt-level` and unit count at
-  `x86-64-v3`, the least level that holds the game's `ivybridge`, with
-  overflow checks off, as the Rust entry is built. A C entry is built as
+* **Builds.** Each program is a binary of its own, each side built as its
+  users build it. The Rust entry is built as the game builds it: `opt-level =
+  3`, one codegen unit, its `target-cpu`, Cargo's release default, which has
+  no overflow checks. It is linked statically with glibc (`-C
+  target-feature=+crt-static`), as every Nikaia program is
+  ([ADR-static-link-v1](../../docs/specification/adr/adr-static-link-v1.md)),
+  so neither side pays the dynamic loader. The Nikaia program is Nikaia's
+  default build with the same `opt-level` and unit count at `x86-64-v3`, the
+  least level that holds the game's `ivybridge`: it keeps its overflow checks
+  but those the compiler proves. The table counts it a second time with
+  `RUSTFLAGS="-C overflow-checks=off"`, in the rows labelled `checks off`;
+  the daily history and the wall time take the default build alone. A C entry is built as
   the game builds it, `gcc -pipe -Wall -O3 -fomit-frame-pointer
   -march=ivybridge` and its own flags (`-fopenmp`, `-pthread`); a C++ entry
   with `g++ -c -pipe -O3 -fomit-frame-pointer -march=ivybridge`, its
   `-std=` and flags, and linked with its libraries (`-lpthread`, `-fopenmp`).
-  Each entry's header holds its build line.
+  Each entry's header holds its build line. They stay linked as the game links
+  them, dynamically.
 * **The same output.** Every program of a problem prints the same bytes, or
   the run stops. Long outputs are compared and shown by
   their md5.
@@ -97,11 +105,13 @@ core, the same output).
 `nikaia run benches/game/game.nika` prints the table: per row
 instructions and mispredicted branches per unit, each program's tokens and
 its `unsafe` blocks, and the Nikaia program's instructions divided by the
-Rust program's. Every program is built with overflow checks off, Nikaia at
-`--cpu=x86-64-v3` with its default build, Rust at its entry's `target-cpu`,
-the Rust entries against the `Cargo.lock` of the commit (#3476). The safe row
-counts against the fastest Rust entry with no `unsafe`, the unsafe row
-against the fastest entry.
+Rust program's. The rows `safe` and `unsafe` are Nikaia's default build at
+`--cpu=x86-64-v3`, overflow checks on but those the compiler proves; `safe,
+checks off` and `unsafe, checks off` are the same programs built without
+overflow checks. The Rust entry is the same in both, at its `target-cpu` in
+Cargo's release default (no overflow checks), linked statically, against the
+`Cargo.lock` of the commit (#3476). The safe rows count against the fastest
+Rust entry with no `unsafe`, the unsafe rows against the fastest entry.
 
 | problem | run, unit | output, the same for every program |
 |---|---|---|

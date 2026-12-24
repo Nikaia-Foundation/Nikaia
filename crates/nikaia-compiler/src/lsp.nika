@@ -42,14 +42,14 @@ use std::text
 pub trait LspHost {
 	fn diagnose(
 		ref self,
-		entry: ref String,
+		entry: String,
 		open: ref collections::BTreeMap[String, String],
 		alone: bool,
 		tests: bool,
 	) -> Vec[(String, Shown)] sync
 	fn definition(
 		ref self,
-		entry: ref String,
+		entry: String,
 		open: ref collections::BTreeMap[String, String],
 		alone: bool,
 		offset: i64,
@@ -524,8 +524,8 @@ fn lsp_path_uri(path: String) -> String {
 			out.push(b as scalar)
 		} else {
 			out.push('%')
-			out.push(digits[d / 16].clone())
-			out.push(digits[d % 16].clone())
+			out.push(digits[d / 16])
+			out.push(digits[d % 16])
 		}
 	}
 	return out

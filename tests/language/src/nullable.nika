@@ -6,14 +6,14 @@
 use std::collections
 
 // Hands back the text it was lent: a reading position, as `println`'s is.
-fn nullable_said(text: ref String) -> String {
+fn nullable_said(text: String) -> String {
     return text.clone()
 }
 
 struct NullableGreeter { name: String }
 
 impl NullableGreeter {
-    fn greet(ref self, greeting: ref String) -> String {
+    fn greet(ref self, greeting: String) -> String {
         return f"{greeting}, {self.name}"
     }
 }
@@ -50,7 +50,7 @@ impl NullableNicked {
     }
 }
 
-fn nullable_find_nicked(name: ref String) -> NullableNicked? {
+fn nullable_find_nicked(name: String) -> NullableNicked? {
     return NullableNicked { name: name.clone() }
 }
 
@@ -176,7 +176,7 @@ test "a reached field that copies leaves the receiver where it was" {
 struct NullableWordUser { name: String }
 
 impl NullableWordUser {
-    fn greet(ref self, word: ref String) -> String {
+    fn greet(ref self, word: String) -> String {
         return f"{word}, {self.name}"
     }
 }
@@ -209,10 +209,10 @@ struct NullableHeld {
 }
 
 impl NullableHeld {
-    fn first(ref self) -> ref String {
+    fn first(ref self) -> String {
         return self.tags[0]
     }
-    fn label(ref self) -> ref String {
+    fn label(ref self) -> String {
         return self.name
     }
 }
@@ -265,7 +265,7 @@ test "a part of a matched call is typed and read in place" {
     assert(n == 3)
 }
 
-fn nullable_either(a: ref String?, b: ref String?) -> String? {
+fn nullable_either(a: String?, b: String?) -> String? {
     return b?.clone() if a == null
     return a?.clone()
 }
@@ -402,7 +402,7 @@ fn nullable_square(n: i64) -> NullableSquare? {
     return null
 }
 
-fn nullable_bracketed(text: ref String) -> String {
+fn nullable_bracketed(text: String) -> String {
     return f"<{text}>"
 }
 
@@ -554,7 +554,7 @@ test "a loop over a fallback or a copy counts the letters" {
     assert(copied == 3)
 }
 
-fn nullable_count_calls(key: ref String, calls: ref collections::BTreeMap[String, Vec[String]]) -> i64 {
+fn nullable_count_calls(key: String, calls: ref collections::BTreeMap[String, Vec[String]]) -> i64 {
     let found = calls.get(key)
     let mut n = 0
     for call in found?.clone() ?? [] {
@@ -563,7 +563,7 @@ fn nullable_count_calls(key: ref String, calls: ref collections::BTreeMap[String
     return n
 }
 
-fn nullable_resolve(call: ref String, imports: ref collections::BTreeMap[String, String]) -> String {
+fn nullable_resolve(call: String, imports: ref collections::BTreeMap[String, String]) -> String {
     let full = imports.get(call) ?? call
     return full.clone()
 }
@@ -655,7 +655,7 @@ test "a loan beside a jump binds a view" {
 
 struct NullablePerson { name: String }
 
-fn nullable_pick_name(user: ref NullablePerson?, who: ref String) -> i64 {
+fn nullable_pick_name(user: ref NullablePerson?, who: String) -> i64 {
     let name = user?.name ?? who
     return name.bytes.len()
 }
@@ -689,7 +689,7 @@ fn nullable_label_of(b: ref NullableLabelled?) -> String {
     return known.label.clone()
 }
 
-fn nullable_text_of(t: ref String?) -> String {
+fn nullable_text_of(t: String?) -> String {
     let known = t ?? return "-"
     return known.clone()
 }

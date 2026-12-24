@@ -132,7 +132,10 @@ pub trait GrammarDriverHost {
 pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger, result: &Ty, named: &str, rule: &str) -> Result<String, nikaia_std::error::Thrown<CheckWall>> {
     let lowered = match host.lowered_own() {
         Ok(value) => value,
-        Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering the grammar: {}", error) }, &"grammar_run_driver")) },
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering the grammar: {}", error) }, &"grammar_run_driver"))
+        },
     };
     let mut out: String = nikaia_std::index::or(match lowered.split("\nfn main() {").next() {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -141,7 +144,10 @@ pub fn grammar_run_driver<H: GrammarDriverHost>(host: &H, names: &winnow_grammar
     for index in 0..host.beside() {
         let body = match host.lowered_beside(index) {
             Ok(value) => value,
-            Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering a file beside the grammar: {}", error) }, &"grammar_run_driver")) },
+            Err(error) => {
+                let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("lowering a file beside the grammar: {}", error) }, &"grammar_run_driver"))
+            },
         };
         out.push_str(&body);
         out.push_str("\n");
@@ -175,12 +181,12 @@ pub fn grammar_run_shapes_add(names: &winnow_grammar::InternerContext, aliases: 
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                let shaped: Vec<VariantShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |held| { grammar_run_variant(names, aliases, held) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let shaped: Vec<VariantShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |held| { grammar_run_variant(names, aliases, held) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 shapes.enums.entry(nikaia_std::block::Text::from(names.resolve(name).to_string())).or_insert(shaped);
             },
             Item::Struct { name, fields, .. } => {
                 let name = *name;
-                let shaped: Vec<FieldShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |field| { grammar_run_field(names, aliases, field) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let shaped: Vec<FieldShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |field| { grammar_run_field(names, aliases, field) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 shapes.structs.entry(nikaia_std::block::Text::from(names.resolve(name).to_string())).or_insert(shaped);
             },
             _ => { },
@@ -193,18 +199,18 @@ pub fn grammar_run_shapes_qualified(shapes: &Shapes, package: &str, into: &mut S
     for (name, _) in shapes.enums.iter() { declared.insert(nikaia_std::block::Text::from(name.to_string())); }
     for (name, _) in shapes.structs.iter() { declared.insert(nikaia_std::block::Text::from(name.to_string())); }
     for (name, variants) in shapes.enums.iter() {
-        let shaped: Vec<VariantShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |variant| { VariantShape { name: nikaia_std::block::Text::from(variant.name.to_string()), carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variant.carried.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { qualify(t, package, &declared) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: variant.named } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let shaped: Vec<VariantShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |variant| { VariantShape { name: nikaia_std::block::Text::from(variant.name.to_string()), carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variant.carried.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { qualify(t, package, &declared) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: variant.named } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         into.enums.entry(String::from(format!("{}::{}", package, name))).or_insert(shaped);
     }
     for (name, fields) in shapes.structs.iter() {
-        let shaped: Vec<FieldShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |field| { FieldShape { name: nikaia_std::block::Text::from(field.name.to_string()), spelled: nikaia_std::block::Text::from(field.spelled.to_string()), ty: qualify(&field.ty, package, &declared) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let shaped: Vec<FieldShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |field| { FieldShape { name: nikaia_std::block::Text::from(field.name.to_string()), spelled: nikaia_std::block::Text::from(field.spelled.to_string()), ty: qualify(&field.ty, package, &declared) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         into.structs.entry(String::from(format!("{}::{}", package, name))).or_insert(shaped);
     }
 }
 
 pub fn grammar_run_shapes(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger) -> Shapes {
-    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13885| {
-        let (name, entry) = __nikaia_tuple13885;
+    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13913| {
+        let (name, entry) = __nikaia_tuple13913;
         grammar_run_constant(name, &entry.constant)
     }).collect() };
     grammar_run_shapes_add(names, aliases, program, &mut shapes);
@@ -221,8 +227,8 @@ pub(crate) fn grammar_run_variant(names: &winnow_grammar::InternerContext, alias
     let name = nikaia_std::block::Text::from(names.resolve(held.name).to_string());
     match &held.fields {
         VariantFields::Unit => VariantShape { name, carried: vec![], named: false },
-        VariantFields::Tuple(types) => VariantShape { name, carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { written_ty(names, aliases, t) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: false },
-        VariantFields::Named(fields) => VariantShape { name, carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { written_ty(names, aliases, &f.ty) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: true },
+        VariantFields::Tuple(types) => VariantShape { name, carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { written_ty(names, aliases, t) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: false },
+        VariantFields::Named(fields) => VariantShape { name, carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { written_ty(names, aliases, &f.ty) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: true },
     }
 }
 

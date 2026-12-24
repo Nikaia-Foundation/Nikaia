@@ -25,7 +25,7 @@ pub(crate) fn sv_nl_engine<'k>(arena: &TermArena, facts: &[i64], goal: i64, budg
         let mut scratch = arena.clone();
         let mut all = facts.copy_owned();
         all.reserve(lemmas.iter().size_hint().0); for l in lemmas.iter() { all.push(match sv_lemma_formula(&mut scratch, defs, l) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-        let run = match sv_smt_engine_set(&scratch, &all, goal, budget, nikaia_std::block::Text::from(theory.to_string()), reals, &nikaia_std::block::Text::from(settings.to_string())) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let run = match sv_smt_engine_set(&scratch, &all, goal, budget, nikaia_std::block::Text::from(theory.to_string()), reals, settings) { Some(__nikaia_value) => __nikaia_value, None => return None };
         work += run.work;
         let values = match run.driven {
             SvDriven::Answer(LgAnswer::Refuted { ref model }) => sv_nl_rats(model),
@@ -96,7 +96,7 @@ pub(crate) fn sv_nl_settled(defs: &[SvNl], values: &collections::BTreeMap<String
     let mut out = values.copy_owned();
     for t in defs.iter() {
         match sv_nl_value(t, &out) {
-            SvNlValue::Value(r) => { out.insert(nikaia_std::block::Text::from(t.name.to_string()), r.clone()); },
+            SvNlValue::Value(r) => { out.insert(nikaia_std::block::Text::from(t.name.to_string()), r); },
             SvNlValue::Free => { },
             SvNlValue::Overflow => { return None; },
         }
@@ -131,9 +131,9 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
                 None => { },
                 Some(r) => {
                     names.push_in(nikaia_std::block::Text::from(t.a.to_string()), nikaia_std::block::place::Turn);
-                    moved.push_in(r.clone(), nikaia_std::block::place::Turn);
+                    moved.push_in(r, nikaia_std::block::place::Turn);
                     names.push_in(nikaia_std::block::Text::from(t.a.to_string()), nikaia_std::block::place::Turn);
-                    moved.push_in(nikaia_std::index::or(sv_rat_neg(&r), || r.clone()), nikaia_std::block::place::Turn);
+                    moved.push_in(nikaia_std::index::or(sv_rat_neg(&r), || r), nikaia_std::block::place::Turn);
                 },
             }
         } else if t.op == "*" {
@@ -142,7 +142,7 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
                     None => { },
                     Some(r) => {
                         names.push_in(nikaia_std::block::Text::from(t.b.to_string()), nikaia_std::block::place::Turn);
-                        moved.push_in(r.clone(), nikaia_std::block::place::Turn);
+                        moved.push_in(r, nikaia_std::block::place::Turn);
                     },
                 }
             }
@@ -151,7 +151,7 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
                     None => { },
                     Some(r) => {
                         names.push_in(nikaia_std::block::Text::from(t.a.to_string()), nikaia_std::block::place::Turn);
-                        moved.push_in(r.clone(), nikaia_std::block::place::Turn);
+                        moved.push_in(r, nikaia_std::block::place::Turn);
                     },
                 }
             }
@@ -160,14 +160,14 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
                 None => { },
                 Some(r) => {
                     names.push_in(nikaia_std::block::Text::from(t.b.to_string()), nikaia_std::block::place::Turn);
-                    moved.push_in(r.clone(), nikaia_std::block::place::Turn);
+                    moved.push_in(r, nikaia_std::block::place::Turn);
                 },
             }
             match sv_rat_mul(&v, &b) {
                 None => { },
                 Some(r) => {
                     names.push_in(nikaia_std::block::Text::from(t.a.to_string()), nikaia_std::block::place::Turn);
-                    moved.push_in(r.clone(), nikaia_std::block::place::Turn);
+                    moved.push_in(r, nikaia_std::block::place::Turn);
                 },
             }
         } else if t.op == "pow2" && sv_rat_is_int(&v) && v.num > 0 {
@@ -184,7 +184,7 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
         }
         for i in 0..names.len() as i64 {
             let mut tried = values.copy_owned();
-            tried.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (i) as usize) }).to_string()), (*(&moved[(i) as usize])).clone());
+            tried.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (i) as usize) }).to_string()), *(&moved[(i) as usize]));
             match sv_nl_settled(defs, &tried) {
                 None => { },
                 Some(ref s) => { if sv_nl_answers(arena, facts, goal, reals, defs, s) { return Some(s.copy_owned()); } },
@@ -244,31 +244,31 @@ pub(crate) fn sv_nl_candidates<'k>(defs: &[SvNl], values: &collections::BTreeMap
                     let mut tg = sv_lemma("tangent", i);
                     tg.sa = sa;
                     tg.sb = sb;
-                    tg.a = a.clone();
-                    tg.b = b.clone();
+                    tg.a = a;
+                    tg.b = b;
                     out.push(tg);
                 }
             }
             for k in 1..3 {
                 let mut pt = sv_lemma("point", i);
                 pt.sa = k;
-                pt.a = if k == 1 { a.clone() } else { b.clone() };
+                pt.a = if k == 1 { a } else { b };
                 out.push(pt);
             }
         } else if t.op == "/" {
             let mut dp = sv_lemma("divpoint", i);
-            dp.b = b.clone();
+            dp.b = b;
             out.push(dp);
         } else if t.op == "div" || t.op == "mod" {
             let mut dv = sv_lemma("division", i);
-            dv.b = b.clone();
+            dv.b = b;
             out.push(dv);
         } else {
             out.push(sv_lemma("pow2-neg", i));
             out.push(sv_lemma("pow2-low", i));
             out.push(sv_lemma("pow2-pos", i));
             let mut pp = sv_lemma("pow2-point", i);
-            pp.a = a.clone();
+            pp.a = a;
             out.push(pp);
         }
     }
@@ -289,8 +289,8 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     };
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
-    let __keep_11615 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "table=false", &defs, &__keep_11615) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let __keep_11487 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "table=false", &defs, &__keep_11487) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
     let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));
@@ -319,7 +319,7 @@ pub(crate) fn sv_nl_test_script(logic: &str, status: &str, sort: &str, names: &s
 
 pub(crate) fn sv_nl_test_lines(files: &[(String, String)]) -> String {
     let mut out: String = String::from("");
-    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}{}\n", name, sv_line(&nikaia_std::block::Text::from(text.to_string()), "new:table=false"), sv_nl_test_lemmas(text)))); }
+    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}{}\n", name, sv_line(text, "new:table=false"), sv_nl_test_lemmas(text)))); }
     out
 }
 

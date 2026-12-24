@@ -25,13 +25,13 @@ fn main() throws {
 	let nikaia = toolchain()
 	let script = f"{repo}/benches/vcf/vcf.nika"
 	let rows = process::command(
-		nikaia.clone(),
+		nikaia,
 		["run", script.clone(), "--", "--tsv", "--dry-run"],
 	).dir(dir).run()
 	println("the rows:")
 	print(rows.stdout)
 	let table = process::command(
-		nikaia.clone(),
+		nikaia,
 		["run", script.clone(), "--", "--dry-run", "--records", "1000"],
 	).dir(dir).run()
 	println("the table:")

@@ -28,9 +28,9 @@ pub(crate) fn sv_row_keys(r: &SvRow) -> (i64, i64) {
     (s, n)
 }
 
-pub(crate) fn sv_tidy(h: &SvHeld, book: &mut SvBook) -> Option<SvHeld> {
+pub(crate) fn sv_tidy(h: SvHeld, book: &mut SvBook) -> Option<SvHeld> {
     let mut row = h.row.clone();
-    let mut src = h.src.clone();
+    let mut src = h.src;
     if !sv_row_same(&sv_row_reduced(row.clone()), &row) {
         let id = match book.combine(vec![src], vec![1]) { Some(__nikaia_value) => __nikaia_value, None => return None };
         row = match book.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None }.row.clone();
@@ -590,7 +590,7 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
             let t_at = *t_at;
             if !(&held[nikaia_std::index::at(t_at)]).row.cols.is_empty() && nikaia_std::index::or(sv_row_content(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row), || 2) == 1 { continue; }
             if sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row) { continue; }
-            let t = match sv_tidy(&(*unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }).clone(), book) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
+            let t = match sv_tidy((*unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }).clone(), book) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
             if t.row.cols.is_empty() && t.row.constant > 0 {
                 let clause = match book.farkas(vec![t.src], vec![1]) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
                 return SvChecked::Conflict(clause);
@@ -945,7 +945,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let names: Vec<String> = vec![String::from("a"), String::from("b"), String::from("c"), String::from("d"), String::from("e")];
     let mut out: String = String::from("broken: the first extension's divisor one too large, the first rounding by 1 (none)\n"); #[allow(clippy::redundant_locals)] let names = names;
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names.copy_owned(), &sv_omega_test_big(), "divisor")));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names, &sv_omega_test_big(), "divisor")));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names, &sv_omega_test_big(), "round")));
     let expected = vec!["broken: the first extension's divisor one too large, the first rounding by 1 (none)", "  exact, divisor: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 17: round: the coefficient -9160 of x5 is not divisible by 9159", "  exact, round: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 39: round: the coefficient -707520802296 of x0 is not divisible by 298"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };

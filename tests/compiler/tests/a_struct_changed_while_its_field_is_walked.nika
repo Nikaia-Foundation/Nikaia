@@ -1,0 +1,15 @@
+struct W { goals: Vec[i64], n: i64 }
+fn bump(mut w: W, g: i64) -> bool {
+	w.n += g
+	return w.n > 3
+}
+fn scan(mut w: W) -> bool {
+	for g in w.goals {
+		if bump(w, g) { return true }
+	}
+	return false
+}
+fn main() throws {
+	let mut w = W { goals: [1, 2, 3], n: 0 }
+	println(f"{scan(w)}")
+}

@@ -30,7 +30,7 @@ fn main() throws {
 	}
 	fs::write("p/t.nika", tmp, "fn main() throws {\n    println(\"ran\")\n}\n")
 	let env: Vec[(String, String)] = [("NIKAIA_SYSROOT", f"{tmp.path().to_text()}/sr/crates"), ("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")]
-	let first = process::command(nikaia.clone(), ["run", "t.nika"]).dir(f"{tmp.path().to_text()}/p").envs(env.clone()).run()
+	let first = process::command(nikaia, ["run", "t.nika"]).dir(f"{tmp.path().to_text()}/p").envs(env.clone()).run()
 	println(f"first: {first.stdout.trim()} (exit {first.code})")
 	let lib = f"{tmp.path().to_text()}/sr/crates/unsafe/task-block/src/lib.rs"
 	process::command("sh", ["-c", f"echo 'compile_error!(\"task-block edited\");' >> '{lib}'"]).run()
