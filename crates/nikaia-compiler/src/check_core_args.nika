@@ -1412,7 +1412,7 @@ fn check_core_args_made_as(found: ref Ty, wanted: ref Ty) -> Ty sync {
 		else => return found.clone(),
 	}
 	let held = named_arguments_of(found)
-	if held.len() != 1 {
+	if held.len() != 1 || into.len() != 2 {
 		return found.clone()
 	}
 	let element = check_core_args_made_as(held[0], into[0])

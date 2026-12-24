@@ -730,9 +730,9 @@ pub(crate) fn check_core_args_made_as(found: &Ty, wanted: &Ty) -> Ty {
         _ => return found.clone(),
     };
     let held = named_arguments_of(found);
-    if held.len() != 1 { return found.clone(); }
-    let element = check_core_args_made_as(unsafe { nikaia_std::proven::read(&held, (0) as usize) }, (&into[0]));
-    Ty::Named { name: String::from("Array"), args: vec![element, (*(&into[1])).clone()], view: false }
+    if held.len() != 1 || into.len() != 2 { return found.clone(); }
+    let element = check_core_args_made_as(unsafe { nikaia_std::proven::read(&held, (0) as usize) }, unsafe { nikaia_std::proven::read(&into, (0) as usize) });
+    Ty::Named { name: String::from("Array"), args: vec![element, (*unsafe { nikaia_std::proven::read(&into, (1) as usize) }).clone()], view: false }
 }
 
 pub(crate) fn check_core_args_a_closure(value: &Expr) -> bool { matches!(value, Expr::Closure { .. }) }
