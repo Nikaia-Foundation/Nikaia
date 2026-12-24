@@ -1,0 +1,48 @@
+// A view made before a block and used in it after a change of what it points
+// into: refused as in one block.
+struct Node {
+	name: String,
+	next: Vec[Node],
+}
+
+fn tail(node: ref Node) -> ref Node? from node {
+	return node.next.iter().last()
+}
+
+fn refused(mut n: Node, c: bool) -> i64 {
+	let v = tail(n) ?? return 0
+	if c {
+		n.next.clear()
+		return v.name.bytes.len()
+	}
+	return 0
+}
+
+// The name inside is another one: the view is not used after the change.
+fn another_name(mut n: Node, c: bool) -> i64 {
+	let v = tail(n) ?? return 0
+	let size = v.name.bytes.len()
+	if c {
+		n.next.clear()
+		let v = "other"
+		return size + v.bytes.len()
+	}
+	return size
+}
+
+// Read before the change only.
+fn before_the_change(mut n: Node, c: bool) -> i64 {
+	let v = tail(n) ?? return 0
+	if c {
+		let size = v.name.bytes.len()
+		n.next.clear()
+		return size
+	}
+	return 0
+}
+
+fn main() throws {
+	println(refused(Node { name: "a", next: [] }, true))
+	println(another_name(Node { name: "a", next: [] }, true))
+	println(before_the_change(Node { name: "a", next: [] }, true))
+}

@@ -1,0 +1,57 @@
+// `NK2305` at a change between the arm that names a view and a use of that
+// name: `match f(x) { null => .., v => .. }` binds what `let v = f(x) ??
+// return` binds (ADR-views-v5 D9). Once by a function, once by a method; the
+// use before the change is no mistake.
+
+struct Node {
+	name: String,
+	next: Vec[Node],
+}
+
+fn tail(node: ref Node) -> ref Node? from node {
+	return node.next.iter().last()
+}
+
+impl Node {
+	fn last(ref self) -> ref Node? {
+		return self.next.iter().last()
+	}
+}
+
+fn by_a_function(mut n: Node) -> i64 {
+	return match tail(n) {
+		null => 0,
+		v => {
+			n.next.clear()
+			v.name.bytes.len()
+		},
+	}
+}
+
+fn by_a_method(mut n: Node) -> i64 {
+	return match n.last() {
+		null => 0,
+		v => {
+			n.next.clear()
+			v.name.bytes.len()
+		},
+	}
+}
+
+fn before_the_change(mut n: Node) -> i64 {
+	return match tail(n) {
+		null => 0,
+		v => {
+			let size = v.name.bytes.len()
+			n.next.clear()
+			size
+		},
+	}
+}
+
+fn main() throws {
+	let mut n = Node { name: "a", next: [Node { name: "bc", next: [] }] }
+	println(before_the_change(n))
+	println(by_a_function(n))
+	println(by_a_method(n))
+}

@@ -1463,9 +1463,12 @@ fn vc_view_of(
 			if ask.mut_viewed.contains(id_of(value) as i64) {
 				return vc_mut_view(at, name, left, outer, ask)
 			}
-			// `m.get(k) ?? return` points into `m` (#1300).
 			match left {
-				Expr::MethodCall { .. } => return vc_got_view(at, name, left, outer, ask),
+				// `m.get(k) ?? return` points into `m` (#1300), and `first(xs) ??
+				// return` into `xs`: the view the call alone hands back.
+				Expr::MethodCall { .. } | Expr::Call { .. } => {
+					return vc_view_of(at, name, left, outer, ask)
+				}
 				// **Memory a handle owns, or the fallback** (ADR-c-boundary-v2
 				// D19): `unsafe { sqlite3_column_blob(stmt, 0) } ?? []` is a
 				// view of `stmt` as the call alone is; the fallback is static.
@@ -2044,6 +2047,17 @@ fn vc_used_after(
 		if vc_mentions_stmt(block.stmts[k].node, name, ask, holes_of) {
 			return block.stmts[k].span.clone()
 		}
+		// A `let` of the same name: what follows reads that one.
+		match block.stmts[k].node {
+			Stmt::Let { names, .. } => {
+				for bound in names {
+					if ask.names.resolve(bound) == name {
+						return null
+					}
+				}
+			}
+			else => {}
+		}
 	}
 	return null
 }
@@ -2254,10 +2268,13 @@ fn vc_block_from(
 	let mut blocks: Vec[ref Block] = []
 	for j in 0..<block.stmts.len() {
 		let stmt = block.stmts[j]
-		for v in own_from..<views.len() {
+		// A view of a block around this one is used later here, or where that
+		// block goes on.
+		for v in 0..<views.len() {
 			let name = views[v].name.clone()
 			if !views[v].lent_only {
-				views[v].used = vc_used_after(block, j + 1, name, ask, holes_of)
+				let around = if v < own_from { outer[v].used?.clone() } else { null }
+				views[v].used = vc_used_after(block, j + 1, name, ask, holes_of) ?? around
 			}
 		}
 		let looping = match stmt.node {
@@ -2450,7 +2467,7 @@ fn vc_descend_plainly(
 	}
 }
 
-/// The view an arm's bare name binds out of a read of a place.
+/// The view an arm's bare name binds out of a read of a place or a call.
 fn vc_arm_view(
 	at: ref Span,
 	pattern: ref MatchPattern,
@@ -2472,7 +2489,12 @@ fn vc_arm_view(
 	if name == "null" || name == "" || capitalised(name) == name {
 		return null
 	}
-	return vc_got_view(at, name, value, outer, ask)
+	return match value {
+		// `match first(xs) { v => .. }` binds what `let v = first(xs) ??
+		// return` binds: the view the call hands back.
+		Expr::MethodCall { .. } | Expr::Call { .. } => vc_view_of(at, name, value, outer, ask),
+		else => null,
+	}
 }
 
 /// The view `name` holds of a read of a place by `get`, or by a method that

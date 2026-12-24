@@ -780,7 +780,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, left, outer, ask); }
             match left {
-                Expr::MethodCall { .. } => { return vc_got_view(at, name, left, outer, ask); },
+                Expr::MethodCall { .. } | Expr::Call { .. } => { return vc_view_of(at, name, left, outer, ask); },
                 Expr::Unsafe(_, _) => { return vc_view_of(at, name, left, outer, ask); },
                 _ => { },
             }
@@ -1065,9 +1065,19 @@ pub(crate) fn vc_returns(block: &Block, param: &str, ask: &VcAsk<'_, '_, '_, '_,
     false
 }
 
-#[inline(always)]
 pub(crate) fn vc_used_after(block: &Block, from: i64, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
-    for k in from..block.stmts.len() as i64 { if vc_mentions_stmt(&(&block.stmts[nikaia_std::index::at(k)]).node, name, ask, &mut *holes_of) { return Some(unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.span.clone()); } }
+    for k in from..block.stmts.len() as i64 {
+        if vc_mentions_stmt(&(&block.stmts[nikaia_std::index::at(k)]).node, name, ask, &mut *holes_of) { return Some(unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.span.clone()); }
+        match &unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }.node {
+            Stmt::Let { names, .. } => {
+                for bound in names.iter() {
+                    let bound = *bound;
+                    if ask.names.resolve(bound) == name { return None; }
+                }
+            },
+            _ => { },
+        }
+    }
     None
 }
 
@@ -1200,9 +1210,17 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
     let mut blocks: Vec<&Block> = vec![];
     for j in 0..block.stmts.len() as i64 {
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) };
-        for v in own_from..views.len() as i64 {
-            let name = nikaia_std::block::Text::from((&views[nikaia_std::index::at(v)]).name.to_string());
-            if !unsafe { nikaia_std::proven::read(&views, (v) as usize) }.lent_only { (*unsafe { nikaia_std::proven::slot(&mut views, (v) as usize) }).used = vc_used_after(block, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, &name, ask, &mut &mut *holes_of); }
+        for v in 0..views.len() as i64 {
+            let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&views, (v) as usize) }.name.to_string());
+            if !unsafe { nikaia_std::proven::read(&views, (v) as usize) }.lent_only {
+                let around = if v < own_from {
+                    match (&outer[(v) as usize]).used.as_ref() {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }
+                } else { None };
+                (*unsafe { nikaia_std::proven::slot(&mut views, (v) as usize) }).used = nikaia_std::index::or_maybe(vc_used_after(block, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, &name, ask, &mut &mut *holes_of), || around);
+            }
         }
         let looping = matches!(stmt.node, Stmt::For { .. } | Stmt::While { .. });
         let at = stmt.span.clone();
@@ -1330,7 +1348,10 @@ pub(crate) fn vc_arm_view(at: &Span, pattern: &MatchPattern, value: &Expr, outer
         _ => return None,
     };
     if name == "null" || name == "" || capitalised(&name) == name { return None; }
-    vc_got_view(at, &name, value, outer, ask)
+    match value {
+        Expr::MethodCall { .. } | Expr::Call { .. } => vc_view_of(at, &name, value, outer, ask),
+        _ => None,
+    }
 }
 
 pub(crate) fn vc_got_view(at: &Span, name: &str, value: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {

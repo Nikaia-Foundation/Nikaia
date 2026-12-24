@@ -1,0 +1,26 @@
+error[NK2305]: `n` is changed here, but `v` may point into its data and is used later.
+   --> tests/a_view_an_arm_binds_of_a_call_is_not_read_after_a_change.nika:25:4
+    |
+ 22 | 	return match tail(n) {
+    |  - `v` is made here by `tail`
+    ...
+ 25 | 			n.next.clear()
+    |    ^ `n` changes here
+ 26 | 			v.name.bytes.len()
+    |    - `v` is used here, after the change
+    |
+    = note: `tail` may hand back what it was given as `node`.
+    = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+error[NK2305]: `n` is changed here, but `v` may point into its data and is used later.
+   --> tests/a_view_an_arm_binds_of_a_call_is_not_read_after_a_change.nika:35:4
+    |
+ 32 | 	return match n.last() {
+    |  - `v` is a view into `n`
+    ...
+ 35 | 			n.next.clear()
+    |    ^ `n` changes here
+ 36 | 			v.name.bytes.len()
+    |    - `v` is used here, after the change
+    |
+    = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+2 changes to data a view still to be used may point into

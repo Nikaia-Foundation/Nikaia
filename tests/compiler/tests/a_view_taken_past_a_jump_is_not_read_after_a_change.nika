@@ -1,0 +1,62 @@
+// `NK2305` at a change between `let held = f(x) ?? return` and a use of
+// `held`: the `??` takes the `null` away and leaves the view (ADR-views-v5
+// D9). Once by a method, once by a function, once by a text method whose
+// fallback is a literal; the use before the change is no mistake.
+
+struct Entry {
+	id: i64,
+	name: String,
+}
+
+struct Table {
+	entries: Vec[Entry],
+	count: i64,
+}
+
+fn found(entries: Vec[Entry], name: String) -> ref Entry? {
+	return entries.iter().find(fn(entry) { entry.name == name })
+}
+
+impl Table {
+	fn entry(ref self, name: String) -> ref Entry? {
+		return self.entries.iter().find(fn(entry) { entry.name == name })
+	}
+
+	fn count_up(ref mut self, by: i64) {
+		self.count += by
+	}
+
+	fn by_a_method(ref mut self, name: String) -> i64 {
+		let held = self.entry(name) ?? return 0
+		self.count_up(1)
+		return held.id
+	}
+
+	fn before_the_change(ref mut self, name: String) -> i64 {
+		let held = self.entry(name) ?? return 0
+		let id = held.id
+		self.count_up(id)
+		return id
+	}
+}
+
+fn by_a_function(mut entries: Vec[Entry]) -> i64 {
+	let held = found(entries, "a") ?? return 0
+	entries.push(Entry { id: 1, name: "b" })
+	return held.id
+}
+
+fn by_a_text_method(mut line: String) -> i64 {
+	let rest = line.strip_prefix("a") ?? ""
+	line.push_str("b")
+	return rest.bytes.len()
+}
+
+fn main() throws {
+	let mut table = Table { entries: [Entry { id: 4, name: "a" }], count: 0 }
+	println(table.by_a_method("a"))
+	println(table.before_the_change("a"))
+	println(by_a_function(table.entries))
+	let mut line = "abc"
+	println(by_a_text_method(line))
+}
