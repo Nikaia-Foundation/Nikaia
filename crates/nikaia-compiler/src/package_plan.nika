@@ -13,7 +13,7 @@ pub struct BoundsPlan {
 	/// The files whose functions' returns are found before any file is
 	/// proved (ADR-prover-found-facts-v1 D4, #3840), in file order.
 	pub finding: Vec[i64],
-	/// The files proved, the largest first, so no core is left with a long
+	/// The files proved, the heaviest first, so no core is left with a long
 	/// file at the end: all at once, each with what stands of its
 	/// candidates (`bounds_package_settle`, ADR-prover-graph-v1 D4).
 	pub proved: Vec[i64],
@@ -49,10 +49,54 @@ pub fn bounds_free_functions(
 	out
 }
 
+/// **What a file's walks cost, guessed** (#3399): the statements of its
+/// bodies, each four times as dear for every loop it stands in, since a
+/// loop's walks walk the loops of its body again. By items a file of a few
+/// functions with deep loops (`sv_xor.nika` of `packages/logic`) started
+/// last and ran alone at the end.
+pub fn bounds_package_weight(program: ref Program) -> i64 {
+	let mut out = 0
+	for item in program.items {
+		match item.node {
+			Item::Fn { body, .. } => {
+				out = out.saturating_add(bounds_block_weight(body))
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => {
+							out = out.saturating_add(bounds_block_weight(body))
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	out
+}
+
+/// [`bounds_package_weight`] of one block and the blocks in it.
+fn bounds_block_weight(block: ref Block) -> i64 {
+	let mut out = 0
+	for stmt in block.stmts {
+		out = out.saturating_add(1)
+		let dear = match stmt.node {
+			Stmt::For { .. } | Stmt::While { .. } => 4,
+			else => 1,
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			out = out.saturating_add(bounds_block_weight(inner).saturating_mul(dear))
+		}
+	}
+	out
+}
+
 /// **The plan** (#4040): of each file its candidates offered to the others
 /// (`bounds_offered`), what it names (`BoundsBeside`), its free functions
-/// (`bounds_free_functions`) and its size in items; `worth` are the files
-/// the panics walk finds worth proving. A file that calls another file's
+/// (`bounds_free_functions`) and its weight (`bounds_package_weight`);
+/// `worth` are the files the panics walk finds worth proving. A file that calls another file's
 /// private function is proved even where it is not worth it, as its
 /// lowering would prove it. Walked for their returns are the files proved
 /// and those that declare a name another file says, when there are two
@@ -77,7 +121,7 @@ pub fn bounds_package_plan(
 			}
 		}
 	}
-	// Largest first, as the proofs (#4474): a large file late in file
+	// Heaviest first, as the proofs (#4474): a heavy file late in file
 	// order would otherwise start last and run alone at the end.
 	finding.sort_by_key(fn(at) { (0 as i64).wrapping_sub(sizes[at]) })
 	let mut proved: Vec[i64] = []

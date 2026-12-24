@@ -30,6 +30,38 @@ pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::Interner
     out
 }
 
+pub fn bounds_package_weight(program: &Program) -> i64 {
+    let mut out: i64 = 0;
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { body, .. } => { out = out.saturating_add(bounds_block_weight(body)); },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { body, .. } => { out = out.saturating_add(bounds_block_weight(body)); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn bounds_block_weight(block: &Block) -> i64 {
+    let mut out: i64 = 0;
+    for stmt in block.stmts.iter() {
+        out = out.saturating_add(1);
+        let dear: i64 = match &stmt.node {
+            Stmt::For { .. } | Stmt::While { .. } => 4,
+            _ => 1,
+        };
+        for inner in check_visit_stmt_blocks(&stmt.node) { out = out.saturating_add(bounds_block_weight(inner).saturating_mul(dear)); }
+    }
+    out
+}
+
 pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64]) -> BoundsPlan {
     let n = besides.len() as i64;
     let mut proving: Vec<bool> = vec![];

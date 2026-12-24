@@ -687,6 +687,9 @@ struct BoundsWalk {
 	/// value is that state plus four times the question's number in
 	/// `asked` (`bounding_held`), which the answer is read from.
 	answers: collections::HashMap[Vec[i64], i64],
+	/// The ways between names of the two points questions were asked at
+	/// last (`bounding_near_keep`, #3399).
+	near: Vec[BoundsNear],
 	/// **The record of the walk's asks** (#4140): each question the walk
 	/// put, once, in the order put, over every pass and round, with the
 	/// facts it assumed, its goal and its answer (`BoundsAsk`). Built while
@@ -1463,6 +1466,7 @@ fn bounding_new(
 		element_links: collections::BTreeMap(),
 		turn_rows: [],
 		answers: collections::HashMap(),
+		near: [],
 		asked: [],
 		decided: [],
 		walks: 0,
@@ -3025,6 +3029,9 @@ fn bounding_proves_asked(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	check: bool,
 ) -> bool {
+	if facts.facts.len() > most_facts() {
+		bounding_near_keep(walk, facts)
+	}
 	let key = bounding_known(walk, facts, goal)
 	if !check || facts.facts.len() <= most_facts() {
 		return bounding_asked(walk, key, goal, ask, check || walk.own_check)
@@ -3436,11 +3443,102 @@ fn bounding_nearest(
 	asked: i64,
 	most: i64,
 ) -> Vec[bool] {
+	let kept = bounding_near_kept(walk, facts)
+	if kept >= 0 {
+		return bounding_near_taken(walk, walk.near[kept], asked, most)
+	}
+	return bounding_near_taken(walk, bounding_near_of(walk, facts), asked, most)
+}
+
+/// **The ways between the names of the facts held** (`bounding_nearest`),
+/// which every question asked at one point follows, whatever its goal
+/// (#3399): made once for the facts, `stamp` and `unread` it was made from
+/// (`bounding_near_stamp`).
+struct BoundsNear {
+	facts: Vec[i64],
+	stamp: Vec[i64],
+	unread: Vec[String],
+	/// How many of the ways are facts held; the rest join names only.
+	held: i64,
+	names: Vec[i64],
+	starts: Vec[i64],
+	lone: Vec[i64],
+	first: Vec[i64],
+	next: Vec[i64],
+	reads: Vec[i64],
+	/// How many ways read each name.
+	many: Vec[i64],
+	/// How many places of `lone` name each name.
+	defined: Vec[i64],
+}
+
+/// **What the ways are made from beside the facts held**: the arena's count
+/// of names, the terms each axiom holds and the rule facts by their term and
+/// their element's number. A rule fact whose element has none is told by the
+/// element's name, onto `unread`. A term's number says what it reads: a node
+/// of the arena never changes.
+fn bounding_near_stamp(walk: ref BoundsWalk, mut unread: Vec[String]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	out.push(walk.arena.variable_count())
+	for (_, axiom) in walk.axioms {
+		out.push(-1)
+		out.extend(axiom.clone())
+	}
+	out.push(-2)
+	for (each, fact, id) in walk.rule_facts {
+		out.push(fact)
+		out.push(id)
+		if id < 0 {
+			unread.push(each.clone())
+		}
+	}
+	return out
+}
+
+/// The place in `walk.near` of the ways made from what `facts` and the walk
+/// hold now, else -1.
+fn bounding_near_kept(walk: ref BoundsWalk, facts: ref BoundsFacts) -> i64 {
+	let mut unread: Vec[String] = []
+	let mut stamp: Vec[i64] = []
+	for k in 0..<walk.near.len() {
+		if walk.near[k].facts != facts.facts {
+			continue
+		}
+		if stamp.is_empty() {
+			stamp = bounding_near_stamp(walk, unread)
+		}
+		if walk.near[k].stamp == stamp && walk.near[k].unread == unread {
+			return k
+		}
+	}
+	return -1
+}
+
+/// **The ways of `facts` kept for the questions asked next**
+/// (`BoundsWalk.near`), where they are not yet: of two points, since a join
+/// asks each goal of both branches in turn.
+fn bounding_near_keep(mut walk: BoundsWalk, facts: ref BoundsFacts) {
+	if bounding_near_kept(walk, facts) >= 0 {
+		return
+	}
+	let made = bounding_near_of(walk, facts)
+	if walk.near.len() < 2 {
+		walk.near.push(made)
+		return
+	}
+	walk.near.remove(0)
+	walk.near.push(made)
+}
+
+/// The ways of `facts` as the walk stands (`BoundsNear`).
+fn bounding_near_of(walk: ref BoundsWalk, facts: ref BoundsFacts) -> BoundsNear {
+	let mut unread_names: Vec[String] = []
+	let stamp = bounding_near_stamp(walk, unread_names)
 	// Each way's names are the arena's variable numbers (`variable_ids`,
 	// #2062), one list after the other in `names` from `starts[k]`; a rule
 	// fact's element name no term reads takes a number past the arena's.
-	let mut names: Vec[i64] = []
-	let mut starts: Vec[i64] = []
+	let mut names: Vec[i64] = Vec(capacity: 4 * facts.facts.len())
+	let mut starts: Vec[i64] = Vec(capacity: 2 * facts.facts.len())
 	for fact in facts.facts {
 		starts.push(names.len())
 		for v in walk.arena.variable_ids(fact) {
@@ -3459,7 +3557,7 @@ fn bounding_nearest(
 	// (ADR-prover-array-terms-v1 D9), says what the element is, not what `t`
 	// is: as a definition of `t`, a loop that pushes `t` onto many lists
 	// would fill the question on `t` with them (#3461).
-	let mut lone: Vec[i64] = []
+	let mut lone: Vec[i64] = Vec(capacity: 2 * facts.facts.len())
 	for fact in facts.facts {
 		let (kind, x, y) = bounding_two_children(walk.arena, fact)
 		if kind == 8 {
@@ -3519,6 +3617,7 @@ fn bounding_nearest(
 	// nothing here is done for each name (three million questions of
 	// `packages/logic`'s walk).
 	let mut first = [0; count_names]
+	let mut many = [0; count_names]
 	let mut next = [0; names.len()]
 	let mut reads = [0; names.len()]
 	let mut way = ways
@@ -3526,11 +3625,18 @@ fn bounding_nearest(
 		way -= 1
 		for j in starts[way]..<starts[way + 1] {
 			let v = names[j]
-			if j >= 0 && j < reads.len() && j < next.len() && v >= 0 && v < first.len() {
-				reads[j] = way
-				next[j] = first[v]
-				first[v] = j + 1
+			if v < 0
+				|| v >= first.len()
+				|| v >= many.len()
+				|| j < 0
+				|| j >= reads.len()
+				|| j >= next.len() {
+				continue
 			}
+			reads[j] = way
+			next[j] = first[v]
+			first[v] = j + 1
+			many[v] = many[v].wrapping_add(1)
 		}
 	}
 	// **A name many facts define is defined by none of them**: of the lists of
@@ -3547,22 +3653,46 @@ fn bounding_nearest(
 			}
 		}
 	}
-	let mut reached = [false; count_names]
+	return BoundsNear {
+		facts: facts.facts.clone(),
+		stamp: stamp,
+		unread: unread_names,
+		held: held,
+		names: names,
+		starts: starts,
+		lone: lone,
+		first: first,
+		next: next,
+		reads: reads,
+		many: many,
+		defined: defined,
+	}
+}
+
+/// **Which of the facts held a question about `asked` takes**, over their
+/// ways `made` (`bounding_nearest`).
+fn bounding_near_taken(
+	walk: ref BoundsWalk,
+	made: ref BoundsNear,
+	asked: i64,
+	most: i64,
+) -> Vec[bool] {
+	let names = made.names
+	let starts = made.starts
+	let ways = starts.len() - 1
+	let mut reached = [false; made.first.len()]
 	// `open` is a heap of the ways reached and not taken yet, keyed
 	// `bounding_open_key`: the nearest, of one distance the newest, first,
 	// as a scan over every way in order would take it. A key a nearer one
 	// replaced is passed over when it comes up.
-	let mut near: Vec[i64] = []
-	let mut taken: Vec[bool] = []
+	let mut near = [-1; ways]
+	let mut taken = [false; ways]
 	let mut open: Vec[i64] = []
-	for k in 0..<ways {
-		if starts[k] == starts[k + 1] {
-			near.push(0)
+	for k in 0..<near.len() {
+		if starts.get(k) == starts.get(k.wrapping_add(1)) {
+			near[k] = 0
 			bounding_open_push(open, bounding_open_key(0, k))
-		} else {
-			near.push(-1)
 		}
-		taken.push(false)
 	}
 	// **A fact that reads only what the goal reads is nearest of all**
 	// (#3259): `top >= 0` and `top < self.value.len()` for the goal
@@ -3577,97 +3707,92 @@ fn bounding_nearest(
 	// (`bounding_linked`); among many facts it was not taken, and the pair
 	// rule's write `self.place[v] = self.heap.len()` was lost (#3386).
 	let goal_names = walk.arena.variable_ids(asked)
-	for k in 0..<held {
-		if starts[k] < starts[k + 1]
-			&& names[starts[k]..<starts[k + 1]].iter().all(fn(v) {
-				goal_names.contains(v) || bounding_element_asked(walk, v, goal_names)
-			}) {
-				near[k] = 0
-				bounding_open_push(open, bounding_open_key(0, k))
-			}
+	let linked = !walk.element_links.is_empty()
+	for k in 0..<near.len() {
+		if k >= made.held {
+			break
+		}
+		let from = starts.get(k) ?? break
+		let to = starts.get(k.wrapping_add(1)) ?? break
+		let mut own = from < to
+		let mut j = from
+		while own && j < to {
+			let v = names.get(j) ?? break
+			own = goal_names.contains(v)
+				|| (linked && bounding_element_asked(walk, v, goal_names))
+			j = j.wrapping_add(1)
+		}
+		if own {
+			near[k] = 0
+			bounding_open_push(open, bounding_open_key(0, k))
+		}
 	}
-	for v in walk.arena.variable_ids(asked) {
-		if v >= count_names || reached[v] {
-			continue
-		}
-		reached[v] = true
-		let head = first.get(v) ?? 0
-		let through = bounding_chain_length(next, head)
-		let mut place = head
-		while place > 0 && place <= next.len() && place <= reads.len() {
-			let k = reads[place - 1]
-			place = next[place - 1]
-			let step = if k < held && bounding_is_lone(lone, k, v) {
-				let beside = defined.get(v) ?? 1
-				if beside > 0 { beside - 1 } else { 0 }
-			} else {
-				through
-			}
-			if near[k] < 0 || step < near[k] {
-				near[k] = step
-				bounding_open_push(open, bounding_open_key(step, k))
-			}
-		}
+	for v in goal_names {
+		bounding_near_reach(made, v, 0, taken, reached, near, open)
 	}
 	let mut count = 0
 	while count < most && !open.is_empty() {
 		let key = bounding_open_pop(open)
 		let best = 2147483647 - key % 4294967296
-		if taken[best] || near[best] != key / 4294967296 {
+		if best < 0 || best >= taken.len() || best >= near.len() {
+			continue
+		}
+		let distance = near[best]
+		if taken[best] || distance != key / 4294967296 {
 			continue
 		}
 		taken[best] = true
-		if best < held {
+		if best < made.held {
 			count += 1
 		}
-		for j in starts[best]..<starts[best + 1] {
-			if j < 0 || j >= names.len() {
-				continue
-			}
-			let v = names[j]
-			if reached[v] {
-				continue
-			}
-			reached[v] = true
-			let head = first.get(v) ?? 0
-			let through = near[best].saturating_add(bounding_chain_length(next, head))
-			let mut place = head
-			while place > 0 && place <= next.len() && place <= reads.len() {
-				let k = reads[place - 1]
-				place = next[place - 1]
-				if taken[k] {
-					continue
-				}
-				let step = if k < held && bounding_is_lone(lone, k, v) {
-					let beside = defined.get(v) ?? 1
-					near[best].saturating_add(if beside > 0 { beside - 1 } else { 0 })
-				} else {
-					through
-				}
-				if near[k] < 0 || step < near[k] {
-					near[k] = step
-					bounding_open_push(open, bounding_open_key(step, k))
-				}
-			}
+		let to = starts.get(best.wrapping_add(1)) ?? break
+		let mut j = starts.get(best) ?? break
+		while j < to {
+			let v = names.get(j) ?? break
+			bounding_near_reach(made, v, distance, taken, reached, near, open)
+			j = j.wrapping_add(1)
 		}
 	}
-	let mut out: Vec[bool] = []
-	for k in 0..<held {
-		out.push(taken[k])
-	}
-	return out
+	taken.truncate(made.held)
+	return taken
 }
 
-/// How many places the chain through `next` from `place` has
-/// (`bounding_nearest`).
-fn bounding_chain_length(next: ref Vec[i64], place: i64) -> i64 {
-	let mut length = 0
-	let mut at = place
-	while at > 0 && at <= next.len() && length < next.len() {
-		length += 1
-		at = next[at - 1]
+/// **The name `v` reached at the distance `from`** (`bounding_near_taken`),
+/// where it was not before: each way that reads it and is not `taken` is as
+/// near as `from` and the number of ways that read `v`, a fact that defines
+/// it (`BoundsNear.lone`) as near as `from` and the definitions beside it.
+fn bounding_near_reach(
+	made: ref BoundsNear,
+	v: i64,
+	from: i64,
+	taken: ref Vec[bool],
+	mut reached: Vec[bool],
+	mut near: Vec[i64],
+	mut open: Vec[i64],
+) {
+	if v < 0 || v >= reached.len() || reached[v] {
+		return
 	}
-	return length
+	reached[v] = true
+	let through = from.saturating_add(made.many.get(v) ?? 0)
+	let beside = made.defined.get(v) ?? 1
+	let defining = from.saturating_add(if beside > 0 { beside - 1 } else { 0 })
+	let mut place = made.first.get(v) ?? 0
+	while place > 0 {
+		let at = place.wrapping_sub(1)
+		let k = made.reads.get(at) ?? break
+		place = made.next.get(at) ?? break
+		if k < 0 || k >= near.len() || (taken.get(k) ?? true) {
+			continue
+		}
+		let step = if k < made.held && bounding_is_lone(made.lone, k, v) { defining } else {
+			through
+		}
+		if near[k] < 0 || step < near[k] {
+			near[k] = step
+			bounding_open_push(open, bounding_open_key(step, k))
+		}
+	}
 }
 
 /// Whether the fact `k` is an equation with the name `v` alone on a side:
@@ -10450,11 +10575,13 @@ fn bounding_loop_invariant(
 	for (guess, _) in offered {
 		asked.push(guess)
 	}
-	bounding_turn_row(
-		walk,
-		start,
-		f"  loop: offered {bounding_texts(walk, asked)}\n    held where reached: {bounding_texts(walk, guesses)}",
-	)
+	if walk.trace.len() >= 2 {
+		bounding_turn_row(
+			walk,
+			start,
+			f"  loop: offered {bounding_texts(walk, asked)}\n    held where reached: {bounding_texts(walk, guesses)}",
+		)
+	}
 	if guesses.len() == proposals.fixed.len() {
 		return null
 	}
@@ -12339,11 +12466,13 @@ fn bounding_turn_frame(
 		if !frame.failed.contains(k) && !bounding_proves(walk, facts, frame.guesses[k], ask) {
 			frame.failed.insert(k)
 			let at = walk.at
-			bounding_turn_row(
-				walk,
-				at,
-				f"  turn end: {walk.arena.text(frame.guesses[k])} not kept\n    facts: {bounding_texts(walk, facts.facts)}",
-			)
+			if walk.trace.len() >= 2 {
+				bounding_turn_row(
+					walk,
+					at,
+					f"  turn end: {walk.arena.text(frame.guesses[k])} not kept\n    facts: {bounding_texts(walk, facts.facts)}",
+				)
+			}
 		}
 	}
 	walk.turns.push(frame)

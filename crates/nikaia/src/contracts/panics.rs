@@ -191,7 +191,7 @@ pub fn infer(
     let worth: Vec<i64> = worth.iter().map(|at| *at as i64).collect();
     let sizes: Vec<i64> = walking
         .iter()
-        .map(|p| p.program.items.len() as i64)
+        .map(|p| plan_of::bounds_package_weight(&p.program))
         .collect();
     let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes);
     let mut founds: Vec<Option<crate::bounds::Found>> = vec![None; walking.len()];
