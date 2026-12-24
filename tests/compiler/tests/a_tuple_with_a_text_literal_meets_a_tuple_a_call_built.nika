@@ -1,0 +1,61 @@
+// An arm that is a tuple written with a text literal meets a call that
+// answers a tuple with a text of its own (ADR-text-representation-v2 D4): the
+// literal is built there, as a lone `""` beside a `String` is, and an open
+// number beside a typed one takes its type.
+
+fn made(n: i32) -> (i32, String) {
+	return (n, f"made {n}")
+}
+
+fn nested(n: i32) -> (i32, (String, i64)) {
+	return (n, (f"nested {n}", 7))
+}
+
+fn number(n: i32) -> i32 {
+	return n + 1
+}
+
+fn of_an_if(short: bool) -> String {
+	let (code, text) = if short { (number(1), "") } else { made(3) }
+	return f"{code} [{text}]"
+}
+
+fn of_a_number(short: bool) -> String {
+	let (code, text) = if short { (0, "none") } else { made(4) }
+	return f"{code} [{text}]"
+}
+
+fn of_a_match(given: String?, short: bool) -> String {
+	let (code, text) = match given {
+		null => if short { (number(5), "short") } else { made(6) },
+		said => (0, said.clone()),
+	}
+	return f"{code} [{text}]"
+}
+
+fn of_both_ways(which: i64) -> String {
+	let (first, second) = match which {
+		0 => ("literal", f"built {which}"),
+		else => (f"built {which}", "literal"),
+	}
+	return f"{first}, {second}"
+}
+
+fn of_a_nested_one(short: bool) -> String {
+	let (code, (text, count)) = if short { (1, ("", 2)) } else { nested(8) }
+	return f"{code} [{text}] {count}"
+}
+
+fn main() throws {
+	println(of_an_if(true))
+	println(of_an_if(false))
+	println(of_a_number(true))
+	println(of_a_number(false))
+	println(of_a_match(null, true))
+	println(of_a_match(null, false))
+	println(of_a_match("given", false))
+	println(of_both_ways(0))
+	println(of_both_ways(1))
+	println(of_a_nested_one(true))
+	println(of_a_nested_one(false))
+}

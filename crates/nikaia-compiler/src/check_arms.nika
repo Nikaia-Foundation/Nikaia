@@ -529,6 +529,7 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 	// A number nothing typed yet is a use's to type, so it is a number.
 	let mut known: Vec[Ty] = []
 	let mut numbers = 0
+	let mut open: Vec[Ty] = []
 	for arm in arms {
 		let ty = arm.ty.unseen()
 		if wholly_known(ty) {
@@ -542,6 +543,8 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 			known.push(ty)
 		} else if an_arm_is_an_integer(arm) {
 			numbers = numbers + 1
+		} else if open_only_in_numbers(ty) {
+			open.push(ty)
 		} else {
 			return null
 		}
@@ -560,6 +563,22 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 				alike = false
 			}
 		}
+	}
+	// A tuple with a number nothing typed yet disagrees only where another
+	// part does (#4884).
+	if open.len() > 0 {
+		alike = numbers == 0
+		for ty in known {
+			open.push(ty.clone())
+		}
+		for one in open {
+			for other in open {
+				if the_types_meet_with_holes(one, other) == null {
+					alike = false
+				}
+			}
+		}
+		known = open.clone()
 	}
 	if alike {
 		return null
@@ -602,6 +621,24 @@ fn arms_that_disagree(arms: ref Vec[CheckArm], is_if: bool, span: ref Span) -> C
 		[f"What is not known is not checked, so the value of a `{word}` whose arms disagree is refused rather than left to the language below."],
 		f"Make the arms of the {article} the same type.",
 	)
+}
+
+/// A tuple known in every part but a number its uses will type.
+fn open_only_in_numbers(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => {
+			if parts.len() == 0 {
+				return false
+			}
+			for part in parts {
+				if part != Ty::OpenInteger && !wholly_known(part) && !open_only_in_numbers(part) {
+					return false
+				}
+			}
+			true
+		},
+		else => false,
+	}
 }
 
 /// Writes `part` at `p` of the tuple's parts `row`.
