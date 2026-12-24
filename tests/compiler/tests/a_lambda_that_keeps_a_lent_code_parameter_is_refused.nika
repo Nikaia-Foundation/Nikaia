@@ -1,0 +1,17 @@
+// A function type's parameter says `keep` as a signature's does, and a plain
+// one is lent (ADR-views-v5 D2, #2428): a lambda whose body keeps the code
+// it is handed, where the type does not write `keep` there, is refused as a
+// body that keeps an unmarked parameter is.
+
+struct Box {
+    f: fn() -> i64 sync,
+}
+
+fn twice(scoped: fn(i64, fn() -> i64 sync) -> Box sync) -> i64 throws {
+    let b = scoped(1, fn() { return 2 })
+    return b.f()
+}
+
+fn main() throws {
+    println(f"{twice(fn(_at, run) { return Box { f: run } })}")
+}

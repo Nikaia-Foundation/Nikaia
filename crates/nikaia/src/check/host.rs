@@ -392,6 +392,22 @@ impl CheckWalkedPasses for Host<'_> {
         .collect()
     }
 
+    fn indices(&self, facts: &CheckFacts) -> BTreeSet<i64> {
+        crate::bounds::proven(
+            self.parsed,
+            self.beside,
+            facts,
+            &[self.own, self.library],
+            &BTreeSet::new(),
+            // What the checker accepts does not depend on an optimization
+            // (ADR-prover-loops-v1 D10).
+            false,
+        )
+        .indices
+        .into_iter()
+        .collect()
+    }
+
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved {
         let keys: BTreeSet<(i64, i64)> = facts.claims.keys().cloned().collect();
         let comptimes = crate::prove::comptimes_of(
