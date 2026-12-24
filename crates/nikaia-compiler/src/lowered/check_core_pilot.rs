@@ -955,8 +955,13 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         } else if seen != got { agree = false; }
     }
     if !any { return Some(Ty::Unknown); }
-    if agree { return Some(seen); }
-    Some(check_core_flow_meet(state, world, expr, &answered, span))
+    let met = if agree { seen } else { check_core_flow_meet(state, world, expr, &answered, span) };
+    if state.facts.walk.on {
+        let mut types: Vec<String> = vec![];
+        types.reserve(answered.iter().size_hint().0); for arm in answered.iter() { types.push(arm.ty.shown()); }
+        check_steps_joined(state, types, &met);
+    }
+    Some(met)
 }
 
 pub(crate) fn check_reflect_narrowed(case: &str, names: &[String]) -> Option<Ty> {

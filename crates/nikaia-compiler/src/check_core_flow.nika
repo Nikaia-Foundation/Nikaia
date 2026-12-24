@@ -574,11 +574,48 @@ fn check_core_flow_else[H: CheckHost](
 	if !other_leaves {
 		check_core_flow_arm_type(state, otherwise, other)
 	}
+	let met = check_core_flow_branches_meet(
+		state,
+		world,
+		expr,
+		then_branch,
+		then,
+		then_leaves,
+		otherwise,
+		other,
+		other_leaves,
+		span,
+	)
+	if state.facts.walk.on {
+		let never = Ty::Never
+		let types = [
+			if then_leaves { never.shown() } else { then.shown() },
+			if other_leaves { never.shown() } else { other.shown() },
+		]
+		check_steps_joined(state, types, met)
+	}
+	return met
+}
+
+/// **What the two branches of an `if` come to**, `then` and `other` their
+/// types.
+fn check_core_flow_branches_meet(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	then_branch: ref Block,
+	then: ref Ty,
+	then_leaves: bool,
+	otherwise: ref Block,
+	other: ref Ty,
+	other_leaves: bool,
+	span: ref Span,
+) -> Ty sync {
 	if then == other || (other_leaves && !then_leaves) {
 		return then.clone()
 	}
 	if then_leaves && !other_leaves {
-		return other
+		return other.clone()
 	}
 	// **A choice with an arm of no value has none** (Part I 3.2): `if a { x }
 	// else if b { y }` ends in an `if` without `else`, which is `()`.
@@ -600,7 +637,7 @@ fn check_core_flow_else[H: CheckHost](
 	}
 	let arms: Vec[CheckArm] = [
 		CheckArm { tail: tail_value_of(then_branch), ty: then.clone() },
-		CheckArm { tail: tail_value_of(otherwise), ty: other },
+		CheckArm { tail: tail_value_of(otherwise), ty: other.clone() },
 	]
 	return check_core_flow_meet(state, world, expr, arms, span)
 }
@@ -2464,6 +2501,8 @@ fn check_core_flow_match[H: CheckHost](
 	let mut any = false
 	let mut agree = true
 	let mut answered: Vec[CheckArm] = []
+	// Each arm's type, for `check --walk`.
+	let mut arms_seen: Vec[String] = []
 	let choice = state.flow.next_choice
 	state.flow.next_choice += 1
 	state.flow.choice_arms.insert(choice, arms.len() as i64)
@@ -2505,6 +2544,9 @@ fn check_core_flow_match[H: CheckHost](
 			span,
 		)
 		taken += 1
+		if state.facts.walk.on {
+			arms_seen.push((got?.clone() ?? Ty::Never).shown())
+		}
 		if got != null {
 			let ty = got ?? Ty::Unknown
 			answered.push(CheckArm { tail: arm.body, ty: ty.clone() })
@@ -2555,15 +2597,19 @@ fn check_core_flow_match[H: CheckHost](
 	if over_error {
 		state.a_type_that_cannot_arrive(world, over, value, arms, span)
 	}
-	if any && agree {
-		return seen
+	let met = if any && agree {
+		seen
+	} else if !any && arms.len() > 0 {
+		// **Every arm jumps**: the `match` has no value, and its type is a
+		// jump's (Part I 7.1, ADR-276 D20).
+		Ty::Never
+	} else {
+		check_core_flow_meet(state, world, expr, answered, span)
 	}
-	// **Every arm jumps**: the `match` has no value, and its type is a
-	// jump's (Part I 7.1, ADR-276 D20).
-	if !any && arms.len() > 0 {
-		return Ty::Never
+	if state.facts.walk.on {
+		check_steps_joined(state, arms_seen, met)
 	}
-	return check_core_flow_meet(state, world, expr, answered, span)
+	return met
 }
 
 /// **A lent `T?` part an arm hands out beside a `null` arm** is the option

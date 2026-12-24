@@ -1604,10 +1604,17 @@ fn check_reflect_match[H: CheckHost](
 	if !any {
 		return Ty::Unknown
 	}
-	if agree {
-		return seen
+	let met = if agree { seen } else {
+		check_core_flow_meet(state, world, expr, answered, span)
 	}
-	return check_core_flow_meet(state, world, expr, answered, span)
+	if state.facts.walk.on {
+		let mut types: Vec[String] = []
+		for arm in answered {
+			types.push(arm.ty.shown())
+		}
+		check_steps_joined(state, types, met)
+	}
+	return met
 }
 
 /// **The type a value of the matched type has in an arm of a `match` on a

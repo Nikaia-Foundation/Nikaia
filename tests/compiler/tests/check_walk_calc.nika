@@ -77,4 +77,17 @@ fn main() throws {
 		"sides that do not go together",
 		"fn main() throws {\n\tlet a = 1.5\n\tlet b = a * true\n}\n",
 	)
+	// The arms of a `match`, one that jumps; branches with no common type.
+	worked_out(
+		scratch,
+		nikaia,
+		"arms that meet",
+		"fn named(n: i64) -> String {\n\treturn match n {\n\t\t1 => \"one\",\n\t\t2 => \"two\",\n\t\telse => \"many\",\n\t}\n}\n\nfn left(n: i64) -> i64 {\n\tlet a = match n {\n\t\t0 => return 5,\n\t\t1 => 10,\n\t\telse => 20,\n\t}\n\tlet b = if a > 10 { a } else { return 1 }\n\treturn b\n}\n\nfn main() throws {\n\tprintln(f\"{named(1)} {left(2)}\")\n}\n",
+	)
+	worked_out(
+		scratch,
+		nikaia,
+		"arms that do not meet",
+		"fn main() throws {\n\tlet c = true\n\tlet a = if c { 1 } else { \"one\" }\n\tlet b = match c {\n\t\ttrue => 1.5,\n\t\tfalse => \"one\",\n\t}\n}\n",
+	)
 }

@@ -1,4 +1,6 @@
 == the probe: exit 0
+3 "if p.x > 1 { p.x + 1 } else { 0 }"
+	{"is": "join", "after": 13, "types": ["i64", "i64"], "result": "i64"}
 4 "p.x > 1"
 	{"is": "operator", "after": 8, "left": "i64", "operator": ">", "right": "i64", "result": "bool"}
 5 "p.x"
@@ -22,3 +24,21 @@
 1 "a * true"
 	{"is": "operator", "after": 4, "left": "f64", "operator": "*", "right": "bool", "result": null}
 error[NK1191]: You can't use `*` on `bool`.
+== arms that meet: exit 0
+0 "match n {\n\t\t1 => \"one\",\n\t\t2 => \"two\",\n\t\telse => \"many\",\n\t}"
+	{"is": "join", "after": 5, "types": ["String", "String", "String"], "result": "String"}
+5 "match n {\n\t\t0 => return 5,\n\t\t1 => 10,\n\t\telse => 20,\n\t}"
+	{"is": "join", "after": 11, "types": ["never", "i64", "i64"], "result": "i64"}
+11 "if a > 10 { a } else { return 1 }"
+	{"is": "join", "after": 17, "types": ["i64", "never"], "result": "i64"}
+12 "a > 10"
+	{"is": "operator", "after": 15, "left": "i64", "operator": ">", "right": "i64", "result": "bool"}
+19 "f\"{named(1)} {left(2)}\""
+	{"is": "text", "after": 24, "parts": ["String", "i64"]}
+== arms that do not meet: exit 1
+1 "if c { 1 } else { \"one\" }"
+	{"is": "join", "after": 5, "types": ["i64", "String"], "result": null}
+5 "match c {\n\t\ttrue => 1.5,\n\t\tfalse => \"one\",\n\t}"
+	{"is": "join", "after": 9, "types": ["f64", "String"], "result": null}
+error[NK1245]: The arms of this `if` are a view of a `String` and a number, so the compiler can't tell what type its value is.
+error[NK1245]: The arms of this `match` are `f64` and a view of a `String`, so the compiler can't tell what type its value is.

@@ -369,13 +369,26 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
     if !then_leaves { check_core_flow_arm_type(state, then_branch, then); }
     if !other_leaves { check_core_flow_arm_type(state, otherwise, &other); }
-    if *then == other || other_leaves && !then_leaves { return then.clone(); }
-    if then_leaves && !other_leaves { return other; }
+    let met = check_core_flow_branches_meet(state, world, expr, then_branch, then, then_leaves, otherwise, &other, other_leaves, span);
+    if state.facts.walk.on {
+        let never = Ty::Never;
+        let types = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
+        check_steps_joined(state, types, &met);
+    }
+    met
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_flow_branches_meet(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, then_branch: &Block, then: &Ty, then_leaves: bool, otherwise: &Block, other: &Ty, other_leaves: bool, span: &Span) -> Ty {
+    if then == other || other_leaves && !then_leaves { return then.clone(); }
+    if then_leaves && !other_leaves { return other.clone(); }
     let nothing = Ty::Tuple(vec![]);
-    if *then == nothing || other == nothing { return nothing; }
-    let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), &other, span);
+    if *then == nothing || *other == nothing { return nothing; }
+    let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), other, span);
     if typed.is_some() { return nikaia_std::index::or(typed, || Ty::Unknown); }
-    let arms: Vec<CheckArm<'_>> = vec![CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }, CheckArm { tail: tail_value_of(otherwise), ty: other }];
+    let arms: Vec<CheckArm<'_>> = vec![CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }, CheckArm { tail: tail_value_of(otherwise), ty: other.clone() }];
     check_core_flow_meet(state, world, expr, &arms, span)
 }
 
@@ -1438,6 +1451,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let mut any = false;
     let mut agree = true;
     let mut answered: Vec<CheckArm<'_>> = vec![];
+    let mut arms_seen: Vec<String> = vec![];
     let choice = state.flow.next_choice;
     state.flow.next_choice += 1;
     state.flow.choice_arms.insert(choice, arms.len() as i64);
@@ -1454,6 +1468,12 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         if in_place_name { state.narrowing.in_place_arms.push((in_place_binding, id_of(&arm.body) as i64)); }
         let got = check_core_flow_arm(state, world, host, value, &on, arm, &arm_typed, lendable, through_the_reference, (mut_subject).as_deref(), choice, taken, span);
         taken = unsafe { nikaia_std::proven::add::<i64>(taken, 1) };
+        if state.facts.walk.on {
+            arms_seen.push(nikaia_std::index::or(match got.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Never).shown());
+        }
         if got.is_some() {
             let ty = nikaia_std::index::or(got, || Ty::Unknown);
             answered.push(CheckArm { tail: Some(&arm.body), ty: ty.clone() });
@@ -1481,9 +1501,9 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     if copied { state.facts.copied_walks.insert(id_of(value) as i64); }
     state.a_pattern_of_another_type(world, &over, value, arms, span);
     if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
-    if any && agree { return seen; }
-    if !any && !arms.is_empty() { return Ty::Never; }
-    check_core_flow_meet(state, world, expr, &answered, span)
+    let met = if any && agree { seen } else if !any && !arms.is_empty() { Ty::Never } else { check_core_flow_meet(state, world, expr, &answered, span) };
+    if state.facts.walk.on { check_steps_joined(state, arms_seen, &met); }
+    met
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
