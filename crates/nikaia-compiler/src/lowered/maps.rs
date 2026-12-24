@@ -1269,6 +1269,30 @@ pub(crate) fn mp_lines(held: &MpHeld<'_>, structs: &collections::BTreeMap<String
     Some(MpFnMaps { key: fname, lines: out, shape: MpShape { groups, within, start, of_params, exact, conflict, into_result }, counts, paths, adds, params: param_names })
 }
 
+pub fn mp_joins(found: &[MpFnMaps]) -> collections::BTreeMap<String, Vec<(i64, i64)>> {
+    let mut out: collections::BTreeMap<String, Vec<(i64, i64)>> = collections::BTreeMap::new();
+    for each in found.iter() {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match each.counts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |n| { n < 0 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        let parts: Vec<&str> = each.key.split("::").collect::<Vec<_>>();
+        let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
+        let name = if parts.len() > 1 { format!("::{}", last) } else { last }; ::core::mem::drop(parts);
+        let groups = &each.shape.groups;
+        let mut held: Vec<Vec<i64>> = vec![];
+        let mut at: i64 = 0;
+        held.push(groups.iter().copied().take(nikaia_std::count::of(each.shape.start)).collect::<Vec<_>>());
+        at += each.shape.start;
+        held.reserve(each.counts.iter().size_hint().0); for n in each.counts.iter() {
+            let n = *n;
+            held.push(groups.iter().copied().skip(nikaia_std::count::of(at)).take(nikaia_std::count::of(n)).collect::<Vec<_>>());
+            at += n;
+        }
+        let mut pairs: Vec<(i64, i64)> = vec![];
+        for put in 1..held.len() as i64 { for other in 0..held.len() as i64 { if other != put && !(*(&held[(put) as usize])).is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match (*(&held[(put) as usize])).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |g| { (*(&held[nikaia_std::index::at(other)])).contains(&g) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { pairs.push((unsafe { nikaia_std::proven::sub::<i64>(put, 1) }, unsafe { nikaia_std::proven::sub::<i64>(other, 1) })); } } }
+        out.entry(String::from(name)).or_insert(vec![]).extend(pairs);
+    }
+    out
+}
+
 #[inline(always)]
 pub(crate) fn mp_made_of(all_keyed: bool, entry: Option<&MpHow>) -> Option<Vec<String>> {
     if all_keyed { return None; }

@@ -1874,6 +1874,43 @@ fn mp_lines(
 	}
 }
 
+/// **The arguments a function's body joins** (`EmitSeedsTables.joins`,
+/// #4929): for each function, a method under `::name`, the pairs of an
+/// argument and another one whose groups hold every position of the first.
+pub fn mp_joins(found: ref Vec[MpFnMaps]) -> collections::BTreeMap[String, Vec[(i64, i64)]] {
+	let mut out: collections::BTreeMap[String, Vec[(i64, i64)]] = collections::BTreeMap()
+	for each in found {
+		if each.counts.iter().any(fn(n) { n < 0 }) {
+			continue
+		}
+		let parts: Vec[String] = each.key.split("::").collect()
+		let last = parts[parts.len() - 1].clone()
+		let name = if parts.len() > 1 { f"::{last}" } else { last }
+		let groups = each.shape.groups
+		// The groups of `self`, then of each parameter.
+		let mut held: Vec[Vec[i64]] = []
+		let mut at = 0
+		held.push(groups.iter().take(each.shape.start).cloned().collect())
+		at += each.shape.start
+		for n in each.counts {
+			held.push(groups.iter().skip(at).take(n).cloned().collect())
+			at += n
+		}
+		let mut pairs: Vec[(i64, i64)] = []
+		for put in 1..<held.len() {
+			for other in 0..<held.len() {
+				if other != put
+					&& !held[put].is_empty()
+					&& held[put].iter().all(fn(g) { held[other].contains(g) }) {
+					pairs.push((put - 1, other - 1))
+				}
+			}
+		}
+		out.entry(name).or_insert([]).extend(pairs)
+	}
+	return out
+}
+
 /// The parameters a class's keys are made of, or null where that is not known.
 fn mp_made_of(all_keyed: bool, entry: MpHow?) -> Vec[String]? {
 	if all_keyed {

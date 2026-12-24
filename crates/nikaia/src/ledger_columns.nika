@@ -457,7 +457,14 @@ fn keep_infer(
 		let mut changed = false
 		let own_methods = compiler::method_index(ledger)
 		for parsed in units {
-			let found = keep_buffer_plans_indexed(parsed, package, ledger, library, own_methods, library_methods)
+			let found = keep_buffer_plans_indexed(
+				parsed,
+				package,
+				ledger,
+				library,
+				own_methods,
+				library_methods,
+			)
 			for plan in found {
 				let mut contract = ledger.functions.get(plan.key) ?? continue
 				for position in keeping_positions(plan) {
@@ -762,6 +769,7 @@ pub fn maps_read_seeds(
 		shapes.insert(each.key.clone(), each.shape.clone())
 	}
 	compiler::emit_seeds_fill_calls(tables, views, analysed)
+	tables.joins = compiler::mp_joins(found)
 	return (tables, shapes)
 }
 
@@ -789,6 +797,7 @@ pub fn maps_keyed_functions(
 	let found = maps_analyse(units)
 	return found.iter().map(fn(each) { return each.key.clone() }).filter(fn(key) {
 		let contract = ledger.functions.get(f"{package}::{key}") ?? return true
-		return contract.maps.is_empty() || contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
+		return contract.maps.is_empty()
+			|| contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
 	}).collect()
 }
