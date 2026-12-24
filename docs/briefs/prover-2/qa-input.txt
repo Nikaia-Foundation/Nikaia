@@ -1,0 +1,119 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: nikaia run scripts/perfgate.nika -- --digests; cargo test --test it
+
+nikaia run scripts/perfgate.nika -- --digests
+DIGEST check.drive output a9a958a3239f00a9, recorded 9ffbfff8c4c02037
+DIGEST check.gate afba2507d1540049
+DIGEST check.chain 2054319fd1bdb88a
+Perf: red check.drive
+
+cargo test --test it
+help: consider removing the workspace dependency `thiserror`
+
+running 2829 tests
+i...................................................................................... 87/2829
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2829
+....................................................................................... 261/2829
+....................................................................................... 348/2829
+....................................................................................... 435/2829
+....................................................................................... 522/2829
+....................................................................................... 609/2829
+....................................................................................... 696/2829
+.................................................................................iii... 783/2829
+..................................................................ii................... 870/2829
+....................................................................................... 957/2829
+....................................................................................... 1044/2829
+....................................................................................... 1131/2829
+....................................................................................... 1218/2829
+...test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................................................................... 1305/2829
+........test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+............................................................................... 1392/2829
+.................iiiii................................................................. 1479/2829
+....................................................................................... 1566/2829
+....................................................................................... 1653/2829
+....i.................................................................................. 1740/2829
+.................................................................................. 1822/2829
+project::a_second_project_links_the_std_the_first_one_built --- FAILED
+....................................................................................... 1910/2829
+....................................................................................... 1997/2829
+....................................................................................... 2084/2829
+....................................................................................... 2171/2829
+....................................................................................... 2258/2829
+....................................................................................... 2345/2829
+....................................................................................... 2432/2829
+....................................................................................... 2519/2829
+....................................................................................... 2606/2829
+....................................................................................... 2693/2829
+....................................................................................... 2780/2829
+.................................................
+failures:
+
+---- project::a_second_project_links_the_std_the_first_one_built stdout ----
+
+thread 'project::a_second_project_links_the_std_the_first_one_built' (23883) panicked at crates/nikaia/tests/it/project.rs:815:9:
+assertion `left == right` failed: the second project linked the compiled std the first one left and did not write over /home/user/Nikaia/crates/nikaia/../../target/nikaia-project-tests/rlib/e0a2677149d065df5ecab6c48515789da828a3f59e7e273b152fda9c1bff01f6/x86_64-unknown-linux-gnu/debug/build/nikaia-std/7819ec8a29fb20f6/out/libnikaia_std-7819ec8a29fb20f6.rlib
+  left: None
+ right: Some(Some(SystemTime { tv_sec: 1798111809, tv_nsec: 471050982 }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    project::a_second_project_links_the_std_the_first_one_built
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 425.21s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+2 steps red: nikaia run scripts/perfgate.nika -- --digests; cargo test --test it
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+4a856f417e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d0a0d2e962 An operation the nearest facts leave open is asked once more with the wider ones, as an index is (#4881)
+30915d5ae5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+1b094b0415 ledgers: refreshed after the merge of develop
+aa165a2285 Merge origin/develop into queue/prover-2
+e6237bda6e prover: a check past a point where the body may have left refuses no call (ADR-269 D8)
+925d9493db Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a7d01dd10e ledgers: refreshed after the merge of the prover lane
+9a479ccbd0 Merge the prover lane 95e9a7240d into the lane prover-2, walk version 43.0
+95e9a7240d A field written past an element of a list ends the found rules over it (ADR-prover-found-facts-v1 D12)
+457e7f7b2e tests: two indexes behind a checked conversion are no longer promised a proof
+38fd4a4d9f A known defect: a program refused with NK1207 where the callee leaves before the read (Part of #4876)
+6354028348 What a call is found to return holds only where it did not return null (ADR-prover-found-facts-v1 D4)
+e0ea94293a Merge batch H's candidate (walk version 35.0) into the prover-2 lane
+5ae7d964d6 ledgers: packages/logic drops a walk entry a build no longer writes
+0b44e2752e compiler, tests: check_boxes re-lowered, and drive_found_cut lends the repository path (NK1350)
+f8f5af56b5 check_boxes: hand the name to binding without a clone (NK1350)
+aabc575470 tests/specification: two new lowered blocks of the light page compile
+f055c34d96 tests/specification: the report follows the pages batch H changed
+3a146cd4e8 tests/compiler: four pinned warnings follow what develop changed
+5ae3476a30 prove_a_remainder_set_each_turn expects the subtraction the lower bound now proves (Part of #4790)
+f84fe8cd21 A bound of a result holds through a recursion for the indexes, and only where the call returned (Part of #4790)
+3a9bec3dc8 docs: check --bounds of packages/logic before and after the kept site answers
+539383d599 Merge batch H 702aaa236e into the prover lane
+61d00c5835 ledgers: regenerate for the tree under test
+063b801a6d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9938c6a747 Bounds measure: check --bounds scripts/drive.nika counted before and after #4044's walk changes
+284b789e2a Merge the found rules of a field and the function-field fix into the prover lane
+307deb2c90 prover: a call through a function field changes what the field takes `mut`
+e4402c3370 prover: a type's found rules hold where another type's methods fill its lists
+ed7b06e84e prover: a list keeps its length under a new name, and an if that is a value joins its branches
+b84a53ca93 prover: a kept walk's key is the text of the facts the walk is handed, so none can be left out
+9383bde453 std: the sets have retain, as Vec and the maps do
+
+Briefs and reports of this batch (docs/briefs/prover-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover-2/issue-4876.md
+/home/user/Nikaia/docs/briefs/prover-2/issue-4876.md.report.md
+/home/user/Nikaia/docs/briefs/prover-2/issue-4881.md
+/home/user/Nikaia/docs/briefs/prover-2/issue-4881.md.report.md
