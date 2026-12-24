@@ -52,7 +52,7 @@ Counted on 2026-12-24 at commit `0f08053df` with Nikaia 0.0.1805 and rustc 1.100
 <tr><td>suite</td><td>yaml::events</td><td>no</td><td class="num">4.3</td><td class="num">0.1</td><td class="num bench-win">0.86</td></tr>
 <tr><td>suite</td><td>unsafe-libyaml</td><td>yes</td><td class="num">6.3</td><td class="num">0.1</td><td class="num">1.24</td></tr>
 <tr><td>suite</td><td>saphyr-parser</td><td>no</td><td class="num">5.1</td><td class="num">0.1</td><td class="num">1.00</td></tr>
-<tr><td>small</td><td>yaml::load</td><td>no</td><td class="num">0.4</td><td class="num">0.0</td><td class="num bench-win">0.85</td></tr>
+<tr><td>small</td><td>yaml::load</td><td>no</td><td class="num">0.4</td><td class="num">0.0</td><td class="num bench-win">0.86</td></tr>
 <tr><td>small</td><td>serde_yaml::Value</td><td>yes</td><td class="num">0.6</td><td class="num">0.0</td><td class="num">1.30</td></tr>
 <tr><td>small</td><td>saphyr::Yaml</td><td>no</td><td class="num">0.5</td><td class="num">0.0</td><td class="num">1.00</td></tr>
 <tr><td>large</td><td>yaml::load</td><td>no</td><td class="num">301.9</td><td class="num">2.1</td><td class="num bench-win">0.75</td></tr>
