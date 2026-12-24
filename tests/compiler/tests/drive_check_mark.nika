@@ -127,6 +127,7 @@ fn main() throws {
 	check(bench, "its process is killed", "kill -KILL $(cat ../check-run/group)\nsleep 5\n", "5")
 	check(bench, "the suite changes a file", f"echo changed > notes; {green}", "5")
 	check(bench, "the suite changes a lock's toolchain and source", f"sed -i 's/rustc 1/rustc 2/; s/\"a\"/\"b\"/' lib/nikaia.lock; {green}", "5")
+	check(bench, "lower-std rewrites a file", "echo 'build green (1 s)'; echo 'lower-std red checked-in files rewritten: crates/a.rs crates/b.rs'; echo 'Gate: red lower-std'; exit 1\n", "5")
 	// A claim whose process is gone.
 	sh(work, "mkdir target/check-run; echo \"$(git rev-parse HEAD) lane lane docs/briefs/lane\" > target/check-run/run; echo 999999999 > target/check-run/pid")
 	check(bench, "a claim whose process is gone", green, "5")
