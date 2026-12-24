@@ -1,0 +1,129 @@
+# ADR-check-walk-v1: `nikaia check --walk` prints the checker's way through a program and what it worked out at each place
+
+**Status:** Accepted
+**Date:** 2026-12-24
+**Answers:** How does a reader or a tool see which places the type checker
+visited, in which order and how often, and the calculation that gave each type?
+**Supersedes / Related:**
+[ADR-383](adr-383.md): the parser numbers the nodes of a file; the numbers this
+output names.
+[ADR-340](adr-340.md): what a node's identity is.
+[ADR-platform-layer-v1](adr-platform-layer-v1.md): the switch on the command
+line, and nothing else, is Rust.
+
+## 1. Question
+
+The checker keeps its findings and the facts later steps need. Its way there is
+lost: which expression it entered first, which one it checked a second time, and
+what it compared to reach a type. `check --constructs` lists what a file
+contains, not what the checker did with it.
+
+The first reader is the website: it draws a program's tree as a landscape and
+lets a figure follow the checker through it. That needs the whole way, repeated
+visits included, and a number both outputs share, so that a step finds its place
+in a tree some other command wrote.
+
+## 2. How others do it
+
+All from memory, not checked.
+
+| Tool | Its answer | What it lacks here |
+| :--- | :--- | :--- |
+| rustc, `-Zdump-mir`, `RUSTC_LOG` | the result per stage, or a free-text log | the log has no stable form and no node numbers |
+| TypeScript, `--generateTrace` | JSON of the time spent per checked node, and a list of types | times, not the calculation |
+| GHC, `-ddump-tc-trace` | text of every constraint and its solution | made for its developers; no form a tool can read |
+| Lean 4, info trees | each piece of syntax with its elaborated type, for the editor | the last result per place, repeats merged |
+
+## 3. Options, weighed
+
+**A. The checker records its steps when asked, and `check` prints them as JSON.**
+
+    nikaia check --walk main.nika
+
+**B. A `std` package that hands a program the tree and the types.** The syntax
+tree would become a public type of `std`, and every change of the compiler's tree
+a break for its users. #3666 refused it for that reason.
+
+**C. A tool that works the steps out from the finished types.** It sees neither
+the order nor a repeated visit nor an attempt that failed, which is what is
+asked for.
+
+| | A | B | C |
+| :--- | :--- | :--- | :--- |
+| shows what really happened | yes | the tree only | a guess |
+| public surface | one report | the whole tree | one tool |
+| cost of an ordinary check | one test per place | none | none |
+
+A is the only one that answers the question.
+
+## 4. Decision
+
+### D1: A report of `nikaia check`
+
+`nikaia check --walk FILE` prints one JSON document on standard output. Findings
+go where they always go, and the exit status is the check's. A program with
+findings still gets its walk. What a cache holds is not used in place of a walk
+that was asked for.
+
+The document holds `files`, one entry per file of the program. An entry has
+`file` (its path), `functions` (each with its name and, for the action of a
+grammar rule, the rule) and `walks`.
+
+### D2: Every visit is a step
+
+A **walk** is one pass of the checker over the file. The checker makes several:
+to infer what the functions promise, to find the types a function is used with,
+and to check. Each stands in `walks` in the order they ran, with `for` saying
+which it is.
+
+A walk holds `steps`. A step is one entry into an expression, in the order of
+entry. An expression entered again is another step; nothing is merged.
+
+| Field | What it says |
+| :--- | :--- |
+| `step` | its number in the walk, from 0 |
+| `up` | the step it was entered from, or `null` |
+| `pass` | which visit to this node it is within the walk, counted from 1 |
+| `node` | the node's number (D4), or `null` for a node the compiler built |
+| `start`, `end`, `line` | the place in the file, in bytes and as a line |
+| `code` | the source of that place |
+| `kind` | the name of the tree's variant: `Call`, `If`, `Binary` |
+| `fn` | the function, an index into `functions`, or `null` |
+| `type` | the type that came out |
+| `calc` | what was worked out here (D3) |
+
+### D3: The calculation, attempts that failed included
+
+`calc` lists what the checker worked out at the step, in order. Each entry has
+`after`, the number of steps entered when it happened, so it can be placed among
+the steps below it. An entry is one of:
+
+| `is` | Its fields |
+| :--- | :--- |
+| `compare` | `found`, `expected`, `fits` |
+| `bind` | `variable`, `type`: a type variable was filled |
+| `operator` | `left`, `operator`, `right`, `result` |
+| `join` | `types` of the branches or arms, `result`: their common type, or `null` |
+| `field` | `of`, `name`, `type` |
+| `text` | `parts`: the types of the values put into a text |
+
+A comparison that did not fit is listed as one that did, with `fits` false.
+
+### D4: A place is named by file and node number
+
+`node` is the number the parser gave the node (ADR-383): from 0 in each file, in
+the order the nodes stand in the input, a node before its children. It is the
+same in every run on the same source. Any other output of the tree names its
+nodes with these numbers, so a step finds its place by `file` and `node`. The
+numbers belong to one text: an edit may move them.
+
+### D5: Not asked, nothing recorded
+
+Without the switch the checker keeps no step and builds no text for one. What
+is left is one test of a flag per place, and the compile rows of the performance
+gate stay within their limit.
+
+### D6: The form may grow
+
+A field, a `calc` kind or a `for` may be added. A reader skips what it does not
+know. The names of `kind` follow the compiler's tree and change with it.
