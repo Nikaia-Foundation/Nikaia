@@ -2083,12 +2083,13 @@ fn a_view_kept_in_a_list_the_walk_cannot_link_is_refused() {
 
 /// **A local lent to a parameter that keeps it in a list the caller's own
 /// parameter holds is handed over instead** (#738 item 5, ADR-text-representation-v2 D7, D25):
-/// the list outlives the local, so a later read of the local is `NK2105`'s,
-/// naming `.clone()`.
+/// the list outlives the local, so handing the local over again is
+/// `NK2105`'s, naming `.clone()`. A later read alone is legal: it reads the
+/// value where it landed (ADR-views-v5 D37).
 #[test]
 fn a_local_kept_in_a_parameters_list_is_handed_over() {
     let source = "fn fill(a: String, mut into: Vec[String]) { into.push(a) }\n\
-                  fn outer(mut v: Vec[String]) throws {\n    let s = f\"y{2}\"\n    fill(s, v)\n    println(s)\n}\n\
+                  fn outer(mut v: Vec[String]) throws {\n    let s = f\"y{2}\"\n    fill(s, v)\n    fill(s, v)\n}\n\
                   fn main() throws {\n    let mut v: Vec[String] = Vec()\n    fill(\"lit\", v)\n    outer(v)\n    println(v.len())\n}\n";
     let found = findings(source);
     assert!(
@@ -2101,13 +2102,13 @@ fn a_local_kept_in_a_parameters_list_is_handed_over() {
 
 /// **A local handed through a parameter to one that keeps it in a list the
 /// caller's own parameter holds is handed over too** (#740 item 1, ADR-text-representation-v2
-/// D7, D25): the keep is followed through the chain of calls, so a later
-/// read of the local is `NK2105`'s, as one kept a call deep is.
+/// D7, D25): the keep is followed through the chain of calls, so handing
+/// the local over again is `NK2105`'s, as one kept a call deep is.
 #[test]
 fn a_local_kept_through_two_calls_is_handed_over() {
     let source = "fn fill(a: String, mut into: Vec[String]) { into.push(a) }\n\
                   fn fill2(a: String, mut into: Vec[String]) { fill(a, into) }\n\
-                  fn outer(mut v: Vec[String]) throws {\n    let s = f\"y{2}\"\n    fill2(s, v)\n    println(s)\n}\n\
+                  fn outer(mut v: Vec[String]) throws {\n    let s = f\"y{2}\"\n    fill2(s, v)\n    fill2(s, v)\n}\n\
                   fn main() throws {\n    let mut v: Vec[String] = Vec()\n    fill2(\"lit\", v)\n    outer(v)\n    println(v.len())\n}\n";
     let found = findings(source);
     assert!(

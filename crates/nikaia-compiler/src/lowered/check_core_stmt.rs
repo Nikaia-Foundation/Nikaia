@@ -5480,6 +5480,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
     if candidates.is_empty() {
         check_core_rebuilt_outlives(state);
         let none: collections::BTreeSet<String> = collections::BTreeSet::new();
+        rebuild_trees_placed(state, world, &rebuild_places(world, &none, &none, &none, &none));
         check_core_built_and_lent(state, world, &none, &none, &check_core_bare_types(world));
         return;
     }
@@ -5593,6 +5594,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
     let whole = check_core_built_whole(&state, world, &turned, &calls, &sites, true);
     let bare = check_core_bare_types(world);
     let in_block = check_core_built_whole(&state, world, &local, &calls, &sites, false);
+    let handed = rebuild_trees_placed(state, world, &rebuild_places(world, &local, &turned, &whole, &in_block));
     check_core_built_and_lent(state, world, &whole, &in_block, &bare);
     if whole.is_empty() { return; }
     let mut results: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -5609,7 +5611,13 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
         }
     }
     let mut lent_lets: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut given_on = false;
     for (callee, dest) in calls.iter() {
+        if !dest.starts_with('&') {
+            let made = nikaia_std::index::or(text::parse_i64(nikaia_std::index::or(dest.strip_prefix('~'), || "")), || -1);
+            given_on = handed.contains(&made);
+        }
+        if given_on { continue; }
         let made = match results.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !bare.contains(nikaia_std::index::as_text(&made)) { continue; }
         match dest.strip_prefix('&') {
@@ -6203,6 +6211,7 @@ pub(crate) fn check_core_only_lent(state: &CheckState, world: &CheckWorld<'_, '_
             Expr::Variable(_, _) => { if check_core_is_the_name(world, expr, name) { named += 1; } },
             Expr::Call { args, .. } => {
                 for arg in args.iter() {
+                    if check_core_is_the_name(world, arg, name) && state.facts.owned_args.contains(&node_key(arg)) { return false; }
                     if check_core_is_the_name(world, arg, name) && state.facts.lent_args.contains(&node_key(arg)) {
                         lent.push(node_key(arg));
                         handed += 1;

@@ -1002,7 +1002,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         }
         out.push("match ");
         let text = self.facts.text_scrutinees.contains(&node_key(value));
-        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(&if self.facts.changed_scrutinees.contains(&node_key(value)) { String::from("&mut ") } else { String::from("&") }); }
+        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(&if self.facts.changed_scrutinees.contains(&node_key(value)) { String::from("&mut ") } else { String::from("&") }); } else if self.emit_owned_subject(world, &walk, value) { out.push("&"); }
         let subject_flow = EmitFlow { subject_copies: emit_match_is_match(value), ..flow };
         emit_match_subject(self, world, walk, out, host, value, arms, depth, subject_flow, scope, &self.emit_match_lent_subject(world, value), text, self.facts.copied_walks.contains(&node_key(value)))?;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
@@ -1017,6 +1017,10 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             out.push(&pad);
             if over_a_list && emit_match_is_otherwise(&arm.pattern) { out.push("#[allow(unreachable_patterns)] "); }
             let key = node_key(&arm.body);
+            if self.facts.tree_arms.contains_key(&key) && self.emit_owned_subject(world, &walk, value) {
+                self.emit_owned_arm(world, walk, out, host, value, arm, depth + 1, flow, scope)?;
+                continue;
+            }
             if arm.guard.is_none() && self.facts.taking_arms.contains_key(&key) {
                 let stand_in = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.taking_arms.get(&key), || "").to_string());
                 let boxed = self.looks_inside_a_box(world, &arm.pattern);

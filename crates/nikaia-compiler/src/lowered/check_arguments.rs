@@ -499,6 +499,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             None => false,
             Some(given) => match given {
                 Expr::Field { .. } => !found_here.is_a_view(),
+                Expr::Index { .. } => !found_here.is_a_view(),
                 _ => false,
             },
         };

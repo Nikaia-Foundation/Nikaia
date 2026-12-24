@@ -327,6 +327,17 @@ pub struct CheckFacts {
 	pub owned_args: collections::BTreeSet[i64],
 	/// The functions a call of this file takes the owned version of (D36).
 	pub owned_calls: collections::BTreeSet[String],
+	/// **The calls whose tree nothing reads again** (D36, #577), before the
+	/// place of the boxes has chosen among them.
+	pub tree_calls: Vec[CheckTreeCall],
+	/// **The arms that work in the boxes they took apart**, in an owned
+	/// version (#577): the arm's body, and the parts whose boxes it uses.
+	pub tree_arms: collections::BTreeMap[i64, Vec[i64]],
+	/// The arguments of such an arm's calls that are a part at its last use,
+	/// and what takes the part's value out of its box.
+	pub tree_takes: collections::BTreeMap[i64, String],
+	/// The parts such an arm builds into a box it holds, and which box.
+	pub tree_slots: collections::BTreeMap[i64, i64],
 	/// **Each give and each reuse, narrated** (ADR-text-representation-v2 D35, #2514):
 	/// the first byte of the site and its line, `rest takes the buffer of
 	/// line` or `replace works in the buffer of x`, which `--tethers` prints
@@ -1749,6 +1760,10 @@ impl CheckFacts {
 			consumed_last_uses: collections::BTreeSet(),
 			owned_args: collections::BTreeSet(),
 			owned_calls: collections::BTreeSet(),
+			tree_calls: [],
+			tree_arms: collections::BTreeMap(),
+			tree_takes: collections::BTreeMap(),
+			tree_slots: collections::BTreeMap(),
 			narrated: collections::BTreeSet(),
 			hasher_adds: collections::BTreeSet(),
 			receiver_views: collections::BTreeSet(),

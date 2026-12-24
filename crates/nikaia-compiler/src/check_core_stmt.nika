@@ -4944,24 +4944,24 @@ fn check_core_stmt_for[H: CheckHost](
 				later = last.clone()
 			} else if !check_core_stmt_text_elements(over)
 				&& landed_later(state, whole ?? "", span.start as i64) {
-				// **A value that landed in the list is still read** (ADR-views-v5
-				// D37): the walk lends, as before any later read of the list.
-				later = last.clone() with { read: true }
-			} else if check_core_stmt_text_elements(over) {
-				// **Over text, the tier pass decided it first** (#3769): it
-				// typed what the body builds from an element by the same
-				// words, `a_taking_text_walk`.
-				takes = a_taking_text_walk(
-					world.words,
-					state.keeps_written,
-					state.params_kept,
-					state.current ?? "",
-					whole ?? "",
-					bindings,
-					body,
-					last,
-				) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
-			} else if !check_core_stmt_viewed_after(state, last)
+					// **A value that landed in the list is still read** (ADR-views-v5
+					// D37): the walk lends, as before any later read of the list.
+					later = last.clone() with { read: true }
+				} else if check_core_stmt_text_elements(over) {
+					// **Over text, the tier pass decided it first** (#3769): it
+					// typed what the body builds from an element by the same
+					// words, `a_taking_text_walk`.
+					takes = a_taking_text_walk(
+						world.words,
+						state.keeps_written,
+						state.params_kept,
+						state.current ?? "",
+						whole ?? "",
+						bindings,
+						body,
+						last,
+					) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
+				} else if !check_core_stmt_viewed_after(state, last)
 				&& check_core_stmt_a_name_handed_whole(world, bindings, body) {
 					// A name filled from the list before and read after keeps
 					// it lent (`es` holding `n.raw` of an earlier walk, #3811),
@@ -9661,6 +9661,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 	if candidates.len() == 0 {
 		check_core_rebuilt_outlives(state)
 		let none: collections::BTreeSet[String] = collections::BTreeSet()
+		rebuild_trees_placed(state, world, rebuild_places(world, none, none, none, none))
 		check_core_built_and_lent(state, world, none, none, check_core_bare_types(world))
 		return
 	}
@@ -9878,6 +9879,13 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 	let whole = check_core_built_whole(state, world, turned, calls, sites, true)
 	let bare = check_core_bare_types(world)
 	let in_block = check_core_built_whole(state, world, local, calls, sites, false)
+	// **A tree handed to an owned version** (ADR-views-v5 D36, #577) is no
+	// longer the turn's to give back unwalked: it is the callee's.
+	let handed = rebuild_trees_placed(
+		state,
+		world,
+		rebuild_places(world, local, turned, whole, in_block),
+	)
 	check_core_built_and_lent(state, world, whole, in_block, bare)
 	if whole.len() == 0 {
 		return
@@ -9898,7 +9906,16 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 	}
 	// The arguments that name a `let` of `unwalked_in_turn`.
 	let mut lent_lets: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut given_on = false
 	for (callee, dest) in calls {
+		// The names of a handed `let` follow it.
+		if !dest.starts_with("&") {
+			let made = text::parse_i64(dest.strip_prefix("~") ?? "") ?? -1
+			given_on = handed.contains(made)
+		}
+		if given_on {
+			continue
+		}
 		let made = results.get(callee) ?? continue
 		if !bare.contains(made) {
 			continue
@@ -10327,7 +10344,8 @@ fn check_core_lives_of(
 			match check_core_life_begun(state, world, stmt) {
 				null => {},
 				(other, _) => {
-					nested = nested && check_core_life_end(state, world, block, inside, other) <= last
+					nested = nested
+						&& check_core_life_end(state, world, block, inside, other) <= last
 				},
 			}
 			inside += 1
@@ -10804,6 +10822,11 @@ fn check_core_only_lent(
 			},
 			Expr::Call { args, .. } => {
 				for arg in args {
+					// Handed to an owned version, it is gone (D36, #577).
+					if check_core_is_the_name(world, arg, name)
+						&& state.facts.owned_args.contains(node_key(arg)) {
+						return false
+					}
 					if check_core_is_the_name(world, arg, name)
 						&& state.facts.lent_args.contains(node_key(arg)) {
 						lent.push(node_key(arg))

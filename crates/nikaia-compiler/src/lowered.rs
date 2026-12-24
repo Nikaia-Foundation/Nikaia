@@ -2918,6 +2918,17 @@ mod prover_walk_lowered {
 pub use prover_walk_lowered::*;
 
 #[allow(unsafe_code)]
+mod rebuild_trees_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rebuild_trees.rs");
+}
+#[allow(unused_imports)]
+pub use rebuild_trees_lowered::*;
+
+#[allow(unsafe_code)]
 mod rebuilds_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4089,6 +4100,10 @@ pub mod prover_state {
 pub mod prover_walk {
     #[allow(unused_imports)]
     pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
+}
+pub mod rebuild_trees {
+    #[allow(unused_imports)]
+    pub use super::{CheckTreeCall};
 }
 pub mod rebuilds {
     #[allow(unused_imports)]
