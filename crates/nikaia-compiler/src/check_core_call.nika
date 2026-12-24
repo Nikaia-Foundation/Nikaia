@@ -308,7 +308,7 @@ fn check_core_call_kept[H: CheckHost](
 	fails: bool,
 	span: ref Span,
 ) -> Ty sync {
-	state.read_at.push((name.clone(), span.start as i64))
+	state.read_at.push((name.clone(), span.start as i64, state.binding_id(name) ?? -1))
 	let found = check_core_arguments_to_code(
 		state,
 		world,

@@ -1290,7 +1290,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         handing_refused = (state.findings.len() as i64) > before;
         check_core_places_give_handle(state, world, value, &found, span);
     }
-    for n in bound_names.iter() { if n != "_" { state.written_at.push((nikaia_std::block::Text::from(n.to_string()), span.start as i64)); } }
+    for n in bound_names.iter() { if n != "_" { state.written_at.push((nikaia_std::block::Text::from(n.to_string()), span.start as i64, -1)); } }
     state.a_let_that_may_lend(world, &bound_names, value, &found);
     if !mutable && ty.is_none() && check_core_stmt_a_lent_list_read(&state, world, value) { check_core_stmt_lent_let(state, world, names, span); }
     if !moved_out && !(mutable && state.facts.kept_text_bytes.contains(&node_key(value))) && check_core_stmt_a_place(&state, value) && state.takes_away(world, &found) && !state.facts.text_bytes.contains(&node_key(value)) { check_core_stmt_lent_let(state, world, names, span); }
@@ -2059,11 +2059,15 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if path.is_some() {
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(path.as_deref(), || "").to_string());
         let choices = state.branch.copy_owned();
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), at: span.start as i64, choices });
-        state.written_at.push((written, span.start as i64));
+        let binding = state.binding_id(&a_root_segment(&written));
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding, at: span.start as i64, choices });
+        state.written_at.push((written, span.start as i64, nikaia_std::index::or(binding, || -1)));
     }
     let element = state.an_element_path(world, target, false);
-    if path.is_none() && element.is_some() { state.gives.push(CheckGive { path: nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string()), at: span.start as i64, choices: state.branch.copy_owned() }); }
+    if path.is_none() && element.is_some() {
+        let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string());
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned() });
+    }
     let shared = check_core_stmt_shared(&state, world, target);
     state.a_change_through_a_reading_pointer(world, target, span);
     match target {
@@ -4069,7 +4073,7 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_part_is_out(state: &CheckState, name: &str, at: i64) -> bool {
     let bound = state.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.id);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.handed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && one.binding == bound && one.at <= at && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.gives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |give| { give.at >= one.from && give.at < at && give.choices == one.choices && (give.path == one.path || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.path)), ::core::convert::AsRef::<str>::as_ref(&(give.path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() })) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.handed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.path)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && one.binding == bound && one.at <= at && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.gives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |give| { give.binding == bound && give.at >= one.from && give.at < at && give.choices == one.choices && (give.path == one.path || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.path)), ::core::convert::AsRef::<str>::as_ref(&(give.path)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() })) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -571,7 +571,10 @@ impl CheckState {
 	/// arm of a choice the taking stood in; not past a branch that left the
 	/// function; and touching what was taken. Nothing where an assignment gave it
 	/// back first - in the same statement too, since `name = f(name)` writes after
-	/// it reads.
+	/// it reads. **Only an assignment to the binding that was taken** (#4806): a
+	/// `let` of the same name makes another one. One in another arm of a choice
+	/// than the taking (#3985), `else { n = null }` beside `then { keep(n ?? d) }`,
+	/// gives `n` a value only on the path that did not take it.
 	fn first_read_after(ref self, taken: ref CheckTaken) -> CheckUse? sync {
 		let mut best: i64 = -1
 		let mut at = 0
@@ -602,11 +605,12 @@ impl CheckState {
 			return null
 		}
 		let used = self.reads_on_paths[best].at
-		for written in self.written_at {
-			if a_path_revives(written.0, taken.path)
-				&& written.1 >= taken.from
-				&& written.1 <= used
-				&& !self.given_on_another_path(written.0, written.1, taken) {
+		for give in self.gives {
+			if a_path_revives(give.path, taken.path)
+				&& give.binding == taken.binding
+				&& give.at >= taken.from
+				&& give.at <= used
+				&& !choices_apart(give.choices, taken.choices) {
 					return null
 				}
 		}
@@ -681,6 +685,23 @@ impl CheckState {
 	fn binding_id(ref self, name: String) -> i64? {
 		let found = self.binding_view(name) ?? return null
 		return found.id
+	}
+
+	// The same, around the innermost frame: what an arm matched, whatever
+	// names its pattern binds.
+	fn binding_id_around(ref self, name: String) -> i64? {
+		let mut frame_at = self.scope.len() - 1
+		while frame_at > 0 {
+			frame_at = frame_at - 1
+			let mut at = self.scope[frame_at].len()
+			while at > 0 {
+				at = at - 1
+				if self.scope[frame_at][at].name == name {
+					return self.scope[frame_at][at].id
+				}
+			}
+		}
+		return null
 	}
 
 	// The frame the innermost binding of a name was made in, or -1. **A
@@ -1032,6 +1053,7 @@ impl CheckState {
 			subject: root.clone(),
 			part: path.clone(),
 			binding: local.id,
+			subject_binding: local.id,
 			handed: handed,
 			view: view,
 			frame: frame,
@@ -1325,19 +1347,6 @@ impl CheckState {
 		return false
 	}
 
-	/// **An assignment in another arm of a choice than the taking** (#3985):
-	/// `else { n = null }` beside `then { keep(n ?? d) }` gives `n` a value
-	/// only on the path that did not take it, so after the choice it is
-	/// still taken on the other.
-	fn given_on_another_path(ref self, path: String, at: i64, taken: ref CheckTaken) -> bool sync {
-		for give in self.gives {
-			if give.at == at && give.path == path {
-				return choices_apart(give.choices, taken.choices)
-			}
-		}
-		return false
-	}
-
 	/// The `seq` of the read an assignment at `taken`'s statement makes of the
 	/// place it writes, the first read of it there; `-1` where none writes it.
 	fn assigned_read(ref self, taken: ref CheckTaken) -> i64 sync {
@@ -1563,7 +1572,8 @@ impl CheckState {
 	///
 	/// An **assignment** between the two clears it, and that is not a leniency:
 	/// `message = "other"` gives the name a value again, Rust accepts it, and
-	/// refusing it would refuse a correct program (C.4).
+	/// refusing it would refuse a correct program (C.4). Reads and assignments
+	/// of another variable of the same name are not this one's (#4806).
 	fn a_task_took_what_is_used_again(ref mut self) sync {
 		let moved = self.moved_into_a_task.clone()
 		let read = self.read_at.clone()
@@ -1572,7 +1582,7 @@ impl CheckState {
 		self.read_at = []
 		self.written_at = []
 		let mut found: Vec[CheckFinding] = []
-		for (name, ty, at, who) in moved {
+		for (name, ty, at, who, binding) in moved {
 			// At or after the byte the `spawn` statement **ends** on. The reads
 			// inside the task's own body are the move itself and lie inside
 			// that statement's span, so they are excluded; a statement span
@@ -1580,7 +1590,10 @@ impl CheckState {
 			// starts exactly *at* the end and the comparison is not strict.
 			let mut used: i64 = -1
 			for seen in read {
-				if seen.0 == name && seen.1 >= at && (used < 0 || seen.1 < used) {
+				if seen.0 == name
+					&& seen.2 == binding
+					&& seen.1 >= at
+					&& (used < 0 || seen.1 < used) {
 					used = seen.1
 				}
 			}
@@ -1589,7 +1602,7 @@ impl CheckState {
 			}
 			let mut given_back = false
 			for when in written {
-				if when.0 == name && when.1 >= at && when.1 <= used {
+				if when.0 == name && when.2 == binding && when.1 >= at && when.1 <= used {
 					given_back = true
 				}
 			}
@@ -1696,7 +1709,10 @@ impl CheckState {
 				for give in gives {
 					if give.at >= from
 						&& give.at < position.0
-						&& (a_path_revives(give.path, out.subject) || give.path == out.part) {
+						&& ((give.binding == out.subject_binding
+							&& a_path_revives(give.path, out.subject))
+							|| (give.path == out.part
+								&& (give.binding ?? -1) == out.binding)) {
 							held.push(give.choices.clone())
 						}
 				}
