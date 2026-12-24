@@ -218,6 +218,30 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   A push to `ci/integrator` cancels the run in progress there, so only the
   integrator pushes it, and never while `promote` runs. Every other
   `ci/<name>` is a trial run that lands nothing.
+* **Packages** (owner, 2026-12-24). A helper session prepares them ahead, so
+  the integrator only brings the next one up to `develop` and pushes it to
+  `ci/integrator`:
+  * **Names by date**: `queue/<day.month>` of the day the building starts,
+    `queue/24.12`, then `queue/24.12-2`. A package holds at most 15 issues,
+    stands on `develop` alone, and has its short checks green when it is
+    handed over.
+  * **Marked states only** go into one, those that contain the newest
+    `develop` first.
+  * **The full suite runs only on `ci/integrator`**, once per package, not in
+    the lanes. The run is not stopped at its first red job: one run names
+    every failure.
+  * **Priority packages**, `queue/<day.month>.priority.<word>`
+    (`queue/24.12.priority.landung`), are taken before every other one, as
+    soon as the slot is free or the current package turns red. That one is
+    then parked, merges the new `develop` afterwards and is tested again. A
+    running CI run is not cancelled for one.
+  * **What may take the priority way**: the repair of a red `develop` or
+    `stage`, and what makes our own process faster (CI, short checks, build,
+    lowering, prover, compiler), measured before and after on the same
+    machine. It is small, holds nothing else and passes the full CI run like
+    every package. What only makes finished Nikaia programs faster goes the
+    normal way. A lane that finishes such a change delivers it as a package
+    of its own, not mixed into its queue ref.
 * **Every push to `develop` gets its own CI run.** The concurrency group of a
   push contains the run id, so runs overlap and none replaces another. (With one
   shared group GitHub keeps one running and one pending run and cancels every
@@ -248,13 +272,14 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   integrator takes the queue refs, builds the batches with the sessions the
   owner names to prepare one, lands them on `develop` and releases them. The red lane only
   looks after a red `develop` (files it, tells the sessions it concerns, fixes
-  forward and pushes the repair), after `stage` and the other CI jobs
+  forward and hands the repair over), after `stage` and the other CI jobs
   (main-checks, the nightly and weekly runs, the website's deploy); it merges
-  no queue and lands no batch. While `develop` is red the integrator prepares
-  the next batch and lands none on the red one; the red lane tells it when
-  `develop` turns red, with the cause, and when it is green again. The repair
-  goes to `develop` alone, not on top of an unlanded batch, so its run answers
-  for the repair and not for the batch.
+  no queue and lands no batch. The red lane tells the integrator when
+  `develop` or `stage` turns red, with the cause. Its repair is a priority
+  package of its own (*Packages*, above; owner, 2026-12-24), on `develop`
+  alone and not on top of an unlanded package, so its run answers for the
+  repair; the red lane does not push `ci/integrator`, which would cancel the
+  run in progress. While `develop` is red the integrator lands nothing else.
 * **The lanes queue, the integrator lands** (owner, 2026-12-14, #3826;
   2026-12-23).
   A lane's driver does not push `develop`: its landing (below) pushes HEAD
@@ -425,7 +450,8 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   * **only the red lane repairs a red `develop`, through an issue** (owner,
     2026-12-05; *Watching CI* has the search, the title and what the other
     sessions write): a red CI run, whoever's push it was, is the red lane's;
-    its fix is the one push a red `develop` takes, the other lanes wait. Red
+    its fix is the one change a red `develop` takes, landed by the integrator
+    as a priority package (*Packages*), the other lanes wait. Red
     short checks before a push stay the lane's own: they
     start a QA agent (`.claude/agents/qa.md`) with the briefs and reports of
     the commits, at most two rounds, then the driver escalates.
@@ -1072,11 +1098,11 @@ own driver run:
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);
-  its driver runs with `--ignore-ci-red` (and pushes `develop` by its `DIR`, or
-  with `--integrate`), so a red `develop` does
-  not stop its own fix-forward. It also watches `stage` and the other CI jobs,
+  its driver runs with `--ignore-ci-red`, so a red `develop` does
+  not stop its own fix-forward, which it hands to the integrator as a
+  priority package (*Packages*; owner, 2026-12-24). It also watches `stage` and the other CI jobs,
   and asks the guilty lane's session for hints. It was the integrator as well
-  from 2026-12-14 (#3826) to 2026-12-23; since then it pushes only repairs.
+  from 2026-12-14 (#3826) to 2026-12-23.
 * **Integrator, `docs/briefs/integrator/`** (owner, 2026-12-23): no issues of
   its own; it lands the lanes' queue refs in batches (*Trunk, CI and issues*,
   *Integrator and red lane are two sessions*, *The lanes queue*), starting each
