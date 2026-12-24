@@ -1,0 +1,19 @@
+STARTED 30932
+STOP-HOOK watch 2026-12-24T12:24:52Z: emptied in /root, written 950 s ago, container up 993 s
+STOP-HOOK start 2026-12-24T12:24:52Z: emptied in /root, written 950 s ago, container up 993 s
+RESUME c88c32e5 from drive-backup/priority: 24 commits, 130 lane files
+RESTART drive: the backup brought scripts/drive.nika
+STOP-HOOK start 2026-12-24T12:32:07Z: already empty in /root
+RESUME c88c32e5 from drive-backup/priority: 0 commits, 0 lane files
+BACKUP c88c32e5 and docs/briefs/priority pushed to drive-backup/priority
+QUEUED-FLAG +#4749
+QUEUED-FLAG +#4746
+QUEUED-FLAG +#4747
+QUEUED-FLAG +#4748
+CLEANUP after the ledgers freed 1402 MB, 55758 MB free: target/ledger-target/fast/incremental 1563 MB, 0 stale sandboxes
+MERGE timing build 169s, old lower-std 209s, round 1 build 183s, lower-std 217s, badges 2s, ledgers 152s, total 935s
+MERGE 8ce8bbc8 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 8ce8bbc8 pulled 56 commits
+RESTART drive: the merge brought scripts/drive.nika scripts/gate.nika scripts/ledgers.nika scripts/release.nika
+STOP-HOOK start 2026-12-24T12:48:38Z: already empty in /root
+RESUME c88c32e5 from drive-backup/priority: 0 commits, 0 lane files

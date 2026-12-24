@@ -1,0 +1,12 @@
+Result: partial
+Files: crates/nikaia-compiler/src/check_core_call.nika crates/nikaia-compiler/src/check_core_method.nika crates/nikaia-compiler/src/check_core_places.nika crates/nikaia-compiler/src/check_facts.nika crates/nikaia-compiler/src/check_function.nika crates/nikaia-compiler/src/check_reads.nika crates/nikaia-compiler/src/emit_core_reads.nika crates/nikaia-compiler/src/emit_stmt.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_core_call.rs crates/nikaia-compiler/src/lowered/check_core_method.rs crates/nikaia-compiler/src/lowered/check_core_places.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/check_function.rs crates/nikaia-compiler/src/lowered/check_reads.rs crates/nikaia-compiler/src/lowered/emit_core_reads.rs crates/nikaia-compiler/src/lowered/emit_stmt.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/a_list_handed_to_a_variant_holding_an_array_is_that_array.nika tests/compiler/tests/a_list_handed_to_a_variant_holding_an_array_is_that_array.stdout tests/compiler/tests/a_grammar_action_ending_in_a_list_builds_the_rules_array.nika tests/compiler/tests/a_grammar_action_ending_in_a_list_builds_the_rules_array.stdout tests/compiler/tests/an_array_part_of_a_lent_self_is_copied_out.nika tests/compiler/tests/an_array_part_of_a_lent_self_is_copied_out.stdout tests/compiler/tests/an_array_part_of_a_lent_self_is_read_at_a_proved_index.nika tests/compiler/tests/an_array_part_of_a_lent_self_is_read_at_a_proved_index.stdout
+Commit: compiler: fixed arrays in a variant, a grammar action and a lent self lower as arrays; NK1401 for a constant mask width
+Part: #4097
+Changelog: A list written into a variant's `Array[T, N]` part or at the end of a grammar action whose rule returns one is that array; a part of a lent `self` holding a fixed array of numbers is copied out and read at a proved index; `net::IpAddr`'s `mask` with a constant width no address takes is refused (`NK1401`).
+Tests: the four new programs pass on target/fast/nikaia and failed on $NIKAIA_OLD (NK1104, NK1343 x3); pre-push expectations 951/952, the one red (a_type_its_std_module_does_not_declare_is_refused) is re-recorded in the std commit that adds net::IpAddr to the contracts
+Gate: green
+Reviewed: 19699fea635ea053f10b7638db9696b0d8877ea69f093e128bc199b15edd824d
+Pushed: local 5da11439073cd245526a6beafd5b095564d45ffe
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhf7BpkQqdgexnBTF1S
