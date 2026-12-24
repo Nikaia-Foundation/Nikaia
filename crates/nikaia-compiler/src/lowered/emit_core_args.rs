@@ -295,6 +295,10 @@ impl EmitState {
         }
         emit_arg_lends_own(contract, at, world.library, &self.described)
     }
+    pub(crate) fn emit_arg_of_no_own_method(&self, method_callee: Option<&str>) -> bool {
+        let key = match method_callee { Some(__nikaia_value) => __nikaia_value, None => return false };
+        !self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key))
+    }
     pub(crate) fn emit_arg_keeps_bytes(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, callee: &str, method_callee: Option<&str>, i: i64) -> bool {
         if method_callee.is_some() {
             let key = match method_callee { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -531,10 +535,16 @@ impl EmitState {
             if hoisted.contains(&i) {
                 let mut one = EmitOut::empty();
                 self.emit_core_argument(world, walk, &mut one, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?;
+                let lent_inside = one.buf.starts_with("Some(&") && one.buf.ends_with(')') && !one.buf.starts_with("Some(&*") && !one.buf.starts_with("Some(&mut ") && emit_leaf_wrapped(&self.facts.nullable_args, node_key(arg))?.0 == "Some(";
                 lets.push(&format!("let __nikaia_arg{} = ", i));
-                lets.append(&one);
+                if lent_inside {
+                    lets.append(&one.without("Some(&", ")"));
+                    out.push(&format!("Some(&__nikaia_arg{})", i));
+                } else {
+                    lets.append(&one);
+                    out.push(&format!("__nikaia_arg{}", i));
+                }
                 lets.push("; ");
-                out.push(&format!("__nikaia_arg{}", i));
             } else { self.emit_core_argument(world, walk, out, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?; }
             if rust_text { out.push(")"); }
             if os_text { out.push(")"); }
@@ -658,7 +668,7 @@ impl EmitState {
                 pointer = emit_arg_pointer_code((self.pointer_for(world, callee, ty)).as_ref());
             }
         }
-        let either = !lend && !change && !emit_arg_is_null(arg) && self.either_param(world, callee, i) && !self.emit_arg_only_read(world, callee, method_callee, i) && !self.facts.mixed_choices.contains(&node_key(arg));
+        let either = !lend && !change && !emit_arg_is_null(arg) && !self.emit_arg_of_no_own_method(method_callee) && self.either_param(world, callee, i) && !self.emit_arg_only_read(world, callee, method_callee, i) && !self.facts.mixed_choices.contains(&node_key(arg));
         let lent_option = lend && before == "Some(" && self.emit_arg_opening(world, callee, method_callee, i) == "";
         let copy_in = lent_option && emit_arg_names_a_place(arg) && !self.facts.kept_functions.contains_key(&node_key(arg));
         if lent_option || lent_path { out.push("&"); }

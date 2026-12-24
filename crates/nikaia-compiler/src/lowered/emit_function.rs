@@ -57,6 +57,39 @@ pub(crate) fn emit_renamed_lifetime(text: &str, from: &str, to: &str) -> String 
     out
 }
 
+pub(crate) fn emit_changed_over_one(spelled: &str, named: &str) -> String {
+    if !spelled.contains("'_, '_") || spelled.contains("impl ") || spelled.contains("dyn ") { return nikaia_std::block::Text::from(spelled.to_string()); }
+    nikaia_std::block::Text::from(spelled.replace("'_", named))
+}
+
+pub(crate) fn emit_changed_param(spelled: &str, over: &mut Vec<String>) -> String {
+    let named = format!("'w{}", over.len() as i64);
+    let shared = emit_changed_over_one(spelled, &named);
+    if shared.contains(&*named) { over.push(named); }
+    shared
+}
+
+pub(crate) fn emit_code_over_one(params: &[String]) -> (Vec<String>, String) {
+    #[allow(unused_mut)] let mut written: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+    let inside = nikaia_std::block::Text::from(params.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    let mut next = 0;
+    for param in params.iter() {
+        while inside.contains(&*format!("'c{}", next)) { next += 1; }
+        let named = format!("'c{}", next);
+        if param.starts_with("&mut ") {
+            let shared = emit_changed_over_one(param, &named);
+            if shared.contains(&*named) {
+                names.push_in(named, nikaia_std::block::place::Block);
+                next += 1;
+            }
+            written.push(shared);
+        } else { written.push(nikaia_std::block::Text::from(param.to_string())); }
+    }
+    let quantifier = if names.is_empty() { String::from("") } else { format!("for<{}> ", nikaia_std::block::Text::from(names.join(", "))) }; #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+    (written, quantifier)
+}
+
 #[inline(always)]
 pub(crate) fn emit_fn_only_in_tests(words: &winnow_grammar::InternerContext, attributes: &[Attribute]) -> bool {
     let mark = modules_test_only_mark();
@@ -582,6 +615,7 @@ impl EmitState {
                 let on_a_cycle = code_on_a_cycle(&self.code_cycle_graph, &self.own_contracts, &key);
                 walk.dyn_code = on_a_cycle;
                 #[allow(unused_mut)] let mut either_first: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths;
+                let mut changed_over: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
                 let mut k: i64 = 0;
                 for each in args.iter() {
                     if emit_text(world, each.ty.name) == "meta::Field" {
@@ -674,7 +708,10 @@ impl EmitState {
                         }
                         either_first.push(format!("let {} = {}.{}();", local, local, into));
                         params.push(format!("{}: impl nikaia_std::either_text::{}<Either = nikaia_std::either_text::EitherText<'e>>", local, by));
-                    } else { params.push(format!("{}: {}{}", local, reference, spelled)); }
+                    } else {
+                        if reference == "&mut " && !has_declared_by { spelled = emit_changed_param(&spelled, &mut changed_over); }
+                        params.push(format!("{}: {}{}", local, reference, spelled));
+                    }
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
                 let mut j: i64 = 0;
@@ -698,7 +735,7 @@ impl EmitState {
                     None => { },
                 }
                 if has_kept { params.push(format!("__keep: {}nikaia_std::tether::Keep", kept_lt.reference())); }
-                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
+                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
                 let mut projected_bounds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
                     if has_dsl { declared.push(String::from("NikaiaDsl")); }
@@ -727,6 +764,7 @@ impl EmitState {
                 if emit_is_elided(&lifetimes) && (!input_empty || !inner_views.is_empty() || !stores.is_empty()) { declared.insert(0, String::from("'a")); }
                 if lifted_whole && !nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'a")); }
                 if shared && source_stored && nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'r: 'a")); } else if shared { declared.insert(0, String::from("'r")); }
+                for named in changed_over.iter() { declared.insert(0, nikaia_std::block::Text::from(named.to_string())); }
                 if !either_first.is_empty() { declared.insert(0, String::from("'e")); }
                 walk.either_prelude = either_first;
                 let mut returned: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;

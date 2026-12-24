@@ -334,6 +334,32 @@ impl EmitOut {
 		self.buf.push_str(text.after(at.end))
 	}
 
+	/// The same without the `lead` it begins with and the `tail` it ends
+	/// with; what the map says of those is said of what is left.
+	fn without(ref self, lead: String, tail: String) -> EmitOut {
+		let mut out = EmitOut::empty()
+		let rest = self.buf.strip_prefix(lead) ?? ""
+		out.buf.push_str(rest.strip_suffix(tail) ?? rest)
+		let cut = lead.bytes.len()
+		let length = out.buf.bytes.len()
+		for entry in self.entries {
+			out.entries.push(EmitMapEntry {
+				start: (entry.start - cut).clamp(0, length),
+				end: (entry.end - cut).clamp(0, length),
+				source: entry.source,
+				unit: entry.unit,
+			})
+		}
+		for check in self.checks {
+			out.checks.push(EmitCheck {
+				at: (check.at - cut).clamp(0, length),
+				what: check.what.clone(),
+				proved: check.proved,
+			})
+		}
+		return out
+	}
+
 	/// Append a scratch buffer, moving its map entries into place. Order is
 	/// preserved, so "innermost first" survives.
 	pub fn append(ref mut self, other: EmitOut) {

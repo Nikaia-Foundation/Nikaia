@@ -501,6 +501,14 @@ impl EmitState {
 		return emit_arg_lends_own(contract, at, world.library, self.described)
 	}
 
+	/// Whether a method call goes to a method the ledger does not know as the
+	/// program's: `entries.push(e)` is `Vec::push`, whatever a `push` the file
+	/// declares takes (`either_param` asks by the bare name).
+	fn emit_arg_of_no_own_method(ref self, method_callee: String?) -> bool {
+		let key = method_callee ?? return false
+		return !self.own_contracts.functions.contains_key(key)
+	}
+
 	/// Whether `callee` takes its parameter `i` as a `Bytes` with its owner
 	/// (ADR-373 D1, D4): a `ref Bytes` it keeps, lowered to `&Bytes`.
 	fn emit_arg_keeps_bytes(
@@ -967,10 +975,23 @@ impl EmitState {
 					flow,
 					scope,
 				)
+				// **A value lent inside an option is bound without it**: the
+				// parameter's type turns `Some(&text)` into the option of a
+				// `&str` at the call, and a `let` has no such type.
+				let lent_inside = one.buf.starts_with("Some(&")
+					&& one.buf.ends_with(")")
+					&& !one.buf.starts_with("Some(&*")
+					&& !one.buf.starts_with("Some(&mut ")
+					&& emit_leaf_wrapped(self.facts.nullable_args, node_key(arg)).0 == "Some("
 				lets.push(f"let __nikaia_arg{i} = ")
-				lets.append(one)
+				if lent_inside {
+					lets.append(one.without("Some(&", ")"))
+					out.push(f"Some(&__nikaia_arg{i})")
+				} else {
+					lets.append(one)
+					out.push(f"__nikaia_arg{i}")
+				}
 				lets.push("; ")
-				out.push(f"__nikaia_arg{i}")
 			} else {
 				self.emit_core_argument(
 					world,
@@ -1254,6 +1275,7 @@ impl EmitState {
 		let either = !lend
 			&& !change
 			&& !emit_arg_is_null(arg)
+			&& !self.emit_arg_of_no_own_method(method_callee)
 			&& self.either_param(world, callee, i)
 			&& !self.emit_arg_only_read(world, callee, method_callee, i)
 			&& !self.facts.mixed_choices.contains(node_key(arg))

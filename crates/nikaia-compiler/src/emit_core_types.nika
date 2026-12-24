@@ -497,19 +497,21 @@ impl EmitState {
 					let future = emit_boxed_future(overlaps)
 					outcome = f"{future}<{outcome}>"
 				}
-				return f"nikaia_std::func::Kept<dyn ::core::ops::Fn({elided.join(", ")}) -> {outcome}{crossing}>"
+				let (written, over) = emit_code_over_one(elided)
+				return f"nikaia_std::func::Kept<dyn {over}::core::ops::Fn({written.join(", ")}) -> {outcome}{crossing}>"
 			}
+			let (written, over) = emit_code_over_one(params)
 			if code.is_sync {
 				let mut shape: String = f" -> {outcome}"
 				if code.result == null && !code.can_throw {
 					shape = ""
 				}
-				return f"impl ::core::ops::Fn({params.join(", ")}){shape}"
+				return f"impl {over}::core::ops::Fn({written.join(", ")}){shape}"
 			}
 			if walk.code_parameter_runs {
-				return f"impl ::core::ops::AsyncFn({params.join(", ")}) -> {outcome}"
+				return f"impl {over}::core::ops::AsyncFn({written.join(", ")}) -> {outcome}"
 			}
-			return f"impl ::core::ops::Fn({params.join(", ")}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {outcome}>>>"
+			return f"impl {over}::core::ops::Fn({written.join(", ")}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {outcome}>>>"
 		}
 
 		// `Seen[T]` is erased (ADR-281 D22): only with its argument.

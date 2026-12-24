@@ -203,6 +203,19 @@ impl EmitOut {
         for check in inner.checks.iter() { self.checks.push(EmitCheck { at: check.at + offset, what: nikaia_std::block::Text::from(check.what.to_string()), proved: check.proved }); }
         self.buf.push_str({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } });
     }
+    pub(crate) fn without(&self, lead: &str, tail: &str) -> EmitOut {
+        let mut out = EmitOut::empty();
+        let rest = nikaia_std::index::or(self.buf.strip_prefix(::core::convert::AsRef::<str>::as_ref(lead)), || "");
+        out.buf.push_str(nikaia_std::index::or(rest.strip_suffix(::core::convert::AsRef::<str>::as_ref(tail)), || std::convert::AsRef::<str>::as_ref(rest)));
+        let cut = lead.as_bytes().len() as i64;
+        let length = out.buf.as_bytes().len() as i64;
+        for entry in self.entries.iter() {
+            let entry = *entry;
+            out.entries.push(EmitMapEntry { start: (entry.start - cut).clamp(0, length), end: (entry.end - cut).clamp(0, length), source: entry.source, unit: entry.unit });
+        }
+        for check in self.checks.iter() { out.checks.push(EmitCheck { at: (check.at - cut).clamp(0, length), what: nikaia_std::block::Text::from(check.what.to_string()), proved: check.proved }); }
+        out
+    }
     pub fn append(&mut self, other: &EmitOut) {
         let offset = self.buf.as_bytes().len() as i64;
         self.buf.push_str(&other.buf);
