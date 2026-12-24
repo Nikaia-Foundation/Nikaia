@@ -1,0 +1,9 @@
+fn keep_(mut ns: Vec[String], x: String) { ns.push(x.clone()) }
+fn go(mut ns: Vec[String]) { keep_(ns, f"k{ns.len()}") }
+fn main() throws {
+	let mut ns: Vec[String] = []
+	go(ns)
+	go(ns)
+	keep_(ns, f"m{ns.len()}")
+	println(ns.join(","))
+}

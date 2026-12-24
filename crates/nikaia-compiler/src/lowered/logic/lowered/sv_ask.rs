@@ -149,11 +149,11 @@ pub fn sv_log_verified(arena: &TermArena, facts: &[i64], goal: i64, log: &[SvSte
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_log_written(text: &str) -> bool { text.starts_with(AsRef::<str>::as_ref(SV_TRIMMED_PREFIX)) || text.starts_with(AsRef::<str>::as_ref(SV_LOG_PREFIX)) }
+pub fn sv_log_written(text: &str) -> bool { text.starts_with(::core::convert::AsRef::<str>::as_ref(SV_TRIMMED_PREFIX)) || text.starts_with(::core::convert::AsRef::<str>::as_ref(SV_LOG_PREFIX)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_log_untrimmed(text: &str) -> bool { text.starts_with(AsRef::<str>::as_ref(SV_LOG_PREFIX)) }
+pub fn sv_log_untrimmed(text: &str) -> bool { text.starts_with(::core::convert::AsRef::<str>::as_ref(SV_LOG_PREFIX)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -242,7 +242,7 @@ pub(crate) fn sv_row_word(row: &SvRow) -> String { format!("{}:{}:{}", sv_u32s_t
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
-    let body = match text.strip_prefix(AsRef::<str>::as_ref(SV_LOG_PREFIX)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let body = match text.strip_prefix(::core::convert::AsRef::<str>::as_ref(SV_LOG_PREFIX)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut steps: Vec<SvStep> = vec![];
     if body.is_empty() { return Some(steps); }
     for word in body.split(',') { steps.push(match sv_step_of(word) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
@@ -252,7 +252,7 @@ pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
 #[inline(always)]
 pub(crate) fn sv_step_of(word: &str) -> Option<SvStep> {
     for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "E", "D", "p", "a", "m", "q", "e", "L"] {
-        let rest = match word.strip_prefix(AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let rest = match word.strip_prefix(::core::convert::AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = rest.split('/').collect::<Vec<_>>();
         return sv_step_from(letter, &fields);
     }
@@ -369,7 +369,7 @@ pub fn sv_trimmed_text(log: &[SvStep]) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sv_trimmed_of(text: &str) -> Option<Vec<SvStep>> {
-    let body = match text.strip_prefix(AsRef::<str>::as_ref(SV_TRIMMED_PREFIX)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let body = match text.strip_prefix(::core::convert::AsRef::<str>::as_ref(SV_TRIMMED_PREFIX)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut steps: Vec<SvStep> = vec![];
     if body.is_empty() { return Some(steps); }
     for word in body.split(',') { steps.push(match sv_step_of(word) { Some(__nikaia_value) => __nikaia_value, None => return None }); }

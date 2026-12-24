@@ -65,7 +65,7 @@ fn cx_field_mirror(
 			let (lowered, inward, outward) = cx_converted(element, records, plains, "e")
 			(
 				f"[{lowered}; {count}]",
-				f"{read}.iter().map(|&e| {inward}).collect::<Option<Vec<_>>>()?.try_into().ok()?",
+				f"{read}.iter().map(|&e| {inward}).collect::<::core::option::Option<Vec<_>>>()?.try_into().ok()?",
 				f"{made_from}.map(|e| {outward})",
 			)
 		},
@@ -97,7 +97,7 @@ fn cx_mirror(record: ref CxRecord, records: ref Vec[CxRecord], plains: ref Vec[C
 		into.push(f"{local}: {inward}")
 		from.push(f"{local}: {outward}")
 	}
-	return f"\n/// `{ty}` as C lays it out and hands it over (ADR-284 D14).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{ty} {{\n{fields}}}\n\n#[allow(dead_code)]\nimpl __nikaia_c_{ty} {{\n    fn into_nikaia(self) -> Option<{ty}> {{\n        Some({ty} {{ {into.join(", ")} }})\n    }}\n    fn from_nikaia(value: {ty}) -> Self {{\n        Self {{ {from.join(", ")} }}\n    }}\n}}\n"
+	return f"\n/// `{ty}` as C lays it out and hands it over (ADR-284 D14).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{ty} {{\n{fields}}}\n\n#[allow(dead_code)]\nimpl __nikaia_c_{ty} {{\n    fn into_nikaia(self) -> ::core::option::Option<{ty}> {{\n        Some({ty} {{ {into.join(", ")} }})\n    }}\n    fn from_nikaia(value: {ty}) -> Self {{\n        Self {{ {from.join(", ")} }}\n    }}\n}}\n"
 }
 
 /// **The mirror of a `pub extern enum`** (D32): the tag as a C `int` and a
@@ -170,5 +170,5 @@ fn cx_tagged_mirror(
 	}
 	let into_text = into.join("\n        ")
 	let from_text = from.join("\n        ")
-	return f"{out}{union}\n/// `{ty}` as C lays it out and hands it over: a tag and a union (ADR-284 D32).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{ty} {{\n    tag: std::ffi::c_int,\n{held}}}\n\n#[allow(dead_code, unreachable_patterns)]\nimpl __nikaia_c_{ty} {{\n    /// All zero: every member of the union is numbers, for which zero is a value.\n    fn zeroed() -> Self {{\n        // SAFETY: a C int and a union of `#[repr(C)]` structs of numbers and `bool`; all-zero bytes are a value of each.\n        unsafe {{ std::mem::zeroed() }}\n    }}\n    fn into_nikaia(self) -> Option<{ty}> {{\n        match self.tag {{\n        {into_text}\n        _ => None,\n        }}\n    }}\n    fn from_nikaia(value: {ty}) -> Self {{\n        match value {{\n        {from_text}\n        }}\n    }}\n}}\n"
+	return f"{out}{union}\n/// `{ty}` as C lays it out and hands it over: a tag and a union (ADR-284 D32).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{ty} {{\n    tag: std::ffi::c_int,\n{held}}}\n\n#[allow(dead_code, unreachable_patterns)]\nimpl __nikaia_c_{ty} {{\n    /// All zero: every member of the union is numbers, for which zero is a value.\n    fn zeroed() -> Self {{\n        // SAFETY: a C int and a union of `#[repr(C)]` structs of numbers and `bool`; all-zero bytes are a value of each.\n        unsafe {{ std::mem::zeroed() }}\n    }}\n    fn into_nikaia(self) -> ::core::option::Option<{ty}> {{\n        match self.tag {{\n        {into_text}\n        _ => None,\n        }}\n    }}\n    fn from_nikaia(value: {ty}) -> Self {{\n        match value {{\n        {from_text}\n        }}\n    }}\n}}\n"
 }

@@ -1,0 +1,78 @@
+// A local list that holds views is handed to a function, a method or the
+// function itself that only reads it: nothing in it outlives the call, so the
+// parameter its views point into is not kept (ADR-views-v5 D5, #1164), as a
+// local struct handed there is not (#1152).
+struct Node {
+	n: i64,
+	inner: Vec[Node],
+}
+
+struct Arm {
+	tail: ref Node?,
+}
+
+struct Walk {
+	seen: i64,
+}
+
+fn count(arms: ref Vec[Arm]) -> i64 {
+	return arms.len()
+}
+
+fn by_a_function(nodes: ref Vec[Node]) -> i64 {
+	let mut arms: Vec[Arm] = []
+	for node in nodes {
+		arms.push(Arm { tail: node })
+	}
+	let found = count(arms)
+	return found
+}
+
+impl Walk {
+	fn total(ref self, arms: ref Vec[Arm]) -> i64 {
+		return arms.len() + self.seen
+	}
+
+	fn by_a_method(ref self, nodes: ref Vec[Node]) -> i64 {
+		let mut arms: Vec[Arm] = []
+		for node in nodes {
+			arms.push(Arm { tail: node })
+		}
+		return self.total(arms)
+	}
+
+	fn depth(ref mut self, arms: ref Vec[Arm]) -> i64 {
+		self.seen += 1
+		let mut below: Vec[Arm] = []
+		for arm in arms {
+			let node: ref Node = arm.tail ?? continue
+			for each in node.inner {
+				below.push(Arm { tail: each })
+			}
+		}
+		if below.is_empty() {
+			return 1
+		}
+		return 1 + self.depth(below)
+	}
+}
+
+fn by_a_parameters_method(walk: ref Walk, nodes: ref Vec[Node]) -> i64 {
+	let mut arms: Vec[Arm] = []
+	for node in nodes {
+		arms.push(Arm { tail: node })
+	}
+	return walk.total(arms)
+}
+
+fn main() throws {
+	let leaf = Node { n: 3, inner: [] }
+	let nodes = [Node { n: 1, inner: [leaf] }, Node { n: 2, inner: [] }]
+	let mut walk = Walk { seen: 10 }
+	println(by_a_function(nodes))
+	println(walk.by_a_method(nodes))
+	println(by_a_parameters_method(walk, nodes))
+	let top = [Arm { tail: nodes[0] }, Arm { tail: null }]
+	println(walk.depth(top))
+	println(walk.seen)
+}

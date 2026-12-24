@@ -1,0 +1,9 @@
+error[NK1409]: `calloc` hands back a list of `String`, which C's memory can't hold.
+  --> tests/a_c_owned_list_of_text_is_refused.nika:9:2
+   |
+ 9 | 	fn calloc(count: usize, size: usize) -> Vec[String]? released by free len count
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A list C hands back is C's bytes read as its elements, so its element crosses the boundary by value: a number, `bool`, `scalar` or a `pub extern struct` (ADR-c-boundary-v2 D16, Part III 15.1). A `String` read out of C's bytes would not be this language's value.
+   = help: Hand back a list of the bytes, `Vec[u8]?`, and build the `String` values from them after the call.
+1 type error

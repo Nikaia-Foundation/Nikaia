@@ -5299,29 +5299,10 @@ fn origins_of(
 		}
 		// **A buffer handed to a field whole is moved there**, and takes
 		// nothing of this frame's along: `Seg { text }` holds the text.
-		Expr::StructLit { fields, .. } => {
-			let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
-			for field in fields {
-				if field.value == null {
-					let local = local_of(ask.names.resolve(field.name), walk) ?? continue
-					if !local.buffer {
-						add_all(local.origins, out)
-					}
-					continue
-				}
-				let value = field.value ?? continue
-				let of = origins_of(value, ask, holes_of, unaliased, walk)
-				if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
-					add_all(of, out)
-				}
-			}
-			out
-		}
+		Expr::StructLit { fields, .. } => field_origins(fields, ask, holes_of, unaliased, walk),
 		Expr::With { base, fields, .. } => {
 			let mut out = origins_of(base, ask, holes_of, unaliased, walk)
-			for field in fields {
-				add_all(origins_of(field.value ?? continue, ask, holes_of, unaliased, walk), out)
-			}
+			add_all(field_origins(fields, ask, holes_of, unaliased, walk), out)
 			out
 		}
 		// **And into a list or a tuple whole**, for the same reason.
@@ -5402,6 +5383,33 @@ fn add_all(
 	mut into: collections::BTreeSet[(i64, String)],
 ) {
 	into.extend(from.clone())
+}
+
+// What the values given to the fields of a literal or of a `with` view: a
+// buffer handed over whole is moved into its field and views nothing.
+fn field_origins(
+	fields: ref Vec[FieldInit],
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+	mut walk: BufferWalk,
+) -> collections::BTreeSet[(i64, String)] {
+	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	for field in fields {
+		if field.value == null {
+			let local = local_of(ask.names.resolve(field.name), walk) ?? continue
+			if !local.buffer {
+				add_all(local.origins, out)
+			}
+			continue
+		}
+		let value = field.value ?? continue
+		let of = origins_of(value, ask, holes_of, unaliased, walk)
+		if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
+			add_all(of, out)
+		}
+	}
+	return out
 }
 
 fn items_origins(

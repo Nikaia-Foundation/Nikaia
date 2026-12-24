@@ -474,6 +474,8 @@ impl Parsed {
             weights: self.weights.clone(),
             comments: self.comments.clone(),
             dumped_source: None,
+            typed_rules: self.typed_rules.clone(),
+            copied_from: self.copied_from.clone(),
         }
     }
 
@@ -689,6 +691,7 @@ fn failure_of(error: &ParseError, source: &str) -> nikaia_compiler::parse_errors
 
 pub fn parse_to_ast(input: &str) -> Result<Parsed> {
     let mut parsed = parse_unrefined(input)?;
+    complete_package(&mut [&mut parsed]).map_err(|(_, error)| error)?;
     // **What a `String` field or result is below is decided here, once**
     // ([ADR-text-representation-v2](../../../../docs/specification/adr/adr-text-representation-v2.md)): by what flows
     // into it, and written into its type so every later reader agrees.
@@ -696,8 +699,9 @@ pub fn parse_to_ast(input: &str) -> Result<Parsed> {
     Ok(parsed)
 }
 
-/// **A file of a package, its text tiers not decided yet**: the package's
-/// loader decides them once every file is parsed, reading the published
+/// **A file of a package as it was written, its text tiers not decided yet**:
+/// the package's loader completes the files (`complete_package`) and decides
+/// the tiers once every file is parsed, reading the published
 /// fields of the others (`text_tiers::refine_package`,
 /// [ADR-text-representation-v2](../../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
 pub fn parse_unrefined(input: &str) -> Result<Parsed> {
@@ -799,7 +803,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         .map(|(&start, &end)| ast::Span::from(start as usize..end as usize))
         .collect();
     let aliases = nikaia_compiler::parsed_tree::aliases_of(&program.items, &interner);
-    let mut parsed = Parsed {
+    Ok(Parsed {
         program,
         interner,
         aliases,
@@ -820,45 +824,323 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         weights,
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
-    };
-    // ADR-grammar-typed-read-v2 D1: a rule that takes types becomes one rule per list of
-    // type arguments, and each call of it the call of its copy.
-    expand_grammar_types(&mut parsed)?;
-    // ADR-347: a one-variant enum written by its type's name becomes the long
-    // form here, before any reader sees the tree.
-    crate::one_variant::expand(&mut parsed)?;
-    // ADR-369: a struct's rules, written out as the `assert`s they mean at
-    // each construction, each exit of a method that changes the value, and
-    // each entry that reads one.
-    crate::type_rules::expand(&mut parsed)?;
-    Ok(parsed)
+        typed_rules: None,
+        copied_from: None,
+    })
 }
 
+/// **What a package's files say to each other about grammar rules that take
+/// types** (`GrammarTypesPackage`, `grammar_types.nika`), with the words its
+/// types are spelled in.
+pub struct TypedRules {
+    package: nikaia_compiler::grammar_types::GrammarTypesPackage,
+    words: InternerContext,
+}
+
+impl std::fmt::Debug for TypedRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TypedRules")
+    }
+}
+
+/// **The rewrites that wait for every file of a package**, in place, before
+/// any reader sees the trees; a refusal comes with the place of its file.
+///
 /// **A rule may take types** ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
 /// D1, Part II 10.8): each call `G::read[i64](input)` of an entry that takes
-/// types becomes the call of its copy, `G::read__i64(input)`, and the rules
-/// are copied once per list of type arguments (`grammar_types.nika`), so no
-/// later reader sees a rule that takes types. A value in the brackets is
-/// `NK1230`, as a value where a type belongs is.
-fn expand_grammar_types(parsed: &mut Parsed) -> anyhow::Result<()> {
-    let interner = parsed.interner.clone();
-    let items = std::mem::take(&mut parsed.program.items);
-    let expanded = nikaia_compiler::grammar_types::grammar_types_whole(
-        items,
-        &parsed.expr_spans,
+/// types becomes the call of its copy, `G::read__i64(input)`, in whichever
+/// file it stands, and the file that declares `G` holds one copy of the rules
+/// per list of type arguments (`grammar_types.nika`, #3583), so no later
+/// reader sees a rule that takes types.
+///
+/// **A rule of another package is copied where it is called**
+/// (ADR-specialization-1 D9): `toml::Toml::read[File](text)` names a type only
+/// the calling package knows, so the grammar's item is taken from the
+/// library's file, its names written by the library's path
+/// (`grammar_packages.nika`), and copied as one the caller declares. Each such
+/// file is handed back ([`CopiedFile`]).
+pub fn complete_packages(
+    packages: &mut [PackageFiles<'_>],
+) -> std::result::Result<Vec<CopiedFile>, ((usize, usize), anyhow::Error)> {
+    use nikaia_compiler::grammar_types as types;
+    let words = InternerContext::default();
+    let read: Vec<types::GrammarTypesPackage> = packages
+        .iter()
+        .map(|package| {
+            let mut said = types::grammar_types_package();
+            for file in &package.files {
+                types::grammar_types_read(
+                    &file.program.items,
+                    &file.interner,
+                    &file.aliases,
+                    &mut |text| words.intern_string(text),
+                    &mut said,
+                );
+            }
+            said
+        })
+        .collect();
+    let mut copied = Vec::new();
+    if read.iter().any(types::grammar_types_needed) {
+        let mut known = Vec::new();
+        for (at, package) in packages.iter_mut().enumerate() {
+            let mut said = read[at].clone();
+            for (from, theirs) in read.iter().enumerate().filter(|(from, _)| *from != at) {
+                if let Some(called) = &package.called[from] {
+                    types::grammar_types_beside(&mut said, theirs, called, &words, &mut |text| {
+                        words.intern_string(text)
+                    });
+                }
+            }
+            for (file, parsed) in package.files.iter_mut().enumerate() {
+                call_copies(parsed, file, &words, &mut said)
+                    .map_err(|error| ((at, file), error))?;
+            }
+            known.push(std::sync::Arc::new(TypedRules {
+                package: said,
+                words: words.clone(),
+            }));
+        }
+        // The library's files as they were written, before their own copies.
+        for (at, typed) in known.iter().enumerate() {
+            for from in 0..packages.len() {
+                let Some(called) = packages[at].called[from].clone() else {
+                    continue;
+                };
+                let wanted = types::grammar_types_asked_of_package(&typed.package, &called);
+                if wanted.is_empty() {
+                    continue;
+                }
+                let files = taken(&packages[from].files, wanted, &called, &read[from])
+                    .map_err(|(file, error)| ((from, file), error))?;
+                for (file, mut parsed) in files {
+                    if let Some(refusal) = make_copies(&mut parsed, typed) {
+                        return Err(match placed(refusal, typed, &packages[at].files) {
+                            (Some(said_in), error) => ((at, said_in), error),
+                            (None, error) => ((from, file), error),
+                        });
+                    }
+                    parsed.typed_rules = Some(typed.clone());
+                    copied.push(CopiedFile {
+                        package: at,
+                        from: (from, file),
+                        parsed,
+                    });
+                }
+            }
+        }
+        for (at, typed) in known.iter().enumerate() {
+            for file in 0..packages[at].files.len() {
+                if let Some(refusal) = make_copies(packages[at].files[file], typed) {
+                    let (said_in, error) = placed(refusal, typed, &packages[at].files);
+                    return Err(((at, said_in.unwrap_or(file)), error));
+                }
+                packages[at].files[file].typed_rules = Some(typed.clone());
+            }
+        }
+    }
+    for (at, package) in packages.iter_mut().enumerate() {
+        for (file, parsed) in package.files.iter_mut().enumerate() {
+            written_out(parsed).map_err(|error| ((at, file), error))?;
+        }
+    }
+    Ok(copied)
+}
+
+/// One package of a build: its files, and what it calls each package of the
+/// build, by its place, `None` for itself and for the program.
+pub struct PackageFiles<'a> {
+    pub files: Vec<&'a mut Parsed>,
+    pub called: Vec<Option<String>>,
+}
+
+/// **The grammars of a library's file as the package that calls them has
+/// them**: a file of `package`, whose text is that of the library's `from`.
+pub struct CopiedFile {
+    pub package: usize,
+    pub from: (usize, usize),
+    pub parsed: Parsed,
+}
+
+/// Whether the file declares a `pub` grammar with an entry that takes types.
+pub fn offers_typed_rules(parsed: &Parsed) -> bool {
+    use nikaia_compiler::grammar_types as types;
+    let words = InternerContext::default();
+    let mut said = types::grammar_types_package();
+    types::grammar_types_read(
+        &parsed.program.items,
+        &parsed.interner,
+        &parsed.aliases,
+        &mut |text| words.intern_string(text),
+        &mut said,
+    );
+    !said.offered.is_empty()
+}
+
+/// [`complete_packages`] of one package alone.
+pub fn complete_package(
+    files: &mut [&mut Parsed],
+) -> std::result::Result<(), (usize, anyhow::Error)> {
+    let files = files.iter_mut().map(|file| &mut **file).collect();
+    let called = vec![None];
+    complete_packages(&mut [PackageFiles { files, called }])
+        .map(|_| ())
+        .map_err(|((_, file), error)| (file, error))
+}
+
+/// The grammars `wanted` of a library's `files` and what they need copied
+/// with them (`grammar_packages_taken`), for a package that calls the library
+/// `called`: each file that declares some of it, by its place.
+fn taken(
+    files: &[&mut Parsed],
+    mut wanted: std::collections::BTreeSet<String>,
+    called: &str,
+    library: &nikaia_compiler::grammar_types::GrammarTypesPackage,
+) -> std::result::Result<Vec<(usize, Parsed)>, (usize, anyhow::Error)> {
+    // Written out beside the library's own types, which the copy's file has not.
+    let mut whole = Vec::new();
+    for (at, theirs) in files.iter().enumerate() {
+        let mut file = theirs.with_items(theirs.program.items.clone());
+        written_out(&mut file).map_err(|error| (at, error))?;
+        whole.push(file);
+    }
+    loop {
+        let mut read = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        for (at, file) in whole.iter().enumerate() {
+            let interner = file.interner.clone();
+            let items = nikaia_compiler::grammar_packages::grammar_packages_taken(
+                &file.program.items,
+                &wanted,
+                called,
+                &library.declared,
+                &library.made,
+                &interner,
+                &mut |text| interner.intern_string(text),
+                &mut read,
+            );
+            if items
+                .iter()
+                .any(|item| !matches!(item.node, ast::Item::Import { .. }))
+            {
+                let mut copy = file.with_items(items);
+                copy.copied_from = Some(called.to_text());
+                out.push((at, copy));
+            }
+        }
+        // What was met and is not taken yet: once more, with it.
+        let met = wanted.len();
+        wanted.extend(read);
+        if wanted.len() == met {
+            return Ok(out);
+        }
+    }
+}
+
+/// A refusal of the copying at the call that asked for the copy: the file of
+/// the calling package it stands in, `None` where no call did.
+fn placed(
+    mut refusal: nikaia_compiler::grammar_types::GrammarTypesRefusal,
+    typed: &TypedRules,
+    files: &[&mut Parsed],
+) -> (Option<usize>, anyhow::Error) {
+    let asked = typed.package.asked.get(refusal.call as usize);
+    if let Some(asked) = asked
+        && let Some(span) = files[asked.file as usize].expr_spans.get(&asked.id)
+    {
+        refusal.span = *span;
+    }
+    (asked.map(|a| a.file as usize), a_types_refusal(refusal))
+}
+
+/// **A file parsed again, completed as `was` was**: against the calls and
+/// declarations its package was completed with.
+pub fn complete_again(again: &mut Parsed, was: &Parsed) -> anyhow::Result<()> {
+    if let Some(typed) = &was.typed_rules {
+        // Its calls are among the package's already.
+        let mut package = nikaia_compiler::grammar_types::grammar_types_package();
+        package.rules = typed.package.rules.clone();
+        call_copies(again, 0, &typed.words, &mut package)?;
+        if let Some(refusal) = make_copies(again, typed) {
+            return Err(a_types_refusal(refusal));
+        }
+        again.typed_rules = Some(typed.clone());
+    }
+    written_out(again)
+}
+
+/// The calls of rules that take types in one file, each made the call of its
+/// copy and asked for in `package`.
+fn call_copies(
+    file: &mut Parsed,
+    at: usize,
+    words: &InternerContext,
+    package: &mut nikaia_compiler::grammar_types::GrammarTypesPackage,
+) -> anyhow::Result<()> {
+    let interner = file.interner.clone();
+    match nikaia_compiler::grammar_types::grammar_types_call(
+        &mut file.program.items,
+        at as i64,
+        &file.expr_spans,
+        &interner,
+        &file.aliases,
+        &mut |text| interner.intern_string(text),
+        &mut |text| words.intern_string(text),
+        package,
+    ) {
+        Some(refusal) => Err(a_types_refusal(refusal)),
+        None => Ok(()),
+    }
+}
+
+/// The copies the package asks for of the rules one file declares, and the
+/// first that cannot be made.
+fn make_copies(
+    file: &mut Parsed,
+    typed: &TypedRules,
+) -> Option<nikaia_compiler::grammar_types::GrammarTypesRefusal> {
+    let interner = file.interner.clone();
+    let expanded = nikaia_compiler::grammar_types::grammar_types_copy(
+        std::mem::take(&mut file.program.items),
+        &typed.package,
+        &typed.words,
         &interner,
         &mut |text| interner.intern_string(text),
     );
-    parsed.program.items = expanded.items;
+    file.program.items = expanded.items;
     // A copy's node, which took an id of its own, stands where the rule's did.
     for (made, was) in expanded.again {
-        if let Some(span) = parsed.expr_spans.get(&was).copied() {
-            parsed.expr_spans.insert(made, span);
+        if let Some(span) = file.expr_spans.get(&was).copied() {
+            file.expr_spans.insert(made, span);
         }
     }
-    match expanded.refused.into_iter().next() {
-        Some(first) => Err(a_types_refusal(first)),
-        None => Ok(()),
+    expanded.refused.into_iter().next()
+}
+
+/// The rewrites one file needs nothing beside it for.
+fn written_out(parsed: &mut Parsed) -> anyhow::Result<()> {
+    // ADR-347: a one-variant enum written by its type's name becomes the long
+    // form here, before any reader sees the tree.
+    crate::one_variant::expand(parsed)?;
+    // ADR-369: a struct's rules, written out as the `assert`s they mean at
+    // each construction, each exit of a method that changes the value, and
+    // each entry that reads one.
+    crate::type_rules::expand(parsed)
+}
+
+impl Parsed {
+    /// **The calls this file's grammars are copied for**, in words, and
+    /// nothing where it declares none that takes types: what the file lowers
+    /// to beside its own text.
+    pub fn typed_calls(&self) -> String {
+        self.typed_rules.as_ref().map_or_else(String::new, |typed| {
+            nikaia_compiler::grammar_types::grammar_types_asked_words(
+                &self.program.items,
+                &typed.package,
+                &typed.words,
+                &self.interner,
+            )
+        })
     }
 }
 
@@ -1071,7 +1353,7 @@ grammar! {
             KW_TEST title:STRING body:block -> { Item::Test { name: title, body } }
 
         // Part III 15.1: `extern { fn getpid() -> i32 }`
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D1), and
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D1), and
         // `extern(library: "sqlite3") { … }` naming the system library the
         // functions come from (13.4,
         // [ADR-324](../../../../docs/specification/adr/adr-324.md) D2, D6).
@@ -1087,7 +1369,7 @@ grammar! {
         // say `NK1227` with the way out rather than a parse error at a quote.
         //
         // **A block holds two shapes since**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D7): a
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D7): a
         // signature, and an `opaque type … released by …`. They may interleave
         // freely in the source and are taken apart here, so nothing downstream
         // has to walk a list of two kinds.
@@ -1111,10 +1393,43 @@ grammar! {
 
         rule extern_member -> ExternMember =
             o:opaque_item -> { ExternMember::Opaque(o) }
-          | d:trait_method -> { ExternMember::Declared(d) }
+          | d:trait_method of:extern_result_of? released:extern_result_released?
+                grown:extern_result_grown? len:extern_result_len? -> {
+                let mut d = d;
+                d.node.ret_of = of;
+                d.node.ret_released = released;
+                d.node.ret_grown = grown;
+                d.node.ret_len = len;
+                ExternMember::Declared(d)
+            }
+
+        // **`-> Vec[u8]? released by sqlite3_free grown by sqlite3_realloc64
+        // len size`** (ADR-c-boundary-v2 D16, D18): memory the caller owns
+        // from the call on, the declaration of the same block that gives it
+        // back and the one that grows it. `grown` is not reserved, as
+        // `released` and `by` are not.
+        rule extern_result_released -> Symbol =
+            KW_RELEASED KW_BY name:NAME -> { name }
+
+        rule extern_result_grown -> Symbol =
+            KW_GROWN KW_BY name:NAME -> { name }
+
+        // **`-> ref Array[u8]? of stmt len sqlite3_column_bytes(stmt, column)`**
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D15,
+        // D19): memory a C function hands back, the handle whose memory it is
+        // and where its length comes from. Neither word is reserved, as
+        // `released` and `by` are not: each means something only here, after
+        // an `extern` declaration's result. What follows `len` is read as any
+        // expression, so that the checker can say which sources it takes
+        // (`NK1407`) rather than the parser stopping at an operator.
+        rule extern_result_of -> Symbol =
+            KW_OF name:NAME -> { name }
+
+        rule extern_result_len -> Expr =
+            KW_LEN source:expr -> { source }
 
         // **`opaque type T released by f`**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D7): an
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D7): an
         // address the language never dereferences, whose release is a `cleanup`
         // the compiler runs at the end of its scope (Part I 6.4).
         //
@@ -1284,6 +1599,10 @@ grammar! {
                     ret_from,
                     is_sync: sync,
                     can_throw: throws,
+                    ret_of: None,
+                    ret_released: None,
+                    ret_grown: None,
+                    ret_len: None,
                 }, Span::from(_span), d, a)
             }
 
@@ -1538,7 +1857,7 @@ grammar! {
                 ConfigParam { name, ty, default, default_span }
             }
 
-        // The default and where it is written (ADR-318 D7).
+        // The default and where it is written (ADR-option-default-v1 D7).
         rule option_default -> (Expr, Span) @= default:expr -> { (default, Span::from(_span)) }
 
         // The default is required, and that is what makes this an *option*: a
@@ -1564,7 +1883,7 @@ grammar! {
             }
 
         // A literal, as an option's default once had to be. The default is an
-        // expression now (ADR-318 D1): evaluated once where the function is
+        // expression now (ADR-option-default-v1 D1): evaluated once where the function is
         // declared, and recorded in the ledger as the literal of its value.
         rule literal_expr -> Expr =
             b:bool_lit -> { b }
@@ -1759,7 +2078,7 @@ grammar! {
             }
 
         // `size: i64 = 50` (ADR-331 D5): the default and where it is written,
-        // for the reason an option's has its span (ADR-318 D7).
+        // for the reason an option's has its span (ADR-option-default-v1 D7).
         rule field_default -> FieldDefault =
             "=" default:option_default -> { FieldDefault { value: default.0, span: default.1 } }
 
@@ -1813,18 +2132,25 @@ grammar! {
             // argument. `keep` is no reserved word (D13): when no name follows,
             // this arm fails and `keep: i64` is a parameter called `keep`.
             attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
             // **`comptime? n: i64`** (ADR-specialization-1 D1): a copy per
             // build-time value a call hands it, the function as written for
             // the rest.
           | attributes:attribute* KW_COMPTIME "?" name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
             }
             // **`comptime n: i64`** (ADR-333 D3): the argument is a build-time
             // value and the function is emitted once per value.
           | attributes:attribute* KW_COMPTIME name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+            }
+            // **`ref stmt: sqlite3_stmt`** (ADR-c-boundary-v2 D20): a C
+            // declaration's claim that the call only reads the handle. Parsed
+            // wherever a parameter stands, so the checker can say where it
+            // belongs (`NK1406`) rather than the parser stopping at the `:`.
+          | attributes:attribute* KW_REF name:NAME ":" ty:type_ref -> {
+                FnArg { name, ty, mutable: false, is_ref: true, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref from_param:param_from? -> {
                 // **`mut p: ref T` is `mut p: T`** (Part I, 6.5): a `ref` in a
@@ -1835,20 +2161,20 @@ grammar! {
                 if mutable.is_some() && ty.is_view && !ty.is_mut {
                     ty.is_view = false;
                 }
-                FnArg { name, ty, mutable: mutable.is_some(), keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: mutable.is_some(), is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
             }
           | attributes:attribute* UNDERSCORE ":" ty:type_ref -> {
-                FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern("_"), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           // **A type in the parameter list** (ADR-type-kinds-v1 D1): `fn schema[T](T)`,
           // a slot the call fills with a type rather than a value. It has no
           // name, and the empty name, which no program can write, is what
           // marks the slot for the checker and the emitter.
           | attributes:attribute* ty:type_ref peek(",") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* ty:type_ref peek(")") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
 
         // **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the text
@@ -1973,7 +2299,7 @@ grammar! {
           | ty:type_ref -> { (Some(ty), None) }
 
         // **`&[u8]` and `&mut [u8]`, what the C boundary lends**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D5): a run of
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D5): a run of
         // elements whose length the caller knows and the type does not.
         //
         // **Always behind a `&`**, which is the record's own shape: a bare `[T]`
@@ -2130,7 +2456,7 @@ grammar! {
             }
 
         // **The `&`, and whether a `mut` followed it**
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D5). `&mut T`
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D5). `&mut T`
         // is a view the callee may write through, and the C boundary is the one
         // place this language writes one: a parameter's mutability is otherwise
         // the word in front of its *name*
@@ -3331,8 +3657,8 @@ grammar! {
             "??" e:coalesce_fallback -> { e }
           // **There is no postfix `??`**
           // ([ADR-279](../../../docs/specification/adr/adr-279.md) D3). Without
-          // this the reader of [ADR-289](../../../docs/specification/adr/adr-289.md)
-          // D3's own line got *expected one value* and a list of tokens - true,
+          // this the reader of [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md)
+          // D1's own line got *expected one value* and a list of tokens - true,
           // and no help at all to someone who wrote the two characters on
           // purpose. [Part III C.2](../../../docs/specification/30-nikaia-tooling.md)
           // asks for the reason and one concrete way out, and there are three.
@@ -3909,7 +4235,7 @@ grammar! {
           // ([ADR-292](../../../../docs/specification/adr/adr-292.md) D4).
           | s:select_expr -> { s }
           // Part III 15.1's other half, and it sits here for `select`'s reason
-          // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D3): a
+          // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D3): a
           // keyword and a block, which a PEG would otherwise read as a struct
           // literal called `unsafe`. `unsafe` is a reserved word now, so it
           // could not be one - but the ordering is the rule and not the
@@ -4527,7 +4853,7 @@ grammar! {
         // before the marker, taken verbatim; what it *means* is the target
         // grammar's business and is decided when it is lowered.
         // **A grammar from a package is `package::Grammar`**
-        // ([ADR-database-v1](../../../../docs/specification/adr/adr-database-v1.md) D20); one the
+        // ([ADR-database-v2](../../../../docs/specification/adr/adr-database-v2.md) D20); one the
         // program declares is bare.
         rule dsl_block_expr -> Expr =
             KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {
@@ -4836,13 +5162,19 @@ grammar! {
         rule KW_KEEP = "keep" not(ident)
 
         // The four words of `opaque type T released by f`
-        // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D7). They
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D7). They
         // are **not** in `RESERVED`: each is a name everywhere else, and this
         // position is the only one that asks for it.
         rule KW_OPAQUE = "opaque" not(ident)
         rule KW_TYPE = "type" not(ident)
         rule KW_RELEASED = "released" not(ident)
         rule KW_BY = "by" not(ident)
+        // `of h` and `len n` after an `extern` declaration's result
+        // (ADR-c-boundary-v2 D15, D19): not reserved, as the four above.
+        rule KW_OF = "of" not(ident)
+        rule KW_LEN = "len" not(ident)
+        // `grown by g` after an `extern` declaration's result (D18).
+        rule KW_GROWN = "grown" not(ident)
         // `extern(library: …)` (ADR-324 D2): a name everywhere else, as the
         // four above are.
         rule KW_LIBRARY = "library" not(ident)
@@ -4942,7 +5274,7 @@ grammar! {
           | KW_TRAIT -> { 0 }
           | KW_WITH -> { 0 }
           // **Reserved with their constructs**
-          // ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md) D1), which
+          // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D1), which
           // is what tells them from the four above: a word reserved so that a
           // reader can be told something is one `NK1117`'s help can tell them
           // about instead ([ADR-298](../../../../docs/specification/adr/adr-298.md)).
@@ -5098,7 +5430,7 @@ grammar! {
           | n:NAME -> { Some(n) }
 
         // Part III 15.1: `unsafe { … }`, the one place a call to an `extern`
-        // name may stand ([ADR-c-boundary-v1](../../../../docs/specification/adr/adr-c-boundary-v1.md)
+        // name may stand ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md)
         // D3). A block with a value and no other rule - what is inside is
         // checked exactly as anything else is, and what the word buys is that
         // the boundary is visible *at the call*.

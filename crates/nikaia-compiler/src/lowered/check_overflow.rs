@@ -287,7 +287,7 @@ pub(crate) fn check_overflow_widened_inside(world: &CheckWorld<'_, '_, '_, '_, '
         Expr::ListLit { items, .. } => {
             let found_item = match check_overflow_list_item(found) { Some(__nikaia_value) => __nikaia_value, None => return false };
             let want_item = match check_overflow_list_item(want) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { check_overflow_widened_inside(world, item, &found_item, &want_item) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+            ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { check_overflow_widened_inside(world, item, &found_item, &want_item) }) { __nikaia_found = true; break; } } __nikaia_found } } })
         },
         Expr::ListRepeat { value: repeated, .. } => {
             let repeated = nikaia_std::boxed::open(repeated);

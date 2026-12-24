@@ -20,6 +20,6 @@ fn main() throws {
     println(first_line("x"))
     println(first_line("y\nz"))
     let word: String = "plain"
-    let (head, _) = word.split_once("=") ?? (shout(word.clone()), "")
+    let (head, _) = word.split_once("=") ?? (shout(word), "")
     println(head)
 }

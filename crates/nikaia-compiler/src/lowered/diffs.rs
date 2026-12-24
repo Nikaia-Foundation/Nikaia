@@ -13,7 +13,7 @@ pub fn changed_lines(ledger: &str, committed: &str) -> Vec<String> {
             named = String::from("");
         }
         if line.is_empty() || line.starts_with('#') || nikaia_std::list::contains(&kept, &line) { continue; }
-        if !entry.is_empty() && AsRef::<str>::as_ref(&(entry)) != AsRef::<str>::as_ref(&(line)) {
+        if !entry.is_empty() && ::core::convert::AsRef::<str>::as_ref(&(entry)) != ::core::convert::AsRef::<str>::as_ref(&(line)) {
             if named != entry {
                 out.push(format!("  {}", entry));
                 named = nikaia_std::block::Text::from(entry.to_string());

@@ -336,6 +336,15 @@ impl CheckState {
     pub(crate) fn place_path(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> { dotted_path(world, expr) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_place_matched_in_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, subject: &Expr) -> Option<String> {
+        let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
+        let a_view = self.a_changing_view(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); ::core::mem::drop(parts);
+        if a_view { return Some(path); }
+        self.a_mut_parameter_place(world, subject)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_mut_parameter_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, subject: &Expr) -> Option<String> {
         let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
@@ -362,7 +371,7 @@ pub(crate) fn written_from_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
         match &item.node {
             Item::Fn { name, ret_from, .. } => {
                 let name = *name;
-                if written_from_names(world, name, None, key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+                if written_from_names(world, name, None, key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(world.words.resolve(target.name).to_string());
@@ -370,7 +379,7 @@ pub(crate) fn written_from_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
                     match &method.node {
                         Item::Fn { name, ret_from, .. } => {
                             let name = *name;
-                            if written_from_names(world, name, Some(&owner), key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
+                            if written_from_names(world, name, Some(&owner), key) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(world.words.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
                         },
                         _ => { },
                     }
@@ -388,7 +397,7 @@ pub(crate) fn written_from_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
     let own = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
     let held = match owner { Some(__nikaia_value) => __nikaia_value, None => return own == key };
-    ::core::convert::identity(match (AsRef::<str>::as_ref(&(held)), AsRef::<str>::as_ref(&(own)), AsRef::<str>::as_ref(&(key)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() })
+    ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(held)), ::core::convert::AsRef::<str>::as_ref(&(own)), ::core::convert::AsRef::<str>::as_ref(&(key)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -8,7 +8,7 @@ fn number(text: String) -> json::Value throws {
 }
 
 fn as_integer(text: String) throws {
-    let v = number(text.clone())
+    let v = number(text)
     let n = json::as_i64(v) catch {
         println(f"{text} as i64: {error.message}")
         return
@@ -17,7 +17,7 @@ fn as_integer(text: String) throws {
 }
 
 fn as_float(text: String) throws {
-    let v = number(text.clone())
+    let v = number(text)
     let x = json::as_f64(v) catch {
         println(f"{text} as f64: {error.message}")
         return

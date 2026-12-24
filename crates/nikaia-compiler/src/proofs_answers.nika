@@ -969,21 +969,16 @@ fn proofs_ask_normal(
 			proofs_remember(t, key, asked, recorded)
 			return asked
 		}
-		// Under `--locked` an unknown an older solver recorded is used as it
-		// is (D22): it is searched again only where the book may change (D21).
-		if locked {
-			match held {
-				ProofsEntry::Unknown(_) => return ProofsAsked::Unknown
-				else => {}
-			}
-		}
 	}
 	{
 		// The cheap tier first (ADR-prover-graph-v1 D6 as amended, #4428),
-		// in the walk with the book alone and in the searching one alike:
-		// what it decides is decided again on every walk, so it is no miss,
-		// is not searched, writes no entry and is not in the walk's trace;
-		// only what it leaves is looked up in the trace or searched.
+		// in the walk with the book alone and in the searching one alike,
+		// `--locked` or not: what it decides is decided again on every
+		// walk, so it is no miss, is not searched, writes no entry and is
+		// not in the walk's trace; only what it leaves is looked up in the
+		// trace or searched. Asked after an unknown entry under `--locked`,
+		// the walk would keep a question the unlocked walk drops, and its
+		// trace would be one no book holds.
 		let cheap = proofs_cheap(t, normal, key)
 		if cheap != null {
 			if walk {
@@ -991,6 +986,14 @@ fn proofs_ask_normal(
 			}
 			logic::sv_count("book.cheap")
 			return cheap ?? ProofsAsked::Unknown
+		}
+	}
+	if recorded != null && locked {
+		// Under `--locked` an unknown an older solver recorded is used as it
+		// is (D22): it is searched again only where the book may change (D21).
+		match recorded?.clone() ?? ProofsEntry::Unknown("") {
+			ProofsEntry::Unknown(_) => return ProofsAsked::Unknown
+			else => {}
 		}
 	}
 	if recorded == null {
@@ -1040,7 +1043,7 @@ fn proofs_searched(
 		book.entries.remove(key)
 		if book.beneath.entries.contains_key(key) {
 			book.dropped.insert(key.clone())
-	}
+		}
 	}
 	return found.asked
 }

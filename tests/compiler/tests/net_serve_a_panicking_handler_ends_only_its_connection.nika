@@ -1,4 +1,4 @@
-// #1527, ADR-326 D4: a panic in a task ends only that task. A
+// #1527, ADR-net-serve-v1 D12: a panic in a task ends only that task. A
 // `Listener.serve` handler that panics on its first connection ends that
 // connection alone (the client reads its close); the server goes on and
 // answers the second connection, and returns after both.

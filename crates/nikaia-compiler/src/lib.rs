@@ -191,6 +191,8 @@
     clippy::needless_as_bytes,
     clippy::while_let_loop,
     clippy::iter_cloned_collect,
+    // A `catch` that only jumps lowers to `if let Ok(_) = … {} else`.
+    clippy::redundant_pattern_matching,
     clippy::manual_swap,
     clippy::while_immutable_condition,
     clippy::unneeded_wildcard_pattern,

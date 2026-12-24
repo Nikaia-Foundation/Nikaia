@@ -17,7 +17,7 @@ a program chooses otherwise
 [ADR-392](adr-392.md) D1, D2: a failed write throws `io::IoError`; a write that fails when the buffer is emptied throws it at the call that empties it (D6).
 [ADR-platform-layer-v1](adr-platform-layer-v1.md): the terminal test and the write are platform primitives; when to empty is Nikaia.
 [ADR-races-v1](adr-races-v1.md) D1: what arrives whole is a call or a `whole` block, not a line (D5.2, D5.3); the order of units across tasks stays open.
-[ADR-326](adr-326.md) D4: a panic ends its task only, so it empties only its thread's buffer (D5.6).
+[ADR-net-serve-v1](adr-net-serve-v1.md) D12: a panic ends its task only, so it empties only its thread's buffer (D5.6).
 [ADR-async-v7](adr-async-v7.md) D2, D11: no task outlives its group, `main` waits for detached tasks, and a handle's window ends where it is joined; so a task's end orders its output before the code that waits for it (D3.6), and no thread empties another's buffer (D5.5).
 
 ## 1. Question
@@ -229,7 +229,7 @@ optimisation and 36.1 M at its best.*
    receiving task prints after, stays open
    ([ADR-races-v1](adr-races-v1.md) D1): those are not points.
 6. **A panic empties the buffer of its own thread.** It ends only its task
-   ([ADR-326](adr-326.md) D4); the other threads' buffers stay theirs. A panic
+   ([ADR-net-serve-v1](adr-net-serve-v1.md) D12); the other threads' buffers stay theirs. A panic
    that ends the program is an end of the program (D3.5). On a target that
    traps instead of unwinding nothing runs after the trap, and what was
    buffered is lost, as it is without this decision.

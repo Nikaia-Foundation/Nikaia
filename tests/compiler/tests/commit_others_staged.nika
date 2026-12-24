@@ -30,7 +30,7 @@ fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws 
 fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
     fs::write("a.txt", tmp, "a\n")
     fs::write("b.txt", tmp, "b\n")
@@ -41,7 +41,7 @@ fn main() throws {
     git(tmp.path().to_text(), ["add", "b.txt"])
     fs::write("a.txt", tmp, "mine\n")
     fs::write("X.md.report.md", tmp, "Result: done\nFiles: a.txt\nCommit: mine only\nChangelog: none\nPushed: none\n")
-    let short = run_commit(nikaia.clone(), repo.clone(), tmp)
+    let short = run_commit(nikaia, repo, tmp)
     println(short.replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
     println(git(tmp.path().to_text(), ["log", "--format=%s"]))
     println("committed:")

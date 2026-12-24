@@ -37,7 +37,7 @@ impl CheckState {
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
         if !path.is_empty() {
             let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for step in path.split(" > ") { if AsRef::<str>::as_ref(&(step)) == AsRef::<str>::as_ref(&("…")) { shown.push_in(nikaia_std::block::Text::from(step.to_string()), nikaia_std::block::place::Block); } else if AsRef::<str>::as_ref(&(step)) == AsRef::<str>::as_ref(&(value_fn)) { shown.push_in(format!("`{}`", bound), nikaia_std::block::place::Block); } else { shown.push_in(format!("`{}`", step), nikaia_std::block::place::Block); } }
+            for step in path.split(" > ") { if ::core::convert::AsRef::<str>::as_ref(&(step)) == ::core::convert::AsRef::<str>::as_ref(&("…")) { shown.push_in(nikaia_std::block::Text::from(step.to_string()), nikaia_std::block::place::Block); } else if ::core::convert::AsRef::<str>::as_ref(&(step)) == ::core::convert::AsRef::<str>::as_ref(&(value_fn)) { shown.push_in(format!("`{}`", bound), nikaia_std::block::place::Block); } else { shown.push_in(format!("`{}`", step), nikaia_std::block::place::Block); } }
             notes.push(format!("It was in {}.", nikaia_std::block::Text::from(shown.join(" > "))));
         }
         notes.push(note);

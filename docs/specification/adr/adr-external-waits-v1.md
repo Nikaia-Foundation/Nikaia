@@ -5,7 +5,7 @@
 **Answers:** [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527) - how a program gets out of a wait on I/O that never answers. The supervisor's liveness check (option E) is refused (section 6); the other options were not chosen.
 **Supersedes / Related:**
 [ADR-wait-order-v1](adr-wait-order-v1.md) (waits between tasks, refused by the compiler; its section 6 left this open);
-[ADR-326](adr-326.md) D8 (`net::Connection::read(within:)`, the model for this one);
+[ADR-net-serve-v1](adr-net-serve-v1.md) D13 (`net::Connection::read(within:)`, the model for this one);
 [ADR-346](adr-346.md) D4 and [ADR-async-v7](adr-async-v7.md) D17 (`join(within:)`, `task::TimedOut`);
 [ADR-iterator-v2](adr-iterator-v2.md) D9 (`resumes`);
 [ADR-platform-layer-v1](adr-platform-layer-v1.md) (the wait with a deadline is a platform call);
@@ -68,13 +68,13 @@ These calls take `within: time::Duration`:
 | `process::Child::wait` | the child's end | `(within)` entry |
 
 Those that have one already stay as they are: `net::Connection::read(within:)`
-(ADR-326 D8), `process::run(within:)`, `join(within:)` and `par_iter(within:)`.
+(ADR-net-serve-v1 D13), `process::run(within:)`, `join(within:)` and `par_iter(within:)`.
 
 A call without an option list gets a separate `(within)` entry in
 `std.contracts`, as `net::Connection::read(within)` has. A call with an option
 list gets one more option.
 
-`net::serve` and `Listener::serve` keep their own timers (ADR-326 D6, D8).
+`net::serve` and `Listener::serve` keep their own timers (ADR-http-server-v1 D5, ADR-net-serve-v1 D13).
 `fs` calls get none: a file answers. A named pipe is read through
 `io::Stream::file`, which D1 covers.
 
@@ -119,7 +119,7 @@ fn main() throws {
 
 The calls without `within:` are unchanged. The deadline rides the same
 readiness registration or I/O-worker request as the call's own wait, with the
-time left on it, as `read(within:)` does (ADR-326 D8): no task, no timer
+time left on it, as `read(within:)` does (ADR-net-serve-v1 D13): no task, no timer
 thread and no counter per call. A program that writes no `within:` runs the
 same instructions it runs today. The builder shows this with callgrind
 (`docs/measuring.md`) on a program that reads standard input without
