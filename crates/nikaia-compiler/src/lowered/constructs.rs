@@ -8,26 +8,33 @@ pub(crate) struct ConstructsWalk {
 }
 
 impl ConstructsWalk {
-    pub(crate) fn line(&self, at: i64) -> i64 {
-        let mut low: i64 = 0;
-        let mut high = self.starts.len() as i64;
-        while high - low > 1 {
-            let middle = unsafe { nikaia_std::proven::add::<i64>(low, (nikaia_std::proven::sub::<i64>(high, low)) / 2) };
-            if *unsafe { nikaia_std::proven::read(&self.starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
-        }
-        low + 1
-    }
+    pub(crate) fn line(&self, at: i64) -> i64 { constructs_line_at(&self.starts, at) }
     pub(crate) fn found(&mut self, kind: String, line: i64) { self.uses.push((line, kind)); }
 }
 
-pub fn constructs_report(program: &Program, spans: &collections::BTreeMap<u32, Span>, source: &str) -> String {
+pub(crate) fn constructs_line_starts(source: &str) -> Vec<i64> {
     let mut starts: Vec<i64> = vec![0];
     let mut at: i64 = 0;
     for b in source.bytes() {
         at += 1;
         if b == 10 { starts.push(at); }
     }
-    #[allow(unused_mut)] let mut walk = ConstructsWalk { starts, uses: vec![] };
+    starts
+}
+
+#[inline(always)]
+pub(crate) fn constructs_line_at(starts: &[i64], at: i64) -> i64 {
+    let mut low: i64 = 0;
+    let mut high = starts.len() as i64;
+    while unsafe { nikaia_std::proven::sub::<i64>(high, low) } > 1 {
+        let middle = unsafe { nikaia_std::proven::add::<i64>(low, (nikaia_std::proven::sub::<i64>(high, low)) / 2) };
+        if *unsafe { nikaia_std::proven::read(&starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
+    }
+    low + 1
+}
+
+pub fn constructs_report(program: &Program, spans: &collections::BTreeMap<u32, Span>, source: &str) -> String {
+    #[allow(unused_mut)] let mut walk = ConstructsWalk { starts: constructs_line_starts(source), uses: vec![] };
     for item in program.items.iter() { constructs_item(&mut walk, spans, item); }
     walk.uses.sort_by_key(|u| { u.0 });
     let mut out: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
@@ -178,13 +185,62 @@ pub(crate) fn constructs_fields(walk: &mut ConstructsWalk, spans: &collections::
 
 pub(crate) fn constructs_exprs(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, exprs: &[Expr], line: i64) { for expr in exprs.iter() { constructs_expr(walk, spans, expr, line); } }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn constructs_kind(expr: &Expr) -> String {
+    match expr {
+        Expr::LitInt { .. } => String::from("LitInt"),
+        Expr::Match { .. } => String::from("Match"),
+        Expr::Range { .. } => String::from("Range"),
+        Expr::Tuple(_, _) => String::from("Tuple"),
+        Expr::ListLit { .. } => String::from("ListLit"),
+        Expr::ListRepeat { .. } => String::from("ListRepeat"),
+        Expr::LitStr { .. } => String::from("LitStr"),
+        Expr::LitInterpolated { .. } => String::from("LitInterpolated"),
+        Expr::LitChar(_, _) => String::from("LitChar"),
+        Expr::LitBool(_, _) => String::from("LitBool"),
+        Expr::LitNull(_) => String::from("LitNull"),
+        Expr::Variable(_, _) => String::from("Variable"),
+        Expr::Block(_, _) => String::from("Block"),
+        Expr::Select(_, _, _, _, _, _) => String::from("Select"),
+        Expr::If { .. } => String::from("If"),
+        Expr::Call { .. } => String::from("Call"),
+        Expr::Spawn { .. } => String::from("Spawn"),
+        Expr::Async(_, _, _, _, _) => String::from("Async"),
+        Expr::AsyncGroup(_, _, _, _, _) => String::from("AsyncGroup"),
+        Expr::Dsl { .. } => String::from("Dsl"),
+        Expr::Path(_, _) => String::from("Path"),
+        Expr::MethodCall { .. } => String::from("MethodCall"),
+        Expr::Field { .. } => String::from("Field"),
+        Expr::StructLit { .. } => String::from("StructLit"),
+        Expr::With { .. } => String::from("With"),
+        Expr::Closure { .. } => String::from("Closure"),
+        Expr::Unary { .. } => String::from("Unary"),
+        Expr::Binary { .. } => String::from("Binary"),
+        Expr::SafeField { .. } => String::from("SafeField"),
+        Expr::SafeMethod { .. } => String::from("SafeMethod"),
+        Expr::Try(_, _) => String::from("Try"),
+        Expr::Throw(_, _) => String::from("Throw"),
+        Expr::Return(_, _) => String::from("Return"),
+        Expr::Break(_) => String::from("Break"),
+        Expr::Continue(_) => String::from("Continue"),
+        Expr::LitFloat(_, _) => String::from("LitFloat"),
+        Expr::Index { .. } => String::from("Index"),
+        Expr::TypeArgument(_, _) => String::from("TypeArgument"),
+        Expr::Cast { .. } => String::from("Cast"),
+        Expr::Coalesce { .. } => String::from("Coalesce"),
+        Expr::Asm { .. } => String::from("Asm"),
+        Expr::Unsafe(_, _) => String::from("Unsafe"),
+        Expr::TryCatch { .. } => String::from("TryCatch"),
+    }
+}
+
 pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, expr: &Expr, held: i64) {
     let line = constructs_line_of(&walk, spans, expr, held);
+    walk.found(format!("Expr::{}", constructs_kind(expr)), line);
     match expr {
-        Expr::LitInt { .. } => { walk.found(String::from("Expr::LitInt"), line); },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
-            walk.found(String::from("Expr::Match"), line);
             constructs_expr(walk, spans, value, line);
             for arm in arms.iter() {
                 let guard_line = if arm.guard.is_some() { constructs_line_of(&walk, spans, match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, line) } else { constructs_line_of(&walk, spans, &arm.body, line) };
@@ -195,27 +251,17 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
-            walk.found(String::from("Expr::Range"), line);
             constructs_expr(walk, spans, start, line);
             constructs_expr(walk, spans, end, line);
         },
-        Expr::Tuple(parts, _) => {
-            walk.found(String::from("Expr::Tuple"), line);
-            constructs_exprs(walk, spans, parts, line);
-        },
-        Expr::ListLit { items, .. } => {
-            walk.found(String::from("Expr::ListLit"), line);
-            constructs_exprs(walk, spans, items, line);
-        },
+        Expr::Tuple(parts, _) => { constructs_exprs(walk, spans, parts, line); },
+        Expr::ListLit { items, .. } => { constructs_exprs(walk, spans, items, line); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
-            walk.found(String::from("Expr::ListRepeat"), line);
             constructs_expr(walk, spans, value, line);
             constructs_expr(walk, spans, count, line);
         },
-        Expr::LitStr { .. } => { walk.found(String::from("Expr::LitStr"), line); },
         Expr::LitInterpolated { parts, .. } => {
-            walk.found(String::from("Expr::LitInterpolated"), line);
             for part in parts.iter() {
                 match part {
                     FPart::Hole { expr, .. } => { constructs_expr(walk, spans, expr, line); },
@@ -223,17 +269,9 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
                 }
             }
         },
-        Expr::LitChar(_, _) => { walk.found(String::from("Expr::LitChar"), line); },
-        Expr::LitBool(_, _) => { walk.found(String::from("Expr::LitBool"), line); },
-        Expr::LitNull(_) => { walk.found(String::from("Expr::LitNull"), line); },
-        Expr::Variable(_, _) => { walk.found(String::from("Expr::Variable"), line); },
-        Expr::Block(block, _) => {
-            walk.found(String::from("Expr::Block"), line);
-            constructs_block(walk, spans, block, line);
-        },
+        Expr::Block(block, _) => { constructs_block(walk, spans, block, line); },
         Expr::Select(arms, _, a, b, c, _) => {
             let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
-            walk.found(String::from("Expr::Select"), line);
             for arm in arms.iter() {
                 let at = if arm.end > 0u32 { walk.line(arm.at as i64) } else { line };
                 constructs_expr(walk, spans, &arm.value, at);
@@ -245,28 +283,24 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            walk.found(String::from("Expr::If"), line);
             constructs_expr(walk, spans, cond, line);
             constructs_block(walk, spans, then_branch, line);
             if else_branch.is_some() { constructs_block(walk, spans, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }, line); }
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            walk.found(String::from("Expr::Call"), line);
             constructs_expr(walk, spans, func, line);
             constructs_exprs(walk, spans, args, line);
             constructs_config(walk, spans, config, line);
         },
         Expr::Spawn { body, within, admission, .. } => {
             let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
-            walk.found(String::from("Expr::Spawn"), line);
             constructs_expr(walk, spans, body, line);
             constructs_opt(walk, spans, (within).as_ref(), line);
             constructs_opt(walk, spans, (admission).as_ref(), line);
         },
         Expr::Async(inner, _, a, b, c) => {
             let inner = nikaia_std::boxed::open(inner); let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
-            walk.found(String::from("Expr::Async"), line);
             constructs_expr(walk, spans, inner, line);
             constructs_opt(walk, spans, (a).as_ref(), line);
             constructs_opt(walk, spans, (b).as_ref(), line);
@@ -274,110 +308,80 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
         },
         Expr::AsyncGroup(block, _, a, b, c) => {
             let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
-            walk.found(String::from("Expr::AsyncGroup"), line);
             constructs_block(walk, spans, block, line);
             constructs_opt(walk, spans, (a).as_ref(), line);
             constructs_opt(walk, spans, (b).as_ref(), line);
             constructs_opt(walk, spans, (c).as_ref(), line);
         },
-        Expr::Dsl { .. } => { walk.found(String::from("Expr::Dsl"), line); },
-        Expr::Path(_, _) => { walk.found(String::from("Expr::Path"), line); },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            walk.found(String::from("Expr::MethodCall"), line);
             constructs_expr(walk, spans, receiver, line);
             constructs_exprs(walk, spans, args, line);
             constructs_config(walk, spans, config, line);
         },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            walk.found(String::from("Expr::Field"), line);
             constructs_expr(walk, spans, base, line);
         },
-        Expr::StructLit { fields, .. } => {
-            walk.found(String::from("Expr::StructLit"), line);
-            constructs_fields(walk, spans, fields, line);
-        },
+        Expr::StructLit { fields, .. } => { constructs_fields(walk, spans, fields, line); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
-            walk.found(String::from("Expr::With"), line);
             constructs_expr(walk, spans, base, line);
             constructs_fields(walk, spans, fields, line);
         },
-        Expr::Closure { body, .. } => {
-            walk.found(String::from("Expr::Closure"), line);
-            constructs_block(walk, spans, body, line);
-        },
+        Expr::Closure { body, .. } => { constructs_block(walk, spans, body, line); },
         Expr::Unary { expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            walk.found(String::from("Expr::Unary"), line);
             constructs_expr(walk, spans, expr, line);
         },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            walk.found(String::from("Expr::Binary"), line);
             constructs_expr(walk, spans, lhs, line);
             constructs_expr(walk, spans, rhs, line);
         },
         Expr::SafeField { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            walk.found(String::from("Expr::SafeField"), line);
             constructs_expr(walk, spans, base, line);
         },
         Expr::SafeMethod { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            walk.found(String::from("Expr::SafeMethod"), line);
             constructs_expr(walk, spans, receiver, line);
             constructs_exprs(walk, spans, args, line);
             constructs_config(walk, spans, config, line);
         },
         Expr::Try(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
-            walk.found(String::from("Expr::Try"), line);
             constructs_expr(walk, spans, inner, line);
         },
         Expr::Throw(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
-            walk.found(String::from("Expr::Throw"), line);
             constructs_expr(walk, spans, inner, line);
         },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
-            walk.found(String::from("Expr::Return"), line);
             constructs_opt(walk, spans, (value).as_ref(), line);
         },
-        Expr::Break(_) => { walk.found(String::from("Expr::Break"), line); },
-        Expr::Continue(_) => { walk.found(String::from("Expr::Continue"), line); },
-        Expr::LitFloat(_, _) => { walk.found(String::from("Expr::LitFloat"), line); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-            walk.found(String::from("Expr::Index"), line);
             constructs_expr(walk, spans, base, line);
             constructs_expr(walk, spans, index, line);
         },
-        Expr::TypeArgument(_, _) => { walk.found(String::from("Expr::TypeArgument"), line); },
         Expr::Cast { expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            walk.found(String::from("Expr::Cast"), line);
             constructs_expr(walk, spans, expr, line);
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            walk.found(String::from("Expr::Coalesce"), line);
             constructs_expr(walk, spans, value, line);
             constructs_expr(walk, spans, fallback, line);
         },
-        Expr::Asm { .. } => { walk.found(String::from("Expr::Asm"), line); },
-        Expr::Unsafe(block, _) => {
-            walk.found(String::from("Expr::Unsafe"), line);
-            constructs_block(walk, spans, block, line);
-        },
+        Expr::Unsafe(block, _) => { constructs_block(walk, spans, block, line); },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            walk.found(String::from("Expr::TryCatch"), line);
             constructs_expr(walk, spans, expr, line);
             constructs_block(walk, spans, handler, line);
         },
+        _ => { },
     }
 }
 

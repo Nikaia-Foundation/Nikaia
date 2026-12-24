@@ -1,0 +1,148 @@
+// crates/nikaia-compiler/src/check_steps.nika
+//
+// **`nikaia check --walk FILE`** (ADR-check-walk-v1): the way the checker went
+// through a program, each entry into an expression one step, in order, and the
+// JSON document that shows it. The recorder is `CheckFacts::walk`, off unless
+// asked for (D5); `check_core_expr` enters and leaves a step, and so does the
+// one place that types an expression without it (a run lambda's `async`).
+
+use std::collections
+
+/// One entry into an expression (D2); its number is its place in the walk.
+pub struct CheckStep {
+	/// The step it was entered from, -1 for none.
+	pub up: i64,
+	/// Which visit to this node it is in the walk, from 1.
+	pub pass: i64,
+	/// The node's number, as the parser gave it or the compiler built it.
+	pub node: i64,
+	/// Where it was written, in bytes.
+	pub span: Span,
+	/// The tree's variant, as `check --constructs` names it.
+	pub kind: String,
+	/// Its function, an index into `CheckSteps::functions`, -1 outside one.
+	pub function: i64,
+	/// The type that came out, as a message prints it.
+	pub ty: String,
+}
+
+/// **One walk's steps**, and what is held while they are recorded.
+pub struct CheckSteps {
+	/// Whether steps are recorded at all.
+	pub on: bool,
+	pub steps: Vec[CheckStep],
+	/// Each function a step stands in, by its key, with the grammar rule
+	/// whose action it is, in the order they were first entered.
+	pub functions: Vec[(String, String?)],
+	/// How often each node was entered.
+	pub visits: collections::BTreeMap[i64, i64],
+	/// The step the walk stands in, -1 for none.
+	pub at: i64,
+}
+
+impl CheckSteps {
+	/// A walk with no step, which records none until it is switched on.
+	pub fn off() -> CheckSteps {
+		return CheckSteps {
+			on: false,
+			steps: [],
+			functions: [],
+			visits: collections::BTreeMap(),
+			at: -1,
+		}
+	}
+}
+
+/// **An expression is entered**: its step, whose number `check_steps_leave`
+/// takes. Its place is the expression's own, as the parser read it; `span`,
+/// what the walk points a message at, stands in for a node the compiler built.
+fn check_steps_enter(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	span: ref Span,
+) -> i64 sync {
+	let id = id_of(expr)
+	let node = id as i64
+	let place = world.here.spans.get(id)?.clone() ?? span.clone()
+	let function = check_steps_function(state)
+	let pass = (state.facts.walk.visits.get(node)?.clone() ?? 0) + 1
+	state.facts.walk.visits.insert(node, pass)
+	let step = state.facts.walk.steps.len() as i64
+	let up = state.facts.walk.at
+	state.facts.walk.steps.push(CheckStep {
+		up: up,
+		pass: pass,
+		node: node,
+		span: place,
+		kind: constructs_kind(expr),
+		function: function,
+		ty: "",
+	})
+	state.facts.walk.at = step
+	return step
+}
+
+/// **The expression of `step` is left** with the type `ty`: the walk stands
+/// where it was entered from again.
+fn check_steps_leave(mut state: CheckState, step: i64, ty: ref Ty) sync {
+	state.facts.walk.steps[step].ty = ty.shown()
+	state.facts.walk.at = state.facts.walk.steps[step].up
+}
+
+/// The index of the function being walked, added where it is new; -1 outside
+/// one.
+fn check_steps_function(mut state: CheckState) -> i64 sync {
+	let name = state.current?.clone() ?? return -1
+	let rule: String? = state.inside_an_action?.clone()
+	let mut at = state.facts.walk.functions.len() as i64 - 1
+	// The last one first: the walk mostly stays where it is.
+	while at >= 0 {
+		let (known, of) = state.facts.walk.functions[at].clone()
+		if known == name && of == rule {
+			return at
+		}
+		at -= 1
+	}
+	state.facts.walk.functions.push((name, rule))
+	return state.facts.walk.functions.len() as i64 - 1
+}
+
+/// **The document's entry for one file** (D1, D2): its path, its functions
+/// and the walk of the check itself, one step per line.
+fn check_steps_file(path: String, source: String, walk: ref CheckSteps) -> String {
+	let mut functions = ""
+	for (name, rule) in walk.functions {
+		let separator = if functions.is_empty() { "" } else { ", " }
+		let action = match rule {
+			null => "",
+			of => f", \"rule\": {project_check_json(of)}",
+		}
+		functions.push_str(f"{separator}{{\"name\": {project_check_json(name)}{action}}}")
+	}
+	let starts = constructs_line_starts(source)
+	let mut steps = ""
+	for (at, step) in walk.steps.iter().enumerate() {
+		let separator = if at == 0 { "" } else { ",\n" }
+		let start = step.span.start as i64
+		let end = step.span.end as i64
+		let up = check_steps_number(step.up)
+		// A number from `node_id::FIRST_BUILT` on is a node the compiler built.
+		let node = if step.node < 2147483648 { f"{step.node}" } else { "null" }
+		let line = constructs_line_at(starts, start)
+		let code = project_check_json(fix_cut(source, start, end) ?? "")
+		let function = check_steps_number(step.function)
+		steps.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, \"code\": {code}, \"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": []}}")
+	}
+	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{{\"for\": \"check\", \"steps\": [\n{steps}\n]}}]}}"
+}
+
+/// `n`, or `null` where it is -1.
+fn check_steps_number(n: i64) -> String {
+	return if n < 0 { "null" } else { f"{n}" }
+}
+
+/// **The document** (D1) of the program's files, each `check_steps_file`'s.
+fn check_steps_document(files: ref Vec[String]) -> String {
+	return f"{{\"files\": [\n{files.join(",\n")}\n]}}\n"
+}

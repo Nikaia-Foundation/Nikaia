@@ -150,6 +150,11 @@ pub trait ProjectLowerHost {
 	/// (ADR-rust-boundary-1 D26, #2297), each refused once at its line;
 	/// `null` where nothing is refused.
 	fn check_package(ref self) -> UnitSaid? sync
+	/// Whether `check --walk` asked for the way the checker went
+	/// (ADR-check-walk-v1).
+	fn walk_asked(ref self) -> bool sync
+	/// The steps the check of unit `at` recorded, `null` where it made none.
+	fn unit_walk(ref self, at: i64) -> CheckSteps? sync
 	/// **Closes the check**: the host keeps the book and the check's facts for
 	/// the emitter. `refused` joined is the refusal of the whole program.
 	fn check_close(ref self, refused: ref Vec[String]) sync throws
@@ -427,6 +432,16 @@ pub fn project_lower_check[H: ProjectLowerHost](host: ref H) -> String throws {
 			refused.push(text)
 		},
 		else => {},
+	}
+	// **`check --walk`'s document** (ADR-check-walk-v1 D1), a refused
+	// program's too, so before the check is closed with its refusal.
+	if host.walk_asked() {
+		let mut files: Vec[String] = []
+		for (at, unit) in units.iter().enumerate() {
+			let walk = host.unit_walk(at as i64) ?? continue
+			files.push(check_steps_file(unit.path, host.unit_source(at as i64), walk))
+		}
+		print(check_steps_document(files))
 	}
 	host.check_close(refused)
 	return warnings

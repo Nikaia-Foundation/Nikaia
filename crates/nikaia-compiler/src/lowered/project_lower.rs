@@ -62,6 +62,8 @@ pub trait ProjectLowerHost {
     fn check_unit(&self, at: i64) -> Result<UnitSaid, std::boxed::Box<dyn std::error::Error>>;
     fn check_ahead(&self, ats: &[i64]);
     fn check_package(&self) -> Option<UnitSaid>;
+    fn walk_asked(&self) -> bool;
+    fn unit_walk(&self, at: i64) -> Option<CheckSteps>;
     fn check_close(&self, refused: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn in_a_batch(&self) -> bool;
     fn digest(&self, text: &str) -> String;
@@ -189,6 +191,15 @@ pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std:
         None => { },
         Some(UnitSaid::Refused(text)) => { refused.push(text); },
         _ => { },
+    }
+    if host.walk_asked() {
+        let mut files: Vec<String> = vec![];
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
+            let walk = match host.unit_walk(at as i64) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            files.push(check_steps_file(&unit.path, &host.unit_source(at as i64), &walk));
+        } } } }
+        nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_steps_document(&files)))), false, false)?;
     }
     host.check_close(&refused)?;
     Ok(warnings)

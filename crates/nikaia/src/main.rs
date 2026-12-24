@@ -379,6 +379,11 @@ pub enum Command {
         /// refuses in a program the checker accepted is reported as NK1343.
         #[arg(long)]
         rustc: bool,
+        /// Print the checker's way through the program as one JSON document:
+        /// each expression it entered, in order, with its type and node number
+        /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md)).
+        #[arg(long)]
+        walk: bool,
     },
     /// The language server an editor starts (#1347): LSP's JSON-RPC on
     /// standard input and output, until the editor sends `exit`.
@@ -703,6 +708,7 @@ fn explanations(args: &Cli) -> project::Explain {
         order_free: args.order_free,
         constructs: args.constructs,
         races: races_asked(args),
+        walk: false,
     }
 }
 
@@ -1078,6 +1084,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         order_free: args.order_free,
         constructs: args.constructs,
         races: races_asked(args),
+        walk: false,
     }
 }
 
@@ -1281,7 +1288,7 @@ fn report_moved_keys(manifest: &Manifest) {
 /// **What a verb that takes one file does with it** (ADR-260 D3).
 enum Verb<'a> {
     Lower { output: Option<&'a std::path::Path> },
-    Check { rustc: bool },
+    Check { rustc: bool, walk: bool },
     Interpret,
     Explain,
 }
@@ -1323,7 +1330,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
             Ok(())
         }
         Verb::Lower { output } => lower_to_rust(input, output, args, &settings),
-        Verb::Check { rustc } => {
+        Verb::Check { rustc, walk } => {
             let packages = project::packages_of_file(input)?;
             project::lower_explaining(
                 input,
@@ -1331,7 +1338,10 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
                 true,
                 &packages,
                 args.allow_read_from_list.as_deref(),
-                explanations(args),
+                project::Explain {
+                    walk,
+                    ..explanations(args)
+                },
             )?;
             if rustc {
                 let project = project::project_for_file(
@@ -1346,7 +1356,10 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
                     std::process::exit(code);
                 }
             }
-            println!("Checked {}", input.display());
+            // The document is all of standard output (ADR-check-walk-v1 D1).
+            if !walk {
+                println!("Checked {}", input.display());
+            }
             Ok(())
         }
     }
@@ -1454,7 +1467,10 @@ fn run() -> Result<()> {
                 output: output.as_deref(),
             },
         ),
-        Command::Check { file, rustc } => single_file(&args, file, Verb::Check { rustc: *rustc }),
+        Command::Check { file, rustc, walk } => {
+            let (rustc, walk) = (*rustc, *walk);
+            single_file(&args, file, Verb::Check { rustc, walk })
+        }
         Command::Lsp => {
             let code =
                 nikaia_std::rt::exec::block_on(nikaia_compiler::lsp::lsp_serve(&project::Lsp))

@@ -109,6 +109,7 @@ fn check_core_expr[H: CheckHost](
 	expr: ref Expr,
 	span: ref Span,
 ) -> Ty sync {
+	let step = if state.facts.walk.on { check_steps_enter(state, world, expr, span) } else { -1 }
 	let reaching: String? = state.flow.reaching?.clone()
 	state.flow.reaching = null
 	state.flow.reached = reaching
@@ -148,6 +149,9 @@ fn check_core_expr[H: CheckHost](
 	state.a_member_of_an_unknown_lambda_parameter(world, expr, span)
 	if ty.is_unknown() && !said_inside {
 		state.a_value_of_no_known_type(world, expr, span)
+	}
+	if step >= 0 {
+		check_steps_leave(state, step, ty)
 	}
 	return ty
 }
@@ -779,8 +783,17 @@ fn check_core_value_of[H: CheckHost](
 				state.flow.lambda_tail = null
 			}
 			// A lambda's own type is not asked (it is run, not bound).
+			// It goes round `check_core_expr`, so it is its own step of `check --walk`.
+			let step = if run && state.facts.walk.on {
+				check_steps_enter(state, world, inner, span)
+			} else {
+				-1
+			}
 			let ty = if run { check_core_value_of(state, world, host, inner, span) } else {
 				check_core_expr(state, world, host, inner, span)
+			}
+			if step >= 0 {
+				check_steps_leave(state, step, ty)
 			}
 			state.expected = expected?.clone()
 			state.inside_a_door = held

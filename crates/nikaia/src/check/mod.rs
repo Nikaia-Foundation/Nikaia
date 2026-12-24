@@ -216,7 +216,9 @@ pub fn check_against<'a>(
     // nothing.
     reads: &'a Reads,
 ) -> Checked {
-    check_against_in(parsed, beside, own, library, modules, newly, reads, None)
+    check_against_in(
+        parsed, beside, own, library, modules, newly, reads, None, false,
+    )
 }
 
 /// **What every file check of a package reads alike** (#2685): the views
@@ -268,9 +270,11 @@ pub fn check_against_in<'a>(
     newly: &'a Newly,
     reads: &'a Reads,
     package: Option<&PackageFacts>,
+    // `check --walk` (ADR-check-walk-v1 D5): the walk records its steps.
+    steps: bool,
 ) -> Checked {
     let mut checked = walked(
-        parsed, beside, own, library, modules, newly, reads, false, true, package, None,
+        parsed, beside, own, library, modules, newly, reads, false, true, package, None, steps,
     );
     // **The steps after the walk** (#4161): their order is
     // `project_check_finished`'s; they come before the dump, which writes
@@ -350,6 +354,7 @@ pub(crate) fn check_for_the_ledger<'a>(
         false,
         package,
         None,
+        false,
     )
 }
 
@@ -383,6 +388,7 @@ fn instantiations_in<'a>(
         true,
         None,
         None,
+        false,
     )
     .facts
     .unrolled
@@ -406,6 +412,8 @@ fn walked<'a>(
     // **`own`'s method index, where the caller holds it** (#4396) and has no
     // package facts.
     own_methods: Option<&'a MethodIndex>,
+    // Whether it records its steps (ADR-check-walk-v1).
+    steps: bool,
 ) -> Checked {
     let views: Vec<_> = beside.iter().map(|other| other.view()).collect();
     let here_at = beside
@@ -449,6 +457,7 @@ fn walked<'a>(
     };
     let mut s = core::hollow();
     s.flow = CheckFlow::start(computes, harvesting);
+    s.facts.walk.on = steps;
     s.modules = modules.clone();
     let keys = crate::comptime_run::ProgramKeys::default();
     let mut checker = Checker {
@@ -648,6 +657,7 @@ fn propagation(
         computes,
         package,
         own_methods,
+        false,
     );
     checked.facts
 }

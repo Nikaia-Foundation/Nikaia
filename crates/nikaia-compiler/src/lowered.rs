@@ -1301,6 +1301,17 @@ mod check_state_lowered {
 pub use check_state_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_steps_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_steps.rs");
+}
+#[allow(unused_imports)]
+pub use check_steps_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_takes_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3573,6 +3584,10 @@ pub mod check_state {
     #[allow(unused_imports)]
     pub use super::{CheckKind, CheckImmutable, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckStoredCode, CheckState};
 }
+pub mod check_steps {
+    #[allow(unused_imports)]
+    pub use super::{CheckStep, CheckSteps};
+}
 pub mod check_takes {
     #[allow(unused_imports)]
     pub use super::{CheckUse, CheckLastWalk, written_keeps_of, a_taking_text_walk, kept_params_of, a_walked_name_handed_whole};
@@ -4273,4 +4288,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "44d81588262778b89ec09ee7d2b74cf1957abe98f6c8d3bab39d9afaa8473817";
+pub const LOWERED_DIGEST: &str = "d6df7c7ae5d582050e97a0949ad60d4510fbf5e6ffac705f8f3b7f9218f64067";

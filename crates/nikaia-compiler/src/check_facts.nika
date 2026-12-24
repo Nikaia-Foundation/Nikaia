@@ -146,6 +146,9 @@ pub struct CheckFacts {
 	/// each pair the window, task and lambda walks of `check_walks.nika`
 	/// compared, with what was decided: `nikaia build --races` lists them.
 	pub races: Vec[CheckRace],
+	/// **The way the checker went** (ADR-check-walk-v1), where `check --walk`
+	/// asked for it: `check_steps.nika`.
+	pub walk: CheckSteps,
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
 	/// `"<start>:<type>:<field>"`, as `comptime_values` has it; and one inside
@@ -1643,6 +1646,7 @@ impl CheckFacts {
 			held_across_a_pause: collections::BTreeSet(),
 			order_free: collections::BTreeSet(),
 			races: [],
+			walk: CheckSteps::off(),
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),

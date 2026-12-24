@@ -133,6 +133,7 @@ fn refused(source: &str) -> Option<String> {
             tested: &std::collections::BTreeSet::new(),
             // …and its facts are worked out by the check itself.
             package: None,
+            walks: None,
         },
         Path::new("app.nika"),
         source,

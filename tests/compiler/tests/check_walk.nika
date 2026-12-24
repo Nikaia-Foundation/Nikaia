@@ -1,0 +1,71 @@
+// ADR-check-walk-v1 (#5021): `nikaia check --walk FILE` prints one JSON
+// document of every expression the checker entered, in order, with its type
+// and node number, and no other line on standard output.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The walk of `entry`: the exit status, the document, and what the run said
+/// on standard error.
+fn walked(tmp: String, nikaia: String, entry: String) throws {
+	let out = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).run()
+	println(f"== {entry}: exit {out.code}")
+	print(out.stdout)
+	print(out.stderr.replace(tmp, "TMP"))
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	// The order, the types and `up`.
+	fs::write(
+		"a.nika",
+		scratch,
+		"struct Point {\n\tx: i64\n}\n\nfn same[T](one: T, other: T) -> bool {\n\treturn true\n}\n\nfn main() throws {\n\tlet p = Point { x: 2 }\n\tlet n = if p.x > 1 { p.x + 1 } else { 0 }\n\tprintln(f\"{same(n, 7)} {n}\")\n}\n",
+	)
+	walked(tmp, nikaia, "a.nika")
+	// Entered twice, `pass` 1 and 2: the argument a `comptime` parameter
+	// takes, and the body, walked again for the copy with its value.
+	fs::write(
+		"twice.nika",
+		scratch,
+		"fn times(comptime k: i64, n: i64) -> i64 {\n\treturn n * k\n}\n\nfn main() throws {\n\tprintln(times(3, 4))\n}\n",
+	)
+	walked(tmp, nikaia, "twice.nika")
+	// The report `--bounds` checks the file first; the walk is made again.
+	let both = process::command(nikaia, ["check", "--walk", "--bounds", "a.nika"]).dir(tmp).run()
+	let alone = process::command(nikaia, ["check", "--walk", "a.nika"]).dir(tmp).run()
+	println(f"beside --bounds the same document: {both.stdout.ends_with(alone.stdout)}")
+
+	// A type error: its walk is printed, the finding on standard error.
+	fs::write("wrong.nika", scratch, "fn main() {\n\tlet x: String = 1 + 2\n}\n")
+	walked(tmp, nikaia, "wrong.nika")
+
+	// A quote, a backslash and a control character in the source; a run
+	// lambda, which the checker types without entering an expression; a
+	// grammar's action.
+	fs::write(
+		"text.nika",
+		scratch,
+		"grammar Ones {\n\trule WS = \"\" -> { }\n\tentry rule ones -> i64 = d:text(\"1\"+) eof -> { d.bytes.len() as i64 }\n}\n\nfn main() throws {\n\tlet t = \"q\\\"b\\\\c\u{1}\u{1f}\"\n\tlet a = async fn() { t.bytes.len() }\n\tlet b = t.bytes.len()\n\tprintln(f\"{a + b}\")\n}\n",
+	)
+	walked(tmp, nikaia, "text.nika")
+
+	// Two files, each with its own node numbers.
+	fs::create_dir("two", scratch)
+	fs::create_dir("two/src", scratch)
+	fs::write("two/nikaia.toml", scratch, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
+	fs::write("two/src/main.nika", scratch, "fn main() {\n\ttwice(2)\n}\n")
+	fs::write("two/src/other.nika", scratch, "fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n")
+	walked(tmp, nikaia, "two/src/main.nika")
+}
