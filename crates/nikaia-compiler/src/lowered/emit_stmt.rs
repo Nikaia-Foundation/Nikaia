@@ -173,6 +173,16 @@ impl EmitState {
             None => None,
         }, || vec![].into()) { if changing { out.push(&format!(" #[allow(unused_mut, clippy::redundant_locals)] let mut {} = {};", name, name)); } else { out.push(&format!(" #[allow(clippy::redundant_locals)] let {} = {};", name, name)); } }
     }
+    #[inline(always)]
+    pub(crate) fn emit_unwalked_after(&self, out: &mut EmitOut, start: i64) {
+        for name in nikaia_std::index::or(match self.facts.unwalked_after.get(&start) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) {
+            let local = self.emit_stmt_local(&name);
+            out.push(&format!(" #[allow(unused_variables)] let {} = &*::core::mem::ManuallyDrop::new({});", local, local));
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -296,6 +306,7 @@ impl EmitState {
             out.push(&self.emit_stmt_late_puts(walk, &scope.function, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64));
             self.emit_view_list_drops(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
             self.emit_view_list_rebinds(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
+            self.emit_unwalked_after(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
             for (ends, mark) in given_back.iter() {
                 let ends = *ends;
                 if ends == i { out.push(&format!(" nikaia_std::block::turn_reset({});", mark)); }
@@ -916,7 +927,7 @@ impl EmitState {
             out.push(";");
             return Ok(());
         }
-        if self.facts.unwalked_in_turn.contains(&node_key(value)) {
+        if self.facts.unwalked_in_turn.contains(&node_key(value)) || self.facts.unwalked_in_block.contains(&node_key(value)) {
             if self.facts.given_back_early.contains_key(&node_key(value)) { out.push(&format!("let {} = nikaia_std::block::turn_mark(); ", emit_stmt_turn_mark(value))); }
             out.push(&format!("let {} = &*::core::mem::ManuallyDrop::new(", local));
             let region: Option<i64> = if walk.turn_lives {

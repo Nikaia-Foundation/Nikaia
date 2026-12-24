@@ -744,6 +744,16 @@ pub struct CheckFacts {
 	/// stands here too where the name is only lent after: the name is then a
 	/// view, and its arguments are in `views_handed_on`.
 	pub unwalked_in_turn: collections::BTreeSet[i64],
+	/// **The `let`s of a value the body builds whole itself, or a task's own
+	/// body binds, and only lends after** (ADR-327 D18, #4778), by the value's
+	/// key: written as the ones of `unwalked_in_turn` are. The end of the turn
+	/// or of the task's block gives the memory back.
+	pub unwalked_in_block: collections::BTreeSet[i64],
+	/// **The names a loop or an assignment builds up whole and that are only
+	/// lent after** (ADR-327 D18, #4778), by the start of the last statement
+	/// that builds one: the emitter binds each again there, as a view of the
+	/// value, which no drop then walks.
+	pub unwalked_after: collections::BTreeMap[i64, Vec[String]],
 	/// **The `let`s of `unwalked_in_turn` whose place is given back before
 	/// the turn ends** (ADR-327 D21, *Lives that nest take a mark*), by the
 	/// value's key, with the start of the statement of the same block that
@@ -1837,6 +1847,8 @@ impl CheckFacts {
 			rebuilt_sites: collections::BTreeMap(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
+			unwalked_in_block: collections::BTreeSet(),
+			unwalked_after: collections::BTreeMap(),
 			given_back_early: collections::BTreeMap(),
 			turn_regions: collections::BTreeMap(),
 			view_list_rebinds: collections::BTreeMap(),

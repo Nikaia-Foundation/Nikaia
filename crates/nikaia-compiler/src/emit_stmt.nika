@@ -288,6 +288,16 @@ impl EmitState {
 		}
 	}
 
+	/// **The names built up whole by the statement that starts at `start`**
+	/// (`unwalked_after`, ADR-327 D18) are bound again as views: the end of
+	/// the turn or of the task gives their memory back, so no drop walks it.
+	fn emit_unwalked_after(ref self, mut out: EmitOut, start: i64) {
+		for name in self.facts.unwalked_after.get(start)?.clone() ?? [] {
+			let local = self.emit_stmt_local(name)
+			out.push(f" #[allow(unused_variables)] let {local} = &*::core::mem::ManuallyDrop::new({local});")
+		}
+	}
+
 	/// A block as it is written, with no settle point after it.
 	///
 	/// **A kept name is one in its own block** (#1073): a `let` inside that
@@ -596,6 +606,7 @@ impl EmitState {
 			))
 			self.emit_view_list_drops(out, block.stmts[i].span.start as i64)
 			self.emit_view_list_rebinds(out, block.stmts[i].span.start as i64)
+			self.emit_unwalked_after(out, block.stmts[i].span.start as i64)
 			// The mark taken last is gone back to first.
 			for (ends, mark) in given_back {
 				if ends == i {
@@ -1810,7 +1821,8 @@ impl EmitState {
 		// **Built whole in the turn and only lent after** (ADR-327 D18): the
 		// name is a view of the value, which the turn's region frees at the
 		// turn's end, so no drop walks it.
-		if self.facts.unwalked_in_turn.contains(node_key(value)) {
+		if self.facts.unwalked_in_turn.contains(node_key(value))
+			|| self.facts.unwalked_in_block.contains(node_key(value)) {
 			// **Its place is given back after its last use** (ADR-327 D21):
 			// the region goes back to this mark there
 			// (`emit_stmt_given_back`).
