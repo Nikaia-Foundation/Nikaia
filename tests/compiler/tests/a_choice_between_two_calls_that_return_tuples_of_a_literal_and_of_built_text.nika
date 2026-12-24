@@ -1,0 +1,28 @@
+// Known defect: An `if` between two calls that return a tuple, one with a text literal and one with built text, is refused with NK1245 (#4883)
+fn owned(n: i32) -> (i32, String) {
+	return (n, f"text {n}")
+}
+
+fn fixed(n: i32) -> (i32, String) {
+	return (n, "none")
+}
+
+fn by_if(short: bool) -> String {
+	let (code, text) = if short { fixed(1) } else { owned(2) }
+	return f"{code} [{text}]"
+}
+
+fn by_match(short: bool) -> String {
+	let (code, text) = match short {
+		true => fixed(3),
+		false => owned(4),
+	}
+	return f"{code} [{text}]"
+}
+
+fn main() throws {
+	println(by_if(true))
+	println(by_if(false))
+	println(by_match(true))
+	println(by_match(false))
+}

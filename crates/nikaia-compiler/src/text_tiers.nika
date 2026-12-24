@@ -1314,6 +1314,10 @@ struct TierWalk {
 	/// What each part of a tuple literal holds, by the literal's node, so
 	/// that a part with no text adds nothing to the tuple's tier (#999).
 	tuple_items: collections::BTreeMap[i64, Vec[Kinds]],
+	/// The `let` of each part of a tuple literal that is a name bound to a
+	/// text literal, by the literal's node, and -1 for any other part: the
+	/// name can be out of scope where the tuple meets another (#4884).
+	tuple_literals: collections::BTreeMap[i64, Vec[i64]],
 	/// The next block walked is the body of a lambda handed where a function
 	/// type's result owns its text - `-> String` without `from` (ADR-views-v5
 	/// D14, #1263) - so its last value is kept there.
@@ -3341,6 +3345,25 @@ fn kept_unseen(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 			kept_unseen(first, ask, walk)
 			kept_unseen(fallback, ask, walk)
 		}
+		// **Each way a choice ends** is kept as a value of its own (#4883,
+		// #4884): a tuple a call hands back beside one of built text is that
+		// function's result, and a written tuple is kept part by part.
+		Expr::Block(block, _) => kept_unseen_tail(block, ask, walk),
+		Expr::AsyncGroup(block, _, _, _, _) => kept_unseen_tail(block, ask, walk),
+		Expr::If { then_branch, else_branch, .. } => {
+			kept_unseen_tail(then_branch, ask, walk)
+			let otherwise = else_branch ?? return
+			kept_unseen_tail(otherwise, ask, walk)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				kept_unseen(arm.body, ask, walk)
+			}
+		}
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			kept_unseen(guarded, ask, walk)
+			kept_unseen_tail(handler, ask, walk)
+		}
 		// An element read out of a declared container: the container.
 		Expr::Index { base, .. } => {
 			let whole = source_of(base, ask, walk)
@@ -3372,6 +3395,147 @@ fn kept_unseen(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 				walk.flows.demoted.insert(read_from.clone())
 			}
 		}
+	}
+}
+
+/// **The ways a choice ends, one of them text of its own**: each is kept as
+/// `kept_unseen` keeps it, and a name bound to a literal that stands where
+/// another way has text of its own is declared `String`
+/// (ADR-text-representation-v2 D17, #4884).
+fn kept_beside_text(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: TierWalk) {
+	if beside_its_own(kinds) {
+		kept_unseen(value, ask, walk)
+	}
+	if !kinds.lasting || !kinds.owned {
+		return
+	}
+	let mut ends: Vec[ref Expr] = []
+	choice_ends(value, ends)
+	own_literal_parts(ends, false, ask, walk)
+}
+
+/// Each written tuple's part is looked at beside the same part of the others,
+/// so that a name beside literals only stays the view it is. `beside`: the
+/// tuples stand beside a value that brings text of its own in every part.
+fn own_literal_parts(
+	ends: ref Vec[ref Expr],
+	beside: bool,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	let mut whole = beside
+	let mut width = 0
+	for end in ends {
+		match end {
+			Expr::Tuple(items, _) => {
+				if items.len() > width {
+					width = items.len()
+				}
+			}
+			// A name bound to a written tuple says nothing of its parts here.
+			Expr::Variable(_, _) => {
+				if source_of(end, ask, walk) != null {
+					whole = true
+				}
+			}
+			else => whole = true,
+		}
+	}
+	for p in 0..<width {
+		let mut own = whole
+		let mut lets: Vec[i64] = []
+		let mut parts: Vec[ref Expr] = []
+		for end in ends {
+			match end {
+				Expr::Tuple(items, _) => {
+					if p >= items.len() {
+						continue
+					}
+					let kinds = walk.tuple_items[node_key(end)]?.clone() ?? continue
+					if p < kinds.len() && kinds[p].owned {
+						own = true
+					}
+					let named = walk.tuple_literals[node_key(end)]?.clone() ?? continue
+					if p < named.len() && named[p] >= 0 {
+						lets.push(named[p])
+					}
+					choice_ends(items[p], parts)
+				}
+				else => {},
+			}
+		}
+		if own {
+			for at in lets {
+				walk.flows.owned_lets.insert(at)
+			}
+		}
+		own_literal_parts(parts, whole, ask, walk)
+	}
+}
+
+/// The values a choice can come to; one that is no choice is its own.
+fn choice_ends(value: ref Expr, mut out: Vec[ref Expr]) {
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			choice_ends_of(then_branch, out)
+			let otherwise = else_branch ?? return
+			choice_ends_of(otherwise, out)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				choice_ends(arm.body, out)
+			}
+		}
+		Expr::Block(block, _) => choice_ends_of(block, out),
+		Expr::AsyncGroup(block, _, _, _, _) => choice_ends_of(block, out),
+		Expr::Coalesce { value: first, fallback, .. } => {
+			choice_ends(first, out)
+			choice_ends(fallback, out)
+		}
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			choice_ends(guarded, out)
+			choice_ends_of(handler, out)
+		}
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				choice_ends(item, out)
+			}
+		}
+		Expr::Throw(_, _) => {}
+		else => {
+			if !tier_a_jump(value) {
+				out.push(value)
+			}
+		}
+	}
+}
+
+/// The value a block ends with, as `choice_ends` reads it.
+fn choice_ends_of(block: ref Block, mut out: Vec[ref Expr]) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => choice_ends(last, out),
+		else => {},
+	}
+}
+
+/// The `let` that bound the name `value` is to a text literal, or -1.
+fn literal_let_at(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> i64 {
+	let name = literal_let_named(value, ask) ?? return -1
+	let local = tier_local(name, walk) ?? return -1
+	return local.literal
+}
+
+/// The value a block ends with, kept as `kept_unseen` keeps it.
+fn kept_unseen_tail(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => kept_unseen(last, ask, walk),
+		else => {},
 	}
 }
 
@@ -8387,9 +8551,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				walk.tail_back = back
 				out = kinds_joined(out, tier_block(otherwise, ask, walk))
 			}
-			if beside_its_own(out) {
-				kept_unseen(expr, ask, walk)
-			}
+			kept_beside_text(expr, out, ask, walk)
 			if literals_beside_null(expr) {
 				return owned_kinds()
 			}
@@ -8469,8 +8631,8 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				}
 				close_tier_scope(walk)
 			}
+			kept_beside_text(expr, out, ask, walk)
 			if beside_its_own(out) {
-				kept_unseen(expr, ask, walk)
 				for read_from in payloads {
 					flow_word(read_from, owned_kinds(), walk)
 					walk.flows.demoted.insert(read_from.clone())
@@ -8517,10 +8679,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		Expr::Coalesce { value, fallback, .. } => {
 			let first = tier_expr(value, ask, walk)
 			let out = kinds_joined(first, tier_expr(fallback, ask, walk))
-			if beside_its_own(out) {
-				kept_unseen(value, ask, walk)
-				kept_unseen(fallback, ask, walk)
-			}
+			kept_beside_text(expr, out, ask, walk)
 			out
 		}
 		// **A handler's value stands beside the guarded one** (Part I 7.1),
@@ -8529,9 +8688,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		Expr::TryCatch { expr: guarded, handler, .. } => {
 			let first = tier_expr(guarded, ask, walk)
 			let out = kinds_joined(first, tier_block(handler, ask, walk))
-			if beside_its_own(out) {
-				kept_unseen(expr, ask, walk)
-			}
+			kept_beside_text(expr, out, ask, walk)
 			out
 		}
 		Expr::Try(inner, _) => tier_expr(inner, ask, walk),
@@ -8579,6 +8736,11 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 				out = kinds_joined(out, part)
 			}
 			walk.tuple_items.insert(node_key(expr), parts)
+			let mut lets: Vec[i64] = []
+			for item in items {
+				lets.push(literal_let_at(item, ask, walk))
+			}
+			walk.tuple_literals.insert(node_key(expr), lets)
 			if out.still {
 				for item in items {
 					kept_unseen(item, ask, walk)
@@ -8588,11 +8750,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		}
 		Expr::ListLit { items, .. } => {
 			let out = items_kinds(items, ask, walk)
-			if beside_its_own(out) {
-				for item in items {
-					kept_unseen(item, ask, walk)
-				}
-			}
+			kept_beside_text(expr, out, ask, walk)
 			out
 		}
 		Expr::ListRepeat { value, count, .. } => {
@@ -11905,6 +12063,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		function: "",
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
+		tuple_literals: collections::BTreeMap(),
 		closure_owns: false,
 		lambda_back: no_kinds(),
 		lambda_lists: collections::BTreeMap(),
