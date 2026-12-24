@@ -96,12 +96,15 @@ pub fn collect(entry: &Path) -> Result<Vec<Unit>> {
 /// after the program's own (`modules_collect_with`).
 pub fn collect_with(entry: &Path, dependencies: &[Dependency], open: &Open) -> Result<Vec<Unit>> {
     let host = Parsing::default();
-    host.units(block_on(collecting::modules_collect_with(
-        entry,
+    host.units(
+        block_on(collecting::modules_collect_with(
+            entry,
+            dependencies,
+            open,
+            &host,
+        )),
         dependencies,
-        open,
-        &host,
-    )))
+    )
 }
 
 /// A test program alone and the packages it depends on
@@ -112,21 +115,25 @@ pub fn collect_program_test(
     open: &Open,
 ) -> Result<Vec<Unit>> {
     let host = Parsing::default();
-    host.units(block_on(collecting::modules_collect_program_test(
-        entry,
+    host.units(
+        block_on(collecting::modules_collect_program_test(
+            entry,
+            dependencies,
+            open,
+            &host,
+        )),
         dependencies,
-        open,
-        &host,
-    )))
+    )
 }
 
 /// The entry and nothing beside it - a `.nika` file compiled on its own
 /// (`modules_collect_one`): outside a project a directory is not a package.
 pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
     let host = Parsing::default();
-    host.units(block_on(collecting::modules_collect_one(
-        entry, open, &host,
-    )))
+    host.units(
+        block_on(collecting::modules_collect_one(entry, open, &host)),
+        &[],
+    )
 }
 
 /// **What collecting a program's files asks of the compiler** (M3a): the
@@ -212,6 +219,16 @@ impl ModulesHost for Parsing {
     }
 }
 
+impl ModulesLedgerHost for Parsing {
+    fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
+        crate::contracts::Ledger::read_beside(path)
+    }
+
+    fn this_compiler(&self) -> crate::contracts::Ledger {
+        crate::contracts::Ledger::empty()
+    }
+}
+
 /// A file the walk asks about is kept until `Parsing::units` takes it.
 const KEPT: &str = "a parsed file is kept until the units are built";
 
@@ -225,6 +242,7 @@ impl Parsing {
     fn units(
         &self,
         found: std::result::Result<Vec<ModulesUnit>, Thrown<ModulesRefusal>>,
+        dependencies: &[Dependency],
     ) -> Result<Vec<Unit>> {
         let found = found.map_err(|thrown| match thrown.split().0 {
             ModulesRefusal::Parse => self
@@ -254,15 +272,31 @@ impl Parsing {
             .collect();
         // **Each package's text tiers, once all its files are parsed**
         // ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
-        for range in groups(&units) {
+        // The program's own last: they read what the other packages' methods
+        // hand back, and those read it off their ledgers (#4656).
+        let (theirs, own): (Vec<_>, Vec<_>) = groups(&units)
+            .into_iter()
+            .partition(|range| units[range.start].package.is_some());
+        for range in theirs.into_iter().chain(own) {
+            let beneath = match &units[range.start].package {
+                Some(package) => collecting::modules_views_beneath(package, dependencies, self),
+                None => beneath_of(&units),
+            };
             let mut files: Vec<&mut Parsed> = units[range]
                 .iter_mut()
                 .map(|unit| &mut unit.parsed)
                 .collect();
-            crate::text_tiers::refine_package(&mut files);
+            crate::text_tiers::refine_package(&mut files, beneath);
         }
         Ok(units)
     }
+}
+
+/// What the methods of the packages among `units` hand back
+/// (`tier_beneath_views`), for the program's own files.
+fn beneath_of(units: &[Unit]) -> BTreeMap<String, bool> {
+    let theirs = units.iter().filter(|unit| unit.package.is_some());
+    crate::text_tiers::beneath_views(theirs.map(|unit| &unit.parsed))
 }
 
 /// The same rule for any set of files that is one package: a project's, and
@@ -1253,7 +1287,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
     // and the walks prove it rather than the functions made of them.
     let beside_all = {
         let read: Vec<&Parsed> = own.iter().map(|&at| &units[at].parsed).collect();
-        crate::text_tiers::beside_fields(&read)
+        crate::text_tiers::beside_fields(&read, beneath_of(&units))
     };
     for &at in &own[1..] {
         if modules::modules_test_count(&units[at].parsed.program.items) == 0 {
@@ -1285,7 +1319,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
     {
         let mut read: Vec<&Parsed> = own[1..].iter().map(|&at| &units[at].parsed).collect();
         read.push(&parsed);
-        let beside = crate::text_tiers::beside_fields(&read);
+        let beside = crate::text_tiers::beside_fields(&read, beneath_of(&units));
         drop(read);
         crate::text_tiers::refine_with(&mut parsed, &beside);
     }

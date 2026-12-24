@@ -1485,6 +1485,72 @@ pub trait ModulesLedgerHost {
 	fn this_compiler(ref self) -> Ledger sync
 }
 
+/// **What a dependency's own files read of the packages beneath it**, where
+/// this build has no units of them: a package the program does not depend on
+/// itself is not in it (ADR-286 D21), and the dependency's file still names
+/// it. Its own build had them in view and wrote what they promise into its
+/// ledger, so the entries are read from there, into `as_its_own`
+/// ([ADR-100](../../../docs/specification/adr/adr-100.md) D5). The program's
+/// own names and its ledger stay without them.
+///
+/// Read although the dependency's own sources moved: these entries answer
+/// about the packages beneath it, whose sources its ledger does not record.
+fn modules_beneath[H: ModulesLedgerHost](
+	dependencies: ref Vec[ProjectMembersDependency],
+	mut as_its_own: collections::BTreeMap[String, Ledger],
+	host: ref H,
+) {
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let module: String? = null
+	for dependency in dependencies {
+		let beneath: collections::BTreeSet[String] = dependency.reachable.iter().filter(fn(word) {
+			!as_its_own.contains_key(dependency.renames[word] ?? word)
+		}).map(fn(word) {
+			word.clone()
+		}).collect()
+		if beneath.is_empty() {
+			continue
+		}
+		let mut seen = as_its_own[dependency.name]?.clone() ?? continue
+		let mut promised = modules_said_beneath(dependency, beneath, host) ?? continue
+		as_promised(promised, fn(key) { true })
+		absorb_into(seen, module, none, promised)
+		as_its_own.insert(dependency.name.clone(), seen)
+	}
+}
+
+/// What the shipped ledger of `dependency` says of the packages in `beneath`,
+/// by its own words for them; `null` where it ships none this compiler wrote.
+fn modules_said_beneath[H: ModulesLedgerHost](
+	dependency: ref ProjectMembersDependency,
+	beneath: ref collections::BTreeSet[String],
+	host: ref H,
+) -> Ledger? {
+	let ours = host.this_compiler()
+	let shipped = modules_shipped_ledger(dependency.root, host) ?? return null
+	if shipped.version != ours.version || shipped.inference != ours.inference {
+		return null
+	}
+	return entries_beneath(shipped, beneath)
+}
+
+/// **What the methods of the packages beneath `package` hand back**
+/// (`TierAsk.beneath`, #4656), for deciding its own files' text: off its
+/// shipped ledger, as `modules_beneath` reads what they promise. Nothing for
+/// a package that depends on none.
+pub fn modules_views_beneath[H: ModulesLedgerHost](
+	package: String,
+	dependencies: ref Vec[ProjectMembersDependency],
+	host: ref H,
+) -> collections::BTreeMap[String, bool] {
+	let dependency = dependencies.iter().find(fn(one) {
+		one.name == package && !one.reachable.is_empty()
+	}) ?? return collections::BTreeMap()
+	let said = modules_said_beneath(dependency, dependency.reachable, host)
+		?? return collections::BTreeMap()
+	return tier_ledger_views(said)
+}
+
 /// The units of one package, by file name and the SHA-256 of their bytes
 /// ([ADR-100](../../../docs/specification/adr/adr-100.md) D3): file `at` is
 /// at `paths[at]` and reads `texts[at]`.
@@ -1769,7 +1835,7 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	// are deliberately invisible here (ADR-286 D21), which is exactly why a
 	// ledger derived on this side is the second-best answer and D1 prefers
 	// the one it shipped.
-	let as_its_own = dependency_ledgers(
+	let mut as_its_own = dependency_ledgers(
 		library,
 		contracts,
 		described,
@@ -1789,6 +1855,8 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 			).0
 		},
 	)
+
+	modules_beneath(dependencies, as_its_own, host)
 
 	// The library is `std`'s exactly when nothing was added to it above.
 	let std_alone = described.functions.is_empty()

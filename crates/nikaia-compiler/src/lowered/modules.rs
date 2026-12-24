@@ -768,6 +768,36 @@ pub trait ModulesLedgerHost {
     fn this_compiler(&self) -> Ledger;
 }
 
+pub(crate) fn modules_beneath<H: ModulesLedgerHost>(dependencies: &[ProjectMembersDependency], as_its_own: &mut collections::BTreeMap<String, Ledger>, host: &H) {
+    let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let module: Option<String> = None;
+    for dependency in dependencies.iter() {
+        let beneath: collections::BTreeSet<String> = dependency.reachable.iter().filter(|&word| { !as_its_own.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(*nikaia_std::index::get(&dependency.renames, word), || word)))) }).map(|word| { nikaia_std::block::Text::from(word.to_string()) }).collect();
+        if beneath.is_empty() { continue; }
+        let mut seen = match match *nikaia_std::index::get(&as_its_own, &dependency.name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut promised = match modules_said_beneath(dependency, &beneath, host) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        as_promised(&mut promised, &mut |key| { true });
+        absorb_into(&mut seen, (module).as_deref(), &none, &promised);
+        as_its_own.insert(nikaia_std::block::Text::from(dependency.name.to_string()), seen);
+    }
+}
+
+pub(crate) fn modules_said_beneath<H: ModulesLedgerHost>(dependency: &ProjectMembersDependency, beneath: &collections::BTreeSet<String>, host: &H) -> Option<Ledger> {
+    let ours = host.this_compiler();
+    let shipped = match modules_shipped_ledger(&dependency.root, host) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if shipped.version != ours.version || shipped.inference != ours.inference { return None; }
+    Some(entries_beneath(&shipped, beneath))
+}
+
+pub fn modules_views_beneath<H: ModulesLedgerHost>(package: &str, dependencies: &[ProjectMembersDependency], host: &H) -> collections::BTreeMap<String, bool> {
+    let dependency = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&one| { one.name == package && !one.reachable.is_empty() }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeMap::new() };
+    let said = match modules_said_beneath(dependency, &dependency.reachable, host) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeMap::new() };
+    tier_ledger_views(&said)
+}
+
 pub fn modules_sources_of<H: ModulesLedgerHost>(paths: &[fs::Path], texts: &[String], host: &H) -> collections::BTreeMap<String, String> {
     let mut sources: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for at in 0..paths.len() as i64 {
@@ -889,7 +919,8 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
     let mut contracts = host.empty_ledger();
     let mut library = host.library().clone();
     let none: Vec<i64> = vec![];
-    let as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |package, from, to| { modules_package_ledger(host, dependencies, Some(package), from, to, &none, host.library()).0 });
+    let mut as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |package, from, to| { modules_package_ledger(host, dependencies, Some(package), from, to, &none, host.library()).0 });
+    modules_beneath(dependencies, &mut as_its_own, host);
     let std_alone = described.functions.is_empty() && described.types.is_empty() && as_its_own.is_empty();
     let own_units = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |p| { p.is_none() }) as i64; } __nikaia_count } } });
     let mut own_checked_from: Option<i64> = None;

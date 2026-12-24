@@ -1,0 +1,61 @@
+// #4656: `app` depends on `mid`, and `mid` on `low`. The build of `app` has no
+// units of `low`, whose names stay `mid`'s own (ADR-286 D21), and `mid`'s file
+// is still checked with what its ledger says of `low`: that `made` does not
+// pause and what `Head` holds (ADR-100 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn package(name: String, beneath: String, source: String, tmp: ref fs::Root) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	let needs = if beneath.is_empty() {
+		""
+	} else {
+		f"\n[dependencies]\n{beneath} = {{ path = \"../{beneath}\" }}\n"
+	}
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{needs}",
+	)
+	fs::write(f"{name}/src/main.nika", tmp, source)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	package(
+		"low",
+		"",
+		"pub struct Head {\n\tpub target: String,\n\tpub words: Vec[String],\n}\n\nimpl Head {\n\tpub fn size(self) -> i64 sync {\n\t\treturn self.target.bytes.len()\n\t}\n}\n\npub fn made(line: String) -> Head sync {\n\treturn Head { target: line.clone(), words: line.split(\" \").map(fn(w) { w.clone() }).collect() }\n}\n",
+		tmp,
+	)
+	package(
+		"mid",
+		"low",
+		"use low\n\npub struct Request {\n\thead: low::Head,\n}\n\nimpl Request {\n\tpub fn size(self) -> i64 sync {\n\t\treturn self.head.size()\n\t}\n}\n\npub fn request(line: String) -> Request sync {\n\treturn Request { head: low::made(line) }\n}\n\npub fn size(line: String) -> i64 sync {\n\tlet head = low::made(line)\n\treturn head.words.len()\n}\n",
+		tmp,
+	)
+	package(
+		"app",
+		"mid",
+		"use mid\n\nfn main() throws {\n\tlet asked = mid::request(\"GET / HTTP/1.1\")\n\tprintln(asked.size())\n\tprintln(mid::size(\"a b\"))\n}\n",
+		tmp,
+	)
+	let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
+	let mut shown: Vec[String] = []
+	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		if !line.trim().starts_with("Compiling") {
+			shown.push(line.clone())
+		}
+	}
+	println(shown.join("\n"))
+	println(f"exit {out.code}")
+}

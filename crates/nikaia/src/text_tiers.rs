@@ -48,6 +48,8 @@
 
 use crate::parser::Parsed;
 use nikaia_compiler::text_tiers_write::{TierBeside, tier_alone, tier_beside, tier_refine};
+use nikaia_std::block::names::String;
+use std::collections::BTreeMap;
 
 /// One file alone: nothing beside it.
 pub fn refine(parsed: &mut Parsed) {
@@ -58,10 +60,11 @@ pub fn refine(parsed: &mut Parsed) {
 /// of them** ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, D25,
 /// #956): a name bound to a literal and kept in a `String` of a struct
 /// another file declares is declared `String`. The fields are read before
-/// any file is decided, so the answer does not hang on the order.
-pub fn refine_package(files: &mut [&mut Parsed]) {
+/// any file is decided, so the answer does not hang on the order. `beneath`
+/// is what the methods of the packages it depends on hand back (#4656).
+pub fn refine_package(files: &mut [&mut Parsed], beneath: BTreeMap<String, bool>) {
     let read: Vec<&Parsed> = files.iter().map(|parsed| &**parsed).collect();
-    let beside = beside_fields(&read);
+    let beside = beside_fields(&read, beneath);
     drop(read);
     for parsed in files.iter_mut() {
         refine_with(parsed, &beside);
@@ -69,9 +72,15 @@ pub fn refine_package(files: &mut [&mut Parsed]) {
 }
 
 /// What `refine_package` reads of the files (`tier_beside`).
-pub fn beside_fields(files: &[&Parsed]) -> TierBeside {
+pub fn beside_fields(files: &[&Parsed], beneath: BTreeMap<String, bool>) -> TierBeside {
     let views: Vec<_> = files.iter().map(|parsed| parsed.view()).collect();
-    tier_beside(&views)
+    tier_beside(&views, beneath)
+}
+
+/// What the methods of other packages' files hand back (`tier_beneath_views`).
+pub fn beneath_views<'a>(files: impl Iterator<Item = &'a Parsed>) -> BTreeMap<String, bool> {
+    let views: Vec<_> = files.map(|parsed| parsed.view()).collect();
+    nikaia_compiler::text_tiers::tier_beneath_views(&views)
 }
 
 /// One file, against the published fields of its package's files
