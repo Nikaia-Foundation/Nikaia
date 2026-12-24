@@ -2885,6 +2885,17 @@ mod prover_walk_lowered {
 pub use prover_walk_lowered::*;
 
 #[allow(unsafe_code)]
+mod rebuilds_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/rebuilds.rs");
+}
+#[allow(unused_imports)]
+pub use rebuilds_lowered::*;
+
+#[allow(unsafe_code)]
 mod render_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4015,6 +4026,10 @@ pub mod prover_walk {
     #[allow(unused_imports)]
     pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
 }
+pub mod rebuilds {
+    #[allow(unused_imports)]
+    pub use super::{keeps_rebuilds, rebuilds_parameter, CheckRebuildCall};
+}
 pub mod render {
     #[allow(unused_imports)]
     pub use super::{Marked, Shown, rendered, rendered_in, Pause, paused, Relayed, relayed};
@@ -4211,4 +4226,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e832f96eca732a52d2a2d5c918ef60c52ad520171c7ad4d47bdcd4ccd79e7ef3";
+pub const LOWERED_DIGEST: &str = "2eea15702c5e5d330e2992e8fa5bd8400e7ce221b7db606ca84f7a30297551b7";

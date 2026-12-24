@@ -97,6 +97,7 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
             fails.sort();
             entry.fails_with = fails;
         }
+        if qualified { entry.rebuilds = vec![]; }
         ledger.functions.insert(key_under(name, &prefix, qualified), entry);
     }
     for (name, contract) in other.types.iter() {

@@ -201,6 +201,11 @@ pub fn absorb_into(
 			fails.sort()
 			entry.fails_with = fails
 		}
+		// **An owned version is its own package's to call** (ADR-views-v5 D36):
+		// what another package's ledger does not spell, no call reads here.
+		if qualified {
+			entry.rebuilds = []
+		}
 		ledger.functions.insert(key_under(name, prefix, qualified), entry)
 	}
 	for (name, contract) in other.types {

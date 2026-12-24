@@ -2054,6 +2054,14 @@ pub struct FnContract {
 	/// run in place and is warned (`NK2310`). Worked out from the body for
 	/// this unit's own functions, with `keeps`; not spelled.
 	pub copies_run: Vec[String],
+	/// **The lent list its body rebuilds into its result** (ADR-views-v5 D36,
+	/// #4760): `xs` where the body walks `xs` once and hands back a list with
+	/// one element for each of its own, by a `for` that pushes or by
+	/// `xs.iter().map(…).collect()`. Such a function has an owned version
+	/// beside the lent one, which a call at the argument's last use takes
+	/// (`rebuilds_parameter`). Worked out from the body for this unit's own
+	/// functions, with `keeps`; not spelled.
+	pub rebuilds: Vec[String],
 	/// **The kept parameters only a value built in the body holds while it
 	/// stays there** (ADR-views-v5 D5, #3940): a struct, list or tuple
 	/// literal that never leaves the call. The Rust takes the value whole,
@@ -2203,6 +2211,7 @@ impl FnContract {
 			keeps: [],
 			copies_whole: [],
 			copies_run: [],
+			rebuilds: [],
 			held_whole: [],
 			at_once: [],
 			par_iter: [],
