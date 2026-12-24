@@ -3282,6 +3282,22 @@ impl EmitState {
 				return
 			}
 		}
+		// **The rebuilding walk of an owned version** (ADR-views-v5 D36).
+		if self.emit_owned_for(
+			world,
+			walk,
+			out,
+			host,
+			bindings,
+			iter,
+			body,
+			id_of(iter) as i64,
+			depth,
+			flow,
+			scope,
+		) {
+			return
+		}
 		// **A `for` over a `let` bound to a `@stream` call walks the call**
 		// (#2708): the `let` wrote nothing, and the call stands here.
 		let deferred_at = self.facts.stream_let_loops.get(at) ?? -1

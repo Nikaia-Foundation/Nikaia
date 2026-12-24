@@ -405,6 +405,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
     }
     let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
+    if own { state.a_rebuilding_call_seen(world, key, contract, given, found, span); }
     let offset: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
     let mut viewed_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     let mut nullable_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;

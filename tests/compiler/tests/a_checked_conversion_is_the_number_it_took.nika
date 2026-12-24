@@ -1,6 +1,6 @@
-// `n.checked_u32() ?? return` is `n`, `a.checked_add(b) ?? return` is `a + b`,
-// and a position `find` gives lies inside what it searched: to an index and
-// to a claim (ADR-prover-stated-facts-v1 D3).
+// `n.checked_u32() ?? return` is `n`, `a.checked_add(b) ?? return` is `a + b`:
+// to a claim (ADR-prover-stated-facts-v1 D3). An index by one of them, or by a
+// position `find` gives, keeps its check (#4719).
 struct Book {
 	values: Vec[i64],
 	starts: Vec[u32],

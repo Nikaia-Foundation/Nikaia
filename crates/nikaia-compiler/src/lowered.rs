@@ -1026,17 +1026,6 @@ mod check_name_in_text_lowered {
 pub use check_name_in_text_lowered::*;
 
 #[allow(unsafe_code)]
-mod check_named_walk_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/check_named_walk.rs");
-}
-#[allow(unused_imports)]
-pub use check_named_walk_lowered::*;
-
-#[allow(unsafe_code)]
 mod check_names_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2907,6 +2896,17 @@ mod prover_walk_lowered {
 pub use prover_walk_lowered::*;
 
 #[allow(unsafe_code)]
+mod rebuilds_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/rebuilds.rs");
+}
+#[allow(unused_imports)]
+pub use rebuilds_lowered::*;
+
+#[allow(unsafe_code)]
 mod render_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3499,7 +3499,6 @@ pub mod check_main {}
 pub mod check_may_fail {}
 pub mod check_members {}
 pub mod check_name_in_text {}
-pub mod check_named_walk {}
 pub mod check_names {}
 pub mod check_narrow {
     #[allow(unused_imports)]
@@ -4042,6 +4041,10 @@ pub mod prover_walk {
     #[allow(unused_imports)]
     pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
 }
+pub mod rebuilds {
+    #[allow(unused_imports)]
+    pub use super::{keeps_rebuilds, rebuilds_parameter, CheckRebuildCall};
+}
 pub mod render {
     #[allow(unused_imports)]
     pub use super::{Marked, Shown, rendered, rendered_in, Pause, paused, Relayed, relayed};
@@ -4238,4 +4241,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f01b0cb48abd3dcc63124be6c66030e7aeaed91c65f8597686c5ab842769a422";
+pub const LOWERED_DIGEST: &str = "eebffce54a98e3252e27551c31c159c1c0992551f87da07703563bef9dc11a7a";

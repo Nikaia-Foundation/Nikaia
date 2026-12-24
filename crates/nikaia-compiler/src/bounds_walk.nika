@@ -6583,18 +6583,11 @@ fn bounding_lin(
 		},
 		// **`x ?? d` where `x != null` holds is `x`** (#2833): the
 		// default is never taken.
-		// **And `x.m() ?? return` what the ledger ensures of the number `m`
-		// gives**, as the rest is read only where it gives one.
 		Expr::Coalesce { value: held, fallback, .. } => match held {
 			Expr::Variable(name, _) => {
 				let text = words.resolve(name)
 				if facts.ints.contains(text) && bounding_present(walk, facts, text) {
 					return walk.arena.var(text)
-				}
-			},
-			Expr::MethodCall { .. } => {
-				if bounding_leaves(fallback) {
-					return bounding_lin(walk, held, facts, context, program, words)
 				}
 			},
 			else => {},
@@ -10523,10 +10516,10 @@ fn bounding_loop_invariant(
 		// (#4565): the next walk only drops some of them.
 		if guesses.is_empty()
 			|| (open != null
-			&& walk.walks > PAST_FREE_WALKS
-			&& !bounding_could_pay(walk, guesses, open ?? 0, ask)) {
-			break
-		}
+					&& walk.walks > PAST_FREE_WALKS
+					&& !bounding_could_pay(walk, guesses, open ?? 0, ask)) {
+						break
+					}
 	}
 	walk.kept.truncate(kept_from)
 	for guess in guesses {
@@ -12061,6 +12054,11 @@ fn bounding_loop_proposals(
 /// **Of `for bindings in cond { body }` where `bindings` is given** (#3909):
 /// no test of a turn and no counter, the bindings no name the problem
 /// reads; a loop whose bindings hide a name it changes proposes nothing.
+///
+/// **A loop that leaves from a value** (`let x = f() ?? return null`) proposes
+/// nothing, though the prover of `assert` follows it (#4702): its candidates
+/// cost up to two thirds more questions in the files of `packages/logic`, more
+/// than the work gate allows. An index only they would prove keeps its check.
 fn bounding_while_proposals(
 	mut walk: BoundsWalk,
 	start: i64,
@@ -12074,6 +12072,14 @@ fn bounding_while_proposals(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> BoundsProposals {
 	let mut out = BoundsProposals { ghosts: [], fixed: [], candidates: [] }
+	if leaves_from_a_value(
+		body,
+		fn(e) { bounding_no_throw(e) },
+		fn(e) { bounding_no_holes(e) },
+		false,
+	) {
+		return out
+	}
 	let mut state: Vec[String] = []
 	let mut ints = entry.ints.clone()
 	let constants = walk.shape.constants.clone()

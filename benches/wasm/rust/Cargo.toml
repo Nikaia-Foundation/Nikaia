@@ -1,0 +1,13 @@
+# The Rust half of benches/wasm (#4750): each member is a library with the
+# C interface `nikaia build` gives a Nikaia one (`abi.rs`), so the same
+# driver runs both. A workspace of its own, out of the repository's;
+# `wasm.nika` builds it, native and for wasm32-unknown-unknown.
+[workspace]
+resolver = "2"
+members = ["vcf", "trees", "boxes", "idle"]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+incremental = false
+panic = "abort"
