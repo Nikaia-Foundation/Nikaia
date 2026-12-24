@@ -58,12 +58,12 @@ user-pool = 1    # 0, the default: every core</code></pre></div>
     <div class="home-split-text">
       <span class="safe-chip safe-chip-build">Compile-time memory management</span>
       <h2>Memory released where the code shows it</h2>
-      <p><strong>A garbage collector pauses your program at moments you do not choose. Freeing memory by hand hands you the bugs.</strong></p>
-      <p>Nikaia has no garbage collector and no <code>free</code>. Memory is released at a point you can see in the code, so there are no collector pauses. The compiler works out which data needs protecting and when memory can be freed.</p>
-      <p>Nikaia turns your program into a Rust crate, and Rust&rsquo;s compiler checks memory safety again. So release follows Rust&rsquo;s rules underneath, and an error from that last step is reported against your <code>.nika</code> line.</p>
+      <p>A garbage collector pauses your program at moments you do not choose. Freeing memory by hand hands you the bugs.</p>
+      <p>Built today: Nikaia has no garbage collector and no <code>free</code>, and you write no lifetimes. The compiler works out for every function which arguments it keeps, and releases memory at a point the code shows. Nikaia turns your program into a Rust crate, and Rust&rsquo;s compiler checks memory safety again; an error from that step is reported against your <code>.nika</code> line.</p>
+      <p>The target: a dead value&rsquo;s memory is reused where it lies, what lives and dies together is freed at once, a value still in use is pointed at rather than copied where that is sound, and a deep recursion does not end the program. The compiler decides all of it, with no count tested at run time.</p>
     </div>
     <div class="home-code-side">
-<p class="safe-note">You write no <code>free</code> and no lifetimes. The compiler works out when memory can be released, and the release is a point you can see.</p>
+<p class="safe-note">6 of the 22 parts of the target are built. The in-depth page lists each part, its issue and its state, and the measurements with the cases where Nikaia is still behind.</p>
     </div>
     <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/no-garbage-collector.html" | relative_url }}">In depth →</a></p>
   </div>

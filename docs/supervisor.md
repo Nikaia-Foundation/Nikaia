@@ -447,7 +447,8 @@ reports under *Briefs and reports*.
   target/fast/nikaia cache prune`, and the same without `NIKAIA_CACHE_DIR` for
   `~/.cache/nikaia`. The driver's own runs follow the free disk: 16G for
   `~/.cache/nikaia` where it and the free disk come to 40 GB, else 2G
-  (`drive_cache_limit`).
+  (`drive_cache_limit`); `scripts/pre-push.nika` without the variable does the
+  same, with 8G from 24 GB on.
 * **Stop hook:** the cloud environment's stop hook (`stop-hook-git-check.sh`,
   not the project's) speaks up when a turn ends with uncommitted, untracked or
   unpushed work. It speaks to the session, never to the owner. Work of your own

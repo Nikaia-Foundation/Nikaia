@@ -45,7 +45,7 @@ pub(crate) fn check_core_method_text_items(on: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_receiver_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Option<String> {
+pub(crate) fn check_core_method_receiver_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Option<String> {
     match receiver {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -58,7 +58,7 @@ pub(crate) fn check_core_method_receiver_name(world: &CheckWorld<'_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_pushed_into(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, count: i64) -> Option<String> {
+pub(crate) fn check_core_method_pushed_into(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, count: i64) -> Option<String> {
     let push = method == "push" && count == 1;
     let insert = method == "insert" && count == 2;
     let or_insert = method == "or_insert" && count == 1;
@@ -96,7 +96,7 @@ pub(crate) fn check_core_method_map_opened(state: &mut CheckState, name: &str) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str) -> i64 {
+pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str) -> i64 {
     let counts = method == "len" || method == "is_empty" || method == "clear";
     let reads = counts || method == "contains_key" || method == "get" || method == "keys" || method == "values" || method == "iter" || method == "remove";
     if !reads { return -1; }
@@ -126,7 +126,7 @@ pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_witness(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: &str, config: &[ConfigArg]) -> i64 {
+pub(crate) fn check_core_method_witness(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str, config: &[ConfigArg]) -> i64 {
     let mut wanted: &'static str = "";
     if method == "set" { wanted = "after"; } else if method == "join" || check_core_method_a_within_form(world, method) { wanted = "within"; } else { return -1; }
     let mut at: i64 = 0;
@@ -139,7 +139,7 @@ pub(crate) fn check_core_method_witness(world: &CheckWorld<'_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_on_timeout(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: &str, config: &[ConfigArg], witness: i64) -> i64 {
+pub(crate) fn check_core_method_on_timeout(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str, config: &[ConfigArg], witness: i64) -> i64 {
     if method != "join" || witness < 0 { return -1; }
     let mut at: i64 = 0;
     while at < config.len() as i64 {
@@ -213,7 +213,7 @@ pub(crate) fn check_core_method_ledger_type(on: &Ty, bytes: bool) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_own_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, written: &str) -> String {
+pub(crate) fn check_core_method_own_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, written: &str) -> String {
     match on {
         Ty::Named { name, .. } => { if resolve_method(world, &format!("{}::{}", name, written)).is_some() { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") } },
         _ => String::from(""),
@@ -306,14 +306,14 @@ pub(crate) fn check_core_method_task_handle(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_a_within_form(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: &str) -> bool {
+pub(crate) fn check_core_method_a_within_form(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str) -> bool {
     let form = format!("{}(within)", method);
     !ledger_candidates(world.library, world.library_methods, &form).is_empty() || !ledger_candidates(world.own, world.own_methods, &form).is_empty()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_within_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, method: &str) -> bool {
+pub(crate) fn check_core_method_within_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, method: &str) -> bool {
     match ty {
         Ty::Named { name, .. } => resolve_method(world, &format!("{}::{}(within)", name, method)).is_some(),
         _ => false,
@@ -322,7 +322,7 @@ pub(crate) fn check_core_method_within_entry(world: &CheckWorld<'_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_text_local(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
+pub(crate) fn check_core_method_text_local(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
     let name: String = match check_core_method_receiver_name(world, arg) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     check_core_method_str_view(&local.ty) || check_core_method_string(&local.ty)
@@ -330,7 +330,7 @@ pub(crate) fn check_core_method_text_local(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_a_field_of(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, name: &str) -> bool {
+pub(crate) fn check_core_method_a_field_of(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, name: &str) -> bool {
     match on {
         Ty::Named { name: owner, .. } => {
             let fields: Vec<FieldContract> = match state.fields_of(world, owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -343,7 +343,7 @@ pub(crate) fn check_core_method_a_field_of(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, name: &str, span: &Span) {
+pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, name: &str, span: &Span) {
     if check_core_method_a_field_of(&state, world, on, name) { return; }
     let through: Option<String> = check_core_places_through_a_pointer(&state, world, receiver);
     let rooted: Option<String> = state.rooted_at(world, receiver);
@@ -399,7 +399,7 @@ pub(crate) fn check_core_method_from_a_call(expr: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], last: Option<&str>) {
+pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], last: Option<&str>) {
     let callee: String = nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -428,7 +428,7 @@ pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_copied_receiver(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: &Expr, args: &[Expr]) {
+pub(crate) fn check_core_method_copied_receiver(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: &Expr, args: &[Expr]) {
     if key != "list::ListExt::map" { return; }
     let named = match receiver {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
@@ -444,7 +444,7 @@ pub(crate) fn check_core_method_copied_receiver(state: &mut CheckState, world: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
+pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
     let last: Option<String> = match state.flow.last_resolved.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -522,7 +522,7 @@ pub(crate) fn check_core_method_text_receiver(on: &Ty) -> bool {
     }
 }
 
-pub fn check_core_method_consumes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, name: &str) -> bool {
+pub fn check_core_method_consumes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, name: &str) -> bool {
     match on {
         Ty::Named { name: type_name, args, view } => {
             let view = *view;
@@ -536,7 +536,7 @@ pub fn check_core_method_consumes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 pub(crate) fn check_core_method_made_here(receiver: &Expr) -> bool { matches!(receiver, Expr::Call { .. } | Expr::MethodCall { .. }) }
 
-pub(crate) fn check_core_method_maker(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> String {
+pub(crate) fn check_core_method_maker(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> String {
     match receiver {
         Expr::MethodCall { method, .. } => { let method = *method; nikaia_std::block::Text::from(world.words.resolve(method).to_string()) },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::block::Text::from(nikaia_std::index::or(dotted_path(world, func), || "call".into()).to_string()) },
@@ -546,7 +546,7 @@ pub(crate) fn check_core_method_maker(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_named_types(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> Vec<Ty> {
+pub(crate) fn check_core_method_named_types(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> Vec<Ty> {
     let types: Vec<Type> = match expr {
         Expr::MethodCall { types, .. } => types.copy_owned(),
         _ => return vec![],
@@ -574,7 +574,7 @@ pub(crate) fn check_core_method_views_self(contract: Option<&FnContract>) -> boo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
+pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
     let outer_receiver: Option<String> = match state.set_receiver.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1028,7 +1028,7 @@ pub(crate) fn check_core_method_restamped(ty: Ty, restamp: bool) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_or_default(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, value: Ty, span: &Span) {
+pub(crate) fn check_core_method_or_default(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, value: Ty, span: &Span) {
     let name: String = match value {
         Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
         Ty::Unknown | Ty::OpenInteger => return,
@@ -1079,7 +1079,7 @@ pub(crate) fn check_core_method_cloned_item(item: &Ty) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_text_extend(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, arg: &Expr) {
+pub(crate) fn check_core_method_text_extend(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, arg: &Expr) {
     let symbol = match arg {
         Expr::Variable(symbol, _) => { let symbol = *symbol; symbol },
         _ => return,
@@ -1116,7 +1116,7 @@ pub(crate) fn check_core_method_one_item(name: &str) -> bool { name == "filter" 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
+pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
     let adds = name == "push" || name == "insert" || name == "push_front" || name == "push_back" || name == "extend" || name == "append";
     let mut code_keys: Vec<String> = vec![];
@@ -1153,7 +1153,7 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_command<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, args: &[Expr], span: &Span) {
+pub(crate) fn check_core_method_command<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, args: &[Expr], span: &Span) {
     let key = match match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1196,7 +1196,7 @@ pub(crate) fn check_core_method_command<H: CheckHost>(state: &mut CheckState, wo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_stream_kept(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, found: &Ty, span: &Span) {
+pub(crate) fn check_core_method_stream_kept(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, found: &Ty, span: &Span) {
     if method != "map" && method != "fold" || !check_core_a_lent_walk(&state, world, receiver) { return; }
     let kept = match found {
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); item.is_a_view() },
@@ -1207,7 +1207,7 @@ pub(crate) fn check_core_method_stream_kept(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_stream_stored(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, args: &[Expr]) {
+pub(crate) fn check_core_method_stream_stored(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, args: &[Expr]) {
     if !check_core_a_view_step(method) || !check_core_a_lent_walk(&state, world, receiver) { return; }
     for arg in args.iter() {
         match arg {
@@ -1229,7 +1229,7 @@ pub(crate) fn check_core_method_stream_stored(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stream_stores_in_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, lines: &mut collections::BTreeSet<String>, own: &mut collections::BTreeSet<String>, sites: &mut Vec<(String, Span)>) {
+pub(crate) fn check_core_stream_stores_in_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, lines: &mut collections::BTreeSet<String>, own: &mut collections::BTreeSet<String>, sites: &mut Vec<(String, Span)>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {
@@ -1262,7 +1262,7 @@ pub(crate) fn check_core_stream_stores_in_block(world: &CheckWorld<'_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stream_stores_in_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, lines: &mut collections::BTreeSet<String>, own: &mut collections::BTreeSet<String>, sites: &mut Vec<(String, Span)>) {
+pub(crate) fn check_core_stream_stores_in_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, lines: &mut collections::BTreeSet<String>, own: &mut collections::BTreeSet<String>, sites: &mut Vec<(String, Span)>) {
     match expr {
         Expr::Block(block, _) => { check_core_stream_stores_in_block(world, block, lines, own, sites); },
         Expr::Unsafe(block, _) => { check_core_stream_stores_in_block(world, block, lines, own, sites); },
@@ -1281,7 +1281,7 @@ pub(crate) fn check_core_stream_stores_in_expr(world: &CheckWorld<'_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_stream_reads_a_line(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, lines: &collections::BTreeSet<String>) -> bool {
+pub(crate) fn check_core_stream_reads_a_line(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, lines: &collections::BTreeSet<String>) -> bool {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut read);
     for n in read.iter() { if lines.contains(nikaia_std::index::as_text(&n)) { return true; } }
@@ -1290,7 +1290,7 @@ pub(crate) fn check_core_stream_reads_a_line(world: &CheckWorld<'_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_stream_walked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, on: Ty) -> Ty {
+pub(crate) fn check_core_method_stream_walked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, on: Ty) -> Ty {
     if !check_core_a_stream_walk(world, receiver) || check_core_a_view_step(method) { return on; }
     match on {
         Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape } },
@@ -1304,7 +1304,7 @@ pub(crate) fn check_core_a_view_step(method: &str) -> bool { nikaia_std::list::c
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_stream_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+pub(crate) fn check_core_a_stream_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; nikaia_std::list::contains(&vec!["filter", "take", "skip", "step_by"], &world.words.resolve(method)) && check_core_a_stream_walk(world, receiver) },
         _ => check_core_a_stream_call(world, expr),
@@ -1313,11 +1313,11 @@ pub(crate) fn check_core_a_stream_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_lent_walk(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool { check_core_a_stream_walk(world, receiver) || state.facts.lent_walks.contains(&(id_of(receiver) as i64)) }
+pub(crate) fn check_core_a_lent_walk(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool { check_core_a_stream_walk(world, receiver) || state.facts.lent_walks.contains(&(id_of(receiver) as i64)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_stream_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+pub(crate) fn check_core_a_stream_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     let func = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
         _ => return false,
@@ -1329,7 +1329,7 @@ pub(crate) fn check_core_a_stream_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_deadline(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, config: &[ConfigArg], found: Ty) -> Ty {
+pub(crate) fn check_core_method_deadline(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, config: &[ConfigArg], found: Ty) -> Ty {
     let key = match match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1356,7 +1356,7 @@ pub(crate) fn check_core_method_deadline(state: &CheckState, world: &CheckWorld<
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_code_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) {
+pub(crate) fn check_core_method_code_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) {
     match arg {
         Expr::Variable(bound, _) => {
             let bound = *bound;
@@ -1378,7 +1378,7 @@ pub(crate) fn check_core_method_code_lent(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, on: Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
+pub(crate) fn check_core_method_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, on: Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
     let owner: String = match on {
         Ty::Named { name: ref owner, .. } => nikaia_std::block::Text::from(owner.to_string()),
         _ => String::from(""),
@@ -1390,7 +1390,7 @@ pub(crate) fn check_core_method_declared_walk(world: &CheckWorld<'_, '_, '_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
+pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
     let pushed: Option<String> = check_core_method_pushed_into(&state, world, receiver, &name, args.len() as i64);
     let is_pushed = pushed.is_some();
@@ -1590,7 +1590,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_method_a_handle_taken(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, name: &str, args: &[Expr], config: &[ConfigArg], span: &Span) {
+pub(crate) fn check_core_method_a_handle_taken(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, name: &str, args: &[Expr], config: &[ConfigArg], span: &Span) {
     if !args.is_empty() || !config.is_empty() || !check_core_method_task_handle(on) { return; }
     if name != "join" && name != "cancel" && name != "detach" { return; }
     let plain = matches!(receiver, Expr::Variable(_, _));
@@ -1603,7 +1603,7 @@ pub(crate) fn check_core_method_a_handle_taken(state: &mut CheckState, world: &C
     state.hands_over(world, receiver, on, &format!("taken by its `{}()`", name), span);
 }
 
-pub(crate) fn check_core_method_pattern_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
+pub(crate) fn check_core_method_pattern_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
     let found = match resolve_method(world, &format!("str::{}", name)) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let signature = match found.contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let mut at: i64 = -1;
@@ -1647,7 +1647,7 @@ pub(crate) fn check_core_method_text_views(ty: &Ty) -> bool {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn check_core_method_on_a_text_slot(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, on: &Ty) -> bool {
+    pub(crate) fn check_core_method_on_a_text_slot(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, on: &Ty) -> bool {
         let text_view = match on {
             Ty::Named { name, args, view } => { let view = *view; view && args.is_empty() && name == TEXT_VIEW },
             _ => false,
@@ -1676,7 +1676,7 @@ pub(crate) fn check_core_method_an_ip_address(on: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_a_v4_made(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+pub(crate) fn check_core_method_a_v4_made(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     match receiver {
         Expr::Call { func: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Path(_, _)) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Path(segments, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; segments.len() >= 2 && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("V4")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 2)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("IpAddr")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
         _ => false,
@@ -1685,7 +1685,7 @@ pub(crate) fn check_core_method_a_v4_made(world: &CheckWorld<'_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_mask_width(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, width: &Expr, span: &Span) {
+pub(crate) fn check_core_method_mask_width(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, width: &Expr, span: &Span) {
     let known = match state.constant_of(world, width) { Some(__nikaia_value) => __nikaia_value, None => return };
     let bits: Option<i64> = if known.beyond { None } else { integer_as_count(&known.value) };
     let v4 = check_core_method_a_v4_made(world, receiver);

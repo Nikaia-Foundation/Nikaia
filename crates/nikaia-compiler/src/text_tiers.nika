@@ -12810,8 +12810,7 @@ fn sf_slice_fields(
 	for item in program.items {
 		sf_item(item.node, words, filled, pieces)
 	}
-	sf_join(filled, package.filled)
-	sf_join(pieces, package.pieces)
+	let own = SliceFills { filled, pieces }
 	let owned_items = sf_owned_items(program, words)
 	for mut item in program.items {
 		match item.node {
@@ -12820,8 +12819,10 @@ fn sf_slice_fields(
 				if !is_extern && !owned_items.contains(of) {
 					for mut field in fields {
 						let key = f"{of}.{words.resolve(field.name)}"
-						let run = sf_a_run(field.ty, words) && (filled.get(key) ?? false)
-						if run || (sf_a_buffer(field.ty, words) && (pieces.get(key) ?? false)) {
+						let run = sf_a_run(field.ty, words)
+							&& (sf_every(own.filled, package.filled, key) ?? false)
+						if run || (sf_a_buffer(field.ty, words)
+							&& (sf_every(own.pieces, package.pieces, key) ?? false)) {
 							field.ty.is_view = true
 						}
 					}
@@ -12831,7 +12832,7 @@ fn sf_slice_fields(
 				let of = words.resolve(name).clone()
 				if !is_extern && !is_public && !owned_items.contains(of) {
 					for mut variant in variants {
-						sf_variant_views(of, variant, words, pieces)
+						sf_variant_views(of, variant, words, own, package)
 					}
 				}
 			},
@@ -12862,17 +12863,18 @@ fn sf_variant_views(
 	of: String,
 	mut variant: EnumVariant,
 	words: ref winnow_grammar::InternerContext,
-	pieces: ref collections::BTreeMap[String, bool],
+	own: ref SliceFills,
+	package: ref SliceFills,
 ) {
 	let short = words.resolve(variant.name).clone()
-	let handed_on = !(pieces.get(f"{short}#*") ?? true)
+	let handed_on = !(sf_every(own.pieces, package.pieces, f"{short}#*") ?? true)
 	match variant.fields {
 		VariantFields::Tuple(parts) => {
 			let mut at = 0
 			for mut part in parts {
 				if !handed_on
 					&& sf_a_buffer(part, words)
-					&& (pieces.get(f"{short}#{at}") ?? false) {
+					&& (sf_every(own.pieces, package.pieces, f"{short}#{at}") ?? false) {
 						part.is_view = true
 					}
 				at += 1
@@ -12881,8 +12883,8 @@ fn sf_variant_views(
 		VariantFields::Named(named) => {
 			for mut field in named {
 				let field_name = words.resolve(field.name)
-				let every = pieces.get(f"{of}::{short}.{field_name}")
-					?? pieces.get(f"{short}.{field_name}")
+				let every = sf_every(own.pieces, package.pieces, f"{of}::{short}.{field_name}")
+					?? sf_every(own.pieces, package.pieces, f"{short}.{field_name}")
 					?? false
 				if sf_a_buffer(field.ty, words) && every {
 					field.ty.is_view = true
@@ -13075,15 +13077,21 @@ pub fn tier_slice_fills(files: ref Vec[ParsedView]) -> SliceFills {
 	return SliceFills { filled, pieces }
 }
 
-/// `own` holds a field's answer only where `other` does not say otherwise.
-fn sf_join(
-	mut own: collections::BTreeMap[String, bool],
+/// What the literals of this file (`own`) and of the package (`other`) say
+/// together of the field `key`: `true` only where neither says otherwise,
+/// `null` where no literal fills it. Asked for one field at a time: a file
+/// decides the few it declares, and the package's map holds every field.
+fn sf_every(
+	own: ref collections::BTreeMap[String, bool],
 	other: ref collections::BTreeMap[String, bool],
-) {
-	for (key, every) in other {
-		let before = own.get(key) ?? true
-		own.insert(key.clone(), before && every)
+	key: ref String,
+) -> bool? {
+	let here = own.get(key)
+	let there = other.get(key)
+	if here == null && there == null {
+		return null
 	}
+	return (here ?? true) && (there ?? true)
 }
 
 /// What the struct literals in the bodies of `item` put into each field:
