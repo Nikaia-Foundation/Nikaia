@@ -1,0 +1,125 @@
+// Known defect: Comparing a `String` read out of a list by `get` past a jump with an owned `String` is NK1343 (#4965)
+//
+// **An element read past a jump is a reference below, whichever way the read
+// is spelled** (ADR-081 D1, #4965): one `get`, `first` or `last`, a chain of
+// them, a `match` or an `if` over them, a map's, the read in the comparison
+// itself, another name of it, and the option a read hands back once a test
+// proved it set. Beside an owned text or a value it is compared as what it
+// refers to.
+use std::collections
+
+struct Part {
+	name: String,
+}
+
+struct Shelf {
+	texts: Vec[String],
+	named: collections::HashMap[i64, String],
+}
+
+fn made(text: String) -> String {
+	let mut out = String()
+	out.push_str(text)
+	return out
+}
+
+fn both(shelf: ref Shelf) -> bool {
+	let v = shelf.texts.get(0) ?? return false
+	let w = made("x")
+	return w == v && v == w && !(w != v) && !(v != w)
+}
+
+fn beside_a_field(all: ref Vec[String]) -> bool {
+	let v = all.get(0) ?? return false
+	let part = Part { name: made("x") }
+	return v == part.name && part.name == v && v == all[0] && v == "x" && v == made("x")
+}
+
+fn at_the_ends(all: ref Vec[String]) -> bool {
+	let first = all.first() ?? return false
+	let last = all.last() ?? return false
+	let w = made("x")
+	return first == w && w != last && first != last
+}
+
+fn in_a_chain(all: ref Vec[String]) -> bool {
+	let v = all.get(9) ?? all.get(0) ?? return false
+	let w = made("x")
+	return w == v && v == w
+}
+
+fn in_a_choice(all: ref Vec[String]) -> bool {
+	let v = if all.len() > 3 { all.get(1) ?? return false } else { all.get(0) ?? return false }
+	let u = match all.get(0) {
+		null => return false
+		x => x
+	}
+	let w = made("x")
+	return w == v && v == w && w == u && u == w
+}
+
+fn in_place(all: ref Vec[String], named: ref collections::HashMap[i64, String]) -> bool {
+	let w = made("x")
+	return w == (all.get(0) ?? return false)
+		&& (all.first() ?? return false) == w
+		&& w == (named.get(1) ?? return false)
+		&& (named[1] ?? return false) == w
+}
+
+fn out_of_a_map(shelf: ref Shelf) -> bool {
+	let v = shelf.named.get(1) ?? return false
+	let u = shelf.named[1] ?? return false
+	let w = made("x")
+	return w == v && v == w && u == w && w == u
+}
+
+fn by_another_name(all: ref Vec[String]) -> bool {
+	let v = all.get(0) ?? return false
+	let u = v
+	let w = made("x")
+	return u == w && w == u
+}
+
+fn proved_set(all: ref Vec[String], named: ref collections::HashMap[i64, String]) -> bool {
+	let v = all.get(0)
+	let u = named[1]
+	let w = made("x")
+	if v == null || u == null {
+		return false
+	}
+	return w == v && v == w && v == "x" && w == u && u == w
+}
+
+fn parts_in_a_chain(all: ref Vec[Part]) -> bool {
+	let v = all.get(9) ?? all.get(0) ?? return false
+	let w = Part { name: made("x") }
+	return w == v && v == w
+}
+
+fn parts_in_a_choice(all: ref Vec[Part]) -> bool {
+	let v = if all.len() > 3 { all.get(1) ?? return false } else { all.get(0) ?? return false }
+	let u = match all.get(0) {
+		null => return false
+		x => x
+	}
+	let w = Part { name: made("x") }
+	return w == v && v == w && w == u && u == w && w == (all.last() ?? return false)
+}
+
+fn main() throws {
+	let mut named: collections::HashMap[i64, String] = collections::HashMap()
+	named.insert(1, made("x"))
+	let shelf = Shelf { texts: [made("x"), made("y")], named: named }
+	let parts = [Part { name: made("x") }]
+	println(both(shelf))
+	println(beside_a_field(shelf.texts))
+	println(at_the_ends(shelf.texts))
+	println(in_a_chain(shelf.texts))
+	println(in_a_choice(shelf.texts))
+	println(in_place(shelf.texts, shelf.named))
+	println(out_of_a_map(shelf))
+	println(by_another_name(shelf.texts))
+	println(proved_set(shelf.texts, shelf.named))
+	println(parts_in_a_chain(parts))
+	println(parts_in_a_choice(parts))
+}
