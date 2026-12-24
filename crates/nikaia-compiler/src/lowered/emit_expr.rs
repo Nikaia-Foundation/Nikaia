@@ -725,6 +725,24 @@ impl EmitState {
         Ok(())
     }
     pub(crate) fn emit_expr_read_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, node: &Expr) -> String {
+        let from = self.facts.landed_reads.get(&node_key(node));
+        let place: Option<Expr> = if from.is_none() { None } else {
+            match self.facts.landed_pushes.get(&nikaia_std::index::or(from, || 0)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        };
+        match place {
+            None => { },
+            Some(ref held) => { match *held {
+                Expr::Variable(symbol, _) => {
+                    let list = self.emit_expr_read_name(world, symbol, held);
+                    let at = landed_position(nikaia_std::index::or(from, || 0));
+                    return if self.bounds_tested { format!("{}[{}]", list, at) } else { format!("(*unsafe {{ nikaia_std::proven::read(&{}, {}) }})", list, at) };
+                },
+                _ => { },
+            }; },
+        }
         let text = emit_text(world, name);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)

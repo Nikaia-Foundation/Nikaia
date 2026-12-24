@@ -717,6 +717,23 @@ impl EmitState {
 		}
 	}
 
+	/// **The place a push gave its value**, bound after it where a later read
+	/// of the value is the element's (ADR-views-v5 D37).
+	fn emit_stmt_landed(ref self, world: ref EmitWorld, mut out: EmitOut, span: ref Span) {
+		let from = span.start as i64
+		let place: Expr = self.facts.landed_pushes.get(from)?.clone() ?? return
+		match place {
+			Expr::Variable(symbol, _) => {
+				if !out.buf.trim_end().ends_with(";") {
+					out.push(";")
+				}
+				let list = self.emit_expr_read_name(world, symbol, place)
+				out.push(f" let {landed_position(from)} = {list}.len().wrapping_sub(1);")
+			},
+			else => {},
+		}
+	}
+
 	/// A statement; a `let` of a task whose body cannot fail is remembered,
 	/// since its `join` throws `task::Crashed` alone (ADR-328 D8).
 	fn emit_stmt[H: EmitHost](
@@ -749,6 +766,7 @@ impl EmitState {
 		// **A `pub` list of another package's type a method may have grown
 		// or shrunk is checked against the type's rule after the statement**
 		// (ADR-369 D2, #714).
+		self.emit_stmt_landed(world, out, span)
 		let after = emit_rule_checks_after(self.facts, span.start as i64)
 		if after != null && !tail.is_value() {
 			if !out.buf.trim_end().ends_with(";") && !out.buf.trim_end().ends_with("}") {

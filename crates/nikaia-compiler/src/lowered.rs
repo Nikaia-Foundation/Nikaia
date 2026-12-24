@@ -3844,7 +3844,7 @@ pub mod keeps {
 }
 pub mod landed {
     #[allow(unused_imports)]
-    pub use super::{keeps_lands, lands_places};
+    pub use super::{keeps_lands, lands_places, Landing, LandedEnd};
 }
 pub mod leaves {}
 pub mod ledger {
@@ -4268,4 +4268,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "667f26bfb1df950572d799caabaddd2a95fa8960dc5584ca667b011906883484";
+pub const LOWERED_DIGEST: &str = "dccf607456bf2117a00bef3ca80f8b31ac43b28a17897326c5ed4df510d86a01";

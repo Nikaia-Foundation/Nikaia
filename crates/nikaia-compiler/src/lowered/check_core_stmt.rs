@@ -2780,7 +2780,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         }
         match state.flow.last_walks.get(&(span.start as i64)) {
             None => { },
-            Some(last) => { if last.read { later = Some(last.clone()); } else if check_core_stmt_text_elements(&over) { takes = a_taking_text_walk(world.words, &state.keeps_written, &state.params_kept, nikaia_std::index::or(state.current.as_deref(), || ""), nikaia_std::index::or(whole.as_deref(), || ""), bindings, body, last) && check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } else if !check_core_stmt_viewed_after(&state, last) && check_core_stmt_a_name_handed_whole(world, bindings, body) { takes = check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } },
+            Some(last) => { if last.read { later = Some(last.clone()); } else if !check_core_stmt_text_elements(&over) && landed_later(&state, nikaia_std::index::or(whole.as_deref(), || ""), span.start as i64) { later = Some(CheckLastWalk { read: true, ..last.clone() }); } else if check_core_stmt_text_elements(&over) { takes = a_taking_text_walk(world.words, &state.keeps_written, &state.params_kept, nikaia_std::index::or(state.current.as_deref(), || ""), nikaia_std::index::or(whole.as_deref(), || ""), bindings, body, last) && check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } else if !check_core_stmt_viewed_after(&state, last) && check_core_stmt_a_name_handed_whole(world, bindings, body) { takes = check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } },
         }
     }
     if takes { state.hands_over_name(world, nikaia_std::index::or(whole.as_deref(), || ""), "taken by the `for` at its last use", span); }
@@ -3606,6 +3606,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
         if outermost { state.flow.async_loop_start = loop_start; }
         if !typed_by_use { check_core_stmt_lambda_untyped(state, world, host, &stmt.node, &stmt.span, block, at); }
         state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64));
+        check_landed_push(state, world, block, at);
         state.coalesces_not_lent_are_taken(world);
         state.failing_cleanups_bound();
         if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &(&block.stmts[(unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize]).span); } else if at < last {
@@ -3673,6 +3674,7 @@ pub(crate) fn check_core_view_lists_end(state: &mut CheckState, world: &CheckWor
                         while later < count {
                             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                             names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, world.words, &mut read);
+                            landed_lists_named(&state, &mut read);
                             if read.contains(nikaia_std::index::as_text(&name)) {
                                 last = later;
                                 check_core_list_filled_from(world, &unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, &name, &mut sources);
@@ -3686,6 +3688,7 @@ pub(crate) fn check_core_view_lists_end(state: &mut CheckState, world: &CheckWor
                         while later < count {
                             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                             names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, world.words, &mut read);
+                            landed_lists_named(&state, &mut read);
                             for source in sources.iter() { if read.contains(nikaia_std::index::as_text(&source)) { needed = true; } }
                             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
                         }
@@ -4003,6 +4006,7 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
         }
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, world.words, &mut read);
+        landed_lists_named(&state, &mut read);
         if read.contains(nikaia_std::index::as_text(&name)) { for one in read.iter() { together.insert(nikaia_std::block::Text::from(one.to_string())); } }
         later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
     }
@@ -5898,7 +5902,7 @@ pub(crate) fn check_core_lives_of(state: &mut CheckState, world: &CheckWorld<'_,
     let count = block.stmts.len() as i64;
     for at in 0..count {
         let (name, key) = match check_core_life_begun(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let last = check_core_life_end(world, block, at, &name);
+        let last = check_core_life_end(&state, world, block, at, &name);
         if last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) } { continue; }
         let mut nested = true;
         let mut inside = at;
@@ -5907,7 +5911,7 @@ pub(crate) fn check_core_lives_of(state: &mut CheckState, world: &CheckWorld<'_,
             nested = check_core_life_stmt(&state, world, stmt, life);
             match check_core_life_begun(&state, world, stmt) {
                 None => { },
-                Some((ref other, _)) => { nested = nested && check_core_life_end(world, block, inside, other) <= last; },
+                Some((ref other, _)) => { nested = nested && check_core_life_end(&state, world, block, inside, other) <= last; },
             }
             inside = unsafe { nikaia_std::proven::add::<i64>(inside, 1) };
         }
@@ -5927,7 +5931,7 @@ pub(crate) fn check_core_regions_of(state: &mut CheckState, world: &CheckWorld<'
     for at in 0..count {
         let (name, key) = match check_core_life_begun(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if state.facts.given_back_early.contains_key(&key) { continue; }
-        let last = check_core_life_end(world, block, at, &name);
+        let last = check_core_life_end(&state, world, block, at, &name);
         let mut allowed = true;
         for inside in at..count { if inside <= last { allowed = allowed && check_core_life_stmt(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (inside) as usize) }.node, life); } }
         if !allowed { continue; }
@@ -5964,11 +5968,12 @@ pub(crate) fn check_core_life_begun(state: &CheckState, world: &CheckWorld<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_life_end(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) -> i64 {
+pub(crate) fn check_core_life_end(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) -> i64 {
     let mut last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
     while last > at {
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
         names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node, world.words, &mut read);
+        landed_lists_named(state, &mut read);
         if read.contains(nikaia_std::index::as_text(&name)) { return last; }
         last = unsafe { nikaia_std::proven::sub::<i64>(last, 1) };
     }

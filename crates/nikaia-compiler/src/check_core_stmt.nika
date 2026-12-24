@@ -4942,6 +4942,11 @@ fn check_core_stmt_for[H: CheckHost](
 			null => {},
 			last => if last.read {
 				later = last.clone()
+			} else if !check_core_stmt_text_elements(over)
+				&& landed_later(state, whole ?? "", span.start as i64) {
+				// **A value that landed in the list is still read** (ADR-views-v5
+				// D37): the walk lends, as before any later read of the list.
+				later = last.clone() with { read: true }
 			} else if check_core_stmt_text_elements(over) {
 				// **Over text, the tier pass decided it first** (#3769): it
 				// typed what the body builds from an element by the same
@@ -6435,6 +6440,7 @@ fn check_core_block[H: CheckHost](
 			stmt.span.start as i64,
 			(stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64),
 		)
+		check_landed_push(state, world, block, at)
 		state.coalesces_not_lent_are_taken(world)
 		state.failing_cleanups_bound()
 		// **`break i` is two statements, and that is the point**: asked of the
@@ -6566,6 +6572,7 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 						while later < count {
 							let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 							names_in_statement(block.stmts[later].node, world.words, read)
+							landed_lists_named(state, read)
 							if read.contains(name) {
 								last = later
 								check_core_list_filled_from(
@@ -6590,6 +6597,7 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 						while later < count {
 							let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 							names_in_statement(block.stmts[later].node, world.words, read)
+							landed_lists_named(state, read)
 							for source in sources {
 								if read.contains(source) {
 									needed = true
@@ -7144,6 +7152,7 @@ fn check_core_view_list_rebound(
 		}
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in_statement(block.stmts[later].node, world.words, read)
+		landed_lists_named(state, read)
 		if read.contains(name) {
 			for one in read {
 				together.insert(one.clone())
@@ -10303,7 +10312,7 @@ fn check_core_lives_of(
 	let count = block.stmts.len() as i64
 	for at in 0..<count {
 		let (name, key) = check_core_life_begun(state, world, block.stmts[at].node) ?? continue
-		let last = check_core_life_end(world, block, at, name)
+		let last = check_core_life_end(state, world, block, at, name)
 		// The turn's end is as early.
 		if last == count - 1 {
 			continue
@@ -10318,7 +10327,7 @@ fn check_core_lives_of(
 			match check_core_life_begun(state, world, stmt) {
 				null => {},
 				(other, _) => {
-					nested = nested && check_core_life_end(world, block, inside, other) <= last
+					nested = nested && check_core_life_end(state, world, block, inside, other) <= last
 				},
 			}
 			inside += 1
@@ -10359,7 +10368,7 @@ fn check_core_regions_of(
 		if state.facts.given_back_early.contains_key(key) {
 			continue
 		}
-		let last = check_core_life_end(world, block, at, name)
+		let last = check_core_life_end(state, world, block, at, name)
 		let mut allowed = true
 		for inside in at..<count {
 			if inside <= last {
@@ -10431,11 +10440,18 @@ fn check_core_life_begun(
 
 /// The last statement of `block` that names what the `let` at `at` binds, a
 /// compound one counted whole; the `let` itself where none does.
-fn check_core_life_end(world: ref CheckWorld, block: ref Block, at: i64, name: String) -> i64 sync {
+fn check_core_life_end(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	name: String,
+) -> i64 sync {
 	let mut last = block.stmts.len() as i64 - 1
 	while last > at {
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 		names_in_statement(block.stmts[last].node, world.words, read)
+		landed_lists_named(state, read)
 		if read.contains(name) {
 			return last
 		}

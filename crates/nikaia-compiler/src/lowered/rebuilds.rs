@@ -369,7 +369,8 @@ impl CheckState {
         for call in calls.iter() {
             let one = call.one.clone();
             let mut used = RebuildUse { itself: false, at: -1 };
-            if !rebuilds_last_use(words, body, one.node, &one.name, &mut used) { continue; }
+            if self.facts.landed_reads.contains_key(&one.node) || !rebuilds_last_use(words, body, one.node, &one.name, &mut used) { continue; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.landed_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |read| { (&self.reads_on_paths[nikaia_std::index::at(read)]).at == used.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_drops.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             if !used.itself && (call.again || self.a_clone_read_after(&one)) { continue; }
             let mut lent = false;

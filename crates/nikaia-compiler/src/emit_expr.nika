@@ -1989,6 +1989,30 @@ impl EmitState {
 		name: winnow_grammar::Symbol,
 		node: ref Expr,
 	) -> String {
+		// **A value read where it landed** (ADR-views-v5 D37): the list's
+		// element at the place bound after the push, which stands while the
+		// list only grows, so it is read without a check.
+		let from = self.facts.landed_reads.get(node_key(node))
+		let place: Expr? = if from == null {
+			null
+		} else {
+			self.facts.landed_pushes.get(from ?? 0)?.clone()
+		}
+		match place {
+			null => {},
+			held => match held {
+				Expr::Variable(symbol, _) => {
+					let list = self.emit_expr_read_name(world, symbol, held)
+					let at = landed_position(from ?? 0)
+					return if self.bounds_tested {
+						f"{list}[{at}]"
+					} else {
+						f"(*unsafe {{ nikaia_std::proven::read(&{list}, {at}) }})"
+					}
+				},
+				else => {},
+			},
+		}
 		let text = emit_text(world, name)
 		if self.facts.shadowing_reads.contains(node_key(node)) {
 			return emit_local_name(self.facts.comptime_names, text)

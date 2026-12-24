@@ -959,6 +959,14 @@ pub struct CheckFacts {
 	/// `text::Pos` or `text::Match` parameter and its one text parameter. A
 	/// change in place of that text while the position is used is `NK2305`.
 	pub pos_views: collections::BTreeMap[i64, Vec[(String, Expr)]],
+	/// **The pushes whose value is read where it landed** (ADR-views-v5 D37),
+	/// by the push's first byte: the list, whose last place is bound after it...
+	pub landed_pushes: collections::BTreeMap[i64, Expr],
+	/// ...and each read of the value by its node: the push it landed by.
+	pub landed_reads: collections::BTreeMap[i64, i64],
+	/// The list and the name of each push that a later statement names: that
+	/// statement is counted as reading the list.
+	pub landed_onto: collections::BTreeSet[(String, String)],
 	/// **How often a text was given a new value** (D9, #2523), by the key
 	/// `check_core_places_text_key` writes without it: a position taken
 	/// before is one of the old text, so a cut of the new one with it is
@@ -1914,6 +1922,9 @@ impl CheckFacts {
 			pos_input_bytes: collections::BTreeSet(),
 			action_interns: collections::BTreeSet(),
 			pos_views: collections::BTreeMap(),
+			landed_pushes: collections::BTreeMap(),
+			landed_reads: collections::BTreeMap(),
+			landed_onto: collections::BTreeSet(),
 			text_given: collections::BTreeMap(),
 			pos_cuts: collections::BTreeSet(),
 			owned_entry_keys: collections::BTreeSet(),

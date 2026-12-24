@@ -379,6 +379,21 @@ impl EmitState {
             }
         }
     }
+    pub(crate) fn emit_stmt_landed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut, span: &Span) {
+        let from = span.start as i64;
+        let place: Expr = match match self.facts.landed_pushes.get(&from) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        match place {
+            Expr::Variable(symbol, _) => {
+                if !out.buf.trim_end().ends_with(';') { out.push(";"); }
+                let list = self.emit_expr_read_name(world, symbol, &place);
+                out.push(&format!(" let {} = {}.len().wrapping_sub(1);", landed_position(from), list));
+            },
+            _ => { },
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -396,6 +411,7 @@ impl EmitState {
             return Ok(());
         }
         self.emit_stmt_written(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
+        self.emit_stmt_landed(world, out, span);
         let after = emit_rule_checks_after(&self.facts, span.start as i64);
         if after.is_some() && !tail.is_value() {
             if !out.buf.trim_end().ends_with(';') && !out.buf.trim_end().ends_with('}') { out.push(";"); }

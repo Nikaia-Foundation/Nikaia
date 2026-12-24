@@ -2132,6 +2132,11 @@ fn vc_block_from(
 			}
 			else => {}
 		}
+		// **A value read where it landed is a view of its list** (ADR-views-v5
+		// D37), so a view taken of it is one too.
+		for view in vc_landed(at, ask) {
+			views.push(view)
+		}
 		// **A local that keeps a literal's part lent into a `ref` field**
 		// views what the part was read from (#3019).
 		for view in vc_stored_views(stmt.node, at, views, ask, walk) {
@@ -2153,7 +2158,15 @@ fn vc_block_from(
 			Stmt::For { iter, .. } => {
 				match vc_loop_view(iter, at, ask) {
 					null => {}
-					lent => inner_views.push(lent),
+					lent => {
+						let (roots, _) = vc_through(root_of(ask.names, iter) ?? "", "", views)
+						for landed in roots {
+							if vc_last_landed(views, landed) {
+								lent.roots.insert(landed.clone())
+							}
+						}
+						inner_views.push(lent)
+					},
 				}
 			}
 			else => {}
@@ -2377,7 +2390,40 @@ fn vc_assign(
 		for mut view in views {
 			view.roots.remove(root)
 		}
+		let mut kept: Vec[VcView] = []
+		for view in views {
+			if view.name != root || !vc_is_landed(view) {
+				kept.push(view.clone())
+			}
+		}
+		views = kept
 	}
+}
+
+/// The names that stand for elements of a list from the statement `at` on
+/// (`landed_reads_decided`): each a view of its list no change is refused
+/// for, as only a view taken through it can be read at a change.
+fn vc_landed(at: ref Span, ask: ref VcAsk) -> Vec[VcView] {
+	let mut out: Vec[VcView] = []
+	let landed = ask.positions.get(-1 - at.start as i64) ?? return out
+	for (name, place) in landed {
+		let mut view = vc_place_view(at, name, place, [], ask) ?? continue
+		view.lent_only = true
+		view.from = f"{LANDED_VIEW}"
+		out.push(view)
+	}
+	return out
+}
+
+comptime LANDED_VIEW: ref String = "landed"
+
+fn vc_is_landed(view: ref VcView) -> bool {
+	return view.from == LANDED_VIEW
+}
+
+/// Whether a landed value stands in the list `root`.
+fn vc_last_landed(views: ref Vec[VcView], root: String) -> bool {
+	return views.iter().any(fn(view) { vc_is_landed(view) && view.roots.contains(root) })
 }
 
 // A `let` of one name: it ends whatever the name viewed before, and binds a
