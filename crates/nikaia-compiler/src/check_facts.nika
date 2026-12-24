@@ -782,7 +782,9 @@ pub struct CheckFacts {
 	pub comptime_names: collections::BTreeSet[String],
 	/// **The `comptime`s an open number's use was written out for** (ADR-287
 	/// D21, #700): a use takes the literal with the type it asked for, so
-	/// the constant itself may be read nowhere below.
+	/// the constant itself may be read nowhere below. And every name a
+	/// build-time value reads, an argument of a `comptime` parameter included
+	/// (#4066): the functions it calls run while building.
 	pub folded_comptimes: collections::BTreeSet[String],
 	/// The reads of a name that a binding shadowing a `comptime` holds, by
 	/// node: each is written under the binding's own name.

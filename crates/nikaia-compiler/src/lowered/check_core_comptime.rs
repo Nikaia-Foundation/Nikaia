@@ -252,6 +252,29 @@ pub(crate) fn check_core_comptime_all_turned(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_comptime_reads<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr) {
+    check_core_comptime_reads_in(state, world, host, &check_visit_preorder(value));
+    for held in check_visit_expr_blocks(value) { for block in check_visit_blocks_within(held) { for stmt in block.stmts.iter() { check_core_comptime_reads_in(state, world, host, &check_visit_stmt(&stmt.node)); } } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_comptime_reads_in<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, reads: &[&Expr]) {
+    for read in reads.iter() {
+        let read = *read;
+        match read {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                state.facts.folded_comptimes.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
+            },
+            _ => { },
+        }
+        if check_visit_has_holes(read) { for hole in host.literal_holes(read) { check_core_comptime_reads(state, world, host, &hole); } }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: winnow_grammar::Symbol, ty: Option<&Type>, value: &Expr, bounds: &[ConfigArg], span: &Span) -> Ty {
     let raised: Option<CheckRaised> = state.raised_bounds(world, bounds, span);
@@ -260,15 +283,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let walked_from = state.findings.len() as i64;
     let (found, met) = check_core_comptime_walked(state, world, host, value, span);
     state.flow.inside_a_comptime = outside;
-    for read in check_visit_preorder(value) {
-        match read {
-            Expr::Variable(read_name, _) => {
-                let read_name = *read_name;
-                state.facts.folded_comptimes.insert(nikaia_std::block::Text::from(world.words.resolve(read_name).to_string()));
-            },
-            _ => { },
-        }
-    }
+    check_core_comptime_reads(state, world, host, value);
     let mut said_a_name = false;
     let mut at = walked_from;
     while at < state.findings.len() as i64 {

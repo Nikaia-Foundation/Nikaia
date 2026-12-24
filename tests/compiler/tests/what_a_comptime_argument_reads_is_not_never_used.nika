@@ -1,0 +1,58 @@
+// Regression: what runs or is read only while the program is built is used
+// (#446, #700, #4066): a function an argument of a `comptime` parameter calls,
+// and what that calls; a `comptime` read in a hole or in a block of another; a
+// `comptime?` function whose every call takes a copy (ADR-specialization-1
+// D1). What nothing reads keeps its warning.
+comptime BIG: bool = true
+comptime BASE: i64 = 3
+comptime IDLE: i64 = 9
+comptime TOP: i64 = if BIG {
+	BASE
+} else {
+	0
+}
+
+struct Times {
+	n: i64,
+}
+
+impl Times {
+	fn greet(ref self, comptime? who: String) -> String {
+		return f"{who} x{self.n}"
+	}
+}
+
+fn inner(n: i64) -> i64 {
+	return n + 1
+}
+
+fn name(n: i64) -> String {
+	return f"n{inner(n)}"
+}
+
+fn held(n: i64) -> String {
+	return f"h{n}"
+}
+
+fn idle(n: i64) -> i64 {
+	return n
+}
+
+fn greet(comptime who: String, times: i64) -> String {
+	return f"{who} x{times}"
+}
+
+fn perhaps(comptime? who: String) -> String {
+	return f"{who}?"
+}
+
+fn main() throws {
+	comptime LOW: i64 = 4
+	comptime MID: String = f"m{LOW}"
+	let times = Times { n: 2 }
+	println(greet(name(4), 2))
+	println(greet(f"<{held(5)}>", 3))
+	println(perhaps("ada"))
+	println(times.greet("bob"))
+	println(f"{MID} {TOP}")
+}

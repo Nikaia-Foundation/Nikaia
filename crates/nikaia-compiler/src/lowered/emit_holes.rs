@@ -351,8 +351,9 @@ pub(crate) fn emit_holes_comptimes<H: EmitHolesHost>(host: &H, words: &winnow_gr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], read: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut waiting: Vec<String> = vec![];
+    waiting.reserve(read.iter().size_hint().0); for name in read.iter() { waiting.push(nikaia_std::block::Text::from(name.to_string())); }
     let mut free: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut waiting = waiting;
     let mut at: i64 = 0;
     for item in items.iter() {

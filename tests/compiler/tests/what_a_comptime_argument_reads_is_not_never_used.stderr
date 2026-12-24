@@ -1,0 +1,12 @@
+warning: Constant `IDLE` is never used.
+  --> tests/what_a_comptime_argument_reads_is_not_never_used.nika:8:1
+   |
+ 8 | comptime IDLE: i64 = 9
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   |
+warning: Function `idle` is never used.
+   --> tests/what_a_comptime_argument_reads_is_not_never_used.nika:37:1
+    |
+ 37 | fn idle(n: i64) -> i64 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^
+    |

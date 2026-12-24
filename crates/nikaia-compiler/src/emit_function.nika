@@ -2030,6 +2030,12 @@ impl EmitState {
 					out.push("#[allow(dead_code)]\n")
 					out.push(pad)
 				}
+				// **Where every call takes a copy** (ADR-specialization-1 D1,
+				// #4066), nothing calls the function as written.
+				if walk.value_copy == null && emit_has_value_copies(self.facts, key) {
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
 				// The result's empty `let` is written over by the walk, and a
 				// version another file may call is not called by all of them.
 				if owned_version {

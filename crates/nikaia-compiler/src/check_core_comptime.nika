@@ -424,6 +424,46 @@ fn check_core_comptime_all_turned(
 	return out
 }
 
+/// **Every name a build-time value reads**, the holes of its texts and the
+/// blocks inside it included (#836, #4066): a `comptime` or a function read
+/// only here reaches the language below as a value, and is used all the same.
+fn check_core_comptime_reads[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+) sync {
+	check_core_comptime_reads_in(state, world, host, check_visit_preorder(value))
+	for held in check_visit_expr_blocks(value) {
+		for block in check_visit_blocks_within(held) {
+			for stmt in block.stmts {
+				check_core_comptime_reads_in(state, world, host, check_visit_stmt(stmt.node))
+			}
+		}
+	}
+}
+
+fn check_core_comptime_reads_in[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	reads: ref Vec[ref Expr],
+) sync {
+	for read in reads {
+		match read {
+			Expr::Variable(name, _) => {
+				state.facts.folded_comptimes.insert(world.words.resolve(name).clone())
+			},
+			else => {},
+		}
+		if check_visit_has_holes(read) {
+			for hole in host.literal_holes(read) {
+				check_core_comptime_reads(state, world, host, hole)
+			}
+		}
+	}
+}
+
 /// **One `comptime`, wherever it stands** (ADR-287 D3): the two places differ
 /// only in which frame the name lands in, so there is one function - a second
 /// copy of the fold, the refusal and the emitter's spelling would be three
@@ -451,14 +491,7 @@ fn check_core_comptime_binding[H: CheckHost](
 	// **A `comptime` another one reads is used** (#836): the reader is written
 	// below as its folded value, so the language below sees no read and is
 	// told so.
-	for read in check_visit_preorder(value) {
-		match read {
-			Expr::Variable(read_name, _) => {
-				state.facts.folded_comptimes.insert(world.words.resolve(read_name).clone())
-			},
-			else => {},
-		}
-	}
+	check_core_comptime_reads(state, world, host, value)
 	// **A name nothing declares is the one error** (ADR-287 D19, #380).
 	let mut said_a_name = false
 	let mut at = walked_from
