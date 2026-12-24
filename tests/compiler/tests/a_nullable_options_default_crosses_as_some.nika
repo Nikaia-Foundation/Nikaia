@@ -1,0 +1,99 @@
+// The default of an option that is a `T?` reaches the function as a value of
+// that type, whatever it is, and `null` as none (#4813): of a function, of a
+// method, and of a trait's method called through a bound.
+
+enum Mark {
+	Low,
+	High,
+}
+
+struct Point { a: i64 }
+
+trait Reads {
+	fn read(ref self; at: i64? = 3) -> i64
+}
+
+impl Reads for Point {
+	fn read(ref self; at: i64? = 3) -> i64 {
+		return self.a + (at ?? 100)
+	}
+}
+
+impl Point {
+	fn shown(ref self; name: String? = "k", at: i64? = -4, xs: ref Vec[i64] = [6, 7, 8]) -> String {
+		return f"{name ?? "z"} {at ?? 100} {xs.len()} {self.a}"
+	}
+}
+
+fn give() -> i64? {
+	return 5
+}
+
+fn give_none() -> i64? {
+	return null
+}
+
+fn give_text() -> String? {
+	return "t"
+}
+
+struct Held {
+	given: i64? = give(),
+	none: i64? = give_none(),
+	text: String? = give_text(),
+	pair: Array[u8, 2] = [1, 2],
+}
+
+fn computed(at: i64? = give_none(), text: String? = give_text()) -> String {
+	let held = Held {}
+	return f"{at ?? 9} {text ?? "z"} {held.given ?? 0} {held.none ?? 9} {held.text ?? "z"} {held.pair[1]}"
+}
+
+fn number(at: i64? = 4) -> i64 {
+	return at ?? 0
+}
+
+fn text(at: String? = "k") -> String {
+	return at ?? "z"
+}
+
+fn none(at: i64? = null) -> i64 {
+	return at ?? 7
+}
+
+fn others(at: f32? = 1.5, sum: i64? = 2 + 3, given: i64? = give(), last: bool? = true) -> String {
+	return f"{at ?? 0.0} {sum ?? 0} {given ?? 0} {last ?? false}"
+}
+
+fn larger(
+	point: Point? = Point { a: 9 },
+	xs: ref Vec[i64]? = [4, 5],
+	mark: Mark? = Mark::High,
+) -> String {
+	let word = match mark {
+		null => "none",
+		Mark::Low => "low",
+		Mark::High => "high",
+	}
+	return f"{point?.a ?? 0} {xs?.len() ?? 0} {word}"
+}
+
+fn through[R: Reads](it: ref R) -> i64 {
+	return it.read()
+}
+
+fn main() throws {
+	let point = Point { a: 1 }
+	println(number())
+	println(number(at: 8))
+	println(number(at: null))
+	println(text())
+	println(none())
+	println(others())
+	println(computed())
+	println(larger())
+	println(point.shown())
+	println(point.shown(at: null))
+	println(point.read())
+	println(through(point))
+}

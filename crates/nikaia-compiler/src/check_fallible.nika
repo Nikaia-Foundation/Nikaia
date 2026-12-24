@@ -100,31 +100,15 @@ impl CheckState {
 		}
 		let mut options: Vec[(String, String)] = []
 		for option in lowered_options(contract) {
-			// **Text for an owned `String`** is built (#1446), as a
-			// function's default is (#498): the literal below is a `&str`.
-			if option.default.starts_with("\"") && a_plain_string(option.ty) {
-				options.push((option.name.clone(), f"String::from({option.default})"))
-				continue
-			}
 			// **A text's start**, `from: text::Pos = s.start()` (#673): the
 			// start of every text is the same position below.
 			if option.default.ends_with(".start()") && a_text_pos(option.ty) {
 				options.push((option.name.clone(), "nikaia_std::text::Pos::START"))
 				continue
 			}
-			// **A nullable option left out is `None`**, as a function's is
-			// (#4552): `limit: i64? = null` of `Par::fold`.
-			if option.default == "null" {
-				options.push((option.name.clone(), "None"))
-				continue
-			}
-			// **The place of the call** (ADR-option-default-v1 D8), wrapped as
-			// a nullable option takes it; the emitter writes the place.
-			if option.default == SOURCE_HERE_DEFAULT && source_optional(option.ty) {
-				options.push((option.name.clone(), f"Some({option.default})"))
-				continue
-			}
-			options.push((option.name.clone(), option.default.clone()))
+			// As a function's default crosses (#498, #1446, #4552, #4813). The
+			// place of the call (D8) is wrapped alike; the emitter writes it.
+			options.push((option.name.clone(), option_left_out(option.default, option.ty)))
 		}
 		if options.len() == 0 {
 			return

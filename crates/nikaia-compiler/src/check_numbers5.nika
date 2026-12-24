@@ -47,10 +47,14 @@ fn a_list_named(name: String) -> bool {
 	return base == "Vec" || base == "List" || base == "Array"
 }
 
-/// The integer type a type beside a value names, where it names one.
+/// The integer type a type beside a value names, where it names one: a `u8?`
+/// holds what a `u8` does.
 fn named_beside(want: ref Ty?) -> String? sync {
 	let ty = want ?? return null
-	return integer_named(ty)
+	return match ty {
+		Ty::Nullable(inner) => integer_named(inner),
+		else => integer_named(ty),
+	}
 }
 
 /// The integer type, where it is an unsigned one the literals are written for.
@@ -251,6 +255,38 @@ impl CheckState {
 		}
 		let folded = self.constant_of(world, value) ?? return
 		let ty = self.type_it_answers_to(named, folded) ?? return
+		self.a_folded_number_fits(world, value, folded, ty, span)
+	}
+
+	/// **A number given to a field of a struct literal, measured against the
+	/// field's type** (`NK1116`): only measured, since the field gives the
+	/// number its type below already.
+	fn a_field_number_fits(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		want: ref Ty,
+		span: ref Span,
+	) sync {
+		let beside: Ty? = want.clone()
+		let ty = named_beside(beside) ?? return
+		if self.flow.overflowed.contains(span.start as i64)
+			|| shifts_literals(value)
+			|| self.an_open_shift_in(world, value) {
+			return
+		}
+		let folded = self.constant_of(world, value) ?? return
+		self.a_folded_number_fits(world, value, folded, ty, span)
+	}
+
+	fn a_folded_number_fits(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		folded: ref CheckConstant,
+		ty: String,
+		span: ref Span,
+	) sync {
 		let before = self.findings.len()
 		self.a_number_not_fitting(folded, a_lit_int(value), ty, span, null)
 		// **The use is the error, and the `comptime` that computed the value is

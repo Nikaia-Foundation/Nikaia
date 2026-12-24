@@ -149,6 +149,15 @@ fn check_program_program[H: CheckHost](
 				}
 				state.an_extern_struct(world, item.node, item.span)
 			},
+			// **A trait's method has options too**, and a call through a bound
+			// reads their defaults from here (#4812).
+			Item::Trait { methods, .. } => {
+				for method in methods {
+					for option in method.node.config {
+						check_defaults_an_option_default(state, world, host, option)
+					}
+				}
+			},
 			Item::Enum { .. } => {
 				state.an_extern_enum(world, item.node, item.span)
 			},

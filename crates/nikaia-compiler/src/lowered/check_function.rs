@@ -913,7 +913,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         frame.push(local);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
-    for option in config.iter() { check_defaults_a_computed_default(state, world, host, option); }
+    for option in config.iter() { check_defaults_an_option_default(state, world, host, option); }
     let lowered = check_function_options_lowered(world, key);
     frame.reserve(config.iter().size_hint().0); for option in config.iter() {
         let name = nikaia_std::block::Text::from(world.words.resolve(option.name).to_string());

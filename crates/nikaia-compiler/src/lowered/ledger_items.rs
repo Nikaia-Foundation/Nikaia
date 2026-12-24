@@ -394,10 +394,12 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                         }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                         ledger.trait_types.insert(nikaia_std::block::Text::from(own.to_string()), declared_types);
                     }
-                    for method in methods.iter() {
+                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (m, method) = __nikaia_item; 
                         let entry = declared_trait_method(view.words, view.aliases, &own, &method.node, is_public);
+                        computed_defaults_of(&mut defaults, &entry.key, u, i, Some(m), view, &method.node.config);
                         ledger.functions.insert(entry.key, entry.contract);
-                    }
+                    } } } }
                     let names: collections::BTreeSet<String> = methods.iter().map(move |m| { view.text(m.node.name) }).collect();
                     ledger.traits.insert(own, names);
                 },
@@ -466,17 +468,20 @@ pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_,
     ledger.functions.keys().cloned().collect()
 }
 
-#[inline(always)]
 pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64, item: i64, method: Option<i64>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &Item) {
-    let config = match function {
-        Item::Fn { config, .. } => config,
-        _ => return,
-    };
-    for at in computed_options(function) {
-        let option = match config.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if source_is_here(view.words, view.aliases, &option.default) { continue; }
-        into.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit, item, method, option: view.text((&config[nikaia_std::index::at(at)]).name), field: false });
+    match function {
+        Item::Fn { config, .. } => { computed_defaults_of(into, key, unit, item, method, view, config); },
+        _ => { },
     }
+}
+
+#[inline(always)]
+pub(crate) fn computed_defaults_of(into: &mut Vec<ComputedAt>, key: &str, unit: i64, item: i64, method: Option<i64>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, config: &[ConfigParam]) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, option) = __nikaia_item; 
+        if a_literal(&option.default) || source_is_here(view.words, view.aliases, &option.default) { continue; }
+        into.push(ComputedAt { key: nikaia_std::block::Text::from(key.to_string()), at, unit, item, method, option: view.text(option.name), field: false });
+    } } } }
 }
 
 pub(crate) fn grammar_computed_defaults(into: &mut Vec<ComputedAt>, unit: i64, item: i64, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, definition: &GrammarDef) {
@@ -761,6 +766,10 @@ pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, 
             Item::Impl { methods, .. } => {
                 let method = match methods.get(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 ledger_option_default(view, computed, &method.node, host)
+            },
+            Item::Trait { methods, .. } => {
+                let option = match match methods.get(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }.node.config.get(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty))
             },
             Item::Grammar(def) => {
                 let option = match match def.rules.get(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };

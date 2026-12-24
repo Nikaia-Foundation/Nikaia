@@ -1386,10 +1386,10 @@ fn check_function_frame[H: CheckHost](
 		frame.push(local)
 		at += 1
 	}
-	// A default that is not a literal is computed where the function is
-	// declared (ADR-option-default-v1 D1, D7).
+	// A default is checked, and computed where it is no literal, where the
+	// function is declared (ADR-option-default-v1 D1, D7).
 	for option in config {
-		check_defaults_a_computed_default(state, world, host, option)
+		check_defaults_an_option_default(state, world, host, option)
 	}
 	let lowered = check_function_options_lowered(world, key)
 	for option in config {

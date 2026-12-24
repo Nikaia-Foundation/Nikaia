@@ -1282,13 +1282,6 @@ pub(crate) fn emit_async_or_crash(channel: &str) -> bool { channel.starts_with("
 
 pub(crate) fn emit_call_not_computed_yet() -> &'static str { "a default not computed yet" }
 
-pub(crate) fn emit_call_owned_text(ty: &Ty) -> bool {
-    match ty {
-        Ty::Named { name, view, .. } => { let view = *view; !view && name == "String" },
-        _ => false,
-    }
-}
-
 impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1417,41 +1410,21 @@ impl EmitState {
                 return Ok(());
             }
         }
-        if option.default == "null" {
-            out.push("None");
-            return Ok(());
-        }
         if option.default == SOURCE_HERE_DEFAULT {
             let place = source_place_written(world, walk.calling, flow.statement);
             out.push(&*if source_optional(&option.ty) { nikaia_std::either_text::either(format!("Some({})", place)) } else { nikaia_std::either_text::either(&place) });
-            return Ok(());
-        }
-        if option.default.starts_with('[') && option.ty.is_a_view() {
-            out.push("&vec!");
-            out.push(&option.default);
-            return Ok(());
-        }
-        if option.default.starts_with('[') {
-            out.push("vec!");
-            out.push(&option.default);
             return Ok(());
         }
         if option.default == "" {
             out.push(&format!("unreachable!(\"{}\")", emit_call_not_computed_yet()));
             return Ok(());
         }
-        if option.default.starts_with("\"") && emit_call_owned_text(&option.ty) {
-            out.push("String::from(");
-            out.push(&option.default);
-            out.push(")");
-            return Ok(());
-        }
         let made = nikaia_std::index::or(option.default.strip_suffix("()"), || "");
         if made != "" && !made.contains('(') && !world.library.functions.contains_key(nikaia_std::index::as_text(&made)) && world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", made)))) {
-            out.push(&format!("{}::new()", made));
+            out.push(&option_left_out(&format!("{}::new()", made), &option.ty));
             return Ok(());
         }
-        out.push(&option.default);
+        out.push(&option_left_out(&option.default, &option.ty));
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

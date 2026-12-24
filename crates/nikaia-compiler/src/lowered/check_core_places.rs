@@ -537,6 +537,10 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         }
     }
     if state.lends_where_a_function_type_reads(world, value, &found, &want) { found = want.clone(); }
+    if value.is_some() {
+        let given = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.a_field_number_fits(world, given, &want, span);
+    }
     let keeper = format!("`{}` keeps its `{}` after this line", name, field);
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);
     if how.is_some() {

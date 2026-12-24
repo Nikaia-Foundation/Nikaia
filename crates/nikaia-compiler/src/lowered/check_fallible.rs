@@ -58,23 +58,11 @@ impl CheckState {
         if signature.config.is_empty() { return; }
         #[allow(unused_mut)] let mut options: Vec<(String, String)> = vec![];
         for option in lowered_options(contract) {
-            if option.default.starts_with("\"") && a_plain_string(&option.ty) {
-                options.push((nikaia_std::block::Text::from(option.name.to_string()), format!("String::from({})", option.default)));
-                continue;
-            }
             if option.default.ends_with(".start()") && a_text_pos(&option.ty) {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("nikaia_std::text::Pos::START")));
                 continue;
             }
-            if option.default == "null" {
-                options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("None")));
-                continue;
-            }
-            if option.default == SOURCE_HERE_DEFAULT && source_optional(&option.ty) {
-                options.push((nikaia_std::block::Text::from(option.name.to_string()), format!("Some({})", option.default)));
-                continue;
-            }
-            options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));
+            options.push((nikaia_std::block::Text::from(option.name.to_string()), option_left_out(&option.default, &option.ty)));
         }
         if options.is_empty() { return; }
         let key = (on, nikaia_std::block::Text::from(world.words.resolve(method).to_string())); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
