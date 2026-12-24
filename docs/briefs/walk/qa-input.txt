@@ -1,0 +1,26 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/walk/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 980 (ledger 978), overflow 999 (ledger 998)
+  check_steps.nika index 2 (ledger 0), overflow 1 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+89d3ef38b8 The lambda after `async`, and the block of `async(on: s) { … }`, has its own place in the span table
+5365a60c48 Known defect: the lambda after `async` has no place of its own (#5038)
+7e3e6d2376 `nikaia check --walk FILE` prints the checker's way through a program as JSON (ADR-check-walk-v1 D1, D2, D4, D5)
+c09357df22 `check --walk` says what each pass was for and which ran at the same time
+09b97ab0c3 Decide `check --walk`: the checker's way through a program as JSON
+
+Briefs and reports of this batch (docs/briefs/walk/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/walk/issue-5021.md
+/home/user/Nikaia/docs/briefs/walk/issue-5021.md.report.md
+/home/user/Nikaia/docs/briefs/walk/issue-5038.md
+/home/user/Nikaia/docs/briefs/walk/issue-5038.md.report.md
