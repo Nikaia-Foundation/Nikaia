@@ -1005,8 +1005,9 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             );
         }
         Command::LowerStd { sysroot } => {
-            // **`lower-std` walks every file afresh** (ADR-prover-loops-v1
-            // D19): the books it writes are the walk's of this compiler.
+            // **`lower-std` takes no walk another walker kept**
+            // (ADR-prover-loops-v1 D19): the books it writes are the walk's
+            // of this compiler. Its own it keeps apart (`bounds::walk_as`).
             nikaia::bounds::walk_afresh();
             return lower_std(sysroot.clone());
         }

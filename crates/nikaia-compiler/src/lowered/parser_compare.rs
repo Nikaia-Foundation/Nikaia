@@ -91,6 +91,29 @@ pub fn parser_compare_piece(files: &[(String, String)], piece: &str) -> Vec<Stri
     lines
 }
 
+#[allow(non_snake_case)]
+#[allow(dead_code, unused_assignments, unused_mut)]
+pub fn parser_compare_piece__owned(files: Vec<(String, String)>, piece: &str) -> Vec<String> {
+    let mut lines: Vec<String> = vec![];
+    lines = { fn __nikaia_rebuilt<T, U>(from: nikaia_std::block::List<T>, make: impl FnMut(T) -> U) -> nikaia_std::block::List<U> { if from.is_outside() { ::std::vec::Vec::from(from).into_iter().map(make).collect::<::std::vec::Vec<U>>().into() } else { from.into_iter().map(make).collect() } } __nikaia_rebuilt(files, |__nikaia_owned| {
+        let (_, source) = &__nikaia_owned;
+        match piece {
+            "tokens" => pg_render(source),
+            "count" => pg_count(source),
+            "exponent" => parser_compare_literal(source, piece),
+            "segment" => parser_compare_literal(source, piece),
+            "g_builtin" => parser_compare_literal(source, piece),
+            "f_text" => parser_compare_literal(source, piece),
+            "f_spec" => parser_compare_literal(source, piece),
+            "float" => parser_compare_literal(source, piece),
+            "number" => parser_compare_literal(source, piece),
+            "negative" => parser_compare_literal(source, piece),
+            _ => pg_head(piece, source),
+        }
+    }) };
+    lines
+}
+
 pub(crate) fn parser_compare_literal(source: &str, piece: &str) -> String {
     match parser_compare_entry(source, piece) {
         Ok(value) => value,
