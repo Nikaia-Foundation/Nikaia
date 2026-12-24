@@ -917,7 +917,7 @@ those that do are tried on the rest of the input, again and again, each taking
 the value so far as its first element, until none matches. So the rule needs
 at least one alternative that does not begin with it. A rule that comes back to
 itself at its start through another rule (`a` begins with `b`, and `b` with
-`a`) is refused while building: write the operators of one precedence as
+`a`) is refused with `NK1414`, as is one without such an alternative: write the operators of one precedence as
 alternatives of one rule, and let that rule name the next precedence. Left
 recursion through a rule that takes values is not decided
 ([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md)).
