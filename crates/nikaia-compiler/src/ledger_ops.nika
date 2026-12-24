@@ -120,9 +120,9 @@ pub fn absorb_into(
 	for (field, holds) in other.code_locks {
 		let (head, _) = field.split_once(".") ?? (field, "")
 		if qualified && declared.contains(head) {
-			ledger.code_locks.insert(f"{prefix}::{field}", holds.clone())
+			ledger.code_locks.insert(f"{prefix}::{field}", holds)
 		} else {
-			ledger.code_locks.insert(field.clone(), holds.clone())
+			ledger.code_locks.insert(field.clone(), holds)
 		}
 	}
 	for (field, set) in other.code_throws {
@@ -200,6 +200,11 @@ pub fn absorb_into(
 			// two in other orders that no `?` converts between (#3007).
 			fails.sort()
 			entry.fails_with = fails
+		}
+		// **An owned version is its own package's to call** (ADR-views-v5 D36):
+		// what another package's ledger does not spell, no call reads here.
+		if qualified {
+			entry.rebuilds = []
 		}
 		ledger.functions.insert(key_under(name, prefix, qualified), entry)
 	}
@@ -390,7 +395,7 @@ fn widen(mut ledger: Ledger, name: String, types: ref collections::BTreeSet[Stri
 }
 
 /// **A default's type names, under the name a caller writes them with**
-/// (ADR-318 D3): `Point { x: 1, y: 2 }` in `geo`'s ledger is
+/// (ADR-option-default-v1 D3): `Point { x: 1, y: 2 }` in `geo`'s ledger is
 /// `geo::Point { x: 1, y: 2 }` to a consumer, as its option's type is
 /// `geo::Point`. A word the package declares as a type, outside a string and
 /// not already after a `::`, is the one that changes.

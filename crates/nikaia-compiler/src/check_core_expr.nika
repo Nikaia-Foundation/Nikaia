@@ -1184,6 +1184,10 @@ fn check_core_expr_variable[H: CheckHost](
 		let ty: Ty = found ?? Ty::Unknown
 		state.declared_use(expr, CheckDeclared::Binding(state.binding_id(name) ?? -1))
 		state.a_read(expr, name, span)
+		if is_text_type(ty) && state.binding(name)?.literal != null
+			&& !(state.binding(name)?.written_mut ?? true) {
+				state.flow.literal_reads.insert(node_key(expr))
+			}
 		// **A `let mut` view of a number is the `&mut` of it** (#976): every
 		// mention reads through it.
 		if state.a_mut_view_name(world, expr) && a_copy_by_value(unviewed_type(ty)) {
@@ -1230,7 +1234,7 @@ fn check_core_expr_variable[H: CheckHost](
 	}
 	if check_core_call_the_prelude_claim(state, world, expr, "assume") {
 		state.an_assert_of_another_shape(
-			"`assume` is a function, and is called: write `unsafe { assume(cond) }`",
+			f"`assume` is a function, and is called: write `unsafe {{ assume(cond) }}`",
 			span,
 		)
 		return Ty::Unknown
@@ -1332,6 +1336,11 @@ fn check_core_expr_path(
 		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")
 		if as_value != null {
 			let key = f"{ty}::{member}"
+			// **Its callers are no longer all in sight** (ADR-351 D4).
+			let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE)
+				?? CheckStoredCode::empty()
+			entry.free.insert(key.clone())
+			state.stored_code.insert(AS_VALUE.clone(), entry)
 			if !state.facts.functions_as_values.contains_key(key) {
 				state.facts.functions_as_values.insert(key, span.clone())
 			}
@@ -1505,7 +1514,15 @@ fn check_core_expr_throw[H: CheckHost](
 		match thrown {
 			Ty::Unknown | Ty::OpenInteger => {},
 			else => {
-				guarded.thrown.insert(thrown.text())
+				// **One of several is each of them** (#3846): `throw error`
+				// in a handler several errors arrive at passes on any.
+				let several = several_errors_of(thrown)
+				for each in several {
+					guarded.thrown.insert(each.text())
+				}
+				if several.is_empty() {
+					guarded.thrown.insert(thrown.text())
+				}
 			},
 		}
 		state.flow.guarded = guarded
@@ -1535,7 +1552,7 @@ fn check_core_expr_one_entry(state: ref CheckState, name: String) -> bool {
 
 /// **A `dsl` block.** A package where a grammar stands is `NK1228`; a block
 /// over a grammar this program declares is run while the program is built
-/// (Part II 10.5, ADR-database-v1 D20, #518); `dsl html` builds a `String` (#505) and
+/// (Part II 10.5, ADR-database-v2 D20, #518); `dsl html` builds a `String` (#505) and
 /// a statement with `:name` holes is its own text (ADR-grammar-build-time-v1 D12).
 fn check_core_expr_dsl[H: CheckHost](
 	mut state: CheckState,

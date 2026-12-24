@@ -1,0 +1,18 @@
+fine 1
+told boom 2
+told bad three
+boom 2
+  raised at check
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+bad three
+boom 2
+  raised at check
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+boom 2
+  raised at check
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+at 1
+at 2
+boom
+at 3
+bad three

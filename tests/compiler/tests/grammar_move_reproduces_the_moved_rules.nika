@@ -24,7 +24,7 @@ fn root() -> String throws {
 
 fn main() throws {
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
 	let tool = fs::Root::Dir(f"{repo}/tools/grammar_move")
 	fs::create_dir("src", tmp)
@@ -40,7 +40,7 @@ fn main() throws {
 		f"{repo}/crates/nikaia-compiler/src/parser_grammar.nika",
 		f"{repo}/crates/nikaia/src/parser/mod.rs",
 	]
-	let out = process::command(nikaia, args).dir(tmp.path().display() ?? "").run()
+	let out = process::command(nikaia, args).dir(tmp.path().display()).run()
 	println(f"exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.starts_with("--- ") {

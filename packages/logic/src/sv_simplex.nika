@@ -574,7 +574,7 @@ fn sv_sx_multipliers(parts: ref Vec[SvPart]) -> SvMult? {
 			m = m.checked_neg() ?? return null
 		}
 		if m != 0 {
-			sources.push(p.src.clone())
+			sources.push(p.src)
 			ms.push(m)
 		}
 	}
@@ -960,8 +960,8 @@ impl SvSimplex {
 		if reading.upper {
 			let side = SvSide {
 				set: true,
-				value: reading.value.clone(),
-				src: src.clone(),
+				value: reading.value,
+				src: src,
 				scale: reading.scale,
 			}
 			let done = self.tighten(v, true, side, book)
@@ -975,8 +975,8 @@ impl SvSimplex {
 		if reading.lower {
 			let side = SvSide {
 				set: true,
-				value: reading.value.clone(),
-				src: src.clone(),
+				value: reading.value,
+				src: src,
 				scale: reading.scale,
 			}
 			return self.tighten(v, false, side, book)
@@ -1012,7 +1012,7 @@ impl SvSimplex {
 		self.stamp += 1
 		self.bound_at[v] = self.stamp
 		self.gcd_var(v)
-		let value = side.value.clone()
+		let value = side.value
 		if upper {
 			self.upper[v] = side
 		} else {
@@ -1761,7 +1761,7 @@ impl SvSimplex {
 				self.var_atoms[seen.var].push(a)
 			}
 		}
-		self.views[at] = seen.clone()
+		self.views[at] = seen
 		return seen
 	}
 
@@ -2160,7 +2160,7 @@ impl SvSimplex {
 		let mut i = 0
 		while i < row.cols.len() {
 			let v = row.cols[i]
-			let a = row.ks[i].clone()
+			let a = row.ks[i]
 			i += 1
 			let mut upper = !at.below
 			let mut weight = a.neg()
@@ -2172,7 +2172,7 @@ impl SvSimplex {
 			if !side.set {
 				return self.big_unknown()
 			}
-			sources.push(side.src.clone())
+			sources.push(side.src)
 			weights.push(weight)
 			scales.push(side.scale)
 			negs.push(!upper)
@@ -2192,7 +2192,7 @@ impl SvSimplex {
 				m = m.neg()
 			}
 			if m.sign() != 0 {
-				kept.push(sources[i].clone())
+				kept.push(sources[i])
 				big_ms.push(m)
 			}
 			i += 1
@@ -3150,7 +3150,7 @@ impl SvSimplex {
 		let a_hold = split_c.lits[0]
 		let a_fail = split_c.lits[1]
 		let mut clauses: Vec[SvClause] = []
-		for (side, f, weights) in [(s1, f0.clone(), side1), (s2, rest.clone(), side2)] {
+		for (side, f, weights) in [(s1, f0, side1), (s2, rest, side2)] {
 			let mut parts: Vec[SvPart] = [
 				SvPart {
 					src: SvSrc::Lit(a_fail),
@@ -3836,7 +3836,7 @@ impl SvSimplex {
 						i += 1
 					}
 				}
-				let value = sv_delta(sv_int(sum), sv_int(0))
+				let value = sv_delta(sv_int(sum), SV_ZERO)
 				if lo.set && sv_delta_cmp(value, lo.value) < 0 {
 					return false
 				}
@@ -4383,7 +4383,7 @@ fn sv_cube_test_run(atoms: Vec[SvAtom], cube: bool) -> String {
 // the shrunk one's (`2x - 3y > 3/2`) rounds to a point that holds both.
 test "the unit cube test rounds a point of the shrunk relaxation into a model" {
 	let atoms = [sv_simplex_test_le([-2, 3], 1), sv_simplex_test_le([2, -3], -50)]
-	let on = sv_cube_test_run(atoms.clone(), true)
+	let on = sv_cube_test_run(atoms, true)
 	let off = sv_cube_test_run(atoms, false)
 	assert(on == "consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps")
 	assert(off == "consistent, x = -1, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps")
@@ -4399,7 +4399,7 @@ test "an empty cube writes nothing to the log and the check goes on as without i
 		sv_simplex_test_le([-2, 2], -1),
 		sv_simplex_test_le([2, 1], -2),
 	]
-	let on = sv_cube_test_run(atoms.clone(), true)
+	let on = sv_cube_test_run(atoms, true)
 	let off = sv_cube_test_run(atoms, false)
 	assert(on == "consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 1, log of 9 steps")
 	assert(off == "consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 0, log of 9 steps")
@@ -4409,7 +4409,7 @@ test "an empty cube writes nothing to the log and the check goes on as without i
 // without a cut or a split.
 test "the unit cube test finds a model along an unbounded direction" {
 	let atoms = [sv_simplex_test_le([-2, 2], 1)]
-	let on = sv_cube_test_run(atoms.clone(), true)
+	let on = sv_cube_test_run(atoms, true)
 	let off = sv_cube_test_run(atoms, false)
 	assert(on == "consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps")
 	assert(off == "consistent, x = 0, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps")

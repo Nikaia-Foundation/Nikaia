@@ -69,7 +69,9 @@ nikaia run benches/brc/brc.nika -- 1000000 --tsv  # the rows of the daily histor
   --release` (`opt-level = 3`, no overflow checks). Nikaia's is a project
   built with `nikaia build` at `opt-level = 3`, no debug assertions; it keeps
   the overflow checks the language promises. **Neither side uses link-time
-  optimisation.**
+  optimisation**, and both link glibc statically: a Nikaia program does so by
+  default (ADR-static-link-v1), the Rust ones by
+  `-C target-feature=+crt-static`.
 * **Safe and unsafe Nikaia.** Every Nikaia program is counted as it is
   built by default (ADR-prover-checks-v2 D11): a check the compiler proved
   is left out, and a check it did not prove stays. **Safe** is a program
@@ -96,11 +98,11 @@ nikaia run benches/brc/brc.nika -- 1000000 --tsv  # the rows of the daily histor
   scheduled.
 * **The CPU level** is `x86-64` (SSE2), the default on both sides. The
   `x86-64-v3` builds (AVX2, BMI2, SSE 4.2) are AI variant 2 with
-  `RUSTFLAGS="-C target-cpu=x86-64-v3"` and the Nikaia programs with
+  `-C target-cpu=x86-64-v3` in `RUSTFLAGS` and the Nikaia programs with
   `nikaia build --cpu=x86-64-v3`, at the same unit counts.
 * **The human-written programs** are built by `human/build.sh` at the
   bench's settings (`opt-level = 3`, no LTO, `panic = "unwind"`, 1 and 16
-  units, `x86-64` and `x86-64-v3`), overriding their projects' profiles, and
+  units, `x86-64` and `x86-64-v3`, glibc linked statically), overriding their projects' profiles, and
   once as their authors build them. lehuyduc's C++ is built with its
   authors' `g++ -O3 -std=c++17` at `x86-64-v3` (it is AVX2 throughout and
   does not compile for `x86-64`), its thread count compiled in; a single
@@ -110,7 +112,7 @@ nikaia run benches/brc/brc.nika -- 1000000 --tsv  # the rows of the daily histor
   count is the total work. sheplu's thread count is set to the core count,
   its own default being 8. The authors' own build is `target-cpu=native`,
   which callgrind cannot run where `native` has AVX-512; their profile at
-  `x86-64-v3` is counted instead.
+  `x86-64-v3`, linked statically like the rest, is counted instead.
 * **Length in tokens**, by [`scripts/tokens.nika`](../../scripts/tokens.nika),
   the same rule for both languages: identifiers, keywords, numbers, literals
   and operators count, comments and whitespace do not, `use` lines do. Each
@@ -140,7 +142,8 @@ has the same hint: `naive.rs` and `naive.nika`; `ai1.rs` and
 A hint stays where it is not worse on the 413-station input. Each program
 was counted with and without the hint by callgrind (`--cache-sim=yes
 --branch-sim=yes`), on 1 000 000 rows, at 16 codegen units and `x86-64`,
-on one core (2026-12-13, Nikaia at 06c2f960e). The table gives the whole
+on one core (2026-12-13, Nikaia at 06c2f960e, every program still linked
+dynamically). The table gives the whole
 run's counts, without the hint, then with it. "D1 misses" are first-level
 data misses, reads and writes. "LL misses" are last-level misses,
 instructions and data. "Mispredicted" counts conditional and indirect

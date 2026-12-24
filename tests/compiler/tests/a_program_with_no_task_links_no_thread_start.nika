@@ -22,7 +22,7 @@ fn toolchain() -> String throws {
     return "target/fast/nikaia"
 }
 
-fn imported(dir: ref String, name: ref String, symbol: ref String) -> String throws {
+fn imported(dir: String, name: String, symbol: String) -> String throws {
     let found = process::command("sh", ["-c", f"nm -D --undefined-only {dir}/{name}/target/nikaia/bin/{name} | grep -c '{symbol}@'"]).run()
     return found.stdout.trim().clone()
 }

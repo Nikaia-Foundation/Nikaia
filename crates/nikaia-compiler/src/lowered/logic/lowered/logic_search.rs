@@ -26,6 +26,21 @@ impl LgBranch {
     }
 }
 
+pub(crate) fn lg_pairs_broken(query: &LgDeferred, values: &collections::BTreeMap<String, i64>) -> i64 {
+    let mut index: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
+    let mut read: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
+    for (id, row) in query.rows.iter() {
+        let at = lg_value_under(row, values);
+        if at.is_some() { index.insert(*id, nikaia_std::index::or(at, || 0)); }
+        read.insert(*id, nikaia_std::index::or(values.get(nikaia_std::index::as_text(&(lg_read_name(*id)))), || 0));
+    }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match query.pairs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&pair| {
+        let x = index.get(&pair.a);
+        let y = index.get(&pair.b);
+        x.is_none() || y.is_none() || x.unwrap() == y.unwrap() && read.get(&pair.a) != read.get(&pair.b)
+    }) as i64; } __nikaia_count } } })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LgWork {
     pub(crate) n: i64,
@@ -54,18 +69,22 @@ pub(crate) fn lg_or_kept(indexed: &LgIndexed, n: i64, values: &collections::BTre
     false
 }
 
-#[inline(always)]
 pub(crate) fn lg_atom_kept(atom: &LgLin, values: &collections::BTreeMap<String, i64>) -> bool {
-    let mut sum = atom.constant;
-    for (name, k) in atom.terms.iter() {
-        let k = *k;
-        let product = match k.checked_mul(nikaia_std::index::or(values.get(nikaia_std::index::as_text(&name)), || 0)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        sum = match sum.checked_add(product) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    }
+    let sum = match lg_value_under(atom, values) { Some(__nikaia_value) => __nikaia_value, None => return false };
     sum <= 0
 }
 
 #[inline(always)]
+pub(crate) fn lg_value_under(row: &LgLin, values: &collections::BTreeMap<String, i64>) -> Option<i64> {
+    let mut sum = row.constant;
+    for (name, k) in row.terms.iter() {
+        let k = *k;
+        let product = match k.checked_mul(nikaia_std::index::or(values.get(nikaia_std::index::as_text(&name)), || 0)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        sum = match sum.checked_add(product) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    }
+    Some(sum)
+}
+
 pub(crate) fn lg_branch_refuted(state: &LgBranch, refutation: &LgRefutation) -> LgSearched {
     let mut relies: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let mut steps: Vec<LgStep> = vec![];
@@ -82,7 +101,6 @@ pub(crate) fn lg_branch_refuted(state: &LgBranch, refutation: &LgRefutation) -> 
     LgSearched::Done { certificate: LgCertificate::Refuted(LgRefutation { steps }), relies }
 }
 
-#[inline(always)]
 pub(crate) fn lg_next_split(indexed: &LgIndexed, state: &LgBranch, open: &[bool]) -> i64 {
     let mut at: i64 = 0;
     let mut index: i64 = 1;
@@ -103,10 +121,15 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
     work.n += 1;
     if work.n > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
     let closed = lg_contradictory_at(&indexed.atoms, &state.held_atoms, budget);
+    lg_search_closed(indexed, state, &closed, budget, work)
+}
+
+pub(crate) fn lg_search_closed(indexed: &LgIndexed, state: &LgBranch, closed: &LgClosed, budget: &LgBudget, work: &mut LgWork) -> LgSearched {
     let mut open: Vec<bool> = vec![];
     match closed {
-        LgClosed::Refuted(ref refutation) => { return lg_branch_refuted(state, refutation); },
-        LgClosed::Consistent { found, ref values } => {
+        LgClosed::Refuted(refutation) => { return lg_branch_refuted(state, refutation); },
+        LgClosed::Consistent { found, values } => {
+            let found = *found;
             if state.open_ors.is_empty() { return LgSearched::Consistent { found, values: values.copy_owned() }; }
             if found {
                 let mut broken: i64 = 0;
@@ -120,7 +143,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
                 if broken > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
             }
         },
-        LgClosed::Unknown(why) => { return LgSearched::Unknown(why.clone()); },
+        LgClosed::Unknown(why) => { return LgSearched::Unknown(*why); },
     }
     let at = lg_next_split(indexed, state, &open);
     let mut rest = LgBranch { held_atoms: state.held_atoms.copy_owned(), held_why: state.held_why.copy_owned(), open_ors: vec![], open_why: vec![] };
@@ -140,7 +163,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
     let mut why = brought.copy_owned();
     why.insert(disjunction);
     let mut cases: Vec<LgCertificate> = vec![];
-    let mut reliance = brought.copy_owned();
+    let mut reliance = brought;
     for alternative in (*(&indexed.ors[nikaia_std::index::at(disjunction)])).iter() {
         let mut branch = LgBranch { held_atoms: rest.held_atoms.copy_owned(), held_why: rest.held_why.copy_owned(), open_ors: rest.open_ors.copy_owned(), open_why: rest.open_why.copy_owned() };
         branch.absorb(alternative, &why);
@@ -155,7 +178,7 @@ pub(crate) fn lg_search(indexed: &LgIndexed, state: &LgBranch, budget: &LgBudget
                 cases.push(certificate.clone());
             },
             LgSearched::Consistent { found, ref values } => { return LgSearched::Consistent { found, values: values.copy_owned() }; },
-            LgSearched::Unknown(why_not) => { return LgSearched::Unknown(why_not.clone()); },
+            LgSearched::Unknown(why_not) => { return LgSearched::Unknown(why_not); },
         }
     }
     LgSearched::Done { certificate: LgCertificate::Split { disjunction, cases }, relies: reliance }
@@ -175,22 +198,53 @@ pub(crate) fn lg_refuted(arena: &TermArena, facts: &[i64], goal: i64, values: &c
     None
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub fn lg_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> LgAnswer {
-    let mut why = lg_why();
-    let read = lg_indexed(arena, facts, goal, &mut why);
-    if read.is_none() { return LgAnswer::Unknown { why: why.unknown.clone() }; }
-    let indexed = match read { Some(__nikaia_value) => __nikaia_value, None => return LgAnswer::Unknown { why: LgUnknown::NoContradiction } };
+pub(crate) fn lg_first_branch(indexed: &LgIndexed) -> LgBranch {
     let mut state = LgBranch { held_atoms: vec![], held_why: vec![], open_ors: vec![], open_why: vec![] };
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
     state.absorb(&indexed.top, &none);
+    state
+}
+
+pub(crate) fn lg_search_deferred(query: &mut LgDeferred, budget: &LgBudget, work: &mut LgWork) -> LgSearched {
+    let first = lg_first_branch(&query.indexed);
+    let closed = lg_contradictory_at(&query.indexed.atoms, &first.held_atoms, budget);
+    match closed {
+        LgClosed::Consistent { found: true, ref values } => {
+            let split = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match first.open_ors.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&one| { !lg_or_kept(&query.indexed, one, values) }) as i64; } __nikaia_count } } });
+            let broken = split + lg_pairs_broken(&query, values);
+            if broken == 0 { return LgSearched::Consistent { found: true, values: values.copy_owned() }; }
+            if broken > budget.cases { return LgSearched::Unknown(LgUnknown::TooManyCases); }
+        },
+        LgClosed::Consistent { .. } => { },
+        _ => { return lg_search_closed(&query.indexed, &first, &closed, budget, work); },
+    }
+    let mut why = lg_why();
+    for pair in query.pairs.iter() {
+        let pair = *pair;
+        let made = match lg_congruent(&pair, &query.rows, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return LgSearched::Unknown(why.unknown.clone()) };
+        ({ let __nikaia_arg0 = query.indexed.items(made); query.indexed.top.extend(__nikaia_arg0) });
+    }
+    work.n += 1;
+    lg_search_closed(&query.indexed, &lg_first_branch(&query.indexed), &closed, budget, work)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_check(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> LgAnswer {
     let mut work = LgWork { n: 0 };
-    let found = lg_search(&indexed, &state, budget, &mut work);
+    let deferred = lg_deferred(arena, facts, goal);
+    let found = match deferred {
+        None => {
+            let mut why = lg_why();
+            let indexed = match lg_indexed(arena, facts, goal, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return LgAnswer::Unknown { why: why.unknown } };
+            lg_search(&indexed, &lg_first_branch(&indexed), budget, &mut work)
+        },
+        Some(query) => { let mut query = query; lg_search_deferred(&mut query, budget, &mut work) },
+    };
     match found {
         LgSearched::Done { ref certificate, .. } => LgAnswer::Proved { certificate: certificate.clone() },
         LgSearched::Consistent { found, ref values } => lg_consistent_answer(arena, facts, goal, found, values),
-        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not.clone() },
+        LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not },
     }
 }
 
@@ -430,7 +484,7 @@ pub fn lg_replay(indexed: &LgIndexed, branch: &LgChecking, refutation: &LgRefuta
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if !made.is_empty() {
-        let last = (*unsafe { nikaia_std::proven::read(&made, (nikaia_std::proven::sub::<i64>(made.len() as i64, 1)) as usize) }).clone();
+        let last = unsafe { nikaia_std::proven::read(&made, (nikaia_std::proven::sub::<i64>(made.len() as i64, 1)) as usize) };
         if last.terms.is_empty() && last.constant > 0 { return None; }
     }
     Some(LgRejected::NotAContradiction { case })

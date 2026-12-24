@@ -2,7 +2,7 @@
 //
 // `std::task`'s admission, written in Nikaia: what the runtime counts for a
 // strategy, what a strategy answers, the trait a program implements and
-// `std`'s strategy, `Adaptive` (ADR-async-v7 D18, D51; ADR-326 D2). The
+// `std`'s strategy, `Adaptive` (ADR-async-v7 D18, D51; ADR-net-serve-v1 D9). The
 // runtime is Rust, in `tasks.rs`, which includes what this lowers to: it
 // counts and reads the clock and decides nothing (ADR-platform-layer-v1).
 

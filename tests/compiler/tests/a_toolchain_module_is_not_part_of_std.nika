@@ -57,8 +57,8 @@ fn findings(ledger: String, modules: Vec[(String, String)]) -> Vec[String] {
 		let (stem, rest) = key.split_once("::") ?? ("", "")
 		if rest.is_empty() { continue }
 		let (name, _) = rest.split_once("::") ?? (rest, "")
-		for (module, source) in modules.clone() {
-			if module == stem && declares(source, name.clone()) { out.push(key.clone()) }
+		for (module, source) in modules {
+			if module == stem && declares(source, name) { out.push(key.clone()) }
 		}
 	}
 	return out

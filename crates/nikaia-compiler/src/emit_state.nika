@@ -78,6 +78,9 @@ pub struct EmitState {
 	/// The names a loop of this file calls where at most two places call
 	/// them (#3208, `emit_holes_loop_callees`).
 	pub loop_callees: collections::BTreeSet[String],
+	/// **The package has other files**, which may call a function of this
+	/// one (ADR-views-v5 D36, `emit_owned_version`).
+	pub files_beside: bool,
 	/// The structs this file declares.
 	pub structs: collections::BTreeSet[String],
 	/// The structs the files beside it declare, by name.
@@ -222,6 +225,10 @@ pub struct EmitState {
 	/// **The package is offered to Rust** (`artifact = "rust-library"`,
 	/// ADR-393 D1): its error sums are `pub`, as `std`'s are (#1447).
 	pub offered_to_rust: bool,
+	/// **The file holds a library's grammar copied for its caller**
+	/// (ADR-specialization-1 D9, #3583): another file walks its `@stream`
+	/// entries, as another package walks a `pub` grammar's.
+	pub a_copy: bool,
 	/// **Every item is `pub`** (ADR-403 D4): the package as it is lowered for
 	/// its own `tests/` programs, which reach its private names.
 	pub every_item_public: bool,
@@ -303,7 +310,7 @@ pub struct EmitWalk {
 	/// there owns what it captures (`emit_arg_future`).
 	pub in_a_pausing_kept_lambda: i64,
 	/// **How many of the program's own `unsafe` blocks the walk is inside**
-	/// (ADR-c-boundary-v1 D3, #3628): a proved operation there opens no
+	/// (ADR-c-boundary-v2 D3, #3628): a proved operation there opens no
 	/// second `unsafe`, which `rustc` would call unnecessary. It is the walk's,
 	/// not a buffer's, since the emitter writes a block's parts into buffers
 	/// of their own.
@@ -435,6 +442,15 @@ pub struct EmitWalk {
 	/// `__here`** (#3865): a box is cut in it, and a call to another of
 	/// `here_functions` hands it on.
 	pub here_block: bool,
+	/// **The parameter the function being written takes by value**, where it
+	/// is an owned version (ADR-views-v5 D36, #4760); "" in every other.
+	pub owned_param: String,
+	/// **The arguments handed to an owned version by the calls being
+	/// written**, by their nodes (D36): each is moved, not lent.
+	pub owned_arguments: collections::BTreeSet[i64],
+	/// The result's node in the `push` that ends an owned version's walk,
+	/// which is written as what it pushes; `-1` elsewhere.
+	pub owned_push: i64,
 	/// **The call being written is a `par_iter` fold of failing elements**
 	/// (ADR-async-v7 D26, D29, #3104): `emit_core_args` wraps its three
 	/// lambdas to carry each element's `Result`; taken there.
@@ -542,6 +558,10 @@ pub struct EmitWalk {
 	/// 8.2, #987): set by a block's loop for a statement that is not its
 	/// tail, so the block can finish the cell at its end.
 	pub async_keeps: bool,
+	/// **The block being written cuts into regions of its own** (ADR-327
+	/// D21): it opened with a `block::Lives`, so a `let` of `turn_regions`
+	/// in it is cut into its region.
+	pub turn_lives: bool,
 	/// The cells of rests the statement being written asked for, declared
 	/// before it once it is written.
 	pub async_kept: Vec[String],
@@ -734,6 +754,9 @@ impl EmitWalk {
 			boxed_placed: false,
 			boxed_turned: false,
 			here_block: false,
+			owned_param: "",
+			owned_arguments: collections::BTreeSet(),
+			owned_push: -1,
 			kept_fold: false,
 			method_callee: null,
 			hoisted_args: null,
@@ -755,6 +778,7 @@ impl EmitWalk {
 			async_pending: [],
 			async_handles: collections::BTreeMap(),
 			async_keeps: false,
+			turn_lives: false,
 			async_kept: [],
 			async_rests: [],
 			async_body_ret: null,

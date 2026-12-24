@@ -164,7 +164,7 @@ pub fn lg_write_int(value: i64, mut out: String) {
     }
 }
 
-fn lg_write_binary(op: ref String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String) {
+fn lg_write_binary(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String) {
     out.push_str("(")
     out.push_str(op)
     out.push_str(" ")
@@ -174,7 +174,7 @@ fn lg_write_binary(op: ref String, arena: ref TermArena, a: i64, b: i64, shape: 
     out.push_str(")")
 }
 
-fn lg_write_joined(op: ref String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String) {
+fn lg_write_joined(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String) {
     out.push_str("(")
     out.push_str(op)
     out.push_str(" ")
@@ -358,7 +358,7 @@ impl LgNormal {
         return LgModel { values: values }
     }
 
-    fn original(ref self, name: ref String) -> String {
+    fn original(ref self, name: String) -> String {
         if name.starts_with("v") {
             let digits = (name.strip_prefix("v") ?? "").clone()
             let mut plain = !digits.is_empty()
@@ -414,7 +414,7 @@ struct LgParsed {
 }
 
 /// `lg_certificate_text` read back, or nothing for text it did not write.
-pub fn lg_certificate_of(text: ref String) -> LgCertificate? sync {
+pub fn lg_certificate_of(text: String) -> LgCertificate? sync {
     let parsed = lg_certificate_from(text) ?? return null
     if parsed.rest.is_empty() {
         return parsed.certificate.clone()
@@ -422,7 +422,7 @@ pub fn lg_certificate_of(text: ref String) -> LgCertificate? sync {
     return null
 }
 
-fn lg_certificate_from(text: ref String) -> LgParsed? {
+fn lg_certificate_from(text: String) -> LgParsed? {
     if text.starts_with("R(") {
         let rest = (text.strip_prefix("R(") ?? "").clone()
         let end = rest.find(")") ?? return null
@@ -459,7 +459,7 @@ fn lg_certificate_from(text: ref String) -> LgParsed? {
 }
 
 /// A number of `usize`'s kind: digits.
-fn lg_number(word: ref String) -> i64? {
+fn lg_number(word: String) -> i64? {
     let n = text::parse_i64(word) ?? return null
     if n < 0 {
         return null
@@ -467,7 +467,7 @@ fn lg_number(word: ref String) -> i64? {
     return n
 }
 
-fn lg_step_of(word: ref String) -> LgStep? {
+fn lg_step_of(word: String) -> LgStep? {
     if word.starts_with("h") {
         return LgStep::Hypothesis(lg_number((word.strip_prefix("h") ?? "").clone()) ?? return null)
     }
@@ -502,7 +502,7 @@ pub fn lg_model_text(model: ref LgModel) -> String sync {
 }
 
 /// `lg_model_text` read back.
-pub fn lg_model_of(text: ref String) -> LgModel? sync {
+pub fn lg_model_of(text: String) -> LgModel? sync {
     let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
     if text != "-" {
         for pair in text.split(",") {

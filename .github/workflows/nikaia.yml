@@ -22,6 +22,15 @@ name: Nikaia
 # `ci/<lane>` branch first and to `develop` on green; such a run still counts
 # (`changes`, *Tested on a ci/ branch*: the develop run then goes straight to
 # `promote`), and the `ci/**` trigger stays for a test run by hand.
+#
+# **`ci/integrator` lands by itself** (owner, 2026-12-24): the integrator
+# pushes a whole package there, version and `CHANGELOG.md` included. When every
+# job passed, `promote` fast-forwards `develop` to exactly that commit, then
+# `stage` as after a push to `develop`, and closes the issues its commits
+# finish. The package is tested once: a push made with the workflow's token
+# starts no second run on `develop`. If `develop` moved meanwhile, nothing
+# lands and the run is red: merge it in and push again. Any other `ci/<name>`
+# branch is a trial run and lands nothing.
 on:
   push:
     branches: [develop, "ci/**"]
@@ -192,6 +201,26 @@ jobs:
           export PATH="$PWD/target/release:$PATH"
           cd tests/page-examples && nikaia test
 
+  # **The one name that says the whole run is green**: `develop`'s ruleset asks
+  # for this check, so a changed shard name does not change the ruleset. It
+  # always runs: a job that is skipped counts as passed for a required check.
+  tested:
+    needs: [changes, lint, suite, suite_arm64, examples]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job of this run passed or was not needed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "changes lint suite suite_arm64 examples: $RESULTS"
+          [ "$CHANGES" = success ] || exit 1
+          for r in $RESULTS; do
+            case $r in success | skipped) ;; *) exit 1 ;; esac
+          done
+
   # **`stage` moves only to a commit `develop` tested** (#437). Every job
   # above ran or was not needed, and none failed: `stage` is fast-forwarded to
   # this run's commit - never to `develop`'s tip, which may have moved on
@@ -199,11 +228,13 @@ jobs:
   # on it; that run moves `main` on, deploys the website and closes the
   # issues. A commit `stage` already has is left alone. A push that is not a
   # fast-forward is refused, so a commit that landed on `stage` some other way
-  # stops the promotion until `develop` has it.
+  # stops the promotion until `develop` has it. A run of `ci/integrator` moves
+  # `develop` to its commit first (header).
   promote:
-    needs: [changes, lint, suite, suite_arm64, examples]
+    needs: [changes, lint, suite, suite_arm64, examples, tested]
     if: >-
-      always() && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+      always() && github.event_name == 'push'
+      && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/ci/integrator')
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
       && needs.changes.outputs.superseded != 'true'
     runs-on: ubuntu-latest
@@ -216,6 +247,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # Never forced: a `develop` that moved on during the run holds commits
+      # this run did not test together with the package.
+      - name: Land the package on develop
+        id: land
+        if: github.ref == 'refs/heads/ci/integrator'
+        run: |
+          git fetch origin develop
+          old=$(git rev-parse origin/develop)
+          if git merge-base --is-ancestor "$GITHUB_SHA" "$old"; then
+            echo "develop already has $GITHUB_SHA"
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$old" "$GITHUB_SHA"; then
+            echo "::error::develop moved to $old during the run: nothing landed. Merge develop into the package and push it to ci/integrator again."
+            exit 1
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/develop"
+          echo "old=$old" >> "$GITHUB_OUTPUT"
 
       # **Once, while `main` lacks `stage.yml`**: GitHub dispatches only a
       # workflow the default branch holds, so this run promotes as before
@@ -263,6 +313,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run stage.yml --ref stage
+
+      # Issues close once their commit is on `develop` (owner, 2026-11-21); a
+      # push of the driver closes them itself, this landing has no driver.
+      # `stage.yml` closes at `main` what this step missed.
+      - name: Close the issues the package finishes
+        if: steps.land.outputs.old != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ steps.land.outputs.old }}
+        run: |
+          python3 scripts/fixed-issues.py "$OLD" "$GITHUB_SHA" |
+          while read -r number sha; do
+            if [ "$(gh issue view "$number" --json state --jq .state)" = OPEN ]; then
+              gh issue close "$number" --reason completed \
+                --comment "Fixed by $sha, now on \`develop\` (landed after CI passed)."
+              gh issue edit "$number" --remove-label wip || true
+            fi
+          done
 
   # The cheap checks, beside the suite's `build` rather than in front of the tests:
   # formatting, badges and clippy need no release build.

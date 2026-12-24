@@ -54,7 +54,7 @@ pub enum Ty {
 	/// `(A, B)`: a fixed number of parts and no name.
 	Tuple(Vec[Ty]),
 	/// **What the C boundary lends**
-	/// ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D5): `ref mut T`,
+	/// ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D5): `ref mut T`,
 	/// `ref Array[u8]` and `ref mut Array[u8]`, each a view that lives for the
 	/// call. A plain `ref T` is **not** this: it is `Named` with `view`.
 	Pointed {
@@ -351,7 +351,7 @@ fn unlent_each(params: ref Array[Ty]) -> Vec[Ty] {
 
 /// `ref mut Array[T]`, and not the pointer it lowers to. The `?` a nullable
 /// pointee carries comes out after the brackets, which is the spelling
-/// `Ty::parse` reads back (ADR-c-boundary-v1 D14).
+/// `Ty::parse` reads back (ADR-c-boundary-v2 D14).
 fn pointed(item: ref Ty, slice: bool, mutable: bool) -> String {
 	let mut out: String = "ref "
 	if mutable {
@@ -1029,7 +1029,7 @@ pub fn parse(written: String) -> Ty {
 	let viewed = a_view_of(trimmed)
 	let is_a_view = viewed != null
 	let marked: String = viewed ?? ""
-	// **The two boundary shapes are read before the `?`** (ADR-c-boundary-v1 D14): on a
+	// **The two boundary shapes are read before the `?`** (ADR-c-boundary-v2 D14): on a
 	// `ref mut T` or a `ref Array[T]` the trailing `?` is the pointee's.
 	if is_a_view {
 		let pointer = pointed_at(marked)
@@ -1198,10 +1198,10 @@ fn word_off(tail: String, word: String) -> String? {
 	return null
 }
 
-/// **What the C boundary lends, read out of its text** (ADR-c-boundary-v1 D5):
+/// **What the C boundary lends, read out of its text** (ADR-c-boundary-v2 D5):
 /// `ref mut T`, `ref Array[T]` and the two together. A plain `ref T` is not
 /// one: it is the view every other declaration writes. The `?` at the end is
-/// the pointee's (ADR-c-boundary-v1 D14).
+/// the pointee's (ADR-c-boundary-v2 D14).
 fn pointed_at(viewed: String) -> Ty? {
 	let mut rest: String = viewed.clone()
 	let mut mutable = false
@@ -1235,7 +1235,7 @@ fn pointed_at(viewed: String) -> Ty? {
 		return null
 	}
 	if !slice {
-		inner = rest.clone()
+		inner = rest
 	}
 	let item = parse(inner)
 	if absent {
@@ -1810,6 +1810,9 @@ pub struct Signature {
 	pub params: Vec[(String, Ty)],
 	/// The parameters written `mut` (ADR-views-v5 D3).
 	pub mutable: Vec[String],
+	/// **The handle parameters written `ref`** (ADR-c-boundary-v2 D20): a C
+	/// declaration's claim that the call only reads the handle.
+	pub reads: Vec[String],
 	/// The options it takes by name (Part I 5.1).
 	pub config: Vec[ConfigContract],
 	pub result: Ty?,
@@ -1832,6 +1835,7 @@ impl Signature {
 			bounds: [],
 			params: [],
 			mutable: [],
+			reads: [],
 			config: [],
 			result: null,
 			pos_from: [],
@@ -1886,6 +1890,8 @@ impl Signature {
 				}
 				if self.mutable.contains(name) {
 					inside.push_str("mut ")
+				} else if self.reads.contains(name) {
+					inside.push_str("ref ")
 				} else if said && keeps.contains(name) && marked_keep(ty) {
 					inside.push_str("keep ")
 				}
@@ -2042,7 +2048,8 @@ pub struct FnContract {
 	/// pushes `t.clone()` into `mut out`, `ts:out:` where it is one
 	/// `.clone()` of the whole into `out`. A caller that hands such a
 	/// parameter a value made for the call is warned. Worked out from the
-	/// body for this unit's own functions, with `keeps`; not spelled.
+	/// body with `keeps`, and written to the ledger for the callers in
+	/// another package.
 	pub copies_whole: Vec[String],
 	/// **The parameters its result is a copy of a run of** (ADR-views-v5
 	/// D35, #4059): `t,A,B,K` where the body copies `t[A..<B]` into a list
@@ -2051,9 +2058,18 @@ pub struct FnContract {
 	/// `@p` for a parameter `p`, `#n` for a whole number written out, or
 	/// `len` for `t.len()`; `K` is `incl` where the end is included. A
 	/// caller where no program could tell the copy from the run reads the
-	/// run in place and is warned (`NK2310`). Worked out from the body for
-	/// this unit's own functions, with `keeps`; not spelled.
+	/// run in place and is warned (`NK2310`). Worked out from the body with
+	/// `keeps`, and written to the ledger for the callers in another
+	/// package.
 	pub copies_run: Vec[String],
+	/// **The lent list its body rebuilds into its result** (ADR-views-v5 D36,
+	/// #4760): `xs` where the body walks `xs` once and hands back a list with
+	/// one element for each of its own, by a `for` that pushes or by
+	/// `xs.iter().map(…).collect()`. Such a function has an owned version
+	/// beside the lent one, which a call at the argument's last use takes
+	/// (`rebuilds_parameter`). Worked out from the body for this unit's own
+	/// functions, with `keeps`; not spelled.
+	pub rebuilds: Vec[String],
 	/// **The kept parameters only a value built in the body holds while it
 	/// stays there** (ADR-views-v5 D5, #3940): a struct, list or tuple
 	/// literal that never leaves the call. The Rust takes the value whole,
@@ -2203,6 +2219,7 @@ impl FnContract {
 			keeps: [],
 			copies_whole: [],
 			copies_run: [],
+			rebuilds: [],
 			held_whole: [],
 			at_once: [],
 			par_iter: [],
@@ -2266,7 +2283,7 @@ pub struct TypeContract {
 	/// **How a build-time value of a `std` type whose parts this compiler
 	/// cannot walk is written**: its constructor and the parts it takes,
 	/// `time::Duration::new(secs: u64, nanos: u32)`
-	/// ([ADR-318](../../../docs/specification/adr/adr-318.md) D5). Empty
+	/// ([ADR-option-default-v1](../../../docs/specification/adr/adr-option-default-v1.md) D5). Empty
 	/// where the type has none, and then it does not cross.
 	pub constant: String,
 	/// **What its `@meta::Attribute(…)` says**, where it is an attribute
@@ -2638,9 +2655,9 @@ impl Ty {
 	///
 	/// * a stamp passes through (ADR-281 D23);
 	/// * tuples part by part, a count only the same count (ADR-152 D4);
-	/// * what the C boundary lends fits the same shape (ADR-c-boundary-v1 D5);
+	/// * what the C boundary lends fits the same shape (ADR-c-boundary-v2 D5);
 	/// * an `Array[T, N]` fits an `Array[T]` and not back (ADR-184 D3);
-	/// * what a caller may hand to a boundary type (ADR-c-boundary-v1 D5);
+	/// * what a caller may hand to a boundary type (ADR-c-boundary-v2 D5);
 	/// * a lambda that does less fits a type that allows more (ADR-277 D7);
 	/// * two sequences when their items do, read as a lambda's words are
 	///   (ADR-105 D1, ADR-172 D1, ADR-collections-v4 D27);
@@ -2913,7 +2930,7 @@ fn count_fits(n: i64, expected: ref Ty) -> bool {
 }
 
 // A `ref mut Array[u8]` is not a `ref Array[u8]`, which promises not to
-// write, and a run is not one element (ADR-c-boundary-v1 D5).
+// write, and a run is not one element (ADR-c-boundary-v2 D5).
 fn pointed_fits(found: ref Ty, run: bool, writes: bool, expected: ref Ty) -> bool {
 	return match expected {
 		Ty::Pointed { item, slice, mutable } => found.fits(item)
@@ -2939,7 +2956,7 @@ fn array_fits(given: ref Array[Ty], expected: ref Ty) -> bool {
 }
 
 // Whether a value of this type lends a **run** of `item` laid out in memory
-// (ADR-c-boundary-v1 D5): a list, an array and - where the item is `u8` - text, which
+// (ADR-c-boundary-v2 D5): a list, an array and - where the item is `u8` - text, which
 // is a run of bytes. A slice is a run already (ADR-collections-v4 D33).
 fn lends_a_run_of(found: ref Ty, item: ref Ty) -> bool {
 	return match found {
@@ -3492,7 +3509,9 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 	let mut keys: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (key, _) in ledger.functions {
 		// A bucket already made grows in place: no text for its name again.
-		let last = key.rsplit("::").next() ?? ""
+		// One character, not "::": the same last segment, with no string searcher
+		// set up for each key of the ledger.
+		let last = key.rsplit(':').next() ?? ""
 		if keys.contains_key(last) {
 			let mut held = keys.get(last) ?? continue
 			held.push(key.clone())
@@ -3509,7 +3528,7 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 fn method_keys(index: ref MethodIndex, method: String) -> Vec[String] {
 	// The last segment of `::{method}` is the method's own: no text is made
 	// for a name no key ends in (#727).
-	let last = method.rsplit("::").next() ?? ""
+	let last = method.rsplit(':').next() ?? ""
 	let bucket = index.keys[last] ?? return []
 	let suffix = f"::{method}"
 	let mut out: Vec[String] = []

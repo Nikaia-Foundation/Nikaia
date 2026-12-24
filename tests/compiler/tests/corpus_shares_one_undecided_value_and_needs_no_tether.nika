@@ -45,7 +45,7 @@ fn main() throws {
 	}
 	let outs = files.par_iter(limit: 8).map fn(file) {
 		process::command(
-			nikaia.clone(),
+			nikaia,
 			["check", "--sharing", "--tethers", file.clone()],
 		).dir(repo).run()
 	}.collect()

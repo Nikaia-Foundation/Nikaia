@@ -310,6 +310,18 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.mixed.len() > 0 {
 		out.push_str(f"mixed = [{quoted_all(contract.mixed)}]\n")
 	}
+	// **The lent parameters the body copies whole** (Part III 13.5
+	// `copies_whole`, #3823): a caller in another package that hands one a
+	// value made for the call is warned (`NK1394`).
+	if contract.copies_whole.len() > 0 {
+		out.push_str(f"copies_whole = [{quoted_all(contract.copies_whole)}]\n")
+	}
+	// **The parameters the result copies a run of** (Part III 13.5
+	// `copies_run`, ADR-views-v5 D35): a caller in another package reads the
+	// run in place where no program could tell, and is warned (`NK2310`).
+	if contract.copies_run.len() > 0 {
+		out.push_str(f"copies_run = [{quoted_all(contract.copies_run)}]\n")
+	}
 	// Beside `keeps`: the two together are what a caller has to know before
 	// it may hand a name over rather than lend it (ADR-views-v5 D3).
 	if contract.mutates && !mutates_said {
@@ -460,8 +472,9 @@ fn type_text(contract: ref TypeContract) -> String {
 			out.push_str(f"field_attributes = [{quoted_all(attributes)}]\n")
 		}
 	}
-	// **Its written rules** (ADR-369 D1, ADR-269 D18), as written.
-	if contract.rules.len() > 0 {
+	// **Its written rules** (ADR-369 D1, ADR-269 D18), as written: a private
+	// type's are the package's own.
+	if contract.public && contract.rules.len() > 0 {
 		let mut escaped: Vec[String] = []
 		for rule in contract.rules {
 			escaped.push(ledger_escaped(rule))

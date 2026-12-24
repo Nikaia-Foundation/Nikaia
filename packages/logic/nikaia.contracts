@@ -82,7 +82,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, name: ref String) -> String"
+signature = "(ref self, name: String) -> String"
 
 [fn."LgNormal::text"]
 pub = true
@@ -4161,7 +4161,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgParsed?"
+signature = "(text: String) -> LgParsed?"
 
 [fn."lg_certificate_of"]
 pub = true
@@ -4169,7 +4169,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgCertificate?"
+signature = "(text: String) -> LgCertificate?"
 
 [fn."lg_certificate_text"]
 pub = true
@@ -4253,6 +4253,13 @@ touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, a: i64, b: i64, mut ex: LgExporting) -> LgLemma?"
 
+[fn."lg_congruent"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["pair: borrowed", "rows: borrowed"]
+signature = "(pair: ref LgReadPair, rows: ref collections::BTreeMap[i64, LgLin], mut why: LgWhy) -> LgFormula?"
+
 [fn."lg_consistent"]
 sync = "inferred"
 panics = true
@@ -4300,6 +4307,14 @@ panics = true
 views = ["from: borrowed"]
 signature = "(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: LgRenamed, turn: bool) -> i64"
 
+[fn."lg_deferred"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["arena: borrowed", "facts: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgDeferred?"
+
 [fn."lg_definitions"]
 sync = "inferred"
 panics = true
@@ -4329,6 +4344,13 @@ panics = true
 touches = []
 views = ["present: borrowed", "quotients: borrowed", "ups: borrowed", "downs: borrowed", "tried: borrowed"]
 signature = "(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec[i64], downs: ref Vec[i64], tried: ref Vec[bool]) -> i64"
+
+[fn."lg_first_branch"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["indexed: borrowed"]
+signature = "(indexed: ref LgIndexed) -> LgBranch"
 
 [fn."lg_flat"]
 sync = "inferred"
@@ -4407,7 +4429,7 @@ panics = true
 places = true
 touches = []
 views = ["arena: borrowed", "parts: borrowed", "first: borrowed"]
-signature = "(arena: ref TermArena, parts: ref Vec[i64], first: ref String) -> String"
+signature = "(arena: ref TermArena, parts: ref Vec[i64], first: String) -> String"
 
 [fn."lg_horn_write"]
 pub = true
@@ -4602,7 +4624,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> LgModel?"
+signature = "(text: String) -> LgModel?"
 
 [fn."lg_model_text"]
 pub = true
@@ -4685,10 +4707,11 @@ signature = "(mut now: LgNow, held: ref Vec[LgHeld], rank: i64) -> Vec[i64]"
 
 [fn."lg_number"]
 sync = "inferred"
+mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: ref String) -> i64?"
+signature = "(word: String) -> i64?"
 
 [fn."lg_numeral"]
 sync = "inferred"
@@ -4725,6 +4748,13 @@ panics = false
 touches = []
 signature = "(keep made: LgLin?, mut why: LgWhy) -> LgLin?"
 
+[fn."lg_pairs_broken"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["query: borrowed", "values: borrowed"]
+signature = "(query: ref LgDeferred, values: ref collections::BTreeMap[String, i64]) -> i64"
+
 [fn."lg_parse"]
 sync = "inferred"
 panics = true
@@ -4746,7 +4776,7 @@ sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: ref String) -> String"
+signature = "(name: String) -> String"
 
 [fn."lg_proved"]
 pub = true
@@ -4783,6 +4813,26 @@ places = true
 touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, id: i64, mut ex: LgExporting) -> LgLemma?"
+
+[fn."lg_read_at"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, id: i64) -> (i64, i64)?"
+
+[fn."lg_read_name"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(id: i64) -> String"
+
+[fn."lg_read_pairs"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, r: i64, mut rows: collections::BTreeMap[i64, LgLin], mut why: LgWhy) -> Vec[LgReadPair]?"
 
 [fn."lg_refuse"]
 sync = "inferred"
@@ -4851,6 +4901,20 @@ places = true
 views = ["indexed: borrowed", "state: borrowed", "budget: borrowed"]
 signature = "(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, mut work: LgWork) -> LgSearched"
 
+[fn."lg_search_closed"]
+sync = "inferred"
+panics = true
+places = true
+views = ["indexed: borrowed", "state: borrowed", "closed: borrowed", "budget: borrowed"]
+signature = "(indexed: ref LgIndexed, state: ref LgBranch, closed: ref LgClosed, budget: ref LgBudget, mut work: LgWork) -> LgSearched"
+
+[fn."lg_search_deferred"]
+sync = "inferred"
+panics = true
+places = true
+views = ["budget: borrowed"]
+signature = "(mut query: LgDeferred, budget: ref LgBudget, mut work: LgWork) -> LgSearched"
+
 [fn."lg_show"]
 sync = "inferred"
 panics = false
@@ -4866,6 +4930,13 @@ places = true
 touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, id: i64, holds: bool, mut ex: LgExporting) -> LgLemma?"
+
+[fn."lg_small_rows"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["rows: borrowed"]
+signature = "(rows: ref collections::BTreeMap[i64, LgLin]) -> bool"
 
 [fn."lg_smt_binary"]
 sync = "inferred"
@@ -5010,6 +5081,13 @@ touches = []
 views = ["name: borrowed"]
 signature = "(name: ref String) -> String"
 
+[fn."lg_value_under"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["row: borrowed", "values: borrowed"]
+signature = "(row: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> i64?"
+
 [fn."lg_variable"]
 sync = "inferred"
 panics = false
@@ -5076,7 +5154,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed"]
-signature = "(op: ref String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
+signature = "(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
 
 [fn."lg_write_int"]
 pub = true
@@ -5090,7 +5168,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
-signature = "(op: ref String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
+signature = "(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
 
 [fn."merged_ids"]
 sync = "inferred"
@@ -9157,12 +9235,13 @@ signature = "(cnf: ref SvCnf, ids: ref Vec[u32], mut book: SvBook, mut units: Ve
 
 [fn."sv_smt_ended"]
 sync = "inferred"
+keeps = ["end"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed"]
-signature = "[T: SvTh](mut s: SvSmt[T], end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
+signature = "[T: SvTh](mut s: SvSmt[T], keep end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
 
 [fn."sv_smt_engine"]
 sync = "inferred"
@@ -9848,8 +9927,9 @@ signature = "(checked: ref SvChecked) -> String"
 
 [fn."sv_tidy"]
 sync = "inferred"
+keeps = ["h"]
 panics = true
-signature = "(h: SvHeld, mut book: SvBook) -> SvHeld?"
+signature = "(keep h: SvHeld, mut book: SvBook) -> SvHeld?"
 
 [fn."sv_trim"]
 sync = "inferred"
@@ -10361,7 +10441,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed"]
-signature = "(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_inner"]
 sync = "inferred"
@@ -10378,7 +10458,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed", "parts: borrowed"]
-signature = "(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_ledger_text"]
 pub = true
@@ -10466,6 +10546,12 @@ hashes = true
 
 [type."LgClosed"]
 variants = ["Refuted(LgRefutation)", "Consistent { found: bool, values: collections::BTreeMap[String, i64] }", "Unknown(LgUnknown)"]
+compares = true
+equates = true
+hashes = true
+
+[type."LgDeferred"]
+fields = ["indexed: LgIndexed", "pairs: Vec[LgReadPair]", "rows: collections::BTreeMap[i64, LgLin]"]
 compares = true
 equates = true
 hashes = true
@@ -10619,6 +10705,13 @@ variants = ["Syntax(String)", "Unsupported(String)", "Undeclared(String)"]
 compares = true
 equates = true
 hashes = true
+
+[type."LgReadPair"]
+fields = ["a: i64", "b: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."LgReader"]
 fields = ["arena: TermArena", "declared: collections::BTreeSet[String]"]
@@ -11394,7 +11487,7 @@ hashes = true
 
 [type."SvQuery"]
 pub = true
-fields = ["pub atoms: Vec[SvAtom]", "pub clauses: Vec[Vec[u32]]", "pub columns: u32", "pub reals: Vec[u32]", "pub xors: Vec[SvXor]", "apps: Vec[SvApp]"]
+fields = ["pub atoms: Vec[SvAtom]", "pub clauses: Vec[Vec[u32]]", "pub columns: u32", "pub reals: Vec[u32]", "pub xors: Vec[SvXor]", "pub apps: Vec[SvApp]"]
 compares = true
 equates = true
 hashes = true

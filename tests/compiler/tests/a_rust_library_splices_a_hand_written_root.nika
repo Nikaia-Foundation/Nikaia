@@ -33,13 +33,13 @@ fn cache_entry(repo: String, nikaia: String, kind: String) -> String throws {
 
 fn main() throws {
     let repo = root()
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     let tmp = fs::scratch()
     let from = f"{repo}/tests/compiler/rust_library_splice"
     process::command("cp", ["-r", f"{from}/demo", f"{from}/user", tmp.path().to_text()]).run()
-    let cache = cache_entry(repo.clone(), nikaia.clone(), "rust-library-splice")
+    let cache = cache_entry(repo, nikaia.clone(), "rust-library-splice")
     let mut env: Vec[(String, String)] = []
-    env.push(("CARGO_TARGET_DIR", cache.clone()))
+    env.push(("CARGO_TARGET_DIR", cache))
     env.push(("CARGO_NET_OFFLINE", "true"))
     let built = process::command(nikaia, ["build"]).dir(f"{tmp.path().to_text()}/demo").envs(env.clone()).run()
     println(built.stdout.trim().replace(tmp.path().to_text(), "TMP"))
@@ -56,7 +56,7 @@ fn main() throws {
     for line in native.lines() {
         if line.starts_with("#[cfg(") { println(f"src/native/mod.rs: {line.split(" {").next() ?? ""}") }
     }
-    let ran = process::command("cargo", ["run", "-q"]).dir(f"{tmp.path().to_text()}/user").envs(env.clone()).run()
+    let ran = process::command("cargo", ["run", "-q"]).dir(f"{tmp.path().to_text()}/user").envs(env).run()
     println(ran.stdout.trim())
     if ran.code != 0 { println(ran.stderr.trim()) }
 }

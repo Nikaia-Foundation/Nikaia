@@ -329,7 +329,7 @@ fn check_core_call_kept[H: CheckHost](
 		// **A call through a name fails with what the name was given**
 		// (ADR-351 D1, D3): the union the ledger settled for that place.
 		let key = f"{current}::{name}"
-		let a_param = !current.contains("::") && check_core_call_a_param_of(world, current, name)
+		let a_param = check_core_call_a_param_of(world, current, name)
 		if fails && world.own.code_throws.contains_key(key) {
 			let set = world.own.code_throws[key] ?? return gives.clone()
 			let mut contract = FnContract::empty()
@@ -589,8 +589,8 @@ fn check_core_call_a_param_of(
 fn check_core_call_takes_code(callee: ref FnContract?) -> bool {
 	let contract: ref FnContract = callee ?? return false
 	let signature: ref Signature = contract.signature ?? return false
-	for (_, ty) in signature.params {
-		if check_core_stmt_holds_code(ty) {
+	for (param, ty) in signature.params {
+		if param != "self" && check_core_stmt_holds_code(ty) {
 			return true
 		}
 	}
@@ -622,7 +622,10 @@ fn check_core_call_from_given[H: CheckHost](
 	if contract.signature != null {
 		let signature: ref Signature = contract.signature ?? return given
 		for (param, _) in signature.params {
-			params.push(param.clone())
+			// A receiver is no argument of the call.
+			if param != "self" {
+				params.push(param.clone())
+			}
 		}
 	}
 	for error in contract.fails_with {
@@ -685,7 +688,10 @@ fn check_core_call_from_newly[H: CheckHost](
 	if contract.signature != null {
 		let signature: ref Signature = contract.signature ?? return
 		for (param, _) in signature.params {
-			params.push(param.clone())
+			// A receiver is no argument of the call.
+			if param != "self" {
+				params.push(param.clone())
+			}
 		}
 	}
 	for error in contract.fails_with {
@@ -761,6 +767,10 @@ fn check_core_call_feed_params[H: CheckHost](
 	let signature: ref Signature = contract.signature ?? return
 	let mut i = -1
 	for (param, ty) in signature.params {
+		// A receiver is no argument of the call.
+		if param == "self" {
+			continue
+		}
 		i += 1
 		if i >= args.len() as i64 || !check_core_stmt_holds_code(ty) {
 			continue
@@ -801,6 +811,8 @@ fn check_core_call_variant_parts[H: CheckHost](
 			// a view (ADR-views-v5 D5, #1564), as a field does.
 			if !parts[i].is_a_view() {
 				state.hands_over(world, arg, found_i, "put into a variant", span)
+				// **A name put whole into a boxed part may keep its box** (#4763).
+				state.a_box_moved_in(world, name, i, "", arg, found_i, parts[i])
 			}
 			// **Text of its own read off a place is lent to a part that holds
 			// a view** (ADR-views-v5 D5, #1564): `Tok::Word(n.raw)` is
@@ -1057,6 +1069,53 @@ fn check_core_call_a_method_by_its_path(
 		notes,
 		help,
 	))
+}
+
+/// **A text literal put into a hull is the hull's own text** (ADR-281 D2,
+/// ADR-text-representation-v2 D4, #3120): `SharedMut("waiting")` is a
+/// `SharedMut[String]` whose text is its own, as `["a"]` put into a
+/// `Vec[String]` is, and so are the literals of a list or a tuple written
+/// there. Anything else keeps the type it has.
+fn check_core_call_hulled_text(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+) -> Ty sync {
+	let want = check_core_call_own_texts(found)
+	if want == found {
+		return found.clone()
+	}
+	return state.text_literal(world, want, value, true)
+		?? state.tuple_literal(world, found, want, value)
+		?? state.tuple_list_literal(world, found, want, value)
+		?? found.clone()
+}
+
+/// `ty` with each view of text in it, also in a list or a tuple, as text of
+/// its own.
+fn check_core_call_own_texts(ty: ref Ty) -> Ty sync {
+	return match ty {
+		Ty::Named { name, args, view } => if view && args.is_empty() {
+			if name == "str" || name == "String" { string_ty() } else { ty.clone() }
+		} else if !view && name == "Vec" && args.len() == 1 {
+			Ty::Named {
+				name: name.clone(),
+				args: [check_core_call_own_texts(args[0])],
+				view: false,
+			}
+		} else {
+			ty.clone()
+		},
+		Ty::Tuple(parts) => {
+			let mut own: Vec[Ty] = []
+			for part in parts {
+				own.push(check_core_call_own_texts(part))
+			}
+			Ty::Tuple(own)
+		},
+		else => ty.clone(),
+	}
 }
 
 /// A call the ledger describes: reached, asked, and typed from its signature
@@ -1561,7 +1620,7 @@ fn check_core_call_options_handed_over(
 
 /// The options of a call that move what they are handed (#1595): those the
 /// callee does not lend, nor takes `mut`; none across the C boundary
-/// (ADR-c-boundary-v1 D5). Each one's name and the type it was handed.
+/// (ADR-c-boundary-v2 D5). Each one's name and the type it was handed.
 fn check_core_call_moving_options(
 	state: ref CheckState,
 	contract: ref FnContract,
@@ -1631,8 +1690,6 @@ fn check_core_call_names(
 	state.a_constructor_nothing_describes(world, name, args, span)
 }
 
-/// Whether `name`'s constructor in `std`'s ledger takes options, as
-/// `collections::HashMap::new` takes `capacity` (#2114).
 /// **`raw::static_bytes(b, n)`'s byte and length, as the build knows them**
 /// (ADR-pointers-v1 D17): a literal, a `comptime` or a `let` the fold reads;
 /// `b` a byte and `n` at least 1. Each that is not is `NK1305`; else the
@@ -1719,6 +1776,8 @@ fn check_core_folded_count(
 	return integer_as_count(known.value)
 }
 
+/// Whether `name`'s constructor in `std`'s ledger takes options, as
+/// `collections::HashMap::new` takes `capacity` (#2114).
 fn check_core_a_constructor_with_options(world: ref CheckWorld, name: String) -> bool sync {
 	let contract = world.library.functions.get(f"{name}::new") ?? return false
 	let signature = contract.signature ?? return false
@@ -1877,10 +1936,12 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A struct literal written like a call** (ADR-140 D1), unless the
 	// type's constructor takes options: `collections::HashMap(capacity: 8)`
-	// is its constructor called with one (#2114).
+	// is its constructor called with one (#2114). A library type with no
+	// fields has no literal to point at (#3020): its constructor's options,
+	// or the name, answer below.
 	if config.len() > 0
 		&& args.len() == 0
-		&& state.declares_a_type(world, name)
+		&& state.a_type_with_a_literal(world, name)
 		&& !check_core_a_constructor_with_options(world, name) {
 		state.a_literal_written_like_a_call(world, name, config, span)
 		for option in config {
@@ -1941,7 +2002,7 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A parameter of code is a place, given what every caller hands it**
 	// (ADR-351 D1, D4).
-	let feeds = declared_here && !key.contains("::") && check_core_call_takes_code(callee)
+	let feeds = declared_here && check_core_call_takes_code(callee)
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
@@ -1970,7 +2031,7 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A name of code handed to a `mut` parameter may be changed there**
 	// (ADR-351 D3): what it holds afterwards is not seen here.
 	let mut seen_key: String = ""
-	if declared_here && !key.contains("::") {
+	if declared_here {
 		seen_key = key.clone()
 	}
 	check_core_call_mut_args(state, world, callee, seen_key, args)
@@ -1995,13 +2056,16 @@ fn check_core_call_named_call[H: CheckHost](
 		let ty: String = variant ?? ""
 		return check_core_call_named(ty)
 	}
-	// **A handle is not constructed** (ADR-c-boundary-v1 D7).
+	// **A handle is not constructed** (ADR-c-boundary-v2 D7).
 	if state.opaque_handles.contains(name) {
 		state.a_handle_is_not_made_here(name, span)
 		return check_core_call_named(name)
 	}
 	// **A hull you can observe, you write** (ADR-281 D2).
 	if is_hull(name) {
+		if args.len() == 1 && found.len() == 1 {
+			found = [check_core_call_hulled_text(state, world, args[0], found[0])]
+		}
 		let built = state.hull(name, args.len() as i64, found, span)
 		check_core_call_on_weighs(state, built, "new")
 		return built
@@ -2093,6 +2157,12 @@ fn check_core_call_named_call[H: CheckHost](
 		state.text_literal(world, lane, args[0], true)
 		check_core_splat_lane_marked(state, made, args[0])
 		check_core_splat_narrowed(state, world, lane, args[0], found)
+		check_core_splat_asked(state, world, lane, args[0], span)
+	}
+	// **`hint::here(value)` takes what one register holds** (ADR-hint-here-v1
+	// D3).
+	if key == "hint::here" && !world.own.functions.contains_key(key) && found.len() == 1 {
+		check_simd_one_register(state, host.cpu_level(), host.cpu_arch(), found[0], span)
 	}
 	// **A load is read as the cut it reads** (ADR-377 D3): a candidate for a
 	// proof, as a word read is (ADR-320 D12).
@@ -2662,7 +2732,9 @@ fn check_core_tuple[H: CheckHost](
 /// **An `i64` splatted into lanes of a type only lanes have** (ADR-377 D7,
 /// #4372): `simd::splat(i)` into `i8`, `u16` or `i16` lanes converts `i` as
 /// a narrowing cast does, without its check where the prover keeps it in the
-/// lane type's range. An open number takes the lane's type instead.
+/// lane type's range. **An open number is no number of the lane type**
+/// (#4601): its other uses decide it, `i32` where none does (ADR-285 D3), and
+/// it is converted as a cast out of it is.
 fn check_core_splat_narrowed(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2677,7 +2749,7 @@ fn check_core_splat_narrowed(
 	if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" {
 		return
 	}
-	if found.len() != 1 || state.open_numbers_in(world, arg).len() > 0 {
+	if state.open_number_cast(world, arg, lane) || found.len() != 1 {
 		return
 	}
 	let given = match found[0] {
@@ -2686,6 +2758,38 @@ fn check_core_splat_narrowed(
 	}
 	if given {
 		state.facts.narrowing_casts.insert(id_of(arg) as i64, FactNarrowing::IntoLanes(lane_name))
+	}
+}
+
+/// **A splat is a use of the numbers in it** (ADR-285 D24, #4601): into lanes
+/// of a type a program writes, an open number is asked for that type, as
+/// `let x: u8 = n` asks it, and a sum of literals is measured against it. Into
+/// `i8`, `u16` or `i16` lanes a sum of literals is measured the same; an open
+/// number is converted there ([`check_core_splat_narrowed`]). A literal alone
+/// is measured as it is marked ([`check_core_splat_lane_marked`]).
+fn check_core_splat_asked(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	lane: ref Ty,
+	arg: ref Expr,
+	span: ref Span,
+) sync {
+	if a_lit_int(arg) {
+		return
+	}
+	let at = check_span_at(world, arg, span)
+	let lane_name = match lane {
+		Ty::Named { name, .. } => name.clone(),
+		else => return,
+	}
+	if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" {
+		let want: Ty? = lane.clone()
+		state.constant_fits(world, arg, want, at)
+		return
+	}
+	if written_in_literals(arg) {
+		let folded = state.constant_of(world, arg) ?? return
+		state.a_number_not_fitting(folded, false, lane_name, at, null)
 	}
 }
 

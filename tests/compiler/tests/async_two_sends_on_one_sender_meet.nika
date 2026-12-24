@@ -1,5 +1,5 @@
 // Two tasks that send on one sender meet on its channel
-// (ADR-touch-kinds-v1 D5, #3211): `send` writes `channel(self)`, named by
+// (ADR-touch-kinds-v2 D5, #3211): `send` writes `channel(self)`, named by
 // the binding the call hands it, NK2104.
 use std::channel
 

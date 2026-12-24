@@ -1,0 +1,8 @@
+warning[NK1350]: `next` is a copy of a part of `xs` that is only read: nothing changes `xs` while `next` is in use.
+  --> tests/list_element_clone_viewed_back.nika:9:20
+   |
+ 9 |         let next = xs[k].clone()
+   |                    ^^^^^^^^^^^^^
+   |
+   = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+   = help: Delete `.clone()`; the copy is only read.

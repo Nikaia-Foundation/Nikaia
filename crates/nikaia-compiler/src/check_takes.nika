@@ -357,13 +357,58 @@ impl CheckState {
 		to: String,
 		span: ref Span,
 	) -> bool sync {
+		let refusal = self.an_element_refused(world, value, ty, to, span) ?? return false
+		if to.starts_with("put into a tuple") && a_name_or_a_field(value) {
+			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
+			return false
+		}
+		self.findings.push(refusal)
+		return true
+	}
+
+	/// **The refusals of a `??` over parts of a list's element** (#4597), said
+	/// only where the `??` is taken: `keep(xs[0].items ?? none)` would move
+	/// `items` out of what `xs` keeps, on its left side or as its fallback.
+	fn elements_given_to_a_coalesce(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		fallback: ref Expr,
+		fallback_ty: ref Ty,
+		span: ref Span,
+	) -> Vec[CheckFinding] sync {
+		let mut said: Vec[CheckFinding] = []
+		for (side, held) in [(value, ty), (fallback, fallback_ty)] {
+			// A whole element, `maybe ?? xs[0]`, is copied by the lowering.
+			if !a_name_or_a_field(side) {
+				continue
+			}
+			match self.an_element_refused(world, side, held, "moved by `??`", span) {
+				null => {},
+				refusal => said.push(refusal),
+			}
+		}
+		return said
+	}
+
+	/// The `NK1131` of `an_element_given_away`; null where `value` is no
+	/// element of a list, nor part of one, that is given away.
+	fn an_element_refused(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) -> CheckFinding? sync {
 		if to.starts_with("bound to")
 			|| to.starts_with("assigned")
 			|| to.starts_with("written into") {
-				return false
+			return null
 			}
 		if self.task_bindings.len() > 0 || !self.takes_away(world, ty.unseen()) {
-			return false
+			return null
 		}
 		let mut list: String = ""
 		let mut at: String = ""
@@ -375,8 +420,12 @@ impl CheckState {
 		// So is one put into a tuple (#3516), unless a view slot lends it:
 		// that is known only once the tuple's own slot is, so its `NK1131`
 		// waits for the body's end (`element_parts_in_tuples_said`).
-		let into_a_tuple = to.starts_with("put into a tuple")
-		let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || into_a_tuple
+		// And one given to `??` (#4597), which moves it as they do.
+		let to_a_fallback = to == "moved by `??`"
+		let mut peeling = to.starts_with("stored in")
+			|| to.starts_with("passed to")
+			|| to.starts_with("put into a tuple")
+			|| to_a_fallback
 		while peeling {
 			match element {
 				Expr::Field { base, name, .. } => {
@@ -391,9 +440,9 @@ impl CheckState {
 		match element {
 			Expr::Index { base, index, .. } => {
 				if !self.facts.list_indices.contains(node_key(base)) {
-					return false
+					return null
 				}
-				list = dotted_path(world, base) ?? return false
+				list = dotted_path(world, base) ?? return null
 				at = match index {
 					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
 						f"{n}"
@@ -402,30 +451,24 @@ impl CheckState {
 					else => "…",
 				}
 			},
-			else => return false,
+			else => return null,
 		}
-		let root = self.rooted_at(world, element) ?? return false
-		// A lent list's element is `NK1131`'s already (#738).
-		if root == "self" || self.lent_here(root) {
-			return false
+		let root = self.rooted_at(world, element) ?? return null
+		// A lent list's element is `NK1131`'s already (#738), but for a `??`.
+		if !to_a_fallback && (root == "self" || self.lent_here(root)) {
+			return null
 		}
 		let element_read = f"{list}[{at}]"
 		let read = f"{element_read}{fields}"
 		let whose = if fields == "" { "an element" } else { "part of an element" }
 		let notes: Vec[String] = [f"`{element_read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
-		let refusal = check_refusal(
+		return check_refusal(
 			"NK1131",
 			span,
 			f"You can't give away `{read}` here: it is {whose} of `{list}`, which keeps it.",
 			notes,
 			f"Write `{read}.clone()` for a copy.",
 		)
-		if into_a_tuple && fields != "" {
-			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
-			return false
-		}
-		self.findings.push(refusal)
-		return true
 	}
 
 	/// **The parts of a list's element put into a tuple no view slot lent**
@@ -563,6 +606,28 @@ impl CheckState {
 				}
 		}
 		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone() }
+	}
+
+	/// **The lent names of the innermost frame end with it**: `lent_lets` knows
+	/// a name by its frame's depth, and the next block at that depth may bind
+	/// the same name to a value of its own.
+	fn lent_lets_end(ref mut self) sync {
+		if self.lent_lets.is_empty() || self.scope.is_empty() {
+			return
+		}
+		let frame = self.scope.len() - 1
+		for local in self.scope[frame] {
+			self.lent_lets.remove((local.name.clone(), frame as i64))
+		}
+	}
+
+	/// A `let` that lends nothing binds `name` in the innermost frame: an
+	/// earlier `let` of the name there, over a place, is no longer what it is.
+	fn a_lent_let_rebound(ref mut self, name: String) sync {
+		if self.lent_lets.is_empty() || self.scope.is_empty() {
+			return
+		}
+		self.lent_lets.remove((name.clone(), self.scope.len() as i64 - 1))
 	}
 
 	/// Whether a name is only **lent** to this body: a `let` over a place or a
@@ -1914,7 +1979,7 @@ impl CheckState {
 	) sync {
 		let found = self.flow.read_index[(one.left, one.span.start as i64)]
 		if found != null {
-			let at: i64 = (found ?? return).clone()
+			let at: i64 = found
 			let read = self.reads_on_paths[at].clone()
 			self.hands_over_path(
 				world,
@@ -1925,12 +1990,15 @@ impl CheckState {
 				one.span,
 			)
 		}
+		for refusal in one.elements {
+			self.findings.push(refusal.clone())
+		}
 		if one.fallback < 0 {
 			return
 		}
 		let given = self.flow.read_index[(one.fallback, one.span.start as i64)]
 		if given != null {
-			let at: i64 = (given ?? return).clone()
+			let at: i64 = given
 			let read = self.reads_on_paths[at].clone()
 			self.hands_over_path(
 				world,
@@ -1998,7 +2066,11 @@ impl CheckState {
 			return
 		}
 		let at = check_span_at(world, expr, span)
+		// **Not of a value whose type the grammar rule takes** (#4671,
+		// ADR-grammar-typed-read-v2 D1): one `.clone()` stands in every copy
+		// of the rule, and where the type is `String` the copy needs it.
 		if self.a_clone_that_copies(world, copy)
+			&& !clone_type_names_any(copy, self.flow.copied_for)
 			&& !self.a_copy_through_a_loan(world, receiver, copy) {
 				let what: String = dotted_path(world, receiver) ?? "the value"
 				self.a_needless_clone(
@@ -2049,6 +2121,36 @@ impl CheckState {
 			span: at,
 			edit: clone_deleted(world, expr, receiver),
 		})
+	}
+
+	/// Whether `value` is a clone held to the body's end (`a_clone_seen`).
+	fn a_held_clone(ref self, value: ref Expr) -> bool {
+		if self.flow.clones.is_empty() {
+			return false
+		}
+		let node = id_of(value) as i64
+		return self.flow.clones.iter().any(fn(held) { held.node == node })
+	}
+
+	/// **A clone made to be changed is no last use** (#4360): `muts(u.clone())`
+	/// into a `mut` parameter, or `u.clone().grow()`, changes the copy. With
+	/// the copy deleted the change is `u`'s, which a `let` without `mut`
+	/// refuses (`NK1139`), so `NK1350` is silent.
+	fn a_clone_to_change(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		let receiver = match value {
+			Expr::MethodCall { receiver, .. } => receiver,
+			else => return,
+		}
+		let name = match receiver {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return,
+		}
+		let local = self.binding(name) ?? return
+		if local.without_mut == null {
+			return
+		}
+		let node = id_of(value) as i64
+		self.flow.clones.retain(fn(held) { held.node != node })
 	}
 
 	/// **A clone handed to a parameter that only lends** (ADR-views-v5 D1,
@@ -2559,10 +2661,12 @@ impl CheckState {
 			}
 		}
 		let binding: i64? = id
+		let path = dotted_path(world, receiver) ?? ""
 		self.flow.place_clones.push(CheckPlaceClone {
 			name: name.clone(),
 			binding: binding,
 			root: root,
+			path: path,
 			whole: whole,
 			seq: self.read_seq,
 			reads: self.reads_on_paths.len() as i64,
@@ -2660,7 +2764,9 @@ impl CheckState {
 				let mut each = one.reads
 				while each < self.reads_on_paths.len() as i64 {
 					if (self.reads_on_paths[each].binding ?? -2) == owner
-						&& self.reads_on_paths[each].path == one.root {
+						&& (self.reads_on_paths[each].path == one.root
+							|| path_within(self.reads_on_paths[each].path, one.path)
+							|| path_within(one.path, self.reads_on_paths[each].path)) {
 							needed = true
 						}
 					each += 1
@@ -3018,6 +3124,36 @@ fn clone_of_the_unknown(ty: ref Ty) -> bool {
 		Ty::Named { args, .. } => args.iter().any(fn(arg) { clone_of_the_unknown(arg) }),
 		Ty::Nullable(inner) => clone_of_the_unknown(inner),
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { clone_of_the_unknown(part) }),
+		else => false,
+	}
+}
+
+/// The name of a type and of each type it is made of, into `names`.
+fn clone_type_names(ty: ref Ty, mut names: collections::BTreeSet[String]) {
+	match ty {
+		Ty::Named { name, args, .. } => {
+			names.insert(name.clone())
+			for arg in args {
+				clone_type_names(arg, names)
+			}
+		},
+		Ty::Nullable(inner) => clone_type_names(inner, names),
+		Ty::Tuple(parts) => {
+			for part in parts {
+				clone_type_names(part, names)
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether a type, or one it is made of, is among `names`.
+fn clone_type_names_any(ty: ref Ty, names: ref collections::BTreeSet[String]) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => names.contains(name)
+			|| args.iter().any(fn(arg) { clone_type_names_any(arg, names) }),
+		Ty::Nullable(inner) => clone_type_names_any(inner, names),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { clone_type_names_any(part, names) }),
 		else => false,
 	}
 }

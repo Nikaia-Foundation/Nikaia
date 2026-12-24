@@ -582,7 +582,8 @@ pub fn compare16(a: &[u8; 16], b: &[u8; 16], order: Order, signed: bool) -> [u8;
 #[inline(always)]
 pub fn select16(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
     #[cfg(target_arch = "x86_64")]
-    // SAFETY: SSE2 is x86-64's baseline.
+    // SAFETY: SSE2 is x86-64's baseline, and the SSE4.1 one is there only
+    // where the build enables it for every function (`cfg`).
     return unsafe { sse2_bytes::select(mask, a, b) };
     #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     // SAFETY: the build enables NEON for every function (`cfg`).
@@ -709,7 +710,8 @@ pub fn lanes16(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
 }
 
 /// [`compare16`], [`select16`], [`lanes16`], [`splat16`] and [`whole16`] in
-/// one SSE2 register, x86-64's baseline.
+/// one SSE2 register, x86-64's baseline; the select is SSE4.1's where the
+/// build has it.
 #[cfg(target_arch = "x86_64")]
 mod sse2_bytes {
     use super::{Op, Order};
@@ -777,6 +779,18 @@ mod sse2_bytes {
         stored(r)
     }
 
+    // One `pblendvb` where the build has it. Written as three bitwise
+    // operations, a select of `x` by its own sign became `pmaxsb`,
+    // `pcmpgtb`, `pand` and `por` as soon as LLVM saw through the mask to
+    // the compare: 3 instructions more a flip of fannkuch-redux (#4534).
+    #[cfg(target_feature = "sse4.1")]
+    #[inline]
+    #[target_feature(enable = "sse4.1")]
+    pub(super) fn select(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
+        stored(_mm_blendv_epi8(load(b), load(a), load(mask)))
+    }
+
+    #[cfg(not(target_feature = "sse4.1"))]
     #[inline]
     #[target_feature(enable = "sse2")]
     pub(super) fn select(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
@@ -884,7 +898,26 @@ mod neon_bytes {
     #[inline]
     #[target_feature(enable = "neon")]
     pub(super) fn select(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
-        stored(vbslq_u8(load(mask), load(a), load(b)))
+        // `vbslq_u8` is an `and`/`orr` pair to LLVM, which reads one whose mask is a sign
+        // compare as arithmetic on the lanes (`smax`, `and`, `orr`) instead of the one
+        // `bsl`; written out, the instruction stays one.
+        #[cfg(miri)]
+        return stored(vbslq_u8(load(mask), load(a), load(b)));
+        #[cfg(not(miri))]
+        {
+            let mut chosen = load(mask);
+            // SAFETY: `bsl` reads and writes the three registers named alone.
+            unsafe {
+                core::arch::asm!(
+                    "bsl {chosen:v}.16b, {a:v}.16b, {b:v}.16b",
+                    chosen = inlateout(vreg) chosen,
+                    a = in(vreg) load(a),
+                    b = in(vreg) load(b),
+                    options(pure, nomem, nostack, preserves_flags),
+                );
+            }
+            stored(chosen)
+        }
     }
 
     #[inline]

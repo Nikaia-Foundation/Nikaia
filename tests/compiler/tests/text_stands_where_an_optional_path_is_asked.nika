@@ -1,0 +1,16 @@
+use std::fs
+struct Where { file: fs::Path?, line: i64 }
+struct Here { file: fs::Path, line: i64 }
+fn has(p: fs::Path?) -> bool { return p != null }
+fn give() -> fs::Path? { return "z" }
+fn main() throws {
+	let w = Where { file: "a.nika", line: 3 }
+	let h = Here { file: "b.nika", line: 4 }
+	let p: fs::Path? = "c.nika"
+	println(f"{w.line} {h.line} {p == null}")
+	println(f"{has("a")} {has(give())}")
+	let s = f"o{1}"
+	let q: fs::Path? = s
+	let v = Where { file: f"p{2}", line: 1 }
+	println(q == null || v.file == null)
+}

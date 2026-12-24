@@ -1,0 +1,9 @@
+error[NK1405]: `fclose` releases `FILE`, so its parameter `f` takes no `mut`.
+  --> tests/a_c_handle_release_with_a_word_is_refused.nika:7:12
+   |
+ 7 | 	fn fclose(mut f: FILE) -> i32
+   |            ^^^^^^^^^^^
+   |
+   = note: `FILE` is declared `released by fclose`: the call takes the handle and ends it, so it is written without `ref` or `mut`.
+   = help: Remove `mut` before `f`.
+1 type error

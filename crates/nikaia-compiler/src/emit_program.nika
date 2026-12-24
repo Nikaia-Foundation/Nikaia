@@ -104,6 +104,16 @@ impl EmitState {
 				out.record(item.span, again)
 				out.push("\n")
 			}
+			// **The owned version beside the lent one** (ADR-views-v5 D36).
+			let owned = self.emit_owned_version(world, item.node)
+			if owned != "" {
+				walk.owned_param = owned
+				let again = out.mark()
+				self.emit_item(world, walk, out, host, item)
+				walk.owned_param = ""
+				out.record(item.span, again)
+				out.push("\n")
+			}
 		}
 		if walk.copied.len() > 0 {
 			let copies = emit_item_copied_all(walk.copied)
@@ -272,7 +282,7 @@ impl EmitState {
 			// the trait has to be in scope even in a program that imports no `std`
 			// module of its own - `throw` needs `std` whether or not the source
 			// mentions it.
-			out.push("#[allow(unused_imports)]\npub use nikaia_std::error::Full;\n")
+			out.push("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n")
 		}
 		out.push("\n")
 	}
@@ -348,7 +358,7 @@ impl EmitState {
 			if ty == "&str" {
 				types.push("String")
 				passing.push("&{}")
-			} else if ty == "Option<&str>" {
+			} else if ty == f"{self.rust_option()}<&str>" {
 				types.push(f"{self.rust_option()}<String>")
 				passing.push("{}.as_deref()")
 			} else if ty.starts_with("&[") && ty.ends_with("]") {
@@ -362,7 +372,7 @@ impl EmitState {
 				types.push((ty.strip_prefix("&") ?? "").clone())
 				passing.push("&{}")
 			} else {
-				let mut owned = ty.clone()
+				let mut owned = ty
 				while owned.starts_with("&mut ") {
 					owned = (owned.strip_prefix("&mut ") ?? "").clone()
 				}

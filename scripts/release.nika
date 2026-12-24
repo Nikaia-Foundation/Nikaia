@@ -40,6 +40,27 @@
 // uncommitted and blocked the merge of the next release that changed the file.
 // Prints `ROWS committed`, `ROWS none` or `ROWS NOT COMMITTED: <why>`.
 //
+//     nikaia run scripts/release.nika -- --prepare [--dry-run] REPORTS_DIR
+//     nikaia run scripts/release.nika -- --landed REPORTS_DIR
+//
+// A package gets its version before its one CI run, so that exactly the tested
+// commit can land (#4838): `--prepare` writes the same release as the last
+// commit on HEAD of the working directory and pushes nothing. The commit names
+// its reports, one `Release-Report: <name> <the report's commit>` line each; a
+// report HEAD's history names is not released again, so a second call on the
+// same state raises nothing, and a package given back takes its version with
+// it: rebuilt without that commit, its reports are due again. `released.txt` is
+// not written. CI on `develop` is not asked: the package's own run decides.
+// Prints
+//
+//     PREPARED 0.0.X <sha8>: <titles> | PREPARED already: 0.0.X <sha8>[, commits after it: <n>]
+//     NO BUMP: <why> | STOP ...
+//
+// and exits 1 when nothing could be prepared though something is due.
+// `--landed` goes after the landing: it adds the reports that commits on
+// `origin/develop` name to `released.txt`, and commits and pushes nothing.
+// Prints `LANDED <n> reports` or `LANDED none`.
+//
 // `--dry-run` prints what it would do and changes nothing. `--loop M` runs
 // again every M minutes, prints only lines that changed, and ends on RED or
 // when the file `REPORTS_DIR/STOP` exists.
@@ -59,6 +80,18 @@ struct ReleaseReport {
     deviation: String,
     changelog: String,
     accepted: bool,
+}
+
+// What the reports of a directory release: the lines to print for the reports
+// that stop, and of the released ones the titles, changelog lines, fixed
+// issues, file names and names in the release commit (release_key).
+struct ReleaseDue {
+    stops: Vec[String],
+    titles: Vec[String],
+    entries: Vec[String],
+    fixes: Vec[String],
+    names: Vec[String],
+    keys: Vec[String],
 }
 
 // A line of output is at most 160 characters.
@@ -179,7 +212,7 @@ fn release_entries(lines: Vec[String]) -> Vec[String] {
 
 // `CI <sha8> <state>`, with the failed jobs' names when the tip failed.
 fn release_ci() -> String throws {
-    let runs = process::command("gh", ["api", "repos/:owner/:repo/actions/runs?branch=develop&per_page=10", "--jq", ".workflow_runs[] | [.head_sha[0:8], .status, (.conclusion // \"none\"), (.id|tostring)] | join(\" \")"]).run()
+    let runs = process::command("gh", ["api", "repos/:owner/:repo/actions/workflows/nikaia.yml/runs?event=push&per_page=50", "--jq", ".workflow_runs[] | select(.head_branch == \"develop\" or (.head_branch == \"ci/integrator\" and .conclusion == \"success\")) | [.head_sha[0:8], .status, (.conclusion // \"none\"), (.id|tostring)] | join(\" \")"]).run()
     if !runs.ok { return "CI unknown" }
     let lines = runs.stdout.trim().split("\n").collect()
     if lines.len() == 0 || lines[0] == "" { return "CI unknown" }
@@ -305,15 +338,31 @@ fn release_stage_own(file: String) -> bool throws {
     return process::command("git", ["update-index", "--cacheinfo", f"100644,{sha.stdout.trim()},{file}"]).run().ok
 }
 
-// Raises the version, commits the files bump.py changed and pushes; the line to print.
+// How a release commit names a report: its file and its `Pushed:` commit, so
+// that a later report of the same name (the issue worked again) is due again.
+fn release_key(r: ReleaseReport) -> String {
+    return r.name + " " + release_first_word(r.pushed)
+}
+
+// The reports the commits of AT name (`Release-Report: ...`, written by
+// `--prepare`): their version is in AT already.
+fn release_named(at: String) -> Vec[String] throws {
+    let mut names: Vec[String] = []
+    for line in release_git(["log", "--grep=^Release-Report: ", "--format=%B", at, "--"]).split("\n") {
+        if line.starts_with("Release-Report: ") { names.push((line.strip_prefix("Release-Report: ") ?? "").trim().clone()) }
+    }
+    return names
+}
+
+// Raises the version and commits the files bump.py changed, with the lines
+// NAMED at the end of the message; `""`, or the line that says why not.
 // A specification part another lane has changed is not added whole: only the
 // version and date lines are staged (`release_stage_own`, #1896), so that
 // lane's paragraph stays in the working file, uncommitted. A dirty
 // `CHANGELOG.md` or badge is no lane's to have, and stops the bump.
 // It also commits the rows the agents added to `docs/tokenspeed.md`, when the
 // file changed by nothing else (#1886).
-fn release_bump(title: String, entries: Vec[String]) -> String throws {
-    release_git(["fetch", "origin", "develop"])
+fn release_commit(title: String, entries: Vec[String], named: Vec[String]) -> String throws {
     let before = release_changed()
     for f in before {
         if f == "CHANGELOG.md" || f.starts_with("assets/badges/") {
@@ -347,7 +396,16 @@ fn release_bump(title: String, entries: Vec[String]) -> String throws {
     for line in release_git(["log", "-1", "--format=%B"]).split("\n") {
         if line.starts_with("Co-Authored-By:") || line.starts_with("Claude-Session:") { message = message + "\n" + line }
     }
+    for name in named { message = message + "\nRelease-Report: " + name }
     if !process::command("git", ["commit", f"--message={message}"]).run().ok { return "NO BUMP: commit failed" }
+    return ""
+}
+
+// Raises the version, commits it (release_commit) and pushes; the line to print.
+fn release_bump(title: String, entries: Vec[String]) -> String throws {
+    release_git(["fetch", "origin", "develop"])
+    let refused = release_commit(title, entries, [])
+    if refused != "" { return refused }
     if !process::command("git", ["push", "origin", "HEAD:develop"]).run().ok {
         process::command("git", ["pull", "--rebase", "origin", "develop"]).run()
         process::command("python3", ["scripts/bump.py", "rebase-fix"]).run()
@@ -356,27 +414,25 @@ fn release_bump(title: String, entries: Vec[String]) -> String throws {
     return f"BUMP {release_version()}"
 }
 
-fn release_once(dir: String, dry: bool) -> Vec[String] throws {
-    let mut lines: Vec[String] = []
-    let ci = release_ci()
-    let mut red: String = ""
-    if ci.contains(" failure") { red = "RED " + (ci.replace(" failure", "").strip_prefix("CI ") ?? "") }
-    lines.push(ci)
+// The reports of DIR that are due: not in `released.txt` nor named by a commit
+// of HEAD (release_named). At most ROOM lines for the ones that stop.
+fn release_due(dir: String, room: i64) -> ReleaseDue throws {
+    let mut stops: Vec[String] = []
     let mut titles: Vec[String] = []
     let mut entries: Vec[String] = []
     let mut fixes: Vec[String] = []
     let mut names: Vec[String] = []
-    if !fs::exists(f"{dir}/released.txt", fs::Root::Dir(".")) {
-        lines.push(release_cap(f"STOP {dir}/released.txt missing"))
-        return lines
-    }
+    let mut keys: Vec[String] = []
+    let prepared = release_named("HEAD")
     for r in release_reports(dir) {
+        let key = release_key(r)
+        if prepared.contains(key.clone()) { continue }
         let word = release_word(r.result)
         let partial = word == "partial" && r.accepted
         if (word != "done" && !partial) || r.pushed == "rejected" || r.pushed == "none" || r.pushed == "" {
             let mut why = f"Result: {r.result}"
             if word == "done" { why = f"Deviation: {r.deviation}" }
-            if lines.len() < 4 { lines.push(release_cap(f"STOP {r.name}: {why}")) }
+            if stops.len() < room { stops.push(release_cap(f"STOP {r.name}: {why}")) }
             continue
         }
         if r.changelog == "none" || r.changelog == "" { continue }
@@ -388,30 +444,101 @@ fn release_once(dir: String, dry: bool) -> Vec[String] throws {
         }
         entries.push(r.changelog.clone())
         names.push(r.name.clone())
+        keys.push(key)
     }
+    return ReleaseDue { stops: stops, titles: titles, entries: entries, fixes: fixes, names: names, keys: keys }
+}
+
+// Adds NAMES to DIR's `released.txt`.
+fn release_note(dir: String, names: Vec[String]) throws {
+    let list = f"{dir}/released.txt"
+    let mut old = fs::read_to_string(list, fs::Root::Dir("."))
+    if old != "" && !old.ends_with("\n") { old = old + "\n" }
+    fs::write(list, fs::Root::Dir("."), old + names.join("\n") + "\n")
+}
+
+// `--prepare`: the release of DIR's due reports as the last commit on HEAD,
+// unpushed and not in `released.txt`; the lines to print.
+fn release_prepare(dir: String, dry: bool) -> Vec[String] throws {
+    if !fs::exists(f"{dir}/released.txt", fs::Root::Dir(".")) { return [release_cap(f"STOP {dir}/released.txt missing")] }
+    if !process::command("git", ["fetch", "-q", "origin", "develop"]).run().ok { return ["NO BUMP: git fetch origin develop failed"] }
+    let due = release_due(dir, 3)
+    let mut lines = due.stops.clone()
+    if due.entries.len() == 0 {
+        let done = release_git(["log", "-1", "--grep=^Release-Report: ", "--format=%h %s", "--abbrev=8", "origin/develop..HEAD", "--"])
+        if done == "" {
+            lines.push("NO BUMP: no changelog line")
+            return lines
+        }
+        let words = done.split(" ").collect()
+        let version = words[1].trim_end_matches(":").clone()
+        let after = release_git(["rev-list", "--count", "HEAD", f"^{words[0]}", "--"])
+        let mut said = f"PREPARED already: {version} {words[0]}"
+        if after != "0" { said = said + f", commits after it: {after}" }
+        lines.push(said)
+        return lines
+    }
+    let heading = release_heading(due.titles, due.fixes)
+    let bullets = release_entries(due.entries)
+    if dry {
+        lines.push(release_cap(f"PREPARED (dry run) {heading}: {bullets.len()} entries"))
+        return lines
+    }
+    let refused = release_commit(heading, bullets, due.keys)
+    if refused != "" {
+        lines.push(release_cap(refused))
+        return lines
+    }
+    let sha = release_git(["rev-parse", "--short=8", "HEAD"])
+    lines.push(release_cap(f"PREPARED {release_version()} {sha}: {release_summary(due.titles)}"))
+    return lines
+}
+
+// `--landed`: the reports of DIR that a commit on `origin/develop` names go
+// into `released.txt`; nothing is committed or pushed. The line to print.
+fn release_landed(dir: String) -> String throws {
+    if !fs::exists(f"{dir}/released.txt", fs::Root::Dir(".")) { return release_cap(f"STOP {dir}/released.txt missing") }
+    if !process::command("git", ["fetch", "-q", "origin", "develop"]).run().ok { return "STOP git fetch origin develop failed" }
+    let landed = release_named("origin/develop")
+    let mut names: Vec[String] = []
+    for r in release_reports(dir) {
+        if landed.contains(release_key(r)) { names.push(r.name.clone()) }
+    }
+    if names.len() == 0 { return "LANDED none" }
+    release_note(dir, names)
+    return f"LANDED {names.len()} reports"
+}
+
+fn release_once(dir: String, dry: bool) -> Vec[String] throws {
+    let mut lines: Vec[String] = []
+    let ci = release_ci()
+    let mut red: String = ""
+    if ci.contains(" failure") { red = "RED " + (ci.replace(" failure", "").strip_prefix("CI ") ?? "") }
+    lines.push(ci)
+    if !fs::exists(f"{dir}/released.txt", fs::Root::Dir(".")) {
+        lines.push(release_cap(f"STOP {dir}/released.txt missing"))
+        return lines
+    }
+    let due = release_due(dir, 3)
+    for stop in due.stops { lines.push(stop.clone()) }
     if red != "" {
         lines.push(red)
         return lines
     }
-    if entries.len() == 0 {
+    if due.entries.len() == 0 {
         lines.push("NO BUMP: no changelog line")
         return lines
     }
-    let heading = release_heading(titles, fixes)
-    let bullets = release_entries(entries)
+    let heading = release_heading(due.titles, due.fixes)
+    let bullets = release_entries(due.entries)
     if dry {
         lines.push(release_cap(f"BUMP (dry run) {heading}: {bullets.len()} entries"))
         return lines
     }
-    let summary = release_summary(titles)
+    let summary = release_summary(due.titles)
     let done = release_bump(heading, bullets)
     if done.starts_with("BUMP") {
-        let list = f"{dir}/released.txt"
-        let mut old = fs::read_to_string(list, fs::Root::Dir("."))
-        if old != "" && !old.ends_with("\n") { old = old + "\n" }
-        fs::write(list, fs::Root::Dir("."), old + names.join("\n") + "\n")
-    }
-    if done.starts_with("BUMP") {
+        release_note(dir, due.names)
         lines.push(release_cap(f"{done}: {summary}"))
     } else {
         lines.push(release_cap(done))
@@ -472,6 +599,8 @@ fn release_test(args: Vec[String]) throws {
 
 fn main() throws {
     let mut dry = false
+    let mut prepare = false
+    let mut landed = false
     let mut every: i64 = 0
     let mut dir: String = ""
     let mut args: Vec[String] = []
@@ -492,6 +621,10 @@ fn main() throws {
     while i < args.len() {
         if args[i] == "--dry-run" {
             dry = true
+        } else if args[i] == "--prepare" {
+            prepare = true
+        } else if args[i] == "--landed" {
+            landed = true
         } else if args[i] == "--loop" && i + 1 < args.len() {
             every = text::parse_i64(args[i + 1]) ?? 0
             i += 1
@@ -500,14 +633,30 @@ fn main() throws {
         }
         i += 1
     }
-    if dir == "" {
-        println("usage: nikaia run scripts/release.nika -- [--dry-run] [--loop MINUTES] REPORTS_DIR")
+    if dir == "" || (prepare && landed) || ((prepare || landed) && every != 0) || (landed && dry) {
+        println("usage: nikaia run scripts/release.nika -- [--dry-run] [--loop MINUTES] | --prepare [--dry-run] | --landed REPORTS_DIR")
         process::exit(2)
     }
     // REPORTS_DIR and its files lie below the working directory.
     if !path::is_below(dir) {
         println(f"refused: {dir} is not a relative path below the working directory")
         process::exit(2)
+    }
+    if landed {
+        let line = release_landed(dir)
+        println(line.clone())
+        if line.starts_with("STOP") { process::exit(1) }
+        return
+    }
+    if prepare {
+        let lines = release_prepare(dir, dry)
+        let mut refused = false
+        for line in lines {
+            println(line.clone())
+            refused = !line.starts_with("PREPARED") && line != "NO BUMP: no changelog line"
+        }
+        if refused { process::exit(1) }
+        return
     }
     let mut shown: Vec[String] = []
     while true {

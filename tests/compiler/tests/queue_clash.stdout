@@ -1,0 +1,43 @@
+== queue_clash 
+CLASH perf-1 perf-2: benches/perf.baseline
+CLASH first second: a.nika
+CLASH holds second: a.nika
+HOT a.nika: first second holds
+WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
+SAME WALK_VERSION 1.1: walk-1 walk-2
+SAME CODE NK1001: walk-1 walk-2
+BASELINE benches/perf.baseline row one compile: perf-1 perf-2
+DEVELOP late: 1 sources
+11 queues, 54 pairs: 3 clash in sources, 1 only in generated files
+exit 0
+== queue_clash --no-fetch second
+CLASH first second: a.nika
+CLASH holds second: a.nika
+HOT a.nika: first second holds
+WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
+11 queues, 10 pairs: 2 clash in sources, 0 only in generated files
+exit 0
+== queue_clash --no-fetch --with origin/red/batch first
+CLASH first second: a.nika
+CLASH first red/batch: a.nika
+HOT a.nika: first second red/batch
+WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
+12 queues, 10 pairs: 2 clash in sources, 0 only in generated files
+exit 0
+nothing moved: true
+== queue_clash late
+WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
+DEVELOP late: 1 sources
+12 queues, 10 pairs: 0 clash in sources, 0 only in generated files
+exit 0
+== queue_clash --no-fetch landed
+landed has no queue ahead of develop
+WALK_VERSION 1.0 on develop; raised: walk-1 1.1, walk-2 1.1
+12 queues, 0 pairs: 0 clash in sources, 0 only in generated files
+exit 0
+== queue_clash --sideways
+usage: nikaia run scripts/queue_clash.nika -- [--no-fetch] [--with REF]... [LANE...]
+exit 2
+== queue_clash 
+this clone is shallow, so its merge bases are wrong: git fetch --unshallow origin develop
+exit 2

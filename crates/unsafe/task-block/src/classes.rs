@@ -14,7 +14,9 @@
 //!   out.
 //! * **An emptied page** goes back to a pool any thread takes from for any
 //!   class; pages come from the system 4 MiB at a time (one platform call,
-//!   ADR-platform-layer-v1) and are kept for the program.
+//!   ADR-platform-layer-v1) and are kept for the program. A task's block
+//!   takes its segments from the same pool and gives them back to it
+//!   ([`segment_taken`], [`segment_given`], ADR-327 D20).
 //! * **A thread's heap outlives it**: at the thread's end it is left for the
 //!   next new thread, so a block freed later still finds its owner. What a
 //!   thread allocates after its heap was left (a destructor at its end) comes
@@ -547,6 +549,65 @@ unsafe fn reopen(heap: &Heap) -> bool {
     any
 }
 
+/// Writes a fresh header at `page` and puts it first in the pool.
+///
+/// # Safety
+/// `page` is `PAGE` bytes aligned to their size that nothing else reaches.
+unsafe fn pooled(shared: &mut Shared, page: *mut Page) {
+    // SAFETY: the caller's.
+    unsafe {
+        page.write(Page {
+            free: Cell::new(ptr::null_mut()),
+            used: Cell::new(0),
+            class: Cell::new(0),
+            carved: Cell::new(HEADER as u32),
+            full: Cell::new(false),
+            heap: AtomicPtr::new(ptr::null_mut()),
+            next: Cell::new(shared.pages),
+            prev: Cell::new(ptr::null_mut()),
+            remote: AtomicPtr::new(ptr::null_mut()),
+        });
+    }
+    shared.pages = page;
+}
+
+// A page of the pool is a segment of a task's block.
+const _: () = assert!(PAGE == crate::BLOCK);
+
+/// **A segment for a task's block** (ADR-327 D20): a page of the pool, null
+/// where the system refuses.
+#[cfg(not(kani))]
+pub(crate) fn segment_taken() -> *mut u8 {
+    empty_page().cast()
+}
+
+/// **A segment a task's block no longer holds**, back in the pool for any
+/// thread's next segment or page.
+///
+/// # Safety
+/// `memory` came from [`segment_taken`], and nothing points into it.
+#[cfg(not(kani))]
+pub(crate) unsafe fn segment_given(memory: *mut u8) {
+    // SAFETY: a page of the pool, the caller's alone until it is pushed.
+    SHARED.with(|shared| unsafe { pooled(shared, memory.cast()) });
+}
+
+/// Under `cfg(kani)` a segment is an allocation of its own: Kani knows no
+/// `mmap` (ADR-proof-kani-v1 D4).
+#[cfg(kani)]
+pub(crate) fn segment_taken() -> *mut u8 {
+    // SAFETY: the layout has a size.
+    unsafe { System.alloc(crate::MEMORY) }
+}
+
+/// # Safety
+/// `memory` came from [`segment_taken`], and nothing points into it.
+#[cfg(kani)]
+pub(crate) unsafe fn segment_given(memory: *mut u8) {
+    // SAFETY: allocated with this layout.
+    unsafe { System.dealloc(memory, crate::MEMORY) };
+}
+
 /// A page from the pool, or from a new chunk of the system's.
 fn empty_page() -> *mut Page {
     SHARED.with(|shared| {
@@ -566,21 +627,7 @@ fn empty_page() -> *mut Page {
             for i in (0..CHUNK).rev() {
                 // SAFETY: the chunk holds `CHUNK` pages, zeroed or written
                 // here before they are read.
-                unsafe {
-                    let page = chunk.add(i * PAGE).cast::<Page>();
-                    page.write(Page {
-                        free: Cell::new(ptr::null_mut()),
-                        used: Cell::new(0),
-                        class: Cell::new(0),
-                        carved: Cell::new(HEADER as u32),
-                        full: Cell::new(false),
-                        heap: AtomicPtr::new(ptr::null_mut()),
-                        next: Cell::new(shared.pages),
-                        prev: Cell::new(ptr::null_mut()),
-                        remote: AtomicPtr::new(ptr::null_mut()),
-                    });
-                    shared.pages = page;
-                }
+                unsafe { pooled(shared, chunk.add(i * PAGE).cast()) };
             }
         }
         let page = shared.pages;

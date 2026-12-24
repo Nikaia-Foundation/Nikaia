@@ -1,0 +1,151 @@
+// scripts/drive.nika --check DIR (#4838; owner, 2026-12-24): red short checks
+// come before the lane's next issue. Each turn first handles what the check
+// before it left: red goes to the QA agent and the check runs again, a third
+// red in a row escalates until HEAD has moved; incomplete runs again, twice in
+// a row escalates; a green one whose mark did not get through is marked
+// without a second run; a conflict with develop is said and the lane goes on.
+// A red develop and a full machine hold a check back. `cargo`, `gh`, the
+// compiler and the agent are stubs: `bin/gate` is what the short checks do,
+// `bin/runs` what gh says of CI.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// SAID with each commit of the repository WORK named by its subject.
+// The check runs meanwhile, and `git log --all` fails ("bad object
+// worktrees/tree/HEAD") while its worktree is being made: then it reads again.
+fn named(work: String, said: String) -> String throws {
+	let mut out = said.clone()
+	for line in sh(work, "n=0; until l=$(git log --all --reflog --format='%H %s' 2> /dev/null); do n=$((n+1)); [ $n -lt 50 ]; sleep 0.1; done; echo \"$l\" | while read -r h s; do case $s in Merge*) s=\"merge of $(git log -1 --format=%s $h^1)\" ;; esac; echo \"$h $s\"; done").split("\n") {
+		let parts: Vec[String] = line.splitn(2, " ").collect()
+		if parts.len() == 2 {
+			out = out.replace(parts[0].clone(), f"<{parts[1]}>").replace(parts[0].bytes[0..<8].text(), f"<{parts[1]}>")
+		}
+	}
+	return out
+}
+
+struct Bench {
+	base: String,
+	work: String,
+	path: String,
+	memory: String,
+	cargo: String,
+}
+
+// One turn of the lane, then waits for the check it started: what the driver
+// said, whether the QA agent ran and what is marked.
+fn turn(bench: ref Bench, title: String, gate: String) throws {
+	let work = bench.work.clone()
+	println(f"== {title}")
+	fs::write("bin/gate", fs::Root::Dir(work.clone()), gate)
+	sh(work, "rm -f bin/qa")
+	let out = process::command(
+		toolchain(),
+		["run", f"{root()}/scripts/drive.nika", "--", "--check", "docs/briefs/lane"],
+	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", bench.memory).env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", "5").run()
+	for line in out.stdout.split("\n") {
+		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
+		if line.contains("ESCALATE ") { println("ESCALATE " + named(work, line.splitn(2, "ESCALATE ").collect()[1])) }
+	}
+	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done")
+	let asked = sh(work, "cat bin/qa 2> /dev/null || true")
+	if asked != "" { println(f"QA asked: {named(work, asked)}") }
+	println(f"exit {out.code}, result: {named(work, sh(work, "cat docs/briefs/lane/check-result.txt 2> /dev/null || echo none"))}")
+	println(f"marked: {marks(work)}")
+}
+
+fn marks(work: String) -> String throws {
+	sh(work, "git fetch -q origin '+refs/heads/checked*:refs/remotes/origin/checked*'")
+	let said = sh(work, "git for-each-ref --format='%(refname:lstrip=3) %(objectname)' 'refs/remotes/origin/checked/*' 'refs/remotes/origin/checked-at/*' | tr '\\n' ' '")
+	return if said == "" { "nothing" } else { named(work, named(work, said)) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let base = tmp.path().to_text()
+	let work = f"{base}/work"
+	sh(base, "git init -q --bare origin.git; mkdir work")
+	sh(work, "mkdir -p bin docs target/fast target/ledger-target/fast crates scripts docs/briefs/lane")
+	let real = if toolchain().starts_with("/") { toolchain() } else { sh(".", f"realpath {toolchain()}") }
+	fs::write(
+		"work/bin/nikaia",
+		tmp,
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) . {work}/bin/gate ;;\n*scripts/agent.nika*) head -n 1 docs/briefs/lane/qa-input.txt > {work}/bin/qa; echo fixed >> repaired; git add -A; git commit -q -m \"a repair\"; echo \"done qa-task\" ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+	)
+	fs::write(
+		"work/bin/cargo",
+		tmp,
+		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n",
+	)
+	fs::write("work/bin/gh", tmp, "#!/bin/sh\ncase \"$*\" in *workflows/nikaia.yml*) cat \"$(dirname \"$0\")/runs\" 2> /dev/null ;; esac\nexit 0\n")
+	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
+	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
+	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; cp bin/nikaia target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
+	sh(work, "git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop")
+	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
+	fs::write("work/docs/qa-task.md", tmp, "# QA\n\nInput: docs/briefs/qa-input.txt\n")
+	let bench = Bench {
+		base: base.clone(),
+		work: work.clone(),
+		path: sh(work, "echo $PATH"),
+		memory: "16000",
+		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
+	}
+	let green = "echo 'CHECK green'; exit 0\n"
+	let red = "echo 'a.rs differs'; echo 'CHECK red'; echo 'lower-std tests'; exit 1\n"
+	let unfinished = "echo 'no verdict'; exit 0\n"
+	let issue = "issue() { echo \"$1\" > \"issue$1\"; git add -A; git commit -q -m \"issue $1\" -m \"Fixes #$1\"; }"
+	// Develop moves by a commit beside the lane, so its mark is behind.
+	let beside = "cd ../other; echo x >> beside; git add -A; git commit -q -m \"beside $(git rev-list --count HEAD)\"; git push -q origin develop"
+	sh(work, "git clone -q ../origin.git ../other; cd ../other; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git checkout -q develop")
+	sh(work, f"{issue}; issue 1")
+	turn(bench, "owed: started", red)
+	turn(bench, "red: repaired first, then a new check", red)
+	turn(bench, "red again: the second round", red)
+	turn(bench, "red a third time", red)
+	turn(bench, "the driver started again, HEAD as it was", green)
+	sh(work, "echo hand >> repaired; git commit -q -am 'a repair by hand'")
+	turn(bench, "HEAD moved", green)
+	turn(bench, "green: nothing left to do", green)
+	sh(work, beside)
+	turn(bench, "owed again", unfinished)
+	turn(bench, "incomplete: runs again", unfinished)
+	turn(bench, "incomplete twice", green)
+	turn(bench, "after the escalation", green)
+	sh(work, beside)
+	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")
+	sh(base, "chmod +x origin.git/hooks/pre-receive")
+	turn(bench, "green, the mark's push refused", green)
+	sh(base, "rm origin.git/hooks/pre-receive")
+	turn(bench, "marked without a second run", red)
+	// An owed check waits for develop and for room.
+	sh(work, beside)
+	sh(work, "echo '77 completed failure' > bin/runs")
+	turn(bench, "develop is red", green)
+	sh(work, "rm bin/runs")
+	let mut small = bench
+	small.memory = "5000"
+	turn(small, "no room beside a builder", green)
+	small.memory = "16000"
+	sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
+	sh(work, f"{issue}; echo ours > notes; issue 2")
+	turn(small, "a conflict with develop", green)
+	turn(small, "the conflict again: the lane goes on", green)
+}

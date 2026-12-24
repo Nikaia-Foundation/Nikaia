@@ -301,6 +301,10 @@ pub struct TraitMethod {
     pub ret_from: Vec<winnow_grammar::Symbol>,
     pub is_sync: bool,
     pub can_throw: bool,
+    pub ret_of: Option<winnow_grammar::Symbol>,
+    pub ret_released: Option<winnow_grammar::Symbol>,
+    pub ret_grown: Option<winnow_grammar::Symbol>,
+    pub ret_len: Option<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -308,6 +312,7 @@ pub struct FnArg {
     pub name: winnow_grammar::Symbol,
     pub ty: Type,
     pub mutable: bool,
+    pub is_ref: bool,
     pub keep: bool,
     pub is_comptime: bool,
     pub maybe_comptime: bool,
@@ -415,6 +420,7 @@ pub struct GrammarRule {
     pub args: Vec<FnArg>,
     pub config: Vec<ConfigParam>,
     pub generics: Vec<GenericParam>,
+    pub copied_for: Vec<Type>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

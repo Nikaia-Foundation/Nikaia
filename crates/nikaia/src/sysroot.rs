@@ -254,7 +254,8 @@ impl Codegen {
 
     /// One line per key, in key order, so the same table renders the same way
     /// however it was read.
-    pub(crate) fn render(&self) -> String {
+    #[doc(hidden)]
+    pub fn render(&self) -> String {
         nikaia_compiler::sysroot_package::sysroot_package_render(&self.table)
     }
 }
@@ -427,7 +428,8 @@ pub fn lower_compiler_at(dir: &Path, build: crate::emit::Build) -> Result<Packag
 /// with [`crate::manifest::Manifest`] as a project's: the one source of what
 /// the package is. A directory with no manifest says nothing.
 #[derive(Debug, Default)]
-struct ToolsManifest {
+#[doc(hidden)]
+pub struct ToolsManifest {
     /// The manifest read, where there is one: a key of the package.
     path: Option<PathBuf>,
     /// The packages it depends on (#1163), by the name its files `use`, with
@@ -633,23 +635,34 @@ fn read_tools_package(
     }
     // **Each file parsed on its own thread** (#1277): a parse reads only its
     // text and makes its own interner; the largest first, the answers in file
-    // order.
+    // order. What it builds is numbered by the file and not by the thread that
+    // comes first (`walker_ids`), here and in the refining below: a walk
+    // `lower-std` kept is keyed by the numbers (#4715).
+    let ids =
+        |job: usize| nikaia_compiler::walker_kept::walker_ids(job as i64, 2 * paths.len() as i64);
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
     let mut parsed: Vec<crate::parser::Parsed> = in_parallel(&order, None, |at| {
-        crate::parser::parse_unrefined(&texts[at])
+        nikaia_std::node_id::within(ids(at), || crate::parser::parse_unrefined(&texts[at]))
             .map_err(|e| anyhow::anyhow!("{}: {e}", paths[at].display()))
     })
     .into_iter()
     .collect::<Result<_>>()?;
+    // **What a file says of the others' grammars** (#3583).
+    let mut files: Vec<&mut crate::parser::Parsed> = parsed.iter_mut().collect();
+    crate::parser::complete_package(&mut files)
+        .map_err(|(at, e)| anyhow::anyhow!("{}: {e}", paths[at].display()))?;
+    drop(files);
     // **The package's text tiers, once all its files are parsed** (ADR-text-representation-v2
     // D17, #956): a file reads the published fields of the others.
     let beside = {
         let read: Vec<&crate::parser::Parsed> = parsed.iter().collect();
         crate::text_tiers::beside_fields(&read)
     };
-    for one in parsed.iter_mut() {
-        crate::text_tiers::refine_with(one, &beside);
+    for (at, one) in parsed.iter_mut().enumerate() {
+        nikaia_std::node_id::within(ids(paths.len() + at), || {
+            crate::text_tiers::refine_with(one, &beside)
+        });
     }
     // **One package, one namespace** (ADR-286 D1), as a project's files are.
     let files: Vec<(&Path, &crate::parser::Parsed, &str)> = paths
@@ -859,7 +872,8 @@ pub fn bounds_tools(
 /// is its own (D23): read for its files, and not written, so `writes` is
 /// `false` for it and a file of it the cache answers needs no record of
 /// what it asked.
-fn lower_package(
+#[doc(hidden)]
+pub fn lower_package(
     paths: &[PathBuf],
     manifest: &ToolsManifest,
     build: crate::emit::Build,
@@ -1034,10 +1048,10 @@ fn lower_package_in_book(
         .then(|| crate::text_tiers::beside_fields(&units));
     let tested: Vec<Option<Result<TestedParse>>> = paths
         .iter()
-        .zip(&has_tests)
-        .map(|(path, has_tests)| {
+        .zip(has_tests.iter().zip(&parsed))
+        .map(|(path, (has_tests, unit))| {
             let refined = refined.as_ref().filter(|_| *has_tests)?;
-            Some(with_tests_as_functions(path, refined))
+            Some(with_tests_as_functions(path, refined, unit))
         })
         .collect();
     let proved_as: Vec<Option<&crate::parser::Parsed>> = tested
@@ -1150,11 +1164,15 @@ fn lower_package_in_book(
         });
         let all_kept = || {
             let names = names.as_ref()?;
-            paths.iter().zip(&texts).try_for_each(|(path, text)| {
-                let name = path.file_name()?.to_string_lossy().to_text();
-                let key = sysroot_cache::sysroot_named_key(names, &name, text, "");
-                cache.get(Some(&key)).map(|_| ())
-            })
+            paths
+                .iter()
+                .zip(texts.iter().zip(&parsed))
+                .try_for_each(|(path, (text, unit))| {
+                    let name = path.file_name()?.to_string_lossy().to_text();
+                    let key =
+                        sysroot_cache::sysroot_named_key(names, &name, &keyed_text(text, unit), "");
+                    cache.get(Some(&key)).map(|_| ())
+                })
         };
         if from_cache && all_kept().is_none() {
             continue;
@@ -1176,7 +1194,10 @@ fn lower_package_in_book(
         let name = paths[at].file_name()?.to_string_lossy().to_text();
         let names = names.as_ref()?;
         Some(sysroot_cache::sysroot_named_key(
-            names, &name, &texts[at], "",
+            names,
+            &name,
+            &keyed_text(&texts[at], &parsed[at]),
+            "",
         ))
     };
 
@@ -1378,6 +1399,17 @@ fn lower_package_in_book(
     Ok((Package { files, proofs }, inferred))
 }
 
+/// A file's text as the key of its lowering reads it: with the calls its
+/// grammars are copied for (#3583), which stand in any file of the package
+/// and whose types the key then follows to their declarations.
+fn keyed_text(text: &str, unit: &crate::parser::Parsed) -> String {
+    let calls = unit.typed_calls();
+    match calls.is_empty() {
+        true => text.to_text(),
+        false => format!("{text}\n{calls}"),
+    }
+}
+
 /// A file parsed with its `test` blocks as functions, their titles and the
 /// stem of the list that names them.
 type TestedParse = (crate::parser::Parsed, Vec<String>, String);
@@ -1385,13 +1417,16 @@ type TestedParse = (crate::parser::Parsed, Vec<String>, String);
 /// The file at `path` parsed again with its `test` blocks as functions, and
 /// the text of the list that names them, which `nikaia test --std` runs
 /// (#2082): compiled into the compiler, no `#[cfg(test)]`. Refined against
-/// `refined`, the package's tiers read from its files once refined.
+/// `refined`, the package's tiers read from its files once refined, and
+/// completed against `was`, the file's first parse (#3583).
 fn with_tests_as_functions(
     path: &Path,
     refined: &nikaia_compiler::text_tiers_write::TierBeside,
+    was: &crate::parser::Parsed,
 ) -> Result<TestedParse> {
     let source = std::fs::read_to_string(path)?;
     let mut again = crate::parser::parse_unrefined(&source).map_err(|e| anyhow::anyhow!("{e}"))?;
+    crate::parser::complete_again(&mut again, was).map_err(|e| anyhow::anyhow!("{e}"))?;
     crate::text_tiers::refine_with(&mut again, refined);
     let interner = &again.interner;
     let found = nikaia_compiler::modules::modules_tests_as_functions(
@@ -1630,6 +1665,16 @@ pub fn tools_lowered_path(dir: &Path) -> PathBuf {
 pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     let mut changed = Vec::new();
     let mut lowered: Vec<(PathBuf, String)> = Vec::new();
+    // **Which walker this compiler holds, read before anything is written**
+    // (ADR-prover-loops-v1 D19, #4715): the walks an earlier pass kept.
+    if let Some(walker) = nikaia_compiler::walker_digest::walker_named(
+        &Crates(sysroot.root().to_path_buf()),
+        env!("NIKAIA_SOURCES"),
+        nikaia_compiler::LOWERED_DIGEST,
+        env!("NIKAIA_COMPILER"),
+    ) {
+        crate::bounds::walk_as(walker);
+    }
     let cache = LoweredBefore::open();
     for nika in sysroot.std_modules()? {
         let key = cache.key("module", std::slice::from_ref(&nika));
@@ -1746,9 +1791,10 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
 /// `lower-std/`, so `cache::prune` keeps that from piling up.
 /// Failure here is never a failed lowering: no key or an unreadable entry
 /// lowers again, and an entry that cannot be written is not written.
-struct LoweredBefore {
-    root: PathBuf,
-    compiler: Option<String>,
+#[doc(hidden)]
+pub struct LoweredBefore {
+    pub root: PathBuf,
+    pub compiler: Option<String>,
 }
 
 impl LoweredBefore {
@@ -1766,7 +1812,7 @@ impl LoweredBefore {
     /// ([`crate::compiler_identity`]), not the binary's bytes. A rebuild of the same sources, in any
     /// checkout, keeps every entry; a change to the lowering misses once. `NIKAIA_LOWER_CACHE_SALT` in the environment
     /// separates entries by hand while a lowering is being worked on.
-    fn open() -> LoweredBefore {
+    pub fn open() -> LoweredBefore {
         LoweredBefore::with_compiler(&format!(
             "{}{}{}",
             crate::compiler_identity(),
@@ -1776,7 +1822,7 @@ impl LoweredBefore {
     }
 
     /// A cache read and written as the compiler `compiler`.
-    fn with_compiler(compiler: &str) -> LoweredBefore {
+    pub fn with_compiler(compiler: &str) -> LoweredBefore {
         let compiler = Some(compiler.to_text());
         LoweredBefore {
             root: Layout::user_cache_dir().join("lower-std"),
@@ -1785,7 +1831,7 @@ impl LoweredBefore {
     }
 
     /// The key for lowering `files` as `what` (`sysroot_lowered_key`).
-    fn key(&self, what: &str, files: &[PathBuf]) -> Option<String> {
+    pub fn key(&self, what: &str, files: &[PathBuf]) -> Option<String> {
         block_on(sysroot_cache::sysroot_lowered_key(
             self.compiler.as_deref(),
             what,
@@ -1873,6 +1919,31 @@ impl sysroot_cache::SysrootHost for Host {
     }
 }
 
+/// The sysroot, which is the repository's `crates/`, for `walker_digest.nika`
+/// (#4715).
+struct Crates(PathBuf);
+
+// ADR-platform-layer-v1 D2 (#4715): one directory and one file read, no choice.
+impl nikaia_compiler::walker_digest::WalkerHost for Crates {
+    fn entries(&self, within: &str) -> Vec<(String, bool)> {
+        let read = std::fs::read_dir(self.0.join(within));
+        read.into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                Some((name.into(), entry.path().is_dir()))
+            })
+            .collect()
+    }
+
+    fn text(&self, path: &str) -> Option<String> {
+        std::fs::read_to_string(self.0.join(path))
+            .ok()
+            .map(String::from)
+    }
+}
+
 /// A listing of `sysroot_cache.nika`, its failure said with what was read.
 fn listed(
     found: std::result::Result<Vec<PathBuf>, nikaia_std::error::Thrown<nikaia_std::io::IoError>>,
@@ -1889,179 +1960,5 @@ fn denied_key() -> &'static str {
         " deny-warnings"
     } else {
         ""
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{format, vec};
-
-    /// #667: the key is the compiler's identity plus the files' names and
-    /// text; it holds no binary bytes and no checkout path.
-    #[test]
-    fn the_lowering_key_follows_text_and_compiler_not_the_binary() {
-        let dir = std::env::temp_dir().join(format!("nika-key-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("a.nika");
-        std::fs::write(&file, "fn f() -> i64 sync { 1 }\n").unwrap();
-        let files = [file.clone()];
-        let one = LoweredBefore::with_compiler("c1").key("m", &files);
-        assert_eq!(one, LoweredBefore::with_compiler("c1").key("m", &files));
-        assert_ne!(one, LoweredBefore::with_compiler("c2").key("m", &files));
-        std::fs::write(&file, "fn f() -> i64 sync { 2 }\n").unwrap();
-        assert_ne!(one, LoweredBefore::with_compiler("c1").key("m", &files));
-        let _ = std::fs::remove_dir_all(&dir);
-        // Two opens, as before and after a rebuild, name the same compiler.
-        assert_eq!(
-            LoweredBefore::open().compiler,
-            LoweredBefore::open().compiler
-        );
-        assert!(!crate::compiler_identity().contains('/'));
-    }
-
-    /// #801: what a file's cache entry follows in a two-file package.
-    #[test]
-    fn the_per_file_cache_follows_the_interface() {
-        let dir = std::env::temp_dir().join(format!("nika-iface-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let (a, b) = (dir.join("ifa.nika"), dir.join("ifb.nika"));
-        let cache = LoweredBefore {
-            root: dir.join("cache"),
-            compiler: Some("iface-test".into()),
-        };
-        std::fs::write(
-            &b,
-            "fn ifb_two(mut v: Vec[String], s: String) sync { ifa_one(v, s) }\n",
-        )
-        .unwrap();
-        let run = |a_text: &str| -> usize {
-            std::fs::write(&a, a_text).unwrap();
-            let mut reused = 0;
-            lower_package(
-                &[a.clone(), b.clone()],
-                &ToolsManifest::default(),
-                tools_build(),
-                Some(1),
-                &cache,
-                &mut reused,
-                true,
-            )
-            .unwrap();
-            reused
-        };
-        assert_eq!(
-            run("fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"1\") }\n"),
-            0
-        );
-        assert_eq!(
-            run("fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"1\") }\n"),
-            2,
-            "unchanged"
-        );
-        assert_eq!(
-            run("fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"3\") }\n"),
-            1,
-            "a body change lowers A only"
-        );
-        assert_eq!(
-            run(
-                "fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"3\") }\nfn ifa_new() -> i64 sync { 0 }\n"
-            ),
-            1,
-            "a function B does not name lowers A only (#1909)"
-        );
-        assert_eq!(
-            run(
-                "fn ifa_one(mut v: Vec[String], s: String) sync { v.push(s) }\nfn ifa_new() -> i64 sync { 0 }\n"
-            ),
-            0,
-            "a change to the inferred contract lowers both"
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The default sysroot is the checkout, and `std` is in it. This is the
-    /// in-tree flow's whole configuration.
-    #[test]
-    fn the_checkout_is_a_sysroot() {
-        let sysroot = Sysroot::resolve();
-        assert!(
-            sysroot.std_dir().join("Cargo.toml").is_file(),
-            "{} holds std",
-            sysroot.root().display()
-        );
-    }
-
-    /// D7. Two builds that differ only in their codegen table must not share a
-    /// compiled `std`, or switching `opt-level` would evict the other one's
-    /// artifacts instead of keeping its own beside them.
-    #[test]
-    fn the_codegen_table_changes_where_the_compiled_std_goes() {
-        let sysroot = Sysroot::new("/nowhere");
-        let plain = Codegen::new(&BTreeMap::new(), "unwind");
-        let tuned = Codegen::new(
-            &BTreeMap::from([("opt-level".to_text(), toml::Value::Integer(3))]),
-            "unwind",
-        );
-        assert_ne!(
-            sysroot.rlib_cache("x86_64-linux", &plain, "", ""),
-            sysroot.rlib_cache("x86_64-linux", &tuned, "", ""),
-        );
-    }
-
-    /// ADR-002 D6: the CPU level is a dimension, so two levels keep two
-    /// compiled `std`s, and `native` is keyed by the CPU found, which is
-    /// never the word or another level's name.
-    #[test]
-    fn the_cpu_level_changes_where_the_compiled_std_goes() {
-        let sysroot = Sysroot::new("/nowhere");
-        let codegen = Codegen::new(&BTreeMap::new(), "unwind");
-        let at = |cpu: &str| sysroot.rlib_cache("x86_64-linux", &codegen, "", cpu);
-        assert_ne!(at(""), at("x86-64-v3"));
-        assert_ne!(at("x86-64-v2"), at("x86-64-v3"));
-        if cfg!(target_arch = "x86_64") {
-            let native = native_cpu("x86_64-unknown-linux-gnu").expect("rustc answers");
-            assert!(
-                native.starts_with("native=") && native.len() > "native=;".len(),
-                "{native}"
-            );
-            assert_ne!(at(&native), at("x86-64-v3"));
-            assert_ne!(at(&native), at("native"));
-        }
-    }
-
-    /// ADR-002 D6: x86-64's four levels and `native`, the baseline first.
-    #[test]
-    fn x86_64_has_four_levels_and_native() {
-        assert_eq!(
-            cpu_levels("x86_64-unknown-linux-gnu").expect("named, no rustc asked"),
-            ["x86-64", "x86-64-v2", "x86-64-v3", "x86-64-v4", "native"]
-        );
-    }
-
-    /// The machine is a dimension; it decides what `std` can offer at all
-    /// (ADR-037 D1).
-    #[test]
-    fn the_machine_changes_where_the_compiled_std_goes() {
-        let sysroot = Sysroot::new("/nowhere");
-        let codegen = Codegen::new(&BTreeMap::new(), "unwind");
-        assert_ne!(
-            sysroot.rlib_cache("x86_64-linux", &codegen, "", ""),
-            sysroot.rlib_cache("wasm32-unknown", &codegen, "", ""),
-        );
-    }
-
-    /// The panic strategy is not a choice (ADR-037 D1), and it still changes the
-    /// code - so it is in the key beside the choices.
-    #[test]
-    fn the_panic_strategy_is_part_of_the_codegen_dimension() {
-        let table = BTreeMap::new();
-        assert_ne!(
-            Codegen::new(&table, "unwind").render(),
-            Codegen::new(&table, "abort").render(),
-        );
     }
 }

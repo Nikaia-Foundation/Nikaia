@@ -91,7 +91,7 @@
 //
 //     compiler <shell command>
 //     build <shell command>
-//     nikaia <name> <source.nika> [<package>] [trust=<key>,...]
+//     nikaia <name> <source.nika> [<package>] [trust=<key>,...] [cpu=<level>]
 //     row <name> <kind> <instructions>[/<tokens>] <tolerance %> <digest> <command>
 //     count <basis> <name> <instructions>[/<tokens>]
 //     reads <name> <file>...
@@ -110,7 +110,10 @@
 // executor's `io_uring_enter` wait). `trust=args,files` writes those keys
 // under the project's `[trust]` (ADR-trust-v1 D1): the gate wrote the input
 // and chose the command line, so a program that reads them says so where its
-// manifest would. `kind` is `compile` or `run`;
+// manifest would. `cpu=x86-64-v3` builds the program for that CPU level
+// (`nikaia build --cpu=x86-64-v3`, #4758), so a program with a path of its own
+// there has a row for it; without it the build takes the machine's baseline
+// level. `kind` is `compile` or `run`;
 // `instructions` the recorded count (0: not recorded yet), in a `compile` row
 // with the `tokens` it was recorded over; `reads` names the files a `compile`
 // row's check reads, from the root (every compile row has one; a ledger's `#`
@@ -124,7 +127,9 @@
 // not wrapped: it runs as written, and the variable holds the counter's
 // invocation to put where the counted process runs (a `RUSTC` shim that
 // counts only the program's crate, docs/measuring.md #2016). Every counted
-// process of the row is summed. A counted command sees none of the gate's own
+// process of the row is summed. Every row is counted with an empty user cache,
+// `{work}/cache` (`NIKAIA_CACHE_DIR`), so a count does not depend on what the
+// caller's cache holds, and a counted command sees none of the gate's own
 // environment but the few variables `bare_env` keeps. A `count` line holds a row's count on a basis
 // other than the first. `on <basis>` before a `build`, `nikaia` or `row`
 // line keeps that line to the one basis: the Rust references whose x86 SIMD
@@ -312,7 +317,15 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 	let made = sh(f"mkdir -p {dir}/src {work}/bin && cp {repo}/{source} {dir}/src/main.nika")
 	if made.code != 0 { error(f"copy of {source}", f"{made.stdout}{made.stderr}") }
 	let mut uses = String()
+	let mut cpu = ""
 	for word in words[3..] {
+		match word.strip_prefix("cpu=") {
+			level => {
+				cpu = f" --cpu={level}"
+				continue
+			},
+			null => {},
+		}
 		match word.strip_prefix("trust=") {
 			keys => {
 				uses.push_str("\n[trust]\n")
@@ -331,7 +344,7 @@ fn build_nikaia(repo: String, work: String, at: String, nikaia: String, words: V
 		f"[package]\nname = \"perf\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n\n[build.aarch64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n{uses}",
 	)
 	fs::write(f"{at}/{name}/runtime.toml", fs::Root::Dir("."), "io-method = \"blocking\"\n")
-	let built = sh(f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/perf {work}/bin/{name}")
+	let built = sh(f"cd {dir} && {nikaia} build{cpu} >build.log 2>&1 && cp target/nikaia/bin/perf {work}/bin/{name}")
 	if built.code != 0 {
 		error(f"nikaia build of {source} (log in {dir}/build.log)", f"{built.stdout}{built.stderr}")
 	}
@@ -446,12 +459,17 @@ fn count(
 ) -> Counted throws {
 	let out = f"{work}/out/{row.name}"
 	sh(f"rm -f {out}.*.callgrind {out}.perf {out}.stdout {out}.log")
+	// An empty user cache of the row's own: a `check` that adds an entry to the
+	// caller's may walk all of it (`cache_settle`), counted with the row, and
+	// the next run of the same commit finds the entry and does not (#4593).
+	let cache = f"{work}/cache"
+	sh(f"rm -rf '{cache}' && mkdir -p '{cache}'")
 	let wrap = counter(perf, tool, out)
 	let parts = split_env(command)
 	let run = if command.contains("$PERFGATE_CALLGRIND") {
-		f"export PERFGATE_CALLGRIND='{wrap}'; {command}"
+		f"export NIKAIA_CACHE_DIR='{cache}' PERFGATE_CALLGRIND='{wrap}'; {command}"
 	} else {
-		f"{parts[0]} {wrap} {parts[1]}"
+		f"NIKAIA_CACHE_DIR='{cache}' {parts[0]} {wrap} {parts[1]}"
 	}
 	// Every walk afresh (ADR-prover-loops-v1 D19): a walk the user cache
 	// kept from an earlier run is not counted.
@@ -715,7 +733,8 @@ fn main() throws {
 		}
 	}
 	// Which compiler the rows count (#4578): the build lines above, or whoever
-	// runs the gate (`--running`), built it from this tree, so its commit and whether the tree differs from it.
+	// runs the gate (`--running`), built it from this tree, so its commit and
+	// whether the tree differs from it.
 	let head = sh(f"git -C {repo} rev-parse --short HEAD").stdout.trim().clone()
 	let dirty = sh(f"git -C {repo} status --porcelain --untracked-files=no").stdout.trim() != ""
 	let mark = if dirty { " with uncommitted changes" } else { "" }

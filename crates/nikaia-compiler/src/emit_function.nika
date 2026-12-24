@@ -669,7 +669,7 @@ impl EmitState {
 				// **A view handed back out of a parameter that holds views**
 				// (ADR-text-representation-v2 D20).
 				let mut inner_views: Vec[winnow_grammar::Symbol] = []
-				if emit_is_elided(lifetimes) && receiver == null && !has_kept {
+				if emit_is_elided(lifetimes) && !has_declared_by && !has_kept {
 					match ret_type {
 						ty => {
 							if self.carries_a_view(world, ty) && input_empty {
@@ -681,7 +681,7 @@ impl EmitState {
 									}
 									at += 1
 								}
-								if carrying.len() == 1 {
+								if carrying.len() == 1 && receiver == null {
 									let one = carrying[0]
 									let lent = self.emit_fn_lends(world, key, one)
 										&& !self.emit_fn_written_as_view(key, one)
@@ -725,23 +725,38 @@ impl EmitState {
 									// they view, so each is written over the one
 									// `'a` the result is, as one such parameter
 									// is above; elided, rustc cannot tell which
-									// of their lifetimes it is from.
+									// of their lifetimes it is from. **One handed
+									// over beside them too** (#4602): `fn
+									// with<'a>(ps: &[P<'a>], one: P<'a>) ->
+									// Vec<P<'a>>`, unless the result is from one
+									// parameter alone (`source_at`). Structs of
+									// views all handed over are `several_at`'s
+									// below (#1523). A method's `self` holds no
+									// views here, so the result is not from it.
 									let mut all: Vec[winnow_grammar::Symbol] = []
 									let mut names: Vec[String] = []
+									let mut listed = false
+									let mut handed = false
 									for one in carrying {
-										let lent = self.emit_fn_lends(world, key, one)
-											&& !self.emit_fn_written_as_view(key, one)
-										if !args[one].ty.is_view && !args[one].ty.either && lent {
+										let name = emit_text(world, args[one].name)
+										let ty = args[one].ty
+										let lent = self.emit_fn_lends(world, key, one + recv)
+										let owned = !lent && !self.emit_fn_changes(key, name)
+										if !ty.is_view
+											&& !ty.either
+											&& (lent || owned)
+											&& !self.emit_fn_written_as_view(key, one + recv) {
 											all.push(args[one].name)
-											names.push(emit_text(world, args[one].name))
+											names.push(name)
+											listed = listed || lent || !ty.generics.is_empty()
+											handed = handed || owned
 										}
 									}
-									let within = (self.emit_fn_borrows(key) ?? [])
-										.iter()
-										.all(fn(n) {
-											names.contains(n)
-										})
-									if all.len() == carrying.len() && within {
+									let from = self.emit_fn_borrows(key) ?? []
+									let within = from.iter().all(fn(n) { names.contains(n) })
+										&& !(handed && from.len() == 1)
+										&& (receiver == null || from.len() >= 2)
+									if all.len() == carrying.len() && within && listed {
 										inner_views = all
 									}
 								}
@@ -1271,6 +1286,8 @@ impl EmitState {
 					let pname = emit_text(world, each.name)
 					let at = k + recv
 					let changes = self.emit_fn_changes(key, pname)
+					// **An owned version takes its list by value** (D36).
+					let handed = walk.owned_param == pname
 					// **A `T?` the body only reads is the option of a view**
 					// (#1256): `Option<&T>`, `Option<&str>`, as `ref T?` is
 					// written, so a caller hands `Some("lit")` or `s.as_deref()`.
@@ -1304,7 +1321,7 @@ impl EmitState {
 						} else {
 							reference = "&mut "
 						}
-					} else if self.emit_fn_lends(world, key, at) && !written_as_a_view {
+					} else if self.emit_fn_lends(world, key, at) && !written_as_a_view && !handed {
 						if !is_source && emit_store_source(stores, pname) {
 							reference = "&'a "
 						} else if lifted {
@@ -1318,7 +1335,7 @@ impl EmitState {
 					if lifted && emit_store_source(stores, pname) {
 						source_stored = true
 					}
-					let read_only = changes || self.emit_fn_lends(world, key, at)
+					let read_only = changes || (self.emit_fn_lends(world, key, at) && !handed)
 					// **A list of views handed over into a `mut` place**
 					// (ADR-tether-v1 D27, #2924): `v: Vec<&str>` pushed into
 					// `all: &mut Vec<Vec<&'a str>>` is written over that `'a`.
@@ -1396,7 +1413,7 @@ impl EmitState {
 							&& runs
 							&& reference.starts_with("&")
 							&& !reference.starts_with("&mut")
-							&& (spelled.starts_with("impl Fn(") || spelled.starts_with("impl for<")) {
+							&& (spelled.starts_with("impl ::core::ops::Fn(") || spelled.starts_with("impl for<")) {
 							let bound = (spelled.strip_prefix("impl ") ?? "").clone()
 							spelled = f"dyn {bound}"
 						}
@@ -1595,9 +1612,9 @@ impl EmitState {
 								body,
 							) {
 								if bounded.contains(": ") {
-									bounded = f"{bounded} + ?Sized"
+									bounded = f"{bounded} + ?::core::marker::Sized"
 								} else {
-									bounded = f"{bounded}: ?Sized"
+									bounded = f"{bounded}: ?::core::marker::Sized"
 								}
 							}
 						declared.push(bounded)
@@ -1633,7 +1650,7 @@ impl EmitState {
 				if !either_first.is_empty() {
 					declared.insert(0, "'e")
 				}
-				walk.either_prelude = either_first.clone()
+				walk.either_prelude = either_first
 
 				// Kap 7.1: `throws` becomes a `Result` over the failure channel.
 				let mut returned: String = ""
@@ -1852,7 +1869,7 @@ impl EmitState {
 				let a_copy = walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone()))
 				let weighed = self.facts.weighed_of(key)
-				let mut clauses: Vec[String] = projected_bounds.clone()
+				let mut clauses: Vec[String] = projected_bounds
 				if !a_copy {
 					for each in weighed {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
@@ -1963,6 +1980,11 @@ impl EmitState {
 				if walk.instance {
 					emitted = f"{emitted}__atomic"
 				}
+				// **The owned version** (ADR-views-v5 D36, #4760).
+				let owned_version = walk.owned_param != ""
+				if owned_version {
+					emitted = f"{emitted}{REBUILDS_OWNED}"
+				}
 				if emitted == "__nikaia_main" {
 					host.set_main_params(params)
 				}
@@ -1989,7 +2011,10 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.specialising != null || walk.instance || walk.value_copy != null {
+				if walk.specialising != null
+					|| walk.instance
+					|| walk.value_copy != null
+					|| owned_version {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
 				}
@@ -1997,6 +2022,18 @@ impl EmitState {
 				// D35, #4059): where every call is a view, nothing calls it.
 				if !(self.own_contracts.functions.get(key)?.copies_run?.is_empty() ?? true) {
 					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
+				// **Where every call takes the owned version**, nothing calls
+				// the lent one, and the program holds it no more (D36).
+				if !owned_version && !has_owner && self.facts.owned_calls.contains(own_name) {
+					out.push("#[allow(dead_code)]\n")
+					out.push(pad)
+				}
+				// The result's empty `let` is written over by the walk, and a
+				// version another file may call is not called by all of them.
+				if owned_version {
+					out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n")
 					out.push(pad)
 				}
 				// **A function takes the parameters the program wrote** (#459).
@@ -2056,6 +2093,7 @@ impl EmitState {
 				// ADR-proof-kani-v1 D3).
 				let mut harness: String? = null
 				if self.kani != null
+					&& !owned_version
 					&& depth == 0
 					&& !has_owner
 					&& receiver == null
@@ -2111,6 +2149,7 @@ impl EmitState {
 					&& !has_owner
 					&& walk.specialising == null
 					&& !walk.instance
+					&& !owned_version
 					&& pausing == ""
 					&& checks.is_empty()
 					&& params.len() == args.len()
@@ -2152,8 +2191,11 @@ impl EmitState {
 					out.push(
 						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
 					)
-					let mut handed = signed.clone()
+					let mut handed = signed
 					handed.push("__here: &nikaia_std::block::Block")
+					// The twin's name is this compiler's too (#4640).
+					out.push("#[allow(non_snake_case)]\n")
+					out.push(pad)
 					if handed.len() > 7 {
 						out.push("#[allow(clippy::too_many_arguments)]\n")
 						out.push(pad)

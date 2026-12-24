@@ -263,7 +263,7 @@ pub(crate) fn sv_sx_multipliers(parts: &[SvPart]) -> Option<SvMult> {
         let mut m = match p.num.checked_mul(common / p.scale) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if p.neg { m = match m.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None }; }
         if m != 0 {
-            sources.push(p.src.clone());
+            sources.push(p.src);
             ms.push(m);
         }
     }
@@ -564,7 +564,7 @@ impl SvSimplex {
         let reading = match sv_reading(&row, &rel) { Some(__nikaia_value) => __nikaia_value, None => return self.overflow() };
         let v = match self.form_var(&reading.form) { Some(__nikaia_value) => __nikaia_value, None => return self.overflow() };
         if reading.upper {
-            let side = SvSide { set: true, value: reading.value.clone(), src: src.clone(), scale: reading.scale };
+            let side = SvSide { set: true, value: reading.value, src, scale: reading.scale };
             let done = self.tighten(v, true, side, book);
             match done {
                 SvChecked::Consistent => { },
@@ -572,7 +572,7 @@ impl SvSimplex {
             }
         }
         if reading.lower {
-            let side = SvSide { set: true, value: reading.value.clone(), src: src.clone(), scale: reading.scale };
+            let side = SvSide { set: true, value: reading.value, src, scale: reading.scale };
             return self.tighten(v, false, side, book);
         }
         SvChecked::Consistent
@@ -596,7 +596,7 @@ impl SvSimplex {
         self.stamp += 1;
         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.bound_at, (v) as usize, __nikaia_stored) }; }
         self.gcd_var(v);
-        let value = side.value.clone();
+        let value = side.value;
         if upper { { let __nikaia_stored = side; unsafe { nikaia_std::proven::write(&mut self.upper, (v) as usize, __nikaia_stored) }; } } else { { let __nikaia_stored = side; unsafe { nikaia_std::proven::write(&mut self.lower, (v) as usize, __nikaia_stored) }; } }
         if *unsafe { nikaia_std::proven::read(&self.row_of, (v) as usize) } < 0 {
             let order = if self.big_on { sv_big_delta_cmp_small((&self.big_values[nikaia_std::index::at(v)]), &value) } else { sv_delta_cmp((&self.values[nikaia_std::index::at(v)]), &value) };
@@ -1111,7 +1111,7 @@ impl SvSimplex {
             let n = (*(&self.var_atoms[nikaia_std::index::at(seen.var)])).len() as i64;
             if n == 0 || *(&unsafe { nikaia_std::proven::read(&self.var_atoms, (seen.var) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) })]) != a { (*unsafe { nikaia_std::proven::slot(&mut self.var_atoms, (seen.var) as usize) }).push(a); }
         }
-        { let __nikaia_stored = seen.clone(); unsafe { nikaia_std::proven::write(&mut self.views, (at) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = seen; unsafe { nikaia_std::proven::write(&mut self.views, (at) as usize, __nikaia_stored) }; }
         seen
     }
     pub(crate) fn view_of(&mut self, l: u32, book: &SvBook) -> Option<SvLitView> {
@@ -1406,17 +1406,17 @@ impl SvSimplex {
         let mut i: i64 = 0;
         while ((i) as usize) < row.cols.len() {
             let v = *unsafe { nikaia_std::proven::read(&row.cols, (i) as usize) };
-            let a = (*(&row.ks[(i) as usize])).clone();
+            let a = (&row.ks[(i) as usize]);
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             let mut upper = !at.below;
             let mut weight = a.neg();
             if v != b {
                 upper = (a.sign() > 0) == at.below;
-                weight = a.abs_own();
+                weight = a.abs();
             }
             let side = if upper { (*(&self.upper[nikaia_std::index::at(v)])).clone() } else { (*(&self.lower[nikaia_std::index::at(v)])).clone() };
             if !side.set { return self.big_unknown(); }
-            sources.push_in(side.src.clone(), nikaia_std::block::place::Block);
+            sources.push_in(side.src, nikaia_std::block::place::Block);
             weights.push_in(weight, nikaia_std::block::place::Block);
             scales.push_in(side.scale, nikaia_std::block::place::Block);
             negs.push_in(!upper, nikaia_std::block::place::Block);
@@ -1435,7 +1435,7 @@ impl SvSimplex {
             let mut m = (*unsafe { nikaia_std::proven::read(&weights, (i) as usize) }).mul(&sv_big(common / *unsafe { nikaia_std::proven::read(&scales, (i) as usize) }));
             if *unsafe { nikaia_std::proven::read(&negs, (i) as usize) } { m = m.neg_own(); }
             if m.sign() != 0 {
-                kept.push((*unsafe { nikaia_std::proven::read(&sources, (i) as usize) }).clone());
+                kept.push(*unsafe { nikaia_std::proven::read(&sources, (i) as usize) });
                 big_ms.push_in(m, nikaia_std::block::place::Block);
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -2091,7 +2091,7 @@ impl SvSimplex {
         let a_hold = *unsafe { nikaia_std::proven::read(&split_c.lits, (0) as usize) };
         let a_fail = *unsafe { nikaia_std::proven::read(&split_c.lits, (1) as usize) };
         let mut clauses: Vec<SvClause> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for (side, f, weights) in [(s1, f0.clone(), side1), (s2, rest.clone(), side2)] {
+        for (side, f, weights) in [(s1, f0, side1), (s2, rest, side2)] {
             let mut parts: Vec<SvPart> = vec![SvPart { src: SvSrc::Lit(a_fail), num: f.num, scale: match f.den.checked_mul(den) { Some(__nikaia_value) => __nikaia_value, None => return None }, neg: false }, SvPart { src: SvSrc::Lit(side), num: 1, scale: 1, neg: false }];
             let mut n: i64 = 0;
             while ((n) as usize) < terms.len() {
@@ -2572,7 +2572,7 @@ impl SvSimplex {
                         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                     }
                 }
-                let value = sv_delta(sv_int(sum), sv_int(0));
+                let value = sv_delta(sv_int(sum), SV_ZERO);
                 if lo.set && sv_delta_cmp(&value, &lo.value) < 0 { return false; }
                 if hi.set && sv_delta_cmp(&value, &hi.value) > 0 { return false; }
             }
@@ -2892,7 +2892,7 @@ pub(crate) fn sv_cube_test_run(atoms: &[SvAtom], cube: bool) -> String {
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let atoms = vec![sv_simplex_test_le(&vec![-2, 3], 1), sv_simplex_test_le(&vec![2, -3], -50)];
-    let on = sv_cube_test_run(&atoms.copy_owned(), true);
+    let on = sv_cube_test_run(&atoms, true);
     let off = sv_cube_test_run(&atoms, false);
     if !(on == "consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps") { nikaia_std::abort::assertion_failed("assert(on == \"consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps\")", None, &[("on", (&&nikaia_std::abort::Operand(&(on))).shown()), ]) };
     if !(off == "consistent, x = -1, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps") { nikaia_std::abort::assertion_failed("assert(off == \"consistent, x = -1, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps\")", None, &[("off", (&&nikaia_std::abort::Operand(&(off))).shown()), ]) };
@@ -2901,7 +2901,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let atoms = vec![sv_simplex_test_le(&vec![-2, -2], 1), sv_simplex_test_le(&vec![-2, 2], -1), sv_simplex_test_le(&vec![2, 1], -2)];
-    let on = sv_cube_test_run(&atoms.copy_owned(), true);
+    let on = sv_cube_test_run(&atoms, true);
     let off = sv_cube_test_run(&atoms, false);
     if !(on == "consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 1, log of 9 steps") { nikaia_std::abort::assertion_failed("assert(on == \"consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 1, log of 9 steps\")", None, &[("on", (&&nikaia_std::abort::Operand(&(on))).shown()), ]) };
     if !(off == "consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 0, log of 9 steps") { nikaia_std::abort::assertion_failed("assert(off == \"consistent, x = 1, y = 0, 1 splits, 1 cuts, cube 0 of 0, log of 9 steps\")", None, &[("off", (&&nikaia_std::abort::Operand(&(off))).shown()), ]) };
@@ -2910,7 +2910,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let atoms = vec![sv_simplex_test_le(&vec![-2, 2], 1)];
-    let on = sv_cube_test_run(&atoms.copy_owned(), true);
+    let on = sv_cube_test_run(&atoms, true);
     let off = sv_cube_test_run(&atoms, false);
     if !(on == "consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps") { nikaia_std::abort::assertion_failed("assert(on == \"consistent, x = 1, y = 0, 0 splits, 0 cuts, cube 1 of 1, log of 0 steps\")", None, &[("on", (&&nikaia_std::abort::Operand(&(on))).shown()), ]) };
     if !(off == "consistent, x = 0, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps") { nikaia_std::abort::assertion_failed("assert(off == \"consistent, x = 0, y = -1, 1 splits, 1 cuts, cube 0 of 0, log of 7 steps\")", None, &[("off", (&&nikaia_std::abort::Operand(&(off))).shown()), ]) };

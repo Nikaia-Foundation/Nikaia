@@ -246,11 +246,19 @@ pub(crate) fn ledger_function<'r>(world: &CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r,
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_type_with_a_literal(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+        if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || name == "Self" || self.enums.contains_key(nikaia_std::index::as_text(&name)) { return true; }
+        let suffix = format!("::{}", name);
+        for (key, contract) in world.library.types.iter() { if (key == name || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && !contract.fields.is_empty() { return true; } }
+        false
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn declares_a_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { return true; }
         if name == "Self" || self.enums.contains_key(nikaia_std::index::as_text(&name)) { return true; }
         let suffix = format!("::{}", name);
-        for (key, _) in world.library.types.iter() { if key == name || key.ends_with(AsRef::<str>::as_ref(&suffix)) { return true; } }
+        for (key, _) in world.library.types.iter() { if key == name || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return true; } }
         false
     }
 }

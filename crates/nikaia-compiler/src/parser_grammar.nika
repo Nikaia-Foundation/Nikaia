@@ -537,7 +537,7 @@ grammar ParserGrammar {
 			pg_code_type(intern("fn"), params ?? [], result, s != null, t != null)
 		}
 
-	// `ref`, and whether a `mut` followed it (ADR-c-boundary-v1 D5,
+	// `ref`, and whether a `mut` followed it (ADR-c-boundary-v2 D5,
 	// ADR-184 D1).
 	rule amp -> bool = KW_REF m:kw_mut? -> { m != null }
 

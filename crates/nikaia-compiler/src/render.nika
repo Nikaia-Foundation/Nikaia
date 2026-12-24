@@ -157,7 +157,7 @@ pub fn rendered_in(shown: ref Shown, path: String, lines: ref Vec[ref String]) -
 // `= help: …`, where there is a way out to give; one line for each way out,
 // where a help names more than one, each after the first on a line of its
 // own that starts `help: ` (ADR-blocking-calls-v1 D6).
-fn helped(indent: ref String, help: ref String?) -> String {
+fn helped(indent: String, help: ref String?) -> String {
 	let given = help ?? return ""
 	let mut out: String = ""
 	for way in given.split("\nhelp: ") {

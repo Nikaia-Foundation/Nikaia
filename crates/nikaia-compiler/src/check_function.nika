@@ -981,6 +981,11 @@ fn check_function_grammar[H: CheckHost](
 		// function's result.
 		let outer_either = state.flow.expected_either
 		state.flow.expected_either = rule.ret_type?.either ?? false
+		let mut copied_for: collections::BTreeSet[String] = collections::BTreeSet()
+		for one in rule.copied_for {
+			clone_type_names(host.type_of(one), copied_for)
+		}
+		state.flow.copied_for = copied_for
 		// The rule's own key, so its answers land in its own entry.
 		let outer_current: String? = state.current?.clone()
 		state.current = f"{named}::{world.words.resolve(rule.name)}"
@@ -1064,6 +1069,7 @@ fn check_function_grammar[H: CheckHost](
 		state.emitting = outer_emitting
 		state.flow.expected_either = outer_either
 	}
+	state.flow.copied_for = collections::BTreeSet()
 	for refused in grammar_never_tried(world, gram, rules, acting) {
 		state.findings.push(refused)
 	}
@@ -1387,7 +1393,7 @@ fn check_function_frame[H: CheckHost](
 		at += 1
 	}
 	// A default that is not a literal is computed where the function is
-	// declared (ADR-318 D1, D7).
+	// declared (ADR-option-default-v1 D1, D7).
 	for option in config {
 		check_defaults_a_computed_default(state, world, host, option)
 	}
@@ -2047,6 +2053,7 @@ fn check_function_fn[H: CheckHost](
 	state.data_handed_over_is_used_again()
 	// Before `needless_clones_said`, which clears the loans it reads.
 	state.replaces_at_last_use_said()
+	state.rebuilding_calls_said(world.here.words, body)
 	check_function_shrunk_leaves(state, world.here.words, body)
 	state.flow.lone_texts = outer_lone
 	state.flow.last_walks = outer_walks
