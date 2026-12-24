@@ -1,7 +1,7 @@
 # ADR-views-v5: A Parameter That Keeps Its Argument Says `keep`, `ref` Leaves the Language, a Result's Source Is Inferred or Written `from`, a `let mut` or `for mut` View of a Place Writes Through and Gives Back What It Takes, and a `for` Over a Local List at Its Last Use Takes the Elements
 
 **Status:** Accepted
-**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
+**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); December 23, 2026 (D36 added, owner, #4760); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
 **Answers:** whether a signature says that a parameter keeps its argument, and
 with which word; how a view is written once that is said; how a result that
 points into a parameter is written (#1213, which absorbed #1211); how a program
@@ -9,7 +9,8 @@ takes a part out of a place it changes through a `let mut` view and puts a new
 one in, without a copy (#949, #979); what `for mut x in xs` means, and how a
 loop changes the elements of a list or an array in place without an index loop
 (#951); whether a `for` over a list the function owns and no longer reads takes
-the elements without a written `.drain()` (#3692)
+the elements without a written `.drain()` (#3692); whether a function that
+rebuilds its argument may write into the argument's memory (#4760)
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
 **Supersedes / Related:** the next version of
 views-v4 (archived), whose D1-D32 keep their
@@ -771,6 +772,61 @@ every optimisation (owner, 2026-12-18, #4059). D7 of
 ADR-text-representation-v2 is not touched: a copy is left out, none is
 inserted.
 
+### D36 — A function that rebuilds a lent argument has an owned version beside the lent one, and a call at the argument's last use takes it.
+
+A parameter without a mark stays lent (D2): that is what the signature says
+and what every caller may rely on. Where the body's last use of such a
+parameter rebuilds it, so that the result could be written into the
+parameter's memory, the compiler writes a second version of the function that
+owns the parameter and does so. Two shapes rebuild: a list walked once whose
+result is a list with one element for each of its own, by a `for` that pushes
+or by `iter().map(…).collect()`; and a tree matched once whose arm builds a
+node of the same type (#577).
+
+```nika
+fn bumped(xs: Vec[i64]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for x in xs { out.push(x + 1) }
+	return out
+}
+
+fn main() throws {
+	let mut xs: Vec[i64] = []
+	for i in 0..<1000 { xs.push(i) }
+	let ys = bumped(xs)      // xs is read again below: lent
+	println(xs[999] + ys[999])
+	let zs = bumped(ys)      // the last use of ys: its buffer becomes zs
+	println(zs[999])
+}
+```
+
+**Which version a call takes** is decided where it is compiled. It takes the
+owned one where the argument is a value nobody else holds, the result of
+another call for instance, or a whole variable the caller owns whose last use
+this is, by the analysis of D34; a live view of the variable is a later read.
+Every other call takes the lent one, and so does a call whose callee is not
+known when it is compiled: through a function value or a trait object.
+
+**No program can tell**, as in D35. Nothing is refused and nothing is warned
+about for the version a call takes, and no copy is inserted to reach the
+owned one. Two functions therefore have no owned version: one whose result
+points into the parameter (D8), and one whose parameter, or a part of it, has
+a cleanup the program wrote, since that cleanup would run inside the call
+instead of at the end of the caller's block. D34 accepts such a move because
+the loop that causes it stands in the same function; here the caller's source
+would show nothing.
+
+That a function has an owned version is recorded with what is inferred about
+it, not in its signature: a change of the body that ends the reuse breaks no
+caller. A version no call takes is not written into the program.
+
+Weighed against it: making the parameter owned by the shape of the body alone
+would refuse callers that read the argument again, or copy for them; and
+letting `keep` ask for it would give the word a second meaning, "consumed"
+beside "stored" (D2), so an unneeded `keep` stays the warning it is. A
+promise that a function reuses in place, checked by the compiler, is asked on
+its own (#4762).
+
 ## 5. Consequences
 
 A signature tells a reader what a function does with each argument: kept
@@ -805,6 +861,11 @@ A copy of a run that only lends what the original holds is a view in the built
 program, and `NK2310` names the view to write (D35); the cost accepted is that
 a change elsewhere, which breaks one of its conditions, brings the copy back
 without a word (#4059).
+
+A function that rebuilds a list or a tree allocates nothing for a caller that
+is done with the old one (D36). The cost accepted is code size where both
+versions are called, and that a read added below a call brings the second
+buffer back without a word (#4760).
 
 ## 6. What this does not decide
 
@@ -858,7 +919,10 @@ would hand a value into a reference.
 **A `for` lends through `.iter()`**, which reads the same through any number of
 references; a `for` that D34 makes take its elements, and `xs.drain()` on a
 whole variable, are lowered as `into_iter`; `xs.drain()` on a place the caller
-keeps empties it (`std::mem::take`). **A `let` over a place that copies does
+keeps empties it (`std::mem::take`). **An owned version (D36)** is a second
+Rust function that takes the parameter by value and lowers its rebuilding `for`
+or `map` to `into_iter().map(…).collect()`, which writes into the list's own
+buffer where the new elements fit it. **A `let` over a place that copies does
 not lend**, because a reference there is a borrow held across whatever writes
 the same place.
 
