@@ -35,7 +35,7 @@ on:
         type: boolean
         default: true
       shards_at_once:
-        description: "max-parallel of the test matrix and of the certificates: how many jobs of each run at once (default: no cap below the account's 20 jobs)"
+        description: "max-parallel of the test matrix: how many of its jobs run at once (default: no cap below the account's 20 jobs)"
         required: false
         type: number
         default: 20
@@ -45,7 +45,7 @@ on:
         type: string
         default: ""
       build_only:
-        description: "true: build and pack, no test shard and no certificates (`kani.yml` runs its own shards on the packed build)"
+        description: "true: build and pack, no test shard (`kani.yml` and `certificates.yml` run their own jobs on the packed build)"
         required: false
         type: boolean
         default: false
@@ -1241,104 +1241,6 @@ jobs:
           path: ${{ runner.temp }}/accepted
           retention-days: 1
           if-no-files-found: ignore
-
-  # **The proof book's R and S certificates are checked by Carcara** (#4258,
-  # ADR-270 D5, D6): `packages/logic` is built with its questions dumped as
-  # SMT-LIB (`NIKAIA_DUMP_QUERIES`), at both settings, since its book holds
-  # the questions of `--bounds` too (a plain build reaches 13,996 of its
-  # 50,966 R/S keys, both 50,760); `tools/alethe` writes each proved entry's
-  # certificate as Alethe beside its question and has Carcara check it. Red
-  # on an invalid proof, and on an R/S entry it could not write. x86 only:
-  # the certificates do not depend on the architecture. The dump holds 344k
-  # questions, which one job checked in over 40 minutes and never finished
-  # (develop 0944923223): each of eight jobs dumps them (20 minutes) and
-  # checks every eighth (`NIKAIA_ALETHE_PART`).
-  certificates:
-    needs: build
-    if: ${{ !cancelled() && !inputs.build_only && inputs.tests && inputs.arch == 'x64' && needs.build.outputs.packed == 'true' }}
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: ${{ inputs.shards_at_once }}
-      matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7]
-    env:
-      CARCARA_VERSION: 1.2.0
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Install the toolchain the repository names
-        run: rustup show
-
-      - name: Restore the cargo registry
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: ${{ runner.os }}-cargo-stable-
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-build-${{ inputs.arch }}
-          path: ${{ runner.temp }}
-
-      - name: Unpack the build
-        run: tar -I zstd -xf "$RUNNER_TEMP/release.tar.zst"
-
-      # As in `test`: the rlibs link only with the rustc that wrote them.
-      - name: Use the rustc the build used
-        run: |
-          built="$(cat target/release/rustc-version)"
-          if [ "$(rustc -V)" != "$built" ]; then
-            version="$(echo "$built" | cut -d' ' -f2)"
-            rustup toolchain install "$version" --profile minimal
-            echo "RUSTUP_TOOLCHAIN=$version" >>"$GITHUB_ENV"
-            export RUSTUP_TOOLCHAIN="$version"
-          fi
-          baked="$(cat target/release/rustc-sysroot)"
-          if [ "$("$baked/bin/rustc" -V 2>/dev/null)" != "$built" ]; then
-            rm -rf "$baked"
-            ln -s "$(rustc --print sysroot)" "$baked"
-          fi
-          rustc -V
-
-      # Carcara, built once per version and runner image (the crate is
-      # `carcara`; `carcara-cli` does not exist on crates.io).
-      - name: Restore Carcara
-        id: carcara
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/bin/carcara
-          key: carcara-${{ env.CARCARA_VERSION }}-${{ runner.os }}-${{ inputs.arch }}
-
-      - name: Install Carcara
-        if: steps.carcara.outputs.cache-hit != 'true'
-        run: cargo install carcara --version "$CARCARA_VERSION" --locked
-
-      - name: Dump the logic package's questions
-        run: |
-          dump="$RUNNER_TEMP/questions"
-          mkdir -p "$dump"
-          echo "QUESTIONS=$dump" >>"$GITHUB_ENV"
-          cd packages/logic
-          NIKAIA_DUMP_QUERIES="$dump" ../../target/release/nikaia build
-          NIKAIA_DUMP_QUERIES="$dump" ../../target/release/nikaia build --bounds
-          find "$dump" -name '*.smt2' | wc -l
-
-      - name: Check the book's certificates with Carcara
-        run: |
-          set -o pipefail
-          carcara --version
-          env -u NIKAIA_DUMP_QUERIES NIKAIA_ALETHE_PART="${{ matrix.part }}/8" target/release/nikaia run --project tools/alethe -- "$QUESTIONS" packages/logic/nikaia.proofs | tee "$RUNNER_TEMP/alethe.out"
-          last="$(tail -1 "$RUNNER_TEMP/alethe.out")"
-          case "$last" in
-            *"invalid 0, not exported 0"*) ;;
-            *) echo "::error::$last"; exit 1 ;;
-          esac
 
   # **Every entry of the sweep's allow-list is still checked** (#705). Each
   # shard sweeps its own dump (`NIKAIA_SWEEP_PART`) and judges only the

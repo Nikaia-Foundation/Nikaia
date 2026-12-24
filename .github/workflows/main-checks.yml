@@ -24,11 +24,12 @@
 #   jobs at once, for all branches. Uncapped, this run took up to 25 of them
 #   in the middle of the working day (run 51032302491; GitHub starts the
 #   03:17 schedule between 09:00 and 11:00 UTC), while the packages on
-#   `ci/integrator` and `stage` queued. Now at most 2 test shards beside 2
-#   certificate parts. Nothing is left out; it only takes longer.
+#   `ci/integrator` and `stage` queued. Now at most 2 test shards.
+#   Nothing is left out; it only takes longer.
 #
 # Kani, the second leg of D7, runs once a week in a workflow of its own,
-# `kani.yml` (owner, 2026-12-24).
+# `kani.yml` (owner, 2026-12-24); so does Carcara over the certificates of
+# `packages/logic`'s proof book, `certificates.yml`.
 on:
   schedule:
     - cron: "17 3 * * *"
