@@ -663,7 +663,16 @@ impl EmitState {
     pub(crate) fn emit_expr_variable<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         let text = emit_text(world, name);
+        if self.unwalked(&self.facts.unwalked_trees.reads, &self.facts.unwalked_in_main.reads, at) {
+            out.push(&format!("(*{})", self.emit_expr_read_name(world, name, node)));
+            return Ok(());
+        }
+        if self.unwalked(&self.facts.unwalked_trees.taken, &self.facts.unwalked_in_main.taken, at) {
+            out.push(&format!("::core::mem::ManuallyDrop::into_inner({})", self.emit_expr_read_name(world, name, node)));
+            return Ok(());
+        }
         if scope.changed.contains(&name) {
+            if self.facts.relent_args.contains(&at) { out.push("&mut "); }
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }
@@ -697,6 +706,10 @@ impl EmitState {
         }
         if self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at) {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
+            return Ok(());
+        }
+        if self.facts.owned_texts.contains(&at) && self.facts.comptime_names.contains(nikaia_std::index::as_text(&text)) {
+            out.push(&format!("String::from({})", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }
         out.push(&self.emit_expr_read_name(world, name, node));

@@ -12,6 +12,7 @@
 /oJRI6+X8r/T@zp)}p%Dis]C(AUPhAE3q)R(ANaa proved R(h6,h20,c1:1:0:1)
 /q_B`(3_5{vTI8/)B7LUq}/Rn@8#XQpgMh5l:M6! proved R(h8,h10,h28,c2:1:0:1,c1:1:3:1)
 0%zs@*)6^t@w02*9#LAzoXn}i66(e~lJhd9)(.s5 proved R(h7,h30,c1:1:0:1)
+1I.x67Ga^tH-[-ajmed:}HMq3R^?{UvcO~?2??zA invariant bounds_run.nika:BoundsHash/rules/found/2dbab99e4a0d865a6ab87422c56da6ef5b37bb9de2d60a1124e85ee995ee95e2 -
 3pKn3=7S=()37ehp+~s+8NnQX/DTF}Nk#j/p0.W0 proved R(h0,h4,c0:1:1:1)
 40~{w+VXK7F2ux3JVGK+X=H3)h/pl8esy]pFKXVQ proved R(h11,h26,c0:1:1:1)
 5g]d8La29^[R-(]tnVAgdRAq?e%1VF):QkocgkvL proved R(h10,h28,c0:1:1:1)
@@ -33,6 +34,7 @@ trace S!JDKr`cV!:kW.{x:Qo3?*WVd=*ALYA[]~2sGf5*
 Ump.LE~b#3TCn!^@~B1j_gnNq[2B[^[QFhfjh5tB proved R(h22,h30,c0:1:1:1)
 V/n1Eja.uDjt7Kq6kOi+WJ^B4mV:hV0n:6TX`SQE refuted d-4611686018427387904,4611686018427387904,1,0,1,0,0,4611686018427387904,0,0
 WVT9Fs2q{9{r@NG)W]Bp3j70+d~gr`i.i$UBSFB- refuted d-1,1,1,0,1,0,0,1,0,0
+X1zM*.09lH(QDhx@uvLN6@6b(=#6+h(nV!v:C(mj unknown fourier-motzkin-3+sv-1
 ZE!^HBuYr[`QPT]E@EMRxi[Qx33L?~2G}w~d)}Q? proved R(h1,h6,c1:1:0:1)
 [Fjp5D%dzkC7[*$i#%HA}eoA08gTM}oysN[U}j93 proved R(h11,h22,c1:1:0:1)
 ]$z6n*iCOEq4j]gH!6f303A-Jx}ZfZg1Qy:Z?2A% proved R(h2,h30,c1:1:0:1)
@@ -41,6 +43,9 @@ trace `1CO5yOA[TVR[Z@@r[kDl4U5dsq0G*`M::{@i(Y!
 `L8-rQ:/Qq2x{g`_~bWlp)mE3nJ$hZ*qC[RT3.sv proved R(h4,h7,c1:1:0:1)
 byY(r[ALhRx09]Ma~g[Un#YvQ)NQ0nxUL1iI=v)) refuted b9.410
 c{aZ_!0OOM.:6N*wh_fE)=))F_8/W2^_B1VY^_6x refuted b10.410
+d#h_1ByaXAMFC+mgy6-DUJbIHmtFZEcC@T!dr.UM invariant bounds_run.nika:BoundsHash/rules/proven/2dbab99e4a0d865a6ab87422c56da6ef5b37bb9de2d60a1124e85ee995ee95e2 -
+d6Z=?RwL`d54N%N6nnC9PJu09wGyB7Ar:aBbLT-u proved R(h2,h28,c1:1:0:1)
+etCocmJn=hEXVBGb=a9(ZX)w)5RRO?30JMHTR+zW proved R(h9,h28,c1:1:0:1)
 ezMvolC4lu/tB2X?7-^R?J525]hP=!V)8)d^N/OF proved R(h10,h30,c1:1:0:1)
 trace fsqJEGfZM(*Z-s8nnT*jHjW)!]!%0eX0QP@_x{te
 h]KBHTB57}uY[ikppyz%dQN5v+[)Fc^%6ENHNwxe proved R(h1,h16,c1:1:0:1)

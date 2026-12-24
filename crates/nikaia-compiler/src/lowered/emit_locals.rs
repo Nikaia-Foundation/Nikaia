@@ -9,6 +9,12 @@ pub(crate) struct NnState {
     pub(crate) spoiled: collections::BTreeSet<winnow_grammar::Symbol>,
     pub(crate) seen: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NnState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.symbols) + nikaia_std::__nikaia_deep_size!(self.spoiled) + nikaia_std::__nikaia_deep_size!(self.seen)
+    }
+}
 
 pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i64>>) -> Vec<winnow_grammar::Symbol> {
     let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };

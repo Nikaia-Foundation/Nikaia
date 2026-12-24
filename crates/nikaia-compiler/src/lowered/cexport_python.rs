@@ -9,6 +9,12 @@ pub struct CxPython {
     pub any_async: bool,
     pub any_stream: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxPython {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.signatures) + nikaia_std::__nikaia_deep_size!(self.any_async) + nikaia_std::__nikaia_deep_size!(self.any_stream)
+    }
+}
 
 pub(crate) fn cx_python_name(name: &str) -> String {
     let words: [&str; 36] = ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "self"];

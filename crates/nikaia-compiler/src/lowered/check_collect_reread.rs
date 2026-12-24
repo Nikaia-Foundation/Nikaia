@@ -11,6 +11,12 @@ pub(crate) struct RereadUses {
     pub(crate) walks: i64,
     pub(crate) aliases: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RereadUses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ok) + nikaia_std::__nikaia_deep_size!(self.measured) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.ascii) + nikaia_std::__nikaia_deep_size!(self.indices) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.aliases)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RereadIndex {
@@ -26,6 +32,12 @@ pub(crate) struct RereadIndex {
     pub(crate) under: Vec<(String, i64)>,
     pub(crate) facts: collections::BTreeMap<String, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RereadIndex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ok) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.zero) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.under) + nikaia_std::__nikaia_deep_size!(self.facts)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RereadCalls {
@@ -37,6 +49,12 @@ pub(crate) struct RereadCalls {
     pub(crate) source: i64,
     pub(crate) under: Vec<(String, i64)>,
     pub(crate) facts: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RereadCalls {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ok) + nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.arity) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.under) + nikaia_std::__nikaia_deep_size!(self.facts)
+    }
 }
 
 impl CheckState {
@@ -682,6 +700,12 @@ pub(crate) struct RereadFunction {
     pub(crate) name: String,
     pub(crate) args: Vec<FnArg>,
     pub(crate) names: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RereadFunction {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

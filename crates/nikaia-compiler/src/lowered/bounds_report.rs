@@ -18,6 +18,12 @@ pub struct BoundsReportFacts {
     pub unproved_warn: bool,
     pub opened: collections::BTreeMap<i64, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsReportFacts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.proven_indices) + nikaia_std::__nikaia_deep_size!(self.proven_arithmetic) + nikaia_std::__nikaia_deep_size!(self.proven_below) + nikaia_std::__nikaia_deep_size!(self.proven_negations) + nikaia_std::__nikaia_deep_size!(self.open_appends) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.unproved_warn) + nikaia_std::__nikaia_deep_size!(self.opened)
+    }
+}
 
 pub(crate) fn bounds_report_below(facts: &BoundsReportFacts, at: i64) -> Option<String> {
     let length = match facts.proven_below.get(&at) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
@@ -36,6 +42,12 @@ pub(crate) struct BoundsReportSite {
     pub(crate) guard: String,
     pub(crate) opened: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsReportSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.proved) + nikaia_std::__nikaia_deep_size!(self.blocked) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.opened)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundsReportWalk {
@@ -44,6 +56,12 @@ pub(crate) struct BoundsReportWalk {
     pub(crate) gate: String,
     pub(crate) at: Span,
     pub(crate) index: SiteIndex,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsReportWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.gate) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.index)
+    }
 }
 
 pub(crate) fn bounds_report_gate(gates: &collections::BTreeMap<String, String>, name: &str) -> String {

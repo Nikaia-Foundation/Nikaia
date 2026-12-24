@@ -6,6 +6,12 @@ pub(crate) struct CountedLoop {
     pub(crate) binding: String,
     pub(crate) list: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CountedLoop {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.list)
+    }
+}
 
 pub(crate) fn basic_indices(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<i64> {
     let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -276,6 +282,12 @@ pub(crate) enum Seek {
     ValuesRead(String),
     Unvisited(collections::BTreeSet<i64>),
     Caught,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Seek {
+    fn heap(&self) -> usize {
+        match self { Self::LengthChanged(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ElementsChanged(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Rebound(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ReboundAny(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::GivenToMut(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Mentioned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ValuesRead(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unvisited(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Caught => 0 }
+    }
 }
 
 pub(crate) fn length_stays(body: &Block, list: &str, words: &winnow_grammar::InternerContext) -> bool { !seek_block(body, &Seek::LengthChanged(nikaia_std::block::Text::from(list.to_string())), words) }

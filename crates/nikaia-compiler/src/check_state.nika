@@ -213,6 +213,9 @@ pub struct CheckPartOut {
 	/// Where the view's block ends, -1 until it has (and for a parameter,
 	/// whose block is the function's).
 	pub ends: i64,
+	/// The lambda it was taken out in, by where its names begin in `scope`;
+	/// -1 outside any: only that lambda's ways out leave the part missing.
+	pub lambda: i64,
 	/// **Where an arm took the part out** (#1140): an arm that takes the
 	/// parts takes them all where it opens, under its own choices, wherever
 	/// it hands one on; -1 where the hand-over took it.
@@ -271,6 +274,9 @@ pub struct CheckWayOut {
 	/// The loop it stands in directly, by where that loop opens; -1 outside
 	/// any (#1366).
 	pub in_loop: i64,
+	/// The lambda it stands in, by where its names begin in `scope`; -1
+	/// outside any.
+	pub lambda: i64,
 }
 
 /// A `??` whose left side may be lent rather than taken.

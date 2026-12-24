@@ -1,0 +1,126 @@
+// `--terminates` (ADR-termination-v1, #1577): each shape of loop and
+// recursion on its row, and the build the same as without it (D4).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "struct Link { next: i64, value: i64 }
+
+fn counted(n: i64) -> i64 {
+	let mut i = 0
+	let mut sum = 0
+	while i < n {
+		sum += i % 7
+		i += 1
+	}
+	return sum
+}
+
+fn walked(xs: ref Vec[i64]) -> i64 {
+	let mut most = 0
+	for x in xs {
+		if x > most { most = x }
+	}
+	return most
+}
+
+fn down(n: i64) -> i64 {
+	if n <= 0 { return 0 }
+	return 1 + down(n - 1) % 5
+}
+
+fn forever(xs: ref Vec[i64]) -> i64 {
+	let mut i = 0
+	while true {
+		if i >= xs.len() { break }
+		i += 1
+	}
+	return i
+}
+
+fn linked(links: ref Vec[Link], first: i64) -> i64 {
+	let mut at = first
+	let mut seen = 0
+	while at >= 0 && at < links.len() {
+		seen = seen.max(links[at].value)
+		at = links[at].next
+	}
+	return seen
+}
+
+fn stuck(n: i64) -> i64 {
+	let mut i = 0
+	while i < n {
+		if i % 2 == 0 { i += 1 }
+	}
+	return i
+}
+
+fn skips(n: i64) -> i64 {
+	let mut i = 0
+	while i < n {
+		if i == 3 { continue }
+		i += 1
+	}
+	return i
+}
+
+fn half(xs: ref Vec[i64], x: i64) -> i64 {
+	let mut low = 0
+	let mut high = xs.len()
+	while low < high {
+		let middle = low + (high - low) / 2
+		if xs[middle] < x { low = middle + 1 } else { high = middle }
+	}
+	return low
+}
+
+fn back(n: i64) -> i64 {
+	if n == 0 { return 0 }
+	return 1 + back(n - 1) % 5
+}
+
+fn drained(xs: ref Vec[i64], n: i64) -> i64 {
+	let mut k = n
+	let mut sum = 0
+	while k > 0 {
+		k -= 1
+		let x = xs.get(k) ?? continue
+		sum = sum.max(x)
+	}
+	return sum
+}
+
+fn main() throws {
+	let links = [Link { next: 1, value: 4 }, Link { next: -1, value: 6 }]
+	println(counted(5) + walked([1, 2]) + down(3) + forever([1]) + linked(links, 0))
+	println(half([1, 2, 3], 2) + back(2) + drained([1], 2))
+	if links.is_empty() {
+		let more = stuck(1) + skips(1)
+		println(more)
+	}
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("main.nika", tmp, PROGRAM)
+	let dir = tmp.path().to_text()
+	let out = process::command(toolchain(), ["check", "--terminates", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	process::command(toolchain(), ["lower", "--terminates", "main.nika"]).dir(dir).run()
+	let asked = fs::read_to_string("main.rs", tmp)
+	process::command(toolchain(), ["lower", "main.nika"]).dir(dir).run()
+	let plain = fs::read_to_string("main.rs", tmp)
+	println(f"same lowering: {asked == plain}")
+}

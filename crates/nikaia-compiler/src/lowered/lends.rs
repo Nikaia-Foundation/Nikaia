@@ -127,11 +127,23 @@ pub struct Passed {
     pub callee: String,
     pub at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Passed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parameter) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Uses {
     pub kept: collections::BTreeSet<String>,
     pub passed: Vec<Passed>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Uses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.passed)
+    }
 }
 
 pub(crate) fn kept_by(graph: &collections::BTreeMap<String, Uses>, own: &Ledger, library: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {

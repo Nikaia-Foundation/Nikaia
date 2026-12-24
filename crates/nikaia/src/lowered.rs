@@ -43,6 +43,17 @@ use nikaia_std::process;
 use nikaia_std::text;
 
 #[allow(unsafe_code)]
+mod bounds_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_run.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_run_lowered::*;
+
+#[allow(unsafe_code)]
 mod cache_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -86,6 +97,21 @@ mod parsed_lowered {
 #[allow(unused_imports)]
 pub use parsed_lowered::*;
 
+#[allow(unsafe_code)]
+mod recursion_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_run.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_run_lowered::*;
+
+pub mod bounds_run {
+    #[allow(unused_imports)]
+    pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, BoundsHashed, BoundsStd};
+}
 pub mod cache {
     #[allow(unused_imports)]
     pub use super::{cache_prune, cache_settle};
@@ -102,10 +128,14 @@ pub mod parsed {
     #[allow(unused_imports)]
     pub use super::{Parsed, parses};
 }
+pub mod recursion_run {
+    #[allow(unused_imports)]
+    pub use super::{recursion_over, recursion_order, recursion_measured, RecursionMeasured, RecursionReports, recursion_section, recursion_told};
+}
 #[allow(unused_imports)]
 pub use nikaia_compiler as compiler;
 
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8bf035a1cf4118317b7f4c1499c2063308dcd83553da064eb21e62d8dfd0d0fd";
+pub const LOWERED_DIGEST: &str = "2fe115c427926829f30ce76ce3ba7c4fcb3867911831226a12e1e5a947b0e513";

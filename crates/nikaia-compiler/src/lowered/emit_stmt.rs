@@ -95,6 +95,12 @@ pub(crate) struct EmitStmtKept {
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitStmtKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced)
+    }
+}
 
 pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false } }
 
@@ -931,7 +937,12 @@ impl EmitState {
             out.push(");");
             return Ok(());
         }
-        let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
+        #[allow(unused_mut)] let (mut before, mut after) = emit_around(self.facts.nullable_sites.get(&at))?;
+        if self.unwalked(&self.facts.unwalked_trees.bound, &self.facts.unwalked_in_main.bound, at) {
+            annotation = String::from("");
+            before = format!("::core::mem::ManuallyDrop::new({}", before);
+            after = format!("{})", after);
+        }
         if mut_word != "" && self.facts.view_list_rebound.contains(&at) || lambda_muted { out.push("#[allow(unused_mut)] "); }
         out.push(&format!("let {}{}{} = ", mut_word, local, annotation));
         out.push(&before);
@@ -1034,7 +1045,11 @@ impl EmitState {
         }
         if self.emit_stmt_assign_slot(world, walk, out, host, target, op, value, span, depth, flow, scope)? { return Ok(()); }
         if self.emit_stmt_assign_proven(world, walk, out, host, target, op, value, span, depth, flow, scope)? { return Ok(()); }
-        let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
+        #[allow(unused_mut)] let (mut before, mut after) = emit_around(self.facts.nullable_sites.get(&at))?;
+        if self.unwalked(&self.facts.unwalked_trees.bound, &self.facts.unwalked_in_main.bound, at) {
+            before = format!("::core::mem::ManuallyDrop::new({}", before);
+            after = format!("{})", after);
+        }
         if op.is_none() && self.facts.replaced_assigns.contains(&at) && before == "" && after == "" && self.emit_stmt_replace_in(world, walk, out, host, target, value, depth, flow, scope, at)? { return Ok(()); }
         if op.is_some() {
             self.check_arithmetic(out, nikaia_std::index::or(op.as_ref(), || &BinaryOp::Add), (match self.tested_arithmetic.get(&at) {

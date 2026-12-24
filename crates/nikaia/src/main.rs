@@ -245,6 +245,21 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub constructs: bool,
 
+    /// Print every loop and every recursion of the program, by file and line:
+    /// *ends*, with the measure that shows it and where it came from; *meant
+    /// to run forever* (`while true`); or *unknown*, with the names it
+    /// changes (ADR-termination-v1 D4). Nothing is refused by it, and the
+    /// build is the same.
+    #[arg(long, global = true)]
+    pub terminates: bool,
+
+    /// Print the recursion depth of every function, by file and line: A not
+    /// recursive, B dividing, C tail recursion, D linear, E unknown, each
+    /// with why (ADR-termination-v1). Nothing is refused by it, and the build
+    /// is the same.
+    #[arg(long, global = true)]
+    pub stack: bool,
+
     /// Print the streams, `stdout` and `stderr`, that tasks write whole lines
     /// of in any order: `nikaia test` compares the lines of each as a
     /// multiset ([ADR-races-v1](../../../docs/specification/adr/adr-races-v1.md) D8).
@@ -702,6 +717,8 @@ fn explanations(args: &Cli) -> project::Explain {
         bounds: args.bounds,
         order_free: args.order_free,
         constructs: args.constructs,
+        terminates: args.terminates,
+        stack: args.stack,
         races: races_asked(args),
     }
 }
@@ -964,6 +981,18 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 known.then_some(*details),
             );
         }
+        Command::LowerStd { sysroot } if args.terminates || args.stack => {
+            nikaia::bounds::walk_afresh();
+            let sysroot = match sysroot {
+                Some(root) => Sysroot::new(root.clone()),
+                None => Sysroot::resolve(),
+            };
+            print!(
+                "{}",
+                sysroot::recursion_toolchain(&sysroot, [args.terminates, args.stack])?
+            );
+            return Ok(0);
+        }
         Command::LowerStd { sysroot } if args.bounds || args.asserts || args.findings => {
             nikaia::bounds::walk_afresh();
             return lower_std_bounds(
@@ -1077,6 +1106,8 @@ fn reports_asked(args: &Cli) -> project::Explain {
         bounds: args.bounds,
         order_free: args.order_free,
         constructs: args.constructs,
+        terminates: args.terminates,
+        stack: args.stack,
         races: races_asked(args),
     }
 }

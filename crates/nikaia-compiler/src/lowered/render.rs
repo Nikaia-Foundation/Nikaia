@@ -8,6 +8,12 @@ pub struct Marked {
     pub text: String,
     pub main: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Marked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.main)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Shown {
@@ -20,6 +26,12 @@ pub struct Shown {
     pub labels: Vec<Marked>,
     pub edit: Option<CheckEdit>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Shown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.warning) + nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.help) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.labels) + nikaia_std::__nikaia_deep_size!(self.edit)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Placed {
@@ -27,6 +39,12 @@ pub(crate) struct Placed {
     pub(crate) column: i64,
     pub(crate) width: i64,
     pub(crate) label: Marked,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Placed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.column) + nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.label)
+    }
 }
 
 pub fn rendered(shown: &Shown, path: &str, source: &str) -> String {
@@ -205,6 +223,12 @@ pub struct Pause {
     pub pauses_here: String,
     pub level: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Pause {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.promise) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.from_library) + nikaia_std::__nikaia_deep_size!(self.unpromised) + nikaia_std::__nikaia_deep_size!(self.construct) + nikaia_std::__nikaia_deep_size!(self.pauses_here) + nikaia_std::__nikaia_deep_size!(self.level)
+    }
+}
 
 pub fn paused(pause: &Pause) -> Shown {
     let caller = nikaia_std::block::Text::from(pause.caller.to_string());
@@ -288,6 +312,12 @@ pub struct Relayed {
     pub word: String,
     pub notes: Vec<String>,
     pub about_the_program: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Relayed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.internal) + nikaia_std::__nikaia_deep_size!(self.generated_line) + nikaia_std::__nikaia_deep_size!(self.located) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.about_the_program)
+    }
 }
 
 pub fn relayed(message: &Relayed, path: &str, source: &str, generated_path: &str) -> String {

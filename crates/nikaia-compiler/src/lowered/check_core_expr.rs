@@ -98,6 +98,12 @@ pub(crate) struct CheckHeldTask {
     pub(crate) probing: bool,
     pub(crate) held: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckHeldTask {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.guarded) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.probing) + nikaia_std::__nikaia_deep_size!(self.held)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

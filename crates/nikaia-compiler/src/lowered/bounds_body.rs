@@ -13,12 +13,24 @@ pub(crate) enum Ask {
     Follows(String, String),
     Continues,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Ask {
+    fn heap(&self) -> usize {
+        match self { Self::Leaves => 0, Self::Breaks => 0, Self::Jumps => 0, Self::Changes(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Pinned => 0, Self::Assigned => 0, Self::Untracked(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Follows(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Continues => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Tally {
     pub(crate) found: bool,
     pub(crate) count: i64,
     pub(crate) names: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Tally {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
 }
 
 pub(crate) fn tally() -> Tally { Tally { found: false, count: 0, names: collections::BTreeSet::new() } }

@@ -5,6 +5,12 @@
 pub enum LibrariesRefusal {
     Refused(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LibrariesRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl LibrariesRefusal {
     pub fn message(&self) -> String {
@@ -52,6 +58,12 @@ pub struct LibrariesStatic {
     pub archives: Vec<LibrariesArchive>,
     pub warnings: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LibrariesStatic {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.flags) + nikaia_std::__nikaia_deep_size!(self.archives) + nikaia_std::__nikaia_deep_size!(self.warnings)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LibrariesArchive {
@@ -59,6 +71,12 @@ pub struct LibrariesArchive {
     pub package: String,
     pub name: String,
     pub found_by: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LibrariesArchive {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.found_by)
+    }
 }
 
 pub async fn libraries_static_flags(package: &str, entries: &collections::BTreeMap<String, String>, dirs: &[String]) -> LibrariesStatic {
@@ -200,6 +218,12 @@ pub fn libraries_taken(package: &str, found_by: &str, said: &str, on_macos: bool
 pub enum Flags {
     Taken { flags: Vec<String> },
     Refused { word: String },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Flags {
+    fn heap(&self) -> usize {
+        match self { Self::Taken { flags } => nikaia_std::__nikaia_deep_size!(*flags), Self::Refused { word } => nikaia_std::__nikaia_deep_size!(*word) }
+    }
 }
 
 pub fn filtered(said: &str, on_macos: bool) -> Flags {

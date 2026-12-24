@@ -24,9 +24,7 @@
 // function, for `nikaia.proofs`, with the book alone or searching), `keep`
 // keeps in `nikaia.proofs` the questions a walk's proof rests on and its
 // trace (ADR-270 D19 as amended on #2977 and on 2026-11-30,
-// `bp_walk_adopted`), `counted` hands each body's counters that are never
-// negative to the emitter, and `folded` proves a fold's counters (ADR-367
-// D3).
+// `bp_walk_adopted`), and `folded` proves a fold's counters (ADR-367 D3).
 //
 // **The walks' work, counted** (#2897): where `WORK_LOG` names a file and
 // the host names the file proved (`file`, handed through under
@@ -47,7 +45,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "36.0"
+pub comptime WALK_VERSION: ref String = "37.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -150,13 +148,63 @@ pub struct BoundsAllProven {
 	/// a walk asked `opened`, the index node and the `pub` fields of the
 	/// rules its body read (`T.f`, joined with `, `); empty else.
 	pub opened: collections::BTreeMap[i64, String],
+	/// **The fold counters proved only for an input shorter than a length**
+	/// (ADR-367 D4), by the statement's first byte, with that length: their
+	/// check stays above it.
+	pub below: collections::BTreeMap[i64, u64],
 	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
 	/// the loop's node, where `--kani` asked (`BoundsProven::kani_loops`).
 	pub kani_loops: collections::BTreeMap[i64, String],
+	/// **What the calls of a recursion make of its measures, and the measure
+	/// each `while` ends by** (ADR-termination-v1 D2): `BoundsProven::measures`
+	/// and `ended`, where `--terminates` or `--stack` asked; empty else.
+	pub measures: collections::BTreeMap[String, i64],
+	pub ended: collections::BTreeMap[i64, String],
+	/// **Each walked body's counters that are never negative**
+	/// (`emit_locals.nika`), by where the body stands in the source
+	/// ([`bounds_body_key`]): the emitter reads them back rather than walking
+	/// the body a second time, from the parse proved or from the same file
+	/// parsed again with its tests as functions (#3756).
+	pub nonnegative_locals: collections::BTreeMap[(u32, u32, i64), collections::BTreeSet[String]],
 	/// **The walk's `WORK` line** (#2897), empty where it has none: kept
 	/// with the walk, and logged again where the walk is taken
 	/// ([`bounds_work_again`]).
 	pub work: String,
+}
+
+impl BoundsAllProven {
+	/// Nothing proved: what a walk starts from.
+	pub fn none() -> BoundsAllProven {
+		return BoundsAllProven {
+			indices: collections::BTreeSet(),
+			arithmetic: collections::BTreeSet(),
+			nonnegative: collections::BTreeSet(),
+			negations: collections::BTreeSet(),
+			conversions: collections::BTreeSet(),
+			appends_open: collections::BTreeSet(),
+			calls: collections::BTreeMap(),
+			derived: [],
+			gates: collections::BTreeMap(),
+			across: collections::BTreeMap(),
+			trace: [],
+			rules: [],
+			opened: collections::BTreeMap(),
+			below: collections::BTreeMap(),
+			kani_loops: collections::BTreeMap(),
+			measures: collections::BTreeMap(),
+			ended: collections::BTreeMap(),
+			nonnegative_locals: collections::BTreeMap(),
+			work: "",
+		}
+	}
+}
+
+/// **Where a body stands in its file**: its first statement's bytes and its
+/// length. The same file parsed again gives the same key, where an address
+/// would differ (#3756). An empty body counts nothing and has none.
+pub fn bounds_body_key(body: ref Block) -> (u32, u32, i64)? {
+	let first = body.stmts.first() ?? return null
+	return (first.span.start, first.span.end, body.stmts.len())
 }
 
 /// **Every index and every operation the walks prove**, whatever a build
@@ -184,6 +232,7 @@ pub fn bounds_proven(
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
 	kani: bool,
+	measures: ref MeasuresAsked,
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
@@ -193,8 +242,7 @@ pub fn bounds_proven(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
-	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
-	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> (collections::BTreeSet[i64], collections::BTreeMap[i64, u64]) sync,
 ) -> BoundsAllProven {
 	// **A trial where a type has no rules in the book** (ADR-369 D4 as
 	// amended on 2026-12-16): a search from every candidate asks what a
@@ -216,6 +264,7 @@ pub fn bounds_proven(
 		nonnegative,
 		through_loops,
 		kani,
+		measures,
 		trace,
 		rules_asked,
 		opened,
@@ -225,7 +274,6 @@ pub fn bounds_proven(
 		ask,
 		ask_in,
 		keep,
-		counted,
 		folded,
 	)
 	if trial && run.unseeded {
@@ -245,6 +293,7 @@ pub fn bounds_proven(
 			nonnegative,
 			through_loops,
 			kani,
+			measures,
 			trace,
 			rules_asked,
 			opened,
@@ -254,7 +303,6 @@ pub fn bounds_proven(
 			ask,
 			ask_in,
 			keep,
-			counted,
 			folded,
 		)
 	}
@@ -291,6 +339,7 @@ fn bp_proven_run(
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
 	kani: bool,
+	measures: ref MeasuresAsked,
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
@@ -300,26 +349,9 @@ fn bp_proven_run(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
-	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
-	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> (collections::BTreeSet[i64], collections::BTreeMap[i64, u64]) sync,
 ) -> BpProvenRun {
-	let mut out = BoundsAllProven {
-		indices: collections::BTreeSet(),
-		arithmetic: collections::BTreeSet(),
-		nonnegative: collections::BTreeSet(),
-		negations: collections::BTreeSet(),
-		conversions: collections::BTreeSet(),
-		appends_open: collections::BTreeSet(),
-		calls: collections::BTreeMap(),
-		derived: [],
-		gates: collections::BTreeMap(),
-		across: collections::BTreeMap(),
-		trace: [],
-		rules: [],
-		opened: collections::BTreeMap(),
-		kani_loops: collections::BTreeMap(),
-		work: "",
-	}
+	let mut out = BoundsAllProven::none()
 	// **Opened, nothing to walk in a program or a library without a
 	// `pub` field of a `pub` type** (#4009), known before the frames.
 	if opened && !rules_may_open(program, beside, words) {
@@ -337,6 +369,7 @@ fn bp_proven_run(
 		nonnegative,
 		through_loops,
 		kani,
+		measures,
 		trace,
 		opened,
 		read,
@@ -399,6 +432,8 @@ fn bp_proven_run(
 		starts.push(body.span.start as i64)
 	}
 	let order = derived_order(context.around, starts)
+	// The body each key of `out.nonnegative_locals` was told of first.
+	let mut counted: collections::BTreeMap[(u32, u32, i64), i64] = collections::BTreeMap()
 	let mut work = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
 	// **What each body's walks proved, by its place** (ADR-prover-graph-v1
 	// D4): a walk that read a claim removed later is replaced by the one
@@ -420,13 +455,13 @@ fn bp_proven_run(
 				// arena it grows, within the function it walks.
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
-				let counters = nonnegative_locals(body, context.handed)
-				counted(body, counters)
+				let counters = bp_names(nonnegative_locals(body, context.handed), words)
+				bp_counted(out, counted, k, body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
 					walked_params(args, config),
 					body,
-					bp_names(counters, words),
+					counters,
 					context,
 					program,
 					words,
@@ -453,7 +488,7 @@ fn bp_proven_run(
 				if changed != null {
 					rules_held_drop(context, changed ?? 0)
 				}
-				let mut part = bp_none()
+				let mut part = BoundsAllProven::none()
 				bp_add(part, walked)
 				bp_opened(part, walked, context.around.rules_open)
 				parts.insert(k, part)
@@ -480,9 +515,10 @@ fn bp_proven_run(
 			used,
 			work,
 			parts,
+			out,
+			counted,
 			ask_in,
 			keep,
-			counted,
 		)
 		shrunk = collections::BTreeSet()
 		for (key, position) in derived_settle(context.around, first) {
@@ -501,7 +537,7 @@ fn bp_proven_run(
 	// **The parameters every caller keeps at or above zero**, settled
 	// (ADR-prover-found-facts-v1 D11, #3634): never negative in the body,
 	// beside its counters.
-	for item in bodies {
+	for (k, item) in bodies.iter().enumerate() {
 		match item.node {
 			Item::Fn { args, body, .. } => {
 				let key = derived_key(args, body) ?? continue
@@ -510,7 +546,7 @@ fn bp_proven_run(
 				if !floored.is_empty() {
 					let mut counters = nonnegative_locals(body, context.handed)
 					counters.extend(floored)
-					counted(body, counters)
+					bp_counted(out, counted, k, body, bp_names(counters, words))
 				}
 			},
 			else => {},
@@ -522,7 +558,7 @@ fn bp_proven_run(
 	// (ADR-prover-loops-v1 D18): set aside, it changes no rule and derives no
 	// precondition; walked last, like a function no one calls, so `nikaia
 	// test`, which compiles it as one, keeps the facts its own lines prove.
-	for item in program.set_aside {
+	for (k, item) in program.set_aside.iter().enumerate() {
 		match item.node {
 			Item::Test { body, .. } => {
 				for at in basic_indices(body, words) {
@@ -530,12 +566,13 @@ fn bp_proven_run(
 				}
 				// The checker walks no `test` block, so which of its
 				// arguments go to a `mut` parameter is not known (#4481).
-				let counters = nonnegative_locals(body, null)
-				counted(body, counters)
+				let counters = bp_names(nonnegative_locals(body, null), words)
+				let place: i64 = -1
+				bp_counted(out, counted, place.saturating_sub(k), body, counters)
 				let walked = bp_walk_adopted(
 					none,
 					body,
-					bp_names(counters, words),
+					counters,
 					context,
 					program,
 					words,
@@ -557,6 +594,11 @@ fn bp_proven_run(
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {
 		out.rules = rules_report(context, program, words, ask)
+	}
+	// **The measures** (ADR-termination-v1 D2), once every derived
+	// precondition is settled, in walks of their own.
+	if measures.on {
+		bp_measures(out, bodies, owners, context, program, words, ask)
 	}
 	// **A grammar's actions, walked like a function's body** (ADR-prover-stated-facts-v1 D1),
 	// from what each binding matched.
@@ -616,9 +658,9 @@ fn bp_proven_run(
 	}
 	// **A fold's counters, proved from the input's length** (ADR-367 D3),
 	// and from what each rule is proved to hand back.
-	for at in folded(handed) {
-		out.arithmetic.insert(at)
-	}
+	let (sites, below) = folded(handed)
+	out.arithmetic.extend(sites)
+	out.below = below
 	return BpProvenRun { out: out, seen: seen, unseeded: unseeded, work: work }
 }
 
@@ -847,7 +889,8 @@ fn bf_numbers(mut out: String, tag: String, set: ref collections::BTreeSet[i64])
 fn bf_list(mut out: String, tag: String, list: ref Vec[String]) {
 	out.push_str(tag)
 	for word in list {
-		out.push_str(f" {bf_word(word)}")
+		out.push_str(" ")
+		bf_put(out, word)
 	}
 	out.push_str("\n")
 }
@@ -856,7 +899,8 @@ fn bf_list(mut out: String, tag: String, list: ref Vec[String]) {
 fn bf_set(mut out: String, tag: String, set: ref collections::BTreeSet[String]) {
 	out.push_str(tag)
 	for word in set {
-		out.push_str(f" {bf_word(word)}")
+		out.push_str(" ")
+		bf_put(out, word)
 	}
 	out.push_str("\n")
 }
@@ -884,8 +928,21 @@ fn bf_word(text: String) -> String {
 	return text.replace("\\", "\\\\").replace(" ", "\\s").replace("\n", "\\n")
 }
 
+/// [`bf_word`] of `word` put at the end of `out`: as it stands where nothing
+/// of it is escaped, which is nearly every word.
+fn bf_put(mut out: String, word: String) {
+	if word.contains("\\") || word.contains(" ") || word.contains("\n") {
+		out.push_str(bf_word(word))
+	} else {
+		out.push_str(word)
+	}
+}
+
 /// A word [`bf_word`] wrote, read back.
 fn bf_unword(word: String) -> String {
+	if !word.contains("\\") {
+		return word.clone()
+	}
 	let mut out = ""
 	let mut escaped = false
 	for c in word.scalars {
@@ -926,6 +983,7 @@ pub fn bounds_found(
 ) -> BoundsFound {
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
 	let lines: Vec[i64] = []
+	let unasked = MeasuresAsked::none()
 	let mut context = bp_context(
 		program,
 		words,
@@ -937,6 +995,7 @@ pub fn bounds_found(
 		none,
 		true,
 		false,
+		unasked,
 		lines,
 		false,
 		read,
@@ -1040,6 +1099,7 @@ fn bp_context(
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
 	kani: bool,
+	measures: ref MeasuresAsked,
 	trace: ref Vec[i64],
 	opened: bool,
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -1116,6 +1176,8 @@ fn bp_context(
 		array_lengths: facts.array_lengths.clone(),
 		through_loops: through_loops,
 		kani: kani,
+		measures: measures.clone(),
+		measuring: "",
 		trace: trace.clone(),
 		decided: bp_decided(program, words, facts.comptime_values),
 		computed: bp_computed(program, words, facts.comptime_values),
@@ -1240,9 +1302,10 @@ fn bp_rules_again(
 	mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]],
 	mut work: BpWork,
 	mut parts: collections::BTreeMap[i64, BoundsAllProven],
+	mut out: BoundsAllProven,
+	mut counted: collections::BTreeMap[(u32, u32, i64), i64],
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
-	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 ) {
 	for k in order {
 		let mut again = shrunk.contains(k)
@@ -1279,13 +1342,13 @@ fn bp_rules_again(
 			Item::Fn { name, args, config, body, .. } => {
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
-				let counters = nonnegative_locals(body, context.handed)
-				counted(body, counters)
+				let counters = bp_names(nonnegative_locals(body, context.handed), words)
+				bp_counted(out, counted, k, body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
 					walked_params(args, config),
 					body,
-					bp_names(counters, words),
+					counters,
 					context,
 					program,
 					words,
@@ -1304,7 +1367,7 @@ fn bp_rules_again(
 				rules_held_keep(context, walked.held, walked.held_reads)
 				rules_checked_keep(context, walked.checked)
 				derived_renote(context.around, walked, fresh)
-				let mut part = if fresh { bp_none() } else { parts.get(k)?.clone() ?? bp_none() }
+				let mut part = if fresh { BoundsAllProven::none() } else { parts.get(k)?.clone() ?? BoundsAllProven::none() }
 				bp_add(part, walked)
 				bp_opened(part, walked, context.around.rules_open)
 				parts.insert(k, part)
@@ -1312,6 +1375,29 @@ fn bp_rules_again(
 			else => {},
 		}
 	}
+}
+
+/// **A body's counters that are never negative**, kept for the emitter
+/// ([`bounds_body_key`]). The same body (`at`) told again, its parameters
+/// found floored after the first walk or a walk over again, says what holds
+/// now; two bodies of one key keep only what both know.
+fn bp_counted(
+	mut out: BoundsAllProven,
+	mut counted: collections::BTreeMap[(u32, u32, i64), i64],
+	at: i64,
+	body: ref Block,
+	known: ref collections::BTreeSet[String],
+) {
+	let key = bounds_body_key(body) ?? return
+	if (counted.get(key) ?? at) == at {
+		counted.insert(key, at)
+		out.nonnegative_locals.insert(key, known.clone())
+		return
+	}
+	let held = out.nonnegative_locals.get(key) ?? return
+	let mut both: collections::BTreeSet[String] = collections::BTreeSet()
+	both.extend(held.iter().filter(fn(name) { known.contains(name) }).cloned())
+	out.nonnegative_locals.insert(key, both)
 }
 
 /// How `ask_in` asks (ADR-270 D19 as amended on #2977): with what the
@@ -1467,6 +1553,71 @@ fn bp_walk_adopted(
 	searched.asks = asks + searched.asks
 	keep(function, at, searched.questions, BP_TRACE_WRITE)
 	return searched
+}
+
+/// **Each body asked for its measures** (ADR-termination-v1 D2,
+/// `measures_walk.nika`): one of a recursion, or with a `while` where the
+/// loops are asked. Nothing the walk proves of its checks is kept.
+fn bp_measures(
+	mut out: BoundsAllProven,
+	bodies: ref Vec[ref Spanned[Item]],
+	owners: ref Vec[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	let mut inner = context.clone()
+	for k in 0..<bodies.len() {
+		match bodies[k].node {
+			Item::Fn { args, config, body, .. } => {
+				let at = bodies[k].span.start as i64
+				let function = context.measures.functions.get(at)?.clone() ?? ""
+				if function.is_empty() && !(context.measures.loops && bp_has_while(body)) {
+					continue
+				}
+				inner.owner = (owners.get(k) ?? continue).clone()
+				inner.measuring = function
+				let walked = bounds_aggressive(
+					walked_params(args, config),
+					body,
+					bp_names(nonnegative_locals(body, context.handed), words),
+					inner,
+					program,
+					words,
+					ask,
+				)
+				for (key, level) in walked.measures {
+					out.measures.insert(key.clone(), level)
+				}
+				for (at, shown) in walked.ended {
+					out.ended.insert(at, shown.clone())
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// Whether `block` holds a `while`, at any depth.
+fn bp_has_while(block: ref Block) -> bool {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::While { .. } => return true,
+			Stmt::For { body, .. } => {
+				if bp_has_while(body) {
+					return true
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if bp_has_while(inner) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 /// The variable that names the file the walks' work is appended to (#2897).
@@ -1670,27 +1821,6 @@ fn bp_given(
 		out.insert(bound.clone(), range.clone())
 	}
 	return out
-}
-
-/// Nothing proved yet.
-fn bp_none() -> BoundsAllProven {
-	return BoundsAllProven {
-		indices: collections::BTreeSet(),
-		arithmetic: collections::BTreeSet(),
-		nonnegative: collections::BTreeSet(),
-		negations: collections::BTreeSet(),
-		conversions: collections::BTreeSet(),
-		appends_open: collections::BTreeSet(),
-		calls: collections::BTreeMap(),
-		derived: [],
-		gates: collections::BTreeMap(),
-		across: collections::BTreeMap(),
-		trace: [],
-		rules: [],
-		opened: collections::BTreeMap(),
-		kani_loops: collections::BTreeMap(),
-		work: "",
-	}
 }
 
 /// **What one body's walks proved (`part`), added to the file's**: what

@@ -13,6 +13,12 @@ pub struct SvUf<T: SvTh> {
     pub(crate) marks: Vec<i64>,
     pub(crate) values: collections::BTreeMap<String, i64>,
 }
+#[automatically_derived]
+impl<T: SvTh> nikaia_std::block::DeepSize for SvUf<T> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.eg) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.col_of) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.arith) + nikaia_std::__nikaia_deep_size!(self.apps) + nikaia_std::__nikaia_deep_size!(self.marks) + nikaia_std::__nikaia_deep_size!(self.values)
+    }
+}
 
 pub(crate) fn sv_uf<T: SvTh>(inner: T, query: &SvQuery, names: &[String]) -> SvUf<T> {
     let mut uf = SvUf { inner, eg: sv_egraph(), node: vec![], col_of: vec![], names: names.copy_owned(), arith: vec![], apps: query.apps.copy_owned(), marks: vec![], values: collections::BTreeMap::new() };
@@ -241,6 +247,12 @@ pub(crate) struct SvPair {
     pub(crate) x: String,
     pub(crate) y: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPair {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.x) + nikaia_std::__nikaia_deep_size!(self.y)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvEufRun {
@@ -248,6 +260,12 @@ pub(crate) struct SvEufRun {
     pub(crate) pairs: Vec<SvPair>,
     pub(crate) lemmas: Vec<SvArrLemma>,
     pub(crate) why: &'static str,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEufRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.run) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.lemmas) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
 }
 
 #[inline(always)]

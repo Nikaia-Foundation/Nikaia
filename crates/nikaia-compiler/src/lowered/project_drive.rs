@@ -118,11 +118,23 @@ pub struct ProjectDriveLowered {
     pub js: Option<String>,
     pub dts: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectDriveLowered {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.header) + nikaia_std::__nikaia_deep_size!(self.python) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.java) + nikaia_std::__nikaia_deep_size!(self.js) + nikaia_std::__nikaia_deep_size!(self.dts)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectDriveFast {
     pub messages: String,
     pub binary: Option<fs::Path>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectDriveFast {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.messages) + nikaia_std::__nikaia_deep_size!(self.binary)
+    }
 }
 
 pub trait ProjectDriveHost {
@@ -187,6 +199,12 @@ pub enum ProjectDriveRefusal {
     Host,
     Refused(String),
     Failed(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectDriveRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Host => 0, Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 impl ProjectDriveRefusal {
@@ -609,6 +627,12 @@ pub(crate) struct ProjectDriveRooted {
     pub(crate) at: fs::Root,
     pub(crate) below: fs::Path,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectDriveRooted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.below)
+    }
+}
 
 pub(crate) fn project_drive_rooted(path: &std::path::Path, roots: &[fs::Path]) -> Option<ProjectDriveRooted> {
     let named = nikaia_std::fs::path::display(&(path));
@@ -761,6 +785,12 @@ pub(crate) struct ProjectDriveCargo {
     pub(crate) env: Vec<(String, String)>,
     pub(crate) config: Vec<String>,
     pub(crate) unset: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectDriveCargo {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.manifest) + nikaia_std::__nikaia_deep_size!(self.target_dir) + nikaia_std::__nikaia_deep_size!(self.wrapper) + nikaia_std::__nikaia_deep_size!(self.env) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.unset)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1753,6 +1783,12 @@ pub(crate) struct ProjectDriveLinkAgain {
     pub(crate) args: Vec<String>,
     pub(crate) archives: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectDriveLinkAgain {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.archives)
+    }
+}
 
 pub(crate) fn project_drive_link_again(args: Vec<String>) -> Option<ProjectDriveLinkAgain> {
     let archives = project_drive_flags_in("NIKAIA_LINK_ARCHIVES");
@@ -1844,6 +1880,12 @@ pub(crate) struct ProjectDriveRustcStore {
     pub(crate) generated: fs::Path,
     pub(crate) within: String,
     pub(crate) sources: fs::Root,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectDriveRustcStore {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.out_dir) + nikaia_std::__nikaia_deep_size!(self.outputs) + nikaia_std::__nikaia_deep_size!(self.generated) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.sources)
+    }
 }
 
 pub(crate) async fn project_drive_rustc_store<H: ProjectDriveWrapperHost>(host: &H, rust: &str, generated: &std::path::Path) -> Option<ProjectDriveRustcStore> {

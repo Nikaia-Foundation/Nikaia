@@ -11,6 +11,12 @@ pub enum Fallback {
     UnseenOrigin,
     ForeignFile,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Fallback {
+    fn heap(&self) -> usize {
+        match self { Self::PublicSignature => 0, Self::PublicField => 0, Self::UnseenCall => 0, Self::UnseenMethod => 0, Self::UncoveredArgument => 0, Self::UnseenOrigin => 0, Self::ForeignFile => 0 }
+    }
+}
 
 impl Fallback {
     pub fn as_str(self) -> String {
@@ -52,6 +58,12 @@ pub struct Decision {
     pub copied_out: Vec<String>,
     pub kept_its_lock: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Decision {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.fallback) + nikaia_std::__nikaia_deep_size!(self.duplications) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.copied_out) + nikaia_std::__nikaia_deep_size!(self.kept_its_lock)
+    }
+}
 
 impl Decision {
     pub fn undecided(&self) -> bool { self.fallback.is_some() }
@@ -65,12 +77,24 @@ pub struct Sharing {
     pub instancing: Instancing,
     pub quiet: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Sharing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.decisions) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.counts) + nikaia_std::__nikaia_deep_size!(self.instancing) + nikaia_std::__nikaia_deep_size!(self.quiet)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Instancing {
     pub instances: collections::BTreeSet<String>,
     pub values: collections::BTreeSet<String>,
     pub routes: collections::BTreeMap<i64, bool>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Instancing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.instances) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.routes)
+    }
 }
 
 pub fn no_instancing() -> Instancing { Instancing { instances: collections::BTreeSet::new(), values: collections::BTreeSet::new(), routes: collections::BTreeMap::new() } }
@@ -81,6 +105,12 @@ pub struct HandedOn {
     pub to: String,
     pub callee: String,
     pub node: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for HandedOn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.node)
+    }
 }
 
 impl Sharing {
@@ -328,12 +358,24 @@ pub struct Handle {
     pub internal: bool,
     pub position: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Handle {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.internal) + nikaia_std::__nikaia_deep_size!(self.position)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Forced {
     pub key: String,
     pub why: String,
     pub fallback: Option<Fallback>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Forced {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.fallback)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -351,6 +393,12 @@ pub struct Slots {
     pub edges: Vec<HandedOn>,
     pub waited: Vec<String>,
     pub unresolved_wait: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Slots {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared_here) + nikaia_std::__nikaia_deep_size!(self.handles) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.parent) + nikaia_std::__nikaia_deep_size!(self.forced) + nikaia_std::__nikaia_deep_size!(self.duplicated) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.held_together) + nikaia_std::__nikaia_deep_size!(self.copies) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.waited) + nikaia_std::__nikaia_deep_size!(self.unresolved_wait)
+    }
 }
 
 impl Slots {
@@ -974,6 +1022,12 @@ pub struct SharingWalk {
     pub variants: collections::BTreeSet<String>,
     pub keep_holders: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SharingWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.scope) + nikaia_std::__nikaia_deep_size!(self.library_keys) + nikaia_std::__nikaia_deep_size!(self.own_keys) + nikaia_std::__nikaia_deep_size!(self.moves) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.keep_holders)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SharingMoves {
@@ -983,6 +1037,12 @@ pub struct SharingMoves {
     pub stored_fields: collections::BTreeSet<(i64, String)>,
     pub task_handles: collections::BTreeSet<(i64, String)>,
     pub pooled: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SharingMoves {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.stored) + nikaia_std::__nikaia_deep_size!(self.stored_fields) + nikaia_std::__nikaia_deep_size!(self.task_handles) + nikaia_std::__nikaia_deep_size!(self.pooled)
+    }
 }
 
 pub fn sharing_moves_unknown() -> SharingMoves { SharingMoves { known: false, moved: collections::BTreeSet::new(), stored: collections::BTreeSet::new(), stored_fields: collections::BTreeSet::new(), task_handles: collections::BTreeSet::new(), pooled: collections::BTreeSet::new() } }
@@ -1526,6 +1586,12 @@ pub(crate) struct SharingCall {
     pub(crate) is_method: bool,
     pub(crate) node: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SharingCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.is_method) + nikaia_std::__nikaia_deep_size!(self.node)
+    }
+}
 
 pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[ConfigArg], asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let described = parameters_of((called.callee).as_deref(), asked, &mut walk.own_keys, &mut walk.library_keys);
@@ -1642,6 +1708,12 @@ pub(crate) struct Described {
     pub(crate) key: String,
     pub(crate) params: Vec<(String, Ty)>,
     pub(crate) keeps: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Described {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.keeps)
+    }
 }
 
 pub(crate) fn parameters_of(callee: Option<&str>, asked: &Asked<'_, '_, '_>, own_keys: &mut collections::BTreeMap<String, String>, library_keys: &mut collections::BTreeMap<String, String>) -> Option<Described> {

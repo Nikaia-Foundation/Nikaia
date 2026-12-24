@@ -10,6 +10,12 @@ impl<'a, 'a1> Part<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for Part<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
@@ -26,6 +32,12 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> nikaia_std::block::DeepSize for Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.wheres) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.body)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Rec<'a, 'a1, 'a2> {
@@ -37,6 +49,12 @@ pub struct Rec<'a, 'a1, 'a2> {
 impl<'a, 'a1, 'a2> Rec<'a, 'a1, 'a2> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for Rec<'a, 'a1, 'a2> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.derives)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -53,6 +71,12 @@ impl<'a, 'a1, 'a2, 'a3, 'a4> Group<'a, 'a1, 'a2, 'a3, 'a4> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4> nikaia_std::block::DeepSize for Group<'a, 'a1, 'a2, 'a3, 'a4> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.via) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.supers) + nikaia_std::__nikaia_deep_size!(self.visible) + nikaia_std::__nikaia_deep_size!(self.items)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RustItem<'a> {
@@ -65,11 +89,23 @@ pub enum RustItem<'a> {
     Export(&'a str),
     Assoc(&'a str),
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for RustItem<'a> {
+    fn heap(&self) -> usize {
+        match self { Self::Fun(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Rec(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Group(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Hidden(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Crate(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Used(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Export(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Assoc(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Found<'a> {
     One(RustItem<'a>),
     Skip,
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for Found<'a> {
+    fn heap(&self) -> usize {
+        match self { Self::One(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Skip => 0 }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -77,6 +113,12 @@ pub enum Called<'a> {
     One(&'a str),
     Many(Vec<&'a str>),
     Nothing,
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for Called<'a> {
+    fn heap(&self) -> usize {
+        match self { Self::One(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Many(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Nothing => 0 }
+    }
 }
 
 grammar! {

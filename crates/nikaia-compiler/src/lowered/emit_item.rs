@@ -90,6 +90,8 @@ pub(crate) fn emit_item_receiver(given: Option<&Receiver>) -> String {
     String::from("self")
 }
 
+pub(crate) fn emit_item_summed(parts: &[String]) -> String { if parts.is_empty() { String::from("0") } else { nikaia_std::block::Text::from(parts.join(" + ")) } }
+
 impl EmitState {
     pub(crate) fn emit_item_carries(&self, at: i64) -> collections::BTreeSet<String> {
         let found = match self.carries_input.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeSet::new() };
@@ -272,7 +274,7 @@ impl EmitState {
                     }
                 }
                 out.push("}\n");
-                if !self.is_std && !variants.is_empty() {
+                if !variants.is_empty() {
                     let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     for variant in variants.iter() {
                         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -281,22 +283,22 @@ impl EmitState {
                             VariantFields::Unit => { arms.push_in(format!("Self::{} => 0", vname), nikaia_std::block::place::Block); },
                             VariantFields::Tuple(types) => {
                                 #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                                let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+                                let mut walked: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
                                 for i in 0..types.len() as i64 {
                                     bound.push_in(format!("f{}", i), nikaia_std::block::place::Block);
-                                    walked.push_in(format!(" + nikaia_std::__nikaia_deep_size!(*f{})", i), nikaia_std::block::place::Block);
+                                    walked.push(format!("nikaia_std::__nikaia_deep_size!(*f{})", i));
                                 }
-                                arms.push_in(format!("Self::{}({}) => 0{}", vname, nikaia_std::block::Text::from(bound.join(", ")), nikaia_std::block::Text::from(walked.join(""))), nikaia_std::block::place::Block);
+                                arms.push_in(format!("Self::{}({}) => {}", vname, nikaia_std::block::Text::from(bound.join(", ")), emit_item_summed(&walked)), nikaia_std::block::place::Block);
                             },
                             VariantFields::Named(fields) => {
                                 #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                                let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+                                let mut walked: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
                                 for f in fields.iter() {
                                     let n = escaped_name(&emit_text(world, f.name));
-                                    walked.push_in(format!(" + nikaia_std::__nikaia_deep_size!(*{})", n), nikaia_std::block::place::Block);
+                                    walked.push(format!("nikaia_std::__nikaia_deep_size!(*{})", n));
                                     bound.push_in(n, nikaia_std::block::place::Block);
                                 }
-                                arms.push_in(format!("Self::{} {{ {} }} => 0{}", vname, nikaia_std::block::Text::from(bound.join(", ")), nikaia_std::block::Text::from(walked.join(""))), nikaia_std::block::place::Block);
+                                arms.push_in(format!("Self::{} {{ {} }} => {}", vname, nikaia_std::block::Text::from(bound.join(", ")), emit_item_summed(&walked)), nikaia_std::block::place::Block);
                             },
                         }
                     }
@@ -376,30 +378,28 @@ impl EmitState {
                     out.push(&format!("impl{} ::core::cmp::PartialEq for {}{} {{\n    fn eq(&self, other: &Self) -> bool {{ {} }}\n}}\n", declares, me, applied, compared));
                     if self.facts.compares_totally.contains(nikaia_std::index::as_text(&text)) { out.push(&format!("impl{} ::core::cmp::Eq for {}{} {{}}\n", declares, me, applied)); }
                 }
-                if !self.is_std {
-                    #[allow(unused_mut)] let mut declared: Vec<String> = vec![];
-                    #[allow(unused_mut)] let mut applied: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                    if self.borrowing.contains(nikaia_std::index::as_text(&text)) {
-                        declared.push(String::from("'a"));
-                        applied.push(String::from("'a"));
-                        let mut more: i64 = 1;
-                        while ((more) as usize) < slots.len() {
-                            declared.push(format!("'a{}", more));
-                            applied.push(format!("'a{}", more));
-                            more = unsafe { nikaia_std::proven::add::<i64>(more, 1) };
-                        }
+                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots;
+                #[allow(unused_mut)] let mut applied: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) {
+                    declared.push(String::from("'a"));
+                    applied.push(String::from("'a"));
+                    let mut more: i64 = 1;
+                    while ((more) as usize) < slots.len() {
+                        declared.push(format!("'a{}", more));
+                        applied.push(format!("'a{}", more));
+                        more = unsafe { nikaia_std::proven::add::<i64>(more, 1) };
                     }
-                    for g in generics.iter() {
-                        declared.push(self.emit_item_bounded(world, walk, host, g));
-                        applied.push(escaped_name(world.words.resolve(g.name)));
-                    }
-                    for s in emit_seeds_declared(0, hidden, false) { declared.push(s); }
-                    for s in emit_seeds_applied(0, hidden) { applied.push(s); }
-                    let mut walked: String = String::from("0"); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared; #[allow(unused_mut, clippy::redundant_locals)] let mut applied = applied;
-                    for f in fields.iter() { walked = format!("{} + nikaia_std::__nikaia_deep_size!(self.{})", walked, escaped_name(&emit_text(world, f.name))); }
-                    out.push(test_gate);
-                    out.push(&format!("#[automatically_derived]\nimpl{} nikaia_std::block::DeepSize for {}{} {{\n    fn heap(&self) -> usize {{\n        {}\n    }}\n}}\n", emit_angled(&declared), escaped_name(&text), emit_angled(&applied), walked));
                 }
+                for g in generics.iter() {
+                    declared.push(self.emit_item_bounded(world, walk, host, g));
+                    applied.push(escaped_name(world.words.resolve(g.name)));
+                }
+                for s in emit_seeds_declared(0, hidden, false) { declared.push(s); }
+                for s in emit_seeds_applied(0, hidden) { applied.push(s); }
+                let mut walked: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared; #[allow(unused_mut, clippy::redundant_locals)] let mut applied = applied;
+                walked.reserve(fields.iter().size_hint().0); for f in fields.iter() { walked.push(format!("nikaia_std::__nikaia_deep_size!(self.{})", escaped_name(&emit_text(world, f.name)))); }
+                out.push(test_gate);
+                out.push(&format!("#[automatically_derived]\nimpl{} nikaia_std::block::DeepSize for {}{} {{\n    fn heap(&self) -> usize {{\n        {}\n    }}\n}}\n", emit_angled(&declared), escaped_name(&text), emit_angled(&applied), emit_item_summed(&walked)));
             },
             Item::Fn { name, .. } => {
                 let name = *name;

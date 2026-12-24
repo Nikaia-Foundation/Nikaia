@@ -15,11 +15,23 @@ pub enum Ty {
     Nullable(nikaia_std::block::Boxed<Ty>),
     Seq { item: nikaia_std::block::Boxed<Ty>, is_sync: bool, pauses: bool, fails: Vec<String>, resumes: Vec<String>, parallel: bool, shape: Shape },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Ty {
+    fn heap(&self) -> usize {
+        match self { Self::Unknown => 0, Self::OpenInteger => 0, Self::Never => 0, Self::Named { name, args, view } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*args) + nikaia_std::__nikaia_deep_size!(*view), Self::Tuple(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Pointed { item, slice, mutable } => nikaia_std::__nikaia_deep_size!(*item) + nikaia_std::__nikaia_deep_size!(*slice) + nikaia_std::__nikaia_deep_size!(*mutable), Self::Count(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Var { name, view } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*view), Self::Fn { params, result, is_sync, can_throw, spelled } => nikaia_std::__nikaia_deep_size!(*params) + nikaia_std::__nikaia_deep_size!(*result) + nikaia_std::__nikaia_deep_size!(*is_sync) + nikaia_std::__nikaia_deep_size!(*can_throw) + nikaia_std::__nikaia_deep_size!(*spelled), Self::Nullable(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Seq { item, is_sync, pauses, fails, resumes, parallel, shape } => nikaia_std::__nikaia_deep_size!(*item) + nikaia_std::__nikaia_deep_size!(*is_sync) + nikaia_std::__nikaia_deep_size!(*pauses) + nikaia_std::__nikaia_deep_size!(*fails) + nikaia_std::__nikaia_deep_size!(*resumes) + nikaia_std::__nikaia_deep_size!(*parallel) + nikaia_std::__nikaia_deep_size!(*shape) }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct CodeNames {
     pub params: Vec<String>,
     pub from: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CodeNames {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.from)
+    }
 }
 
 impl CodeNames {
@@ -55,6 +67,12 @@ pub struct Shape {
     pub failing_items: bool,
     pub lends: bool,
     pub raced: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Shape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.sized) + nikaia_std::__nikaia_deep_size!(self.replays) + nikaia_std::__nikaia_deep_size!(self.timed) + nikaia_std::__nikaia_deep_size!(self.one_at_a_time) + nikaia_std::__nikaia_deep_size!(self.failing_items) + nikaia_std::__nikaia_deep_size!(self.lends) + nikaia_std::__nikaia_deep_size!(self.raced)
+    }
 }
 
 impl Shape {
@@ -795,6 +813,12 @@ pub enum Provenance {
     Trusted,
     Untrusted,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Provenance {
+    fn heap(&self) -> usize {
+        match self { Self::Trusted => 0, Self::Untrusted => 0 }
+    }
+}
 
 impl Provenance {
     pub fn join(self, other: &Provenance) -> Provenance {
@@ -817,6 +841,12 @@ pub enum Sync {
     From(String),
     Unpromised,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Sync {
+    fn heap(&self) -> usize {
+        match self { Self::No => 0, Self::Inferred => 0, Self::Asserted => 0, Self::From(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unpromised => 0 }
+    }
+}
 
 impl Sync {
     pub fn is_sync(&self) -> bool { !matches!(self, Sync::No | Sync::Unpromised) }
@@ -828,6 +858,12 @@ pub enum Lock {
     No,
     Holds,
     Undecided,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Lock {
+    fn heap(&self) -> usize {
+        match self { Self::No => 0, Self::Holds => 0, Self::Undecided => 0 }
+    }
 }
 
 impl Lock {
@@ -845,6 +881,12 @@ pub enum Panics {
     Yes,
     Unknown,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Panics {
+    fn heap(&self) -> usize {
+        match self { Self::No => 0, Self::Yes => 0, Self::Unknown => 0 }
+    }
+}
 
 impl Panics {
     pub fn never(self) -> bool { self == Panics::No }
@@ -861,6 +903,12 @@ pub enum Crosses {
     MayNot,
     Undecided,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Crosses {
+    fn heap(&self) -> usize {
+        match self { Self::May => 0, Self::MayNot => 0, Self::Undecided => 0 }
+    }
+}
 
 impl Crosses {
     pub fn may(self) -> bool { self == Crosses::May }
@@ -872,6 +920,12 @@ pub enum Threads {
     May,
     MayNot,
     Undecided,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Threads {
+    fn heap(&self) -> usize {
+        match self { Self::May => 0, Self::MayNot => 0, Self::Undecided => 0 }
+    }
 }
 
 impl Threads {
@@ -885,6 +939,12 @@ pub struct Touch {
     pub named: Option<String>,
     pub write: bool,
     pub how: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Touch {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.parameter) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.write) + nikaia_std::__nikaia_deep_size!(self.how)
+    }
 }
 
 impl Touch {
@@ -911,6 +971,12 @@ pub enum State {
     Borrowed,
     Tethered,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for State {
+    fn heap(&self) -> usize {
+        match self { Self::Borrowed => 0, Self::Tethered => 0 }
+    }
+}
 
 impl State {
     pub fn as_str(self) -> String {
@@ -936,6 +1002,12 @@ pub struct Held {
     pub position: String,
     pub state: State,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Held {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.position) + nikaia_std::__nikaia_deep_size!(self.state)
+    }
+}
 
 impl Held {
     pub fn text(&self) -> String { format!("{}: {}", self.position, self.state.as_str()) }
@@ -946,6 +1018,12 @@ pub enum Count {
     Plain,
     Word,
     Atomic,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Count {
+    fn heap(&self) -> usize {
+        match self { Self::Plain => 0, Self::Word => 0, Self::Atomic => 0 }
+    }
 }
 
 impl Count {
@@ -982,6 +1060,12 @@ pub struct Class {
     pub members: Vec<String>,
     pub count: Count,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Class {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.count)
+    }
+}
 
 impl Class {
     pub fn text(&self) -> String {
@@ -1002,6 +1086,12 @@ pub struct FieldContract {
     pub default: String,
     pub attributes: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldContract {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.default) + nikaia_std::__nikaia_deep_size!(self.attributes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct VariantContract {
@@ -1009,6 +1099,12 @@ pub struct VariantContract {
     pub holds: Vec<FieldContract>,
     pub positional: bool,
     pub attributes: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VariantContract {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.positional) + nikaia_std::__nikaia_deep_size!(self.attributes)
+    }
 }
 
 impl VariantContract {
@@ -1030,6 +1126,12 @@ pub struct ConfigContract {
     pub ty: Ty,
     pub default: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConfigContract {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.default)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Signature {
@@ -1041,6 +1143,12 @@ pub struct Signature {
     pub result: Option<Ty>,
     pub pos_from: Vec<(String, String)>,
     pub comptime_params: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Signature {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.mutable) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.pos_from) + nikaia_std::__nikaia_deep_size!(self.comptime_params)
+    }
 }
 
 impl Signature {
@@ -1165,6 +1273,12 @@ pub struct FnContract {
     pub from: Vec<String>,
     pub described: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FnContract {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.twin_of) + nikaia_std::__nikaia_deep_size!(self.twin) + nikaia_std::__nikaia_deep_size!(self.rust_signature) + nikaia_std::__nikaia_deep_size!(self.default_body) + nikaia_std::__nikaia_deep_size!(self.sync_claim) + nikaia_std::__nikaia_deep_size!(self.pauses_on) + nikaia_std::__nikaia_deep_size!(self.pauses_here) + nikaia_std::__nikaia_deep_size!(self.fails_with) + nikaia_std::__nikaia_deep_size!(self.throws_from) + nikaia_std::__nikaia_deep_size!(self.touches) + nikaia_std::__nikaia_deep_size!(self.touches_known) + nikaia_std::__nikaia_deep_size!(self.provenance) + nikaia_std::__nikaia_deep_size!(self.trusted) + nikaia_std::__nikaia_deep_size!(self.provenance_by) + nikaia_std::__nikaia_deep_size!(self.trusted_by) + nikaia_std::__nikaia_deep_size!(self.trusted_below) + nikaia_std::__nikaia_deep_size!(self.signature) + nikaia_std::__nikaia_deep_size!(self.borrows) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.stores) + nikaia_std::__nikaia_deep_size!(self.by_value) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.copies_whole) + nikaia_std::__nikaia_deep_size!(self.copies_run) + nikaia_std::__nikaia_deep_size!(self.rebuilds) + nikaia_std::__nikaia_deep_size!(self.held_whole) + nikaia_std::__nikaia_deep_size!(self.at_once) + nikaia_std::__nikaia_deep_size!(self.par_iter) + nikaia_std::__nikaia_deep_size!(self.os_text) + nikaia_std::__nikaia_deep_size!(self.mixed) + nikaia_std::__nikaia_deep_size!(self.mutates) + nikaia_std::__nikaia_deep_size!(self.touches_a_lock) + nikaia_std::__nikaia_deep_size!(self.panics) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.threads) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.sharing) + nikaia_std::__nikaia_deep_size!(self.maps) + nikaia_std::__nikaia_deep_size!(self.ends_by_length) + nikaia_std::__nikaia_deep_size!(self.pieces) + nikaia_std::__nikaia_deep_size!(self.interns) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.step_throws) + nikaia_std::__nikaia_deep_size!(self.throws_sum) + nikaia_std::__nikaia_deep_size!(self.resumes) + nikaia_std::__nikaia_deep_size!(self.consumers) + nikaia_std::__nikaia_deep_size!(self.requires) + nikaia_std::__nikaia_deep_size!(self.ensures) + nikaia_std::__nikaia_deep_size!(self.ensures_each) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.described)
+    }
+}
 
 impl FnContract {
     pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], rebuilds: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
@@ -1191,6 +1305,12 @@ pub struct TypeContract {
     pub rules: Vec<String>,
     pub operators: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TypeContract {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.crosses) + nikaia_std::__nikaia_deep_size!(self.iterates_fallibly) + nikaia_std::__nikaia_deep_size!(self.compares) + nikaia_std::__nikaia_deep_size!(self.orders) + nikaia_std::__nikaia_deep_size!(self.equates) + nikaia_std::__nikaia_deep_size!(self.hashes) + nikaia_std::__nikaia_deep_size!(self.copies) + nikaia_std::__nikaia_deep_size!(self.touches) + nikaia_std::__nikaia_deep_size!(self.tethered) + nikaia_std::__nikaia_deep_size!(self.mixed) + nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.mark) + nikaia_std::__nikaia_deep_size!(self.attributes) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.operators)
+    }
+}
 
 impl TypeContract {
     pub fn empty() -> TypeContract { TypeContract { public: false, fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![], operators: vec![] } }
@@ -1216,6 +1336,12 @@ pub struct Ledger {
     pub trait_rust_types: collections::BTreeMap<String, Vec<(String, String)>>,
     pub constants: collections::BTreeMap<String, Ty>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Ledger {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.toolchain) + nikaia_std::__nikaia_deep_size!(self.inference) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.code_locks) + nikaia_std::__nikaia_deep_size!(self.code_throws) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.implementations) + nikaia_std::__nikaia_deep_size!(self.trait_params) + nikaia_std::__nikaia_deep_size!(self.trait_supers) + nikaia_std::__nikaia_deep_size!(self.impl_keys) + nikaia_std::__nikaia_deep_size!(self.trait_types) + nikaia_std::__nikaia_deep_size!(self.impl_types) + nikaia_std::__nikaia_deep_size!(self.trait_rust_types) + nikaia_std::__nikaia_deep_size!(self.constants)
+    }
+}
 
 impl Ledger {
     pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new(), trait_rust_types: collections::BTreeMap::new(), constants: collections::BTreeMap::new() } }
@@ -1226,6 +1352,12 @@ pub struct Notes {
     pub about_the_crate: Vec<String>,
     pub about_a_function: collections::BTreeMap<String, Vec<String>>,
     pub about_a_trait: collections::BTreeMap<String, Vec<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Notes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.about_the_crate) + nikaia_std::__nikaia_deep_size!(self.about_a_function) + nikaia_std::__nikaia_deep_size!(self.about_a_trait)
+    }
 }
 
 impl Notes {
@@ -1773,6 +1905,12 @@ pub(crate) fn renamed_result(result: Option<&Ty>, renames: &collections::BTreeMa
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MethodIndex {
     pub keys: collections::BTreeMap<String, Vec<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MethodIndex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.keys)
+    }
 }
 
 pub fn method_index(ledger: &Ledger) -> MethodIndex {

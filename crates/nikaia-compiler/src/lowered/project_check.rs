@@ -258,6 +258,12 @@ pub struct ProjectCheckSaid {
     pub warnings: String,
     pub refused: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectCheckSaid {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.warnings) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn project_check_check<H: ProjectCheckHost>(host: &H, path: &str, source: &str, refuted_claims: &str, unproved_claims: &str, unproved_checks: &str, raw_sinks: &str, allow: &[String], package: &str, building_a_library: bool, memory_only: Option<&str>) -> ProjectCheckSaid {
@@ -317,6 +323,12 @@ pub struct ProjectCheckKept {
     pub param: String,
     pub now: bool,
     pub ty: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectCheckKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.now) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 pub fn project_check_keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> collections::BTreeMap<String, Vec<ProjectCheckKept>> {
@@ -416,12 +428,12 @@ pub(crate) fn project_check_json(text: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool, constructs: bool, races: Option<&str>) -> Vec<String> {
-    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs)].iter().filter(|&__nikaia_tuple43211| {
-        let (_, asked) = __nikaia_tuple43211; let asked = nikaia_std::num::value(asked);
+pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool, constructs: bool, terminates: bool, stack: bool, races: Option<&str>) -> Vec<String> {
+    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs), ("terminates", terminates), ("stack", stack)].iter().filter(|&__nikaia_tuple43364| {
+        let (_, asked) = __nikaia_tuple43364; let asked = nikaia_std::num::value(asked);
         asked
-    }).map(|__nikaia_tuple43246| {
-        let (kind, _) = __nikaia_tuple43246;
+    }).map(|__nikaia_tuple43399| {
+        let (kind, _) = __nikaia_tuple43399;
         nikaia_std::block::Text::from(kind.to_string())
     }).collect::<Vec<_>>();
     let filter = match races { Some(__nikaia_value) => __nikaia_value, None => return kinds };

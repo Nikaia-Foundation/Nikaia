@@ -8,6 +8,12 @@ pub struct SyncReach {
     pub through_code: collections::BTreeSet<String>,
     pub pauses_here: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncReach {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.blocked) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.through_code) + nikaia_std::__nikaia_deep_size!(self.pauses_here)
+    }
+}
 
 pub fn sync_holds(graph: &collections::BTreeMap<String, SyncReach>) -> collections::BTreeMap<String, bool> {
     let mut holds: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
@@ -131,6 +137,12 @@ pub(crate) struct SyncComponents {
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncComponents {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
+}
 
 pub fn sync_units(graph: &collections::BTreeMap<String, SyncReach>) -> Vec<Vec<String>> {
     let mut walk = SyncComponents { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
@@ -172,6 +184,12 @@ pub struct SyncNoted {
     pub by_code: collections::BTreeMap<String, Vec<String>>,
     pub why: collections::BTreeMap<String, ModulesPause>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncNoted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_code) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
     let methods: collections::BTreeMap<String, MethodsCalled> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), MethodsCalled { resolved: entry.1.resolved.copy_owned(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() }) }).collect();
@@ -209,6 +227,12 @@ pub struct Site {
     pub span: Span,
     pub what: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Site {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.what)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SyncNode {
@@ -216,12 +240,24 @@ pub struct SyncNode {
     pub site: Option<Site>,
     pub unit: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncNode {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SyncGraph {
     pub methods: collections::BTreeMap<String, MethodsCalled>,
     pub nodes: collections::BTreeMap<String, SyncNode>,
     pub unit: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
 }
 
 pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut SyncGraph) {
@@ -430,12 +466,24 @@ pub struct Violation {
     pub pauses_here: String,
     pub level: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Violation {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.promise) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.from_library) + nikaia_std::__nikaia_deep_size!(self.unpromised) + nikaia_std::__nikaia_deep_size!(self.construct) + nikaia_std::__nikaia_deep_size!(self.pauses_here) + nikaia_std::__nikaia_deep_size!(self.level)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Promise {
     pub(crate) caller: String,
     pub(crate) promise: String,
     pub(crate) allowed: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Promise {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.promise) + nikaia_std::__nikaia_deep_size!(self.allowed)
+    }
 }
 
 pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {

@@ -202,3 +202,19 @@ one rule for all code is affordable.
 * Calls through a function value or into code the compiler does not read
   (foreign functions, the Rust part of `std`): D1 takes them to return, and
   whether that is checked is asked with C.
+
+## 7. Addition of 2026-12-22: the depth of a recursion (`--stack`)
+
+Ordered by the owner on 2026-12-22 (#1577): the measure search also says how
+deep a recursion can stand. `--stack`, on the commands `--terminates` is on,
+gives each function the first class that holds: **A** on no cycle of calls,
+**B** a measure at least halved each way round, **C** every recursive call the
+last thing done, **D** a measure made smaller by less or a part of a value of a
+recursive type, **E** unknown, with no measure found and an unknown target told
+apart (Part III 14.1). An unknown target is an edge to every function code
+outside can reach, never a missing one. It reports only: nothing is refused,
+no call is lowered otherwise, and the build is the same (D4).
+
+A structural descent is class D there and stays *unknown* in `--terminates`,
+whose measures are whole numbers (D2). Not decided: what is done about a class,
+and the size of a frame.

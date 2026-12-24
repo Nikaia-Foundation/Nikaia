@@ -6,6 +6,12 @@ pub enum SvDimacsRead {
     Query(SvQuery),
     Failed(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDimacsRead {
+    fn heap(&self) -> usize {
+        match self { Self::Query(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub(crate) fn sv_dimacs_lit(n: i64) -> u32 { if n > 0 { u32::try_from((unsafe { nikaia_std::proven::sub::<i64>(n, 1) }) * 2).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from((unsafe { nikaia_std::proven::sub::<i64>(-n, 1) }) * 2 + 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } }
 

@@ -6,6 +6,12 @@ pub struct CheckOpenComptime {
     pub name: String,
     pub at: Span,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckOpenComptime {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 pub(crate) fn checked_constant(folded: &Folded) -> Option<CheckConstant> {
     match folded {

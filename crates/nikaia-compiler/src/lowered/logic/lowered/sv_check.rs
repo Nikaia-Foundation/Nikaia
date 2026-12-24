@@ -6,6 +6,12 @@ pub struct SvBound {
     pub row: SvRow,
     pub rel: SvRel,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.row) + nikaia_std::__nikaia_deep_size!(self.rel)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SvEntry {
@@ -15,12 +21,24 @@ pub enum SvEntry {
     Poly(SvPoly, bigint::BigInt),
     Gone,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEntry {
+    fn heap(&self) -> usize {
+        match self { Self::Clause(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Bound(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Xor(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Poly(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Gone => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvVerdict {
     pub(crate) ok: bool,
     pub(crate) step: i64,
     pub(crate) reason: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvVerdict {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ok) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.reason)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -35,6 +53,12 @@ pub(crate) struct SvReplay {
     pub(crate) odd_in: Vec<bool>,
     pub(crate) euf: SvEufIndex,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvReplay {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.columns) + nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.refuted) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.odd_in) + nikaia_std::__nikaia_deep_size!(self.euf)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvXorSum {
@@ -42,11 +66,23 @@ pub(crate) struct SvXorSum {
     pub(crate) odd: bool,
     pub(crate) why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvXorSum {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.odd) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSum {
     pub bound: Option<SvBound>,
     pub why: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSum {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
 }
 
 pub(crate) fn sv_check(query: &SvQuery, log: &SvSteps) -> SvVerdict { sv_check_from(query, log, false) }
@@ -417,6 +453,12 @@ impl SvReplay {
 pub struct SvRuled {
     pub got: Vec<SvEntry>,
     pub why: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRuled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.got) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
 }
 
 pub(crate) fn sv_refused(why: &str) -> SvRuled { SvRuled { got: vec![], why: nikaia_std::block::Text::from(why.to_string()) } }

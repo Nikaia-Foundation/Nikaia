@@ -9,10 +9,22 @@ pub struct SvWalkParams {
     pub(crate) bound: i64,
     pub(crate) seed: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvWalkParams {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.moves_per_unit) + nikaia_std::__nikaia_deep_size!(self.noise) + nikaia_std::__nikaia_deep_size!(self.tenure) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.seed)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvRandom {
     pub(crate) state: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRandom {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state)
+    }
 }
 
 impl SvRandom {
@@ -40,11 +52,23 @@ pub struct SvWalkRun {
     pub(crate) least: i64,
     pub(crate) phases: Vec<bool>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvWalkRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.moves) + nikaia_std::__nikaia_deep_size!(self.least) + nikaia_std::__nikaia_deep_size!(self.phases)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SvMove {
     pub(crate) col: i64,
     pub(crate) delta: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvMove {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.col) + nikaia_std::__nikaia_deep_size!(self.delta)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -64,6 +88,12 @@ pub(crate) struct SvWalk {
     pub(crate) scratch: Vec<i64>,
     pub(crate) touched: Vec<i64>,
     pub(crate) moved_at: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.row_value) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.col_atoms) + nikaia_std::__nikaia_deep_size!(self.col_ks) + nikaia_std::__nikaia_deep_size!(self.lit_clauses) + nikaia_std::__nikaia_deep_size!(self.true_count) + nikaia_std::__nikaia_deep_size!(self.weight) + nikaia_std::__nikaia_deep_size!(self.unsat_at) + nikaia_std::__nikaia_deep_size!(self.unsat) + nikaia_std::__nikaia_deep_size!(self.scratch) + nikaia_std::__nikaia_deep_size!(self.touched) + nikaia_std::__nikaia_deep_size!(self.moved_at)
+    }
 }
 
 pub(crate) fn sv_walk_holds(v: i64, rel: &SvRel) -> bool {

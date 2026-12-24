@@ -61,6 +61,12 @@ impl<'a, 'a1> FbSource<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for FbSource<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.words)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FbWidths<'a> {
@@ -71,6 +77,12 @@ pub(crate) struct FbWidths<'a> {
 impl<'a> FbWidths<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for FbWidths<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.open)
+    }
 }
 
 impl<'a> FbWidths<'a> {
@@ -270,6 +282,12 @@ pub struct FbTy {
     pub name: String,
     pub args: Vec<FbTy>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbTy {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.args)
+    }
+}
 
 impl FbTy {
     pub(crate) fn of(words: &winnow_grammar::InternerContext, ty: &Type) -> FbTy {
@@ -286,6 +304,12 @@ impl FbTy {
 pub(crate) struct FbRange {
     pub(crate) below: u64,
     pub(crate) above: u64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbRange {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.above)
+    }
 }
 
 pub(crate) fn fb_range(ty: &str) -> Option<FbRange> {
@@ -310,6 +334,12 @@ pub(crate) fn fb_is_whole(ty: &str) -> bool { fb_range(ty).is_some() }
 pub(crate) struct FbAmount {
     pub(crate) amount: u64,
     pub(crate) negative: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbAmount {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.amount) + nikaia_std::__nikaia_deep_size!(self.negative)
+    }
 }
 
 pub(crate) fn fb_literal_amount(value: &Expr) -> Option<FbAmount> {
@@ -404,6 +434,12 @@ impl<'a> FbField<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for FbField<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.default)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FbFn<'a, 'a1> {
@@ -415,6 +451,12 @@ pub(crate) struct FbFn<'a, 'a1> {
 impl<'a, 'a1> FbFn<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for FbFn<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.body) + nikaia_std::__nikaia_deep_size!(self.has_receiver) + nikaia_std::__nikaia_deep_size!(self.owner)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -432,6 +474,12 @@ pub struct FbIndex<'a, 'a1, 'a2> {
 impl<'a, 'a1, 'a2> FbIndex<'a, 'a1, 'a2> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for FbIndex<'a, 'a1, 'a2> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.impls) + nikaia_std::__nikaia_deep_size!(self.by_name) + nikaia_std::__nikaia_deep_size!(self.free) + nikaia_std::__nikaia_deep_size!(self.fns) + nikaia_std::__nikaia_deep_size!(self.reached_by) + nikaia_std::__nikaia_deep_size!(self.implicit)
+    }
 }
 
 pub(crate) fn fb_text_opt(words: &winnow_grammar::InternerContext, sym: Option<winnow_grammar::Symbol>) -> String {
@@ -560,11 +608,23 @@ pub(crate) struct FbLambda {
     pub(crate) once: bool,
     pub(crate) bound: Vec<FbBound>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbLambda {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.once) + nikaia_std::__nikaia_deep_size!(self.bound)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FbBound {
     pub(crate) name: String,
     pub(crate) ty: FbTy,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbBound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -581,11 +641,23 @@ pub(crate) struct FbWalk {
     pub(crate) called: collections::BTreeSet<i64>,
     pub(crate) given: collections::BTreeMap<String, FbGiven>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.k) + nikaia_std::__nikaia_deep_size!(self.dead) + nikaia_std::__nikaia_deep_size!(self.lowered) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.lambdas) + nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.given)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FbGiven {
     pub range: Option<Range>,
     pub fields: collections::BTreeMap<String, Range>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbGiven {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.range) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
 }
 
 pub(crate) fn fb_no_given() -> collections::BTreeMap<String, FbGiven> { collections::BTreeMap::new() }
@@ -1071,6 +1143,12 @@ pub(crate) struct FbMerge {
     pub(crate) broken: bool,
     pub(crate) stack: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbMerge {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.bad) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.stack)
+    }
+}
 
 impl FbMerge {
     pub(crate) fn function<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, at: i64) {
@@ -1280,6 +1358,12 @@ pub struct FbUses {
     pub(crate) touches: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub(crate) acc_name: String,
     pub(crate) acc_ty: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbUses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.touches) + nikaia_std::__nikaia_deep_size!(self.acc_name) + nikaia_std::__nikaia_deep_size!(self.acc_ty)
+    }
 }
 
 impl FbUses {
@@ -1550,6 +1634,12 @@ pub(crate) fn fb_merge_callees(ix: &FbIndex<'_, '_, '_>, merging: &Expr, acc: &F
 pub struct FbProved {
     pub sites: Vec<i64>,
     pub below: collections::BTreeMap<i64, u64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FbProved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.below)
+    }
 }
 
 pub(crate) fn fb_nothing_proved() -> FbProved { FbProved { sites: vec![], below: collections::BTreeMap::new() } }

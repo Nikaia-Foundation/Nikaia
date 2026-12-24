@@ -560,7 +560,7 @@ fn warnings(copy: String, staged: ref Vec[String]) -> bool throws {
 
 // Whether a path is one of the walk's files (ADR-prover-loops-v1 D19).
 fn walk_file(path: String) -> bool {
-    if path == "crates/nikaia/src/bounds.rs" { return true }
+    if path == "crates/nikaia/src/bounds.rs" || path == "crates/nikaia/src/bounds_run.nika" { return true }
     let name = path.strip_prefix("crates/nikaia-compiler/src/") ?? return false
     if name.contains("/") || !name.ends_with(".nika") { return false }
     return name.starts_with("bounds_") || name.starts_with("prove")

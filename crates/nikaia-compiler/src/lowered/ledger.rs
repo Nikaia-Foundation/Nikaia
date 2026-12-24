@@ -10,10 +10,22 @@ pub enum LedgerLine<'a> {
     Unterminated,
     Bad(&'a str),
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for LedgerLine<'a> {
+    fn heap(&self) -> usize {
+        match self { Self::Table { kind, name } => nikaia_std::__nikaia_deep_size!(*kind) + nikaia_std::__nikaia_deep_size!(*name), Self::Sources => 0, Self::Pair { key, value } => nikaia_std::__nikaia_deep_size!(*key) + nikaia_std::__nikaia_deep_size!(*value), Self::Nothing => 0, Self::Unterminated => 0, Self::Bad(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Refused {
     Because(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Refused {
+    fn heap(&self) -> usize {
+        match self { Self::Because(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 impl Refused {
@@ -215,6 +227,12 @@ pub(crate) enum Section {
     Trait,
     Impl,
     Constant,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Section {
+    fn heap(&self) -> usize {
+        match self { Self::Header => 0, Self::Function => 0, Self::Kind => 0, Self::Sources => 0, Self::Trait => 0, Self::Impl => 0, Self::Constant => 0 }
+    }
 }
 
 pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>> {
@@ -793,12 +811,24 @@ pub struct Spelling {
     pub mutates: bool,
     pub keeps: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Spelling {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.signature) + nikaia_std::__nikaia_deep_size!(self.borrows) + nikaia_std::__nikaia_deep_size!(self.mutates) + nikaia_std::__nikaia_deep_size!(self.keeps)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Piece<'a> {
     Owner { view: bool, mutates: bool, kept: bool },
     Typed { ty: &'a str, mutates: bool, kept: bool },
     Named { name: &'a str, ty: &'a str, mutable: bool, kept: bool, known: bool, reads: bool },
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for Piece<'a> {
+    fn heap(&self) -> usize {
+        match self { Self::Owner { view, mutates, kept } => nikaia_std::__nikaia_deep_size!(*view) + nikaia_std::__nikaia_deep_size!(*mutates) + nikaia_std::__nikaia_deep_size!(*kept), Self::Typed { ty, mutates, kept } => nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*mutates) + nikaia_std::__nikaia_deep_size!(*kept), Self::Named { name, ty, mutable, kept, known, reads } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*mutable) + nikaia_std::__nikaia_deep_size!(*kept) + nikaia_std::__nikaia_deep_size!(*known) + nikaia_std::__nikaia_deep_size!(*reads) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -809,6 +839,12 @@ pub(crate) struct Declared<'a, 'a1> {
 impl<'a, 'a1> Declared<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for Declared<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.traits)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -821,6 +857,12 @@ impl<'a, 'a1, 'a2> Setting<'a, 'a1, 'a2> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for Setting<'a, 'a1, 'a2> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.default)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Signed<'a, 'a1, 'a2, 'a3> {
@@ -832,6 +874,12 @@ pub(crate) struct Signed<'a, 'a1, 'a2, 'a3> {
 impl<'a, 'a1, 'a2, 'a3> Signed<'a, 'a1, 'a2, 'a3> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for Signed<'a, 'a1, 'a2, 'a3> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.settings) + nikaia_std::__nikaia_deep_size!(self.result)
+    }
 }
 
 grammar! {
@@ -1274,6 +1322,12 @@ pub struct Spelled {
     pub text: String,
     pub borrows_said: bool,
     pub mutates_said: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Spelled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.borrows_said) + nikaia_std::__nikaia_deep_size!(self.mutates_said)
+    }
 }
 
 pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutates: bool) -> Spelled {

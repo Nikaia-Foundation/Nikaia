@@ -25,6 +25,12 @@ pub(crate) struct MpPosition {
     pub(crate) group: String,
     pub(crate) within: Option<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpPosition {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.within)
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct MpHeld<'a> {
@@ -34,17 +40,35 @@ impl<'a> MpHeld<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for MpHeld<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.units)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MpField {
     pub(crate) name: String,
     pub(crate) ty: Type,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpField {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MpStruct {
     pub(crate) unit: i64,
     pub(crate) fields: Vec<MpField>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpStruct {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
 }
 
 pub(crate) fn mp_structs(held: &MpHeld<'_>) -> collections::BTreeMap<String, MpStruct> {
@@ -71,6 +95,12 @@ pub(crate) struct MpGather {
     pub(crate) nested: bool,
     pub(crate) counters: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpGather {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.nested) + nikaia_std::__nikaia_deep_size!(self.counters)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MpAt {
@@ -79,6 +109,12 @@ pub(crate) struct MpAt {
     pub(crate) scope: String,
     pub(crate) path: String,
     pub(crate) within: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpAt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.scope) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.within)
+    }
 }
 
 pub(crate) fn mp_ordinal(g: &mut MpGather, at: &MpAt) -> Option<i64> {
@@ -143,6 +179,12 @@ pub(crate) struct MpDep {
     pub(crate) unknown: bool,
     pub(crate) names: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpDep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unknown) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 pub(crate) fn mp_nothing() -> MpDep { MpDep { unknown: false, names: collections::BTreeSet::new() } }
 
@@ -167,6 +209,12 @@ pub(crate) enum MpRes {
     Part,
     Not,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpRes {
+    fn heap(&self) -> usize {
+        match self { Self::Map(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Part => 0, Self::Not => 0 }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct MpBody<'a, 'a1, 'a2, 'a3> {
@@ -187,6 +235,12 @@ pub(crate) struct MpBody<'a, 'a1, 'a2, 'a3> {
 impl<'a, 'a1, 'a2, 'a3> MpBody<'a, 'a1, 'a2, 'a3> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for MpBody<'a, 'a1, 'a2, 'a3> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.root_name) + nikaia_std::__nikaia_deep_size!(self.parent) + nikaia_std::__nikaia_deep_size!(self.adds) + nikaia_std::__nikaia_deep_size!(self.all_keyed) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.callees) + nikaia_std::__nikaia_deep_size!(self.pending) + nikaia_std::__nikaia_deep_size!(self.literals) + nikaia_std::__nikaia_deep_size!(self.inner_of)
+    }
 }
 
 impl<'a> MpBody<'a, 'a, 'a, 'a> {
@@ -1073,6 +1127,12 @@ pub struct MpShape {
     pub conflict: bool,
     pub into_result: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.groups) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.of_params) + nikaia_std::__nikaia_deep_size!(self.exact) + nikaia_std::__nikaia_deep_size!(self.conflict) + nikaia_std::__nikaia_deep_size!(self.into_result)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MpFnMaps {
@@ -1084,17 +1144,35 @@ pub struct MpFnMaps {
     pub adds: Vec<Option<Vec<String>>>,
     pub params: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpFnMaps {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.lines) + nikaia_std::__nikaia_deep_size!(self.shape) + nikaia_std::__nikaia_deep_size!(self.counts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.adds) + nikaia_std::__nikaia_deep_size!(self.params)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MpHow {
     pub(crate) known: bool,
     pub(crate) names: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpHow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MpParam {
     pub(crate) name: String,
     pub(crate) ty: Type,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MpParam {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

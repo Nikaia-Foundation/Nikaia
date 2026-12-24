@@ -1,0 +1,25 @@
+// Known defect: Moving a part of a lambda's `mut` parameter to another of its fields is an internal compiler error; in a function it works (#4697)
+struct Slot {
+	proof: Vec[i64],
+	kept: Vec[i64],
+}
+
+fn on(mut s: Slot, f: fn(mut Slot)) {
+	f(s)
+}
+
+fn main() throws {
+	let mut s = Slot { proof: [1, 2], kept: [] }
+	on(s, fn(mut slot) {
+		slot.kept = slot.proof
+		slot.proof = []
+	})
+	println(f"{s.kept.len()} {s.proof.len()}")
+
+	let l = Locked(Slot { proof: [1, 2, 3], kept: [] })
+	l.update(fn(mut slot) {
+		slot.kept = slot.proof
+		slot.proof = []
+	})
+	println(l.access(fn(slot) { slot.kept.len() }))
+}

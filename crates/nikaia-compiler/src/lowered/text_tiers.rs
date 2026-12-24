@@ -9,6 +9,12 @@ pub struct Kinds {
     pub still: bool,
     pub either: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Kinds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.view) + nikaia_std::__nikaia_deep_size!(self.lasting) + nikaia_std::__nikaia_deep_size!(self.still) + nikaia_std::__nikaia_deep_size!(self.either)
+    }
+}
 
 pub(crate) fn no_kinds() -> Kinds { Kinds { owned: false, view: false, lasting: false, still: false, either: false } }
 
@@ -35,6 +41,12 @@ pub enum Tier {
     Mixed,
     Lasting,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Tier {
+    fn heap(&self) -> usize {
+        match self { Self::Owned => 0, Self::View => 0, Self::Mixed => 0, Self::Lasting => 0 }
+    }
+}
 
 pub(crate) fn tier_of_kinds(kinds: &Kinds) -> Tier {
     if kinds.either || (kinds.view || kinds.still) && kinds.owned { return Tier::Mixed; }
@@ -60,11 +72,23 @@ pub enum TextOwner {
     Let(i64),
     Variant(String, String, i64),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TextOwner {
+    fn heap(&self) -> usize {
+        match self { Self::Field(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Returned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Param(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Let(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Variant(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TextPosition {
     pub owner: TextOwner,
     pub path: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TextPosition {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 pub(crate) fn owner_word(owner: &TextOwner) -> String {
@@ -96,6 +120,12 @@ pub enum Hand {
     Values,
     Pairs,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Hand {
+    fn heap(&self) -> usize {
+        match self { Self::Either => 0, Self::Maybe => 0, Self::Items => 0, Self::Keys => 0, Self::Values => 0, Self::Pairs => 0 }
+    }
+}
 
 pub fn hand_number(hand: &Hand) -> i64 {
     match hand {
@@ -122,6 +152,12 @@ pub struct TierAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> TierAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> nikaia_std::block::DeepSize for TierAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.beside_calls) + nikaia_std::__nikaia_deep_size!(self.beside_lists) + nikaia_std::__nikaia_deep_size!(self.beside_views)
+    }
 }
 
 pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
@@ -310,6 +346,12 @@ pub struct HoleWrap {
     pub value: Expr,
     pub hand: Hand,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for HoleWrap {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.hand)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextTiers {
@@ -324,11 +366,23 @@ pub struct TextTiers {
     pub given_pushes: collections::BTreeSet<i64>,
     pub grown_lets: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TextTiers {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.tiers) + nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.wraps) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.adopted) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.refused_moves) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.grown_lets)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TierRefusal {
     pub position: String,
     pub forced: Option<TierForced>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.position) + nikaia_std::__nikaia_deep_size!(self.forced)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -337,11 +391,23 @@ pub struct TierForced {
     pub function: String,
     pub written: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierForced {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.written)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TierAdopted {
     pub owner: TextOwner,
     pub ty: Type,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierAdopted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 pub fn unaliased_in(aliases: &collections::BTreeMap<String, String>, name: &str) -> String {
@@ -366,6 +432,12 @@ pub(crate) struct FieldDecl {
     published: bool,
     pub(crate) beside: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldDecl {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.beside)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FnDecl {
@@ -382,6 +454,12 @@ pub(crate) struct FnDecl {
     pub(crate) changes_self: bool,
     pub(crate) makes_its_text: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FnDecl {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.text_options) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.of_a_trait) + nikaia_std::__nikaia_deep_size!(self.fed) + nikaia_std::__nikaia_deep_size!(self.changes_self) + nikaia_std::__nikaia_deep_size!(self.makes_its_text)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TextDeclared {
@@ -396,6 +474,12 @@ pub(crate) struct TextDeclared {
     pub(crate) comptime_texts: collections::BTreeSet<String>,
     pub(crate) private_structs: collections::BTreeSet<String>,
     pub(crate) private_fields: collections::BTreeMap<String, bool>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TextDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.variant_fields) + nikaia_std::__nikaia_deep_size!(self.public_enums) + nikaia_std::__nikaia_deep_size!(self.fns) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.comptime_texts) + nikaia_std::__nikaia_deep_size!(self.private_structs) + nikaia_std::__nikaia_deep_size!(self.private_fields)
+    }
 }
 
 pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerContext, beside_calls: &collections::BTreeSet<String>) -> TextDeclared {
@@ -579,6 +663,12 @@ pub(crate) struct Declaring {
     pub(crate) owner: TextOwner,
     pub(crate) ty: Type,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Declaring {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TierLocal {
@@ -603,11 +693,23 @@ pub(crate) struct TierLocal {
     pub(crate) lent_walk: Option<Type>,
     pub(crate) walked_list: Option<Declaring>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierLocal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.literal) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.empty) + nikaia_std::__nikaia_deep_size!(self.listed) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.unkept) + nikaia_std::__nikaia_deep_size!(self.items_of) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.cut) + nikaia_std::__nikaia_deep_size!(self.element_of) + nikaia_std::__nikaia_deep_size!(self.text_items) + nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.lent_walk) + nikaia_std::__nikaia_deep_size!(self.walked_list)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct InnerList {
     pub(crate) at: Declaring,
     pub(crate) path: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for InnerList {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -644,6 +746,12 @@ pub(crate) struct Flows {
     pub(crate) kept_through: collections::BTreeSet<(String, i64)>,
     pub(crate) arm_uses: collections::BTreeMap<String, i64>,
     pub(crate) forced: collections::BTreeMap<String, TierForced>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Flows {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.positions) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.literal_lets) + nikaia_std::__nikaia_deep_size!(self.owned_lets) + nikaia_std::__nikaia_deep_size!(self.wraps) + nikaia_std::__nikaia_deep_size!(self.param_into) + nikaia_std::__nikaia_deep_size!(self.handed_beyond) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.links) + nikaia_std::__nikaia_deep_size!(self.unwrappable) + nikaia_std::__nikaia_deep_size!(self.viewed) + nikaia_std::__nikaia_deep_size!(self.still_into) + nikaia_std::__nikaia_deep_size!(self.adopted) + nikaia_std::__nikaia_deep_size!(self.demoted) + nikaia_std::__nikaia_deep_size!(self.in_maps) + nikaia_std::__nikaia_deep_size!(self.lent_into) + nikaia_std::__nikaia_deep_size!(self.lent_back) + nikaia_std::__nikaia_deep_size!(self.lent_kinds) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.lent_uses) + nikaia_std::__nikaia_deep_size!(self.arg_into) + nikaia_std::__nikaia_deep_size!(self.read_into) + nikaia_std::__nikaia_deep_size!(self.unlinked) + nikaia_std::__nikaia_deep_size!(self.arg_uses) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_cuts) + nikaia_std::__nikaia_deep_size!(self.grown_lets) + nikaia_std::__nikaia_deep_size!(self.param_arm_into) + nikaia_std::__nikaia_deep_size!(self.kept_through) + nikaia_std::__nikaia_deep_size!(self.arm_uses) + nikaia_std::__nikaia_deep_size!(self.forced)
+    }
 }
 
 pub(crate) fn no_flows() -> Flows { Flows { positions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), literal_lets: collections::BTreeMap::new(), owned_lets: collections::BTreeSet::new(), wraps: collections::BTreeMap::new(), param_into: collections::BTreeSet::new(), handed_beyond: collections::BTreeSet::new(), hole_wraps: collections::BTreeMap::new(), links: collections::BTreeSet::new(), unwrappable: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), still_into: collections::BTreeSet::new(), adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), in_maps: collections::BTreeSet::new(), lent_into: collections::BTreeSet::new(), lent_back: collections::BTreeSet::new(), lent_kinds: collections::BTreeMap::new(), uses: collections::BTreeMap::new(), lent_uses: collections::BTreeMap::new(), arg_into: collections::BTreeSet::new(), read_into: collections::BTreeSet::new(), unlinked: collections::BTreeSet::new(), arg_uses: collections::BTreeMap::new(), changed: collections::BTreeSet::new(), viewed_arms: collections::BTreeSet::new(), given_cuts: collections::BTreeSet::new(), grown_lets: collections::BTreeSet::new(), param_arm_into: collections::BTreeMap::new(), kept_through: collections::BTreeSet::new(), forced: collections::BTreeMap::new(), arm_uses: collections::BTreeMap::new() } }
@@ -689,6 +797,12 @@ pub(crate) struct TierWalk {
     pub(crate) grown: collections::BTreeSet<String>,
     pub(crate) grown_texts: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.tiers) + nikaia_std::__nikaia_deep_size!(self.flows) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.in_hole) + nikaia_std::__nikaia_deep_size!(self.hole_text) + nikaia_std::__nikaia_deep_size!(self.lent_self) + nikaia_std::__nikaia_deep_size!(self.adopted) + nikaia_std::__nikaia_deep_size!(self.demoted) + nikaia_std::__nikaia_deep_size!(self.handed_back) + nikaia_std::__nikaia_deep_size!(self.unlent) + nikaia_std::__nikaia_deep_size!(self.read_here) + nikaia_std::__nikaia_deep_size!(self.tail_back) + nikaia_std::__nikaia_deep_size!(self.ties) + nikaia_std::__nikaia_deep_size!(self.late) + nikaia_std::__nikaia_deep_size!(self.late_args) + nikaia_std::__nikaia_deep_size!(self.late_params) + nikaia_std::__nikaia_deep_size!(self.late_lent) + nikaia_std::__nikaia_deep_size!(self.late_cuts) + nikaia_std::__nikaia_deep_size!(self.keeping) + nikaia_std::__nikaia_deep_size!(self.kept_into) + nikaia_std::__nikaia_deep_size!(self.param_arms) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.stmt) + nikaia_std::__nikaia_deep_size!(self.tuple_items) + nikaia_std::__nikaia_deep_size!(self.tuple_literals) + nikaia_std::__nikaia_deep_size!(self.closure_owns) + nikaia_std::__nikaia_deep_size!(self.lambda_back) + nikaia_std::__nikaia_deep_size!(self.lambda_lists) + nikaia_std::__nikaia_deep_size!(self.local_walks) + nikaia_std::__nikaia_deep_size!(self.last_walks) + nikaia_std::__nikaia_deep_size!(self.written_keeps) + nikaia_std::__nikaia_deep_size!(self.kept_params) + nikaia_std::__nikaia_deep_size!(self.grown) + nikaia_std::__nikaia_deep_size!(self.grown_texts)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TextTie {
@@ -697,6 +811,12 @@ pub(crate) struct TextTie {
     pub(crate) through_text: bool,
     pub(crate) through_value: bool,
     pub(crate) from: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TextTie {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.through_text) + nikaia_std::__nikaia_deep_size!(self.through_value) + nikaia_std::__nikaia_deep_size!(self.from)
+    }
 }
 
 pub(crate) fn open_tier_scope(walk: &mut TierWalk) { walk.frames.push(vec![]); }
@@ -746,6 +866,12 @@ pub(crate) struct TierReads {
     pub(crate) keeping: collections::BTreeSet<String>,
     pub(crate) arms: collections::BTreeSet<i64>,
     pub(crate) adopted: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierReads {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.tiers) + nikaia_std::__nikaia_deep_size!(self.keeping) + nikaia_std::__nikaia_deep_size!(self.arms) + nikaia_std::__nikaia_deep_size!(self.adopted)
+    }
 }
 
 pub(crate) fn no_reads() -> TierReads { TierReads { tiers: collections::BTreeSet::new(), keeping: collections::BTreeSet::new(), arms: collections::BTreeSet::new(), adopted: collections::BTreeSet::new() } }
@@ -1056,6 +1182,12 @@ pub(crate) struct TierGoing {
     pub(crate) ty: Type,
     pub(crate) path: Vec<i64>,
     pub(crate) wrap: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierGoing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.wrap)
+    }
 }
 
 pub(crate) fn going_into(owner: &TextOwner, ty: &Type, path: Vec<i64>, wrap: bool) -> TierGoing { TierGoing { owner: owner.clone(), ty: ty.clone(), path, wrap } }
@@ -4217,6 +4349,12 @@ pub(crate) struct TierLateArm {
     pub(crate) loops: i64,
     pub(crate) argument: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierLateArm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.serial) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.argument)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TierLateFound {
@@ -4228,11 +4366,23 @@ pub(crate) struct TierLateFound {
     pub(crate) lent: collections::BTreeSet<i64>,
     pub(crate) cuts: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierLateFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.arms) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.cuts)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct TierLateBinding {
     pub(crate) serial: i64,
     pub(crate) loops: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierLateBinding {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.serial) + nikaia_std::__nikaia_deep_size!(self.loops)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -4271,6 +4421,12 @@ pub(crate) struct TierLate {
     pub(crate) cut_pushes: collections::BTreeMap<String, Vec<i64>>,
     pub(crate) literal_parts: collections::BTreeMap<String, Vec<i64>>,
     pub(crate) kept_parts: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierLate {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.serial) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.pending) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.params_from) + nikaia_std::__nikaia_deep_size!(self.params_upto) + nikaia_std::__nikaia_deep_size!(self.branch_args) + nikaia_std::__nikaia_deep_size!(self.branches) + nikaia_std::__nikaia_deep_size!(self.alone) + nikaia_std::__nikaia_deep_size!(self.viewing) + nikaia_std::__nikaia_deep_size!(self.viewing_methods) + nikaia_std::__nikaia_deep_size!(self.viewing_library) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.viewers) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.changing_methods) + nikaia_std::__nikaia_deep_size!(self.text_fields) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_moves) + nikaia_std::__nikaia_deep_size!(self.temporaries) + nikaia_std::__nikaia_deep_size!(self.lendable) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.cuts) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.cut_pushes) + nikaia_std::__nikaia_deep_size!(self.literal_parts) + nikaia_std::__nikaia_deep_size!(self.kept_parts)
+    }
 }
 
 pub(crate) fn late_arms(program: &Program, declared: &TextDeclared, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> TierLateFound {
@@ -7503,6 +7659,12 @@ pub struct TierWritten {
     pub said: Vec<String>,
     pub views: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierWritten {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.views)
+    }
+}
 
 pub(crate) fn tw_key(owner: &TextOwner, path: &[i64]) -> (i64, String, String, i64, Vec<i64>) {
     let empty: &'static str = "";
@@ -7562,6 +7724,12 @@ pub(crate) struct TwLets {
     pub(crate) text: Option<Type>,
     pub(crate) adopted: collections::BTreeMap<i64, Type>,
     pub(crate) marks: Vec<(i64, Vec<i64>, Tier)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TwLets {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.adopted) + nikaia_std::__nikaia_deep_size!(self.marks)
+    }
 }
 
 #[inline(always)]
@@ -8154,6 +8322,12 @@ pub(crate) fn sf_rule_labels_into(pattern: &Pattern, words: &winnow_grammar::Int
 pub struct SliceFills {
     pub filled: collections::BTreeMap<String, bool>,
     pub pieces: collections::BTreeMap<String, bool>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SliceFills {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.pieces)
+    }
 }
 
 pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {

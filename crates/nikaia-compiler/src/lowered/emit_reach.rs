@@ -15,6 +15,12 @@ pub struct ReachIndex {
     pub keys: collections::BTreeSet<String>,
     pub by_last: collections::BTreeMap<String, Vec<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReachIndex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.by_last)
+    }
+}
 
 pub(crate) fn reach_pausing_index(contracts: &Ledger) -> ReachIndex { reach_index_of(reach_pausing_keys(contracts)) }
 

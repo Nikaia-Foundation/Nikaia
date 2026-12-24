@@ -5,6 +5,12 @@
 pub enum ProjectSettingsRefusal {
     Refused(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectSettingsRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl ProjectSettingsRefusal {
     pub fn message(&self) -> String {
@@ -44,6 +50,12 @@ pub struct ProjectWords {
     pub cpu: Option<String>,
     pub kani: bool,
     pub release: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectWords {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.reentrancy_check) + nikaia_std::__nikaia_deep_size!(self.task_view) + nikaia_std::__nikaia_deep_size!(self.optimization) + nikaia_std::__nikaia_deep_size!(self.proven_checks) + nikaia_std::__nikaia_deep_size!(self.refuted_claims) + nikaia_std::__nikaia_deep_size!(self.unproved_claims) + nikaia_std::__nikaia_deep_size!(self.unproved_checks) + nikaia_std::__nikaia_deep_size!(self.raw_sinks) + nikaia_std::__nikaia_deep_size!(self.environment) + nikaia_std::__nikaia_deep_size!(self.link) + nikaia_std::__nikaia_deep_size!(self.allow) + nikaia_std::__nikaia_deep_size!(self.trust) + nikaia_std::__nikaia_deep_size!(self.races) + nikaia_std::__nikaia_deep_size!(self.artifact) + nikaia_std::__nikaia_deep_size!(self.symbol_prefix) + nikaia_std::__nikaia_deep_size!(self.tests) + nikaia_std::__nikaia_deep_size!(self.bind) + nikaia_std::__nikaia_deep_size!(self.bind_features) + nikaia_std::__nikaia_deep_size!(self.cpu) + nikaia_std::__nikaia_deep_size!(self.kani) + nikaia_std::__nikaia_deep_size!(self.release)
+    }
 }
 
 pub fn refuted_claims(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {

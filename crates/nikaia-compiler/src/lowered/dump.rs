@@ -7,12 +7,24 @@ pub struct VariantShape {
     pub carried: Vec<Ty>,
     pub named: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VariantShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.carried) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FieldShape {
     pub name: String,
     pub spelled: String,
     pub ty: Ty,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FieldShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.spelled) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -21,11 +33,23 @@ pub struct Shapes {
     pub structs: collections::BTreeMap<String, Vec<FieldShape>>,
     pub constants: collections::BTreeMap<String, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Shapes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.enums) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.constants)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Uncrossable {
     pub ty: String,
     pub because: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Uncrossable {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.because)
+    }
 }
 
 pub(crate) const DEEPEST: i64 = 16;

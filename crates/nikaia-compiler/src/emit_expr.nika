@@ -1895,10 +1895,25 @@ impl EmitState {
 	) sync throws {
 		let at = node_key(node)
 		let text = emit_text(world, name)
+		// **A tree that is not dropped is read through its `ManuallyDrop`**,
+		// and leaves it where a growth takes it in (ADR-327 D18).
+		if self.unwalked(self.facts.unwalked_trees.reads, self.facts.unwalked_in_main.reads, at) {
+			out.push(f"(*{self.emit_expr_read_name(world, name, node)})")
+			return
+		}
+		if self.unwalked(self.facts.unwalked_trees.taken, self.facts.unwalked_in_main.taken, at) {
+			out.push(f"::core::mem::ManuallyDrop::into_inner({self.emit_expr_read_name(world, name, node)})")
+			return
+		}
 		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every
 		// mention of it is dereferenced; a postfix base puts it in
 		// parentheses, and nothing else needs them (#970).
 		if scope.changed.contains(name) {
+			// Handed whole to a `mut` parameter it is lent on, `&mut *s`, as a
+			// named function's `mut` parameter is handed on as it stands.
+			if self.facts.relent_args.contains(at) {
+				out.push("&mut ")
+			}
 			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
 			return
 		}
@@ -1942,6 +1957,12 @@ impl EmitState {
 		// (`copied_args`).
 		if self.facts.copied_views.contains(at) && !self.facts.copied_args.contains(at) {
 			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
+			return
+		}
+		// **A `comptime` text handed back is made the caller's own** where it
+		// stands, as a literal is (ADR-text-representation-v2 D4, #4698).
+		if self.facts.owned_texts.contains(at) && self.facts.comptime_names.contains(text) {
+			out.push(f"String::from({self.emit_expr_read_name(world, name, node)})")
 			return
 		}
 		out.push(self.emit_expr_read_name(world, name, node))

@@ -6,6 +6,12 @@ pub enum ReentrancyCheck {
     Yes,
     No,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReentrancyCheck {
+    fn heap(&self) -> usize {
+        match self { Self::Yes => 0, Self::No => 0 }
+    }
+}
 
 impl ReentrancyCheck {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -26,6 +32,12 @@ impl ReentrancyCheck {
 pub enum TaskView {
     Yes,
     No,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TaskView {
+    fn heap(&self) -> usize {
+        match self { Self::Yes => 0, Self::No => 0 }
+    }
 }
 
 impl TaskView {
@@ -53,6 +65,12 @@ pub enum Target {
     Aarch64Linux,
     Wasm32Unknown,
     Rust(i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Target {
+    fn heap(&self) -> usize {
+        match self { Self::X86_64Linux => 0, Self::Aarch64Linux => 0, Self::Wasm32Unknown => 0, Self::Rust(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -159,6 +177,12 @@ pub enum BoundsChecks {
     Kept,
     Removed,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsChecks {
+    fn heap(&self) -> usize {
+        match self { Self::Kept => 0, Self::Removed => 0 }
+    }
+}
 
 impl BoundsChecks {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -184,6 +208,12 @@ impl BoundsChecks {
 pub enum OverflowChecks {
     Kept,
     Removed,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OverflowChecks {
+    fn heap(&self) -> usize {
+        match self { Self::Kept => 0, Self::Removed => 0 }
+    }
 }
 
 impl OverflowChecks {

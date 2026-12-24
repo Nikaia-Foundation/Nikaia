@@ -105,6 +105,12 @@ pub enum CheckCrossing {
     Unanswered,
     Other,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCrossing {
+    fn heap(&self) -> usize {
+        match self { Self::Fits => 0, Self::Said => 0, Self::Unanswered => 0, Self::Other => 0 }
+    }
+}
 
 pub(crate) fn computed_kind(evaluated: Option<&BuildValue>) -> i64 {
     if evaluated.is_none() { return 0; }
@@ -222,6 +228,12 @@ pub struct CheckTable {
     pub below: String,
     pub written: String,
     pub said: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTable {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.said)
+    }
 }
 
 pub(crate) fn no_table(said: bool) -> CheckTable { CheckTable { found: false, below: String::from(""), written: String::from(""), said } }

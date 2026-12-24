@@ -25,6 +25,12 @@ impl<'a, 'a1, 'a2> KeepsBody<'a, 'a1, 'a2> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for KeepsBody<'a, 'a1, 'a2> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.every_parameter) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returns_a_view) + nikaia_std::__nikaia_deep_size!(self.hands_back_its_last) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.cloned_keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.code_lends) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.written_keeps) + nikaia_std::__nikaia_deep_size!(self.literals_lend) + nikaia_std::__nikaia_deep_size!(self.view)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct KeepsWalk {
@@ -39,6 +45,12 @@ pub(crate) struct KeepsWalk {
     pub(crate) bytes_of: collections::BTreeMap<String, String>,
     pub(crate) held: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub(crate) parts: collections::BTreeMap<String, Ty>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepsWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.grown) + nikaia_std::__nikaia_deep_size!(self.declared_views) + nikaia_std::__nikaia_deep_size!(self.view_lists) + nikaia_std::__nikaia_deep_size!(self.last_walks) + nikaia_std::__nikaia_deep_size!(self.literals) + nikaia_std::__nikaia_deep_size!(self.bytes_of) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.parts)
+    }
 }
 
 pub fn uses_in(body: &Block, interner: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger) -> Uses {
@@ -993,6 +1005,12 @@ pub(crate) struct CandidatesSay {
     pub(crate) hit: bool,
     pub(crate) whole: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CandidatesSay {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.any) + nikaia_std::__nikaia_deep_size!(self.hit) + nikaia_std::__nikaia_deep_size!(self.whole)
+    }
+}
 
 pub(crate) fn receiver_taken_in(ledger: &Ledger, methods: &MethodIndex, method: &str, owner: Option<&str>) -> CandidatesSay {
     let mut asked = CandidatesSay { any: false, hit: false, whole: false };
@@ -1736,12 +1754,24 @@ pub struct KeepsColumn {
     pub beyond: Vec<(i64, CheckFinding)>,
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<KeepsKeeper>>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepsColumn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.beyond) + nikaia_std::__nikaia_deep_size!(self.keepers)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct KeepsKeeper {
     pub name: String,
     pub unit: i64,
     pub span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepsKeeper {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1758,6 +1788,12 @@ impl<'a> KeepsImplRow<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for KeepsImplRow<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.trait_name) + nikaia_std::__nikaia_deep_size!(self.at_trait) + nikaia_std::__nikaia_deep_size!(self.first)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeepsIndexes<'a, 'a1> {
@@ -1768,12 +1804,24 @@ impl<'a, 'a1> KeepsIndexes<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for KeepsIndexes<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct KeepsFound {
     pub key: String,
     pub uses: Uses,
     pub counted: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepsFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.counted)
+    }
 }
 
 pub(crate) fn by_value(arg: &FnArg) -> bool { !arg.ty.is_view && !arg.mutable }
@@ -2104,6 +2152,12 @@ pub(crate) struct KeepsComponents {
     pub(crate) stack: Vec<String>,
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepsComponents {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
 }
 
 pub(crate) fn keeps_units(graph: &collections::BTreeMap<String, Uses>) -> Vec<Vec<String>> {

@@ -430,7 +430,9 @@ impl CheckState {
 			changed ?? ty,
 			self.a_new_binding(),
 		)
-		if changes {
+		// So is a write door's own `mut` parameter: it is the value inside,
+		// whole again when the block ends (`l.update(fn(mut v) { … })`, #4697).
+		if changes || (written && self.flow.at_a_write_door) {
 			local.changing = true
 		}
 		if asked {

@@ -22,6 +22,7 @@ pub struct Parsed {
     pub(crate) holes: nikaia_std::lock::Crossing<collections::BTreeMap<(u32, String), compiler::Expr>>,
     pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)>>,
     pub(crate) bounds_beside: lock::Once<compiler::BoundsBeside>,
+    pub bounds: BoundsHeld,
     pub(crate) next_id: nikaia_std::lock::Crossing<u32>,
     pub typed_rules: Option<std::sync::Arc<parser::TypedRules>>,
     pub copied_from: Option<String>,
@@ -29,6 +30,12 @@ pub struct Parsed {
     pub weights: collections::BTreeMap<i64, bool>,
     pub comments: Vec<compiler::Span>,
     pub dumped_source: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Parsed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.text_tiers) + nikaia_std::__nikaia_deep_size!(self.text_views) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.package_root) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.grown_lets) + nikaia_std::__nikaia_deep_size!(self.refused_moves) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.kept_calls) + nikaia_std::__nikaia_deep_size!(self.bounds_beside) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.next_id) + nikaia_std::__nikaia_deep_size!(self.typed_rules) + nikaia_std::__nikaia_deep_size!(self.copied_from) + nikaia_std::__nikaia_deep_size!(self.expr_spans) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.comments) + nikaia_std::__nikaia_deep_size!(self.dumped_source)
+    }
 }
 
 impl Parsed {
@@ -68,7 +75,7 @@ impl Parsed {
     // this was written - see `contracts::sync`.
     pub fn walk_read(&self, words: u32) -> String {
         match self {
-            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, typed_rules: _, comments: _, dumped_source: _ } => {
+            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, bounds: _, next_id: _, typed_rules: _, comments: _, dumped_source: _ } => {
                 let mut said: String = String::from("");
                 match read {
                     compiler::Program { items, set_aside } => {

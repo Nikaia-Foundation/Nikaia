@@ -9,6 +9,12 @@ pub struct Reached {
     pub write: bool,
     pub how: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reached {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.unknown) + nikaia_std::__nikaia_deep_size!(self.write) + nikaia_std::__nikaia_deep_size!(self.how)
+    }
+}
 
 impl Reached {
     pub(crate) fn might_be_same(&self, other: &Reached) -> bool {
@@ -88,11 +94,23 @@ pub struct Reach {
     pub calls: collections::BTreeSet<String>,
     pub passes: Vec<TouchPass>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reach {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unknown) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.passes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TouchPass {
     pub callee: String,
     pub params: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TouchPass {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.params)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -106,6 +124,12 @@ pub(crate) struct LockDoors {
     pub(crate) bound_calls: Vec<BoundCall>,
     pub(crate) loose: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LockDoors {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.locks) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.other) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.bound_calls) + nikaia_std::__nikaia_deep_size!(self.loose)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct BoundCall {
@@ -113,11 +137,23 @@ pub(crate) struct BoundCall {
     pub(crate) owner: String,
     pub(crate) method: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.method)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TouchGraph {
     pub methods: collections::BTreeMap<String, MethodsCalled>,
     pub reaches: collections::BTreeMap<String, Reach>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TouchGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.reaches)
+    }
 }
 
 pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
@@ -328,6 +364,12 @@ pub(crate) struct TouchComponents {
     pub(crate) stack: Vec<String>,
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TouchComponents {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
 }
 
 pub(crate) fn touch_units(reaches: &collections::BTreeMap<String, Reach>) -> Vec<Vec<String>> {

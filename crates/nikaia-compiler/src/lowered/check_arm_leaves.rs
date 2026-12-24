@@ -816,6 +816,35 @@ pub(crate) fn arm_is_a_written_integer(arm: &Expr) -> bool { matches!(check_peel
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn comptime_text_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr) -> bool {
+        let wanted: &Ty = match want {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held },
+            _ => want,
+        };
+        if !a_plain_string(wanted) || self.flow.expected_either { return false; }
+        let leaves = self.value_leaves(world, value);
+        let mut names: Vec<i64> = vec![];
+        let mut literals: Vec<&Expr> = vec![]; #[allow(clippy::redundant_locals)] let leaves = leaves;
+        for leaf in leaves { if self.a_comptime_text(world, leaf) { names.push(node_key(leaf)); } else if arm_leaves_a_text_literal(leaf) { literals.push(leaf); } else { return false; } }
+        if names.is_empty() { return false; }
+        self.facts.owned_texts.extend(names);
+        for literal in literals.iter() {
+            let literal = *literal;
+            self.text_literal(world, wanted, literal, true);
+        }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_comptime_text(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, leaf: &Expr) -> bool {
+        match leaf {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; self.check_arguments_a_comptime(world, Some(leaf)) && a_plain_str_view(&match self.lookup(world.words.resolve(symbol)) { Some(__nikaia_value) => __nikaia_value, None => return false }) },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn expect_kept_moved(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: Option<&Expr>, keeper: &str, span: &Span, at: &Span, what: &str, message: &mut impl ::core::ops::FnMut(&str, &str) -> String) {
         let pushed = self.findings.len() as i64;
@@ -833,6 +862,7 @@ impl CheckState {
             let whole = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             if what == "returns" && self.an_owned_parameter_handed_back(world, found, want, whole) { return; }
             at = check_span_at(world, whole, span);
+            if what == "returns" && self.comptime_text_handed_back(world, want, whole) { return; }
             if found.is_open() { arms = self.arms_to_ask(world, whole); }
         }
         if arms.is_empty() {
@@ -856,6 +886,7 @@ impl CheckState {
         for asked in arms.iter() {
             let arm = match asked.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut ty = nikaia_std::index::or(self.text_literal(world, want, arm, true), || nikaia_std::index::or(self.tuple_literal(world, &asked.ty, want, arm), || asked.ty.clone().into()).into());
+            if what == "returns" && self.comptime_text_handed_back(world, want, arm) { ty = a_string_type(); }
             if ty.is_open() && arm_is_a_written_integer(arm) && self.no_integer_is(world, want) { ty = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
             if what == "field" { self.flow.field_either = mixed; }
             if what == "let" && check_core_stmt_element_view(self, world, arm, &ty, want) == 1 {

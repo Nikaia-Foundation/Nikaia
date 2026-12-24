@@ -15,6 +15,12 @@ pub struct EmitSeedsTables {
     pub field_starts: collections::BTreeMap<String, (i64, i64)>,
     pub reached: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsTables {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.barriers) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.trait_maps) + nikaia_std::__nikaia_deep_size!(self.private) + nikaia_std::__nikaia_deep_size!(self.excluded) + nikaia_std::__nikaia_deep_size!(self.method_fields) + nikaia_std::__nikaia_deep_size!(self.field_starts) + nikaia_std::__nikaia_deep_size!(self.reached)
+    }
+}
 
 pub fn emit_seeds_tables() -> EmitSeedsTables { EmitSeedsTables { types: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), functions: false, barriers: collections::BTreeSet::new(), fixed: collections::BTreeSet::new(), trait_maps: false, private: collections::BTreeSet::new(), excluded: collections::BTreeSet::new(), reached: collections::BTreeSet::new(), method_fields: collections::BTreeMap::new(), field_starts: collections::BTreeMap::new() } }
 
@@ -119,6 +125,12 @@ pub struct EmitSeedsCall {
     pub callee: String,
     pub roots: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.roots)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitSeedsBody {
@@ -126,11 +138,23 @@ pub struct EmitSeedsBody {
     pub held: Vec<String>,
     pub calls: Vec<EmitSeedsCall>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsBody {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.calls)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitSeedsDeclared {
     pub name: String,
     pub words: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.words)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -648,6 +672,12 @@ pub struct EmitSeedsSeen {
     pub key: String,
     pub written: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsSeen {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.written)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitSeedsPlace {
@@ -663,12 +693,24 @@ pub struct EmitSeedsPlace {
     pub within_params: Vec<String>,
     pub open: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsPlace {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declaring) + nikaia_std::__nikaia_deep_size!(self.share) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.has_shape) + nikaia_std::__nikaia_deep_size!(self.groups) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.within_target) + nikaia_std::__nikaia_deep_size!(self.within_params) + nikaia_std::__nikaia_deep_size!(self.open)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct EmitSeedsRun {
     pub(crate) c: Vec<scalar>,
     pub(crate) at: i64,
     pub(crate) out: Vec<scalar>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.out)
+    }
 }
 
 pub(crate) fn emit_seeds_place() -> EmitSeedsPlace { EmitSeedsPlace { declaring: false, share: false, next: 0, seen: vec![], has_shape: false, groups: vec![], at: 0, names: vec![], within_target: None, within_params: vec![], open: false } }
@@ -734,6 +776,12 @@ pub struct EmitSeedsShape {
     pub within: Vec<i64>,
     pub start: i64,
     pub into_result: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.groups) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.into_result)
+    }
 }
 
 pub fn emit_seeds_returned_names(tables: &EmitSeedsTables, flows: &collections::BTreeMap<String, Vec<i64>>, words: &winnow_grammar::InternerContext, body: &Block, top: bool, out: &mut collections::BTreeSet<String>) {

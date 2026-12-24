@@ -41,6 +41,12 @@ pub struct EmitNeeds {
     pub fails: bool,
     pub foreign_traits: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitNeeds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.uses_grammar) + nikaia_std::__nikaia_deep_size!(self.driver) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.foreign_traits)
+    }
+}
 
 impl EmitNeeds {
     pub fn none() -> EmitNeeds { EmitNeeds { uses_grammar: false, driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new() } }

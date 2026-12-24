@@ -3,7 +3,7 @@
 
 pub fn cache_prune() -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let (limit, warning) = { let (t0_0, t0_1) = orchestrator::cache::limit(); (t0_0, (t0_1).map(|x1| nikaia_std::block::Text::from(x1))) };
-    if warning.is_some() { nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(warning.as_ref().unwrap()))), true, true)?; }
+    if warning.is_some() { nikaia_std::io::eprintln(format_args!("{}", nikaia_std::text::escape_control(&format!("{}", warning.as_ref().unwrap()))))?; }
     let dir = orchestrator::cache::Layout::user_cache_dir();
     let pruned = orchestrator::cache::prune(&dir, limit);
     match cache_record_put(&dir, pruned.size, 0) {
@@ -31,7 +31,7 @@ pub fn cache_settle() {
     if added.is_empty() { return; }
     let (limit, warning) = { let (t0_0, t0_1) = orchestrator::cache::limit(); (t0_0, (t0_1).map(|x1| nikaia_std::block::Text::from(x1))) };
     if warning.is_some() {
-        match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::index::or(warning.as_deref(), || ""))) {
+        match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::text::escape_control(&format!("{}", nikaia_std::index::or(warning.as_deref(), || ""))))) {
             Ok(_) => {},
             Err(_error) => { },
         };

@@ -12,6 +12,12 @@ pub struct SvDomain {
     pub(crate) low_k: i64,
     pub(crate) high_k: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDomain {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bounded_low) + nikaia_std::__nikaia_deep_size!(self.bounded_high) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.high) + nikaia_std::__nikaia_deep_size!(self.low_lit) + nikaia_std::__nikaia_deep_size!(self.high_lit) + nikaia_std::__nikaia_deep_size!(self.low_k) + nikaia_std::__nikaia_deep_size!(self.high_k)
+    }
+}
 
 impl SvDomain {
     pub(crate) fn bounded(&self) -> bool { self.bounded_low && self.bounded_high }
@@ -78,6 +84,12 @@ pub struct SvBoundedFeatures {
     pub(crate) unit: i64,
     pub(crate) widest: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBoundedFeatures {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.two_valued) + nikaia_std::__nikaia_deep_size!(self.zero_one) + nikaia_std::__nikaia_deep_size!(self.rows) + nikaia_std::__nikaia_deep_size!(self.pseudo_boolean) + nikaia_std::__nikaia_deep_size!(self.mixed) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.widest)
+    }
+}
 
 pub(crate) fn sv_bounded_features(cnf: &SvCnf) -> SvBoundedFeatures {
     let domains = sv_domains(cnf);
@@ -138,6 +150,12 @@ pub struct SvEncoded {
     pub(crate) pb_all: bool,
     pub(crate) order: Vec<Vec<u32>>,
     pub(crate) domains: Vec<SvDomain>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEncoded {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.literals) + nikaia_std::__nikaia_deep_size!(self.axioms) + nikaia_std::__nikaia_deep_size!(self.covers) + nikaia_std::__nikaia_deep_size!(self.pb_lits) + nikaia_std::__nikaia_deep_size!(self.pb_signs) + nikaia_std::__nikaia_deep_size!(self.pb_covered) + nikaia_std::__nikaia_deep_size!(self.pb_all) + nikaia_std::__nikaia_deep_size!(self.order) + nikaia_std::__nikaia_deep_size!(self.domains)
+    }
 }
 
 pub(crate) fn sv_encoded_none() -> SvEncoded { SvEncoded { clauses: vec![], literals: 0, axioms: 0, covers: 0, pb_lits: vec![], pb_signs: vec![], pb_covered: 0, pb_all: false, order: vec![], domains: vec![] } }

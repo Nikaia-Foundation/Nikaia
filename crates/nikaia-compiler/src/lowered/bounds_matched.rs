@@ -13,6 +13,12 @@ pub struct BmMatched {
     pub text_classes: collections::BTreeMap<String, Range>,
     pub rule_binds: collections::BTreeMap<String, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BmMatched {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.text_lengths) + nikaia_std::__nikaia_deep_size!(self.text_classes) + nikaia_std::__nikaia_deep_size!(self.rule_binds)
+    }
+}
 
 pub(crate) fn bm_empty() -> BmMatched { BmMatched { given: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), rule_binds: collections::BTreeMap::new() } }
 
@@ -109,6 +115,12 @@ pub(crate) fn bm_bound(words: &winnow_grammar::InternerContext, rules: &collecti
 pub(crate) struct BmCount {
     pub(crate) lo: i64,
     pub(crate) hi: Option<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BmCount {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lo) + nikaia_std::__nikaia_deep_size!(self.hi)
+    }
 }
 
 pub(crate) fn bm_counted(rep: &Repeat) -> BmCount {

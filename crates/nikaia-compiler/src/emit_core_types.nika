@@ -75,6 +75,22 @@ impl EmitState {
 		}
 	}
 
+	/// **Whether a place belongs to a tree that is not dropped** (ADR-327
+	/// D18): one that ends with its loop turn, or with `main`'s block where
+	/// nothing outlives it there: `main` starts no task that the drain would
+	/// run beside the memory it still holds, and reads no count of it.
+	fn unwalked(
+		ref self,
+		in_turn: ref collections::BTreeSet[i64],
+		in_main: ref collections::BTreeSet[i64],
+		at: i64,
+	) -> bool sync {
+		return in_turn.contains(at)
+			|| (in_main.contains(at)
+					&& !self.as_a_module()
+					&& !emit_entry_counts_outside(self.own_contracts))
+	}
+
 	/// Which shape a declared parameter takes at the C boundary, or `null`
 	/// where it is an ordinary value (ADR-c-boundary-v2 D5, D7).
 	fn pointer_for(

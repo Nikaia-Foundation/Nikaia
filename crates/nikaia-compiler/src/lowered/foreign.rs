@@ -6,6 +6,12 @@ pub(crate) struct Walked {
     pub(crate) seen: Vec<Seen>,
     pub(crate) with_names: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Walked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.with_names)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Seen {
@@ -15,6 +21,12 @@ pub enum Seen {
     Spawn { span: Span },
     Opaque { span: Span },
     Joins { construct: String, span: Span },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Seen {
+    fn heap(&self) -> usize {
+        match self { Self::Path { name, span } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*span), Self::Call { name, wrote, span, literals, bindings, root_dir } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*wrote) + nikaia_std::__nikaia_deep_size!(*span) + nikaia_std::__nikaia_deep_size!(*literals) + nikaia_std::__nikaia_deep_size!(*bindings) + nikaia_std::__nikaia_deep_size!(*root_dir), Self::Name(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Spawn { span } => nikaia_std::__nikaia_deep_size!(*span), Self::Opaque { span } => nikaia_std::__nikaia_deep_size!(*span), Self::Joins { construct, span } => nikaia_std::__nikaia_deep_size!(*construct) + nikaia_std::__nikaia_deep_size!(*span) }
+    }
 }
 
 pub fn written_in(program: &Program, names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Vec<Seen> {

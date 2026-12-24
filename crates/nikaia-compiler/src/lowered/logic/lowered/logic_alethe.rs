@@ -6,6 +6,12 @@ pub(crate) struct LgProof {
     pub(crate) text: String,
     pub(crate) count: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgProof {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.count)
+    }
+}
 
 impl LgProof {
     pub(crate) fn assume(&mut self, term: &str) -> String {
@@ -70,11 +76,23 @@ pub(crate) enum LgShaped {
     And(Vec<LgShown>),
     Or(Vec<LgShown>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgShaped {
+    fn heap(&self) -> usize {
+        match self { Self::True => 0, Self::False => 0, Self::Le(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::And(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Or(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgShown {
     pub(crate) term: String,
     pub(crate) shaped: LgShaped,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgShown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.shaped)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -82,17 +100,35 @@ pub(crate) struct LgLemma {
     pub(crate) shown: LgShown,
     pub(crate) step: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgLemma {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.shown) + nikaia_std::__nikaia_deep_size!(self.step)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgExporting {
     pub(crate) proof: LgProof,
     pub(crate) refused: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgExporting {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.proof) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgHolding {
     pub(crate) step: String,
     pub(crate) lits: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgHolding {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.lits)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -103,11 +139,23 @@ pub(crate) struct LgWalked {
     pub(crate) or_term: Vec<String>,
     pub(crate) or_parts: Vec<Vec<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.indexed) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.or_held) + nikaia_std::__nikaia_deep_size!(self.or_term) + nikaia_std::__nikaia_deep_size!(self.or_parts)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgProved {
     pub(crate) step: String,
     pub(crate) lits: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgProved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.lits)
+    }
 }
 
 pub(crate) fn lg_refuse(ex: &mut LgExporting, why: &str) { if ex.refused == "" { ex.refused = nikaia_std::block::Text::from(why.to_string()); } }
@@ -275,6 +323,12 @@ pub(crate) fn lg_comparison_shown(arena: &TermArena, a: i64, b: i64, op: i64, ho
 pub(crate) struct LgFlat {
     pub(crate) step: String,
     pub(crate) literal: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgFlat {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.literal)
+    }
 }
 
 pub(crate) fn lg_flat(arena: &TermArena, id: i64, ex: &mut LgExporting) -> LgFlat {

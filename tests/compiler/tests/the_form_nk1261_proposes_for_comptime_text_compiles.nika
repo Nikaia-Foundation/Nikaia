@@ -1,0 +1,12 @@
+// The form NK1261 proposes for a `pub fn` that hands back a `comptime` text
+// compiles: `lent` is written with the `ref` the warning names, `whole` as its
+// help says (#4698).
+comptime V: String = "10.9"
+
+pub fn lent() -> ref String sync { return V }
+
+pub fn whole() -> String sync { return V }
+
+fn main() throws {
+	println(f"{lent()} {whole()}")
+}

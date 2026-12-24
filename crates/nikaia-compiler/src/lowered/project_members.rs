@@ -118,6 +118,12 @@ pub struct ProjectMembersManifest {
     pub rust_root: Option<String>,
     pub lowered: Vec<(String, String)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectMembersManifest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.versions) + nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.has_build) + nikaia_std::__nikaia_deep_size!(self.uses_in) + nikaia_std::__nikaia_deep_size!(self.within_std) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.rust_root) + nikaia_std::__nikaia_deep_size!(self.lowered)
+    }
+}
 
 pub trait ProjectMembersHost {
     fn manifest_at(&self, path: &std::path::Path) -> Option<ProjectMembersManifest>;
@@ -180,6 +186,12 @@ pub enum ProjectMembersRefusal {
     Refused(String),
     Unreadable { what: String, why: String },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectMembersRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Manifest => 0, Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unreadable { what, why } => nikaia_std::__nikaia_deep_size!(*what) + nikaia_std::__nikaia_deep_size!(*why) }
+    }
+}
 
 impl ProjectMembersRefusal {
     pub fn message(&self) -> String {
@@ -204,6 +216,12 @@ pub struct ProjectMembersDependency {
     pub reachable: collections::BTreeSet<String>,
     pub renames: collections::BTreeMap<String, String>,
     pub lowered: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectMembersDependency {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.reachable) + nikaia_std::__nikaia_deep_size!(self.renames) + nikaia_std::__nikaia_deep_size!(self.lowered)
+    }
 }
 
 pub async fn project_members_packages_of<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
@@ -263,6 +281,12 @@ pub struct ProjectMembersMember {
     pub entry: fs::Path,
     pub dependencies: Vec<ProjectMembersDependency>,
     pub fetched: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectMembersMember {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.dependencies) + nikaia_std::__nikaia_deep_size!(self.fetched)
+    }
 }
 
 pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember]) -> Vec<i64> {
@@ -497,6 +521,12 @@ pub struct ProjectMembersForeign {
     pub over_std_heads: collections::BTreeSet<String>,
     pub own: ProjectMembersOwnRust,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectMembersForeign {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.descriptions) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.within_std) + nikaia_std::__nikaia_deep_size!(self.over_std) + nikaia_std::__nikaia_deep_size!(self.over_std_heads) + nikaia_std::__nikaia_deep_size!(self.own)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectMembersOwnRust {
@@ -507,6 +537,12 @@ pub struct ProjectMembersOwnRust {
     pub files: collections::BTreeMap<String, String>,
     pub moved: Vec<String>,
     pub entries: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectMembersOwnRust {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.heads) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.narrow) + nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.entries)
+    }
 }
 
 pub(crate) fn project_members_no_own_rust() -> ProjectMembersOwnRust { ProjectMembersOwnRust { heads: collections::BTreeSet::new(), described: collections::BTreeSet::new(), published: collections::BTreeMap::new(), narrow: collections::BTreeSet::new(), files: collections::BTreeMap::new(), moved: vec![], entries: String::from("") } }

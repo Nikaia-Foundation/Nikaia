@@ -24,6 +24,12 @@ pub struct ProverWalk {
     pub rule_loops: collections::BTreeMap<i64, Vec<i64>>,
     pub reshaped: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.claims) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.raw_sites) + nikaia_std::__nikaia_deep_size!(self.raw_calls) + nikaia_std::__nikaia_deep_size!(self.raw_relays) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.free_functions) + nikaia_std::__nikaia_deep_size!(self.rule_loops) + nikaia_std::__nikaia_deep_size!(self.reshaped)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RawCarriedSite {
@@ -34,6 +40,12 @@ pub struct RawCarriedSite {
     pub check: i64,
     pub checked: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RawCarriedSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.part) + nikaia_std::__nikaia_deep_size!(self.check) + nikaia_std::__nikaia_deep_size!(self.checked)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RawCarriedCall {
@@ -41,6 +53,12 @@ pub struct RawCarriedCall {
     pub index: i64,
     pub kind: String,
     pub findings: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RawCarriedCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.findings)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -50,6 +68,12 @@ pub struct RawCarriedRelay {
     pub to: String,
     pub to_index: i64,
     pub kind: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RawCarriedRelay {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.from_index) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.to_index) + nikaia_std::__nikaia_deep_size!(self.kind)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -886,6 +910,12 @@ pub(crate) struct ProverDeepField {
     pub(crate) name: String,
     pub(crate) ty: String,
     pub(crate) plain: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverDeepField {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.plain)
+    }
 }
 
 #[inline(always)]
@@ -2594,6 +2624,12 @@ pub(crate) struct ProverArm {
     pub(crate) assigns: collections::BTreeSet<String>,
     pub(crate) own: collections::BTreeSet<String>,
     pub(crate) tag: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverArm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.scope) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.assigns) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.tag)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -7304,6 +7340,12 @@ pub(crate) fn prover_known_calls(walk: &mut ProverWalk, expr: &Expr, scope: &Pro
 pub(crate) struct ProverRan {
     pub(crate) held: ClaimHeld,
     pub(crate) findings: Vec<Finding>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverRan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.findings)
+    }
 }
 
 pub(crate) fn prover_claim_ran(walk: &mut ProverWalk, read: &collections::BTreeSet<String>, held: &ClaimHeld, findings: &[Finding], written: &str, span: Span, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> ProverRan {

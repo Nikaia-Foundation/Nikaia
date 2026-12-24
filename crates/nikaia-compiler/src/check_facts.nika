@@ -119,6 +119,49 @@ pub struct CheckAsyncWait {
 	pub group: i64,
 }
 
+/// **Where the emitter writes a tree that is not dropped** (ADR-327 D18):
+/// the `let` and the assignments of its name by their start, the reads of the
+/// name by their node, and the places a growth takes it in.
+pub struct CheckUnwalked {
+	pub bound: collections::BTreeSet[i64],
+	pub reads: collections::BTreeSet[i64],
+	pub taken: collections::BTreeSet[i64],
+}
+
+impl CheckUnwalked {
+	pub fn none() -> CheckUnwalked sync {
+		return CheckUnwalked {
+			bound: collections::BTreeSet(),
+			reads: collections::BTreeSet(),
+			taken: collections::BTreeSet(),
+		}
+	}
+
+	/// Another tree's places beside these.
+	pub fn take_in(ref mut self, other: ref CheckUnwalked) sync {
+		for at in other.bound {
+			self.bound.insert(at)
+		}
+		for at in other.reads {
+			self.reads.insert(at)
+		}
+		for at in other.taken {
+			self.taken.insert(at)
+		}
+	}
+}
+
+/// **A tree placed in a turn whose name is rebuilt in a loop inside it**
+/// (ADR-327 D18): its box sites by key, the loops that hold a rebuild, and
+/// whether one of those puts another tree in its place.
+pub struct CheckTurnTree {
+	pub function: String,
+	pub name: String,
+	pub sites: Vec[(i64, String)],
+	pub loops: Vec[i64],
+	pub replaced: bool,
+}
+
 pub struct CheckFacts {
 	/// **An `NK1102` for a view handed to a parameter the callee keeps**, by
 	/// the start of the finding's span: the callee's key and the parameter.
@@ -751,6 +794,16 @@ pub struct CheckFacts {
 	/// of the same block after which it is emptied, -1 where the block's end
 	/// does (`check_core_regions_of`).
 	pub turn_regions: collections::BTreeMap[i64, (i64, i64)],
+	/// **The trees a `let` binds that are not dropped** (ADR-327 D18): built
+	/// whole in the loop turn they end with, and only read. The emitter binds
+	/// each in a `ManuallyDrop`.
+	pub unwalked_trees: CheckUnwalked,
+	/// **And those of `main`'s own block**, which its end gives back: left
+	/// out where `main` starts no task and reads no count of its memory.
+	pub unwalked_in_main: CheckUnwalked,
+	/// **The trees of a turn whose name is rebuilt in a loop inside it**
+	/// (ADR-327 D18), for `check_core_trees_out_of_the_turn`.
+	pub turn_trees: Vec[CheckTurnTree],
 	/// **The lists of views a `let` binds what they may view after** (#490),
 	/// by the `let`'s start, with whether the list's `let` said `mut`: the
 	/// emitter binds each list again right after it, so the list is dropped
@@ -1817,6 +1870,9 @@ impl CheckFacts {
 			unwalked_in_turn: collections::BTreeSet(),
 			given_back_early: collections::BTreeMap(),
 			turn_regions: collections::BTreeMap(),
+			unwalked_trees: CheckUnwalked::none(),
+			unwalked_in_main: CheckUnwalked::none(),
+			turn_trees: [],
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),

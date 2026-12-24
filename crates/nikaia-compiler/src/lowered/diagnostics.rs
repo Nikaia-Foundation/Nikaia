@@ -17,11 +17,23 @@ pub struct DiagnosticsRead {
     pub span: Span,
     pub children: Vec<DiagnosticsChild>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DiagnosticsRead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.generated_line) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.byte_start) + nikaia_std::__nikaia_deep_size!(self.located) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.children)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DiagnosticsChild {
     pub level: Option<String>,
     pub message: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DiagnosticsChild {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.message)
+    }
 }
 
 pub fn diagnostics_read_json(json: &str) -> Vec<DiagnosticsRead> {
@@ -66,6 +78,12 @@ pub struct DiagnosticsPlaced {
     pub internal: Option<String>,
     pub label: Option<String>,
     pub about_the_program: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DiagnosticsPlaced {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.located) + nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.column) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.generated_line) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.internal) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.about_the_program)
+    }
 }
 
 pub fn diagnostics_placed(read: &[DiagnosticsRead], sources: &[&str]) -> Vec<DiagnosticsPlaced> {

@@ -688,12 +688,9 @@ impl CheckState {
 		handed_from: i64,
 		from: i64,
 	) sync {
-		for repeat in self.repeats {
-			if repeat.what == "lambda" {
-				return
-			}
-		}
-		if self.scope.len() == 0 {
+		// A lambda's own `mut` parameter is a function's; a captured name is
+		// not taken from (#4697).
+		if self.scope.len() == 0 || self.captured_by_a_lambda(a_root_segment(path)) {
 			return
 		}
 		let frame = self.scope[self.scope.len() - 1].clone()
@@ -727,6 +724,7 @@ impl CheckState {
 				view: "",
 				frame: -1,
 				ends: -1,
+				lambda: self.lambda_around(),
 				from: from,
 				choices: self.branch.clone(),
 			})

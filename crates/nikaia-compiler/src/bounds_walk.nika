@@ -116,6 +116,11 @@ pub struct BoundsContext {
 	/// head of a turn are kept, spelled in Rust, for its `loop_invariant`
 	/// (`BoundsProven::kani_loops`). Off, nothing is kept.
 	pub kani: bool,
+	/// **What `--terminates` and `--stack` ask of the calls and the loops**
+	/// (ADR-termination-v1 D2, `measures_walk.nika`), and the function whose
+	/// body is walked. Off, nothing is asked.
+	pub measures: MeasuresAsked,
+	pub measuring: String,
 	/// **The bytes `--bounds-trace` asks about** (#1495): `[from, to]` of a
 	/// line, empty when it asks nothing. A goal of a statement starting
 	/// there is written into `BoundsProven::trace`.
@@ -268,6 +273,11 @@ pub struct BoundsProven {
 	/// boolean over the loop's variables, or `unwound: ` and why the loop
 	/// has none. Read through `bounding_kani_invariant`.
 	pub kani_loops: collections::BTreeMap[i64, String],
+	/// **What each recursive call makes of each measure** (ADR-termination-v1
+	/// D2), by `measures_key`, and the measure each `while` was shown to end
+	/// by, by the byte it starts at. Empty unless asked.
+	pub measures: collections::BTreeMap[String, i64],
+	pub ended: collections::BTreeMap[i64, String],
 	/// **What each call of a private function proved of its claims**
 	/// (ADR-prover-found-facts-v1 D11, `bounds_derived.nika`), by the call's node: the claims
 	/// held at every visit of the call.
@@ -480,6 +490,12 @@ struct BoundsWalk {
 	/// #2918): a walk past a loop inside one does not walk its statements
 	/// again with that loop's invariant, so each recurses once, not twice.
 	past_trial: i64,
+	/// How often each loop was asked for its measure, by the byte it starts
+	/// at (`measures_loop`).
+	measured: collections::BTreeMap[i64, i64],
+	/// The measures of the loop `measures_loop` walks, each a fact every
+	/// join of the turn keeps where all its ends prove it; else empty.
+	smaller: Vec[i64],
 	/// **How many invariant searches past a loop a trial walk left out**:
 	/// where one did, the walk that stands goes on from there (#4565).
 	past_skipped: i64,
@@ -811,6 +827,8 @@ fn no_proofs() -> BoundsProven {
 		calls: collections::BTreeMap(),
 		loops: collections::BTreeMap(),
 		kani_loops: collections::BTreeMap(),
+		measures: collections::BTreeMap(),
+		ended: collections::BTreeMap(),
 		derived: collections::BTreeMap(),
 		fields: collections::BTreeMap(),
 		fields_lost: collections::BTreeSet(),
@@ -1392,6 +1410,8 @@ fn bounding_new(
 		leaving: collections::BTreeSet(),
 		settled_loops: collections::BTreeSet(),
 		past_trial: 0,
+		measured: collections::BTreeMap(),
+		smaller: [],
 		past_skipped: 0,
 		passed: [],
 		passed_in: -1,
@@ -10251,6 +10271,7 @@ fn bounding_loop_stmt(
 	let start = walk.at
 	let open = walk.open
 	walk.settled_loops.remove(start)
+	measures_loop(walk, stmt, facts, context, program, words, ask)
 	// **A walk that checks rules asks no goal through a loop** (#2464): it
 	// keeps only which rules a method fails (`rules_check`), and a loop's
 	// rules are carried by their own turns (`rules_turn_end`), so what an
@@ -16620,6 +16641,23 @@ fn bounding_expr(
 			bounding_else(walk, else_branch, cond, facts, changed, context, program, words, ask)
 			bounding_after_change(walk, facts, changed)
 		},
+		// **`?? continue` and `?? break` are ends of the turn too**, checked
+		// with what holds once the value is read. Only the walk that asks for
+		// measures reads them so (ADR-termination-v1 D2): the build proves
+		// what it proved before (D4).
+		Expr::Coalesce { value, fallback, .. } => {
+			if !context.measures.on {
+				bounding_children(walk, expr, facts, context, program, words, ask)
+				return
+			}
+			bounding_expr(walk, value, facts, context, program, words, ask)
+			let mut other = facts.clone()
+			if !bounding_expr_leaves(walk, fallback, other, context, program, words, ask) {
+				bounding_expr(walk, fallback, other, context, program, words, ask)
+				let changed = bounding_changed_in_expr(fallback, context, words)
+				bounding_after_change(walk, facts, changed)
+			}
+		},
 		Expr::Block(block, _) => bounding_inner_block(
 			walk,
 			block,
@@ -16785,6 +16823,7 @@ fn bounding_expr(
 		Expr::Spawn { .. } => {},
 		Expr::Select(_, _, _, _, _, _) => {},
 		Expr::MethodCall { receiver, method, args, .. } => {
+			measures_call(walk, expr, 1, args, facts, context, program, words, ask)
 			bounding_derived_call(
 				walk,
 				expr,
@@ -16823,6 +16862,7 @@ fn bounding_expr(
 			)
 		},
 		Expr::SafeMethod { receiver, method, args, .. } => {
+			measures_call(walk, expr, 1, args, facts, context, program, words, ask)
 			bounding_derived_call(
 				walk,
 				expr,
@@ -16851,6 +16891,7 @@ fn bounding_expr(
 		Expr::Call { func, args, config, .. } => {
 			let called = bounding_variable(func, words) ?? ""
 			let mut proved: collections::BTreeSet[i64] = collections::BTreeSet()
+			measures_call(walk, expr, 0, args, facts, context, program, words, ask)
 			if called != "" {
 				proved = bounding_derived_call(
 					walk,
@@ -17058,6 +17099,13 @@ fn bounding_if_join(
 	bounding_hull_join(walk, facts, changed, else_facts, then_facts, kept, ask)
 	bounding_emptied_join(walk, facts, changed, then_facts, else_facts, kept)
 	bounding_emptied_join(walk, facts, changed, else_facts, then_facts, kept)
+	for fact in walk.smaller.clone() {
+		if !kept.contains(fact)
+			&& bounding_proves(walk, then_facts, fact, ask)
+			&& bounding_proves(walk, else_facts, fact, ask) {
+			kept.push(fact)
+		}
+	}
 	for fact in kept {
 		bounding_push(walk, facts, fact)
 	}
@@ -17162,6 +17210,15 @@ fn bounding_match_join(
 			if every {
 				kept.push(fact)
 			}
+		}
+	}
+	for fact in walk.smaller.clone() {
+		let mut every = !kept.contains(fact)
+		for end in ends {
+			every = every && bounding_proves(walk, end, fact, ask)
+		}
+		if every {
+			kept.push(fact)
 		}
 	}
 	for fact in kept {

@@ -1,0 +1,143 @@
+// A field of what a `match` arm binds is given away inside the arm, wherever
+// it leaves: a keeping argument, a `push`, a `return` in a nested block, and
+// a `throw` (#4694, ADR-291).
+struct Kept {
+	any: bool,
+	list: Vec[i64],
+}
+
+enum Found {
+	Nothing,
+	One(Kept),
+	Named { kept: Kept, at: i64 },
+}
+
+struct Held {
+	kept: Kept,
+}
+
+fn taken(some: bool) -> Kept? {
+	if some {
+		return Kept { any: true, list: [1, 2] }
+	}
+	return null
+}
+
+fn found(which: i64) -> Found {
+	if which == 1 {
+		return Found::One(Kept { any: true, list: [1, 2, 3] })
+	}
+	if which == 2 {
+		return Found::Named { kept: Kept { any: false, list: [1, 2, 3, 4] }, at: 7 }
+	}
+	return Found::Nothing
+}
+
+fn keep_it(keep list: Vec[i64], mut all: Vec[Vec[i64]]) {
+	all.push(list)
+}
+
+fn to_a_keeper(some: bool, mut all: Vec[Vec[i64]]) {
+	match taken(some) {
+		null => {},
+		kept => { keep_it(kept.list, all) },
+	}
+}
+
+fn to_a_push(some: bool, mut all: Vec[Vec[i64]]) {
+	match taken(some) {
+		null => {},
+		kept => { all.push(kept.list) },
+	}
+}
+
+fn payload(which: i64) -> Vec[i64] {
+	match found(which) {
+		Found::Nothing => {},
+		Found::One(kept) => { return kept.list },
+		Found::Named { kept, at } => {
+			if at > 6 {
+				return kept.list
+			}
+		},
+	}
+	return []
+}
+
+fn payload_pushed(which: i64, mut all: Vec[Vec[i64]]) {
+	match found(which) {
+		Found::Nothing => {},
+		Found::One(kept) => { all.push(kept.list) },
+		Found::Named { kept, .. } => { keep_it(kept.list, all) },
+	}
+}
+
+// In a loop of the arm, and through a `match` handed back.
+fn deeper(some: bool, times: i64) -> Vec[i64] {
+	match taken(some) {
+		null => {},
+		kept => {
+			for at in 0..<times {
+				if at == 1 {
+					return if kept.any { kept.list } else { [] }
+				}
+			}
+		},
+	}
+	return []
+}
+
+// Two fields down.
+fn two_down(held: bool) -> Vec[i64] {
+	let made: Held? = if held { Held { kept: Kept { any: true, list: [5] } } } else { null }
+	match made {
+		null => {},
+		held => { return held.kept.list },
+	}
+	return []
+}
+
+// Beside a value the arm hands back itself.
+fn beside(some: bool) -> i64 {
+	let mut all: Vec[Vec[i64]] = []
+	let n = match taken(some) {
+		null => 0,
+		kept => {
+			if kept.any {
+				all.push(kept.list)
+			}
+			10
+		},
+	}
+	return n + all.len() as i64
+}
+
+// A field that copies takes nothing: the arm goes on reading the binding.
+fn a_number(some: bool) -> i64 {
+	match taken(some) {
+		null => {},
+		kept => {
+			if kept.any {
+				return kept.list.len() as i64
+			}
+		},
+	}
+	return -1
+}
+
+fn main() throws {
+	let mut all: Vec[Vec[i64]] = []
+	to_a_keeper(true, all)
+	to_a_keeper(false, all)
+	to_a_push(true, all)
+	println(all.len())
+	println(f"{payload(0).len()} {payload(1).len()} {payload(2).len()}")
+	payload_pushed(0, all)
+	payload_pushed(1, all)
+	payload_pushed(2, all)
+	println(f"{all.len()} {all[3].len()}")
+	println(f"{deeper(true, 3).len()} {deeper(true, 1).len()}")
+	println(f"{two_down(true).len()} {two_down(false).len()}")
+	println(f"{beside(true)} {beside(false)}")
+	println(f"{a_number(true)} {a_number(false)}")
+}

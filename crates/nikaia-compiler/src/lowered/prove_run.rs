@@ -13,6 +13,12 @@ pub enum ProveClaimRun {
     NotRun(String),
     Stopped(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveClaimRun {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotRun(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Stopped(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProveComptimes {
@@ -28,12 +34,24 @@ pub struct ProveComptimes {
     pub unfit_numbers: collections::BTreeSet<i64>,
     pub map_indices: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveComptimes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_name) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.whole_lets) + nikaia_std::__nikaia_deep_size!(self.method_callees) + nikaia_std::__nikaia_deep_size!(self.field_owners) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.zero_divisors) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.unfit_numbers) + nikaia_std::__nikaia_deep_size!(self.map_indices)
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct ProveWalked {
     pub walk: ProverWalk,
     pub answers: ProverAnswers,
     pub summaries: collections::BTreeMap<String, Ensured>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.answers) + nikaia_std::__nikaia_deep_size!(self.summaries)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

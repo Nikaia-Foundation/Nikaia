@@ -7,17 +7,35 @@ pub struct EmitSeedsBegin {
     pub seeded: bool,
     pub in_seeded_impl: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsBegin {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.base) + nikaia_std::__nikaia_deep_size!(self.seeded) + nikaia_std::__nikaia_deep_size!(self.in_seeded_impl)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitSeedsEnd {
     pub hidden: i64,
     pub declared: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSeedsEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.hidden) + nikaia_std::__nikaia_deep_size!(self.declared)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitSplit {
     pub own: Vec<EmitPair>,
     pub fields: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSplit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31,6 +49,12 @@ pub struct EmitSig {
     pub carries_input: collections::BTreeSet<String>,
     pub source_kept: bool,
     pub source_name: Option<winnow_grammar::Symbol>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitSig {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.lifetimes) + nikaia_std::__nikaia_deep_size!(self.has_kept) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.stores) + nikaia_std::__nikaia_deep_size!(self.inner_views) + nikaia_std::__nikaia_deep_size!(self.carries_input) + nikaia_std::__nikaia_deep_size!(self.source_kept) + nikaia_std::__nikaia_deep_size!(self.source_name)
+    }
 }
 
 pub(crate) fn emit_angled(parts: &[String]) -> String {
@@ -1572,6 +1596,12 @@ impl EmitState {
 pub(crate) struct EmitHereScan {
     pub(crate) cuts: bool,
     pub(crate) escapes: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitHereScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cuts) + nikaia_std::__nikaia_deep_size!(self.escapes)
+    }
 }
 
 impl EmitState {

@@ -8,6 +8,12 @@ pub struct EmitHeldFound {
     pub safe: Vec<bool>,
     pub called: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitHeldFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.safe) + nikaia_std::__nikaia_deep_size!(self.called)
+    }
+}
 
 pub(crate) fn emit_held_all(items: &[Expr], lazy: bool, called: bool) -> (Vec<&Expr>, EmitHeldFound) {
     let mut found: Vec<&Expr> = vec![];

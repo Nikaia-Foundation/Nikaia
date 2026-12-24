@@ -8,6 +8,12 @@ pub struct Operation {
     pub reaches: Vec<Reached>,
     pub callee: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Operation {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binds) + nikaia_std::__nikaia_deep_size!(self.mentions) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.callee)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Accounted {
@@ -20,6 +26,12 @@ pub enum Accounted {
     UnknownResource { callee: String, kind: String },
     MayNotCross { callee: String, crossing: Crossing },
     NonLiteralArgument(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Accounted {
+    fn heap(&self) -> usize {
+        match self { Self::Operation(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotAnOperation => 0, Self::Opaque(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::DivertingHandler => 0, Self::UncaughtFailure(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NoTouches(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::UnknownResource { callee, kind } => nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*kind), Self::MayNotCross { callee, crossing } => nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*crossing), Self::NonLiteralArgument(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 impl Accounted {
@@ -56,6 +68,12 @@ pub enum Verdict {
     SameResource { kind: String, named: Option<String>, unnameable: bool },
     SameDestination { one: String, other: String },
     NotAccountedFor,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Verdict {
+    fn heap(&self) -> usize {
+        match self { Self::Overlap => 0, Self::DataDependency(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Shadowed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::SameResource { kind, named, unnameable } => nikaia_std::__nikaia_deep_size!(*kind) + nikaia_std::__nikaia_deep_size!(*named) + nikaia_std::__nikaia_deep_size!(*unnameable), Self::SameDestination { one, other } => nikaia_std::__nikaia_deep_size!(*one) + nikaia_std::__nikaia_deep_size!(*other), Self::NotAccountedFor => 0 }
+    }
 }
 
 impl Verdict {
@@ -370,6 +388,12 @@ pub struct OneCall {
     pub literals: Vec<Option<String>>,
     pub bindings: Vec<Option<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OneCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.arguments) + nikaia_std::__nikaia_deep_size!(self.literals) + nikaia_std::__nikaia_deep_size!(self.bindings)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Reduced {
@@ -377,6 +401,12 @@ pub(crate) struct Reduced {
     pub(crate) performs: bool,
     pub(crate) methods: Vec<(String, Option<String>)>,
     pub(crate) refused: Option<Accounted>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reduced {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.performs) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
 }
 
 pub(crate) fn noted(reduced: &mut Reduced, why: Accounted) { if reduced.refused.is_none() { reduced.refused = Some(why); } }
@@ -605,12 +635,24 @@ pub(crate) struct TaskSite {
     pub(crate) detached: bool,
     pub(crate) pauses: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TaskSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.detached) + nikaia_std::__nikaia_deep_size!(self.pauses)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TaskWalk {
     pub(crate) sites: collections::BTreeMap<i64, TaskSite>,
     pub(crate) ends: Vec<i64>,
     pub(crate) groups: collections::BTreeMap<i64, i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TaskWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.groups)
+    }
 }
 
 #[inline(always)]
@@ -767,11 +809,23 @@ pub struct ParSite {
     pub start: i64,
     pub pausing: Option<ParPause>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.pausing)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ParPause {
     pub callee: String,
     pub span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParPause {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 pub fn par_sites(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Vec<ParSite> {
@@ -821,6 +875,12 @@ pub(crate) fn par_call_pauses(names: &winnow_grammar::InternerContext, aliases: 
 pub(crate) struct ParWalkSite {
     pub(crate) start: i64,
     pub(crate) cause: Option<ParPause>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParWalkSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.cause)
+    }
 }
 
 #[inline(always)]

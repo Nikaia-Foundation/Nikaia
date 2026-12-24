@@ -6,6 +6,12 @@ pub struct Integer {
     pub magnitude: u64,
     pub negative: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Integer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.magnitude) + nikaia_std::__nikaia_deep_size!(self.negative)
+    }
+}
 
 pub fn integer(magnitude: u64, negative: bool) -> Integer { Integer { magnitude, negative: negative && magnitude != 0u64 } }
 

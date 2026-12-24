@@ -17,6 +17,12 @@ pub struct Command {
     pub(crate) how: Join,
     pub(crate) steps: Vec<Command>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Command {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.dir) + nikaia_std::__nikaia_deep_size!(self.env) + nikaia_std::__nikaia_deep_size!(self.env_remove) + nikaia_std::__nikaia_deep_size!(self.env_clear) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.stdin) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.steps)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -27,6 +33,12 @@ pub struct ProcessError {
     pub program: String,
     pub code: i64,
     pub stderr: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProcessError {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.stderr)
+    }
 }
 
 impl ProcessError {
@@ -168,6 +180,12 @@ pub enum Join {
     Pipe,
     And,
     Or,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Join {
+    fn heap(&self) -> usize {
+        match self { Self::Alone => 0, Self::Pipe => 0, Self::And => 0, Self::Or => 0 }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

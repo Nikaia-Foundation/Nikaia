@@ -10,12 +10,24 @@ pub(crate) enum WaitOrderKind {
     Handle,
     Future,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderKind {
+    fn heap(&self) -> usize {
+        match self { Self::Sender => 0, Self::Receiver => 0, Self::Slot => 0, Self::Answer => 0, Self::Handle => 0, Self::Future => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct WaitOrderEnd {
     pub(crate) kind: WaitOrderKind,
     pub(crate) site: String,
     pub(crate) name: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -25,6 +37,12 @@ pub(crate) enum WaitOrderStep {
     Wait,
     LoopStart,
     LoopEnd,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderStep {
+    fn heap(&self) -> usize {
+        match self { Self::Bind => 0, Self::Mention => 0, Self::Wait => 0, Self::LoopStart => 0, Self::LoopEnd => 0 }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -39,12 +57,24 @@ pub(crate) struct WaitOrderEvent {
     pub(crate) arm: i64,
     pub(crate) from: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderEvent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.task) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.race) + nikaia_std::__nikaia_deep_size!(self.arm) + nikaia_std::__nikaia_deep_size!(self.from)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct WaitOrderTask {
     pub(crate) name: String,
     pub(crate) node: String,
     pub(crate) span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderTask {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -60,17 +90,35 @@ pub(crate) struct WaitOrderEdge {
     pub(crate) race: i64,
     pub(crate) arm: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderEdge {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.task) + nikaia_std::__nikaia_deep_size!(self.wait) + nikaia_std::__nikaia_deep_size!(self.who) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.race) + nikaia_std::__nikaia_deep_size!(self.arm)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct WaitOrderName {
     pub(crate) name: String,
     pub(crate) end: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderName {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.end)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct WaitOrderRace {
     pub(crate) span: Span,
     pub(crate) arms: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderRace {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.arms)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -90,6 +138,12 @@ pub(crate) struct WaitOrderWalk {
     pub(crate) groups: i64,
     pub(crate) grouped: Vec<WaitOrderTask>,
     pub(crate) at: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WaitOrderWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.events) + nikaia_std::__nikaia_deep_size!(self.tasks) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.floor) + nikaia_std::__nikaia_deep_size!(self.assigned) + nikaia_std::__nikaia_deep_size!(self.task) + nikaia_std::__nikaia_deep_size!(self.race) + nikaia_std::__nikaia_deep_size!(self.arm) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.races) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.groups) + nikaia_std::__nikaia_deep_size!(self.grouped) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

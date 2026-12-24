@@ -1839,7 +1839,14 @@ impl EmitState {
 		// **The annotation is no longer the constructor** (ADR-281 D2).
 		// Part I 2.3: a plain value standing in a nullable slot keeps its hull
 		// in the compiler, because it is one a program cannot observe.
-		let (before, after) = emit_around(self.facts.nullable_sites.get(at))
+		let mut (before, after) = emit_around(self.facts.nullable_sites.get(at))
+		// **A tree that ends with its turn is not dropped** (ADR-327 D18):
+		// the turn's region frees it, no drop walks it.
+		if self.unwalked(self.facts.unwalked_trees.bound, self.facts.unwalked_in_main.bound, at) {
+			annotation = ""
+			before = f"::core::mem::ManuallyDrop::new({before}"
+			after = f"{after})"
+		}
 		// **A list of views bound again** (#490, `view_list_rebinds`) may
 		// change nothing before it is.
 		if (mut_word != "" && self.facts.view_list_rebound.contains(at)) || lambda_muted {
@@ -2068,7 +2075,12 @@ impl EmitState {
 		) {
 			return
 		}
-		let (before, after) = emit_around(self.facts.nullable_sites.get(at))
+		let mut (before, after) = emit_around(self.facts.nullable_sites.get(at))
+		// A growth of a tree that is not dropped is one again (ADR-327 D18).
+		if self.unwalked(self.facts.unwalked_trees.bound, self.facts.unwalked_in_main.bound, at) {
+			before = f"::core::mem::ManuallyDrop::new({before}"
+			after = f"{after})"
+		}
 		if op == null
 			&& self.facts.replaced_assigns.contains(at)
 			&& before == ""

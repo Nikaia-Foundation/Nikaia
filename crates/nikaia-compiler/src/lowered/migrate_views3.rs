@@ -9,6 +9,12 @@ pub(crate) enum MigrateKind {
     Close,
     Punct,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MigrateKind {
+    fn heap(&self) -> usize {
+        match self { Self::Word => 0, Self::Text => 0, Self::Open => 0, Self::Close => 0, Self::Punct => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MigrateToken {
@@ -17,12 +23,24 @@ pub(crate) struct MigrateToken {
     pub(crate) kind: MigrateKind,
     pub(crate) at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MigrateToken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.gap) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MigrateLexer {
     pub(crate) c: Vec<scalar>,
     pub(crate) at: i64,
     pub(crate) tokens: Vec<MigrateToken>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MigrateLexer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.tokens)
+    }
 }
 
 impl MigrateLexer {

@@ -536,105 +536,84 @@ impl CheckState {
 	}
 }
 
+/// **Every value an arm hands back**: its own, and each a `return` or a
+/// `throw` in it hands on, whether an expression or a statement.
+fn check_gives_back_ways(body: ref Expr) -> Vec[ref Expr] {
+	let mut ways: Vec[ref Expr] = [body]
+	for inner in visited_in_expr(body) {
+		match inner {
+			Expr::Return(value, _) => {
+				let given = value ?? continue
+				ways.push(given)
+			},
+			// **A thrown name is handed on as a returned one is**: the error
+			// leaves the function by value, so the arm binds it, not a view.
+			Expr::Throw(value, _) => ways.push(value),
+			Expr::Block(block, _) => check_gives_back_returns_into(block, ways),
+			Expr::AsyncGroup(block, _, _, _, _) => check_gives_back_returns_into(block, ways),
+			Expr::Unsafe(block, _) => check_gives_back_returns_into(block, ways),
+			Expr::TryCatch { handler, .. } => check_gives_back_returns_into(handler, ways),
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					check_gives_back_returns_into(arm.body, ways)
+				}
+			},
+			Expr::If { then_branch, else_branch, .. } => {
+				check_gives_back_returns_into(then_branch, ways)
+				let other = else_branch ?? continue
+				check_gives_back_returns_into(other, ways)
+			},
+			else => {},
+		}
+	}
+	return ways
+}
+
+/// The `return`s that are statements of `block` or of its loops.
+fn check_gives_back_returns_into(block: ref Block, mut ways: Vec[ref Expr]) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Return(value) => {
+				let given = value ?? continue
+				ways.push(given)
+			},
+			Stmt::For { body, .. } => check_gives_back_returns_into(body, ways),
+			Stmt::While { body, .. } => check_gives_back_returns_into(body, ways),
+			else => {},
+		}
+	}
+}
+
 /// **Whether an arm hands a name back by value**: as its own value, or through
-/// a `return` or a `throw`. Either needs the part itself and not a view of it.
+/// a `return` or a `throw` (`check_gives_back_ways`). Either needs the part
+/// itself and not a view of it.
 fn check_gives_back(
-	body: ref Expr,
+	ways: ref Vec[ref Expr],
 	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	return check_gives_back_tail(body, name, words) || check_gives_back_returns(body, name, words)
+	for way in ways {
+		if check_gives_back_tail(way, name, words) {
+			return true
+		}
+	}
+	return false
 }
 
-/// **The fields of `name` the body ends in or returns** (#1092):
-/// `model.values` at the tail of an arm, of a branch or of a block, and in
-/// `return model.values`, as the paths of field names after `name`. Whether
-/// one moves is the caller's to say, by its type.
+/// **The fields of `name` an arm hands back** (#1092, #4694): `model.values`
+/// where one of its ways (`check_gives_back_ways`) ends, at the tail of an
+/// arm, of a branch or of a block, as the paths of field names after `name`.
+/// Whether one moves is the caller's to say, by its type.
 fn check_gives_back_parts(
-	body: ref Expr,
+	ways: ref Vec[ref Expr],
 	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[Vec[String]] {
 	let mut found: Vec[Vec[String]] = []
-	check_gives_back_parts_into(body, name, words, found)
-	check_gives_back_parts_returned(body, name, words, found)
+	for way in ways {
+		check_gives_back_parts_into(way, name, words, found)
+	}
 	return found
-}
-
-/// The fields of `name` a `return` inside an expression hands back.
-fn check_gives_back_parts_returned(
-	expr: ref Expr,
-	name: String,
-	words: ref winnow_grammar::InternerContext,
-	mut found: Vec[Vec[String]],
-) {
-	for inner in visited_in_expr(expr) {
-		match inner {
-			Expr::Return(value, _) => match value {
-				null => {},
-				given => check_gives_back_parts_into(given, name, words, found),
-			},
-			Expr::Block(block, _) => check_gives_back_parts_in_block(block, name, words, found),
-			Expr::AsyncGroup(block, _, _, _, _) => check_gives_back_parts_in_block(
-				block,
-				name,
-				words,
-				found,
-			),
-			Expr::Unsafe(block, _) => check_gives_back_parts_in_block(block, name, words, found),
-			Expr::If { then_branch, else_branch, .. } => {
-				check_gives_back_parts_in_block(then_branch, name, words, found)
-				match else_branch {
-					null => {},
-					other => check_gives_back_parts_in_block(other, name, words, found),
-				}
-			},
-			else => {},
-		}
-	}
-}
-
-/// The same for the statements of a block.
-fn check_gives_back_parts_in_block(
-	block: ref Block,
-	name: String,
-	words: ref winnow_grammar::InternerContext,
-	mut found: Vec[Vec[String]],
-) {
-	for stmt in block.stmts {
-		match stmt.node {
-			Stmt::Return(value) => match value {
-				null => {},
-				given => {
-					check_gives_back_parts_into(given, name, words, found)
-					check_gives_back_parts_returned(given, name, words, found)
-				},
-			},
-			Stmt::For { iter, body, .. } => {
-				check_gives_back_parts_returned(iter, name, words, found)
-				check_gives_back_parts_in_block(body, name, words, found)
-			},
-			Stmt::While { cond, body } => {
-				check_gives_back_parts_returned(cond, name, words, found)
-				check_gives_back_parts_in_block(body, name, words, found)
-			},
-			Stmt::Let { value, .. } => check_gives_back_parts_returned(value, name, words, found),
-			Stmt::Comptime { value, .. } => check_gives_back_parts_returned(
-				value,
-				name,
-				words,
-				found,
-			),
-			Stmt::Assign { value, .. } => check_gives_back_parts_returned(
-				value,
-				name,
-				words,
-				found,
-			),
-			Stmt::Expr(value) => check_gives_back_parts_returned(value, name, words, found),
-			else => {},
-		}
-	}
 }
 
 fn check_gives_back_parts_into(
@@ -753,91 +732,6 @@ fn check_gives_back_block_tail(
 		Stmt::Expr(inner) => check_gives_back_tail(inner, name, words),
 		else => false,
 	}
-}
-
-fn check_gives_back_block_returns(
-	block: ref Block,
-	name: String,
-	words: ref winnow_grammar::InternerContext,
-) -> bool {
-	for stmt in block.stmts {
-		let found = match stmt.node {
-			Stmt::Return(value) => {
-				if value != null {
-					let inner = value ?? return false
-					// **A name a returned `match` or `if` ends in is returned
-					// too** (#2707): `return match end { … else => end }`.
-					check_gives_back_tail(inner, name, words)
-						|| check_gives_back_returns(inner, name, words)
-				} else {
-					false
-				}
-			},
-			Stmt::For { iter, body, .. } => check_gives_back_returns(iter, name, words)
-				|| check_gives_back_block_returns(body, name, words),
-			Stmt::While { cond, body } => check_gives_back_returns(cond, name, words)
-				|| check_gives_back_block_returns(body, name, words),
-			Stmt::Let { value, .. } => check_gives_back_returns(value, name, words),
-			Stmt::Comptime { value, .. } => check_gives_back_returns(value, name, words),
-			Stmt::Assign { value, .. } => check_gives_back_returns(value, name, words),
-			Stmt::Expr(value) => check_gives_back_returns(value, name, words),
-			else => false,
-		}
-		if found {
-			return true
-		}
-	}
-	return false
-}
-
-fn check_gives_back_returns(
-	expr: ref Expr,
-	name: String,
-	words: ref winnow_grammar::InternerContext,
-) -> bool {
-	let mut found = false
-	for inner in visited_in_expr(expr) {
-		match inner {
-			Expr::Return(value, _) => {
-				if value != null && check_gives_back_tail(value ?? return false, name, words) {
-					found = true
-				}
-			},
-			// **A thrown name is handed on as a returned one is**: the error
-			// leaves the function by value, so the arm binds it, not a view.
-			Expr::Throw(value, _) => {
-				if check_gives_back_is_name(value, name, words) {
-					found = true
-				}
-			},
-			Expr::Block(block, _) => {
-				if check_gives_back_block_returns(block, name, words) {
-					found = true
-				}
-			},
-			Expr::AsyncGroup(block, _, _, _, _) => {
-				if check_gives_back_block_returns(block, name, words) {
-					found = true
-				}
-			},
-			Expr::Unsafe(block, _) => {
-				if check_gives_back_block_returns(block, name, words) {
-					found = true
-				}
-			},
-			Expr::If { then_branch, else_branch, .. } => {
-				if check_gives_back_block_returns(then_branch, name, words) {
-					found = true
-				}
-				if else_branch != null
-					&& check_gives_back_block_returns(else_branch ?? return false, name, words) {
-						found = true
-					}
-			},
-			else => {},
-		}
-	}
-	return found
 }
 
 impl CheckState {

@@ -13,6 +13,12 @@ pub trait Clock {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Real {
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Real {
+    fn heap(&self) -> usize {
+        0
+    }
+}
 
 impl Real {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -30,6 +36,12 @@ impl Clock for Real {
 #[derive(Debug, Clone, Copy)]
 pub struct HostInstant {
     at: time::Duration,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for HostInstant {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

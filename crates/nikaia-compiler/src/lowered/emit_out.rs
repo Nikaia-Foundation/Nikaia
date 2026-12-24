@@ -8,12 +8,24 @@ pub struct EmitMapEntry {
     pub source: Span,
     pub unit: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitMapEntry {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitCheck {
     pub at: i64,
     pub what: String,
     pub proved: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitCheck {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.proved)
+    }
 }
 
 pub fn emit_out_checks_placed(checks: &mut Vec<EmitCheck>, by: i64) { for check in checks.iter_mut() { (*check).at += by; } }
@@ -39,6 +51,12 @@ pub struct EmitOut {
     pub entries: Vec<EmitMapEntry>,
     pub unsafe_depth: i64,
     pub checks: Vec<EmitCheck>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitOut {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.buf) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.unsafe_depth) + nikaia_std::__nikaia_deep_size!(self.checks)
+    }
 }
 
 impl EmitOut {

@@ -1064,6 +1064,12 @@ pub(crate) enum GrammarUndo {
     Undone(String),
     Passed(bool),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarUndo {
+    fn heap(&self) -> usize {
+        match self { Self::Absent => 0, Self::Undone(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Passed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

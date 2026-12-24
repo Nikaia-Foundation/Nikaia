@@ -74,6 +74,12 @@ pub struct ProverState {
     pub loops_read: i64,
     pub loops_unfound: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.preconditions) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.unwritten) + nikaia_std::__nikaia_deep_size!(self.known_unwritten) + nikaia_std::__nikaia_deep_size!(self.unstated) + nikaia_std::__nikaia_deep_size!(self.sinks) + nikaia_std::__nikaia_deep_size!(self.known_sinks) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.postconditions) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.before_return) + nikaia_std::__nikaia_deep_size!(self.collecting) + nikaia_std::__nikaia_deep_size!(self.in_test) + nikaia_std::__nikaia_deep_size!(self.resumable) + nikaia_std::__nikaia_deep_size!(self.readers) + nikaia_std::__nikaia_deep_size!(self.value_readers) + nikaia_std::__nikaia_deep_size!(self.pinned) + nikaia_std::__nikaia_deep_size!(self.comptime_at) + nikaia_std::__nikaia_deep_size!(self.whole_lets) + nikaia_std::__nikaia_deep_size!(self.typed_lambdas) + nikaia_std::__nikaia_deep_size!(self.unsigned_lists) + nikaia_std::__nikaia_deep_size!(self.deep_paths) + nikaia_std::__nikaia_deep_size!(self.zero_divisors) + nikaia_std::__nikaia_deep_size!(self.field_owners) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.unfit_numbers) + nikaia_std::__nikaia_deep_size!(self.map_indices) + nikaia_std::__nikaia_deep_size!(self.method_callees) + nikaia_std::__nikaia_deep_size!(self.option_lists) + nikaia_std::__nikaia_deep_size!(self.option_carried) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.mut_starts) + nikaia_std::__nikaia_deep_size!(self.mut_proved) + nikaia_std::__nikaia_deep_size!(self.mut_empty) + nikaia_std::__nikaia_deep_size!(self.mut_plans) + nikaia_std::__nikaia_deep_size!(self.mut_plan_at) + nikaia_std::__nikaia_deep_size!(self.mut_judge_at) + nikaia_std::__nikaia_deep_size!(self.mut_params) + nikaia_std::__nikaia_deep_size!(self.mut_params_built) + nikaia_std::__nikaia_deep_size!(self.code_params) + nikaia_std::__nikaia_deep_size!(self.std_properties) + nikaia_std::__nikaia_deep_size!(self.std_ensured) + nikaia_std::__nikaia_deep_size!(self.call_sites) + nikaia_std::__nikaia_deep_size!(self.call_args) + nikaia_std::__nikaia_deep_size!(self.wanted) + nikaia_std::__nikaia_deep_size!(self.not_run) + nikaia_std::__nikaia_deep_size!(self.stopped) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.summing) + nikaia_std::__nikaia_deep_size!(self.unsummed) + nikaia_std::__nikaia_deep_size!(self.second_queries) + nikaia_std::__nikaia_deep_size!(self.divisor_queries) + nikaia_std::__nikaia_deep_size!(self.divisor_notes) + nikaia_std::__nikaia_deep_size!(self.loops_found) + nikaia_std::__nikaia_deep_size!(self.loops_failed) + nikaia_std::__nikaia_deep_size!(self.loop_claims) + nikaia_std::__nikaia_deep_size!(self.loop_queries) + nikaia_std::__nikaia_deep_size!(self.loops_recorded) + nikaia_std::__nikaia_deep_size!(self.loops_used) + nikaia_std::__nikaia_deep_size!(self.loops_searched) + nikaia_std::__nikaia_deep_size!(self.loops_read) + nikaia_std::__nikaia_deep_size!(self.loops_unfound)
+    }
+}
 
 impl ProverState {
     pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, resumable: None, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), typed_lambdas: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), deep_paths: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), option_carried: collections::BTreeMap::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_empty: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, code_params: collections::BTreeMap::new(), std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
@@ -1017,6 +1023,12 @@ pub struct ProverResumable {
     pub len: Option<Expr>,
     pub fields: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverResumable {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.sized) + nikaia_std::__nikaia_deep_size!(self.len) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProverWhere {
@@ -1029,6 +1041,12 @@ pub struct ProverWhere {
     pub lambda: bool,
     pub throws_out: bool,
     pub public: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverWhere {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.no_precondition) + nikaia_std::__nikaia_deep_size!(self.top) + nikaia_std::__nikaia_deep_size!(self.free) + nikaia_std::__nikaia_deep_size!(self.posts) + nikaia_std::__nikaia_deep_size!(self.lambda) + nikaia_std::__nikaia_deep_size!(self.throws_out) + nikaia_std::__nikaia_deep_size!(self.public)
+    }
 }
 
 impl ProverWhere {
@@ -1046,12 +1064,24 @@ pub struct GoalAtCall {
     pub given_by: collections::BTreeMap<String, i64>,
     pub read: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GoalAtCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.goal) + nikaia_std::__nikaia_deep_size!(self.given_by) + nikaia_std::__nikaia_deep_size!(self.read)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CallOutcome {
     pub reach: CallReach,
     pub findings: Vec<Finding>,
     pub held: Vec<ClaimHeld>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CallOutcome {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.held)
+    }
 }
 
 pub(crate) fn is_proved(answer: &SolverAnswer) -> bool { matches!(answer, SolverAnswer::Proved) }
@@ -1091,6 +1121,12 @@ pub struct AssertOutcome {
     pub held: ClaimHeld,
     pub findings: Vec<Finding>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for AssertOutcome {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.findings)
+    }
+}
 
 pub(crate) fn returned_before(before_return: &collections::BTreeMap<i64, String>, at: i64) -> Option<String> {
     let name = match *nikaia_std::index::get(&before_return, &at) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1116,12 +1152,24 @@ pub struct MutScan {
     pub lent: Vec<MutLent>,
     pub gave_up: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MutScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.bad) + nikaia_std::__nikaia_deep_size!(self.muts) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.let_values) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.gave_up)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MutLent {
     pub callee: String,
     pub index: i64,
     pub name: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MutLent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1132,6 +1180,12 @@ pub struct MutPlan {
     pub scan: MutScan,
     pub params: collections::BTreeSet<String>,
     pub taken: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MutPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.size) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.scan) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.taken)
+    }
 }
 
 #[inline(always)]

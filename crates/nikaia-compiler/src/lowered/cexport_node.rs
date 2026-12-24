@@ -11,6 +11,12 @@ pub struct CxNode {
     pub methods: collections::BTreeMap<String, Vec<(String, String)>>,
     pub any_async: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxNode {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.trampolines) + nikaia_std::__nikaia_deep_size!(self.exported) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.constructors) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.any_async)
+    }
+}
 
 pub(crate) fn cx_node_scalar(shape: &CxByValue) -> String {
     if shape.scalar { return String::from("scalar"); }

@@ -9,6 +9,12 @@ pub enum CheckCrossingsPath {
     Falls,
     Live,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCrossingsPath {
+    fn heap(&self) -> usize {
+        match self { Self::Taken => 0, Self::Gone => 0, Self::Left => 0, Self::Falls => 0, Self::Live => 0 }
+    }
+}
 
 pub(crate) fn check_crossings_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, stmt: &Stmt) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -606,11 +612,23 @@ pub(crate) struct CheckDeferredPaths {
     pub(crate) started: bool,
     pub(crate) twice: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckDeferredPaths {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.fresh) + nikaia_std::__nikaia_deep_size!(self.started) + nikaia_std::__nikaia_deep_size!(self.twice)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CheckDeferredFound {
     pub(crate) unstarted: bool,
     pub(crate) twice: Option<Span>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckDeferredFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unstarted) + nikaia_std::__nikaia_deep_size!(self.twice)
+    }
 }
 
 pub(crate) fn check_deferred_none() -> CheckDeferredPaths { CheckDeferredPaths { fresh: false, started: false, twice: false } }

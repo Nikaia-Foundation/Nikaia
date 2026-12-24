@@ -871,6 +871,12 @@ pub(crate) struct StreamFold {
     pub(crate) low: Option<Expr>,
     pub(crate) high: Option<Expr>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for StreamFold {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.sep) + nikaia_std::__nikaia_deep_size!(self.min) + nikaia_std::__nikaia_deep_size!(self.max) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.high)
+    }
+}
 
 pub(crate) fn stream_fold(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> Option<StreamFold> {
     match pattern {
@@ -1250,6 +1256,12 @@ pub(crate) struct MembersHeld {
     pub(crate) arg: String,
     pub(crate) value: Expr,
     pub(crate) view: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MembersHeld {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.arg) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.view)
+    }
 }
 
 #[inline(always)]

@@ -6,6 +6,12 @@ pub enum Switch {
     Kept,
     Moved(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Switch {
+    fn heap(&self) -> usize {
+        match self { Self::Kept => 0, Self::Moved(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub fn known() -> Vec<String> { vec![String::from("target"), String::from("reentrancy-check"), String::from("task-view"), String::from("cleanup-deadline"), String::from("optimization"), String::from("checks"), String::from("refuted-claims"), String::from("unproved-claims"), String::from("unproved-checks"), String::from("artifact"), String::from("symbol-prefix"), String::from("raw-sinks"), String::from("environment"), String::from("link")] }
 
@@ -105,6 +111,12 @@ pub enum DependencyShape {
     Git,
     Nikaia,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DependencyShape {
+    fn heap(&self) -> usize {
+        match self { Self::Rust => 0, Self::Path => 0, Self::Git => 0, Self::Nikaia => 0 }
+    }
+}
 
 pub fn dependency(name: &str, typed: bool, kind: &str, has_path: bool, has_git: bool) -> Result<DependencyShape, nikaia_std::error::Thrown<Refused>> {
     if typed {
@@ -148,12 +160,24 @@ pub struct ManifestItem {
     pub integer: Option<i64>,
     pub machine: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ManifestItem {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.section) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.table) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.integer) + nikaia_std::__nikaia_deep_size!(self.machine)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ManifestGit {
     pub url: String,
     pub rev: String,
     pub subdir: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ManifestGit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.url) + nikaia_std::__nikaia_deep_size!(self.rev) + nikaia_std::__nikaia_deep_size!(self.subdir)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -164,6 +188,12 @@ pub struct ManifestDependency {
     pub cargo: Option<String>,
     pub git: Option<ManifestGit>,
     pub lowered: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ManifestDependency {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.shape) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.cargo) + nikaia_std::__nikaia_deep_size!(self.git) + nikaia_std::__nikaia_deep_size!(self.lowered)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -185,6 +215,12 @@ pub struct ManifestFile {
     pub races: Vec<String>,
     pub root: Option<fs::Path>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ManifestFile {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.build) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.described) + nikaia_std::__nikaia_deep_size!(self.dependencies) + nikaia_std::__nikaia_deep_size!(self.codegen) + nikaia_std::__nikaia_deep_size!(self.libraries) + nikaia_std::__nikaia_deep_size!(self.features) + nikaia_std::__nikaia_deep_size!(self.rust_library) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.allow) + nikaia_std::__nikaia_deep_size!(self.trust) + nikaia_std::__nikaia_deep_size!(self.races) + nikaia_std::__nikaia_deep_size!(self.root)
+    }
+}
 
 pub fn manifest_empty() -> ManifestFile { ManifestFile { build: collections::BTreeMap::new(), package: collections::BTreeMap::new(), name: None, version: String::from("0.0.0"), within: None, described: None, dependencies: collections::BTreeMap::new(), codegen: collections::BTreeMap::new(), libraries: collections::BTreeMap::new(), features: vec![], rust_library: None, notes: vec![], allow: vec![], trust: vec![], races: vec![], root: None } }
 
@@ -194,11 +230,23 @@ pub struct ManifestFeature {
     pub entries: Vec<String>,
     pub listed: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ManifestFeature {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.listed)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ManifestRustLibrary {
     pub root: Option<String>,
     pub native: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ManifestRustLibrary {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.native)
+    }
 }
 
 pub(crate) fn manifest_rust_library(items: &[ManifestItem]) -> Option<ManifestRustLibrary> {

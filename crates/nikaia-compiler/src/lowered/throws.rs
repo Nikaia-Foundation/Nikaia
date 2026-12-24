@@ -12,6 +12,12 @@ pub struct MethodsCalled {
     pub fields: collections::BTreeSet<String>,
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MethodsCalled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unseen) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.swallowed)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ThrowsGraph {
@@ -21,6 +27,12 @@ pub struct ThrowsGraph {
     pub fatal_calls: collections::BTreeMap<String, collections::BTreeMap<String, collections::BTreeSet<String>>>,
     pub fatal: collections::BTreeSet<String>,
     pub joined: collections::BTreeMap<String, collections::BTreeSet<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ThrowsGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.joined)
+    }
 }
 
 pub fn throws_graph(own: &Ledger, library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>) -> ThrowsGraph {
@@ -328,6 +340,12 @@ pub(crate) struct ThrowsComponents {
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ThrowsComponents {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
+}
 
 pub(crate) fn throws_callees_first(direct: &collections::BTreeMap<String, collections::BTreeSet<String>>, calls: &collections::BTreeMap<String, collections::BTreeSet<String>>, fatal_calls: &collections::BTreeMap<String, collections::BTreeMap<String, collections::BTreeSet<String>>>) -> Vec<Vec<String>> {
     let mut walk = ThrowsComponents { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
@@ -490,6 +508,12 @@ pub struct Thrown {
     pub(crate) raw_sinks_warn: bool,
     pub(crate) task_caught: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Thrown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.passes_on) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.raw_sinks_warn) + nikaia_std::__nikaia_deep_size!(self.task_caught)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Contribution {
@@ -498,6 +522,12 @@ pub struct Contribution {
     pub errors: Vec<String>,
     pub fatal: Vec<String>,
     pub result: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Contribution {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.errors) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.result)
+    }
 }
 
 pub(crate) fn thrown_by(body: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution) -> Thrown { thrown_by_at(body, names, &mut *holes_of, &mut *contribution_of, false) }

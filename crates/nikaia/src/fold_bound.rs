@@ -171,12 +171,11 @@ pub fn proven_counters(
             }
             for spec in specs {
                 let at = rule.span.start as i64;
-                let proved =
-                    crate::proofs::in_function(parsed.text(rule.name), at as usize, || {
-                        fb_fold_counters(
-                            &host, &ix, &uses, &source, grammar, at, spec, known, arithmetic, rules,
-                        )
-                    });
+                let proved = crate::proofs::in_function(parsed.text(rule.name), at, || {
+                    fb_fold_counters(
+                        &host, &ix, &uses, &source, grammar, at, spec, known, arithmetic, rules,
+                    )
+                });
                 out.extend(proved.sites);
                 for (site, length) in proved.below {
                     below

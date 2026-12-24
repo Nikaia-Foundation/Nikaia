@@ -8,6 +8,12 @@ pub struct SvSide {
     pub src: SvSrc,
     pub scale: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSide {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.set) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.src) + nikaia_std::__nikaia_deep_size!(self.scale)
+    }
+}
 
 pub(crate) fn sv_sx_unset() -> SvSide { SvSide { set: false, value: sv_sx_zero(), src: SvSrc::Fact(0), scale: 1 } }
 
@@ -19,6 +25,12 @@ pub struct SvUndo {
     pub upper: bool,
     pub old: SvSide,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvUndo {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.var) + nikaia_std::__nikaia_deep_size!(self.upper) + nikaia_std::__nikaia_deep_size!(self.old)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvPart {
@@ -26,6 +38,12 @@ pub struct SvPart {
     pub num: i64,
     pub scale: i64,
     pub neg: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPart {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.src) + nikaia_std::__nikaia_deep_size!(self.num) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.neg)
+    }
 }
 
 pub(crate) fn sv_side_part(side: &SvSide, upper: bool, weight: i64) -> SvPart { SvPart { src: side.src.clone(), num: weight, scale: side.scale, neg: !upper } }
@@ -37,6 +55,12 @@ pub struct SvImplied {
     pub parts: Vec<SvPart>,
     pub d: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvImplied {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lit) + nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.d)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvLitView {
@@ -45,6 +69,12 @@ pub struct SvLitView {
     pub var: i64,
     pub upper: bool,
     pub value: SvDelta,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvLitView {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.usable) + nikaia_std::__nikaia_deep_size!(self.var) + nikaia_std::__nikaia_deep_size!(self.upper) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub(crate) fn sv_sx_view_unknown() -> SvLitView { SvLitView { known: false, usable: false, var: -1, upper: false, value: sv_sx_zero() } }
@@ -56,6 +86,12 @@ pub struct SvReading {
     pub lower: bool,
     pub value: SvDelta,
     pub scale: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvReading {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.form) + nikaia_std::__nikaia_deep_size!(self.upper) + nikaia_std::__nikaia_deep_size!(self.lower) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.scale)
+    }
 }
 
 pub(crate) fn sv_reading(row: &SvRow, rel: &SvRel) -> Option<SvReading> {
@@ -168,6 +204,12 @@ pub struct SvSimplex {
     pub resumed: i64,
     pub returned: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSimplex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.col_var) + nikaia_std::__nikaia_deep_size!(self.var_col) + nikaia_std::__nikaia_deep_size!(self.var_form) + nikaia_std::__nikaia_deep_size!(self.slack_of) + nikaia_std::__nikaia_deep_size!(self.rows) + nikaia_std::__nikaia_deep_size!(self.basic) + nikaia_std::__nikaia_deep_size!(self.row_of) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.lower) + nikaia_std::__nikaia_deep_size!(self.upper) + nikaia_std::__nikaia_deep_size!(self.undo) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.levels) + nikaia_std::__nikaia_deep_size!(self.marks) + nikaia_std::__nikaia_deep_size!(self.implied) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.touched) + nikaia_std::__nikaia_deep_size!(self.row_dirty) + nikaia_std::__nikaia_deep_size!(self.seen_atoms) + nikaia_std::__nikaia_deep_size!(self.touched_list) + nikaia_std::__nikaia_deep_size!(self.dirty_list) + nikaia_std::__nikaia_deep_size!(self.level_seen) + nikaia_std::__nikaia_deep_size!(self.level_rows) + nikaia_std::__nikaia_deep_size!(self.level_vars) + nikaia_std::__nikaia_deep_size!(self.row_log) + nikaia_std::__nikaia_deep_size!(self.var_log) + nikaia_std::__nikaia_deep_size!(self.redo) + nikaia_std::__nikaia_deep_size!(self.redo_in) + nikaia_std::__nikaia_deep_size!(self.var_atoms) + nikaia_std::__nikaia_deep_size!(self.col_rows) + nikaia_std::__nikaia_deep_size!(self.mark_round) + nikaia_std::__nikaia_deep_size!(self.row_mark) + nikaia_std::__nikaia_deep_size!(self.prop_call) + nikaia_std::__nikaia_deep_size!(self.exam_at) + nikaia_std::__nikaia_deep_size!(self.rb_at) + nikaia_std::__nikaia_deep_size!(self.rb_has) + nikaia_std::__nikaia_deep_size!(self.rb_val) + nikaia_std::__nikaia_deep_size!(self.atom_at) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.bound_at) + nikaia_std::__nikaia_deep_size!(self.row_at) + nikaia_std::__nikaia_deep_size!(self.gcd_at) + nikaia_std::__nikaia_deep_size!(self.gcd_rows) + nikaia_std::__nikaia_deep_size!(self.gcd_row_in) + nikaia_std::__nikaia_deep_size!(self.gcd_vars) + nikaia_std::__nikaia_deep_size!(self.spare) + nikaia_std::__nikaia_deep_size!(self.gcd_var_in) + nikaia_std::__nikaia_deep_size!(self.col_count) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.found_real) + nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.branching) + nikaia_std::__nikaia_deep_size!(self.bland_after) + nikaia_std::__nikaia_deep_size!(self.bland_repeat) + nikaia_std::__nikaia_deep_size!(self.pivot_limit) + nikaia_std::__nikaia_deep_size!(self.pivot_stop) + nikaia_std::__nikaia_deep_size!(self.gcd_test) + nikaia_std::__nikaia_deep_size!(self.cut_kind) + nikaia_std::__nikaia_deep_size!(self.cut_rounds) + nikaia_std::__nikaia_deep_size!(self.cut_depth) + nikaia_std::__nikaia_deep_size!(self.cut_family) + nikaia_std::__nikaia_deep_size!(self.hermite_period) + nikaia_std::__nikaia_deep_size!(self.hermite_turns) + nikaia_std::__nikaia_deep_size!(self.cube) + nikaia_std::__nikaia_deep_size!(self.cube_open) + nikaia_std::__nikaia_deep_size!(self.cube_on) + nikaia_std::__nikaia_deep_size!(self.pausing) + nikaia_std::__nikaia_deep_size!(self.paused) + nikaia_std::__nikaia_deep_size!(self.cube_tries) + nikaia_std::__nikaia_deep_size!(self.cubes) + nikaia_std::__nikaia_deep_size!(self.pivots) + nikaia_std::__nikaia_deep_size!(self.splits) + nikaia_std::__nikaia_deep_size!(self.overflows) + nikaia_std::__nikaia_deep_size!(self.cuts) + nikaia_std::__nikaia_deep_size!(self.gcd_conflicts) + nikaia_std::__nikaia_deep_size!(self.hermites) + nikaia_std::__nikaia_deep_size!(self.hermite_conflicts) + nikaia_std::__nikaia_deep_size!(self.lattice) + nikaia_std::__nikaia_deep_size!(self.lattice_splits) + nikaia_std::__nikaia_deep_size!(self.big_on) + nikaia_std::__nikaia_deep_size!(self.big_fresh) + nikaia_std::__nikaia_deep_size!(self.big_rows) + nikaia_std::__nikaia_deep_size!(self.big_values) + nikaia_std::__nikaia_deep_size!(self.big_work) + nikaia_std::__nikaia_deep_size!(self.big_budget) + nikaia_std::__nikaia_deep_size!(self.resumed) + nikaia_std::__nikaia_deep_size!(self.returned)
+    }
+}
 
 pub(crate) fn sv_simplex(names: Vec<String>) -> SvSimplex { SvSimplex { names, col_var: collections::BTreeMap::new(), var_col: vec![], var_form: vec![], slack_of: collections::BTreeMap::new(), rows: vec![], basic: vec![], row_of: vec![], values: vec![], lower: vec![], upper: vec![], undo: vec![], trail: vec![], levels: vec![], marks: vec![], implied: vec![], held: vec![], views: vec![], touched: vec![], row_dirty: vec![], seen_atoms: 0, touched_list: vec![], dirty_list: vec![], level_seen: vec![], level_rows: vec![], level_vars: vec![], row_log: vec![], var_log: vec![], redo: vec![], redo_in: vec![], var_atoms: vec![], col_rows: vec![], mark_round: 0, row_mark: vec![], prop_call: 0, exam_at: vec![], rb_at: vec![], rb_has: vec![], rb_val: vec![], atom_at: vec![], stamp: 0, bound_at: vec![], row_at: vec![], gcd_at: vec![], gcd_rows: vec![], gcd_row_in: vec![], gcd_vars: vec![], spare: vec![], gcd_var_in: vec![], col_count: vec![], found: collections::BTreeMap::new(), found_real: collections::BTreeMap::new(), reals: vec![], branching: true, bland_after: 64, bland_repeat: 0, pivot_limit: 100000, pivot_stop: 9223372036854775807i64, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_depth: 0, cut_family: String::from("gomory"), hermite_period: 1, hermite_turns: 0, cube: false, cube_open: false, cube_on: false, pausing: false, paused: vec![], cube_tries: 0, cubes: 0, pivots: 0, splits: 0, overflows: 0, cuts: 0, gcd_conflicts: 0, hermites: 0, hermite_conflicts: 0, lattice: vec![], lattice_splits: 0, big_on: false, big_fresh: false, big_rows: vec![], big_values: vec![], big_work: 0, big_budget: 50000000, resumed: 0, returned: 0 } }
 
@@ -247,6 +289,12 @@ pub struct SvMult {
     pub sources: Vec<SvSrc>,
     pub ms: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvMult {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.ms)
+    }
+}
 
 pub(crate) fn sv_sx_multipliers(parts: &[SvPart]) -> Option<SvMult> {
     let mut common: i64 = 1;
@@ -284,11 +332,23 @@ pub(crate) struct SvBigRow {
     pub(crate) cols: Vec<i64>,
     pub(crate) ks: Vec<bigint::BigInt>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBigRow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cols) + nikaia_std::__nikaia_deep_size!(self.ks)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvBigMade {
     pub(crate) row: SvBigRow,
     pub(crate) work: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBigMade {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.row) + nikaia_std::__nikaia_deep_size!(self.work)
+    }
 }
 
 pub(crate) fn sv_big_find(x: &SvBigRow, v: i64) -> i64 {
@@ -1810,6 +1870,12 @@ pub struct SvActive {
     pub side: SvSide,
     pub upper: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvActive {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.side) + nikaia_std::__nikaia_deep_size!(self.upper)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvGomory {
@@ -1818,11 +1884,23 @@ pub struct SvGomory {
     pub upper: bool,
     pub beta: SvRat,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvGomory {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.var) + nikaia_std::__nikaia_deep_size!(self.side) + nikaia_std::__nikaia_deep_size!(self.upper) + nikaia_std::__nikaia_deep_size!(self.beta)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvGmi {
     pub lit: u32,
     pub clause: SvClause,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvGmi {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lit) + nikaia_std::__nikaia_deep_size!(self.clause)
+    }
 }
 
 pub(crate) fn sv_sx_weighted(side: &SvSide, upper: bool, w: &SvRat) -> Option<SvPart> { Some(SvPart { src: side.src.clone(), num: w.num, scale: match side.scale.checked_mul(w.den) { Some(__nikaia_value) => __nikaia_value, None => return None }, neg: !upper }) }
@@ -2420,12 +2498,24 @@ pub(crate) struct SvBranch {
     pub(crate) level: i64,
     pub(crate) refuted: Vec<SvClause>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBranch {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.split) + nikaia_std::__nikaia_deep_size!(self.side) + nikaia_std::__nikaia_deep_size!(self.level) + nikaia_std::__nikaia_deep_size!(self.refuted)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum SvStaged {
     Answer(SvChecked),
     Big(i64, bool),
     Small(i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvStaged {
+    fn heap(&self) -> usize {
+        match self { Self::Answer(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Big(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Small(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -2434,12 +2524,24 @@ pub enum SvPivoted {
     Ended(SvChecked),
     Left,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPivoted {
+    fn heap(&self) -> usize {
+        match self { Self::Done => 0, Self::Ended(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Left => 0 }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvViolation {
     pub row: i64,
     pub var: i64,
     pub below: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvViolation {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.row) + nikaia_std::__nikaia_deep_size!(self.var) + nikaia_std::__nikaia_deep_size!(self.below)
+    }
 }
 
 pub(crate) fn sv_cube_round(x: &SvDelta) -> Option<i64> {

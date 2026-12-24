@@ -174,11 +174,23 @@ pub(crate) struct ExtReach {
     pub(crate) kind: String,
     pub(crate) call: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ExtReach {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.call)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ExtWalk {
     pub(crate) visited: collections::BTreeSet<String>,
     pub(crate) built: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ExtWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.visited) + nikaia_std::__nikaia_deep_size!(self.built)
+    }
 }
 
 pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, triple: &str) -> Vec<CheckFinding> {

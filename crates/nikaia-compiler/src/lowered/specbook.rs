@@ -8,6 +8,12 @@ pub struct SpecBlock {
     pub discusses_a_refusal: bool,
     pub sketch: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpecBlock {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.discusses_a_refusal) + nikaia_std::__nikaia_deep_size!(self.sketch)
+    }
+}
 
 pub fn blocks_in(text: &str) -> Vec<SpecBlock> {
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -58,6 +64,12 @@ pub fn is_a_sketch(code: &str) -> bool {
 pub struct Reading {
     pub name: String,
     pub source: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reading {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.source)
+    }
 }
 
 pub fn readings(code: &str) -> Vec<Reading> {
@@ -152,6 +164,12 @@ pub struct SpecReached {
     pub stage: i64,
     pub codes: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpecReached {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stage) + nikaia_std::__nikaia_deep_size!(self.codes)
+    }
+}
 
 pub trait SpecHost {
     fn reach(&self, source: &str) -> SpecReached;
@@ -162,6 +180,12 @@ pub struct SpecBest {
     pub stage: i64,
     pub reading: String,
     pub codes: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpecBest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stage) + nikaia_std::__nikaia_deep_size!(self.reading) + nikaia_std::__nikaia_deep_size!(self.codes)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -186,6 +210,12 @@ pub struct SpecLine {
     pub sketch: bool,
     pub codes: Vec<String>,
     pub code: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpecLine {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.stage) + nikaia_std::__nikaia_deep_size!(self.reading) + nikaia_std::__nikaia_deep_size!(self.discusses_a_refusal) + nikaia_std::__nikaia_deep_size!(self.sketch) + nikaia_std::__nikaia_deep_size!(self.codes) + nikaia_std::__nikaia_deep_size!(self.code)
+    }
 }
 
 pub fn specbook_report(lines: &[SpecLine]) -> String {

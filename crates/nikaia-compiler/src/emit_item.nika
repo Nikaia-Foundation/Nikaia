@@ -138,6 +138,12 @@ fn emit_item_receiver(given: ref Receiver?) -> String {
 	return "self"
 }
 
+/// The heap of a value (`DeepSize`): its parts summed, nothing where it has
+/// none.
+fn emit_item_summed(parts: ref Vec[String]) -> String {
+	return if parts.is_empty() { "0" } else { parts.join(" + ") }
+}
+
 impl EmitState {
 	/// The names the input lifetime reaches a function through, at a method's offset.
 	fn emit_item_carries(ref self, at: i64) -> collections::BTreeSet[String] {
@@ -491,7 +497,7 @@ impl EmitState {
 				out.push("}\n")
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
 				// each variant's fields, walked where their type has `DeepSize`.
-				if !self.is_std && !variants.is_empty() {
+				if !variants.is_empty() {
 					let mut arms: Vec[String] = []
 					for variant in variants {
 						let vname = escaped_name(emit_text(world, variant.name))
@@ -502,19 +508,19 @@ impl EmitState {
 								let mut walked: Vec[String] = []
 								for i in 0..<types.len() {
 									bound.push(f"f{i}")
-									walked.push(f" + nikaia_std::__nikaia_deep_size!(*f{i})")
+									walked.push(f"nikaia_std::__nikaia_deep_size!(*f{i})")
 								}
-								arms.push(f"Self::{vname}({bound.join(", ")}) => 0{walked.join("")}")
+								arms.push(f"Self::{vname}({bound.join(", ")}) => {emit_item_summed(walked)}")
 							},
 							VariantFields::Named(fields) => {
 								let mut bound: Vec[String] = []
 								let mut walked: Vec[String] = []
 								for f in fields {
 									let n = escaped_name(emit_text(world, f.name))
-									walked.push(f" + nikaia_std::__nikaia_deep_size!(*{n})")
+									walked.push(f"nikaia_std::__nikaia_deep_size!(*{n})")
 									bound.push(n)
 								}
-								arms.push(f"Self::{vname} {{ {bound.join(", ")} }} => 0{walked.join("")}")
+								arms.push(f"Self::{vname} {{ {bound.join(", ")} }} => {emit_item_summed(walked)}")
 							},
 						}
 					}
@@ -678,37 +684,36 @@ impl EmitState {
 				}
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
 				// each field, walked where its type has `DeepSize`; a closure or
-				// a Rust-owned type counts its own size only.
-				if !self.is_std {
-					let mut declared: Vec[String] = []
-					let mut applied: Vec[String] = []
-					if self.borrowing.contains(text) {
-						declared.push("'a")
-						applied.push("'a")
-						let mut more = 1
-						while more < slots.len() {
-							declared.push(f"'a{more}")
-							applied.push(f"'a{more}")
-							more += 1
-						}
+				// a Rust-owned type counts its own size only. A type of `std` or of the
+				// toolchain has it too (#4699): a program puts one into a `Locked`.
+				let mut declared: Vec[String] = []
+				let mut applied: Vec[String] = []
+				if self.borrowing.contains(text) {
+					declared.push("'a")
+					applied.push("'a")
+					let mut more = 1
+					while more < slots.len() {
+						declared.push(f"'a{more}")
+						applied.push(f"'a{more}")
+						more += 1
 					}
-					for g in generics {
-						declared.push(self.emit_item_bounded(world, walk, host, g))
-						applied.push(escaped_name(world.words.resolve(g.name)))
-					}
-					for s in emit_seeds_declared(0, hidden, false) {
-						declared.push(s)
-					}
-					for s in emit_seeds_applied(0, hidden) {
-						applied.push(s)
-					}
-					let mut walked: String = "0"
-					for f in fields {
-						walked = f"{walked} + nikaia_std::__nikaia_deep_size!(self.{escaped_name(emit_text(world, f.name))})"
-					}
-					out.push(test_gate)
-					out.push(f"#[automatically_derived]\nimpl{emit_angled(declared)} nikaia_std::block::DeepSize for {escaped_name(text)}{emit_angled(applied)} {{\n    fn heap(&self) -> usize {{\n        {walked}\n    }}\n}}\n")
 				}
+				for g in generics {
+					declared.push(self.emit_item_bounded(world, walk, host, g))
+					applied.push(escaped_name(world.words.resolve(g.name)))
+				}
+				for s in emit_seeds_declared(0, hidden, false) {
+					declared.push(s)
+				}
+				for s in emit_seeds_applied(0, hidden) {
+					applied.push(s)
+				}
+				let mut walked: Vec[String] = []
+				for f in fields {
+					walked.push(f"nikaia_std::__nikaia_deep_size!(self.{escaped_name(emit_text(world, f.name))})")
+				}
+				out.push(test_gate)
+				out.push(f"#[automatically_derived]\nimpl{emit_angled(declared)} nikaia_std::block::DeepSize for {escaped_name(text)}{emit_angled(applied)} {{\n    fn heap(&self) -> usize {{\n        {emit_item_summed(walked)}\n    }}\n}}\n")
 			},
 			Item::Fn { name, .. } => {
 				if self.emit_item_built(world, name) {

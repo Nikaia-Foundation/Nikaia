@@ -3205,6 +3205,11 @@ pub struct Explain {
     pub races: bool,
     /// #3666's report: each syntax construct a file uses, with its line.
     pub constructs: bool,
+    /// ADR-termination-v1 D4's report: every loop and recursion, and whether
+    /// a measure shows it ends.
+    pub terminates: bool,
+    /// Its addition of 2026-12-22: every function's recursion depth, by class.
+    pub stack: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
@@ -3237,6 +3242,8 @@ impl Explain {
             self.trust,
             self.order_free,
             self.constructs,
+            self.terminates,
+            self.stack,
             self.races
                 .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
@@ -3298,6 +3305,12 @@ pub fn explain_keeping(
         }
         false => Vec::new(),
     };
+    // **Whole-program reports, made once** (ADR-termination-v1, #1577): over
+    // the program's own files; another package's functions are a library's.
+    let recursion = match want.terminates || want.stack {
+        true => recursion_reports(program, reads, &newly, [want.terminates, want.stack]),
+        false => crate::RecursionReports::none(),
+    };
     let host = ExplainHost {
         program,
         settings,
@@ -3306,6 +3319,7 @@ pub fn explain_keeping(
         newly,
         kept: RefCell::new(BTreeMap::new()),
         tethers,
+        recursion,
     };
     // A failed write of the report is an error (ADR-392).
     project_check::project_check_explain(&host, want.comptime, &kinds)
@@ -3327,6 +3341,8 @@ struct ExplainHost<'a> {
     kept: RefCell<BTreeMap<usize, check::Checked>>,
     /// Each unit's `--tethers` report, made ahead in parallel (#3112).
     tethers: Vec<String>,
+    /// Each unit's `--terminates` and `--stack` reports, made ahead.
+    recursion: crate::RecursionReports,
 }
 
 /// The check's walk of unit `at`, the other units beside it.
@@ -3350,6 +3366,48 @@ fn propagation_of(
         reads,
         package,
     )
+}
+
+/// `--terminates` and `--stack` of the program's own units, the text of each
+/// by its place; a dependency's is empty.
+fn recursion_reports(
+    program: &modules::Program,
+    reads: &assets::Reads,
+    newly: &check::Newly,
+    asked: [bool; 2],
+) -> crate::RecursionReports {
+    let own: Vec<usize> = (0..program.units.len())
+        .filter(|at| program.units[*at].package.is_none())
+        .collect();
+    let units: Vec<&crate::parser::Parsed> =
+        program.units.iter().map(|unit| &unit.parsed).collect();
+    let order: Vec<usize> = (0..own.len()).collect();
+    let checked = crate::proofs::in_parallel(&order, None, |k| {
+        check::check_against(
+            units[own[k]],
+            &units,
+            &program.contracts,
+            crate::contracts::std_ledger(),
+            &BTreeSet::new(),
+            newly,
+            reads,
+        )
+    });
+    let said = crate::recursion_report::reports(
+        &own.iter().map(|at| units[*at]).collect::<Vec<_>>(),
+        &own.iter()
+            .map(|at| program.units[*at].source.as_str())
+            .collect::<Vec<_>>(),
+        &own.iter()
+            .map(|at| program.units[*at].path.display().to_text())
+            .collect::<Vec<_>>(),
+        &checked,
+        &program.contracts,
+        crate::contracts::std_ledger(),
+        asked,
+    );
+    let own: Vec<i64> = own.into_iter().map(|at| at as i64).collect();
+    said.placed(&own, units.len() as i64)
 }
 
 /// `--tethers` of unit `at`: what the analysis solved, then each give and
@@ -3441,6 +3499,8 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
+            "terminates" => self.recursion.terminates[at as usize].clone(),
+            "stack" => self.recursion.stack[at as usize].clone(),
             // What the check's walk recorded, handed through as it is
             // (ADR-races-v1 D8, ADR-platform-layer-v1).
             "order-free" => self.propagation(at as usize).order_free_report(),

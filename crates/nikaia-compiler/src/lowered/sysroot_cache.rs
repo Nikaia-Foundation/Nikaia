@@ -137,6 +137,12 @@ pub struct SysrootDeclared {
     pub names: Vec<String>,
     pub text: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.text)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SysrootNames {
@@ -146,6 +152,12 @@ pub struct SysrootNames {
     pub word_ids: collections::BTreeMap<String, i64>,
     pub word_decls: Vec<Vec<i64>>,
     pub decl_words: Vec<Vec<i64>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootNames {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.digests) + nikaia_std::__nikaia_deep_size!(self.word_ids) + nikaia_std::__nikaia_deep_size!(self.word_decls) + nikaia_std::__nikaia_deep_size!(self.decl_words)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -651,6 +663,12 @@ pub struct SysrootKeptLedger {
     pub provenance: Provenance,
     pub found: Vec<(String, String)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootKeptLedger {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ledger) + nikaia_std::__nikaia_deep_size!(self.provenance) + nikaia_std::__nikaia_deep_size!(self.found)
+    }
+}
 
 pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(String, String)]) -> Option<String> {
     let mut by_value: String = String::from("");
@@ -759,6 +777,12 @@ pub struct SysrootPhases {
     pub(crate) last: Option<time::Instant>,
     pub(crate) totals: Vec<(String, time::Duration)>,
     pub(crate) files: Vec<(String, String, time::Duration)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootPhases {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.totals) + nikaia_std::__nikaia_deep_size!(self.files)
+    }
 }
 
 pub fn sysroot_phases_from_env() -> SysrootPhases {

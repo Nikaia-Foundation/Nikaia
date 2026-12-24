@@ -41,6 +41,12 @@ pub struct SvEgraph {
     pub merges: i64,
     pub congruences: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEgraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.func) + nikaia_std::__nikaia_deep_size!(self.arg_at) + nikaia_std::__nikaia_deep_size!(self.arg_len) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.rep) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.size) + nikaia_std::__nikaia_deep_size!(self.pf_parent) + nikaia_std::__nikaia_deep_size!(self.pf_reason) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.eqs) + nikaia_std::__nikaia_deep_size!(self.neqs) + nikaia_std::__nikaia_deep_size!(self.eq_atom) + nikaia_std::__nikaia_deep_size!(self.eq_x) + nikaia_std::__nikaia_deep_size!(self.eq_y) + nikaia_std::__nikaia_deep_size!(self.neq_lit) + nikaia_std::__nikaia_deep_size!(self.neq_x) + nikaia_std::__nikaia_deep_size!(self.neq_y) + nikaia_std::__nikaia_deep_size!(self.sig) + nikaia_std::__nikaia_deep_size!(self.tr_kind) + nikaia_std::__nikaia_deep_size!(self.tr_a) + nikaia_std::__nikaia_deep_size!(self.tr_b) + nikaia_std::__nikaia_deep_size!(self.tr_c) + nikaia_std::__nikaia_deep_size!(self.tr_d) + nikaia_std::__nikaia_deep_size!(self.tr_e) + nikaia_std::__nikaia_deep_size!(self.tr_f) + nikaia_std::__nikaia_deep_size!(self.tr_g) + nikaia_std::__nikaia_deep_size!(self.tr_key) + nikaia_std::__nikaia_deep_size!(self.pend_a) + nikaia_std::__nikaia_deep_size!(self.pend_b) + nikaia_std::__nikaia_deep_size!(self.pend_r) + nikaia_std::__nikaia_deep_size!(self.implied) + nikaia_std::__nikaia_deep_size!(self.conflict) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.merges) + nikaia_std::__nikaia_deep_size!(self.congruences)
+    }
+}
 
 pub fn sv_egraph() -> SvEgraph { SvEgraph { func: vec![], arg_at: vec![], arg_len: vec![], args: vec![], rep: vec![], next: vec![], size: vec![], pf_parent: vec![], pf_reason: vec![], uses: vec![], eqs: vec![], neqs: vec![], eq_atom: vec![], eq_x: vec![], eq_y: vec![], neq_lit: vec![], neq_x: vec![], neq_y: vec![], sig: collections::BTreeMap::new(), tr_kind: vec![], tr_a: vec![], tr_b: vec![], tr_c: vec![], tr_d: vec![], tr_e: vec![], tr_f: vec![], tr_g: vec![], tr_key: vec![], pend_a: vec![], pend_b: vec![], pend_r: vec![], implied: vec![], conflict: -1, stamp: 0, seen: vec![], merges: 0, congruences: 0 } }
 

@@ -20,6 +20,12 @@ pub(crate) struct CheckWalksTask {
     pub(crate) repeats: bool,
     pub(crate) again: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksTask {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.until) + nikaia_std::__nikaia_deep_size!(self.operations) + nikaia_std::__nikaia_deep_size!(self.untouched) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.repeats) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
+}
 
 pub(crate) fn check_walks_tasks_in<'a>(state: &CheckState, block: &'a Block, group: i64, out: &mut Vec<&'a Expr>) {
     for stmt in block.stmts.iter() {
@@ -44,6 +50,12 @@ pub(crate) fn check_walks_tasks_in<'a>(state: &CheckState, block: &'a Block, gro
 pub(crate) struct CheckWalksWindow {
     pub(crate) span: Span,
     pub(crate) until: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksWindow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.until)
+    }
 }
 
 pub(crate) fn check_walks_the_child(expr: &Expr, id: u32) -> Option<bool> {
@@ -302,11 +314,23 @@ pub(crate) struct CheckWalksHandle {
     pub(crate) file: Reached,
     pub(crate) append: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksHandle {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.append)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckWalksOpened {
     pub(crate) operation: Operation,
     pub(crate) handle: CheckWalksHandle,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksOpened {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.operation) + nikaia_std::__nikaia_deep_size!(self.handle)
+    }
 }
 
 #[inline(always)]
@@ -465,6 +489,12 @@ pub(crate) enum CheckWalksDoor {
     NotADoor,
     Door(Operation),
     Unaccounted,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksDoor {
+    fn heap(&self) -> usize {
+        match self { Self::NotADoor => 0, Self::Door(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unaccounted => 0 }
+    }
 }
 
 pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {

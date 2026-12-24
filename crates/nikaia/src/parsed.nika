@@ -63,6 +63,8 @@ pub struct Parsed {
 	/// files** (#1581): read at the first walk that has it beside, once the
 	/// tree is final (ADR-once-field-v1).
 	bounds_beside: lock::Once[compiler::BoundsBeside],
+	/// What this file's proofs were handed and hold (`bounds_run.nika`).
+	pub bounds: BoundsHeld,
 	/// **The next id this file has not given** (ADR-340 D1): where a hole
 	/// parsed later goes on, so no two nodes of the file share one; a lock,
 	/// because a hole's nodes take a run of numbers together.
@@ -173,13 +175,15 @@ impl Parsed {
 				weights: weighed,
 				copied_from: library,
 				// Where the package lies, what a refusal says, what is read on
-				// the way and the rules whose copies already stand in the tree:
-				// no walk's answer.
+				// the way, what its proofs were handed (`bounds_walk_key` hashes
+				// that) and the rules whose copies already stand in the tree: no
+				// walk's answer.
 				package_root: _,
 				refused_moves: _,
 				holes: _,
 				kept_calls: _,
 				bounds_beside: _,
+				bounds: _,
 				next_id: _,
 				typed_rules: _,
 				comments: _,

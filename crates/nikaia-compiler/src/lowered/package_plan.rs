@@ -7,11 +7,23 @@ pub struct BoundsPlan {
     pub finding: Vec<i64>,
     pub proved: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.proving) + nikaia_std::__nikaia_deep_size!(self.finding) + nikaia_std::__nikaia_deep_size!(self.proved)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsHanded {
     pub foreign: Vec<DerivedFunction>,
     pub returns: collections::BTreeMap<String, BoundsReturns>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsHanded {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.returns)
+    }
 }
 
 pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::InternerContext) -> Vec<String> {

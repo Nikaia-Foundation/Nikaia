@@ -783,7 +783,12 @@ impl EmitState {
 			// without `mut` is kept by the walk and moved into it.
 			let key = node_key(input)
 			if self.facts.reborrowed_stream_entries.contains(key) {
-				out.push("match &mut *")
+				// A lambda's `mut` parameter is written `*s` already.
+				let changed = match input {
+					Expr::Variable(name, _) => scope.changed.contains(name),
+					else => false,
+				}
+				out.push(if changed { "match &mut " } else { "match &mut *" })
 				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
 				out.push(" { __wg_stream => { ")
 			} else if self.facts.moved_stream_entries.contains(key) {

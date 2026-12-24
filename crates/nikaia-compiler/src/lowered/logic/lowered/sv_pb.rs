@@ -15,12 +15,24 @@ pub struct SvPbStats {
     pub visits: i64,
     pub reasons: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPbStats {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constraints) + nikaia_std::__nikaia_deep_size!(self.propagations) + nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.cuts) + nikaia_std::__nikaia_deep_size!(self.fallbacks) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.clause_reasons) + nikaia_std::__nikaia_deep_size!(self.too_large) + nikaia_std::__nikaia_deep_size!(self.deleted) + nikaia_std::__nikaia_deep_size!(self.visits) + nikaia_std::__nikaia_deep_size!(self.reasons)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvPbForm {
     pub(crate) lits: Vec<u32>,
     pub(crate) coefs: Vec<i64>,
     pub(crate) degree: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPbForm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.coefs) + nikaia_std::__nikaia_deep_size!(self.degree)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -72,6 +84,12 @@ pub struct SvPb {
     pub(crate) plan_degree: i64,
     pub(crate) plan_steps: Vec<i64>,
     pub stats: SvPbStats,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPb {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.cuts) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.size) + nikaia_std::__nikaia_deep_size!(self.degree) + nikaia_std::__nikaia_deep_size!(self.slack) + nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.src) + nikaia_std::__nikaia_deep_size!(self.sign) + nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.coefs) + nikaia_std::__nikaia_deep_size!(self.by_coef) + nikaia_std::__nikaia_deep_size!(self.implied) + nikaia_std::__nikaia_deep_size!(self.level_n) + nikaia_std::__nikaia_deep_size!(self.level_sum) + nikaia_std::__nikaia_deep_size!(self.level_most) + nikaia_std::__nikaia_deep_size!(self.level_touched) + nikaia_std::__nikaia_deep_size!(self.learned) + nikaia_std::__nikaia_deep_size!(self.glue) + nikaia_std::__nikaia_deep_size!(self.used) + nikaia_std::__nikaia_deep_size!(self.occ) + nikaia_std::__nikaia_deep_size!(self.occ_k) + nikaia_std::__nikaia_deep_size!(self.watch_from) + nikaia_std::__nikaia_deep_size!(self.wide) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.full) + nikaia_std::__nikaia_deep_size!(self.epoch) + nikaia_std::__nikaia_deep_size!(self.watched) + nikaia_std::__nikaia_deep_size!(self.watch_k) + nikaia_std::__nikaia_deep_size!(self.watch_at) + nikaia_std::__nikaia_deep_size!(self.watch_c) + nikaia_std::__nikaia_deep_size!(self.nn_lit) + nikaia_std::__nikaia_deep_size!(self.nn_k) + nikaia_std::__nikaia_deep_size!(self.col_var) + nikaia_std::__nikaia_deep_size!(self.col_low) + nikaia_std::__nikaia_deep_size!(self.pos) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.pending) + nikaia_std::__nikaia_deep_size!(self.conflict) + nikaia_std::__nikaia_deep_size!(self.plan_k) + nikaia_std::__nikaia_deep_size!(self.plan_in) + nikaia_std::__nikaia_deep_size!(self.plan_vars) + nikaia_std::__nikaia_deep_size!(self.plan_degree) + nikaia_std::__nikaia_deep_size!(self.plan_steps) + nikaia_std::__nikaia_deep_size!(self.stats)
+    }
 }
 
 pub(crate) fn sv_pb() -> SvPb { SvPb { on: false, cuts: false, whole: false, through: false, start: vec![], size: vec![], degree: vec![], slack: vec![], most: vec![], src: vec![], sign: vec![], lits: vec![], coefs: vec![], by_coef: vec![], implied: vec![], level_n: vec![], level_sum: vec![], level_most: vec![], level_touched: vec![], learned: vec![], glue: vec![], used: vec![], occ: vec![], occ_k: vec![], watch_from: 1048576, wide: vec![], next: vec![], full: vec![], epoch: 0, watched: vec![], watch_k: vec![], watch_at: vec![], watch_c: vec![], nn_lit: vec![], nn_k: vec![], col_var: vec![], col_low: vec![], pos: vec![], head: 0, pending: vec![], conflict: -1, plan_k: vec![], plan_in: vec![], plan_vars: vec![], plan_degree: 0, plan_steps: vec![], stats: SvPbStats { constraints: 0, propagations: 0, conflicts: 0, cuts: 0, fallbacks: 0, steps: 0, clause_reasons: 0, too_large: 0, deleted: 0, visits: 0, reasons: 0 } } }
