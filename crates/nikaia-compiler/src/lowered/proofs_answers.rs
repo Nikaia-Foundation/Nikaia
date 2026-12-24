@@ -513,10 +513,9 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
         logic::sv_count("book.unrecorded");
         return ProofsAsked::Unknown;
     }
-    let mut digest = String::new();
-    if normal.is_none() && walk && t.book.is_some() {
-        digest = nikaia_std::block::Text::from(hash::sha256_base85n(&written.bytes().collect::<Vec<_>>()));
-        let again = proofs_named_again(t, &written, &digest);
+    let naming = normal.is_none() && walk && t.book.is_some();
+    if naming {
+        let again = proofs_named_again(t, &written);
         if again.is_some() {
             logic::sv_count("book.named");
             return nikaia_std::index::or(again, || ProofsAsked::Unknown);
@@ -524,28 +523,28 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
     }
     if normal.is_none() { logic::sv_count("book.normalised"); }
     let held = nikaia_std::index::or(normal, || proofs_normal(arena, facts, goal).into());
-    if !digest.is_empty() { proofs_named_keep(t, &digest, &held.key); }
+    if naming { proofs_named_keep(t, &written, &held.key); }
     let asked = proofs_ask_normal(t, &written, &held.normal, &held.key, walk, search).await;
     if (t.normals.len() as i64) >= PROOFS_NORMALS { t.normals.clear(); }
     t.normals.insert(written, held);
     asked
 }
 
-pub(crate) fn proofs_named_keep(t: &mut ProofsThread, digest: &str, key: &str) {
+pub(crate) fn proofs_named_keep(t: &mut ProofsThread, written: &str, key: &str) {
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
-    if book.beneath.named.contains_key(nikaia_std::index::as_text(&digest)) { return; }
+    if book.beneath.named.contains_key(nikaia_std::index::as_text(&written)) { return; }
     if (book.named.len() as i64) >= PROOFS_ANSWERED { book.named.clear(); }
-    book.named.insert(nikaia_std::block::Text::from(digest.to_string()), nikaia_std::block::Text::from(key.to_string()));
+    book.named.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string()));
 }
 
-pub(crate) fn proofs_named_again(t: &mut ProofsThread, written: &str, digest: &str) -> Option<ProofsAsked> {
+pub(crate) fn proofs_named_again(t: &mut ProofsThread, written: &str) -> Option<ProofsAsked> {
     let mut key = String::new();
     let mut entry: Option<ProofsEntry> = None;
     let mut asked = ProofsAsked::Unknown;
     let mut decided = false;
     {
         let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        key = if book.named.contains_key(nikaia_std::index::as_text(&digest)) { nikaia_std::block::Text::from(match book.named.get(nikaia_std::index::as_text(&digest)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()) } else { nikaia_std::block::Text::from(match book.beneath.named.get(nikaia_std::index::as_text(&digest)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()) };
+        key = if book.named.contains_key(nikaia_std::index::as_text(&written)) { nikaia_std::block::Text::from(match book.named.get(nikaia_std::index::as_text(&written)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()) } else { nikaia_std::block::Text::from(match book.beneath.named.get(nikaia_std::index::as_text(&written)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()) };
         entry = proofs_book_entry(book, &key);
         if entry.is_none() {
             let cheap = if book.cheap.contains_key(nikaia_std::index::as_text(&key)) { match book.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None } } else { match book.beneath.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None } };
@@ -1234,7 +1233,7 @@ pub fn proofs_book_for_worker(book: &ProofsBook) -> ProofsBook {
     let mut cheap = book.beneath.cheap.copy_owned();
     for (key, answer) in book.cheap.iter() { cheap.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
     let mut named = book.beneath.named.copy_owned();
-    for (digest, key) in book.named.iter() { named.insert(nikaia_std::block::Text::from(digest.to_string()), nikaia_std::block::Text::from(key.to_string())); }
+    for (written, key) in book.named.iter() { named.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string())); }
     let mut judged = book.beneath.judged.copy_owned();
     for (key, answer) in book.judged.iter() { judged.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
     ProofsBook { entries: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), searched: 0, searched_at: collections::BTreeSet::new(), invariants: collections::BTreeMap::new(), used: collections::BTreeSet::new(), root: match book.root.as_ref() {
@@ -1281,7 +1280,7 @@ pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
     for place in part.used.iter() { into.used.insert(nikaia_std::block::Text::from(place.to_string())); }
     for trace in part.traced.iter() { into.traced.insert(nikaia_std::block::Text::from(trace.to_string())); }
     for (key, answer) in part.cheap.iter() { into.cheap.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
-    for (digest, key) in part.named.iter() { into.named.insert(nikaia_std::block::Text::from(digest.to_string()), nikaia_std::block::Text::from(key.to_string())); }
+    for (written, key) in part.named.iter() { into.named.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string())); }
     for (key, answer) in part.judged.iter() { into.judged.insert(nikaia_std::block::Text::from(key.to_string()), answer.clone()); }
 }
 

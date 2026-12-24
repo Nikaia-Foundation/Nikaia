@@ -1922,7 +1922,7 @@ pub(crate) fn bounding_near_of<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
         let v = *v;
         if v >= 0 && v < defined.len() as i64 {
             let seen: i64 = *unsafe { nikaia_std::proven::read(&defined, (v) as usize) };
-            if seen < 2147483647 { { let __nikaia_stored = seen + 1; unsafe { nikaia_std::proven::write(&mut defined, (v) as usize, __nikaia_stored) }; } }
+            if seen < 2147483647 { { let __nikaia_stored = seen.wrapping_add(1); unsafe { nikaia_std::proven::write(&mut defined, (v) as usize, __nikaia_stored) }; } }
         }
     }
     BoundsNear { facts: facts.facts.copy_owned(), stamp, unread: unread_names, held, names, starts, lone, first, next, reads, many, defined }

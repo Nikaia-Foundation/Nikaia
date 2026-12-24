@@ -3649,7 +3649,7 @@ fn bounding_near_of(walk: ref BoundsWalk, facts: ref BoundsFacts) -> BoundsNear 
 		if v >= 0 && v < defined.len() {
 			let seen = defined[v]
 			if seen < 2147483647 {
-				defined[v] = seen + 1
+				defined[v] = seen.wrapping_add(1)
 			}
 		}
 	}

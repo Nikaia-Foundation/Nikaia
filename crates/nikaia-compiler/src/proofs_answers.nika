@@ -146,8 +146,8 @@ pub struct ProofsBook {
 	/// on their shelf instead of solving it again. Never written to the file.
 	/// Of a worker, only what is not on its shelf.
 	pub cheap: collections::BTreeMap[String, ProofsSearch],
-	/// **The key of each question a walk asked, by the SHA-256 of its text**
-	/// (#3399): two questions written alike have one normal form, so one
+	/// **The key of each question a walk asked, by its text** (#3399): two
+	/// questions written alike have one normal form, so one
 	/// asked again, by this worker or in an earlier pass, is answered by
 	/// what its key came to, not normalised again. Held as `cheap` is.
 	pub named: collections::BTreeMap[String, String],
@@ -868,10 +868,9 @@ fn proofs_ask_as(
 		logic::sv_count("book.unrecorded")
 		return ProofsAsked::Unknown
 	}
-	let mut digest = String()
-	if normal == null && walk && t.book != null {
-		digest = hash::sha256_base85n(written.bytes().collect())
-		let again = proofs_named_again(t, written, digest)
+	let naming = normal == null && walk && t.book != null
+	if naming {
+		let again = proofs_named_again(t, written)
 		if again != null {
 			logic::sv_count("book.named")
 			return again ?? ProofsAsked::Unknown
@@ -881,8 +880,8 @@ fn proofs_ask_as(
 		logic::sv_count("book.normalised")
 	}
 	let held = normal ?? proofs_normal(arena, facts, goal)
-	if !digest.is_empty() {
-		proofs_named_keep(t, digest, held.key)
+	if naming {
+		proofs_named_keep(t, written, held.key)
 	}
 	let asked = proofs_ask_normal(t, written, held.normal, held.key, walk, search)
 	if t.normals.len() >= PROOFS_NORMALS {
@@ -892,38 +891,37 @@ fn proofs_ask_as(
 	return asked
 }
 
-/// The key of the question whose text has the digest `digest`, kept
-/// (`ProofsBook.named`).
-fn proofs_named_keep(mut t: ProofsThread, digest: String, key: String) {
+/// The key of the question written `written`, kept (`ProofsBook.named`).
+fn proofs_named_keep(mut t: ProofsThread, written: String, key: String) {
 	let mut book = t.book ?? return
-	if book.beneath.named.contains_key(digest) {
+	if book.beneath.named.contains_key(written) {
 		return
 	}
 	if book.named.len() >= PROOFS_ANSWERED {
 		book.named.clear()
 	}
-	book.named.insert(digest.clone(), key.clone())
+	book.named.insert(written.clone(), key.clone())
 }
 
-/// **A walk's question whose text was asked before** (#3399), by the digest
-/// of its text (`ProofsBook.named`): what the book's entry for its key came
+/// **A walk's question whose text was asked before** (#3399,
+/// `ProofsBook.named`): what the book's entry for its key came
 /// to where that entry was checked, or what the cheap tier decided where
 /// the book holds none, marked in the trail as [`proofs_ask_normal`] marks
 /// it. A walk asks only whether a question is proved, so one the cheap tier
 /// refutes is not proved, without its model. Null, with nothing done, where
 /// neither is known, and where the question is open: its search needs the
 /// normal form.
-fn proofs_named_again(mut t: ProofsThread, written: String, digest: String) -> ProofsAsked? {
+fn proofs_named_again(mut t: ProofsThread, written: String) -> ProofsAsked? {
 	let mut key = String()
 	let mut entry: ProofsEntry? = null
 	let mut asked = ProofsAsked::Unknown
 	let mut decided = false
 	{
 		let book = t.book ?? return null
-		key = if book.named.contains_key(digest) {
-			(book.named.get(digest) ?? return null).clone()
+		key = if book.named.contains_key(written) {
+			(book.named.get(written) ?? return null).clone()
 		} else {
-			(book.beneath.named.get(digest) ?? return null).clone()
+			(book.beneath.named.get(written) ?? return null).clone()
 		}
 		entry = proofs_book_entry(book, key)
 		if entry == null {
@@ -1948,8 +1946,8 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 		cheap.insert(key.clone(), answer.clone())
 	}
 	let mut named = book.beneath.named.clone()
-	for (digest, key) in book.named.iter() {
-		named.insert(digest.clone(), key.clone())
+	for (written, key) in book.named.iter() {
+		named.insert(written.clone(), key.clone())
 	}
 	let mut judged = book.beneath.judged.clone()
 	for (key, answer) in book.judged.iter() {
@@ -2056,8 +2054,8 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for (key, answer) in part.cheap.iter() {
 		into.cheap.insert(key.clone(), answer.clone())
 	}
-	for (digest, key) in part.named.iter() {
-		into.named.insert(digest.clone(), key.clone())
+	for (written, key) in part.named.iter() {
+		into.named.insert(written.clone(), key.clone())
 	}
 	for (key, answer) in part.judged.iter() {
 		into.judged.insert(key.clone(), answer.clone())
