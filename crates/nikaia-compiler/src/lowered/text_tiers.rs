@@ -639,6 +639,7 @@ pub(crate) struct Flows {
     pub(crate) changed: collections::BTreeSet<String>,
     pub(crate) viewed_arms: collections::BTreeSet<i64>,
     pub(crate) given_cuts: collections::BTreeSet<i64>,
+    pub(crate) with_moves: collections::BTreeMap<i64, (String, String)>,
     pub(crate) grown_lets: collections::BTreeSet<i64>,
     pub(crate) param_arm_into: collections::BTreeMap<i64, String>,
     pub(crate) kept_through: collections::BTreeSet<(String, i64)>,
@@ -646,7 +647,7 @@ pub(crate) struct Flows {
     pub(crate) forced: collections::BTreeMap<String, TierForced>,
 }
 
-pub(crate) fn no_flows() -> Flows { Flows { positions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), literal_lets: collections::BTreeMap::new(), owned_lets: collections::BTreeSet::new(), wraps: collections::BTreeMap::new(), param_into: collections::BTreeSet::new(), handed_beyond: collections::BTreeSet::new(), hole_wraps: collections::BTreeMap::new(), links: collections::BTreeSet::new(), unwrappable: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), still_into: collections::BTreeSet::new(), adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), in_maps: collections::BTreeSet::new(), lent_into: collections::BTreeSet::new(), lent_back: collections::BTreeSet::new(), lent_kinds: collections::BTreeMap::new(), uses: collections::BTreeMap::new(), lent_uses: collections::BTreeMap::new(), arg_into: collections::BTreeSet::new(), read_into: collections::BTreeSet::new(), unlinked: collections::BTreeSet::new(), arg_uses: collections::BTreeMap::new(), changed: collections::BTreeSet::new(), viewed_arms: collections::BTreeSet::new(), given_cuts: collections::BTreeSet::new(), grown_lets: collections::BTreeSet::new(), param_arm_into: collections::BTreeMap::new(), kept_through: collections::BTreeSet::new(), forced: collections::BTreeMap::new(), arm_uses: collections::BTreeMap::new() } }
+pub(crate) fn no_flows() -> Flows { Flows { positions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), literal_lets: collections::BTreeMap::new(), owned_lets: collections::BTreeSet::new(), wraps: collections::BTreeMap::new(), param_into: collections::BTreeSet::new(), handed_beyond: collections::BTreeSet::new(), hole_wraps: collections::BTreeMap::new(), links: collections::BTreeSet::new(), unwrappable: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), still_into: collections::BTreeSet::new(), adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), in_maps: collections::BTreeSet::new(), lent_into: collections::BTreeSet::new(), lent_back: collections::BTreeSet::new(), lent_kinds: collections::BTreeMap::new(), uses: collections::BTreeMap::new(), lent_uses: collections::BTreeMap::new(), arg_into: collections::BTreeSet::new(), read_into: collections::BTreeSet::new(), unlinked: collections::BTreeSet::new(), arg_uses: collections::BTreeMap::new(), changed: collections::BTreeSet::new(), viewed_arms: collections::BTreeSet::new(), given_cuts: collections::BTreeSet::new(), with_moves: collections::BTreeMap::new(), grown_lets: collections::BTreeSet::new(), param_arm_into: collections::BTreeMap::new(), kept_through: collections::BTreeSet::new(), forced: collections::BTreeMap::new(), arm_uses: collections::BTreeMap::new() } }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TierWalk {
@@ -3339,6 +3340,7 @@ pub(crate) fn into_a_changed_parameter(place: &Expr, ask: &TierAsk<'_, '_, '_, '
 pub(crate) fn handed_struct(value: &Expr) -> i64 {
     match value {
         Expr::StructLit { .. } => id_of(value) as i64,
+        Expr::With { .. } => id_of(value) as i64,
         _ => -1,
     }
 }
@@ -3413,6 +3415,14 @@ pub(crate) fn ties_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_
         Expr::ListLit { items, .. } => { for item in items.iter() { for tie in ties_of(item, ask, walk) { out.push(tie); } } },
         Expr::Tuple(items, _) => { for item in items.iter() { for tie in ties_of(item, ask, walk) { out.push(tie); } } },
         Expr::StructLit { fields, .. } => {
+            for field in fields.iter() {
+                let shorthand = Expr::Variable(field.name, fresh_id());
+                for tie in field_ties(field, &shorthand, ask, walk) { out.push(tie); }
+            }
+        },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            for tie in ties_of(base, ask, walk) { out.push(tie); }
             for field in fields.iter() {
                 let shorthand = Expr::Variable(field.name, fresh_id());
                 for tie in field_ties(field, &shorthand, ask, walk) { out.push(tie); }
@@ -4705,6 +4715,7 @@ pub(crate) fn late_expr(expr: &Expr, leaf: bool, ask: &TierAsk<'_, '_, '_, '_, '
             let base = nikaia_std::boxed::open(base);
             late_expr(base, false, ask, late);
             for field in fields.iter() { late_maybe((field.value).as_ref(), ask, late); }
+            for field in fields.iter() { late_moved(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, None, ask, late); }
         },
         Expr::Closure { params, body, .. } => {
             late.leaving += 1;
@@ -4979,15 +4990,34 @@ pub(crate) fn late_all_moved(values: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, 
 
 pub(crate) fn late_moved_into(value: &Expr, owner: &TextOwner, written: String, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) { late_moved(value, Some(&(position_word(&owner, &no_path()), written)), ask, late); }
 
-#[inline(always)]
 pub(crate) fn late_holding(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
     if late.leaving > 0 { return; }
-    let (of, fields) = match value {
-        Expr::StructLit { name: of, fields, .. } => { let of = *of; (nikaia_std::block::Text::from(ask.names.resolve(of).to_string()), fields) },
-        _ => return,
-    };
     let holder = match late_key(name, &late) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let held = late_held_by(name, value, ask, &late);
+    if !held.is_empty() { late.held.insert(holder, held); }
+}
+
+pub(crate) fn late_held_by(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &TierLate) -> Vec<(i64, (String, String))> {
     let mut held: Vec<(i64, (String, String))> = vec![];
+    let (written, fields) = match value {
+        Expr::StructLit { name: of, fields, .. } => { let of = *of; (nikaia_std::block::Text::from(ask.names.resolve(of).to_string()), fields) },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            match base {
+                Expr::Variable(from, _) => {
+                    let from = *from;
+                    let key = nikaia_std::index::or(late_key(&nikaia_std::block::Text::from(ask.names.resolve(from).to_string()), late), || "".into());
+                    held = nikaia_std::index::or(match *nikaia_std::index::get(&late.held, &key) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                },
+                _ => { held = late_held_by(name, base, ask, late); },
+            }
+            (String::from(""), fields)
+        },
+        _ => return held,
+    };
     held.reserve(fields.iter().size_hint().0); for field in fields.iter() {
         let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let moved = match given {
@@ -4995,10 +5025,21 @@ pub(crate) fn late_holding(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_, '
             _ => continue,
         };
         let label = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
-        if moved == name || late_key(&moved, &late).is_none() || !late.text_fields.contains(nikaia_std::index::as_text(&(format!("{}.{}", of, label)))) { continue; }
+        let of = if written == "" { match late_struct_with_text(&label, late) { Some(__nikaia_value) => __nikaia_value, None => continue } } else { nikaia_std::block::Text::from(written.to_string()) };
+        if moved == name || late_key(&moved, late).is_none() || !late.text_fields.contains(nikaia_std::index::as_text(&(format!("{}.{}", of, label)))) { continue; }
         held.push((node_key(given), (position_word(&TextOwner::Field(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(label.to_string())), &no_path()), format!("{}.{}", of, label))));
     }
-    if !held.is_empty() { late.held.insert(holder, held); }
+    held
+}
+
+#[inline(always)]
+pub(crate) fn late_struct_with_text(label: &str, late: &TierLate) -> Option<String> {
+    let ending = format!(".{}", label);
+    for field in late.text_fields.iter() {
+        let of = match field.strip_suffix(::core::convert::AsRef::<str>::as_ref(&ending)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return Some(nikaia_std::block::Text::from(of.to_string()));
+    }
+    None
 }
 
 pub(crate) fn late_made(value: &Expr) -> &Expr {
@@ -5038,10 +5079,14 @@ pub(crate) fn late_held_view(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_,
     }
 }
 
-#[inline(always)]
 pub(crate) fn late_lendable(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
     match value {
         Expr::StructLit { fields, .. } => { for field in fields.iter() { late_lendable_part(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, late); } },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            late_lendable(base, ask, late);
+            for field in fields.iter() { late_lendable_part(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, late); }
+        },
         Expr::ListLit { items, .. } => { for item in items.iter() { late_lendable_part(item, ask, late); } },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -5060,10 +5105,24 @@ pub(crate) fn late_literal_parts(name: &str, value: &Expr, ask: &TierAsk<'_, '_,
     late.literal_parts.insert(key, parts);
 }
 
-#[inline(always)]
 pub(crate) fn late_literal_nodes(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &TierLate, out: &mut Vec<i64>) {
     match value {
         Expr::StructLit { fields, .. } => { for field in fields.iter() { late_literal_node(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, late, out); } },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            match base {
+                Expr::Variable(from, _) => {
+                    let from = *from;
+                    let key = nikaia_std::index::or(late_key(&nikaia_std::block::Text::from(ask.names.resolve(from).to_string()), late), || "".into());
+                    out.extend(nikaia_std::index::or(match *nikaia_std::index::get(&late.literal_parts, &key) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into()));
+                },
+                _ => { late_literal_nodes(base, ask, late, out); },
+            }
+            for field in fields.iter() { late_literal_node(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, late, out); }
+        },
         Expr::ListLit { items, .. } => { for item in items.iter() { late_literal_node(item, ask, late, out); } },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -5120,7 +5179,6 @@ pub(crate) fn late_lendable_part(part: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, 
     }
 }
 
-#[inline(always)]
 pub(crate) fn late_moved(value: &Expr, position: Option<&(String, String)>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
     if late.leaving > 0 { return; }
     let word = match value {
@@ -5282,26 +5340,13 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
         },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
+            let back = walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64;
+            walk.handed_back = -1;
             tier_expr(base, ask, walk);
-            let owner = tier_struct_of(base, ask, walk);
+            let owner = nikaia_std::index::or(tier_struct_of(base, ask, walk), || "".into());
             for field in fields.iter() {
-                let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let kinds = tier_expr(value, ask, walk);
-                let of: String = nikaia_std::index::or(match owner.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || "".into());
-                let key = (nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string()));
-                if of == "" || !walk.declared.fields.contains_key(&key) {
-                    if kinds.still { kept_unseen(value, ask, walk); }
-                    continue;
-                }
-                let found = match match *nikaia_std::index::get(&walk.declared.fields, &key) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let into = TextOwner::Field(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string()));
-                flow_value(&going_into(&into, &found.ty, vec![], false), Some(value), &kinds, ask, walk);
+                tier_struct_field(&owner, field, back, ask, walk);
+                tier_with_move(&owner, field, ask, walk);
             }
             owned_kinds()
         },
@@ -5553,6 +5598,14 @@ pub(crate) fn a_cut(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>)
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); a_cut(inner, ask) },
         _ => false,
     }
+}
+
+pub(crate) fn tier_with_move(owner: &str, field: &FieldInit, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    if !walk.flows.viewed_arms.contains(&node_key(value)) { return; }
+    let label = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
+    let word = position_word(&TextOwner::Field(nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(label.to_string())), &no_path());
+    walk.flows.with_moves.insert(node_key(value), (word, format!("{}.{}", owner, label)));
 }
 
 pub(crate) fn tier_struct_field(owner: &str, field: &FieldInit, back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
@@ -6487,6 +6540,10 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
     into.changed.extend(from.changed.iter().cloned());
     into.viewed_arms.extend(from.viewed_arms.iter().cloned());
     into.given_cuts.extend(from.given_cuts.iter().cloned());
+    for (node, moved) in from.with_moves.iter() {
+        let node = *node;
+        into.with_moves.insert(node, moved.clone());
+    }
     into.grown_lets.extend(from.grown_lets.iter().cloned());
     into.kept_through.extend(from.kept_through.iter().cloned());
     for (word, count) in from.arm_uses.iter() {
@@ -7466,7 +7523,12 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
     }
     let mut viewed_arms = walk.flows.viewed_arms.copy_owned();
     let mut refused_moves: collections::BTreeMap<i64, TierRefusal> = collections::BTreeMap::new();
-    for (node, moved) in found.moved.iter() {
+    let mut moves = found.moved.copy_owned();
+    for (node, moved) in walk.flows.with_moves.iter() {
+        let node = *node;
+        moves.insert(node, moved.clone());
+    }
+    for (node, moved) in moves.iter() {
         let node = *node;
         if !viewed_arms.contains(&node) { continue; }
         let held = nikaia_std::index::or(match *nikaia_std::index::get(&walk.tiers, &moved.0) {
@@ -9048,7 +9110,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_478184 = nikaia_std::tether::Keep::new();
+    let __keep_481253 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

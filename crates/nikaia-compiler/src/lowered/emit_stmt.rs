@@ -2004,7 +2004,7 @@ impl EmitState {
                 index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
                 if emit_text(world, one) != "_" && marked { changed.push(one); }
             }
-            inside = EmitScope { changed: changed, ..scope.clone() };
+            inside = EmitScope { changed, ..scope.clone() };
         }
         self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, flow.inside_a_loop(), &inside, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)))?;
         Ok(())

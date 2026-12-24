@@ -836,7 +836,7 @@ impl EmitState {
                     let name = *name;
                     if !params.contains(&name) { awaited.push(name); }
                 }
-                let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed: changed, awaited: awaited, ..EmitScope::plain() };
+                let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed, awaited, ..EmitScope::plain() };
                 let valueless = self.facts.valueless_lambdas.contains(&node_key(arg));
                 let leaves = emit_a_body_that_leaves(world, &self.facts, body);
                 if !reached.is_empty() {

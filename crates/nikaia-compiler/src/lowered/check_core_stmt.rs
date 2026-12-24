@@ -3564,6 +3564,27 @@ pub(crate) fn check_core_stmt_is_a_loop(stmt: &Stmt) -> bool { matches!(stmt, St
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_lent_to(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, tail: bool) -> Option<i64> {
+    match stmt {
+        Stmt::Let { .. } => Some(unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) }),
+        Stmt::Assign { target, .. } => {
+            let root = match state.rooted_at(world, target) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let local = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if check_core_stmt_a_name(target) && !marked_keep(&local.ty) { return None; }
+            Some(state.frame_holding(&root))
+        },
+        Stmt::Expr(_) => if tail {
+            match state.flow.lent_to.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        } else { None },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block) -> Ty {
     let ends_group = check_async_group_ended(&state, block);
     check_async_block(state, world, block);
@@ -3594,7 +3615,10 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
             state.flow.async_group = Some(unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::proven::read(&block.stmts, (0) as usize).span.start as i64) });
             state.flow.async_group_frame = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
         }
+        let lent_to = state.flow.lent_to;
+        state.flow.lent_to = check_core_stmt_lent_to(&state, world, &stmt.node, at == last);
         let ty = check_core_stmt(state, world, host, &stmt.node, &stmt.span);
+        state.flow.lent_to = lent_to;
         match &stmt.node {
             Stmt::Let { names, shape, mutable, .. } => { let mutable = *mutable; if mutable && names.len() == 1 && shape.is_empty() { state.lanes_of_a_mut(world, block, at, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }; },
             _ => { },

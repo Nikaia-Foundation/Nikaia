@@ -681,6 +681,17 @@ fn check_function_kept_names(
 					}
 				}
 			},
+			Expr::With { base, fields, .. } => {
+				leaving.push(base)
+				for field in fields {
+					match field.value {
+						null => {
+							out.insert(words.resolve(field.name).clone())
+						},
+						given => leaving.push(given),
+					}
+				}
+			},
 			Expr::ListLit { items, .. } => {
 				for item in items {
 					leaving.push(item)

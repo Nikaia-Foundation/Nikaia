@@ -1,0 +1,23 @@
+error[NK2305]: `tree` is changed here, but `other` may point into its data and is used later.
+   --> tests/a_change_under_a_with_lent_is_refused.nika:16:2
+    |
+ 15 | 	let other = pair with { a: tree }
+    |      ----- `other` keeps a view into `tree` here
+ 16 | 	tree.n = 5
+    |  ^^^^ `tree` changes here
+ 17 | 	println(other.a.n)
+    |          ----- `other` is used here, after the change
+    |
+    = help: Use `other` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `b` is changed here, but `other` may point into its data and is used later.
+   --> tests/a_change_under_a_with_lent_is_refused.nika:25:2
+    |
+ 24 | 	let other = pair with { a: c }
+    |      ----- `pair` keeps a view into `b` here
+ 25 | 	b.n = 5
+    |  ^ `b` changes here
+ 26 | 	println(other.b.n)
+    |          ----- `other` is used here, after the change
+    |
+    = help: Use `pair` before this change, or put a copy of the text into it with `.clone()`.
+2 changes to data a view still to be used may point into

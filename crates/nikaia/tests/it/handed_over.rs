@@ -87,19 +87,19 @@ fn a_key_written_is_given_away() {
     );
 }
 
-// The long form `Person { name: name }` lends the local since ADR-views-v5 D5 (#1490,
-// tests/compiler a_field_lends_what_it_is_given); the shorthand still hands it over.
+// A text put into a field is lent since ADR-views-v5 D5 (#1490, #4862, tests/compiler
+// a_field_by_its_name_alone_lends_its_text); a field of a struct still takes its value.
 #[test]
 fn a_field_holds_what_it_is_given() {
     one_refusal(
         &format!(
-            "{PERSON}fn main() throws {{\n\
-             \x20   let name: String = f\"b\"\n\
-             \x20   let p = Person {{ name }}\n\
-             \x20   println(name)\n\
+            "{PERSON}struct Desk {{\n    person: Person,\n}}\n\nfn main() throws {{\n\
+             \x20   let person = Person {{ name: f\"b\" }}\n\
+             \x20   let d = Desk {{ person }}\n\
+             \x20   println(person.name)\n\
              }}\n"
         ),
-        "`name` again, but it was stored in `Person.name`",
+        "`person.name`, but `person` was stored in `Desk.person`",
     );
 }
 

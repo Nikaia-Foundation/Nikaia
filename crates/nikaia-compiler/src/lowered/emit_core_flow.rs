@@ -189,7 +189,7 @@ impl EmitState {
         let found = match self.facts.kept_owned.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         found.copy_owned()
     }
-    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<winnow_grammar::Symbol>, origin: String) -> EmitScope { EmitScope { origin: origin, changed: changed, ..EmitScope::plain() } }
+    pub(crate) fn emit_flow_inside_scope(&self, changed: Vec<winnow_grammar::Symbol>, origin: String) -> EmitScope { EmitScope { origin, changed, ..EmitScope::plain() } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -257,7 +257,7 @@ impl EmitState {
             if !copied { changed.push(each.copy_owned()); }
         }
         let inside = EmitFlow { in_lambda: !pauses, statement: flow.statement, ..EmitFlow::plain() };
-        let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed: changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
+        let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed, tasks_channel: nikaia_std::block::Text::from(scope.tasks_channel.to_string()), tasks_function: nikaia_std::block::Text::from(scope.tasks_function.to_string()), ..EmitScope::plain() };
         if copied && pauses { out.push(&format!("{{ let mut {} = *__nikaia_slot; async ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if copied { out.push(&format!("{{ let mut {} = *__nikaia_slot; (|| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
         let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value };

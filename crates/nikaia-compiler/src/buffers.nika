@@ -6875,8 +6875,9 @@ struct UntetheredWalk {
 	owned: collections::BTreeSet[String],
 	/// The locals bound to a view of a place, with the variable it starts from.
 	views: collections::BTreeMap[String, String],
-	/// The locals bound to the result's struct with a view of an owned local.
-	carrying: collections::BTreeMap[String, String],
+	/// The locals bound to the result's struct with views of owned locals,
+	/// and those locals.
+	carrying: collections::BTreeMap[String, Vec[String]],
 	/// The `let` each owned local is bound by.
 	lets: collections::BTreeMap[String, Source],
 	/// The owned locals that are lists declared with their type and bound to
@@ -7067,14 +7068,15 @@ fn untethered_let(
 		Expr::ListLit { .. } => true,
 		Expr::ListRepeat { .. } => true,
 		Expr::StructLit { .. } => true,
+		Expr::With { .. } => true,
 		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
 		Expr::Call { func, .. } => untethered_made_by(func, ask),
 		else => false,
 	}
 	if owned {
 		let carried = untethered_struct(value, asked, ask, walk)
-		if carried != null {
-			walk.carrying.insert(name.clone(), carried ?? "")
+		if carried.len() > 0 {
+			walk.carrying.insert(name.clone(), carried)
 		}
 		walk.lets.insert(
 			name.clone(),
@@ -7339,45 +7341,53 @@ fn untethered_root(expr: ref Expr, ask: ref BufferAsk, walk: ref UntetheredWalk)
 	}
 }
 
-// The owned local a view of which a literal of the result's struct holds.
+// The owned locals a literal of the result's struct holds a view of, and a
+// `with` (ADR-118 D1) besides those its base carries. A `with` of another
+// struct is not told apart: only one handed back is asked, and that is the
+// result's.
 fn untethered_struct(
 	value: ref Expr,
 	asked: ref UntetheredAsk,
 	ask: ref BufferAsk,
 	walk: ref UntetheredWalk,
-) -> String? {
-	let (name, fields) = match value {
-		Expr::StructLit { name, fields, .. } => (name, fields),
-		else => return null,
+) -> Vec[String] {
+	let mut found: Vec[String] = []
+	if asked.fields.len() == 0 && asked.text_fields.len() == 0 {
+		return found
 	}
-	if (asked.fields.len() == 0 && asked.text_fields.len() == 0)
-		|| ask.names.resolve(name) != asked.struct_name {
-			return null
-		}
+	let fields = match value {
+		Expr::StructLit { name, fields, .. } => {
+			if ask.names.resolve(name) != asked.struct_name {
+				return found
+			}
+			fields
+		},
+		Expr::With { base, fields, .. } => {
+			found.extend(untethered_struct(base, asked, ask, walk))
+			fields
+		},
+		Expr::Variable(name, _) => return walk.carrying[ask.names.resolve(name)]?.clone() ?? found,
+		else => return found,
+	}
 	for field in fields {
 		let named = ask.names.resolve(field.name).clone()
-		if asked.text_fields.contains(named) && field.value != null {
-			let text_root = untethered_text_root(field.value ?? continue, ask, walk)
-			if text_root != null {
-				return text_root
+		let shorthand = Expr::Variable(field.name, fresh_id())
+		if asked.text_fields.contains(named) {
+			found.push(match field.value {
+				null => untethered_text_root(shorthand, ask, walk),
+				given => untethered_text_root(given, ask, walk),
+			} ?? continue)
+		} else if asked.fields.contains(named) {
+			let root = match field.value {
+				null => untethered_root(shorthand, ask, walk),
+				given => untethered_root(given, ask, walk),
+			} ?? continue
+			if walk.owned.contains(root) {
+				found.push(root)
 			}
 		}
 	}
-	for field in fields {
-		let named = ask.names.resolve(field.name).clone()
-		if !asked.fields.contains(named) {
-			continue
-		}
-		let mut root: String? = walk.views[named]?.clone() ?? named
-		if field.value != null {
-			root = untethered_root(field.value ?? continue, ask, walk)
-		}
-		let found = root ?? continue
-		if walk.owned.contains(found) {
-			return found
-		}
-	}
-	return null
+	return found
 }
 
 fn untethered_returned(
@@ -7431,30 +7441,26 @@ fn untethered_returned_one(
 	mut walk: UntetheredWalk,
 ) {
 	untethered_unplaced(value, at, asked, ask, walk)
-	let mut found: String? = null
+	let mut found: Vec[String] = []
 	if asked.text {
-		found = untethered_text_root(value, ask, walk)
+		let text = untethered_text_root(value, ask, walk)
+		if text != null {
+			found.push(text ?? "")
+		}
 	}
-	if found == null && asked.bare {
+	if found.len() == 0 && asked.bare {
 		let root = untethered_root(value, ask, walk) ?? ""
 		if root != "" && walk.owned.contains(root) {
-			found = root
+			found.push(root)
 		}
 	}
-	if found == null {
+	if found.len() == 0 {
 		found = untethered_struct(value, asked, ask, walk)
 	}
-	if found == null {
-		match value {
-			Expr::Variable(name, _) => {
-				found = walk.carrying[ask.names.resolve(name)]?.clone()
-			}
-			else => {}
-		}
+	for root in found {
+		let bound = walk.lets[root] ?? continue
+		walk.anchored.insert(source_at(bound), bound.clone())
 	}
-	let root = found ?? return
-	let bound = walk.lets[root] ?? return
-	walk.anchored.insert(source_at(bound), bound.clone())
 }
 
 // **An element of a made local handed back as text of its own** (#1368):
@@ -7479,12 +7485,15 @@ fn untethered_unplaced(
 	if asked.owned_text_fields.len() == 0 && asked.text_fields.len() == 0 {
 		return
 	}
-	let (name, fields) = match value {
-		Expr::StructLit { name, fields, .. } => (name, fields),
+	let fields = match value {
+		Expr::StructLit { name, fields, .. } => {
+			if ask.names.resolve(name) != asked.struct_name {
+				return
+			}
+			fields
+		},
+		Expr::With { fields, .. } => fields,
 		else => return,
-	}
-	if ask.names.resolve(name) != asked.struct_name {
-		return
 	}
 	for field in fields {
 		let named = ask.names.resolve(field.name).clone()

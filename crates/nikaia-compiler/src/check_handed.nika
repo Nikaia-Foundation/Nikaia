@@ -1302,37 +1302,22 @@ fn check_handed_c_owned_in(
 					}
 				}
 			},
-			Expr::StructLit { fields, .. } => {
-				for field in fields {
-					match field.value {
-						null => {
-							let shorthand = Expr::Variable(field.name, node_id::NodeId::fresh())
-							check_handed_c_lost(
-								state,
-								world,
-								released,
-								owned,
-								shorthand,
-								"into a field",
-								"A field holds the list past where the compiler follows it.",
-								span,
-							)
-						},
-						given => {
-							check_handed_c_lost(
-								state,
-								world,
-								released,
-								owned,
-								given,
-								"into a field",
-								"A field holds the list past where the compiler follows it.",
-								span,
-							)
-						},
-					}
-				}
-			},
+			Expr::StructLit { fields, .. } => check_handed_c_in_fields(
+				state,
+				world,
+				released,
+				owned,
+				fields,
+				span,
+			),
+			Expr::With { fields, .. } => check_handed_c_in_fields(
+				state,
+				world,
+				released,
+				owned,
+				fields,
+				span,
+			),
 			Expr::ListLit { items, .. } => {
 				for one in items {
 					check_handed_c_lost(
@@ -1354,6 +1339,46 @@ fn check_handed_c_owned_in(
 		}
 	}
 	check_handed_c_moved_in(state, world, released, owned, body, span, true)
+}
+
+/// Such a list put into a field, of a struct literal or a `with`.
+fn check_handed_c_in_fields(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	owned: ref collections::BTreeMap[String, String],
+	fields: ref Vec[FieldInit],
+	span: ref Span,
+) sync {
+	for field in fields {
+		match field.value {
+			null => {
+				let shorthand = Expr::Variable(field.name, node_id::NodeId::fresh())
+				check_handed_c_lost(
+					state,
+					world,
+					released,
+					owned,
+					shorthand,
+					"into a field",
+					"A field holds the list past where the compiler follows it.",
+					span,
+				)
+			},
+			given => {
+				check_handed_c_lost(
+					state,
+					world,
+					released,
+					owned,
+					given,
+					"into a field",
+					"A field holds the list past where the compiler follows it.",
+					span,
+				)
+			},
+		}
+	}
 }
 
 /// The statements of `block` that hand such a list on: a `let` or an

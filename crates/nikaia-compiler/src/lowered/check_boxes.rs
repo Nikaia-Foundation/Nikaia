@@ -570,6 +570,7 @@ pub(crate) fn check_boxes_reads_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, 
             if world.words.resolve(symbol) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
         },
         Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(field.name) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; } } },
+        Expr::With { fields, .. } => { for field in fields.iter() { if field.value.is_none() && world.words.resolve(field.name) == name { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; } } },
         _ => { },
     }
     if check_visit_has_holes(expr) { for hole in host.literal_holes(expr) { count += check_boxes_reads_in(world, host, &hole, name); } }

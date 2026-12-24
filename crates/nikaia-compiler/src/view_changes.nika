@@ -125,6 +125,17 @@ struct VcView {
 	/// Whether that pointer writes (`raw::address_mut`): handed to a call, it
 	/// lends its place `mut` for the call (D5).
 	writes: bool,
+	/// What each field of the struct it is holds a view of, where every part
+	/// of it is known by field: a `with` that writes a field anew drops what
+	/// that field viewed (#4865). Empty where it is not known.
+	held: Vec[VcHeld],
+}
+
+/// The roots and the parts of them one field views (`VcView.held`).
+struct VcHeld {
+	field: String,
+	roots: collections::BTreeSet[String],
+	parts: collections::BTreeSet[String],
 }
 
 struct VcWalk {
@@ -1393,6 +1404,7 @@ fn vc_view_of(
 				pointer: false,
 				into_a_part: false,
 				writes: false,
+				held: [],
 			}
 		}
 		// **A call into C is written inside `unsafe`** (ADR-c-boundary-v2 D3,
@@ -1428,38 +1440,168 @@ fn vc_view_of(
 		// `Line { text: s.trim(), at: n }` points into `s`. A field that
 		// keeps its text refuses a view (NK1106), so a view here stays one.
 		// The note on a callee's way out is the first field's.
-		Expr::StructLit { fields, .. } => {
-			let mut held: VcView? = null
-			for field in fields {
-				let mut part = match field.value {
-					// `Line { text }` takes the variable `text`.
-					null => {
-						let named = vc_last_named(outer, ask.names.resolve(field.name))
-						if named < 0 {
-							continue
-						}
-						outer[named].clone()
-					}
-					given => vc_view_of(at, name, given, outer, ask) ?? continue,
-				}
-				part.name = name.clone()
-				part.made = at.clone()
-				match held {
-					null => {
-						held = part
-					}
-					else => {
-						let mut both = held ?? continue
-						both.roots.extend(part.roots)
-						both.parts.extend(part.parts)
-						held = both
-					}
-				}
-			}
-			return held
+		Expr::StructLit { fields, .. } => return vc_fields_view(at, name, fields, null, outer, ask),
+		// **A `with` holds what a literal of its fields would, and the rest
+		// of its base** (ADR-118 D1): the views the base carries go along.
+		Expr::With { base, fields, .. } => {
+			return vc_fields_view(
+				at,
+				name,
+				fields,
+				vc_base_view(at, name, base, fields, outer, ask),
+				outer,
+				ask,
+			)
 		}
 		else => return null,
 	}
+}
+
+/// The views a `with` takes over from its base: those of the fields it does
+/// not write anew.
+fn vc_base_view(
+	at: ref Span,
+	name: String,
+	base: ref Expr,
+	fields: ref Vec[FieldInit],
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	let of = vc_variable(base, ask) ?? ""
+	let mut held: VcView? = null
+	let mut known = false
+	for view in outer {
+		if of != "" && view.name == of {
+			known = true
+			held = vc_joined(held, vc_left_of(view, fields, ask), at, name)
+		}
+	}
+	if known {
+		return held
+	}
+	let made = vc_view_of(at, name, base, outer, ask) ?? return null
+	return vc_joined(null, vc_left_of(made, fields, ask), at, name)
+}
+
+/// What is left of the base's view `view` where a `with` writes `fields`
+/// anew, `null` where nothing is.
+fn vc_left_of(view: ref VcView, fields: ref Vec[FieldInit], ask: ref VcAsk) -> VcView? {
+	if view.held.len() == 0 {
+		return if vc_rest_may_view(fields, ask) { view.clone() } else { null }
+	}
+	let mut left = view.clone()
+	left.held = []
+	for one in view.held {
+		if vc_written(one.field, fields, ask) {
+			for root in one.roots {
+				left.roots.remove(root)
+			}
+			for part in one.parts {
+				left.parts.remove(part)
+			}
+		} else {
+			left.held.push(one.clone())
+		}
+	}
+	if left.held.len() == 0 {
+		return null
+	}
+	// A root another field views too stays.
+	for one in left.held.clone() {
+		left.roots.extend(one.roots)
+		left.parts.extend(one.parts)
+	}
+	return left
+}
+
+/// Whether `fields` gives the field `field` a value.
+fn vc_written(field: String, fields: ref Vec[FieldInit], ask: ref VcAsk) -> bool sync {
+	return fields.iter().any(fn(given) { ask.names.resolve(given.name) == field })
+}
+
+/// Whether a struct with these fields may view something in one that is not
+/// among them: read off the unit's declarations, `true` where none has them.
+fn vc_rest_may_view(fields: ref Vec[FieldInit], ask: ref VcAsk) -> bool {
+	let mut met = false
+	for (_, declared) in ask.own.types {
+		let named = declared.fields.iter().filter(fn(one) {
+			vc_written(one.name, fields, ask)
+		}).count()
+		if named < fields.len() {
+			continue
+		}
+		met = true
+		for one in declared.fields {
+			if !vc_written(one.name, fields, ask) && vc_may_view(one.ty, ask) {
+				return true
+			}
+		}
+	}
+	return !met
+}
+
+/// Whether a value of this type may hold a view: text may be one below, and a
+/// type of the unit may hold one in a field.
+fn vc_may_view(ty: ref Ty, ask: ref VcAsk) -> bool {
+	return a_ledger_type_with_a_view(ty) || match ty {
+		Ty::Named { name, args, .. } => type_last_segment(name) == "String"
+			|| ask.own.types.contains_key(name)
+			|| args.iter().any(fn(arg) { vc_may_view(arg, ask) }),
+		Ty::Nullable(inner) => vc_may_view(inner, ask),
+		Ty::Tuple(parts) => parts.iter().any(fn(one) { vc_may_view(one, ask) }),
+		else => false,
+	}
+}
+
+/// `part` as a view `name` made at `at`, joined to `held`.
+fn vc_joined(held: VcView?, part: VcView?, at: ref Span, name: String) -> VcView? {
+	let mut added = part ?? return held
+	added.name = name.clone()
+	added.made = at.clone()
+	let mut both = held ?? return added
+	// Known by field only where both are.
+	if both.held.len() == 0 || added.held.len() == 0 {
+		both.held = []
+	} else {
+		both.held.extend(added.held)
+	}
+	both.roots.extend(added.roots)
+	both.parts.extend(added.parts)
+	return both
+}
+
+/// The views the fields of a struct literal or a `with` are given, joined to
+/// `base`, what the `with` takes over from its base.
+fn vc_fields_view(
+	at: ref Span,
+	name: String,
+	fields: ref Vec[FieldInit],
+	base: VcView?,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	let mut held: VcView? = base
+	for field in fields {
+		let label = ask.names.resolve(field.name)
+		let mut part = match field.value {
+			// `Line { text }` takes the variable `text`.
+			null => {
+				let named = vc_last_named(outer, label)
+				if named < 0 {
+					continue
+				}
+				outer[named].clone()
+			}
+			given => vc_view_of(at, name, given, outer, ask) ?? continue,
+		}
+		part.held = [VcHeld {
+			field: label.clone(),
+			roots: part.roots.clone(),
+			parts: part.parts.clone(),
+		}]
+		held = vc_joined(held, part, at, name)
+	}
+	return held
 }
 
 /// The list a `for` lends to its body (Part I 3.3): a variable or a field
@@ -1503,6 +1645,7 @@ fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 		pointer: false,
 		into_a_part: false,
 		writes: false,
+		held: [],
 	}
 }
 
@@ -1533,6 +1676,7 @@ fn vc_place_view(
 		pointer: false,
 		into_a_part: false,
 		writes: false,
+		held: [],
 	}
 }
 
@@ -1741,6 +1885,7 @@ fn vc_kept_in_places(
 			pointer: false,
 			into_a_part: false,
 			writes: false,
+			held: [],
 		})
 	}
 	return out
@@ -1908,12 +2053,15 @@ fn vc_stored_in(
 	walk: ref VcWalk,
 	mut out: Vec[VcView],
 ) sync {
-	let mut parts: Vec[Expr] = []
+	let mut parts: Vec[(String, Expr)] = []
 	let mut holder = String()
+	// Whether the holder is the value itself, so that its fields are known.
+	let mut whole = false
 	match stmt {
 		Stmt::Let { names, value, .. } => {
 			if top && names.len() == 1 {
 				holder = ask.names.resolve(names[0]).clone()
+				whole = true
 				vc_lent_parts(value, ask, parts)
 			}
 			if !top {
@@ -1924,6 +2072,7 @@ fn vc_stored_in(
 		}
 		Stmt::Assign { target, value, .. } => {
 			holder = (root_of(ask.names, target) ?? "").clone()
+			whole = vc_variable(target, ask) != null
 			vc_lent_parts(value, ask, parts)
 		}
 		Stmt::Expr(expr) => {
@@ -1943,7 +2092,7 @@ fn vc_stored_in(
 		else => {}
 	}
 	if holder != "" && !declared.contains(holder) {
-		for part in parts {
+		for (field, part) in parts {
 			let root = root_of(ask.names, part) ?? continue
 			let mut base = root.clone()
 			let mut path = vc_path_of(part, ask)
@@ -1958,6 +2107,11 @@ fn vc_stored_in(
 				continue
 			}
 			let (roots, read) = vc_through(base, path, outer)
+			let held = if whole && field != "" {
+				[VcHeld { field: field.clone(), roots: roots.clone(), parts: read.clone() }]
+			} else {
+				[]
+			}
 			out.push(VcView {
 				name: holder.clone(),
 				roots: roots,
@@ -1976,6 +2130,7 @@ fn vc_stored_in(
 				pointer: false,
 				into_a_part: false,
 				writes: false,
+				held: held,
 			})
 		}
 	}
@@ -2004,26 +2159,18 @@ fn vc_stored_in(
 
 /// The parts of a literal lent into a `ref` field, through the literals
 /// nested in it: `E { v: n.raw }`, `[E { v: n.raw }]`, `(E { v: n.raw }, 1)`.
-fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
+fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[(String, Expr)]) sync {
 	match value {
-		Expr::StructLit { fields, .. } => {
-			for field in fields {
-				let given = match field.value {
-					// The shorthand reads the local of its name (Part I 4.1).
-					null => {
-						if ask.lent_fields.contains(field_key(value, fields, field)) {
-							out.push(Expr::Variable(field.name, fresh_id()))
-						}
-						continue
-					}
-					v => v,
-				}
-				if ask.lent_fields.contains(node_key(given)) {
-					out.push(given.clone())
-				} else {
-					vc_lent_parts(given, ask, out)
+		Expr::StructLit { fields, .. } => vc_lent_in_fields(value, fields, ask, out),
+		Expr::With { base, fields, .. } => {
+			let mut carried: Vec[(String, Expr)] = []
+			vc_lent_parts(base, ask, carried)
+			for (field, part) in carried {
+				if !vc_written(field, fields, ask) {
+					out.push((field, part))
 				}
 			}
+			vc_lent_in_fields(value, fields, ask, out)
 		}
 		Expr::Tuple(items, _) => {
 			for item in items {
@@ -2035,7 +2182,39 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 				vc_lent_parts(item, ask, out)
 			}
 		}
-		else => {}
+		else => {},
+	}
+}
+
+/// `vc_lent_parts` of the fields of `value`, a struct literal or a `with`.
+fn vc_lent_in_fields(
+	value: ref Expr,
+	fields: ref Vec[FieldInit],
+	ask: ref VcAsk,
+	mut out: Vec[(String, Expr)],
+) sync {
+	for field in fields {
+		let label = ask.names.resolve(field.name)
+		let given = match field.value {
+			// The shorthand reads the local of its name (Part I 4.1).
+			null => {
+				if ask.lent_fields.contains(field_key(value, fields, field)) {
+					out.push((label.clone(), Expr::Variable(field.name, fresh_id())))
+				}
+				continue
+			}
+			v => v,
+		}
+		if ask.lent_fields.contains(node_key(given)) {
+			out.push((label.clone(), given.clone()))
+		} else {
+			// A part nested in it is held in the outer field.
+			let mut nested: Vec[(String, Expr)] = []
+			vc_lent_parts(given, ask, nested)
+			for (_, part) in nested {
+				out.push((label.clone(), part))
+			}
+		}
 	}
 }
 
@@ -2495,6 +2674,7 @@ fn vc_let(
 	// D4's. A struct's field is watched alone; a tuple's or a list's element
 	// is read as part of its container.
 	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut held: Vec[VcHeld] = []
 	for (moved, part, node) in vc_moved_parts(name, value, ask) {
 		// Refused at the move: a change of the part is not refused again.
 		if refused.contains(moved) {
@@ -2507,6 +2687,13 @@ fn vc_let(
 		// local views the name it was given (D5, #1490).
 		if node >= 0 && ask.viewed.contains(node) {
 			lent.insert(moved.clone())
+			let mut root: collections::BTreeSet[String] = collections::BTreeSet()
+			root.insert(moved.clone())
+			held.push(VcHeld {
+				field: (part.strip_prefix(f"{name}.") ?? "").clone(),
+				roots: root,
+				parts: collections::BTreeSet(),
+			})
 			continue
 		}
 		vc_pointer_moved(moved, at, views, walk)
@@ -2540,6 +2727,7 @@ fn vc_let(
 			pointer: false,
 			into_a_part: false,
 			writes: false,
+			held: held,
 		})
 	}
 	// A move into a local (D3): the new name holds the same data, followed
@@ -2569,21 +2757,10 @@ fn vc_let(
 fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String, String, i64)] {
 	let mut out: Vec[(String, String, i64)] = []
 	match value {
-		Expr::StructLit { fields, .. } => {
-			for field in fields {
-				let label = ask.names.resolve(field.name).clone()
-				match field.value {
-					null => out.push((label.clone(), f"{name}.{label}", -1)),
-					given => {
-						let item = given
-						out.push((
-							vc_variable(item, ask) ?? continue,
-							f"{name}.{label}",
-							node_key(item),
-						))
-					},
-				}
-			}
+		Expr::StructLit { fields, .. } => vc_moved_in_fields(name, fields, ask, out),
+		Expr::With { base, fields, .. } => {
+			out.extend(vc_moved_parts(name, base, ask))
+			vc_moved_in_fields(name, fields, ask, out)
 		}
 		Expr::Tuple(items, _) => {
 			for item in items {
@@ -2595,9 +2772,32 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 				out.push((vc_variable(item, ask) ?? continue, name.clone(), node_key(item)))
 			}
 		}
-		else => {}
+		else => {},
 	}
 	return out
+}
+
+/// `vc_moved_parts` of the fields of a struct literal or a `with`.
+fn vc_moved_in_fields(
+	name: String,
+	fields: ref Vec[FieldInit],
+	ask: ref VcAsk,
+	mut out: Vec[(String, String, i64)],
+) {
+	for field in fields {
+		let label = ask.names.resolve(field.name).clone()
+		match field.value {
+			null => out.push((label.clone(), f"{name}.{label}", -1)),
+			given => {
+				let item = given
+				out.push((
+					vc_variable(item, ask) ?? continue,
+					f"{name}.{label}",
+					node_key(item),
+				))
+			},
+		}
+	}
 }
 
 /// The names a literal takes whole into a declared position - a struct's
@@ -2612,6 +2812,19 @@ fn vc_literal_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String
 				let given = field.value ?? continue
 				let moved = vc_variable(given, ask) ?? continue
 				out.push((moved, node_key(given), f"{of} {{ {ask.names.resolve(field.name)}: "))
+			}
+		}
+		Expr::With { base, fields, .. } => {
+			out.extend(vc_literal_moves(base, ask))
+			let of = vc_variable(base, ask) ?? "value"
+			for field in fields {
+				let given = field.value ?? continue
+				let moved = vc_variable(given, ask) ?? continue
+				out.push((
+					moved,
+					node_key(given),
+					f"{of} with {{ {ask.names.resolve(field.name)}: ",
+				))
 			}
 		}
 		Expr::Call { func, args, .. } => {
@@ -3348,6 +3561,18 @@ fn vc_pointer_carried(
 				}
 			}
 			return null
+		}
+		Expr::With { base, fields, .. } => {
+			for field in fields {
+				let carried = match field.value {
+					null => vc_pointer_named(ask.names.resolve(field.name), views),
+					value => vc_pointer_carried(value, at, views, ask),
+				}
+				if carried != null {
+					return carried
+				}
+			}
+			return vc_pointer_carried(base, at, views, ask)
 		}
 		Expr::Tuple(items, _) => {
 			for item in items {

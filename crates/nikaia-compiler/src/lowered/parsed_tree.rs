@@ -28,8 +28,8 @@ pub(crate) fn grown(ty: &Type, vec: winnow_grammar::Symbol) -> Type {
     let mut generics: Vec<Type> = vec![];
     generics.reserve(ty.generics.iter().size_hint().0); for g in ty.generics.iter() { generics.push(grown(g, vec)); }
     let copy = ty.clone();
-    if ty.is_slice && !ty.is_mut { return Type { name: vec, generics: generics, is_view: false, is_slice: false, either: false, ..copy }; }
-    Type { generics: generics, ..copy }
+    if ty.is_slice && !ty.is_mut { return Type { name: vec, generics, is_view: false, is_slice: false, either: false, ..copy }; }
+    Type { generics, ..copy }
 }
 
 #[inline(always)]

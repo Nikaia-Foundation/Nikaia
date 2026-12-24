@@ -1164,6 +1164,9 @@ struct Flows {
 	/// parameter's list**, taken as text of their own: each is given the
 	/// local's buffer (ADR-text-representation-v2 D32, #2291).
 	given_cuts: collections::BTreeSet[i64],
+	/// The names read later that a `with` puts into a field, by their nodes:
+	/// the field's position and how it is written (#4864).
+	with_moves: collections::BTreeMap[i64, (String, String)],
 	/// The values of the `let mut`s that grow a view, made text of their
 	/// own (#3135, #3632).
 	grown_lets: collections::BTreeSet[i64],
@@ -1212,6 +1215,7 @@ fn no_flows() -> Flows {
 		changed: collections::BTreeSet(),
 		viewed_arms: collections::BTreeSet(),
 		given_cuts: collections::BTreeSet(),
+		with_moves: collections::BTreeMap(),
 		grown_lets: collections::BTreeSet(),
 		param_arm_into: collections::BTreeMap(),
 		kept_through: collections::BTreeSet(),
@@ -5387,10 +5391,12 @@ fn into_a_changed_parameter(place: ref Expr, ask: ref TierAsk, mut walk: TierWal
 	}
 }
 
-/// The id of a struct literal handed back as it is, and -1 for anything else.
+/// The id of a struct literal or a `with` handed back as it is, and -1 for
+/// anything else.
 fn handed_struct(value: ref Expr) -> i64 {
 	return match value {
 		Expr::StructLit { .. } => id_of(value) as i64,
+		Expr::With { .. } => id_of(value) as i64,
 		else => -1,
 	}
 }
@@ -5508,6 +5514,17 @@ fn ties_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Vec[TextTie
 			}
 		}
 		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				let shorthand = Expr::Variable(field.name, fresh_id())
+				for tie in field_ties(field, shorthand, ask, walk) {
+					out.push(tie)
+				}
+			}
+		}
+		Expr::With { base, fields, .. } => {
+			for tie in ties_of(base, ask, walk) {
+				out.push(tie)
+			}
 			for field in fields {
 				let shorthand = Expr::Variable(field.name, fresh_id())
 				for tie in field_ties(field, shorthand, ask, walk) {
@@ -7581,6 +7598,12 @@ fn late_expr(expr: ref Expr, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
 			for field in fields {
 				late_maybe(field.value, ask, late)
 			}
+			// **A field a `with` names is a position as a literal's is**
+			// (ADR-118 D1, #4864). The struct is the base's, which only the
+			// walk over the kinds knows: it says the position (`with_moves`).
+			for field in fields {
+				late_moved(field.value ?? continue, null, ask, late)
+			}
 		}
 		Expr::Closure { params, body, .. } => {
 			late.leaving += 1
@@ -8046,12 +8069,40 @@ fn late_holding(name: String, value: ref Expr, ask: ref TierAsk, mut late: TierL
 	if late.leaving > 0 {
 		return
 	}
-	let (of, fields) = match value {
-		Expr::StructLit { name: of, fields, .. } => (ask.names.resolve(of).clone(), fields),
-		else => return,
-	}
 	let holder = late_key(name, late) ?? return
+	let held = late_held_by(name, value, ask, late)
+	if held.len() > 0 {
+		late.held.insert(holder, held)
+	}
+}
+
+/// The names a literal, or a `with` over what holds some, took into a text
+/// field (`late_holding`). A `with` does not say its struct, so any struct's
+/// text field of that name counts here; the position it stands for is the
+/// one `with_moves` gives.
+fn late_held_by(
+	name: String,
+	value: ref Expr,
+	ask: ref TierAsk,
+	late: ref TierLate,
+) -> Vec[(i64, (String, String))] {
 	let mut held: Vec[(i64, (String, String))] = []
+	let (written, fields) = match value {
+		Expr::StructLit { name: of, fields, .. } => (ask.names.resolve(of).clone(), fields),
+		Expr::With { base, fields, .. } => {
+			match base {
+				Expr::Variable(from, _) => {
+					let key = late_key(ask.names.resolve(from).clone(), late) ?? ""
+					held = late.held[key]?.clone() ?? []
+				},
+				else => {
+					held = late_held_by(name, base, ask, late)
+				},
+			}
+			("", fields)
+		},
+		else => return held,
+	}
 	for field in fields {
 		let given = field.value ?? continue
 		let moved = match given {
@@ -8059,6 +8110,11 @@ fn late_holding(name: String, value: ref Expr, ask: ref TierAsk, mut late: TierL
 			else => continue,
 		}
 		let label = ask.names.resolve(field.name).clone()
+		let of = if written == "" {
+			late_struct_with_text(label, late) ?? continue
+		} else {
+			written.clone()
+		}
 		if moved == name
 			|| late_key(moved, late) == null
 			|| !late.text_fields.contains(f"{of}.{label}") {
@@ -8072,9 +8128,17 @@ fn late_holding(name: String, value: ref Expr, ask: ref TierAsk, mut late: TierL
 			),
 		))
 	}
-	if held.len() > 0 {
-		late.held.insert(holder, held)
+	return held
+}
+
+/// A struct of the program with a text field `label`.
+fn late_struct_with_text(label: String, late: ref TierLate) -> String? {
+	let ending = f".{label}"
+	for field in late.text_fields {
+		let of = field.strip_suffix(ref ending) ?? continue
+		return of.clone()
 	}
+	return null
 }
 
 /// What a value is made by, under `?` and the left side of `??`.
@@ -8146,6 +8210,14 @@ fn late_lendable(value: ref Expr, ask: ref TierAsk, mut late: TierLate) {
 				late_lendable_part(field.value ?? continue, ask, late)
 			}
 		}
+		// A `with` is a new value of its base's fields and those it names
+		// (ADR-118 D1, #4864).
+		Expr::With { base, fields, .. } => {
+			late_lendable(base, ask, late)
+			for field in fields {
+				late_lendable_part(field.value ?? continue, ask, late)
+			}
+		}
 		Expr::ListLit { items, .. } => {
 			for item in items {
 				late_lendable_part(item, ask, late)
@@ -8177,6 +8249,18 @@ fn late_literal_parts(name: String, value: ref Expr, ask: ref TierAsk, mut late:
 fn late_literal_nodes(value: ref Expr, ask: ref TierAsk, late: ref TierLate, mut out: Vec[i64]) {
 	match value {
 		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				late_literal_node(field.value ?? continue, ask, late, out)
+			}
+		}
+		Expr::With { base, fields, .. } => {
+			match base {
+				Expr::Variable(from, _) => {
+					let key = late_key(ask.names.resolve(from).clone(), late) ?? ""
+					out.extend(late.literal_parts[key]?.clone() ?? [])
+				},
+				else => late_literal_nodes(base, ask, late, out),
+			}
 			for field in fields {
 				late_literal_node(field.value ?? continue, ask, late, out)
 			}
@@ -8475,25 +8559,16 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			}
 			owned_kinds()
 		}
+		// **A field a `with` names takes what a literal's takes** (ADR-118 D1,
+		// #4864), in the base's struct.
 		Expr::With { base, fields, .. } => {
+			let back = walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64
+			walk.handed_back = -1
 			tier_expr(base, ask, walk)
-			let owner = tier_struct_of(base, ask, walk)
+			let owner = tier_struct_of(base, ask, walk) ?? ""
 			for field in fields {
-				let value = field.value ?? continue
-				let kinds = tier_expr(value, ask, walk)
-				// **A field this file does not declare keeps what it takes**
-				// (#1242), as a literal's does (`tier_struct_field`).
-				let of: String = owner?.clone() ?? ""
-				let key = (of.clone(), ask.names.resolve(field.name).clone())
-				if of == "" || !walk.declared.fields.contains_key(key) {
-					if kinds.still {
-						kept_unseen(value, ask, walk)
-					}
-					continue
-				}
-				let found = walk.declared.fields[key]?.clone() ?? continue
-				let into = TextOwner::Field(of.clone(), ask.names.resolve(field.name).clone())
-				flow_value(going_into(into, found.ty, [], false), value, kinds, ask, walk)
+				tier_struct_field(owner, field, back, ask, walk)
+				tier_with_move(owner, field, ask, walk)
 			}
 			owned_kinds()
 		}
@@ -8824,6 +8899,19 @@ fn a_cut(value: ref Expr, ask: ref TierAsk) -> bool {
 		Expr::Try(inner, _) => a_cut(inner, ask),
 		else => false,
 	}
+}
+
+/// The position a name read later goes into by a `with`: a literal's is
+/// known where the reads are followed (`late_moved_into`), a `with`'s only
+/// with its base's struct.
+fn tier_with_move(owner: String, field: ref FieldInit, ask: ref TierAsk, mut walk: TierWalk) {
+	let value = field.value ?? return
+	if !walk.flows.viewed_arms.contains(node_key(value)) {
+		return
+	}
+	let label = ask.names.resolve(field.name).clone()
+	let word = position_word(TextOwner::Field(owner.clone(), label.clone()), no_path())
+	walk.flows.with_moves.insert(node_key(value), (word, f"{owner}.{label}"))
 }
 
 /// A field of a struct literal: what goes into it is a flow the emitter wraps
@@ -10467,6 +10555,9 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 	into.changed.extend(from.changed.clone())
 	into.viewed_arms.extend(from.viewed_arms.clone())
 	into.given_cuts.extend(from.given_cuts.clone())
+	for (node, moved) in from.with_moves {
+		into.with_moves.insert(node, moved.clone())
+	}
 	into.grown_lets.extend(from.grown_lets.clone())
 	into.kept_through.extend(from.kept_through.clone())
 	for (word, count) in from.arm_uses {
@@ -12040,7 +12131,11 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	// so.
 	let mut viewed_arms = walk.flows.viewed_arms.clone()
 	let mut refused_moves: collections::BTreeMap[i64, TierRefusal] = collections::BTreeMap()
-	for (node, moved) in found.moved {
+	let mut moves = found.moved.clone()
+	for (node, moved) in walk.flows.with_moves {
+		moves.insert(node, moved.clone())
+	}
+	for (node, moved) in moves {
 		if !viewed_arms.contains(node) {
 			continue
 		}

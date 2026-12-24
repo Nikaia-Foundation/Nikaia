@@ -191,6 +191,10 @@ pub struct CheckFlow {
 	pub expected_either: bool,
 	/// The same for the field whose value is being checked.
 	pub field_either: bool,
+	/// The frame of the variable the value being checked goes into, where a
+	/// statement gives it to one: a local of a deeper frame ends before it
+	/// (#4865). `null` where nothing says.
+	pub lent_to: i64?,
 	/// Whether it declared `throws`.
 	pub throwing: bool,
 	/// Whether the expression being walked is the guarded half of a `catch`.
@@ -839,6 +843,7 @@ impl CheckFlow {
 			literal_receivers: Vec(),
 			expected_either: false,
 			field_either: false,
+			lent_to: null,
 			throwing: false,
 			caught: false,
 			swallowed: null,

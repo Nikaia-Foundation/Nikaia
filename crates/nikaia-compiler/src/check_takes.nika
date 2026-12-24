@@ -3836,6 +3836,13 @@ fn a_name_handed_on(
 					value => walked_one_of(words, value, names, returns),
 				}
 			}),
+			Expr::With { base, fields, .. } => walked_one_of(words, base, names, returns)
+				|| fields.iter().any(fn(field) {
+					match field.value {
+						null => names.contains(words.resolve(field.name)),
+						value => walked_one_of(words, value, names, returns),
+					}
+				}),
 			else => false,
 		}
 		if handed {

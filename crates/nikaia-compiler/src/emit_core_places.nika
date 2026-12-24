@@ -1297,135 +1297,23 @@ impl EmitState {
 				out.push(", ")
 			}
 			i += 1
-			let written = escaped_name(emit_text(world, field.name))
-			let plain = emit_text(world, field.name)
 			// **The map a fast map field is given is made fast** (#1607).
-			walk.trusting = trusting || self.fast_slots.contains(f"f:{owner}.{plain}")
-			out.push(written)
-			// Part I 2.3: a plain value in a field the struct declares nullable,
-			// by the value's id.
-			let wrapped = self.facts.nullable_fields.contains_key((node_key(node), plain.clone()))
-			let (around_before, around_after) = self.emit_place_around(node, plain)
-			// **A boxed field is built in its box** (ADR-246 D3), around
-			// whatever else the value is wrapped in.
-			// A box moved through is handed on as it is (#4763).
-			let kept = emit_place_kept_box(self.facts.boxes_kept, field.value)
-			let boxed = self.is_boxed_field(owner, plain) && !kept
-			let mut before = around_before.clone()
-			let mut after = around_after.clone()
-			if boxed && walk.here_block && boxed_built != "new" {
-				// **In the block at hand** (#3865).
-				before = f"nikaia_std::block::Boxed::{boxed_built}_in({around_before}"
-				after = f"{around_after}, __here)"
-			} else if boxed {
-				before = f"nikaia_std::block::Boxed::{boxed_built}({around_before}"
-				after = f"{around_after})"
-			}
-			// **Into a field both kinds of text flow into, each value goes as it
-			// is** (ADR-text-representation-v2 D14): a view borrowed, text of its own moved in.
-			let either = self.either_field(world, owner, field.name)
-				&& !emit_place_null(field.value)
-				&& !emit_place_mixed(self.facts.mixed_choices, field.value)
-			if either {
-				out.push(": ")
-				out.push(before)
-				if field.value != null {
-					let value = field.value ?? return
-					self.emit_place_either(world, walk, out, host, value, depth, flow, scope)
-				} else {
-					out.push(f"nikaia_std::either_text::either({written})")
-				}
-				out.push(after)
-			} else if field.value != null {
-				let value = field.value ?? return
-				// **`name: name` is written `name`** (0.0.249), as the source
-				// may write it (Part I 4.1).
-				let mut same = false
-				if before == "" && after == "" {
-					match value {
-						Expr::Variable(v, _) => {
-							same = emit_text(world, v) == plain
-						},
-						else => {},
-					}
-				}
-				if same {
-					let mut inner = EmitOut::empty()
-					self.emit_expr(world, walk, inner, host, value, depth, flow, scope)
-					// A value lent into a `ref` field keeps its `&`, so it is never the shorthand.
-					if inner.buf == written
-						&& !self.facts.lent_fields.contains(node_key(value))
-						&& !self.facts.stored_handles.contains(node_key(value)) {
-						continue
-					}
-				}
-				out.push(": ")
-				out.push(before)
-				// **A value lent into a `ref` field** (D37); a `T?` of its own
-				// lent inside its option is opened instead (#4290).
-				let opened: String = self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
-				if opened != "" {
-					out.push("(")
-				} else if self.facts.lent_fields.contains(node_key(value)) {
-					out.push("&")
-				}
-				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				if opened != "" {
-					out.push(f"){opened}")
-				}
-				// **A call another package's ledger lists with a `mixed`
-				// result, into text of the file's own** (ADR-text-representation-v2
-				// D15, D22): made the field's, as a call of both kinds handed
-				// back as owned text is (#1993).
-				if self.ledger_either_result(world, value)
-					&& self.owned_text_field(world, owner, plain) {
-					out.push(".into()")
-				}
-				// **A handle stored by value is duplicated** (ADR-312 D1,
-				// #1411), so the name can be read again.
-				if self.facts.stored_handles.contains(node_key(value)) {
-					out.push(".clone()")
-				}
-				out.push(after)
-			} else if wrapped || boxed || self.facts.lent_fields.contains(field_key(
+			let fast = self.fast_slots.contains(f"f:{owner}.{emit_text(world, field.name)}")
+			walk.trusting = trusting || fast
+			self.emit_core_field_given(
+				world,
+				walk,
+				out,
+				host,
 				node,
+				owner,
 				fields,
 				field,
-			)) || self.facts.kept_byte_fields.contains((
-				node_key(node),
-				plain.clone(),
-			)) || self.facts.kept_fn_fields.contains((node_key(node),
-				plain.clone())) || self.facts.stored_handle_fields.contains((node_key(node),
-					plain.clone())) {
-						// `Counter { db }` is the shorthand for `db: db` (Part I 4.1),
-						// and a wrapper has to be written around the name - which means
-						// writing the pair out. A name bound to `s.bytes` is copied into
-						// a `Bytes` of its own (ADR-320 D11).
-						let mut put = written.clone()
-						// **A name lent into a `ref` field** (D37), opened where it
-						// is a `T?` of its own (#4290), as the written pair is.
-						let key = field_key(node, fields, field)
-						let opened: String = self.facts.opened_fields.get(key)?.clone() ?? ""
-						if opened != "" {
-							put = f"({written}){opened}"
-						} else if self.facts.lent_fields.contains(key) {
-							put = f"&{written}"
-						}
-						if self.facts.kept_byte_fields.contains((node_key(node), plain.clone())) {
-							put = f"nikaia_std::bytes::Bytes::from({written})"
-						}
-						// **`P { f }` over a kept function value copies it** (#1031).
-						if self.facts.kept_fn_fields.contains((node_key(node), plain.clone()))
-							|| self.facts.stored_handle_fields.contains((
-								node_key(node),
-								plain,
-							)) {
-								put = f"{written}.clone()"
-							}
-						// What is around it is what is around a written value: a `T?`
-						// it is wrapped in, a type it is widened to, its box.
-						out.push(f": {before}{put}{after}")
-					}
+				boxed_built,
+				depth,
+				flow,
+				scope,
+			)
 		}
 		walk.trusting = trusting
 		// **A field left out takes its default** (ADR-331 D5): the value the
@@ -1449,6 +1337,153 @@ impl EmitState {
 		if cleaned {
 			out.push(")")
 		}
+	}
+
+	/// **A field with what it is given**, in a struct literal or a `with`
+	/// (ADR-118 D1): `name: value`, or `name` alone where nothing is written
+	/// around it.
+	fn emit_core_field_given[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		owner: String,
+		fields: ref Vec[FieldInit],
+		field: ref FieldInit,
+		boxed_built: String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let written = escaped_name(emit_text(world, field.name))
+		let plain = emit_text(world, field.name)
+		out.push(written)
+		// Part I 2.3: a plain value in a field the struct declares nullable,
+		// by the value's id.
+		let wrapped = self.facts.nullable_fields.contains_key((node_key(node), plain.clone()))
+		let (around_before, around_after) = self.emit_place_around(node, plain)
+		// **A boxed field is built in its box** (ADR-246 D3), around
+		// whatever else the value is wrapped in.
+		// A box moved through is handed on as it is (#4763).
+		let kept = emit_place_kept_box(self.facts.boxes_kept, field.value)
+		let boxed = self.is_boxed_field(owner, plain) && !kept
+		let mut before = around_before.clone()
+		let mut after = around_after.clone()
+		if boxed && walk.here_block && boxed_built != "new" {
+			// **In the block at hand** (#3865).
+			before = f"nikaia_std::block::Boxed::{boxed_built}_in({around_before}"
+			after = f"{around_after}, __here)"
+		} else if boxed {
+			before = f"nikaia_std::block::Boxed::{boxed_built}({around_before}"
+			after = f"{around_after})"
+		}
+		// **Into a field both kinds of text flow into, each value goes as it
+		// is** (ADR-text-representation-v2 D14): a view borrowed, text of its own moved in.
+		let either = self.either_field(world, owner, field.name)
+			&& !emit_place_null(field.value)
+			&& !emit_place_mixed(self.facts.mixed_choices, field.value)
+		if either {
+			out.push(": ")
+			out.push(before)
+			if field.value != null {
+				let value = field.value ?? return
+				self.emit_place_either(world, walk, out, host, value, depth, flow, scope)
+			} else {
+				out.push(f"nikaia_std::either_text::either({written})")
+			}
+			out.push(after)
+		} else if field.value != null {
+			let value = field.value ?? return
+			// **`name: name` is written `name`** (0.0.249), as the source
+			// may write it (Part I 4.1).
+			let mut same = false
+			if before == "" && after == "" {
+				match value {
+					Expr::Variable(v, _) => {
+						same = emit_text(world, v) == plain
+					},
+					else => {},
+				}
+			}
+			if same {
+				let mut inner = EmitOut::empty()
+				self.emit_expr(world, walk, inner, host, value, depth, flow, scope)
+				// A value lent into a `ref` field keeps its `&`, so it is never the shorthand.
+				if inner.buf == written
+					&& !self.facts.lent_fields.contains(node_key(value))
+					&& !self.facts.stored_handles.contains(node_key(value)) {
+					return
+				}
+			}
+			out.push(": ")
+			out.push(before)
+			// **A value lent into a `ref` field** (D37); a `T?` of its own
+			// lent inside its option is opened instead (#4290).
+			let opened: String = self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
+			if opened != "" {
+				out.push("(")
+			} else if self.facts.lent_fields.contains(node_key(value)) {
+				out.push("&")
+			}
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			if opened != "" {
+				out.push(f"){opened}")
+			}
+			// **A call another package's ledger lists with a `mixed`
+			// result, into text of the file's own** (ADR-text-representation-v2
+			// D15, D22): made the field's, as a call of both kinds handed
+			// back as owned text is (#1993).
+			if self.ledger_either_result(world, value)
+				&& self.owned_text_field(world, owner, plain) {
+				out.push(".into()")
+			}
+			// **A handle stored by value is duplicated** (ADR-312 D1,
+			// #1411), so the name can be read again.
+			if self.facts.stored_handles.contains(node_key(value)) {
+				out.push(".clone()")
+			}
+			out.push(after)
+		} else if wrapped || boxed || self.facts.lent_fields.contains(field_key(
+			node,
+			fields,
+			field,
+		)) || self.facts.kept_byte_fields.contains((
+			node_key(node),
+			plain.clone(),
+		)) || self.facts.kept_fn_fields.contains((node_key(node),
+			plain.clone())) || self.facts.stored_handle_fields.contains((node_key(node),
+				plain.clone())) {
+					// `Counter { db }` is the shorthand for `db: db` (Part I 4.1),
+					// and a wrapper has to be written around the name - which means
+					// writing the pair out. A name bound to `s.bytes` is copied into
+					// a `Bytes` of its own (ADR-320 D11).
+					let mut put = written.clone()
+					// **A name lent into a `ref` field** (D37), opened where it
+					// is a `T?` of its own (#4290), as the written pair is.
+					let key = field_key(node, fields, field)
+					let opened: String = self.facts.opened_fields.get(key)?.clone() ?? ""
+					if opened != "" {
+						put = f"({written}){opened}"
+					} else if self.facts.lent_fields.contains(key) {
+						put = f"&{written}"
+					}
+					if self.facts.kept_byte_fields.contains((node_key(node), plain.clone())) {
+						put = f"nikaia_std::bytes::Bytes::from({written})"
+					}
+					// **`P { f }` over a kept function value copies it** (#1031).
+					if self.facts.kept_fn_fields.contains((node_key(node), plain.clone()))
+						|| self.facts.stored_handle_fields.contains((
+							node_key(node),
+							plain,
+						)) {
+							put = f"{written}.clone()"
+						}
+					// What is around it is what is around a written value: a `T?`
+					// it is wrapped in, a type it is widened to, its box.
+					out.push(f": {before}{put}{after}")
+				}
 	}
 
 	/// A field left out, with its default: `name: value`, boxed where the
@@ -1519,44 +1554,28 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, base, depth, flow, scope)
 			out.push("; ")
 		}
+		let trusting = walk.trusting
 		out.push(f"{owner} {{ ")
 		for field in fields {
-			let written = escaped_name(emit_text(world, field.name))
-			out.push(written)
-			// **A boxed field is built in its box** (ADR-246 D3).
-			if self.is_boxed_field(owner, emit_text(world, field.name)) {
-				out.push(": nikaia_std::block::Boxed::new(")
-				if field.value != null {
-					let value = field.value ?? return
-					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				} else {
-					out.push(written)
-				}
-				out.push("), ")
-				continue
-			}
-			let either = self.either_field(world, owner, field.name)
-				&& !emit_place_null(field.value)
-				&& !emit_place_mixed(self.facts.mixed_choices, field.value)
-			// Part I 2.3: a plain value in a nullable field, as in a literal.
-			let (before, after) = self.emit_place_around(node, emit_text(world, field.name))
-			if field.value != null {
-				let value = field.value ?? return
-				out.push(": ")
-				out.push(before)
-				if either {
-					self.emit_place_either(world, walk, out, host, value, depth, flow, scope)
-				} else {
-					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				}
-				out.push(after)
-			} else if either {
-				out.push(f": {before}nikaia_std::either_text::either({written}){after}")
-			} else if before != "" || after != "" {
-				out.push(f": {before}{written}{after}")
-			}
+			let fast = self.fast_slots.contains(f"f:{owner}.{emit_text(world, field.name)}")
+			walk.trusting = trusting || fast
+			self.emit_core_field_given(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				owner,
+				fields,
+				field,
+				"new",
+				depth,
+				flow,
+				scope,
+			)
 			out.push(", ")
 		}
+		walk.trusting = trusting
 		if whole {
 			out.push("} }")
 			return

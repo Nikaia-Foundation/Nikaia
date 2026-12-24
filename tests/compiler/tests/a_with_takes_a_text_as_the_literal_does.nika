@@ -1,0 +1,42 @@
+// **A `with` takes a text where a struct literal takes it** (#4864, ADR-118
+// D1): a parameter and a local, by name alone or written out, lent where it
+// is read again and moved in where it is not.
+
+struct Named {
+	text: String,
+	n: i64,
+}
+
+fn read_no_more(n: Named, text: String) -> i64 {
+	let m = n with { text: text }
+	return m.text.scalars.count() + m.n
+}
+
+fn read_again(n: Named, text: String) -> i64 {
+	let m = n with { text: text }
+	return m.text.scalars.count() + text.scalars.count()
+}
+
+fn by_name(n: Named, text: String) -> i64 {
+	let m = n with { text }
+	return m.text.scalars.count() + text.scalars.count()
+}
+
+fn handed_back(n: Named, text: String) -> Named {
+	return n with { text }
+}
+
+fn main() throws {
+	println(read_no_more(Named { text: "x", n: 1 }, f"ab{1}"))
+	println(read_again(Named { text: "x", n: 1 }, f"ab{1}"))
+	println(by_name(Named { text: "x", n: 1 }, f"ab{1}"))
+	println(handed_back(Named { text: "x", n: 1 }, f"cd{1}").text)
+	let text = f"ef{1}"
+	let base = Named { text: "x", n: 1 }
+	let m = base with { text }
+	println(m.text)
+	println(text)
+	let moved = f"gh{1}"
+	let last = m with { text: moved }
+	println(last.text)
+}

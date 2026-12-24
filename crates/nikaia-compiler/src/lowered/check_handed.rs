@@ -909,17 +909,8 @@ pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld
                     }
                 }
             },
-            Expr::StructLit { fields, .. } => {
-                for field in fields.iter() {
-                    match &field.value {
-                        None => {
-                            let shorthand = Expr::Variable(field.name, node_id::NodeId::fresh());
-                            check_handed_c_lost(state, world, released, &owned, &shorthand, "into a field", "A field holds the list past where the compiler follows it.", span);
-                        },
-                        Some(given) => { check_handed_c_lost(state, world, released, &owned, given, "into a field", "A field holds the list past where the compiler follows it.", span); },
-                    }
-                }
-            },
+            Expr::StructLit { fields, .. } => { check_handed_c_in_fields(state, world, released, &owned, fields, span); },
+            Expr::With { fields, .. } => { check_handed_c_in_fields(state, world, released, &owned, fields, span); },
             Expr::ListLit { items, .. } => { for one in items.iter() { check_handed_c_lost(state, world, released, &owned, one, "into a list", "A container whose elements come from several places can't give each back with its own release.", span); } },
             Expr::Return(value, _) => {
                 let value = nikaia_std::boxed::open(value);
@@ -929,6 +920,21 @@ pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld
         }
     } ::core::mem::drop(visited);
     check_handed_c_moved_in(state, world, released, &owned, body, span, true);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_handed_c_in_fields(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, fields: &[FieldInit], span: &Span) {
+    for field in fields.iter() {
+        match &field.value {
+            None => {
+                let shorthand = Expr::Variable(field.name, node_id::NodeId::fresh());
+                check_handed_c_lost(state, world, released, owned, &shorthand, "into a field", "A field holds the list past where the compiler follows it.", span);
+            },
+            Some(given) => { check_handed_c_lost(state, world, released, owned, given, "into a field", "A field holds the list past where the compiler follows it.", span); },
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

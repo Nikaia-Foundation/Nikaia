@@ -1,0 +1,15 @@
+error[NK1106]: `Seen.tree` holds a view of a `Tree`, but you're giving it a `Tree` of its own.
+   --> tests/a_with_lends_no_local_that_ends_before_it.nika:18:28
+    |
+ 18 | 		seen = seen with { tree: tree }
+    |                            ^^^^
+    |
+    = help: Make it a view of a `Tree` that something else keeps, or change the declaration to `Tree`.
+error[NK1106]: `Seen.tree` holds a view of a `Tree`, but you're giving it a `Tree` of its own.
+   --> tests/a_with_lends_no_local_that_ends_before_it.nika:23:3
+    |
+ 23 | 		seen with { tree }
+    |   ^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a view of a `Tree` that something else keeps, or change the declaration to `Tree`.
+2 type errors

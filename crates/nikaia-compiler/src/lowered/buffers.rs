@@ -4118,7 +4118,7 @@ pub(crate) struct UntetheredAsk {
 pub(crate) struct UntetheredWalk {
     pub(crate) owned: collections::BTreeSet<String>,
     pub(crate) views: collections::BTreeMap<String, String>,
-    pub(crate) carrying: collections::BTreeMap<String, String>,
+    pub(crate) carrying: collections::BTreeMap<String, Vec<String>>,
     pub(crate) lets: collections::BTreeMap<String, Source>,
     pub(crate) lists: collections::BTreeSet<String>,
     pub(crate) made: collections::BTreeSet<String>,
@@ -4218,13 +4218,14 @@ pub(crate) fn untethered_let(name: String, value: &Expr, ty: Option<&Type>, span
         Expr::ListLit { .. } => true,
         Expr::ListRepeat { .. } => true,
         Expr::StructLit { .. } => true,
+        Expr::With { .. } => true,
         Expr::MethodCall { method, .. } => { let method = *method; ask.names.resolve(method) == "clone" },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); untethered_made_by(func, ask) },
         _ => false,
     };
     if owned {
         let carried = untethered_struct(value, asked, ask, &walk);
-        if carried.is_some() { walk.carrying.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(carried, || "".into())); }
+        if !carried.is_empty() { walk.carrying.insert(nikaia_std::block::Text::from(name.to_string()), carried); }
         walk.lets.insert(nikaia_std::block::Text::from(name.to_string()), Source::Buffer { at: span.start as i64, name: nikaia_std::block::Text::from(name.to_string()), ty: String::from(""), span });
         walk.owned.insert(name);
         return;
@@ -4422,32 +4423,43 @@ pub(crate) fn untethered_root(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
     }
 }
 
-#[inline(always)]
-pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk) -> Option<String> {
-    let (name, fields) = match value {
-        Expr::StructLit { name, fields, .. } => { let name = *name; (name, fields) },
-        _ => return None,
-    };
-    if asked.fields.is_empty() && asked.text_fields.is_empty() || ask.names.resolve(name) != asked.struct_name { return None; }
-    for field in fields.iter() {
-        let named = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
-        if asked.text_fields.contains(nikaia_std::index::as_text(&named)) && field.value.is_some() {
-            let text_root = untethered_text_root(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, walk);
-            if text_root.is_some() { return std::convert::identity(text_root); }
-        }
-    }
-    for field in fields.iter() {
-        let named = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
-        if !asked.fields.contains(nikaia_std::index::as_text(&named)) { continue; }
-        let mut root: Option<String> = Some(nikaia_std::index::or(match *nikaia_std::index::get(&walk.views, &named) {
+pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk) -> Vec<String> {
+    let mut found: Vec<String> = vec![];
+    if asked.fields.is_empty() && asked.text_fields.is_empty() { return found; }
+    let fields = match value {
+        Expr::StructLit { name, fields, .. } => {
+            let name = *name;
+            if ask.names.resolve(name) != asked.struct_name { return found; }
+            fields
+        },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            found.extend(untethered_struct(base, asked, ask, walk));
+            fields
+        },
+        Expr::Variable(name, _) => { let name = *name; return nikaia_std::index::or(match *nikaia_std::index::get(&walk.carrying, ask.names.resolve(name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || named.into()));
-        if field.value.is_some() { root = untethered_root(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, walk); }
-        let found = match root { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if walk.owned.contains(nikaia_std::index::as_text(&found)) { return Some(found); }
+        }, || found.into()) },
+        _ => return found,
+    };
+    for field in fields.iter() {
+        let named = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
+        let shorthand = Expr::Variable(field.name, fresh_id());
+        if asked.text_fields.contains(nikaia_std::index::as_text(&named)) {
+            found.push(match match &field.value {
+                None => untethered_text_root(&shorthand, ask, walk),
+                Some(given) => untethered_text_root(given, ask, walk),
+            } { Some(__nikaia_value) => __nikaia_value, None => continue });
+        } else if asked.fields.contains(nikaia_std::index::as_text(&named)) {
+            let root = match match &field.value {
+                None => untethered_root(&shorthand, ask, walk),
+                Some(given) => untethered_root(given, ask, walk),
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if walk.owned.contains(nikaia_std::index::as_text(&root)) { found.push(root); }
+        }
     }
-    None
+    found
 }
 
 pub(crate) fn untethered_returned(value: &Expr, at: &Span, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut UntetheredWalk) { for tail in untethered_tails(value) { untethered_returned_one(tail, at, asked, ask, walk); } }
@@ -4475,30 +4487,23 @@ pub(crate) fn untethered_block_tails(block: &Block) -> Vec<&Expr> {
     }
 }
 
+#[inline(always)]
 pub(crate) fn untethered_returned_one(value: &Expr, at: &Span, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut UntetheredWalk) {
     untethered_unplaced(value, at, asked, ask, walk);
-    let mut found: Option<String> = None;
-    if asked.text { found = untethered_text_root(value, ask, &walk); }
-    if found.is_none() && asked.bare {
+    let mut found: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    if asked.text {
+        let text = untethered_text_root(value, ask, &walk);
+        if text.is_some() { found.push_in(nikaia_std::index::or(text, || "".into()), nikaia_std::block::place::Block); }
+    }
+    if found.is_empty() && asked.bare {
         let root = nikaia_std::index::or(untethered_root(value, ask, &walk), || "".into());
-        if root != "" && walk.owned.contains(nikaia_std::index::as_text(&root)) { found = Some(root); }
+        if root != "" && walk.owned.contains(nikaia_std::index::as_text(&root)) { found.push_in(root, nikaia_std::block::place::Block); }
     }
-    if found.is_none() { found = untethered_struct(value, asked, ask, &walk); }
-    if found.is_none() {
-        match value {
-            Expr::Variable(name, _) => {
-                let name = *name;
-                found = match *nikaia_std::index::get(&walk.carrying, ask.names.resolve(name)) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                };
-            },
-            _ => { },
-        }
+    if found.is_empty() { found = untethered_struct(value, asked, ask, &walk); }
+    for root in found.iter() {
+        let bound = match *nikaia_std::index::get(&walk.lets, root) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        walk.anchored.insert(source_at(bound), bound.clone());
     }
-    let root = match found { Some(__nikaia_value) => __nikaia_value, None => return };
-    let bound = match *nikaia_std::index::get(&walk.lets, &root) { Some(__nikaia_value) => __nikaia_value, None => return };
-    walk.anchored.insert(source_at(bound), bound.clone());
 }
 
 #[inline(always)]
@@ -4511,11 +4516,15 @@ pub(crate) fn untethered_unplaced(value: &Expr, at: &Span, asked: &UntetheredAsk
         }
     }
     if asked.owned_text_fields.is_empty() && asked.text_fields.is_empty() { return; }
-    let (name, fields) = match value {
-        Expr::StructLit { name, fields, .. } => { let name = *name; (name, fields) },
+    let fields = match value {
+        Expr::StructLit { name, fields, .. } => {
+            let name = *name;
+            if ask.names.resolve(name) != asked.struct_name { return; }
+            fields
+        },
+        Expr::With { fields, .. } => fields,
         _ => return,
     };
-    if ask.names.resolve(name) != asked.struct_name { return; }
     for field in fields.iter() {
         let named = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
         let owned = asked.owned_text_fields.contains(nikaia_std::index::as_text(&named));

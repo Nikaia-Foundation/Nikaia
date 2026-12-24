@@ -1,0 +1,28 @@
+// **A `with` given to a variable lends no local of a block inside the
+// variable's** (#4865, ADR-views-v5 D5): the local ends first.
+
+struct Tree {
+	n: i64,
+}
+
+struct Seen {
+	tree: ref Tree,
+	n: i64,
+}
+
+fn main() throws {
+	let first = Tree { n: 1 }
+	let mut seen = Seen { tree: first, n: 1 }
+	if first.n == 1 {
+		let tree = Tree { n: 2 }
+		seen = seen with { tree: tree }
+	}
+	println(seen.tree.n)
+	let other = if first.n == 1 {
+		let tree = Tree { n: 3 }
+		seen with { tree }
+	} else {
+		seen
+	}
+	println(other.tree.n)
+}

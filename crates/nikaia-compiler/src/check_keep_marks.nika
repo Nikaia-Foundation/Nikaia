@@ -358,7 +358,8 @@ fn keep_marks_store_of(
 	}
 }
 
-/// `n`, `n.raw`, `n[0]`, or a struct literal with one of them in a field.
+/// `n`, `n.raw`, `n[0]`, or a struct literal or a `with` with one of them in
+/// a field.
 fn keep_marks_mentions(view: ref ParsedView, expr: ref Expr, parameter: String) -> bool {
 	match expr {
 		Expr::StructLit { fields, .. } => {
@@ -372,6 +373,18 @@ fn keep_marks_mentions(view: ref ParsedView, expr: ref Expr, parameter: String) 
 				}
 			}
 			return false
+		},
+		Expr::With { base, fields, .. } => {
+			for field in fields {
+				let mentioned = match field.value {
+					null => view.text(field.name) == parameter,
+					value => keep_marks_mentions(view, value, parameter),
+				}
+				if mentioned {
+					return true
+				}
+			}
+			return keep_marks_mentions(view, base, parameter)
 		},
 		else => {
 			let root = hb_place_root(expr, view.words) ?? return false

@@ -6372,6 +6372,31 @@ fn check_core_stmt_is_a_loop(stmt: ref Stmt) -> bool sync {
 	}
 }
 
+/// **The frame a statement's value goes into** (#4865): the one of the `let`,
+/// or of the variable an assignment gives it to; a block's last value goes
+/// where the block's does. `null` where nothing says, and for a number, which
+/// keeps no view.
+fn check_core_stmt_lent_to(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	tail: bool,
+) -> i64? sync {
+	return match stmt {
+		Stmt::Let { .. } => state.scope.len() as i64 - 1,
+		Stmt::Assign { target, .. } => {
+			let root = state.rooted_at(world, target) ?? return null
+			let local = state.binding(root) ?? return null
+			if check_core_stmt_a_name(target) && !marked_keep(local.ty) {
+				return null
+			}
+			state.frame_holding(root)
+		},
+		Stmt::Expr(_) => if tail { state.flow.lent_to?.clone() } else { null },
+		else => null,
+	}
+}
+
 fn check_core_block[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -6416,7 +6441,10 @@ fn check_core_block[H: CheckHost](
 			state.flow.async_group = -1 - block.stmts[0].span.start as i64
 			state.flow.async_group_frame = state.scope.len() as i64 - 1
 		}
+		let lent_to = state.flow.lent_to
+		state.flow.lent_to = check_core_stmt_lent_to(state, world, stmt.node, at == last)
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+		state.flow.lent_to = lent_to
 		match stmt.node {
 			Stmt::Let { names, shape, mutable, .. } => if mutable
 				&& names.len() == 1

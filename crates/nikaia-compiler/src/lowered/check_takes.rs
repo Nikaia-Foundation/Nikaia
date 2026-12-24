@@ -1961,6 +1961,12 @@ pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &c
                     Some(value) => walked_one_of(words, value, &names, returns),
                 }
             }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); walked_one_of(words, base, &names, returns) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| {
+                match &field.value {
+                    None => names.contains(nikaia_std::index::as_text(&(words.resolve(field.name)))),
+                    Some(value) => walked_one_of(words, value, &names, returns),
+                }
+            }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
             _ => false,
         };
         if handed { return true; }

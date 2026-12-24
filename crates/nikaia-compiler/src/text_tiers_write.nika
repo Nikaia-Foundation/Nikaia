@@ -387,6 +387,12 @@ fn tier_walk_config(mut config: Vec[ConfigArg], mut job: TierJob) {
 
 fn tier_walk_fields(mut fields: Vec[FieldInit], mut job: TierJob) {
 	for mut field in fields {
+		// **A field given by its name alone is written out** (ADR-118 D1,
+		// #4862): `P { text }` is `P { text: text }`, so every pass after this
+		// one finds a value with a node of its own to answer for.
+		if job.kind == TIER_IDS && field.value == null {
+			field.value = Expr::Variable(field.name, node_id::NodeId::fresh())
+		}
 		tier_walk_maybe(field.value, job)
 	}
 }

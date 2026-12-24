@@ -420,6 +420,16 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
                     }
                 }
             },
+            Expr::With { base, fields, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                leaving.push(base);
+                for field in fields.iter() {
+                    match &field.value {
+                        None => { out.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); },
+                        Some(given) => { leaving.push(given); },
+                    }
+                }
+            },
             Expr::ListLit { items, .. } => { leaving.reserve(items.iter().size_hint().0); for item in items.iter() { leaving.push(item); } },
             Expr::Tuple(parts, _) => { leaving.reserve(parts.iter().size_hint().0); for part in parts.iter() { leaving.push(part); } },
             Expr::Coalesce { value, fallback, .. } => {

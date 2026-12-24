@@ -197,7 +197,12 @@ pub(crate) fn tier_walk_all(all: &mut Vec<Expr>, job: &mut TierJob) { for each i
 
 pub(crate) fn tier_walk_config(config: &mut Vec<ConfigArg>, job: &mut TierJob) { for option in config.iter_mut() { tier_walk_expr(&mut (*option).value, job); } }
 
-pub(crate) fn tier_walk_fields(fields: &mut Vec<FieldInit>, job: &mut TierJob) { for field in fields.iter_mut() { tier_walk_maybe(&mut (*field).value, job); } }
+pub(crate) fn tier_walk_fields(fields: &mut Vec<FieldInit>, job: &mut TierJob) {
+    for field in fields.iter_mut() {
+        if job.kind == TIER_IDS && (*field).value.is_none() { (*field).value = Some(Expr::Variable((*field).name, node_id::NodeId::fresh())); }
+        tier_walk_maybe(&mut (*field).value, job);
+    }
+}
 
 pub(crate) fn tier_walk_expr(expr: &mut Expr, job: &mut TierJob) {
     match expr {
