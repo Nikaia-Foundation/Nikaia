@@ -476,7 +476,7 @@ impl EmitState {
     pub(crate) fn emit_arg_into_the_box(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> i64 {
         let arity = match self.facts.boxed_fn_values.get(&node_key(arg)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return -1 };
         let key = match emit_arg_function_key(world, arg) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
-        if self.error_channel(world, &key, true, "", "", false) == "std::boxed::Box<dyn std::error::Error>" { return -1; }
+        if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) && self.error_channel(world, &key, true, "", "", false) == "std::boxed::Box<dyn std::error::Error>" { return -1; }
         arity
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -913,8 +913,7 @@ impl EmitState {
             if arity >= 0 || pauses { out.push("async "); }
             out.push(&format!("|{}| ", self.emit_arg_closure_params(world, walk, host, arg, &names)));
             if fails { out.push("match "); }
-            self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
-            out.push(&format!("({})", emit_arg_passing(&names, &lent)));
+            self.emit_arg_named_call(world, walk, out, host, arg, &emit_arg_passing(&names, &lent), depth, inside, scope)?;
             if pauses { out.push(".await"); }
             if fails { out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(Into::into(__nikaia_error)) }"); } else { out.push(".absurd()"); }
             return Ok(());
@@ -923,12 +922,10 @@ impl EmitState {
         if never_fails >= 0 {
             let mut names: Vec<String> = vec![];
             for n in 0..never_fails { names.push(format!("__nikaia_a{}", n)); }
-            let key: String = nikaia_std::block::Text::from(nikaia_std::index::or(emit_arg_function_key(world, arg), || "".into()).to_string());
-            let pauses = key != "" && call_pauses(&self.own_contracts, &key);
+            let pauses = self.emit_arg_named_pauses(world, arg);
             if arity >= 0 || pauses { out.push("async "); }
             out.push(&format!("|{}| Ok(", self.emit_arg_closure_params(world, walk, host, arg, &names)));
-            self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
-            out.push(&format!("({})", emit_arg_passing(&names, &lent)));
+            self.emit_arg_named_call(world, walk, out, host, arg, &emit_arg_passing(&names, &lent), depth, inside, scope)?;
             if pauses { out.push(".await"); }
             out.push(")");
             return Ok(());
@@ -937,12 +934,10 @@ impl EmitState {
         if boxed >= 0 {
             let mut names: Vec<String> = vec![];
             for n in 0..boxed { names.push(format!("__nikaia_a{}", n)); }
-            let key: String = nikaia_std::block::Text::from(nikaia_std::index::or(emit_arg_function_key(world, arg), || "".into()).to_string());
-            let pauses = key != "" && call_pauses(&self.own_contracts, &key);
+            let pauses = self.emit_arg_named_pauses(world, arg);
             if arity >= 0 || pauses { out.push("async "); }
             out.push(&format!("|{}| ", self.emit_arg_closure_params(world, walk, host, arg, &names)));
-            self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
-            out.push(&format!("({})", emit_arg_passing(&names, &lent)));
+            self.emit_arg_named_call(world, walk, out, host, arg, &emit_arg_passing(&names, &lent), depth, inside, scope)?;
             if pauses { out.push(".await"); }
             out.push(".map_err(Into::into)");
             return Ok(());
@@ -950,9 +945,11 @@ impl EmitState {
         if arity < 0 && !lent.is_empty() {
             let mut names: Vec<String> = vec![];
             for n in 0..lent.len() as i64 { names.push(format!("__nikaia_a{}", n)); }
+            let pauses = self.emit_arg_named_pauses(world, arg);
+            if pauses { out.push("async "); }
             out.push(&format!("|{}| ", self.emit_arg_closure_params(world, walk, host, arg, &names)));
-            self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
-            out.push(&format!("({})", emit_arg_passing(&names, &lent)));
+            self.emit_arg_named_call(world, walk, out, host, arg, &emit_arg_passing(&names, &lent), depth, inside, scope)?;
+            if pauses { out.push(".await"); }
             return Ok(());
         }
         if arity < 0 {
@@ -964,8 +961,7 @@ impl EmitState {
         let mut names: Vec<String> = vec![];
         for n in 0..arity { names.push(format!("__nikaia_a{}", n)); }
         out.push(&format!("async |{}| ", self.emit_arg_closure_params(world, walk, host, arg, &names)));
-        self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
-        out.push(&format!("({})", emit_arg_passing(&names, &lent)));
+        self.emit_arg_named_call(world, walk, out, host, arg, &emit_arg_passing(&names, &lent), depth, inside, scope)?;
         Ok(())
     }
     pub(crate) fn emit_arg_lent_params(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> Vec<i64> {
@@ -1028,6 +1024,73 @@ impl EmitState {
         }
         joined
     }
+    pub(crate) fn emit_arg_named_pauses(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr) -> bool {
+        let optioned = nikaia_std::index::or(self.facts.optioned_functions.get(&node_key(node)), || "");
+        if optioned != "" { return self.emit_arg_key_pauses(world, optioned); }
+        self.emit_arg_key_pauses(world, &match emit_arg_function_key(world, node) { Some(__nikaia_value) => __nikaia_value, None => return false })
+    }
+    pub(crate) fn emit_arg_key_pauses(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool { call_pauses(&self.own_contracts, key) || call_library_pauses(world.library, key).is_some() }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_arg_named_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, passed: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let at = node_key(node);
+        let key: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.optioned_functions.get(&at), || "").to_string());
+        if key == "" {
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(&format!("({})", passed));
+            return Ok(());
+        }
+        let outer = walk.in_a_kept_call;
+        walk.in_a_kept_call = true;
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+        walk.in_a_kept_call = outer;
+        out.push(&format!("({}", passed));
+        let outer_call = walk.calling;
+        walk.calling = at;
+        self.emit_arg_options(world, walk, out, host, &key, passed != "", &vec![], depth, flow, scope)?;
+        walk.calling = outer_call;
+        out.push(")");
+        Ok(())
+    }
+    pub(crate) fn emit_arg_options_at(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<ConfigContract> {
+        let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&key));
+        if own.is_some() { return emit_config_of(match own { Some(__nikaia_value) => __nikaia_value, None => return vec![] }); }
+        let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let made = key.ends_with("::new");
+        emit_config_of(contract).iter().filter(move |&o| { !(made && o.name == "capacity") }).map(|o| { o.clone() }).collect::<Vec<_>>()
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_arg_options<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, key: &str, follows: bool, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut comma = follows;
+        for option in self.emit_arg_options_at(world, key) {
+            if comma { out.push(", "); }
+            comma = true;
+            self.emit_call_option(world, walk, out, host, &option, config, depth, flow, scope)?;
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_arg_optioned_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+        if walk.in_a_kept_call { return Ok(false); }
+        let key = match self.facts.optioned_functions.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) } };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        if self.emit_arg_options_at(world, &key).is_empty() { return Ok(false); }
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for n in 0..signature.params.len() as i64 { names.push_in(format!("__nikaia_a{}", n), nikaia_std::block::place::Block); }
+        let joined = nikaia_std::block::Text::from(names.join(", "));
+        let pauses = self.emit_arg_named_pauses(world, node);
+        if pauses { out.push("async "); }
+        out.push(&format!("|{}| ", joined));
+        self.emit_arg_named_call(world, walk, out, host, node, &joined, depth, flow, scope)?;
+        if pauses { out.push(".await"); }
+        Ok(true)
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1058,9 +1121,11 @@ impl EmitState {
             names.push(format!("__nikaia_a{}", n));
             typed.push_in(format!("__nikaia_a{}: {}", n, *unsafe { nikaia_std::proven::read(&written, (n) as usize) }), nikaia_std::block::place::Block);
         }
+        let pauses = self.emit_arg_named_pauses(world, value);
+        if pauses { out.push("async "); }
         out.push(&format!("|{}| ", nikaia_std::block::Text::from(typed.join(", "))));
-        self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-        out.push(&format!("({})", emit_arg_passing(&names, &lent)));
+        self.emit_arg_named_call(world, walk, out, host, value, &emit_arg_passing(&names, &lent), depth, flow, scope)?;
+        if pauses { out.push(".await"); }
         Ok(true)
     }
 }
@@ -2642,6 +2707,7 @@ impl EmitState {
             out.push(&format!("{}::new(", text));
             let takes = self.takes_a_handle(world, &format!("{}::new", text));
             self.emit_core_args(world, walk, out, host, text, args, &takes, depth, flow, scope)?;
+            self.emit_arg_options(world, walk, out, host, &format!("{}::new", text), !args.is_empty(), config, depth, flow, scope)?;
             out.push(")");
             return Ok(true);
         }
@@ -2652,6 +2718,7 @@ impl EmitState {
             out.push("(");
             let takes = self.takes_a_handle(world, &format!("{}::new", text));
             self.emit_core_args(world, walk, out, host, text, args, &takes, depth, flow, scope)?;
+            self.emit_arg_options(world, walk, out, host, &format!("{}::new", text), !args.is_empty(), config, depth, flow, scope)?;
             out.push(")");
             return Ok(true);
         }
@@ -2761,6 +2828,7 @@ impl EmitState {
                 out.push("(");
                 let takes = self.takes_a_handle(world, &key);
                 self.emit_core_args(world, walk, out, host, &key, args, &takes, depth, flow, scope)?;
+                self.emit_arg_options(world, walk, out, host, &key, !args.is_empty(), config, depth, flow, scope)?;
                 out.push(")");
                 return Ok(true);
             }
@@ -2771,6 +2839,7 @@ impl EmitState {
             out.push(&format!("{}::new(", qualified));
             let takes = self.takes_a_handle(world, &key);
             self.emit_core_args(world, walk, out, host, &key, args, &takes, depth, flow, scope)?;
+            self.emit_arg_options(world, walk, out, host, &key, !args.is_empty(), config, depth, flow, scope)?;
             out.push(")");
             return Ok(true);
         }

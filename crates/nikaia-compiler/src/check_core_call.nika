@@ -1720,7 +1720,7 @@ fn check_core_folded_count(
 }
 
 fn check_core_a_constructor_with_options(world: ref CheckWorld, name: String) -> bool sync {
-	let contract = world.library.functions.get(f"{name}::new") ?? return false
+	let contract = ledger_function(world, f"{name}::new") ?? return false
 	let signature = contract.signature ?? return false
 	return signature.config.len() > 0
 }

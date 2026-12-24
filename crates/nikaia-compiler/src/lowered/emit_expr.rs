@@ -414,9 +414,9 @@ impl EmitState {
                 let handle = walk.async_handles.get(nikaia_std::index::as_text(&(emit_text(world, name))));
                 if handle.is_some() { out.push(&emit_pending_read_caught(nikaia_std::index::or(handle, || ""), flow.breaks_to)); } else if self.facts.shrunk_leaves.contains(&at) {
                     out.push("nikaia_std::index::shrunk(");
-                    self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?;
+                    self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)?;
                     out.push(")");
-                } else { self.emit_expr_variable(world, walk, out, host, node, name, depth, &flow, scope)?; }
+                } else { self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)?; }
             },
             Expr::Path(segments, _) => {
                 if !segments.is_empty() && self.facts.reflected_names.contains(&at) {
@@ -433,10 +433,24 @@ impl EmitState {
                     return Ok(());
                 }
                 if self.emit_expr_kept_function(world, walk, out, host, node, depth, &flow, scope)? { return Ok(()); }
+                if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
                 let mut path: Vec<String> = vec![];
                 path.reserve(segments.iter().size_hint().0); for s in segments.iter() {
                     let s = *s;
                     path.push(emit_text(world, s));
+                }
+                let qualified = unaliased_in(world.aliases, &nikaia_std::block::Text::from(path.join("::")));
+                let constructor = format!("{}::new", qualified);
+                if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
+                    out.push(&constructor);
+                    return Ok(());
+                }
+                if path.len() == 2 && world.library.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
+                    let written = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());
+                    let module: String = nikaia_std::block::Text::from(nikaia_std::index::or(*nikaia_std::index::get(&world.aliases, &written), || &written).to_string());
+                    let made = self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (1) as usize) }).to_string()), String::from("new")]);
+                    out.push(&format!("{}::{}", module, made));
+                    return Ok(());
                 }
                 out.push(&self.path(world, walk.trusting, walk.unpinned, &path));
             },
@@ -647,7 +661,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_expr_variable<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_expr_variable<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         let text = emit_text(world, name);
         if scope.changed.contains(&name) {
@@ -659,10 +673,12 @@ impl EmitState {
             return Ok(());
         }
         if self.constructs_by_name(world, &text) {
+            if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
             out.push(&self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(text.to_string()), String::from("new")]));
             return Ok(());
         }
         if self.emit_expr_kept_function(world, walk, out, host, node, depth, &flow, scope)? { return Ok(()); }
+        if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let copy: String = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
         if copy != "" {
             let used: Option<String> = match self.facts.copy_comptime_uses.get(nikaia_std::index::as_text(&(format!("{}:{}", at, copy)))) {
@@ -713,7 +729,11 @@ impl EmitState {
             names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
         out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
-        let inside = EmitFlow { can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };
+        let named_at = match world.spans.get(&(u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) {
+            None => flow.statement,
+            Some(place) => place.start as i64,
+        };
+        let inside = EmitFlow { can_throw: fails, statement: named_at, ..EmitFlow::plain() };
         if pauses { out.push("std::boxed::Box::pin(async move "); }
         if fails { out.push("{ Ok("); } else { out.push("{ "); }
         let outer = walk.in_a_kept_call;

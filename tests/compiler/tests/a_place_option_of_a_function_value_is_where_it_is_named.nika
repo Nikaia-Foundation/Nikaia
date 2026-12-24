@@ -1,0 +1,31 @@
+// **`meta::here()` as the default of a function used as a value** is the
+// place where the function is named (ADR-option-default-v1 D9, #4816), not
+// where the value is called nor where the statement around the name begins.
+use std::meta
+
+struct Holder { f: fn(i64) -> i64 }
+
+fn at(n: i64; place: meta::Place = meta::here()) -> i64 {
+	return place.line * 1000 + n
+}
+
+fn apply(f: fn(i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn main() throws {
+	println(apply(at))
+	println(apply(
+		at,
+	))
+	let g = at
+
+	println(g(1))
+	let holder = Holder {
+		f: at,
+	}
+	println(holder.f(1))
+	println([1].iter().map(
+		at,
+	).sum())
+}

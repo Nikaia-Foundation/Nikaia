@@ -867,7 +867,9 @@ impl EmitState {
 	fn emit_arg_into_the_box(ref self, world: ref EmitWorld, arg: ref Expr) -> i64 {
 		let arity = self.facts.boxed_fn_values.get(node_key(arg)) ?? return -1
 		let key = emit_arg_function_key(world, arg) ?? return -1
-		if self.error_channel(world, key, true, "", "", false)
+		// A library's function has no channel in this ledger: its own type.
+		if self.own_contracts.functions.contains_key(key)
+			&& self.error_channel(world, key, true, "", "", false)
 			== "std::boxed::Box<dyn std::error::Error>" {
 			return -1
 		}
@@ -1845,8 +1847,17 @@ impl EmitState {
 			if fails {
 				out.push("match ")
 			}
-			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-			out.push(f"({emit_arg_passing(names, lent)})")
+			self.emit_arg_named_call(
+				world,
+				walk,
+				out,
+				host,
+				arg,
+				emit_arg_passing(names, lent),
+				depth,
+				inside,
+				scope,
+			)
 			if pauses {
 				out.push(".await")
 			}
@@ -1870,14 +1881,22 @@ impl EmitState {
 			for n in 0..<never_fails {
 				names.push(f"__nikaia_a{n}")
 			}
-			let key: String = (emit_arg_function_key(world, arg) ?? "").clone()
-			let pauses = key != "" && call_pauses(self.own_contracts, key)
+			let pauses = self.emit_arg_named_pauses(world, arg)
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
 			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| Ok(")
-			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-			out.push(f"({emit_arg_passing(names, lent)})")
+			self.emit_arg_named_call(
+				world,
+				walk,
+				out,
+				host,
+				arg,
+				emit_arg_passing(names, lent),
+				depth,
+				inside,
+				scope,
+			)
 			if pauses {
 				out.push(".await")
 			}
@@ -1890,14 +1909,22 @@ impl EmitState {
 			for n in 0..<boxed {
 				names.push(f"__nikaia_a{n}")
 			}
-			let key: String = (emit_arg_function_key(world, arg) ?? "").clone()
-			let pauses = key != "" && call_pauses(self.own_contracts, key)
+			let pauses = self.emit_arg_named_pauses(world, arg)
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
 			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
-			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-			out.push(f"({emit_arg_passing(names, lent)})")
+			self.emit_arg_named_call(
+				world,
+				walk,
+				out,
+				host,
+				arg,
+				emit_arg_passing(names, lent),
+				depth,
+				inside,
+				scope,
+			)
 			if pauses {
 				out.push(".await")
 			}
@@ -1909,9 +1936,27 @@ impl EmitState {
 			for n in 0..<lent.len() {
 				names.push(f"__nikaia_a{n}")
 			}
+			// One that pauses is awaited inside an `async` closure: a plain
+			// one would hand out a future that borrows its own parameter.
+			let pauses = self.emit_arg_named_pauses(world, arg)
+			if pauses {
+				out.push("async ")
+			}
 			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
-			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-			out.push(f"({emit_arg_passing(names, lent)})")
+			self.emit_arg_named_call(
+				world,
+				walk,
+				out,
+				host,
+				arg,
+				emit_arg_passing(names, lent),
+				depth,
+				inside,
+				scope,
+			)
+			if pauses {
+				out.push(".await")
+			}
 			return
 		}
 		if arity < 0 {
@@ -1933,8 +1978,17 @@ impl EmitState {
 			names.push(f"__nikaia_a{n}")
 		}
 		out.push(f"async |{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
-		self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-		out.push(f"({emit_arg_passing(names, lent)})")
+		self.emit_arg_named_call(
+			world,
+			walk,
+			out,
+			host,
+			arg,
+			emit_arg_passing(names, lent),
+			depth,
+			inside,
+			scope,
+		)
 	}
 
 	/// For an argument that names a function of this unit without a receiver,
@@ -2049,6 +2103,152 @@ impl EmitState {
 		return joined
 	}
 
+	/// Whether the function `node` names as a value pauses, in this unit's
+	/// ledger or the library's.
+	fn emit_arg_named_pauses(ref self, world: ref EmitWorld, node: ref Expr) -> bool {
+		let optioned = self.facts.optioned_functions.get(node_key(node)) ?? ""
+		if optioned != "" {
+			return self.emit_arg_key_pauses(world, optioned)
+		}
+		return self.emit_arg_key_pauses(world, emit_arg_function_key(world, node) ?? return false)
+	}
+
+	/// Whether the function under `key` pauses.
+	fn emit_arg_key_pauses(ref self, world: ref EmitWorld, key: String) -> bool {
+		return call_pauses(self.own_contracts, key)
+			|| call_library_pauses(world.library, key) != null
+	}
+
+	/// The call a closure around a named function makes: the arguments as
+	/// `passed` writes them, then each of its options at its default
+	/// (ADR-option-default-v1 D9). `meta::here()` is the place of the name.
+	fn emit_arg_named_call[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		passed: String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		let key: String = (self.facts.optioned_functions.get(at) ?? "").clone()
+		if key == "" {
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			out.push(f"({passed})")
+			return
+		}
+		let outer = walk.in_a_kept_call
+		walk.in_a_kept_call = true
+		self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+		walk.in_a_kept_call = outer
+		out.push(f"({passed}")
+		let outer_call = walk.calling
+		walk.calling = at
+		self.emit_arg_options(
+			world,
+			walk,
+			out,
+			host,
+			key,
+			passed != "",
+			[],
+			depth,
+			flow,
+			scope,
+		)
+		walk.calling = outer_call
+		out.push(")")
+	}
+
+	/// The options the function or constructor under `key` is lowered with.
+	/// The room of a constructor of `std` is none: `Vec::new` has no such
+	/// parameter below (`emit_call_room`).
+	fn emit_arg_options_at(ref self, world: ref EmitWorld, key: String) -> Vec[ConfigContract] {
+		let own = self.own_contracts.functions.get(key)
+		if own != null {
+			return emit_config_of(own ?? return [])
+		}
+		let contract = world.library.functions.get(key) ?? return []
+		let made = key.ends_with("::new")
+		return emit_config_of(contract)
+			.iter()
+			.filter(fn(o) { !(made && o.name == "capacity") })
+			.map(fn(o) { o.clone() })
+			.collect()
+	}
+
+	/// Each option of the function under `key`, after its arguments
+	/// (`follows`): what `config` passes, or the declaration's default.
+	fn emit_arg_options[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		key: String,
+		follows: bool,
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let mut comma = follows
+		for option in self.emit_arg_options_at(world, key) {
+			if comma {
+				out.push(", ")
+			}
+			comma = true
+			self.emit_call_option(world, walk, out, host, option, config, depth, flow, scope)
+		}
+	}
+
+	/// **A function with options, where it stands as a value**
+	/// (ADR-option-default-v1 D9): the closure that calls it with their
+	/// defaults; false where the name is none, or the callee of the call such
+	/// a closure makes.
+	fn emit_arg_optioned_value[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if walk.in_a_kept_call {
+			return false
+		}
+		let key = self.facts.optioned_functions.get(node_key(node)) ?? return false
+		let contract = self.own_contracts.functions.get(key)
+			?? world.library.functions.get(key)
+			?? return false
+		let signature = contract.signature ?? return false
+		if self.emit_arg_options_at(world, key).is_empty() {
+			return false
+		}
+		let mut names: Vec[String] = []
+		for n in 0..<signature.params.len() {
+			names.push(f"__nikaia_a{n}")
+		}
+		let joined = names.join(", ")
+		let pauses = self.emit_arg_named_pauses(world, node)
+		if pauses {
+			out.push("async ")
+		}
+		out.push(f"|{joined}| ")
+		self.emit_arg_named_call(world, walk, out, host, node, joined, depth, flow, scope)
+		if pauses {
+			out.push(".await")
+		}
+		return true
+	}
+
 	/// **A named function bound by a `let` without a type** (#582): the local
 	/// is called with its parameters by value, as a function type takes them,
 	/// so where the function lends one, the value is a closure that lends it.
@@ -2110,9 +2310,25 @@ impl EmitState {
 			names.push(f"__nikaia_a{n}")
 			typed.push(f"__nikaia_a{n}: {written[n]}")
 		}
+		let pauses = self.emit_arg_named_pauses(world, value)
+		if pauses {
+			out.push("async ")
+		}
 		out.push(f"|{typed.join(", ")}| ")
-		self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-		out.push(f"({emit_arg_passing(names, lent)})")
+		self.emit_arg_named_call(
+			world,
+			walk,
+			out,
+			host,
+			value,
+			emit_arg_passing(names, lent),
+			depth,
+			flow,
+			scope,
+		)
+		if pauses {
+			out.push(".await")
+		}
 		return true
 	}
 }
@@ -5486,6 +5702,18 @@ impl EmitState {
 			out.push(f"{text}::new(")
 			let takes = self.takes_a_handle(world, f"{text}::new")
 			self.emit_core_args(world, walk, out, host, text, args, takes, depth, flow, scope)
+			self.emit_arg_options(
+				world,
+				walk,
+				out,
+				host,
+				f"{text}::new",
+				args.len() > 0,
+				config,
+				depth,
+				flow,
+				scope,
+			)
 			out.push(")")
 			return true
 		}
@@ -5505,6 +5733,18 @@ impl EmitState {
 			out.push("(")
 			let takes = self.takes_a_handle(world, f"{text}::new")
 			self.emit_core_args(world, walk, out, host, text, args, takes, depth, flow, scope)
+			self.emit_arg_options(
+				world,
+				walk,
+				out,
+				host,
+				f"{text}::new",
+				args.len() > 0,
+				config,
+				depth,
+				flow,
+				scope,
+			)
 			out.push(")")
 			return true
 		}
@@ -5704,6 +5944,18 @@ impl EmitState {
 				out.push("(")
 				let takes = self.takes_a_handle(world, key)
 				self.emit_core_args(world, walk, out, host, key, args, takes, depth, flow, scope)
+				self.emit_arg_options(
+					world,
+					walk,
+					out,
+					host,
+					key,
+					args.len() > 0,
+					config,
+					depth,
+					flow,
+					scope,
+				)
 				out.push(")")
 				return true
 			}
@@ -5719,6 +5971,18 @@ impl EmitState {
 			out.push(f"{qualified}::new(")
 			let takes = self.takes_a_handle(world, key)
 			self.emit_core_args(world, walk, out, host, key, args, takes, depth, flow, scope)
+			self.emit_arg_options(
+				world,
+				walk,
+				out,
+				host,
+				key,
+				args.len() > 0,
+				config,
+				depth,
+				flow,
+				scope,
+			)
 			out.push(")")
 			return true
 		}

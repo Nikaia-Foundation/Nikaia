@@ -888,9 +888,32 @@ impl EmitState {
 				if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {
 					return
 				}
+				if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
+					return
+				}
 				let mut path: Vec[String] = []
 				for s in segments {
 					path.push(emit_text(world, s))
+				}
+				// **A type reached through its module or package is its
+				// constructor here too**, as its bare name is (#2113).
+				let qualified = unaliased_in(world.aliases, path.join("::"))
+				let constructor = f"{qualified}::new"
+				if self.own_contracts.functions.contains_key(constructor) {
+					out.push(constructor)
+					return
+				}
+				if path.len() == 2 && world.library.functions.contains_key(constructor) {
+					let written = path[0].clone()
+					let module: String = (world.aliases[written] ?? written).clone()
+					let made = self.path(
+						world,
+						walk.trusting,
+						walk.unpinned,
+						[path[1].clone(), "new"],
+					)
+					out.push(f"{module}::{made}")
+					return
 				}
 				out.push(self.path(world, walk.trusting, walk.unpinned, path))
 			},
@@ -1858,10 +1881,16 @@ impl EmitState {
 		// value position is `Summary::new`, where only a type this file
 		// declares or one the library publishes with a constructor.
 		if self.constructs_by_name(world, text) {
+			if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
+				return
+			}
 			out.push(self.path(world, walk.trusting, walk.unpinned, [text.clone(), "new"]))
 			return
 		}
 		if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
+		if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
 			return
 		}
 		// **An integer `comptime` where a use asks a type is its value in that
@@ -1948,7 +1977,13 @@ impl EmitState {
 			names.push(emit_text(world, n))
 		}
 		out.push(f"nikaia_std::func::Kept(std::sync::Arc::new(move |{names.join(", ")}| ")
-		let inside = EmitFlow::plain() with { can_throw: fails, statement: flow.statement }
+		// The call the checker built stands where the name does, which is what
+		// `meta::here()` as a default says (ADR-option-default-v1 D9).
+		let named_at = match world.spans.get(at as u32) {
+			null => flow.statement,
+			place => place.start as i64,
+		}
+		let inside = EmitFlow::plain() with { can_throw: fails, statement: named_at }
 		if pauses {
 			out.push("std::boxed::Box::pin(async move ")
 		}

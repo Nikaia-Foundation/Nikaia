@@ -1,0 +1,20 @@
+// A function of `std` that throws, handed to a `fn(..) throws` parameter
+// (Part I 5.4): its own error goes into the one that type fails with. With an
+// option (`net::listen`'s `tls`) it takes the option's default as well
+// (ADR-option-default-v1 D9).
+use std::fs
+use std::net
+
+fn size(f: fn(fs::Path, fs::Root) -> Bytes throws, name: String) -> i64 throws {
+	return f(name, fs::Root::Dir(".")).len()
+}
+
+fn listens(f: fn(String) -> net::Listener throws) -> bool throws {
+	let _kept = f("127.0.0.1:0")
+	return true
+}
+
+fn main() throws {
+	println(size(fs::read, "no such file") catch { else => -1 })
+	println(listens(net::listen))
+}

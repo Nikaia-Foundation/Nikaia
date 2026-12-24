@@ -1326,7 +1326,7 @@ pub fn tr_expand(
 	// **A function handed to a step by its name is the lambda that calls
 	// it** (#2985): the other rewrite right after the parse, in
 	// `named_steps.nika`, run here so every reader after it sees the lambda.
-	named_steps_expand(words, intern, items)
+	named_steps_expand(words, intern, items, spans)
 	let sized = tr_sized_of(words, items)
 	if sized.refusal != null {
 		return sized.refusal

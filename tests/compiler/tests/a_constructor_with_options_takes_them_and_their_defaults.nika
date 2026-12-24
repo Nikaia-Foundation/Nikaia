@@ -1,0 +1,29 @@
+// **A type's constructor takes its options as a function does** (Part I 5.1,
+// ADR-140 D2), one with nothing but options too: what the call passes, or the declaration's default, met while
+// building #4816.
+struct Point { x: i64, y: i64, name: String }
+
+impl Point {
+	pub fn(x: i64; y: i64 = 7, name: String = "p") -> Point sync {
+		return Point { x: x, y: y, name: name.clone() }
+	}
+}
+
+struct Limits { most: i64 }
+
+impl Limits {
+	pub fn(most: i64 = 10) -> Limits sync {
+		return Limits { most: most }
+	}
+}
+
+fn main() throws {
+	let a = Point(1)
+	println(f"{a.x} {a.y} {a.name}")
+	let b = Point(1; y: 2)
+	println(f"{b.x} {b.y} {b.name}")
+	let c = Point(1; name: "q", y: 3)
+	println(f"{c.x} {c.y} {c.name}")
+	println(Limits().most)
+	println(Limits(most: 4).most)
+}
