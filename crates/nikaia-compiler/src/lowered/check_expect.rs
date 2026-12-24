@@ -207,7 +207,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn copied_out_at(&mut self, given: &Expr, copied: &Ty) {
         self.facts.copied_views.insert(id_of(given) as i64);
-        if !self.copy_holds_a_view(copied, 0) { self.facts.copied_apart.insert(id_of(given) as i64); }
+        if !self.copy_holds_a_view(copied) { self.facts.copied_apart.insert(id_of(given) as i64); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -336,7 +336,7 @@ impl CheckState {
 	/// from what it was made from.
 	fn copied_out_at(ref mut self, given: ref Expr, copied: ref Ty) sync {
 		self.facts.copied_views.insert(id_of(given) as i64)
-		if !self.copy_holds_a_view(copied, 0) {
+		if !self.copy_holds_a_view(copied) {
 			self.facts.copied_apart.insert(id_of(given) as i64)
 		}
 	}

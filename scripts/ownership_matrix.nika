@@ -18,7 +18,8 @@
 // * mode: `lent` puts `s` where the position lends it and uses `s` again
 //   after; `kept` puts it where the position keeps it and never uses it
 //   again; `given` keeps it and uses `s` again after (refused for an owned
-//   value, D2; a view handed where a value of its own is wanted is refused
+//   value, D2, but read where it landed when the call pushed it onto a list,
+//   D37; a view handed where a value of its own is wanted is refused
 //   with a `.clone()` help, D5);
 // * position: parameter, result, struct field, map value, function-typed
 //   field (called), lambda capture, lambda result, operand of `??`, an

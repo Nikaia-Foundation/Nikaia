@@ -56,4 +56,4 @@ which past run), area`; on a departure from bugs-first, the figures.
 
 ## Current figures
 
-In `docs/supervisor.md`, *State*. Past scores are in git (`git log -p docs/priorities.md`).
+Past scores are in git (`git log -p docs/priorities.md`).

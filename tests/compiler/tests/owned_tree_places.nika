@@ -1,0 +1,113 @@
+// ADR-views-v5 D36, ADR-327 D9, D16 to D18 (#577): a box used again stays where
+// it lies, so a call takes a tree over only where its boxes live as long as the
+// result. A result returned to a caller, one sent out of a task and one kept
+// beyond its loop turn are read here after the tree's own place is gone.
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn inc(t: Tree) -> Tree {
+	return match t {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(l, v, r) => Tree::Node(inc(l), v + 1, inc(r)),
+	}
+}
+
+fn build(d: i64) -> Tree {
+	if d == 0 { return Tree::Leaf }
+	return Tree::Node(build(d - 1), d, build(d - 1))
+}
+
+fn total(t: Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, v, r) => total(l) + v + total(r),
+	}
+}
+
+// Another tree, whose function is called in one place only, so that its boxes
+// lie in the task's block or the turn's.
+enum Twig { End, Fork(Twig, i64, Twig) }
+
+fn up(t: Twig) -> Twig {
+	return match t {
+		Twig::End => Twig::End,
+		Twig::Fork(l, v, r) => Twig::Fork(up(l), v + 1, up(r)),
+	}
+}
+
+fn grow(d: i64) -> Twig {
+	if d == 0 { return Twig::End }
+	return Twig::Fork(grow(d - 1), d, grow(d - 1))
+}
+
+fn sum(t: Twig) -> i64 {
+	return match t {
+		Twig::End => 0,
+		Twig::Fork(l, v, r) => sum(l) + v + sum(r),
+	}
+}
+
+fn handed(d: i64) -> Tree {
+	let t = build(d)
+	return inc(t)
+}
+
+fn turns(n: i64) -> i64 {
+	let mut all = 0
+	for i in 0..<n {
+		let t = grow(i)
+		all += sum(up(t))
+	}
+	return all
+}
+
+// One pair more: `sprout` leaves its boxes in the task's block, `lift` outside
+// of it, since the list's own values are handed on. That call lends.
+fn sprout(d: i64) -> Twig {
+	if d == 0 { return Twig::End }
+	return Twig::Fork(sprout(d - 1), d, Twig::End)
+}
+
+fn lift(t: Twig) -> Twig {
+	return match t {
+		Twig::End => Twig::End,
+		Twig::Fork(l, v, r) => Twig::Fork(lift(l), v + 1, lift(r)),
+	}
+}
+
+fn lifted(n: i64) -> Vec[Twig] {
+	let mut out: Vec[Twig] = []
+	for i in 0..<n {
+		let t = sprout(i)
+		out.push(lift(t))
+	}
+	return out
+}
+
+fn main() throws {
+	// Returned to a caller, and written over since.
+	let far = handed(8)
+	let other = handed(8)
+	println(total(far) + total(other))
+
+	// Sent out of a task.
+	let task = async(detached) fn {
+		let own = build(7)
+		inc(own)
+	}
+	let sent = task.join()
+	println(total(sent))
+
+	// Kept beyond its turn, one alone and all of them.
+	let mut kept = Tree::Leaf
+	let mut all: Vec[Tree] = []
+	for i in 0..<9 {
+		let t = build(i)
+		if i == 4 { kept = inc(build(i)) }
+		all.push(inc(t))
+	}
+	println(total(kept))
+	println(all.iter().map(fn(one) { total(one) }).sum())
+
+	println(turns(9))
+	println(lifted(9).iter().map(fn(one) { sum(one) }).sum())
+}

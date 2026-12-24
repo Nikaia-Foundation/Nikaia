@@ -1,0 +1,12 @@
+// Known defect: A struct lent into the `ref` fields of two values is refused with NK2305 (#4863)
+
+struct Tree { n: i64 }
+struct Seen { tree: ref Tree }
+
+fn main() throws {
+	let tree = Tree { n: 1 }
+	let one = Seen { tree: tree }
+	let two = Seen { tree: tree }
+	println(f"{one.tree.n} {two.tree.n}")
+	println(tree.n)
+}

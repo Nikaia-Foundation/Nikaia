@@ -5,7 +5,7 @@
 // value and add one new code by commits of their own (which git merges in
 // silence), two write another value into one baseline row, one lane is only
 // behind develop, and one conflicts with develop alone. Then the pairs of one
-// lane, a further ref beside the queues, a `red/next` that holds a lane and
+// lane, a further ref beside the queues, one that holds a lane and
 // settled its conflict with develop (no clash), and the refused calls. No ref and no
 // file of the checkout moves.
 use std::env
@@ -85,9 +85,9 @@ fn main() throws {
 	// A batch that holds `late` and settled its conflict with develop.
 	sh(
 		repo,
-		"git checkout -q -b batch-2 develop; git merge -q late >/dev/null 2>&1 || true; sed -i '/^[<=>]/d; s/^late$/both/' b.nika; git commit -q -a -m 'the batch'; git push -q origin batch-2:red/next; git checkout -q develop",
+		"git checkout -q -b batch-2 develop; git merge -q late >/dev/null 2>&1 || true; sed -i '/^[<=>]/d; s/^late$/both/' b.nika; git commit -q -a -m 'the batch'; git push -q origin batch-2:red/batch-2; git fetch -q origin red/batch-2:refs/remotes/origin/red/batch-2; git checkout -q develop",
 	)
-	clash(repo, ["late"])
+	clash(repo, ["--with", "origin/red/batch-2", "late"])
 	clash(repo, ["--no-fetch", "landed"])
 	clash(repo, ["--sideways"])
 	sh(base, "git clone -q --depth 1 -b develop file://$PWD/origin.git shallow")

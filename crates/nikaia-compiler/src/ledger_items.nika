@@ -1298,6 +1298,20 @@ fn item_catches(item: ref Item, words: ref winnow_grammar::InternerContext) -> b
 	}
 }
 
+/// `FnContract.lands` of every function, worked out on a copy: `lands` needs
+/// `keeps`, and `keeps` itself is written only after `throws`.
+fn ledger_lands_first[H: LedgerInferHost](mut ledger: Ledger, units: i64, host: ref H) {
+	let mut kept = ledger.clone()
+	ledger_result_sources(kept, units, host)
+	host.infer_keeps(kept)
+	for (key, contract) in kept.functions {
+		if !contract.lands.is_empty() {
+			let mut own = ledger.functions[key] ?? continue
+			own.lands = contract.lands.clone()
+		}
+	}
+}
+
 /// **A package's ledger, inferred** into `ledger`, which holds the header:
 /// the entries every declaration makes, then each derived column in the
 /// order its inputs are written. `borrowing[u]` is what holds a view in unit
@@ -1342,6 +1356,10 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// and the lowering asks it with the computed one, so a default left
 	// empty here makes the lowering walk the unit again.
 	ledger_evaluate_defaults(ledger, units, defaults, host)
+	// **What each body pushes at a list's end, before the proof too**
+	// (ADR-views-v5 D37): the walk reads `lands`, and the lowering asks with
+	// it filled, so a proof made without it is walked again there.
+	ledger_lands_first(ledger, units.len(), host)
 	// **Only where a unit catches** (#3817): a unit with no `catch` reads no
 	// caught error, and checking every unit again costs what the first
 	// check did.
@@ -1351,6 +1369,10 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 		host.check_units(typed)
 	}
 	host.infer_panics(ledger, typed)
+	// `keeps` works `lands` out again, on the settled columns.
+	for (_, mut contract) in ledger.functions {
+		contract.lands = []
+	}
 	// Kap 7.1: `throws` in the source says *that* it fails; this says with
 	// what (ADR-023 D1). After `sync`, because both read bodies and only
 	// this one needs nothing from the other, and both read the same method

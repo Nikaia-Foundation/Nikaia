@@ -1,0 +1,91 @@
+// **A named list that is walked only once is not built** (ADR-chain-loop-v2
+// D1, #4770): its elements are computed in the walk. Each case prints what its
+// walk found, and how often memory was asked for from before the `let` to the
+// end of the walk: never.
+use std::mem
+
+fn by_a_for() throws {
+	let mut xs: Vec[i64] = []
+	for i in 0..<5 { xs.push(i) }
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	let mut sum = 0
+	for y in ys { sum = sum + y }
+	let after = mem::allocations()
+	println(xs[0])
+	println(sum)
+	println(f"for: {after - before}")
+}
+
+// A parameter of the caller's, a captured name, and a type the `let` writes.
+fn by_a_sum(xs: ref Vec[i64], k: i64) throws {
+	let before = mem::allocations()
+	let ys: Vec[i64] = xs.iter().filter(fn(x) { x % 2 == 0 }).map(fn(x) { x * k }).collect()
+	let sum = ys.iter().sum()
+	let after = mem::allocations()
+	println(sum)
+	println(f"sum: {after - before}")
+}
+
+// The walk's own steps come after the chain's; the list is counted between.
+fn by_a_longer_chain() throws {
+	let mut xs: Vec[i64] = []
+	for i in 0..<6 { xs.push(i) }
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { if x > 2 { x } else { 0 - x } }).collect()
+	let many = xs.len()
+	let top = 1
+		+ ys.iter().filter(fn(y) { y > 0 }).map(fn(y) { y * 10 }).fold(0, fn(a, b) { a + b })
+	let after = mem::allocations()
+	println(f"{many} {top}")
+	println(f"chain: {after - before}")
+}
+
+// Over a range, and a body that goes on to the next element.
+fn over_a_range(n: i64) throws {
+	let before = mem::allocations()
+	let squares = (0..<n).map(fn(i) { i * i }).collect()
+	let mut odd = 0
+	for s in squares {
+		if s % 2 == 0 { continue }
+		odd += s
+	}
+	let after = mem::allocations()
+	println(odd)
+	println(f"range: {after - before}")
+}
+
+// The walk's step numbers the elements: 0 * 3 + 2 * 9.
+fn by_number(xs: ref Vec[i64]) throws {
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { x * 3 }).collect()
+	let mut sum = 0
+	for (i, y) in ys.iter().enumerate() {
+		if i == 1 { continue }
+		sum += y * i
+	}
+	let after = mem::allocations()
+	println(sum)
+	println(f"enumerate: {after - before}")
+}
+
+// The one that is walked is not built, the one that is read is.
+fn into_another_list() throws {
+	let xs: Vec[i64] = [1, 2, 3]
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	let zs = ys.iter().map(fn(y) { y * 2 }).collect()
+	let after = mem::allocations()
+	println(f"{zs[0]} {zs[2]}")
+	println(f"list: {after - before}")
+}
+
+fn main() throws {
+	by_a_for()
+	let xs: Vec[i64] = [1, 2, 3, 4]
+	by_a_sum(xs, 10)
+	by_a_longer_chain()
+	over_a_range(6)
+	by_number([1, 2, 3])
+	into_another_list()
+}
