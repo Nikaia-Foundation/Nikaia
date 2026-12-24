@@ -871,9 +871,10 @@ fn a_described_crates_map_function_keys_the_callers_map() {
         || nikaia::testing::modules::Program::read_with(&dir.join("src/main.nika"), &[]),
     )
     .expect("the program reads");
-    program.described =
+    program.described = std::sync::Arc::new(
         nikaia::testing::contracts::Ledger::read_beside(&dir.join("fremd.contracts"))
-            .expect("it reads");
+            .expect("it reads"),
+    );
     let rust = program
         .emit_reading(Default::default(), &common::reads())
         .expect("the program lowers")

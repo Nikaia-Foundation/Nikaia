@@ -156,7 +156,7 @@ impl<'a> Checker<'a> {
         &mut self,
         f: impl FnOnce(
             &mut CheckState,
-            &CheckWorld<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
+            &CheckWorld<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>,
             &host::Host<'a>,
         ) -> R,
     ) -> R {
