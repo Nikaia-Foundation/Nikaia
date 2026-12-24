@@ -1,0 +1,21 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/bounds_frame.nika crates/nikaia-std/src/compiler/bounds_matched.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_frame.rs crates/nikaia-std/src/compiler/lowered/bounds_matched.rs crates/nikaia-std/src/compiler/lowered/buffers.rs crates/nikaia-std/src/compiler/lowered/cexport.rs crates/nikaia-std/src/compiler/lowered/check_arguments.rs crates/nikaia-std/src/compiler/lowered/check_arm_leaves.rs crates/nikaia-std/src/compiler/lowered/check_core_comptime.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_function.rs crates/nikaia-std/src/compiler/lowered/check_send.rs crates/nikaia-std/src/compiler/lowered/crossing.rs crates/nikaia-std/src/compiler/lowered/emit_contracts.rs crates/nikaia-std/src/compiler/lowered/emit_core_reads.rs crates/nikaia-std/src/compiler/lowered/emit_item.rs crates/nikaia-std/src/compiler/lowered/keeps.rs crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_nl.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_smt.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_smtlib.rs crates/nikaia-std/src/compiler/lowered/migrate_print_throws.rs crates/nikaia-std/src/compiler/lowered/parse_errors.rs crates/nikaia-std/src/compiler/lowered/parse_notes.rs crates/nikaia-std/src/compiler/lowered/parse_numbers.rs crates/nikaia-std/src/compiler/lowered/paths.rs crates/nikaia-std/src/compiler/lowered/rustc_words.rs crates/nikaia-std/src/compiler/lowered/sharing.rs crates/nikaia-std/src/compiler/lowered/sysroot_cache.rs crates/nikaia-std/src/compiler/lowered/tether.rs  tests/compiler/tests/type_rules_found_field_handed.asserts tests/compiler/tests/type_rules_found_field_handed.bounds tests/compiler/tests/type_rules_found_field_handed.nika tests/compiler/tests/type_rules_found_field_handed.stdout 
+Commit: Bounds: a field handed to a std function without a mut parameter (println(c.at)) is no write, so the rule found over it stays
+Body: Cause traced: callee_params (bounds_shape.nika) knew only the program's own free functions, so hands_on took every argument of a std call such as println as changed; changed_by (bounds_walk.nika) put c.at into changed.values and rules_outside dropped Cursor.at. Fix: bm_free_functions (bounds_matched.nika) reads every free function the ledgers describe under one word with its mut parameters (ADR-094 D3: only a mut parameter changes what it is handed), and bounds_around starts around.functions from it; the program's own functions still override. Probe before: check --bounds of the test gives "15 self.c[self.at] checked: no fact bounds what it reads" and --asserts "not looked for Cursor: no rule over at"; after: "proved", and both rules found (0 <= at, at <= c.len()), the same as with let at = c.at (ADR-369 D4). A user fn bump(mut x: i64) handed c.at still drops the rule. lower-std now proves more operations and indexes in 27 lowered tools files (git diff: 103 insertions, 55 deletions, every changed line a proven:: operation or an unchecked index read, besides the new function and its call).
+Fixes: #2796
+Pushed: local f40b4a78c19523fb736981e79ab3a47f364ec414
+Tests: tests/compiler type_rules filter --both-settings 3/3 ok (type_rules_asserts_broken, type_rules_asserts_found, new type_rules_found_field_handed); new test FAILED on $NIKAIA_OLD (.bounds and .asserts differ); lower-std fixpoint stable after the second build; cargo clippy --all-targets -D warnings clean; cargo fmt --all clean; pre-push green
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: Found type rules survive a field handed to println: a field handed to a std function that takes it without mut no longer counts as a write, so the rule found over it stays and the indexes it bounds are proved (ADR-369 D4).
+Issue: complete
+Owner: none
+Comment: none
+Friction: none
+Disk freed: none (target/nikaia-project-tests absent; / 14G free; no new cache entry over 100 MB)
+Reviewed: 0d860c2885240b4310bb2d6e5a266db36afedc27ea5f3c8b34d238bf84fac6c2
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
