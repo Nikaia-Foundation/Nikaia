@@ -1,0 +1,59 @@
+// A name a `match` arm takes out of a `ref` parameter is lent like the
+// parameter: handing it on hands on the reference, and a view of it is read
+// afterwards.
+
+struct Node {
+	name: String,
+	next: Vec[Node],
+}
+
+enum Found {
+	One(Node),
+	Two { left: Node, right: Found },
+	Nothing,
+}
+
+fn tail(node: ref Node) -> ref Node? from node {
+	return node.next.iter().last()
+}
+
+fn one(found: ref Found, mut out: Vec[ref Node]) -> i64 {
+	match found {
+		Found::One(node) => {
+			let t = tail(node)
+			out.push(node)
+			return t?.name?.bytes?.len() ?? 0
+		}
+		Found::Two { left, right } => {
+			let t = tail(left)
+			out.push(left)
+			let size = t?.name?.bytes?.len() ?? 0
+			match right {
+				Found::One(node) => {
+					let u = tail(node)
+					out.push(node)
+					return size + (u?.name?.bytes?.len() ?? 0)
+				}
+				else => return size,
+			}
+		}
+		Found::Nothing => return 0,
+	}
+}
+
+fn node(name: String, last: String) -> Node {
+	return Node { name: name, next: [Node { name: last, next: [] }] }
+}
+
+fn main() throws {
+	let a = Found::One(node(f"a{1}", f"bc{1}"))
+	let b = Found::Two {
+		left: node(f"c{1}", f"def{1}"),
+		right: Found::One(node(f"g{1}", f"hijk{1}")),
+	}
+	let mut out: Vec[ref Node] = []
+	println(one(a, out))
+	println(one(b, out))
+	println(one(Found::Nothing, out))
+	println(out.len())
+}

@@ -167,23 +167,42 @@ pub(crate) fn vc_function(item: &Spanned<Item>, ask: &VcAsk<'_, '_, '_, '_, '_, 
             if ret_type.is_some() { vc_tails(body, walk); }
             let none: Vec<VcView> = vec![];
             vc_block_from(body, &none, &vc_position_parameters(&item.span, ask), ask, &mut *holes_of, walk);
-            for (name, refusal) in walk.lent_handed.iter() { if vc_binds_again(body, name, ask) { walk.findings.push(refusal.clone()); } }
+            if !walk.lent_handed.is_empty() {
+                let lent = vc_lent_names(body, &walk.lent_params, ask);
+                for (name, refusal) in walk.lent_handed.iter() { if !lent.contains(nikaia_std::index::as_text(&name)) { walk.findings.push(refusal.clone()); } }
+            }
         },
         _ => { },
     }
 }
 
-pub(crate) fn vc_binds_again(body: &Block, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
-    if rebinds(body, name, ask.names) { return true; }
-    let mut bound: Vec<String> = vec![];
+#[inline(always)]
+pub(crate) fn vc_lent_names(body: &Block, params: &collections::BTreeSet<String>, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
+    #[allow(unused_mut)] let mut bound: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for expr in visited_in_block(body) {
         match expr {
-            Expr::Match { arms, .. } => { for arm in arms.iter() { frame_pattern_names(&arm.pattern, ask.names, &mut bound); } },
-            Expr::Select(arms, _, _, _, _, _) => { bound.reserve(arms.iter().size_hint().0); for arm in arms.iter() { bound.push(nikaia_std::block::Text::from(ask.names.resolve(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); } },
+            Expr::Match { value, arms, .. } => {
+                let value = nikaia_std::boxed::open(value);
+                let root = nikaia_std::index::or(root_of(ask.names, value), || "".into());
+                for arm in arms.iter() {
+                    let mut names: Vec<String> = vec![];
+                    frame_pattern_names(&arm.pattern, ask.names, &mut names);
+                    for name in names { bound.push_in((name, nikaia_std::block::Text::from(root.to_string())), nikaia_std::block::place::Block); }
+                }
+            },
+            Expr::Select(arms, _, _, _, _, _) => { bound.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() { bound.push_in((nikaia_std::block::Text::from(ask.names.resolve(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string()), String::from("")), nikaia_std::block::place::Block); } },
             _ => { },
         }
     }
-    nikaia_std::list::contains(&bound, &name)
+    let mut lent: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+    for name in params.iter() { if !rebinds(body, name, ask.names) { lent.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, root) in bound.iter() { if root != "" && !rebinds(body, name, ask.names) { lent.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    let mut before = unsafe { nikaia_std::proven::add::<i64>(lent.len() as i64, 1) };
+    while (lent.len() as i64) < before {
+        before = lent.len() as i64;
+        for (name, root) in bound.iter() { if !lent.contains(nikaia_std::index::as_text(&root)) { lent.remove(nikaia_std::index::as_text(&name)); } }
+    }
+    lent
 }
 
 pub(crate) fn vc_tails(block: &Block, walk: &mut VcWalk) {
@@ -1580,7 +1599,7 @@ pub(crate) fn vc_refuse_hand_over(root: &str, callee: &str, subject: bool, at: &
         Some(call) => { { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(" Or copy `{}` itself: `let {} = {}.clone()`.", name, name, call)); }; },
     }
     let refusal = Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` gets `{}`, but `{}` still reads its text afterwards.", callee, root, name), notes, help: Some(help), warning: false, labels };
-    if !subject && walk.lent_params.contains(nikaia_std::index::as_text(&root)) { walk.lent_handed.push((nikaia_std::block::Text::from(root.to_string()), refusal)); } else { walk.findings.push(refusal); }
+    if !subject { walk.lent_handed.push((nikaia_std::block::Text::from(root.to_string()), refusal)); } else { walk.findings.push(refusal); }
 }
 
 pub(crate) fn vc_refuse_given_cut(root: &str, name: &str, at: &Span, views: &[VcView], walk: &mut VcWalk) {

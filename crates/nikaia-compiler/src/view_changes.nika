@@ -156,8 +156,8 @@ struct VcWalk {
 	/// The parameters of the function walked that are lent (`node: ref Node`):
 	/// handing one on hands on the reference, and the value stays where it is.
 	lent_params: collections::BTreeSet[String],
-	/// The refusals of handing on a name of `lent_params`, each with the name:
-	/// they stand where the body binds that name again, to a value of its own.
+	/// The refusals of handing on a variable, each with its name: they stand
+	/// where the name is not only a lent value's (`vc_lent_names`).
 	lent_handed: Vec[(String, Finding)],
 }
 
@@ -336,9 +336,12 @@ fn vc_function(
 			}
 			let none: Vec[VcView] = []
 			vc_block_from(body, none, vc_position_parameters(item.span, ask), ask, holes_of, walk)
-			for (name, refusal) in walk.lent_handed {
-				if vc_binds_again(body, name, ask) {
-					walk.findings.push(refusal.clone())
+			if walk.lent_handed.len() > 0 {
+				let lent = vc_lent_names(body, walk.lent_params, ask)
+				for (name, refusal) in walk.lent_handed {
+					if !lent.contains(name) {
+						walk.findings.push(refusal.clone())
+					}
 				}
 			}
 		}
@@ -346,29 +349,61 @@ fn vc_function(
 	}
 }
 
-/// Whether `body` binds `name` again anywhere: by a statement or a lambda, or
-/// as the name of a `match` arm or of a `select` arm.
-fn vc_binds_again(body: ref Block, name: String, ask: ref VcAsk) -> bool {
-	if rebinds(body, name, ask.names) {
-		return true
-	}
-	let mut bound: Vec[String] = []
+/// The names of `body` that only ever stand for a lent value: the `params`
+/// that are lent, and a name of a `match` arm where the value matched is a
+/// place under such a name. A name the body also binds another way, by a
+/// statement, a lambda, a `select` arm or an arm of any other value, is not
+/// one of them, and neither is a name taken out of it.
+fn vc_lent_names(
+	body: ref Block,
+	params: ref collections::BTreeSet[String],
+	ask: ref VcAsk,
+) -> collections::BTreeSet[String] {
+	// Each arm name with the lent name it may come from, `""` for none.
+	let mut bound: Vec[(String, String)] = []
 	for expr in visited_in_block(body) {
 		match expr {
-			Expr::Match { arms, .. } => {
+			Expr::Match { value, arms, .. } => {
+				let root = root_of(ask.names, value) ?? ""
 				for arm in arms {
-					frame_pattern_names(arm.pattern, ask.names, bound)
+					let mut names: Vec[String] = []
+					frame_pattern_names(arm.pattern, ask.names, names)
+					for name in names {
+						bound.push((name, root.clone()))
+					}
 				}
 			}
 			Expr::Select(arms, _, _, _, _, _) => {
 				for arm in arms {
-					bound.push(ask.names.resolve(arm.binding ?? continue).clone())
+					bound.push((ask.names.resolve(arm.binding ?? continue).clone(), ""))
 				}
 			}
 			else => {},
 		}
 	}
-	return bound.contains(name)
+	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in params {
+		if !rebinds(body, name, ask.names) {
+			lent.insert(name.clone())
+		}
+	}
+	for (name, root) in bound {
+		if root != "" && !rebinds(body, name, ask.names) {
+			lent.insert(name.clone())
+		}
+	}
+	// A name goes as soon as one arm binds it out of a value that is not lent,
+	// and what is taken out of it goes after it.
+	let mut before = lent.len() + 1
+	while lent.len() < before {
+		before = lent.len()
+		for (name, root) in bound {
+			if !lent.contains(root) {
+				lent.remove(name)
+			}
+		}
+	}
+	return lent
 }
 
 /// The statements that are the value of `block`: its last expression, and
@@ -2916,9 +2951,10 @@ fn vc_refuse_hand_over(
 		warning: false,
 		labels: labels,
 	}
-	// **A lent parameter handed on is the reference alone**: the value it
-	// reads stays its owner's, so a view of it stays good.
-	if !subject && walk.lent_params.contains(root) {
+	// **A lent value handed on is the reference alone**: the value it reads
+	// stays its owner's, so a view of it stays good. Which names are lent is
+	// asked at the function's end.
+	if !subject {
 		walk.lent_handed.push((root.clone(), refusal))
 	} else {
 		walk.findings.push(refusal)
