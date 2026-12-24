@@ -1,0 +1,162 @@
+// crates/nikaia/src/kept_walks.nika
+//
+// **The bounds walks the user cache keeps** (ADR-prover-loops-v1 D19, #4715,
+// #4776): under which key a run keeps and takes them, and which walker the
+// key names. The choices are `walker_kept.nika`'s and `walker_digest.nika`'s;
+// here they meet the run: its settings, its cache and its open book, each
+// read from the Rust that holds it (`contracts/crate.contracts`).
+
+use compiler
+use std::collections
+use std::fs
+use std::text
+
+/// Where the user cache keeps the walks.
+fn kept_walks_root() -> fs::Path sync {
+	return orchestrator::cache::Layout::user_cache_dir().join("walks")
+}
+
+/// Whether what stands in the directory `name` counts: not what a build wrote
+/// (`target`) nor what only tests compile. `build.rs` leaves out the same.
+fn kept_walks_enters(name: String) -> bool {
+	return name != "target" && name != "tests" && name != "benches" && name != "examples"
+}
+
+/// Every Rust file and ledger below `within` of the root `crates` (`"."` for
+/// all of it), by its path; nothing of a directory that cannot be read.
+fn kept_walks_listing(crates: ref fs::Root, within: String, mut out: Vec[String]) sync {
+	let listed = fs::read_dir(within, crates) catch { [] }
+	for entry in listed {
+		let name = entry.text_of()
+		let path = if within == "." { name.clone() } else { f"{within}/{name}" }
+		let meta = fs::metadata(path, crates) catch { continue }
+		if meta.is_dir() {
+			if kept_walks_enters(name) {
+				kept_walks_listing(crates, path, out)
+			}
+		} else if name.ends_with(".rs") || name.ends_with(".contracts") {
+			out.push(path)
+		}
+	}
+}
+
+/// The text of the file `path` of `crates`, read without a pause: a kept
+/// walk's key asks for the walker where nothing may pause.
+fn kept_walks_read(path: String, crates: ref fs::Root) -> String sync throws {
+	let mut file = fs::open(path, crates)
+	let mut read: Vec[u8] = []
+	read.resize(file.len(), 0)
+	let n = file.read(read)
+	file.close()
+	read.truncate(n)
+	return text::from_utf8(read).clone()
+}
+
+/// The text of each file of [`kept_walks_listing`], by its path; `null` where one
+/// cannot be read.
+fn kept_walks_files(crates: ref fs::Root) -> collections::BTreeMap[String, String]? sync {
+	let mut paths: Vec[String] = []
+	kept_walks_listing(crates, ".", paths)
+	let mut files: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for path in paths {
+		files.insert(path.clone(), kept_walks_read(path, crates) catch { return null })
+	}
+	return files
+}
+
+/// **The walker this compiler holds** (`walker_name`), of the `crates/` a
+/// `lower-std` that writes was given, else of the sysroot's. Asked once a
+/// run, which `bounds.rs` sees to until an `immutable` may stand as an item
+/// (#1199): by that `lower-std` before it writes anything, else by the first
+/// walk.
+pub fn kept_walks_named() -> String sync {
+	let root = kept_walks_root()
+	let own = bounds::lowers_std()
+	let crates = own?.clone() ?? sysroot::Sysroot::resolve().root().clone()
+	return compiler::walker_name(
+		fn() { kept_walks_files(fs::Root::Dir(crates.clone())) },
+		build_env::sources(),
+		build_env::lowered_digest(),
+		build_env::compiler_fingerprint(),
+		compiler_identity(),
+		own != null,
+		fn(key) { sysroot::kept_get(root, key) },
+		fn(key, text) { sysroot::kept_put(root, key, text) },
+	)
+}
+
+/// The key `lower-std` keeps a walk under for itself (`walker_own_key`): the
+/// plain `key` with what this run holds, `null` in every other run.
+pub fn kept_walks_own_key(
+	parsed: ref Parsed,
+	key: String?,
+	trees: fn() -> String sync,
+	facts: ref compiler::CheckFacts,
+) -> String? sync {
+	if bounds::lowers_std() == null {
+		return null
+	}
+	return compiler::walker_own_key(
+		key,
+		project::kani_asked(),
+		proofs::locked(),
+		proofs::searching_unproved(),
+		trees,
+		facts,
+		parsed.numbered(),
+	)
+}
+
+/// **Keeps a walk's `text`** under the plain `key`, and under `own`, the key
+/// [`kept_walks_own_key`] gave before the walk, where `walker_keeps` says so.
+pub fn kept_walks_put(
+	parsed: ref Parsed,
+	own: String?,
+	key: String,
+	trees: fn() -> String sync,
+	facts: ref compiler::CheckFacts,
+	text: String,
+) sync {
+	let root = kept_walks_root()
+	sysroot::kept_put(root, key, text)
+	let before = own ?? return
+	let after = kept_walks_own_key(parsed, key, trees, facts)
+	if compiler::walker_keeps(before, after) {
+		sysroot::kept_put(root, before, text)
+	}
+}
+
+/// **What the user cache kept of a walk**, before its line `recorded`,
+/// where this run may take it (`walker_kept_text`). Where the build
+/// writes the book after (`book_written`), only if the book still holds
+/// every answer the walk asked and none of the questions it left open
+/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931): those it asked
+/// are then marked asked, so the book written is the same. The key names the
+/// walker, so this one asked them (#4401). Else the walk is
+/// taken as kept: its answers were checked when it was walked, and the walk
+/// is trusted by its walker (D19), whatever the book holds now; `nikaia
+/// test` walks with the test functions' checker facts, so it asks what the
+/// build's book lacks.
+pub fn kept_walks_text(own: String?, key: String?, book_written: bool) -> String? sync {
+	let reads = compiler::bounds_walks_read(
+		bounds::walks_afresh(),
+		project::kani_asked(),
+		proofs::locked(),
+		proofs::searching_unproved(),
+	)
+	return compiler::walker_kept_text(own, key, reads, book_written, fn(key, strict) {
+		kept_walks_agreed(key, strict)
+	})
+}
+
+/// What is kept under `key` where its record agrees with the open book, or
+/// need not (`strict`, [`kept_walks_text`]).
+fn kept_walks_agreed(key: String, strict: bool) -> String? sync {
+	let text = sysroot::kept_get(kept_walks_root(), key) ?? return null
+	let at = text.find("\nrecorded\n") ?? return null
+	// Asked first: it marks the walk's questions asked in the book.
+	if !proofs::keep_recorded(text.after(at.end)) && compiler::bounds_walk_record_read(strict) {
+		return null
+	}
+	return f"{text.before(at.start)}\n"
+}

@@ -1031,44 +1031,19 @@ fn walker_reached(files: ref Vec[WalkerFile], words: ref collections::BTreeSet[S
 	return out
 }
 
-/// What the walker's digest asks of the compiler: the files of the sysroot's
-/// `crates/`, a directory the host chose and nobody else.
-pub trait WalkerHost {
-	/// The names in the directory `within` of `crates/`, each with whether it
-	/// is a directory; none where it cannot be read. A platform primitive
-	/// (ADR-platform-layer-v1 D2, #4715).
-	fn entries(ref self, within: String) -> Vec[(String, bool)] sync
-	/// The text of the file `path` of `crates/`, `null` where it has none to
-	/// read. A platform primitive, as `entries` is.
-	fn text(ref self, path: String) -> String? sync
-}
-
-/// Every Rust file and ledger below `within` of `crates/`, by its path; not
-/// what a build wrote (`target`) nor what only tests compile.
-fn walker_listing[H: WalkerHost](host: ref H, within: String, mut out: Vec[String]) sync {
-	for (name, directory) in host.entries(within) {
-		let path = if within == "" { name.clone() } else { f"{within}/{name}" }
-		if directory {
-			if name != "target" && name != "tests" && name != "benches" && name != "examples" {
-				walker_listing(host, path, out)
-			}
-		} else if name.ends_with(".rs") || name.ends_with(".contracts") {
-			out.push(path)
-		}
-	}
-}
-
 /// **The name of the walker this compiler holds**, in the key of every kept
 /// walk (ADR-prover-loops-v1 D19): its digest ([`walker_digest`]), worked out
 /// where `crates/` is what the compiler was built from and then kept under
 /// the compiler's own identity (`compiler_identity`, and `built` for the
 /// runtime's Rust), which it is a function of. Elsewhere, as in an installed
 /// compiler, that identity: another compiler then walks afresh, whatever
-/// changed. `kept` and `keep` are the user cache's; `asked`: whether to say
+/// changed. `files` are the Rust and the ledgers of that `crates/` by their
+/// paths, asked where the cache holds no name, `null` where one cannot be
+/// read. `kept` and `keep` are the user cache's; `asked`: whether to say
 /// on standard error that there is no digest, for a `lower-std`, which gains
 /// nothing without one.
-pub fn walker_name[H: WalkerHost](
-	host: ref H,
+pub fn walker_name(
+	files: fn() -> collections::BTreeMap[String, String]? sync,
 	built: String,
 	lowered: String,
 	compiler: String,
@@ -1083,7 +1058,8 @@ pub fn walker_name[H: WalkerHost](
 	if !known.is_empty() {
 		return known
 	}
-	let found = walker_digest(host, built, lowered, compiler) ?? ""
+	let read = files() ?? collections::BTreeMap()
+	let found = walker_digest(read, built, lowered, compiler) ?? ""
 	if found.is_empty() {
 		if asked {
 			eprintln(WALKER_UNNAMED) catch {}
@@ -1094,11 +1070,11 @@ pub fn walker_name[H: WalkerHost](
 	return found
 }
 
-/// **The walker of the compiler that was built from the `crates/` of
-/// `host`** (#4715), or
+/// **The walker of the compiler that was built from `files`**, the Rust and
+/// the ledgers of a `crates/` by their paths (#4715), or
 /// `null` where that cannot be said, and every walk is made again:
 ///
-/// * the Rust sources there are not those `build.rs` read (`built`:
+/// * the files are not those `build.rs` read (`built`:
 ///   a line per file, its path and the SHA-256 of its bytes, hashed), as
 ///   where a file changed since the build;
 /// * the index there names another lowered set than the one compiled in
@@ -1107,21 +1083,17 @@ pub fn walker_name[H: WalkerHost](
 ///
 /// `compiler` is the fingerprint of what else decides (`rustc`, the
 /// dependencies of `Cargo.lock`).
-fn walker_digest[H: WalkerHost](
-	host: ref H,
+fn walker_digest(
+	files: collections::BTreeMap[String, String],
 	built: String,
 	lowered: String,
 	compiler: String,
 ) -> String? sync {
-	let mut paths: Vec[String] = []
-	walker_listing(host, "", paths)
-	paths.sort()
 	let mut said: String = ""
 	let mut whole: String = ""
 	let mut rust: Vec[WalkerFile] = []
 	let mut ours: Vec[WalkerFile] = []
-	for path in paths {
-		let text = host.text(path) ?? return null
+	for (path, text) in files.drain() {
 		let line = f"{path} {hash::sha256_hex(text.bytes().collect())}\n"
 		said.push_str(line)
 		let set = path == WALKER_INDEX || path.starts_with(WALKER_LOWERED)
@@ -1165,34 +1137,16 @@ pub fn walker_digest_of(
 	return hash::sha256_hex(f"walker 1\n{whole}\n{reached}".bytes().collect())
 }
 
-/// A `crates/` of a few files, for the tests below.
-struct WalkerTried {
-	files: collections::BTreeMap[String, String],
-}
-
-impl WalkerHost for WalkerTried {
-	fn entries(ref self, within: String) -> Vec[(String, bool)] sync {
-		let mut out: Vec[(String, bool)] = []
-		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-		for path in self.files.keys() {
-			let rest = if within == "" { path } else { path.strip_prefix(f"{within}/") ?? continue }
-			let name = rest.split("/").next() ?? continue
-			if seen.insert(name.clone()) {
-				out.push((name.clone(), rest.contains("/")))
-			}
-		}
-		return out
-	}
-
-	fn text(ref self, path: String) -> String? sync {
-		return self.files[path]?.clone()
-	}
-}
-
-/// One: `body` is what the method the walks call returns, `beside` what a
+/// A `crates/` of a few files, for the tests below: `body` is what the method
+/// the walks call returns, `beside` what a
 /// function they do not call does, `hand` a line of the hand-written Rust and
 /// `index` the digest the index names.
-fn walker_tried(body: String, beside: String, hand: String, index: String) -> WalkerTried {
+fn walker_tried(
+	body: String,
+	beside: String,
+	hand: String,
+	index: String,
+) -> collections::BTreeMap[String, String] {
 	let mut files: collections::BTreeMap[String, String] = collections::BTreeMap()
 	files.insert(
 		WALKER_HOST.clone(),
@@ -1210,24 +1164,21 @@ fn walker_tried(body: String, beside: String, hand: String, index: String) -> Wa
 		f"{WALKER_LOWERED}fmt.rs",
 		f"impl Asked {{\n    pub fn holds(&self) -> bool {{\n        {body}\n    }}\n}}\npub fn formatted() -> i64 {{\n    {beside}\n}}\n",
 	)
-	files.insert("nikaia/tests/it.rs", "fn left_out() {}\n")
-	return WalkerTried { files: files }
+	return files
 }
 
 /// What `build.rs` bakes in for `tried` (`sources_read`).
-fn walker_built(tried: ref WalkerTried) -> String {
+fn walker_built(tried: ref collections::BTreeMap[String, String]) -> String {
 	let mut said: String = ""
-	for (path, text) in tried.files {
-		if !path.contains("/tests/") {
-			said.push_str(f"{path} {hash::sha256_hex(text.bytes().collect())}\n")
-		}
+	for (path, text) in tried {
+		said.push_str(f"{path} {hash::sha256_hex(text.bytes().collect())}\n")
 	}
 	return hash::sha256_hex(said.bytes().collect())
 }
 
 /// The digest of `tried` by the compiler built from it.
-fn walker_tried_digest(tried: ref WalkerTried) -> String? {
-	return walker_digest(tried, walker_built(tried), "one", "rustc")
+fn walker_tried_digest(tried: ref collections::BTreeMap[String, String]) -> String? {
+	return walker_digest(tried.clone(), walker_built(tried), "one", "rustc")
 }
 
 test "a change of what a walk calls is another walker, one elsewhere is not" {
@@ -1253,41 +1204,41 @@ test "a walk reaches what its own type, a renamed name and a macro lead to" {
 		"one",
 	)
 	let walks = "pub struct Host;\nimpl Seen for Host {}\nfn found_walked() -> bool {\n    goes(Host)\n}\n"
-	let host = (tried.files[WALKER_HOST]?.clone() ?? "").replace(
+	let host = (tried[WALKER_HOST]?.clone() ?? "").replace(
 		"fn found_walked() -> bool {\n    proven_run()\n}\n",
 		walks,
 	)
 	assert(host.contains("goes(Host)"))
-	tried.files.insert(WALKER_HOST.clone(), host)
-	tried.files.insert(
+	tried.insert(WALKER_HOST.clone(), host)
+	tried.insert(
 		"nikaia/src/fmt.rs",
 		"pub struct Host;\nimpl Seen for Host {\n    fn seen() {\n        formatted()\n    }\n}\n",
 	)
 	let words = f"{WALKER_LOWERED}prove_words.rs"
-	let had = tried.files[words]?.clone() ?? ""
-	tried.files.insert(words.clone(), f"{had}pub fn steps() -> bool {{\n    true\n}}\n")
+	let had = tried[words]?.clone() ?? ""
+	tried.insert(words.clone(), f"{had}pub fn steps() -> bool {{\n    true\n}}\n")
 	// A macro no name leads to.
-	tried.files.insert(
+	tried.insert(
 		"nikaia/src/parser.rs",
 		"grammar! {\n    rule sum = head:one -> { folded(head) }\n}\n",
 	)
 	let folds = f"{WALKER_LOWERED}folds.rs"
-	tried.files.insert(folds.clone(), "pub fn folded(n: i64) -> i64 {\n    n\n}\n")
+	tried.insert(folds.clone(), "pub fn folded(n: i64) -> i64 {\n    n\n}\n")
 	let was = walker_tried_digest(tried) ?? ""
 	assert(was != "")
 	// What only the other file's `Host` calls.
 	let fmt = f"{WALKER_LOWERED}fmt.rs"
-	let formats = (tried.files[fmt]?.clone() ?? "").replace("    1\n", "    2\n")
+	let formats = (tried[fmt]?.clone() ?? "").replace("    1\n", "    2\n")
 	assert(formats.contains("    2\n"))
-	tried.files.insert(fmt, formats)
+	tried.insert(fmt, formats)
 	let beside = walker_tried_digest(tried) ?? ""
 	assert(beside == was)
 	// What the walks call by another name.
-	tried.files.insert(words, f"{had}pub fn steps() -> bool {{\n    false\n}}\n")
+	tried.insert(words, f"{had}pub fn steps() -> bool {{\n    false\n}}\n")
 	let renamed = walker_tried_digest(tried) ?? ""
 	assert(renamed != "" && renamed != was)
 	// What the macro calls.
-	tried.files.insert(folds, "pub fn folded(n: i64) -> i64 {\n    n + 1\n}\n")
+	tried.insert(folds, "pub fn folded(n: i64) -> i64 {\n    n + 1\n}\n")
 	let by_macro = walker_tried_digest(tried) ?? ""
 	assert(by_macro != "" && by_macro != renamed)
 }
@@ -1295,19 +1246,19 @@ test "a walk reaches what its own type, a renamed name and a macro lead to" {
 test "a walker that is not the one on the disk has no digest" {
 	let tried = walker_tried("true", "1", "", "one")
 	let built = walker_built(tried)
-	let held = walker_digest(tried, built, "one", "rustc") ?? ""
+	let held = walker_digest(tried.clone(), built, "one", "rustc") ?? ""
 	assert(held != "")
 	// A file changed since the build, reached or not.
 	let changed = walker_digest(walker_tried("true", "2", "", "one"), built, "one", "rustc")
 	assert(changed == null)
 	// The index names another lowered set than the one compiled in.
-	let index = walker_digest(tried, built, "two", "rustc")
+	let index = walker_digest(tried.clone(), built, "two", "rustc")
 	assert(index == null)
 	// Another set is the same walker where no declaration of it is another.
 	let set = walker_tried("true", "2", "", "two")
-	let same = walker_digest(set, walker_built(set), "two", "rustc") ?? ""
+	let same = walker_digest(set.clone(), walker_built(set), "two", "rustc") ?? ""
 	assert(same == held)
 	// Another `rustc` or dependency is another walker.
-	let other = walker_digest(tried, built, "one", "another rustc") ?? ""
+	let other = walker_digest(tried.clone(), built, "one", "another rustc") ?? ""
 	assert(other != "" && other != held)
 }

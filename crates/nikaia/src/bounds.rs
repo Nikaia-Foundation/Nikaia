@@ -38,6 +38,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::parser::Parsed;
+use crate::{kept_walks_named, kept_walks_own_key, kept_walks_put, kept_walks_text};
 
 /// What happens to an index or overflow check the walk proved (ADR-prover-checks-v2
 /// D9): `tools/emit_build.nika`. The default of both is `Kept`.
@@ -150,7 +151,7 @@ type Kept = (Vec<u64>, Proven);
 
 /// [`proven`] through loops, with the answer kept for the unit's lowering;
 /// a walk the user cache kept for the same question, where it may be read
-/// ([`kept_text`]). `book_written`: whether this build writes the package's
+/// (`kept_walks_text`). `book_written`: whether this build writes the package's
 /// `nikaia.proofs` after.
 pub fn proven_for_lowering(
     parsed: &Parsed,
@@ -164,8 +165,8 @@ pub fn proven_for_lowering(
     // pass for both (#3942).
     let asked = asked_of(facts, ledgers, Some(hashed));
     let key = walk_key_asked(parsed, &asked);
-    let own = own_key(key.as_deref(), parsed, facts, hashed);
-    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
+    let own = kept_walks_own_key(parsed, key.as_deref(), &mut || hashed.trees(), facts);
+    let kept = kept_walks_text(own.clone(), key.clone(), book_written);
     let out = match kept.and_then(|text| walk_of_text(&text)) {
         Some(kept) => {
             nikaia_compiler::bounds_proven::bounds_work_again(&kept.work);
@@ -175,8 +176,14 @@ pub fn proven_for_lowering(
             let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
             if let Some(key) = key.as_deref() {
                 let text = walk_text(&out, &crate::proofs::recorded());
-                crate::sysroot::kept_put(&walks_root(), key, &text);
-                own_put(own.as_deref(), parsed, facts, hashed, key, &text);
+                kept_walks_put(
+                    parsed,
+                    own.as_deref(),
+                    key,
+                    &mut || hashed.trees(),
+                    facts,
+                    &text,
+                );
             }
             out
         }
@@ -191,7 +198,7 @@ pub fn proven_for_lowering(
 
 /// **Whether this run walks every file afresh** (ADR-prover-loops-v1 D19):
 /// `lower-std` does ([`walk_afresh`]) but for the walks its own walker kept
-/// ([`walk_as`]), as does a `--locked` or `--search-unproved` build, a run
+/// (`kept_walks.nika`), as does a `--locked` or `--search-unproved` build, a run
 /// where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or that counts
 /// the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they still keep
 /// what they walk. A run that vouches for its cache (`NIKAIA_RUN_WALKS`)
@@ -204,87 +211,42 @@ pub fn walk_afresh() {
     AFRESH.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// **The walker this compiler holds** (`walker_name`, ADR-prover-loops-v1
-/// D19), and whether this run is a `lower-std` that writes, which keeps walks
-/// for itself too (#4715).
+/// Whether [`walk_afresh`] was said, for `kept_walks.nika`.
+pub(crate) fn walks_afresh() -> bool {
+    AFRESH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The walker this compiler holds (`kept_walks_named`), asked once: an
+/// `immutable` of `kept_walks.nika` once one may stand as an item (#1199).
 static WALKER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-static OWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn walker() -> &'static str {
-    WALKER.get_or_init(|| crate::sysroot::walker(&crate::sysroot::Sysroot::resolve(), false))
+/// The walker's name, as the key of a kept walk holds it.
+pub(crate) fn walker() -> &'static str {
+    WALKER.get_or_init(kept_walks_named)
 }
 
-/// The walks of this run are kept, and taken, under a key of its own too.
-pub fn walk_as(walker: String) {
-    let _ = WALKER.set(walker);
-    OWN.store(true, std::sync::atomic::Ordering::Relaxed);
+/// The `crates/` of a `lower-std` that writes, which keeps walks for itself
+/// too (`kept_walks.nika`, #4715).
+static LOWERS_STD: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// This run is a `lower-std` that writes into `crates`.
+pub(crate) fn lower_std_of(crates: &std::path::Path) {
+    let _ = LOWERS_STD.set(crates.to_path_buf());
 }
 
-/// The key `lower-std` keeps a walk under for itself (`walker_own_key`,
-/// #4715), by what only the host holds: the run's settings, the package's
-/// trees and the count of the nodes numbered.
-fn own_key(
-    key: Option<&str>,
-    parsed: &Parsed,
-    facts: &crate::check::CheckFacts,
-    hashed: &Hashed,
-) -> Option<String> {
-    if !OWN.load(std::sync::atomic::Ordering::Relaxed) {
-        return None;
-    }
-    nikaia_compiler::walker_kept::walker_own_key(
-        key,
-        crate::project::kani_asked(),
-        crate::proofs::locked(),
-        crate::proofs::searching_unproved(),
-        &mut || hashed.trees.get_or_init(|| trees(hashed.units)).clone(),
-        facts,
-        parsed.next_id.get(),
-    )
-}
-
-/// Keeps `text` under `own`, the key [`own_key`] gave before the walk, where
-/// `walker_keeps` says so.
-fn own_put(
-    own: Option<&str>,
-    parsed: &Parsed,
-    facts: &crate::check::CheckFacts,
-    hashed: &Hashed,
-    key: &str,
-    text: &str,
-) {
-    let after = own.and_then(|_| own_key(Some(key), parsed, facts, hashed));
-    if let Some(own) = own
-        && nikaia_compiler::walker_kept::walker_keeps(Some(own), after.as_deref())
-    {
-        crate::sysroot::kept_put(&walks_root(), own, text);
-    }
+/// What [`lower_std_of`] said.
+pub(crate) fn lowers_std() -> Option<std::path::PathBuf> {
+    LOWERS_STD.get().cloned()
 }
 
 /// What each file of a package says to its walks (`Parsed::walk_read`), in
-/// order, each on a thread of its own.
+/// order, each on a thread of its own. It moves with `in_parallel` (#4188): a
+/// `par_iter` of the compiler has one worker.
 fn trees(units: &[&Parsed]) -> String {
     let order: Vec<usize> = (0..units.len()).collect();
-    crate::sysroot::in_parallel(&order, None, |at| {
-        units[at].walk_read(units[at].interner.len() as u32)
-    })
-    .concat()
-    .into()
-}
-
-/// Whether a kept walk may be taken (`bounds_walks_read`).
-fn walks_read() -> bool {
-    nikaia_compiler::bounds_proven::bounds_walks_read(
-        AFRESH.load(std::sync::atomic::Ordering::Relaxed),
-        crate::project::kani_asked(),
-        crate::proofs::locked(),
-        crate::proofs::searching_unproved(),
-    )
-}
-
-/// Where the user cache keeps the walks.
-fn walks_root() -> std::path::PathBuf {
-    orchestrator::cache::Layout::user_cache_dir().join("walks")
+    crate::sysroot::in_parallel(&order, None, |at| units[at].walk_read())
+        .concat()
+        .into()
 }
 
 /// **The key a file's walk is kept under** (ADR-prover-loops-v1 D19): the
@@ -328,37 +290,6 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
     // What the package's other files handed it (#1402, #3840).
     let _ = writeln!(text, "{:?}", across_of(parsed));
     Some(nikaia_std::hash::sha256_hex(text.as_bytes()).to_text())
-}
-
-/// **What the user cache kept of a walk**, before its line `recorded`,
-/// where this run may take it (`walker_kept_text`). Where the build
-/// writes the book after (`book_written`), only if the book still holds
-/// every answer the walk asked and none of the questions it left open
-/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931): those it asked
-/// are then marked asked, so the book written is the same. The key names the
-/// walker, so this one asked them (#4401). Else the walk is
-/// taken as kept: its answers were checked when it was walked, and the walk
-/// is trusted by its walker (D19), whatever the book holds now; `nikaia
-/// test` walks with the test functions' checker facts, so it asks what the
-/// build's book lacks.
-fn kept_text(own: Option<&str>, key: Option<&str>, book_written: bool) -> Option<String> {
-    nikaia_compiler::walker_kept::walker_kept_text(
-        own.map(String::from),
-        key.map(String::from),
-        walks_read(),
-        book_written,
-        &mut |key, strict| kept_agreed(key, strict),
-    )
-}
-
-/// What is kept under `key` where its record agrees with the open book, or
-/// need not ([`kept_text`]).
-fn kept_agreed(key: &str, book_written: bool) -> Option<String> {
-    let text = crate::sysroot::kept_get(&walks_root(), key)?;
-    let (facts, recorded) = text.split_once("\nrecorded\n")?;
-    (crate::proofs::keep_recorded(recorded)
-        || !nikaia_compiler::bounds_proven::bounds_walk_record_read(book_written))
-    .then(|| format!("{facts}\n"))
 }
 
 /// A word of a kept walk: `\`, a space and a line break escaped.
@@ -635,8 +566,8 @@ pub fn found(
 ) -> Found {
     use nikaia_compiler::bounds_proven::{bounds_found_of_text, bounds_found_text};
     let key = walk_key(parsed, facts, ledgers, Some(hashed)).map(|key| format!("found-{key}"));
-    let own = own_key(key.as_deref(), parsed, facts, hashed);
-    let kept = kept_text(own.as_deref(), key.as_deref(), book_written);
+    let own = kept_walks_own_key(parsed, key.as_deref(), &mut || hashed.trees(), facts);
+    let kept = kept_walks_text(own.clone(), key.clone(), book_written);
     if let Some(kept) = kept.and_then(|text| bounds_found_of_text(&text)) {
         return kept;
     }
@@ -647,8 +578,14 @@ pub fn found(
             bounds_found_text(&out),
             crate::proofs::recorded()
         );
-        crate::sysroot::kept_put(&walks_root(), key, &text);
-        own_put(own.as_deref(), parsed, facts, hashed, key, &text);
+        kept_walks_put(
+            parsed,
+            own.as_deref(),
+            key,
+            &mut || hashed.trees(),
+            facts,
+            &text,
+        );
     }
     out
 }
@@ -998,6 +935,10 @@ impl<'a> Hashed<'a> {
             units,
             trees: std::sync::OnceLock::new(),
         }
+    }
+
+    fn trees(&self) -> String {
+        self.trees.get_or_init(|| trees(self.units)).clone()
     }
 }
 

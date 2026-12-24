@@ -141,12 +141,17 @@ impl Parsed {
 		}
 	}
 
+	/// How many of this file's nodes are numbered so far.
+	pub fn numbered(ref self) -> u32 sync {
+		return self.next_id.get()
+	}
+
 	/// **What a bounds walk reads of this file, hashed** (ADR-prover-loops-v1
-	/// D19, #4715): its items with every node's number, its `words` (how many
-	/// names its table holds), and what the passes before the walk left
+	/// D19, #4715): its items with every node's number, the names its
+	/// table holds, and what the passes before the walk left
 	/// beside the tree. The pattern names every field, so that a new one is
 	/// decided here.
-	pub fn walk_read(ref self, words: u32) -> String sync {
+	pub fn walk_read(ref self) -> String sync {
 		return match self {
 			Parsed {
 				program: read,
@@ -186,7 +191,7 @@ impl Parsed {
 						}
 					},
 				}
-				said.push_str(compiler::walker_words(names, words))
+				said.push_str(compiler::walker_words(names, names.len() as u32))
 				said.push_str(walk_read_hash(
 					f"{called:?}{tiers:?}{views:?}{part_of?.quoted() ?? "none"}{wraps:?}{arms:?}{pushes:?}{lets:?}{spans:?}{weighed:?}",
 				))

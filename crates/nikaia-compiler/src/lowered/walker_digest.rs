@@ -713,29 +713,16 @@ pub(crate) fn walker_reached(files: &[WalkerFile], words: &collections::BTreeSet
     Some(out)
 }
 
-pub trait WalkerHost {
-    fn entries(&self, within: &str) -> Vec<(String, bool)>;
-    fn text(&self, path: &str) -> Option<String>;
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn walker_listing<H: WalkerHost>(host: &H, within: &str, out: &mut Vec<String>) {
-    for (name, directory) in host.entries(within) {
-        let path = if within == "" { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}/{}", within, name) };
-        if directory { if name != "target" && name != "tests" && name != "benches" && name != "examples" { walker_listing(host, &path, out); } } else if name.ends_with(".rs") || name.ends_with(".contracts") { out.push(path); }
-    }
-}
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn walker_name<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler: &str, identity: &str, asked: bool, kept: &mut impl FnMut(&str) -> Option<String>, keep: &mut impl FnMut(&str, &str)) -> String {
+pub fn walker_name(files: &mut impl FnMut() -> Option<collections::BTreeMap<String, String>>, built: &str, lowered: &str, compiler: &str, identity: &str, asked: bool, kept: &mut impl FnMut(&str) -> Option<String>, keep: &mut impl FnMut(&str, &str)) -> String {
     let whole = format!("compiler {} {}", identity, built);
     let key = hash::sha256_hex(format!("walker of {}", whole).as_bytes());
     let known = nikaia_std::index::or(kept(&key), || "".into());
     if !known.is_empty() { return known; }
-    let found = nikaia_std::index::or(walker_digest(host, built, lowered, compiler), || "".into());
+    let read = nikaia_std::index::or(files(), || collections::BTreeMap::new().into());
+    let found = nikaia_std::index::or(walker_digest(read, built, lowered, compiler), || "".into());
     if found.is_empty() {
         if asked {
             match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::text::escape_control(&format!("{}", WALKER_UNNAMED)))) {
@@ -751,16 +738,12 @@ pub fn walker_name<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walker_digest<H: WalkerHost>(host: &H, built: &str, lowered: &str, compiler: &str) -> Option<String> {
-    let mut paths: Vec<String> = vec![];
-    walker_listing(host, "", &mut paths);
-    paths.sort();
+pub(crate) fn walker_digest(files: collections::BTreeMap<String, String>, built: &str, lowered: &str, compiler: &str) -> Option<String> {
     let mut said: String = String::from("");
     let mut whole: String = String::from("");
     let mut rust: Vec<WalkerFile> = vec![];
     let mut ours: Vec<WalkerFile> = vec![];
-    for path in paths.iter() {
-        let text = match host.text(path) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for (path, text) in files.into_iter() {
         let line = format!("{} {}\n", path, hash::sha256_hex(text.as_bytes()));
         said.push_str(&line);
         let set = path == WALKER_INDEX || path.starts_with(AsRef::<str>::as_ref(WALKER_LOWERED));
@@ -768,7 +751,7 @@ pub(crate) fn walker_digest<H: WalkerHost>(host: &H, built: &str, lowered: &str,
         if !set { whole.push_str(&line); }
         if !path.ends_with(".rs") || !(set || path.starts_with("nikaia/src/")) { continue; }
         let tokens = walker_tokens(&text);
-        let file = WalkerFile { path: nikaia_std::block::Text::from(path.to_string()), stem: walker_stem(path), text, tokens };
+        let file = WalkerFile { path: nikaia_std::block::Text::from(path.to_string()), stem: walker_stem(&path), text, tokens };
         if set { ours.push(file); } else { rust.push(file); }
     }
     if hash::sha256_hex(said.as_bytes()) != built { return None; }
@@ -781,52 +764,22 @@ pub fn walker_digest_of(rust: Vec<WalkerFile>, ours: &[WalkerFile], whole: &str)
     Some(hash::sha256_hex(format!("walker 1\n{}\n{}", whole, reached).as_bytes()))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct WalkerTried {
-    pub(crate) files: collections::BTreeMap<String, String>,
-}
-
-impl WalkerHost for WalkerTried {
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    #[inline(always)]
-    fn entries(&self, within: &str) -> Vec<(String, bool)> {
-        #[allow(unused_mut)] let mut out: Vec<(String, bool)> = vec![];
-        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
-        for path in self.files.keys() {
-            let rest = if within == "" { path } else { match path.strip_prefix(&*format!("{}/", within)) { Some(__nikaia_value) => __nikaia_value, None => continue } };
-            let name = match rest.split('/').next() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if seen.insert(nikaia_std::block::Text::from(name.to_string())) { out.push((nikaia_std::block::Text::from(name.to_string()), rest.contains('/'))); }
-        }
-        out
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    fn text(&self, path: &str) -> Option<String> {
-        match *nikaia_std::index::get(&self.files, path) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }
-    }
-}
-
-pub(crate) fn walker_tried(body: &str, beside: &str, hand: &str, index: &str) -> WalkerTried {
+pub(crate) fn walker_tried(body: &str, beside: &str, hand: &str, index: &str) -> collections::BTreeMap<String, String> {
     let mut files: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     files.insert(nikaia_std::block::Text::from(WALKER_HOST.to_string()), format!("use nikaia_compiler::prove_words::walks;\n{}\npub fn proven_run() -> bool {{\n    walks(1)\n}}\nfn found_walked() -> bool {{\n    proven_run()\n}}\n", hand));
     files.insert(nikaia_std::block::Text::from(WALKER_INDEX.to_string()), format!("{}{}\";\n#[path = \"lowered/prove_words.rs\"]\npub mod prove_words_lowered;\n#[path = \"lowered/fmt.rs\"]\npub mod fmt_lowered;\n", WALKER_SET, index));
     files.insert(format!("{}prove_words.rs", WALKER_LOWERED), String::from("pub fn walks(n: i64) -> bool {\n    Asked { n }.holds()\n}\npub struct Asked {\n    pub n: i64,\n}\n"));
     files.insert(format!("{}fmt.rs", WALKER_LOWERED), format!("impl Asked {{\n    pub fn holds(&self) -> bool {{\n        {}\n    }}\n}}\npub fn formatted() -> i64 {{\n    {}\n}}\n", body, beside));
-    files.insert(String::from("nikaia/tests/it.rs"), String::from("fn left_out() {}\n"));
-    WalkerTried { files }
+    files
 }
 
-pub(crate) fn walker_built(tried: &WalkerTried) -> String {
+pub(crate) fn walker_built(tried: &collections::BTreeMap<String, String>) -> String {
     let mut said: String = String::from("");
-    for (path, text) in tried.files.iter() { if !path.contains("/tests/") { { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("{} {}\n", path, hash::sha256_hex(text.as_bytes()))); }; } }
+    for (path, text) in tried.iter() { { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("{} {}\n", path, hash::sha256_hex(text.as_bytes()))); }; }
     hash::sha256_hex(said.as_bytes())
 }
 
-pub(crate) fn walker_tried_digest(tried: &WalkerTried) -> Option<String> { walker_digest(tried, &walker_built(tried), "one", "rustc") }
+pub(crate) fn walker_tried_digest(tried: &collections::BTreeMap<String, String>) -> Option<String> { walker_digest(tried.copy_owned(), &walker_built(tried), "one", "rustc") }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let was = nikaia_std::index::or(walker_tried_digest(&walker_tried("true", "1", "", "one")), || "".into());
@@ -843,37 +796,37 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut tried = walker_tried("true", "1", "use nikaia_compiler::prove_words::steps as goes;", "one");
     let walks = "pub struct Host;\nimpl Seen for Host {}\nfn found_walked() -> bool {\n    goes(Host)\n}\n";
-    let host = nikaia_std::block::Text::from(nikaia_std::index::or(match *nikaia_std::index::get(&tried.files, WALKER_HOST) {
+    let host = nikaia_std::block::Text::from(nikaia_std::index::or(match *nikaia_std::index::get(&tried, WALKER_HOST) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into()).replace("fn found_walked() -> bool {\n    proven_run()\n}\n", walks));
     if !(host.contains("goes(Host)")) { nikaia_std::abort::assertion_failed("assert(host.contains(\"goes(Host)\"))", None, &[]) };
-    tried.files.insert(nikaia_std::block::Text::from(WALKER_HOST.to_string()), host);
-    tried.files.insert(String::from("nikaia/src/fmt.rs"), String::from("pub struct Host;\nimpl Seen for Host {\n    fn seen() {\n        formatted()\n    }\n}\n"));
+    tried.insert(nikaia_std::block::Text::from(WALKER_HOST.to_string()), host);
+    tried.insert(String::from("nikaia/src/fmt.rs"), String::from("pub struct Host;\nimpl Seen for Host {\n    fn seen() {\n        formatted()\n    }\n}\n"));
     let words = format!("{}prove_words.rs", WALKER_LOWERED);
-    let had = nikaia_std::index::or(match *nikaia_std::index::get(&tried.files, &words) {
+    let had = nikaia_std::index::or(match *nikaia_std::index::get(&tried, &words) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    tried.files.insert(nikaia_std::block::Text::from(words.to_string()), format!("{}pub fn steps() -> bool {{\n    true\n}}\n", had));
-    tried.files.insert(String::from("nikaia/src/parser.rs"), String::from("grammar! {\n    rule sum = head:one -> { folded(head) }\n}\n"));
+    tried.insert(nikaia_std::block::Text::from(words.to_string()), format!("{}pub fn steps() -> bool {{\n    true\n}}\n", had));
+    tried.insert(String::from("nikaia/src/parser.rs"), String::from("grammar! {\n    rule sum = head:one -> { folded(head) }\n}\n"));
     let folds = format!("{}folds.rs", WALKER_LOWERED);
-    tried.files.insert(nikaia_std::block::Text::from(folds.to_string()), String::from("pub fn folded(n: i64) -> i64 {\n    n\n}\n"));
+    tried.insert(nikaia_std::block::Text::from(folds.to_string()), String::from("pub fn folded(n: i64) -> i64 {\n    n\n}\n"));
     let was = nikaia_std::index::or(walker_tried_digest(&tried), || "".into());
     if !(was != "") { nikaia_std::abort::assertion_failed("assert(was != \"\")", None, &[("was", (&&nikaia_std::abort::Operand(&(was))).shown()), ]) };
     let fmt = format!("{}fmt.rs", WALKER_LOWERED);
-    let formats = nikaia_std::block::Text::from(nikaia_std::index::or(match *nikaia_std::index::get(&tried.files, &fmt) {
+    let formats = nikaia_std::block::Text::from(nikaia_std::index::or(match *nikaia_std::index::get(&tried, &fmt) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into()).replace("    1\n", "    2\n"));
     if !(formats.contains("    2\n")) { nikaia_std::abort::assertion_failed("assert(formats.contains(\"    2\\n\"))", None, &[]) };
-    tried.files.insert(fmt, formats);
+    tried.insert(fmt, formats);
     let beside = nikaia_std::index::or(walker_tried_digest(&tried), || "".into());
     if !(beside == was) { nikaia_std::abort::assertion_failed("assert(beside == was)", None, &[("beside", (&&nikaia_std::abort::Operand(&(beside))).shown()), ("was", (&&nikaia_std::abort::Operand(&(was))).shown()), ]) };
-    tried.files.insert(words, format!("{}pub fn steps() -> bool {{\n    false\n}}\n", had));
+    tried.insert(words, format!("{}pub fn steps() -> bool {{\n    false\n}}\n", had));
     let renamed = nikaia_std::index::or(walker_tried_digest(&tried), || "".into());
     if !(renamed != "" && renamed != was) { nikaia_std::abort::assertion_failed("assert(renamed != \"\" && renamed != was)", None, &[]) };
-    tried.files.insert(folds, String::from("pub fn folded(n: i64) -> i64 {\n    n + 1\n}\n"));
+    tried.insert(folds, String::from("pub fn folded(n: i64) -> i64 {\n    n + 1\n}\n"));
     let by_macro = nikaia_std::index::or(walker_tried_digest(&tried), || "".into());
     if !(by_macro != "" && by_macro != renamed) { nikaia_std::abort::assertion_failed("assert(by_macro != \"\" && by_macro != renamed)", None, &[]) };
     Ok(())
@@ -882,16 +835,16 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let tried = walker_tried("true", "1", "", "one");
     let built = walker_built(&tried);
-    let held = nikaia_std::index::or(walker_digest(&tried, &built, "one", "rustc"), || "".into());
+    let held = nikaia_std::index::or(walker_digest(tried.copy_owned(), &built, "one", "rustc"), || "".into());
     if !(held != "") { nikaia_std::abort::assertion_failed("assert(held != \"\")", None, &[("held", (&&nikaia_std::abort::Operand(&(held))).shown()), ]) };
-    let changed = walker_digest(&walker_tried("true", "2", "", "one"), &built, "one", "rustc");
+    let changed = walker_digest(walker_tried("true", "2", "", "one"), &built, "one", "rustc");
     if !(changed.is_none()) { nikaia_std::abort::assertion_failed("assert(changed == null)", None, &[("changed", (&&nikaia_std::abort::Operand(&(changed))).shown()), ]) };
-    let index = walker_digest(&tried, &built, "two", "rustc");
+    let index = walker_digest(tried.copy_owned(), &built, "two", "rustc");
     if !(index.is_none()) { nikaia_std::abort::assertion_failed("assert(index == null)", None, &[("index", (&&nikaia_std::abort::Operand(&(index))).shown()), ]) };
     let set = walker_tried("true", "2", "", "two");
-    let same = nikaia_std::index::or(walker_digest(&set, &walker_built(&set), "two", "rustc"), || "".into());
+    let same = nikaia_std::index::or(walker_digest(set.copy_owned(), &walker_built(&set), "two", "rustc"), || "".into());
     if !(same == held) { nikaia_std::abort::assertion_failed("assert(same == held)", None, &[("same", (&&nikaia_std::abort::Operand(&(same))).shown()), ("held", (&&nikaia_std::abort::Operand(&(held))).shown()), ]) };
-    let other = nikaia_std::index::or(walker_digest(&tried, &built, "one", "another rustc"), || "".into());
+    let other = nikaia_std::index::or(walker_digest(tried.copy_owned(), &built, "one", "another rustc"), || "".into());
     if !(other != "" && other != held) { nikaia_std::abort::assertion_failed("assert(other != \"\" && other != held)", None, &[]) };
     Ok(())
 }

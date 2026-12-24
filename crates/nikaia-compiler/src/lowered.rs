@@ -4154,7 +4154,7 @@ pub mod views {
 pub mod wait_order {}
 pub mod walker_digest {
     #[allow(unused_imports)]
-    pub use super::{WalkerToken, WalkerFile, WalkerItem, walker_tokens, walker_items, walker_stem, WalkerHost, walker_name, walker_digest_of};
+    pub use super::{WalkerToken, WalkerFile, WalkerItem, walker_tokens, walker_items, walker_stem, walker_name, walker_digest_of};
 }
 pub mod walker_kept {
     #[allow(unused_imports)]
@@ -4243,4 +4243,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c2c5c8ce17d5b7c683d133c9fc06380642235c7c8bfda1c7a1228d262f4f28d0";
+pub const LOWERED_DIGEST: &str = "d935e3b2473fd4d5af6e721bf58e8a1ceca04b610ba01a323357e963300955a9";

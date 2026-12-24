@@ -27,6 +27,17 @@ pub fn compiler_fingerprint() -> String {
     env!("NIKAIA_COMPILER").to_string()
 }
 
+/// The digest `build.rs` takes of the Rust and the ledgers below `crates/`
+/// (ADR-prover-loops-v1 D19).
+pub fn sources() -> String {
+    env!("NIKAIA_SOURCES").to_string()
+}
+
+/// The name of the compiler's lowered set this binary holds.
+pub fn lowered_digest() -> String {
+    nikaia_compiler::LOWERED_DIGEST.to_string()
+}
+
 /// The workspace's `winnow` dependency, as one inline-table line
 /// (ADR-002 D4): what a generated `Cargo.toml` declares.
 pub fn runtime_winnow() -> String {

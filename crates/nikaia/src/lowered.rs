@@ -65,6 +65,17 @@ mod host_lowered {
 pub use host_lowered::*;
 
 #[allow(unsafe_code)]
+mod kept_walks_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/kept_walks.rs");
+}
+#[allow(unused_imports)]
+pub use kept_walks_lowered::*;
+
+#[allow(unsafe_code)]
 mod ledger_columns_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -94,6 +105,10 @@ pub mod host {
     #[allow(unused_imports)]
     pub use super::{host_target};
 }
+pub mod kept_walks {
+    #[allow(unused_imports)]
+    pub use super::{kept_walks_named, kept_walks_own_key, kept_walks_put, kept_walks_text};
+}
 pub mod ledger_columns {
     #[allow(unused_imports)]
     pub use super::{touch_infer, keeps_infer, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer, order_accounted, order_operation, block_mentions, sharing_analyse_program, sharing_analyse, sharing_infer, sharing_report, tether_infer, KEEP_RESULT, keep_beside, keep_buffer_plans, keep_buffer_plans_indexed, tether_makes_a_buffer, tether_report, tether_check, tether_refusals_of, LEDGER_INFERENCE, LEDGER_VERSION, ledger_empty, finding_of, maps_analyse_in, maps_analysed, maps_read_seeds, maps_infer, maps_keyed_functions};
@@ -108,4 +123,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7910dae24bbbbb4151a1ff96e0bb98d45380efd83fd522c3d88ef0eee3a15bf4";
+pub const LOWERED_DIGEST: &str = "33a6a279a78642438e396a8ec2117896c2b2fd27cdc368cd98ee78656e0be0bb";

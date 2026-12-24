@@ -3,7 +3,7 @@
 
 // use compiler
 #[allow(unused_imports)]
-use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
+use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _};
 
 #[derive(Debug)]
 pub struct Parsed {
@@ -56,7 +56,10 @@ impl Parsed {
     pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_> { compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: (self.package).as_deref(), spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn walk_read(&self, words: u32) -> String {
+    pub fn numbered(&self) -> u32 { self.next_id.get() }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn walk_read(&self) -> String {
         match self {
             Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, package_root: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, comments: _, dumped_source: _ } => {
                 let mut said: String = String::from("");
@@ -67,7 +70,7 @@ impl Parsed {
                         for item in set_aside.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
                     },
                 }
-                said.push_str(&compiler::walker_words(names, words));
+                said.push_str(&compiler::walker_words(names, u32::try_from(names.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))));
                 said.push_str(&walk_read_hash(&format!("{:?}{:?}{:?}{}{:?}{:?}{:?}{:?}{:?}{:?}", called, tiers, views, nikaia_std::index::or(match part_of {
                     Some(__nikaia_it) => Some(__nikaia_it.quoted()),
                     None => None,

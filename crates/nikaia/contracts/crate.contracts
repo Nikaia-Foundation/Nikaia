@@ -235,3 +235,137 @@ sync = true
 touches = []
 throws = []
 signature = "() -> String"
+
+# **What the kept walks read of the run** (`kept_walks.nika`, #4715): each a
+# value the Rust holds, handed through (ADR-platform-layer-v1 D5).
+
+# The digest `build.rs` takes of the Rust and the ledgers below `crates/`.
+[fn."build_env::sources"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The name of the compiler's lowered set this binary holds.
+[fn."build_env::lowered_digest"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# This compiler's identity in the cache keys (`lib.rs`).
+[fn."compiler_identity"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# Whether this run takes no walk another may have kept.
+[fn."bounds::walks_afresh"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"
+
+# The `crates/` a `lower-std` that writes was given; `null` in every other run.
+[fn."bounds::lowers_std"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> fs::Path?"
+
+# Whether `--kani` was asked of this process.
+[fn."project::kani_asked"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"
+
+# Whether this build is `--locked`.
+[fn."proofs::locked"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"
+
+# Whether this build is `--search-unproved`.
+[fn."proofs::searching_unproved"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"
+
+# The questions `recorded` names marked asked in the open book, and whether it
+# holds every answer (`proofs_keep_recorded`, #2931).
+[fn."proofs::keep_recorded"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(recorded: ref String) -> bool"
+
+# Where the toolchain's sources are: `NIKAIA_SYSROOT`, or the checkout this
+# compiler was built from.
+[type."sysroot::Sysroot"]
+pub = false
+
+[fn."sysroot::Sysroot::resolve"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> sysroot::Sysroot"
+
+[fn."sysroot::Sysroot::root"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(self: ref sysroot::Sysroot) -> ref(self) fs::Path"
+
+# A text the user cache holds under `root` by `key`, marked as used, and one
+# put there whole or not at all (`sysroot_cache.nika`, which pauses; the host
+# waits for it).
+[fn."sysroot::kept_get"]
+pub = false
+panics = false
+sync = true
+touches = ["file(root) read"]
+throws = []
+signature = "(root: ref fs::Path, key: ref String) -> String?"
+
+[fn."sysroot::kept_put"]
+pub = false
+panics = false
+sync = true
+touches = ["file(root) write"]
+throws = []
+signature = "(root: ref fs::Path, key: ref String, text: ref String)"
+
+# How many names a file's table holds.
+[fn."winnow_grammar::InternerContext::len"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(self: ref winnow_grammar::InternerContext) -> i64"
