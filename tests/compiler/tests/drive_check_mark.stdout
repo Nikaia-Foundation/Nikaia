@@ -51,6 +51,10 @@ the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 10>
 CHECK <issue 11> started: the complete suite, 1 issues, docs/briefs/lane/check.log
 exit 0, result: red <merge of issue 11> files-changed-by-the-suite M lib/nikaia.lock
 the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 10>> checked/lane <merge of issue 10>
+== lower-std rewrites a file
+CHECK <issue 11> started: the complete suite, 1 issues, docs/briefs/lane/check.log
+exit 0, result: red <merge of issue 11> files-changed-by-lower-std crates/a.rs crates/b.rs
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 10>> checked/lane <merge of issue 10>
 == a claim whose process is gone
 CHECK <issue 11> incomplete, no mark: its process ended without a result
 CHECK <issue 11> started: the complete suite, 1 issues, docs/briefs/lane/check.log

@@ -5438,6 +5438,11 @@ fn drive_check_judge(code: String, out: String) -> (String, String) throws {
 	for l in ["No space left on device", "Cannot allocate memory", "signal: 9, SIGKILL"] {
 		if out.contains(l) { return ("incomplete", l.clone()) }
 	}
+	for l in said {
+		if l.starts_with("lower-std red checked-in files rewritten: ") {
+			return ("red", f"files-changed-by-lower-std {l.strip_prefix("lower-std red checked-in files rewritten: ") ?? ""}")
+		}
+	}
 	let red = (gate.strip_prefix("Gate: red ") ?? "").trim().clone()
 	if red != "" { return ("red", red) }
 	return ("incomplete", f"no last line of the gate (exit {code})")
