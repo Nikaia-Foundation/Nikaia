@@ -1,0 +1,11 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 14557
+STOP-HOOK watch 2026-12-24T18:43:24Z: emptied in /root, written 3532 s ago, container up 3533 s
+STOP-HOOK start 2026-12-24T18:43:24Z: already empty in /root
+BACKUP cce38fe1 and docs/briefs/nik pushed to drive-backup/nik
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1ed)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1ed)
+WATCH the driver 14557 has ended: started again
+STARTED 15454
+STOP-HOOK start 2026-12-24T18:45:58Z: already empty in /root
+RESUME cce38fe1 from drive-backup/nik: 0 commits, 0 lane files
