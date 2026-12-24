@@ -3332,7 +3332,7 @@ pub mod bounds_body {
 }
 pub mod bounds_derived {
     #[allow(unused_imports)]
-    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
+    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, BoundsMentions, bounds_mentions, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
@@ -3442,7 +3442,7 @@ pub mod check_buildtime {}
 pub mod check_buildtime2 {}
 pub mod check_calls {
     #[allow(unused_imports)]
-    pub use super::{check_callees};
+    pub use super::{check_callees, check_package_callees};
 }
 pub mod check_claims {
     #[allow(unused_imports)]
@@ -4230,7 +4230,7 @@ pub mod walker_digest {
 }
 pub mod walker_kept {
     #[allow(unused_imports)]
-    pub use super::{walker_own_key, walker_kept_text, walker_keeps, walker_words, walker_ids};
+    pub use super::{walker_own_key, walker_item, walker_kept_text, walker_keeps, walker_words, walker_ids};
 }
 pub mod written {
     #[allow(unused_imports)]

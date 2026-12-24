@@ -321,7 +321,7 @@ struct Driver<'a> {
     others: Vec<&'a Parsed>,
     /// The package's ledger over the grammar's file and those beside it,
     /// inferred the first time a file beside it is lowered.
-    ledger: std::cell::OnceCell<crate::contracts::Ledger>,
+    ledger: std::cell::OnceCell<std::sync::Arc<crate::contracts::Ledger>>,
 }
 
 impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
@@ -346,7 +346,10 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
         let mut all: Vec<&Parsed> = vec![&self.items];
         all.extend(self.beside.iter());
         let ledger = self.ledger.get_or_init(|| {
-            crate::contracts::Ledger::infer_package(&all, crate::contracts::std_ledger())
+            std::sync::Arc::new(crate::contracts::Ledger::infer_package(
+                &all,
+                crate::contracts::std_ledger(),
+            ))
         });
         let provenance =
             crate::contracts::trust::analyse(self.parsed, crate::contracts::std_ledger())
@@ -358,11 +361,12 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
             crate::emit::Build::default(),
             provenance,
             ledger,
-            &crate::contracts::Ledger::blank(),
+            &std::sync::Arc::new(crate::contracts::Ledger::blank()),
             false,
             &crate::assets::Reads::none(),
             None,
             std::collections::BTreeMap::new(),
+            None,
         )
         .map(|body| body.rust)
         .map_err(|error| format!("{error:#}").into())

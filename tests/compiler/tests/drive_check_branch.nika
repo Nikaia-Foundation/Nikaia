@@ -3,8 +3,9 @@
 // lane, merged with develop in the check worktree, and on green sets
 // `checked/<NAME>` for exactly that commit; the branch itself is never pushed.
 // A lane's own queue ref it takes after 12 hours without movement. Red or a
-// conflict: exit 1, no mark; no result: exit 3. `cargo`, `gh` and the compiler
-// are stubs: `bin/gate` is what the short checks do.
+// conflict: exit 1, no mark; no result: exit 3. A branch from before an API
+// that drive.nika calls is merged by the driver's own compiler.
+// `cargo`, `gh` and the compiler are stubs: `bin/gate` is what the short checks do.
 use std::env
 use std::fs
 use std::process
@@ -83,8 +84,11 @@ fn main() throws {
 	fs::write(
 		"work/bin/cargo",
 		tmp,
-		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n",
+		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nn=nikaia; if [ -e old ] && [ ! -e api ]; then n=old; fi\nmkdir -p $t && cp {work}/bin/$n $t/nikaia\n",
 	)
+	// The compiler of a branch from before an API of std that today's
+	// drive.nika calls: it lowers, but the script does not compile with it.
+	fs::write("work/bin/old", tmp, "#!/bin/sh\ncase \"$*\" in\nlower-std*) exit 0 ;;\nesac\necho 'error[NK1171]: no process::command'\nexit 1\n")
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
@@ -119,6 +123,8 @@ fn main() throws {
 	collect(bench, "a lane still for 13 hours", green, "queue/still", "still", "16000")
 	sh(work, "git checkout -q develop; echo on > on; git add -A; git commit -q -m 'develop moves on'; git push -q origin develop")
 	collect(bench, "marked, but develop moved", green, "queue/still", "still", "16000")
+	sh(work, "git checkout -q -b claude/old develop; echo old > old; git add -A; git commit -q -m 'old work'; git push -q origin claude/old; git checkout -q develop; echo api > api; git add -A; git commit -q -m 'std has the API'; git push -q origin develop")
+	collect(bench, "a branch whose std is older than the script", green, "claude/old", "old", "16000")
 	collect(bench, "no such branch", green, "claude/none", "none", "16000")
 	collect(bench, "no name", green, "claude/lost", "a/b", "16000")
 	sh(work, "mkdir -p target/check-run; echo \"$(git rev-parse HEAD) lane lane docs/briefs/lane\" > target/check-run/run; : > target/check-run/out; setsid sh -c 'sleep 60; : drive' > /dev/null 2>&1 < /dev/null & echo $! > target/check-run/pid")

@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1809] — 2026-12-24
+## [0.0.1810] — 2026-12-24
 
 **The official package `toml`, five wrong bounds proofs gone, more indexes proved, and `retain` for the sets (#4775, #4776, #4737, #4742, #4755, #4739, #4619)**
 - Programs whose index check was left out although the index could lie outside the list are checked again: after a call through a function field that changes its argument (#4775), after a write past an element of a list (`h.walks[i].at = -9`), where a call's result was `null`, and where an `&&`, a `??` or a branch had passed a call over
@@ -18,6 +18,16 @@ has no heading here; `CLAUDE.md` draws the line.
 - `HashSet` and `BTreeSet` have `retain`, as `Vec` and the maps do (#4739)
 - The official package `toml` (ADR-338): `use toml`, then `toml::read[File](text)` reads a TOML text into a struct the program declares and `toml::write(file)` writes one that reads back as the same value; double-quoted text takes TOML 1.0's escapes (#4619).
 - A package's generic function may hand its type to a typed grammar entry or walk its shape, `toml::read[File](text)`, `toml::write(file)`, for a type only the calling package declares (#4619).
+
+## [0.0.1809] — 2026-12-24
+
+**The compiler reads, looks up and copies less per package (#727, #4715)**
+- **The map seeds are read once per program** (Part of #727): 7.2 % fewer instructions for a package of 40 files, 10.5 % for 80 files, 11.0 % for the parser generator.
+- **A package's files share one ledger while they are emitted** (Part of #727): the parser generator goes from 43,170,330,417 to 43,037,843,506 instructions.
+- **The checker makes its tables of callees and of fields by base once per package** (Part of #727): 1.5 % fewer instructions for 40 files, 2.2 % for 80 files, 0.2 % for the parser generator.
+- **The library's sums are hashed once per walk of a package** (Part of #727): 13.2 % fewer instructions for 40 files, 9.7 % for 80 files, 1.4 % for the parser generator.
+- **The key of a kept walk is flat, and the panics ask only for names a file defines** (Part of #4715). `WALK_VERSION` is 41.0, so kept walks are proved again once.
+- **The fields of a slice are looked up instead of copied for every file** (Part of #4715): the parse phase of the compiler's own package takes about 5 s instead of about 10 s.
 
 ## [0.0.1808] — 2026-12-24
 
