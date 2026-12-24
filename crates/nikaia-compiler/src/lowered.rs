@@ -4129,7 +4129,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_plain_enums, copied_hand_back, copies_handed_back, own_calls_handed_back};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4276,4 +4276,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3e006ad9bdd270cc8484f19319154e014cc9c5ef96aaffb52f587a9a288f28ff";
+pub const LOWERED_DIGEST: &str = "e6bc5080ac884eeef8dc15fa399e38416b09f9dd7b4f7d7a8fdccdbb41eec713";

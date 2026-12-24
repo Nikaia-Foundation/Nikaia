@@ -1,0 +1,36 @@
+// `nikaia fix` deletes the copy a method, or a function of a `ref` parameter,
+// hands back where every caller only reads it, and writes the result `ref`
+// where the parameter is; the program then checks with no `NK1350` and prints
+// what it did (#4980).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Node {\n    name: String,\n    size: i64,\n    next: Vec[Node],\n}\n\nfn unless_empty(node: ref Node) -> Node? { // -> a copy\n    if node.size == 0 {\n        return null\n    }\n    return node.clone()\n}\n\nstruct Reader {\n    least: i64,\n}\n\nimpl Reader {\n    fn larger(ref self, by: fn(i64) -> i64, node: ref Node) -> Node {\n        if by(node.size) > self.least && node.next.len() > 0 {\n            return node.next[0].clone()\n        }\n        return node.clone()\n    }\n\n    fn plain(ref self, node: Node) -> Node {\n        return node.clone()\n    }\n}\n\nfn main() throws {\n    let leaf = Node { name: \"n1\", size: 1, next: [] }\n    let node = Node { name: \"n2\", size: 2, next: [leaf] }\n    let reader = Reader { least: 1 }\n    println(unless_empty(node)?.name ?? \"none\")\n    println(reader.larger(fn(size) { size + 1 }, node).name)\n    println(reader.plain(node).name)\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

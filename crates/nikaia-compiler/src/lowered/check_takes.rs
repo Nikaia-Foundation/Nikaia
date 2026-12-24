@@ -1292,8 +1292,8 @@ impl CheckState {
     #[inline(never)]
     pub(crate) fn copies_handed_back_found(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
         let plain = hb_plain_enums(world.here.items, world.words);
-        for item in world.here.items.iter() {
-            let (own, at, _) = match copied_hand_back(&item.node, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for item in hand_back_items(world.here.items, world.words) {
+            let (own, at, _, _) = match copied_hand_back(&item.node, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             self.flow.hand_backs.candidates.insert(own, at);
         }
     }
@@ -1303,7 +1303,8 @@ impl CheckState {
         self.flow.hand_backs.inside = String::from("");
         if self.flow.hand_backs.candidates.is_empty() { return; }
         let plain = hb_plain_enums(world.here.items, world.words);
-        let (own, _, parameter) = match copied_hand_back(item, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let (own, _, parameter, _) = match copied_hand_back(item, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if !self.flow.hand_backs.candidates.contains_key(nikaia_std::index::as_text(&own)) { return; }
         self.flow.hand_backs.inside = own;
         self.flow.hand_backs.parameter = parameter;
     }
@@ -1377,9 +1378,14 @@ impl CheckState {
         let backs = self.flow.hand_backs.clone();
         if backs.candidates.is_empty() { return; }
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-        for (own, _) in backs.candidates.iter() { if !backs.refused.contains(nikaia_std::index::as_text(&own)) { names.insert(nikaia_std::block::Text::from(own.to_string())); } }
+        let mut bare: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for (own, _) in backs.candidates.iter() {
+            if backs.refused.contains(nikaia_std::index::as_text(&own)) { continue; }
+            names.insert(nikaia_std::block::Text::from(own.to_string()));
+            bare.insert(nikaia_std::block::Text::from(own.trim_start_matches('.').to_string()));
+        }
         if names.is_empty() { return; }
-        let mut beside = check_core_returned_beside(world, &names);
+        let mut beside = check_core_returned_beside(world, &bare);
         let mut bodies: Vec<&Block> = vec![];
         for item in world.here.items.iter() {
             match &item.node {
@@ -1442,14 +1448,28 @@ impl CheckState {
                         },
                         _ => { },
                     }; },
+                    Expr::MethodCall { method, id, .. } => {
+                        let id = *id; let method = *method;
+                        let named = format!(".{}", world.words.resolve(method));
+                        if names.contains(nikaia_std::index::as_text(&named)) {
+                            { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0) + 1; nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); }
+                            if fine.contains(&(id.get() as i64)) { read.entry(String::from(named)).or_insert(collections::BTreeSet::new()).insert(id.get() as i64); }
+                        }
+                    },
+                    Expr::SafeMethod { method, .. } => {
+                        let method = *method;
+                        let named = format!(".{}", world.words.resolve(method));
+                        if names.contains(nikaia_std::index::as_text(&named)) { { let __nikaia_stored = nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&named)), || 0) + 1; nikaia_std::index::set(&mut mentions, nikaia_std::block::Text::from(named.to_string()), __nikaia_stored); } }
+                    },
                     _ => { },
                 }
             }
         } ::core::mem::drop(bodies);
         let plain = hb_plain_enums(world.here.items, world.words);
-        for item in world.here.items.iter() {
-            let (own, _, parameter) = match copied_hand_back(&item.node, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !names.contains(nikaia_std::index::as_text(&own)) || beside.contains(nikaia_std::index::as_text(&own)) { continue; }
+        for item in hand_back_items(world.here.items, world.words) {
+            let (own, _, parameter, typed) = match copied_hand_back(&item.node, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let said = nikaia_std::block::Text::from(own.trim_start_matches('.').to_string());
+            if !names.contains(nikaia_std::index::as_text(&own)) || beside.contains(nikaia_std::index::as_text(&said)) { continue; }
             match &item.node {
                 Item::Fn { body, .. } => {
                     let itself = own_calls_handed_back(&nikaia_std::block::Text::from(own.to_string()), body, world.words);
@@ -1458,7 +1478,9 @@ impl CheckState {
                         None => None,
                     }, || 0) as i64;
                     if calls == 0 || (calls + itself.len() as i64) != nikaia_std::index::or(mentions.get(nikaia_std::index::as_text(&own)), || 0) { continue; }
-                    self.a_handed_copy_said(world, &own, &parameter, body);
+                    let opened = match body.stmts.get(0) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let head: Option<Span> = if typed { Some(Span { start: item.span.start, end: opened.span.start }) } else { None };
+                    self.a_handed_copy_said(world, &said, &parameter, body, head);
                 },
                 _ => { },
             }
@@ -1467,7 +1489,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn a_handed_copy_said(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, own: &str, parameter: &str, body: &Block) {
+    pub(crate) fn a_handed_copy_said(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, own: &str, parameter: &str, body: &Block, head: Option<Span>) {
         let mut deleted: Vec<CheckEdit> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for copy in copies_handed_back(body, world.words) {
             match copy {
@@ -1482,8 +1504,13 @@ impl CheckState {
             let one = __nikaia_item; 
             also.push(CheckEditPart { span: one.span.clone(), text: String::from(""), line: -1 });
         } } } }
+        let mut help = format!("Delete `.clone()`; the result is then a view of `{}`.", parameter);
+        if head.is_some() {
+            also.push(CheckEditPart { span: head.unwrap(), text: String::from("ref "), line: -2 });
+            help = format!("Delete `.clone()` and write the result as `ref`; it is then a view of `{}`.", parameter);
+        }
         let edit: Option<CheckEdit> = Some(CheckEdit { span: at.clone(), text: String::from(""), also });
-        self.a_needless_clone(&at, format!("`{}` hands back a copy of `{}`, and every caller only reads it.", own, parameter), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], format!("Delete `.clone()`; the result is then a view of `{}`.", parameter), edit);
+        self.a_needless_clone(&at, format!("`{}` hands back a copy of `{}`, and every caller only reads it.", own, parameter), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], help, edit);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1498,6 +1525,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn place_clones_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, returned: &Expr) {
         if self.flow.place_clones.is_empty() { return; }
+        match returned {
+            Expr::LitInterpolated { .. } => { return; },
+            _ => { },
+        }
         let result = match self.expected.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         if !clone_of_the_unknown(result) && !self.takes_away(world, result) { return; }
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -1709,6 +1740,14 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             },
             _ => return None,
         } },
+        Expr::MethodCall { method, args, config, .. } => {
+            let method = *method;
+            if !config.is_empty() || candidates.is_empty() { return None; }
+            let at = match candidates.get(nikaia_std::index::as_text(&(format!(".{}", world.words.resolve(method))))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+            let given = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if place_clone_root(world, given).is_none() { return None; }
+            return Some(given);
+        },
         _ => return None,
     }
 }
@@ -1723,7 +1762,7 @@ pub(crate) fn handed_copy_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
             Expr::LitStr { .. } | Expr::LitInt { .. } | Expr::LitBool(_, _) => handed_copy_read(world, value, candidates),
             _ => None,
         } },
-        Expr::Call { id, .. } => {
+        Expr::Call { id, .. } | Expr::MethodCall { id, .. } => {
             let id = *id;
             if handed_copy_argument(world, read, candidates).is_none() { return None; }
             Some(id.get() as i64)
@@ -1749,10 +1788,14 @@ pub(crate) fn handed_copy_read_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
                 if (id.get() as i64) == site { lent.insert(match place_clone_root(world, match argument { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
                 if argument.is_none() { for arg in args.iter() { names_in(arg, world.words, &mut given); } }
             },
-            Expr::MethodCall { receiver, args, .. } => {
-                let receiver = nikaia_std::boxed::open(receiver);
-                names_in(receiver, world.words, &mut given);
-                for arg in args.iter() { names_in(arg, world.words, &mut given); }
+            Expr::MethodCall { receiver, args, id, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let id = *id;
+                let argument = handed_copy_argument(world, inner, candidates);
+                if (id.get() as i64) == site { lent.insert(match place_clone_root(world, match argument { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+                if argument.is_none() {
+                    names_in(receiver, world.words, &mut given);
+                    for arg in args.iter() { names_in(arg, world.words, &mut given); }
+                }
             },
             _ => { },
         }
@@ -1781,7 +1824,7 @@ pub(crate) fn copies_read_at_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             if *op == BinaryOp::Eq || *op == BinaryOp::Ne || *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge {
                 for side in [lhs, rhs] {
                     match side {
-                        Expr::Call { .. } => { },
+                        Expr::Call { .. } | Expr::MethodCall { .. } => { },
                         _ => { found.push(match handed_copy_read_in(world, expr, side, candidates) { Some(__nikaia_value) => __nikaia_value, None => continue }); },
                     }
                 }

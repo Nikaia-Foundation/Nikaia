@@ -1,0 +1,94 @@
+// No `NK1350` at a copy a method, or a function of a `ref` parameter, hands
+// back where it is needed (#4980): each is one reason.
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+trait Lookup {
+	fn looked_up(ref self, node: ref Node) -> Node
+}
+
+struct Reader {
+	seen: i64,
+	last: Node,
+}
+
+impl Lookup for Reader {
+	fn looked_up(ref self, node: ref Node) -> Node {
+		return node.clone()
+	}
+}
+
+impl Reader {
+	// The caller stores the result.
+	fn stored(ref self, node: ref Node) -> Node {
+		return node.clone()
+	}
+
+	// The caller changes the argument while the result lives.
+	fn outlives(ref self, node: ref Node) -> Node {
+		return node.clone()
+	}
+
+	// The caller changes the argument beside the read.
+	fn beside(ref self, node: ref Node) -> Node {
+		return node.clone()
+	}
+
+	// The method changes its receiver.
+	fn counted(ref mut self, node: ref Node) -> Node {
+		self.seen += 1
+		return node.clone()
+	}
+
+	// What is copied is the receiver's.
+	fn latest(ref self) -> Node {
+		return self.last.clone()
+	}
+
+	// Two types have a method of this name, and a call does not say which.
+	fn named_twice(ref self, node: ref Node) -> Node {
+		return node.clone()
+	}
+}
+
+struct Other {
+	tag: i64,
+}
+
+impl Other {
+	fn named_twice(ref self, node: ref Node) -> Node {
+		return Node { name: node.name.clone(), size: self.tag }
+	}
+}
+
+// One way out builds a new value.
+fn or_new(node: ref Node) -> Node {
+	if node.size == 0 { return Node { name: "new", size: 1 } }
+	return node.clone()
+}
+
+fn renamed(mut node: Node) -> String {
+	node.name = "z"
+	return "b"
+}
+
+fn main() throws {
+	let mut node = Node { name: "n", size: 2 }
+	let mut reader = Reader { seen: 0, last: Node { name: "last", size: 0 } }
+	let mut kept: Vec[Node] = []
+	kept.push(reader.stored(node))
+	let before = reader.outlives(node)
+	node.size = 3
+	println(before.size)
+	println(f"{reader.beside(node).name} {renamed(node)}")
+	println(reader.counted(node).size)
+	println(reader.latest().name)
+	println(reader.looked_up(node).size)
+	println(reader.named_twice(node).name)
+	println(Other { tag: 5 }.named_twice(node).size)
+	println(or_new(node).name)
+	println(kept.len())
+}

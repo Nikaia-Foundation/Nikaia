@@ -493,7 +493,7 @@ fn cx_claim(
 
 /// One `pub extern struct` or `pub extern enum` as a C `typedef`.
 fn cx_record_type(record: ref CxRecord, ctx: ref CxCtx) -> String {
-	let prefix = ctx.prefix.clone()
+	let prefix = ctx.prefix
 	let upper = ctx.upper.clone()
 	// **A `pub extern enum`** (D32): its tag, and a union with a struct per
 	// variant that has fields, named as the variant in lower case.

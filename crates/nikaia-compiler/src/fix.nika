@@ -168,10 +168,25 @@ fn fix_planned(
 			broke: false,
 			asked: edit.text.clone(),
 		}]
+		let mut unplaced = false
 		for part in edit.also {
 			let mut start = part.span.start as i64
 			let mut text = part.text.clone()
 			let mut broke = false
+			if part.line == -2 {
+				let placed = fix_after_arrow(source, start, part.span.end as i64)
+				if placed == null { unplaced = true }
+				parts.push(FixEdit {
+					start: placed ?? 0,
+					end: placed ?? 0,
+					text: text,
+					code: shown.code.clone(),
+					group: group,
+					broke: false,
+					asked: part.text.clone(),
+				})
+				continue
+			}
 			if part.line >= 0 && start <= size {
 				let from = fix_blanks_before(source, start)
 				if from > 0 && source.bytes[from - 1] != 10 {
@@ -193,7 +208,7 @@ fn fix_planned(
 				asked: part.text.clone(),
 			})
 		}
-		if parts.iter().any(fn(one) { one.start > one.end || one.end > size }) {
+		if unplaced || parts.iter().any(fn(one) { one.start > one.end || one.end > size }) {
 			continue
 		}
 		// A finding said twice (a file of a package checked with another)
@@ -359,6 +374,26 @@ fn fix_line_of(source: String, at: i64) -> i64 sync {
 		}
 	}
 	return line
+}
+
+// Where a function's result is written: after the last `->` from `a` to `b`
+// that no `//` stands before on its line, and the blanks behind it.
+fn fix_after_arrow(source: String, a: i64, b: i64) -> i64? sync {
+	let end = if b > source.bytes.len() as i64 { source.bytes.len() as i64 } else { b }
+	let mut found: i64? = null
+	let mut remark = false
+	let mut at = a
+	while at + 1 < end {
+		let here = source.bytes[at]
+		let next = source.bytes[at + 1]
+		if here == 10 { remark = false }
+		if here == 47 && next == 47 { remark = true }
+		if !remark && here == 45 && next == 62 { found = at + 2 }
+		at += 1
+	}
+	let mut after = found ?? return null
+	while after < end && source.bytes[after] == 32 { after += 1 }
+	return after
 }
 
 // The bytes `a` to `b` of `source`, or nothing where they do not fall

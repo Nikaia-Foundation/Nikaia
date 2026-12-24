@@ -286,9 +286,9 @@ impl EmitState {
 		if self.facts.timed_handed_joins.contains(key)
 			&& !all.contains("task::TimedOut")
 			&& self.holds_a_detached_failure(key) {
-				all.insert("task::TimedOut")
-				more = true
-			}
+			all.insert("task::TimedOut")
+			more = true
+		}
 		for (_, set) in tasks {
 			for member in set {
 				if member == "task::Crashed" || all.contains(member) {
@@ -297,8 +297,8 @@ impl EmitState {
 				if member == "?"
 					|| self.name_of_error(world, member) == 0
 					|| self.borrows_named(world, member) {
-						return []
-					}
+					return []
+				}
 				all.insert(member.clone())
 				more = true
 			}
@@ -342,8 +342,8 @@ impl EmitState {
 			if member != "task::Crashed"
 				&& !contract.fails_with.contains(member)
 				&& !widened.contains(member) {
-					return false
-				}
+				return false
+			}
 		}
 		return true
 	}
@@ -524,10 +524,10 @@ impl EmitState {
 				|| self.every_item_public
 				|| self.as_a_module()
 				|| self.sum_published(members) {
-					"pub "
-				} else {
-					""
-				}
+				"pub "
+			} else {
+				""
+			}
 			out.push(f"// The failure channel of every function in this file that fails in exactly\n// these ways ([ADR-280](docs/specification/adr/adr-280.md) D15). A program never\n// writes this name: a `catch` matches on the **members'** variants.\n//\n// `non_camel_case_types` is allowed rather than avoided: the name is spelled\n// so that nothing a program declares collides with it, and a warning about\n// this file is a defect here ([Part III C.1](docs/specification/30-nikaia-tooling.md)).\n#[allow(non_camel_case_types)]\n{shared}enum {name}{decl} {{\n")
 			for member in members {
 				let variant = sum_variant(member)
@@ -719,9 +719,9 @@ impl EmitState {
 							let other_held = self.sum_member_held(world, other, params)
 							if other != member
 								&& other_held.starts_with("nikaia_std::error::Thrown<") {
-									let other_variant = sum_variant(other)
-									out.push(f"            ({name}::{variant}(first), {name}::{other_variant}(later)) => first.joined_by_other(later),\n")
-								}
+								let other_variant = sum_variant(other)
+								out.push(f"            ({name}::{variant}(first), {name}::{other_variant}(later)) => first.joined_by_other(later),\n")
+							}
 						}
 					}
 				}
@@ -739,9 +739,9 @@ impl EmitState {
 							let other_held = self.sum_member_held(world, other, params)
 							if other != member
 								&& other_held.starts_with("nikaia_std::error::Thrown<") {
-									let other_variant = sum_variant(other)
-									out.push(f"            ({name}::{variant}(first), {name}::{other_variant}(later)) => {{ #[allow(unused_imports)] use nikaia_std::error::{{LaterNot as _, LaterSend as _}}; (&&nikaia_std::error::Later::new(first, later)).join() }}\n")
-								}
+								let other_variant = sum_variant(other)
+								out.push(f"            ({name}::{variant}(first), {name}::{other_variant}(later)) => {{ #[allow(unused_imports)] use nikaia_std::error::{{LaterNot as _, LaterSend as _}}; (&&nikaia_std::error::Later::new(first, later)).join() }}\n")
+							}
 						}
 					}
 				}
@@ -796,8 +796,8 @@ impl EmitState {
 				for (narrower, small) in self.sums {
 					if narrower.len() >= members.len()
 						|| (self.is_std && !self.sums_written.contains(small)) {
-							continue
-						}
+						continue
+					}
 					let mut inside = true
 					for member in narrower {
 						if !members.contains(member) || self.borrows_named(world, member) {
@@ -844,10 +844,10 @@ impl EmitState {
 			for member in members {
 				if emit_is_fatal(self.own_contracts, member)
 					|| emit_is_fatal(world.library, member) {
-						let variant = sum_variant(member)
-						arms = f"{arms}            {name}::{variant}(e) => nikaia_std::process::Ending::exit_code(e),\n"
-						fatal_arms = f"{fatal_arms}            {name}::{variant}(e) => nikaia_std::process::Ending::fatal_code(e),\n"
-					}
+					let variant = sum_variant(member)
+					arms = f"{arms}            {name}::{variant}(e) => nikaia_std::process::Ending::exit_code(e),\n"
+					fatal_arms = f"{fatal_arms}            {name}::{variant}(e) => nikaia_std::process::Ending::fatal_code(e),\n"
+				}
 			}
 			if !arms.is_empty() {
 				out.push(f"impl{decl} nikaia_std::process::Ending for {name}{params} {{\n    fn exit_code(&self) -> {self.rust_option()}<i32> {{\n        match self {{\n{arms}            #[allow(unreachable_patterns)] _ => None,\n        }}\n    }}\n    fn fatal_code(&self) -> {self.rust_option()}<i32> {{\n        match self {{\n{fatal_arms}            #[allow(unreachable_patterns)] _ => None,\n        }}\n    }}\n}}\n\n")
@@ -888,7 +888,7 @@ impl EmitState {
 		if kind == 0 {
 			return "std::boxed::Box<dyn std::error::Error>"
 		}
-		let name = thrown[0].clone()
+		let name = thrown[0]
 		// A library's error travels in an envelope too (ADR-280 D13).
 		if kind == 2 {
 			return f"nikaia_std::error::Thrown<{library_error_path(name, self.is_std)}>"
@@ -978,7 +978,7 @@ impl EmitState {
 				sums = f"{sums}let error = match error.downcast::<{sum}>() {{ Ok(sum) => return match *sum {{ {cases}}}, Err(error) => error }}; "
 			}
 		}
-		let channel = scope.channel.clone()
+		let channel = scope.channel
 		return f"|error: std::boxed::Box<dyn std::error::Error>| -> {channel} {{ {sums}{arms}unreachable!(\"a function value failed outside its set\") }}"
 	}
 

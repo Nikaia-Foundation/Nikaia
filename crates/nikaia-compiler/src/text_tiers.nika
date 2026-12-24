@@ -15331,19 +15331,72 @@ fn hb_uncloned(written: ref Expr, words: ref winnow_grammar::InternerContext) ->
 	}
 }
 
+/// Whether `ty` is a function's type, or holds one.
+fn hb_holds_code(ty: ref Type) -> bool {
+	return ty.code != null || ty.generics.iter().any(fn(inner) { hb_holds_code(inner) })
+}
+
+/// **What `copied_hand_back` is asked of**: the functions of a file, and the
+/// methods of its impls without a trait and without generics. A call names a
+/// method and not its type, so two methods of one name are both left out.
+pub fn hand_back_items(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[ref Spanned[Item]] {
+	let mut met: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut twice: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					let named = hb_fn_name(method.node, words) ?? continue
+					if !met.insert(named.clone()) { twice.insert(named) }
+				}
+			},
+			else => {},
+		}
+	}
+	let mut found: Vec[ref Spanned[Item]] = []
+	for item in items {
+		match item.node {
+			Item::Fn { .. } => found.push(item),
+			Item::Impl { trait_name, target, methods, generics, .. } => {
+				if trait_name != null || !generics.is_empty() || !target.generics.is_empty() {
+					continue
+				}
+				for method in methods {
+					match method.node {
+						Item::Fn { receiver, .. } => {
+							let named = hb_fn_name(method.node, words) ?? continue
+							if receiver != null && !twice.contains(named) { found.push(method) }
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
 /// **A private function that hands back a copy of one parameter, or of parts of
-/// it, and nothing else** (`NK1350`, #4980): its name, the parameter's
-/// position and the parameter's name. Without the copies its result is a view of that argument
-/// (ADR-views-v5 D12); whether its callers only read is theirs to say.
+/// it, and nothing else** (`NK1350`, #4980): its name, a method's with a dot
+/// before it, the parameter's position and name, and whether the result has to
+/// be written `ref` then, because the parameter is. Without the copies its
+/// result is a view of that argument (ADR-views-v5 D12); whether its callers
+/// only read is theirs to say.
 pub fn copied_hand_back(
 	item: ref Item,
 	plain: ref collections::BTreeSet[String],
 	words: ref winnow_grammar::InternerContext,
-) -> (String, i64, String)? {
-	let own = hb_fn_name(item, words) ?? return null
+) -> (String, i64, String, bool)? {
+	let named = hb_fn_name(item, words) ?? return null
 	return match item {
 		Item::Fn { generics, receiver, args, ret_type, body, is_public, can_throw, is_extern, ret_from, .. } => {
-			if is_public || can_throw || is_extern || receiver != null { return null }
+			if is_public || can_throw || is_extern { return null }
+			if receiver != null && !hb_plain_self(receiver) { return null }
+			let own = if receiver != null { f".{named}" } else { named }
 			if generics.len() > 0 || ret_from.len() > 0 { return null }
 			if !hb_nullable_may_be_a_view(ret_type, words, plain)
 				&& !hb_result_may_be_a_view(ret_type, words, plain) {
@@ -15351,7 +15404,15 @@ pub fn copied_hand_back(
 			}
 			if copies_handed_back(body, words).is_empty() { return null }
 			let mut views: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
-			let roots = hb_roots_of_fn(own.clone(), body, args, false, words, views, true)
+			// A `ref` parameter is a view already, and what is copied of it
+			// is a part of the same argument.
+			let mut lent: Vec[FnArg] = []
+			for arg in args {
+				let mut one = arg.clone()
+				one.ty.is_view = false
+				lent.push(one)
+			}
+			let roots = hb_roots_of_fn(own.clone(), body, lent, false, words, views, true)
 				?? return null
 			if roots.len() != 1 { return null }
 			// **An index is judged where its base is a part of a parameter**:
@@ -15369,10 +15430,9 @@ pub fn copied_hand_back(
 			}
 			for (at, arg) in args.iter().enumerate() {
 				if !roots.contains(words.resolve(arg.name)) { continue }
-				if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_view || arg.ty.is_mut {
-					return null
-				}
-				return (own, at as i64, words.resolve(arg.name).clone())
+				if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_mut { return null }
+				if arg.ty.is_view && hb_holds_code(ret_type ?? return null) { return null }
+				return (own, at as i64, words.resolve(arg.name).clone(), arg.ty.is_view)
 			}
 			null
 		},

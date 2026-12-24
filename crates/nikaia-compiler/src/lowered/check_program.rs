@@ -63,7 +63,9 @@ pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &C
     for method in methods.iter() {
         state.enclosing = outer.copy_owned();
         state.subject_arguments = arguments.copy_owned();
+        if inherent { state.a_hand_back_entered(world, &method.node); }
         check_function_function(state, world, host, &method.node, &method.span, (named).as_deref(), inherent);
+        state.flow.hand_backs.inside = String::from("");
     }
     state.enclosing.clear();
     state.subject_arguments = vec![];

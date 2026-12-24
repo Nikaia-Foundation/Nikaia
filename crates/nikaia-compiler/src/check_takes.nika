@@ -2680,8 +2680,8 @@ impl CheckState {
 	@inline(never)
 	fn copies_handed_back_found(ref mut self, world: ref CheckWorld) sync {
 		let plain = hb_plain_enums(world.here.items, world.words)
-		for item in world.here.items {
-			let (own, at, _) = copied_hand_back(item.node, plain, world.words) ?? continue
+		for item in hand_back_items(world.here.items, world.words) {
+			let (own, at, _, _) = copied_hand_back(item.node, plain, world.words) ?? continue
 			self.flow.hand_backs.candidates.insert(own, at)
 		}
 	}
@@ -2692,7 +2692,8 @@ impl CheckState {
 		self.flow.hand_backs.inside = ""
 		if self.flow.hand_backs.candidates.is_empty() { return }
 		let plain = hb_plain_enums(world.here.items, world.words)
-		let (own, _, parameter) = copied_hand_back(item, plain, world.words) ?? return
+		let (own, _, parameter, _) = copied_hand_back(item, plain, world.words) ?? return
+		if !self.flow.hand_backs.candidates.contains_key(own) { return }
 		self.flow.hand_backs.inside = own
 		self.flow.hand_backs.parameter = parameter
 	}
@@ -2819,11 +2820,14 @@ impl CheckState {
 		let backs = self.flow.hand_backs.clone()
 		if backs.candidates.is_empty() { return }
 		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut bare: collections::BTreeSet[String] = collections::BTreeSet()
 		for (own, _) in backs.candidates {
-			if !backs.refused.contains(own) { names.insert(own.clone()) }
+			if backs.refused.contains(own) { continue }
+			names.insert(own.clone())
+			bare.insert(own.trim_start_matches(".").clone())
 		}
 		if names.is_empty() { return }
-		let mut beside = check_core_returned_beside(world, names)
+		let mut beside = check_core_returned_beside(world, bare)
 		let mut bodies: Vec[ref Block] = []
 		for item in world.here.items {
 			match item.node {
@@ -2892,14 +2896,34 @@ impl CheckState {
 						},
 						else => {},
 					},
+					Expr::MethodCall { method, id, .. } => {
+						let named = f".{world.words.resolve(method)}"
+						if names.contains(named) {
+							mentions[named.clone()] = (mentions.get(named) ?? 0) + 1
+							if fine.contains(id.get() as i64) {
+								read
+									.entry(named)
+									.or_insert(collections::BTreeSet())
+									.insert(id.get() as i64)
+							}
+						}
+					},
+					Expr::SafeMethod { method, .. } => {
+						let named = f".{world.words.resolve(method)}"
+						if names.contains(named) {
+							mentions[named.clone()] = (mentions.get(named) ?? 0) + 1
+						}
+					},
 					else => {},
 				}
 			}
 		}
 		let plain = hb_plain_enums(world.here.items, world.words)
-		for item in world.here.items {
-			let (own, _, parameter) = copied_hand_back(item.node, plain, world.words) ?? continue
-			if !names.contains(own) || beside.contains(own) { continue }
+		for item in hand_back_items(world.here.items, world.words) {
+			let (own, _, parameter, typed) = copied_hand_back(item.node, plain, world.words)
+				?? continue
+			let said = own.trim_start_matches(".").clone()
+			if !names.contains(own) || beside.contains(said) { continue }
 			match item.node {
 				Item::Fn { body, .. } => {
 					let itself = own_calls_handed_back(own.clone(), body, world.words)
@@ -2907,7 +2931,13 @@ impl CheckState {
 					if calls == 0 || calls + itself.len() as i64 != (mentions.get(own) ?? 0) {
 						continue
 					}
-					self.a_handed_copy_said(world, own, parameter, body)
+					let opened = body.stmts.get(0) ?? continue
+					let head: Span? = if typed {
+						Span { start: item.span.start, end: opened.span.start }
+					} else {
+						null
+					}
+					self.a_handed_copy_said(world, said, parameter, body, head)
 				},
 				else => {},
 			}
@@ -2915,13 +2945,15 @@ impl CheckState {
 	}
 
 	/// The finding for one of them, at its first copy; the edit deletes every
-	/// one, because a function hands back views or values and not both.
+	/// one, because a function hands back views or values and not both. The
+	/// result of a `ref` parameter is written `ref` too, in `head`.
 	fn a_handed_copy_said(
 		ref mut self,
 		world: ref CheckWorld,
 		own: String,
 		parameter: String,
 		body: ref Block,
+		head: Span?,
 	) sync {
 		let mut deleted: Vec[CheckEdit] = []
 		for copy in copies_handed_back(body, world.words) {
@@ -2940,12 +2972,17 @@ impl CheckState {
 		for one in deleted.iter().skip(1) {
 			also.push(CheckEditPart { span: one.span.clone(), text: "", line: -1 })
 		}
+		let mut help = f"Delete `.clone()`; the result is then a view of `{parameter}`."
+		if head != null {
+			also.push(CheckEditPart { span: head, text: "ref ", line: -2 })
+			help = f"Delete `.clone()` and write the result as `ref`; it is then a view of `{parameter}`."
+		}
 		let edit: CheckEdit? = CheckEdit { span: at.clone(), text: "", also: also }
 		self.a_needless_clone(
 			at,
 			f"`{own}` hands back a copy of `{parameter}`, and every caller only reads it.",
 			["A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12)."],
-			f"Delete `.clone()`; the result is then a view of `{parameter}`.",
+			help,
 			edit,
 		)
 	}
@@ -2964,10 +3001,15 @@ impl CheckState {
 	}
 
 	/// **A place clone's name handed back** in a result that does not copy:
-	/// the copy leaves the function.
+	/// the copy leaves the function. A text with holes is built new and only
+	/// reads the names in it.
 	fn place_clones_handed_back(ref mut self, world: ref CheckWorld, returned: ref Expr) sync {
 		if self.flow.place_clones.len() == 0 {
 			return
+		}
+		match returned {
+			Expr::LitInterpolated { .. } => return,
+			else => {},
 		}
 		let result = self.expected ?? return
 		if !clone_of_the_unknown(result) && !self.takes_away(world, result) {
@@ -3360,6 +3402,13 @@ fn handed_copy_argument(
 			},
 			else => return null,
 		},
+		Expr::MethodCall { method, args, config, .. } => {
+			if config.len() > 0 || candidates.is_empty() { return null }
+			let at = candidates.get(f".{world.words.resolve(method)}") ?? return null
+			let given = args.get(at) ?? return null
+			if place_clone_root(world, given) == null { return null }
+			return given
+		},
 		else => return null,
 	}
 }
@@ -3382,7 +3431,7 @@ fn handed_copy_read(
 			),
 			else => null,
 		},
-		Expr::Call { id, .. } => {
+		Expr::Call { id, .. } | Expr::MethodCall { id, .. } => {
 			if handed_copy_argument(world, read, candidates) == null { return null }
 			id.get() as i64
 		},
@@ -3414,9 +3463,15 @@ fn handed_copy_read_in(
 					for arg in args { names_in(arg, world.words, given) }
 				}
 			},
-			Expr::MethodCall { receiver, args, .. } => {
-				names_in(receiver, world.words, given)
-				for arg in args { names_in(arg, world.words, given) }
+			Expr::MethodCall { receiver, args, id, .. } => {
+				let argument = handed_copy_argument(world, inner, candidates)
+				if id.get() as i64 == site {
+					lent.insert(place_clone_root(world, argument ?? return null) ?? return null)
+				}
+				if argument == null {
+					names_in(receiver, world.words, given)
+					for arg in args { names_in(arg, world.words, given) }
+				}
 			},
 			else => {},
 		}
@@ -3453,7 +3508,7 @@ fn copies_read_at_once(
 				|| op == BinaryOp::Ge {
 				for side in [lhs, rhs] {
 					match side {
-						Expr::Call { .. } => {},
+						Expr::Call { .. } | Expr::MethodCall { .. } => {},
 						else => found.push(handed_copy_read_in(
 							world,
 							expr,

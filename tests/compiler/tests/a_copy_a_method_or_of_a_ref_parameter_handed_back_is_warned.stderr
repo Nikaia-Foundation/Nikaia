@@ -1,0 +1,32 @@
+warning[NK1350]: `unless_empty` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_a_method_or_of_a_ref_parameter_handed_back_is_warned.nika:12:13
+    |
+ 12 | 	return node.clone()
+    |             ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()` and write the result as `ref`; it is then a view of `node`.
+warning[NK1350]: `enough` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_a_method_or_of_a_ref_parameter_handed_back_is_warned.nika:23:14
+    |
+ 23 | 		return node.clone()
+    |              ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()` and write the result as `ref`; it is then a view of `node`.
+warning[NK1350]: `plain` hands back a copy of `node`, and every caller only reads it.
+   --> tests/a_copy_a_method_or_of_a_ref_parameter_handed_back_is_warned.nika:27:14
+    |
+ 27 | 		return node.clone()
+    |              ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `node`.
+warning[NK1350]: `first` is a copy of a part of `nodes` that is only read: nothing changes `nodes` while `first` is in use.
+   --> tests/a_copy_a_method_or_of_a_ref_parameter_handed_back_is_warned.nika:43:14
+    |
+ 43 | 	let first = nodes[0].clone()
+    |              ^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.

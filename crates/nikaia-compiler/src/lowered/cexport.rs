@@ -290,7 +290,7 @@ pub(crate) fn cx_claim(symbols: &mut collections::BTreeSet<String>, symbol: &str
 }
 
 pub(crate) fn cx_record_type(record: &CxRecord, ctx: &CxCtx) -> String {
-    let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
+    let prefix = &ctx.prefix;
     let upper = nikaia_std::block::Text::from(ctx.upper.to_string());
     if record.is_enum() {
         let ty = nikaia_std::block::Text::from(record.name.to_string());

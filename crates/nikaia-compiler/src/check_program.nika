@@ -106,7 +106,9 @@ fn check_program_impl[H: CheckHost](
 	for method in methods {
 		state.enclosing = outer.clone()
 		state.subject_arguments = arguments.clone()
+		if inherent { state.a_hand_back_entered(world, method.node) }
 		check_function_function(state, world, host, method.node, method.span, named, inherent)
+		state.flow.hand_backs.inside = ""
 	}
 	state.enclosing.clear()
 	state.subject_arguments = []

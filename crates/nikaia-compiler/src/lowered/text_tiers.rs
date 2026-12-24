@@ -9445,17 +9445,64 @@ pub(crate) fn hb_uncloned<'r>(written: &'r Expr, words: &winnow_grammar::Interne
     }
 }
 
-pub fn copied_hand_back(item: &Item, plain: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Option<(String, i64, String)> {
-    let own = match hb_fn_name(item, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn hb_holds_code(ty: &Type) -> bool { (*ty.code).is_some() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |inner| { hb_holds_code(inner) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+pub fn hand_back_items<'r>(items: &'r [Spanned<Item>], words: &winnow_grammar::InternerContext) -> Vec<&'r Spanned<Item>> {
+    let mut met: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut twice: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    let named = match hb_fn_name(&method.node, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if !met.insert(nikaia_std::block::Text::from(named.to_string())) { twice.insert(named); }
+                }
+            },
+            _ => { },
+        }
+    }
+    let mut found: Vec<&Spanned<Item>> = vec![];
+    for item in items.iter() {
+        match &item.node {
+            Item::Fn { .. } => { found.push(item); },
+            Item::Impl { trait_name, target, methods, generics, .. } => {
+                let trait_name = *trait_name;
+                if trait_name.is_some() || !generics.is_empty() || !target.generics.is_empty() { continue; }
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { receiver, .. } => {
+                            let named = match hb_fn_name(&method.node, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if receiver.is_some() && !twice.contains(nikaia_std::index::as_text(&named)) { found.push(method); }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    found
+}
+
+pub fn copied_hand_back(item: &Item, plain: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Option<(String, i64, String, bool)> {
+    let named = match hb_fn_name(item, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     match item {
         Item::Fn { generics, receiver, args, ret_type, body, is_public, can_throw, is_extern, ret_from, .. } => {
             let can_throw = *can_throw; let is_extern = *is_extern; let is_public = *is_public;
-            if is_public || can_throw || is_extern || receiver.is_some() { return None; }
+            if is_public || can_throw || is_extern { return None; }
+            if receiver.is_some() && !hb_plain_self(Option::as_ref(receiver)) { return None; }
+            let own = if receiver.is_some() { format!(".{}", named) } else { named };
             if !generics.is_empty() || !ret_from.is_empty() { return None; }
             if !hb_nullable_may_be_a_view((ret_type).as_ref(), words, plain) && !hb_result_may_be_a_view((ret_type).as_ref(), words, plain) { return None; }
             if copies_handed_back(body, words).is_empty() { return None; }
             let mut views: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
-            let roots = match hb_roots_of_fn(Some(&nikaia_std::block::Text::from(own.to_string())), body, args, false, words, &mut views, true) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut lent: Vec<FnArg> = vec![];
+            lent.reserve(args.iter().size_hint().0); for arg in args.iter() {
+                let mut one = arg.clone();
+                one.ty.is_view = false;
+                lent.push(one);
+            }
+            let roots = match hb_roots_of_fn(Some(&nikaia_std::block::Text::from(own.to_string())), body, &lent, false, words, &mut views, true) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if roots.len() != 1 { return None; }
             for inner in visited_in_block(body) {
                 match inner {
@@ -9470,8 +9517,9 @@ pub fn copied_hand_back(item: &Item, plain: &collections::BTreeSet<String>, word
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
                 if !roots.contains(nikaia_std::index::as_text(&(words.resolve(arg.name)))) { continue; }
-                if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_view || arg.ty.is_mut { return None; }
-                return Some((own, at as i64, nikaia_std::block::Text::from(words.resolve(arg.name).to_string())));
+                if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_mut { return None; }
+                if arg.ty.is_view && hb_holds_code(match ret_type { Some(__nikaia_value) => __nikaia_value, None => return None }) { return None; }
+                return Some((own, at as i64, nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), arg.ty.is_view));
             } } } }
             None
         },

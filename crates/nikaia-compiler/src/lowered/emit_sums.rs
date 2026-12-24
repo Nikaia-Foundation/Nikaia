@@ -425,10 +425,10 @@ impl EmitState {
         }
         let kind = self.named_error_of(world, thrown);
         if kind == 0 { return String::from("std::boxed::Box<dyn std::error::Error>"); }
-        let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&thrown, (0) as usize) }).to_string());
-        if kind == 2 { return format!("nikaia_std::error::Thrown<{}>", library_error_path(&name, self.is_std)); }
+        let name = unsafe { nikaia_std::proven::read(&thrown, (0) as usize) };
+        if kind == 2 { return format!("nikaia_std::error::Thrown<{}>", library_error_path(name, self.is_std)); }
         let mut shown: String = String::from("");
-        if self.borrows_named(world, &name) { shown = self.channel_params(elided, params, static_params, borrows); }
+        if self.borrows_named(world, name) { shown = self.channel_params(elided, params, static_params, borrows); }
         format!("nikaia_std::error::Thrown<{}{}>", name, shown)
     }
     pub(crate) fn channel_params(&self, elided: bool, params: &str, static_params: &str, borrows: bool) -> String {
@@ -466,7 +466,7 @@ impl EmitState {
                 sums = format!("{}let error = match error.downcast::<{}>() {{ Ok(sum) => return match *sum {{ {}}}, Err(error) => error }}; ", sums, sum, cases);
             }
         }
-        let channel = nikaia_std::block::Text::from(scope.channel.to_string());
+        let channel = &scope.channel;
         format!("|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }}", channel, sums, arms)
     }
     pub(crate) fn answers_a_trait(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool { throws_answers_a_trait(&self.own_contracts, world.library, key) }

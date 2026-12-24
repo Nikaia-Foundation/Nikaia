@@ -1,0 +1,49 @@
+fix: TMP/main.nika:7: NK1350: inserted `ref `
+TMP/main.nika:11: NK1350: deleted `.clone()`
+TMP/main.nika:19: NK1350: inserted `ref `
+TMP/main.nika:21: NK1350: deleted `.clone()`
+TMP/main.nika:23: NK1350: deleted `.clone()`
+TMP/main.nika:27: NK1350: deleted `.clone()`
+struct Node {
+    name: String,
+    size: i64,
+    next: Vec[Node],
+}
+
+fn unless_empty(node: ref Node) -> ref Node? { // -> a copy
+    if node.size == 0 {
+        return null
+    }
+    return node
+}
+
+struct Reader {
+    least: i64,
+}
+
+impl Reader {
+    fn larger(ref self, by: fn(i64) -> i64, node: ref Node) -> ref Node {
+        if by(node.size) > self.least && node.next.len() > 0 {
+            return node.next[0]
+        }
+        return node
+    }
+
+    fn plain(ref self, node: Node) -> Node {
+        return node
+    }
+}
+
+fn main() throws {
+    let leaf = Node { name: "n1", size: 1, next: [] }
+    let node = Node { name: "n2", size: 2, next: [leaf] }
+    let reader = Reader { least: 1 }
+    println(unless_empty(node)?.name ?? "none")
+    println(reader.larger(fn(size) { size + 1 }, node).name)
+    println(reader.plain(node).name)
+}
+check: Checked TMP/main.nika
+same output: true
+n2
+n1
+n2
