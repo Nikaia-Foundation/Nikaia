@@ -2177,27 +2177,53 @@ fn check_core_call_on_joined(
 	state.methods.insert(current, calls)
 }
 
+/// **The integer type an open number's method is given** (ADR-285 D2, D24,
+/// #4126), where it is another than the `i64` the call is checked as (#629
+/// D-2): `sum.wrapping_add(x)` with `x: u8` is `u8`'s method. `null` where no
+/// argument in a parameter of the receiver's own type names one, and where
+/// two name different ones, which the number's uses refuse (`NK1200`).
+fn check_core_call_on_open_self_type(
+	state: ref CheckState,
+	receiver: ref Expr,
+	found: ref Vec[Ty],
+	expected: ref Vec[Ty],
+) -> String? sync {
+	if !state.a_method_of_a_number(receiver) {
+		return null
+	}
+	let mut own: String = ""
+	for (given, want) in found.iter().zip(expected.iter()) {
+		if (integer_named(want) ?? "") != "i64" {
+			continue
+		}
+		let named = integer_named(value_of_a_copy(given.unseen())) ?? continue
+		if own != "" && own != named {
+			return null
+		}
+		own = named
+	}
+	if own == "" || own == "i64" {
+		return null
+	}
+	return own
+}
+
 /// **A method of an open number is a use of the number, as an operation is**
-/// (ADR-285 D2, D23, #3623): it is checked as the method of an `i64`
-/// (#629 D-2), so a parameter of the receiver's own type (the ledger's
-/// `i64`) stands beside the receiver. `sum.wrapping_add(x)` with `x: i64`
-/// makes `sum` an `i64`, as `sum + x` does; an open argument is one number
-/// with the receiver from here on.
+/// (ADR-285 D2, D23, #3623): a parameter of the receiver's own type `own`
+/// (the ledger's) stands beside the receiver. `sum.wrapping_add(x)` with
+/// `x: i64` makes `sum` an `i64`, as `sum + x` does; an open argument is one
+/// number with the receiver from here on.
 fn check_core_call_on_open_self_args(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	on: ref Ty,
+	own: String,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 	expected: ref Vec[Ty],
 	span: ref Span,
 ) sync {
-	let own = match on {
-		Ty::Named { name, args: inner, .. } => name == "i64" && inner.len() == 0,
-		else => false,
-	}
-	if !own {
+	if !state.a_method_of_a_number(receiver) {
 		return
 	}
 	let numbers = state.open_numbers_in(world, receiver)
@@ -2206,11 +2232,7 @@ fn check_core_call_on_open_self_args(
 	}
 	let mut i = 0
 	while i < args.len() && i < expected.len() && i < found.len() {
-		let same = match expected[i] {
-			Ty::Named { name, args: inner, .. } => name == "i64" && inner.len() == 0,
-			else => false,
-		}
-		if same {
+		if (integer_named(expected[i]) ?? "") == own {
 			state.number_asked(world, receiver, found[i], span, true)
 			let mut both: Vec[i64] = numbers.clone()
 			both.extend(state.open_numbers_in(world, args[i]))
@@ -2711,6 +2733,27 @@ fn check_core_call_on_described[H: CheckHost](
 		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
 		check_core_call_feed_params(state, world, host, key, contract, args, frame)
 	}
+	// **An open number's method is the one of the type its argument has**
+	// (ADR-285 D2, #4126): from here on the call is `u8::wrapping_add`, and
+	// its arguments, its result and its messages are that entry's.
+	let mut resolved = CheckResolved { key: key.clone(), contract: contract }
+	let mut own_integer: String = "i64"
+	let given_type = check_core_call_on_open_self_type(state, receiver, found, expected)
+	if given_type != null {
+		let named: String = given_type?.clone() ?? ""
+		let theirs = resolve_method(world, f"{named}::{entry}")
+		if theirs != null {
+			resolved = theirs ?? resolved
+			expected = expected_arguments(resolved.contract)
+			state.facts.method_callees.insert(node, resolved.key.clone())
+			state.flow.last_resolved = resolved.key.clone()
+			own_integer = named
+		} else {
+			state.no_number_has_this_method(named, entry, span)
+		}
+	}
+	let key: String = resolved.key.clone()
+	let contract = resolved.contract
 	// **An array of plain values for a list's `extend` is copied in one run**
 	// (#3078, as a written-out list is, #3072): `out.extend(w.to_be_bytes())`
 	// is one `extend_from_slice` of the array, four bytes in one store.
@@ -2866,7 +2909,16 @@ fn check_core_call_on_described[H: CheckHost](
 		}
 		i += 1
 	}
-	check_core_call_on_open_self_args(state, world, on, receiver, args, found, expected, span)
+	check_core_call_on_open_self_args(
+		state,
+		world,
+		own_integer,
+		receiver,
+		args,
+		found,
+		expected,
+		span,
+	)
 	state.a_sequence_that_cannot_do_this(world, on, method, contract, found, span)
 	state.counts_in_usize(key, args)
 	if key.starts_with("fs::Path::") && !state.facts.path_methods.contains_key(node) {
@@ -3402,6 +3454,9 @@ fn check_core_call_on[H: CheckHost](
 	// every integer type has the same methods, none of them pauses, and one
 	// that hands back the receiver's type hands back the open number.
 	if on.is_open() && state.open_number_typed(world, receiver) {
+		// Known while the call is checked: an argument of another integer
+		// type decides whose method it is (#4126).
+		state.flow.open_calls.insert(id_of(receiver) as i64, [-1])
 		let result = check_core_call_on(
 			state,
 			world,
@@ -3413,14 +3468,12 @@ fn check_core_call_on[H: CheckHost](
 			entry,
 			span,
 		)
-		let same = match result {
-			Ty::Named { name, args: inner, .. } => name == "i64" && inner.len() == 0,
-			else => false,
-		}
-		if same {
-			state.flow.open_calls.insert(id_of(receiver) as i64, [-1])
+		let own = integer_named(result) ?? ""
+		let callee = state.facts.method_callees[id_of(receiver) as i64]?.clone() ?? ""
+		if own == "i64" || (own != "" && callee == f"{own}::{entry}") {
 			return Ty::OpenInteger
 		}
+		state.flow.open_calls.remove(id_of(receiver) as i64)
 		return result
 	}
 	if !has_name {
