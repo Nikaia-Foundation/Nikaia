@@ -1,0 +1,42 @@
+// #3020: `HashSet(capacity: n)` holds room ahead, as `HashMap(capacity: n)`
+// does (#2114): 64 inserts into `HashSet(capacity: 64)` request memory once,
+// and what is inserted is held as without the option.
+use std::collections
+use std::collections as c
+use std::mem
+
+fn room() -> i64 sync {
+	return 64
+}
+
+fn words(text: String) -> collections::HashSet[String] {
+	let mut seen: collections::HashSet[String] = collections::HashSet(capacity: text.bytes.len())
+	for word in text.split(" ") {
+		seen.insert(word.clone())
+	}
+	return seen
+}
+
+fn main() throws {
+	let n = room()
+	let before = mem::allocations()
+	let mut numbers: collections::HashSet[i64] = collections::HashSet(capacity: n)
+	for i in 0..<64 {
+		numbers.insert(i)
+	}
+	let after = mem::allocations()
+	println(f"{numbers.len()} elements, one request: {after - before == 1}")
+
+	let seen = words("a set of words a set")
+	println(f"{seen.len()} words, set is there: {seen.contains("set")}")
+
+	// Through the module's other name, and with the type from the inserts.
+	let mut inferred = c::HashSet(capacity: 8)
+	inferred.insert("x")
+	println(inferred.len())
+
+	// The call without the option is the same call with its default.
+	let none: collections::HashSet[i64] = collections::HashSet(capacity: 0)
+	let plain: collections::HashSet[i64] = collections::HashSet()
+	println(f"{none.len()} {plain.len()}")
+}

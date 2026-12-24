@@ -47,6 +47,10 @@ impl CheckState {
     pub(crate) fn no_such_option(&mut self, key: &str, name: &str, signature: &Signature, span: &Span) {
         let mut names: Vec<String> = vec![];
         names.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { names.push(nikaia_std::block::Text::from(option.name.to_string())); }
+        if names.is_empty() && signature.params.is_empty() && name != "trusted" {
+            self.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", key, name), vec![format!("`{}` takes no arguments and no options.", key)], Some(format!("Leave `{}` out.", name))));
+            return;
+        }
         self.no_such_option_among(key, name, &names, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
