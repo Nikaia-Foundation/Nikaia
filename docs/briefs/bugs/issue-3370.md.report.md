@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-compiler/src/bounds_walk.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/check_core_call_on.rs crates/nikaia-compiler/src/lowered/check_core_method.rs crates/nikaia-compiler/src/lowered/check_core_stmt.rs crates/nikaia-compiler/src/lowered/check_fields.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/emit_core_flow.rs crates/nikaia-compiler/src/lowered/emit_seeds.rs crates/nikaia-compiler/src/lowered/emit_stmt.rs crates/nikaia-compiler/src/lowered/fmt.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_simplex.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_smtlib.rs crates/nikaia-compiler/src/lowered/migrate_views3.rs crates/nikaia-compiler/src/lowered/prover_calls.rs crates/nikaia-compiler/src/lowered/spelling.rs crates/nikaia-compiler/src/lowered/template.rs crates/nikaia-compiler/src/lowered/text_tiers.rs crates/nikaia-compiler/src/lowered/ty.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-std/src/runtime/nikaia.proofs  tests/compiler/tests/a_comparison_held_in_a_bool_let_proves_under_its_if.nika tests/compiler/tests/a_comparison_held_in_a_bool_let_proves_under_its_if.stdout tests/compiler/tests/a_comparison_held_in_a_bool_let_proves_under_its_if.bounds
+Commit: A comparison held in a bool let says under `if` what it says written there (ADR-prover-loops-v1 D13)
+Body: Reproduced on develop: `let all = xs.len() == n; if all { for at in 0..<n { s = xs[at] } }` gave `xs[at] checked: no fact bounds what it reads`, while `if xs.len() == n` proved it. Cause (traced): `bounding_let` in bounds_walk.nika made a flag only of a `true`/`false` literal (`bounding_flag_set`), so a let of a comparison stated nothing. Fix: a let whose value is by its form a bool (a comparison, `!`, `&&`, `||`; `bounding_says_bool`) now pushes `!flag || claim` and `flag || denial` (`bounding_flag_holds`), with claim and denial read by `bounding_claim`/`bounding_denial` before the name moves, and left out when they read the name itself. A bare name or a call is not taken, since it may be a number. The rebuilt compiler proves more index and arithmetic checks across 17 other lowered files (e.g. sv_smtlib `formulas[0]` under `all_formulas`, ty.rs `spelled.params[at]` under `named`); the ones checked were sound. Test a_comparison_held_in_a_bool_let_proves_under_its_if (.bounds): `if all` and `if !inside` return prove, `if !all` stays checked.
+Fixes: #3370
+Tests: new test fails on $NIKAIA_OLD (0 of 3 indexes proved) and passes with the fix (2 of 3, both settings); 32 touched tests (the flag tests and the .bounds tests holding a comparison let) pass; lower-std fixpoint stable; clippy --all-targets clean; pre-push green (expectations 863)
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: Bounds: a comparison held in a `bool` let (`let all = xs.len() == n`) now proves under `if all` / `if !all` what the comparison proves written there (ADR-prover-loops-v1 D13).
+Issue: wrong I3: the Found and the supervisor comment cite ADR-361 D13, archived; the live record is ADR-prover-loops-v1 D13, and citing ADR-361 turns pre-push adr-refs red
+Friction: HEAD's bounds_walk.nika is not in `nikaia fmt` style (old and new binary both re-indent if-bodies under multi-line conditions, about 686 lines), so I left the format out of this commit, which keeps only my lines; a format-only commit with its re-lowering is still owed
+Disk freed: none (cache target/nikaia-project-tests 1.8G, / 4.9G free, no new entry over 100 MB)
+Reviewed: 0d8ed91097274b5e260eca1a8ffbe151f2ce33e291e9fb995db545d44d8bef9e
+Pushed: local b1e95978faef4c857b4efec02f3af5547579f480
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
