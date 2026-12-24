@@ -27,9 +27,11 @@ fn sh(dir: String, script: String) -> String throws {
 }
 
 // SAID with each commit of the repository WORK named by its subject.
+// The check runs meanwhile, and `git log --all` fails ("bad object
+// worktrees/tree/HEAD") while its worktree is being made: then it reads again.
 fn named(work: String, said: String) -> String throws {
 	let mut out = said.clone()
-	for line in sh(work, "git log --all --reflog --format='%H %s' | while read -r h s; do case $s in Merge*) s=\"merge of $(git log -1 --format=%s $h^1)\" ;; esac; echo \"$h $s\"; done").split("\n") {
+	for line in sh(work, "n=0; until l=$(git log --all --reflog --format='%H %s' 2> /dev/null); do n=$((n+1)); [ $n -lt 50 ]; sleep 0.1; done; echo \"$l\" | while read -r h s; do case $s in Merge*) s=\"merge of $(git log -1 --format=%s $h^1)\" ;; esac; echo \"$h $s\"; done").split("\n") {
 		let parts: Vec[String] = line.splitn(2, " ").collect()
 		if parts.len() == 2 {
 			out = out.replace(parts[0].clone(), f"<{parts[1]}>").replace(parts[0].bytes[0..<8].text(), f"<{parts[1]}>")
