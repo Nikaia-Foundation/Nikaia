@@ -79,7 +79,7 @@ fn gate_cargo(extra: Vec[String]) -> String throws {
 fn gate_cargo_exact(names: Vec[String]) -> String throws {
     let mut args: Vec[String] = ["test", "--profile", "fast", "-p", "nikaia", "--test", "it", "--", "--exact"]
     for a in names { args.push(a.clone()) }
-    return gate_cargo_failed(args, "2G")
+    return gate_cargo_failed(args, "2G", "target/gate-tests-exact.log")
 }
 
 // The failed tests of one `cargo test` run, space-separated; "" when it passed.
