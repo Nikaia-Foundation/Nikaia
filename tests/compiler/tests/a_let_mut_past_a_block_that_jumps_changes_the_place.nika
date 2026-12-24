@@ -9,7 +9,7 @@ use std::collections
 
 fn put(mut xs: Vec[Vec[i64]?], k: i64) -> i64 {
 	let mut missing = 0
-	for i in k..1 {
+	for i in k..<2 {
 		let mut v = xs[i] ?? {
 			missing += 1
 			continue
