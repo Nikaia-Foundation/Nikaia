@@ -1,0 +1,78 @@
+// **A field written by its name alone is lent, wrapped and widened as the
+// written-out field is** (Part I 4.1, #4826): a `ref` field
+// takes a view of the name, a `T?` field its `Some`, a wider number the number.
+
+struct Tree {
+	n: i64,
+}
+
+struct Seen {
+	tree: ref Tree,
+}
+
+struct SeenOpt {
+	tree: ref Tree?,
+}
+
+struct Wide {
+	n: i64,
+}
+
+struct WideOpt {
+	n: i64?,
+}
+
+fn lent() throws {
+	let tree = Tree { n: 1 }
+	let seen = Seen { tree }
+	println(seen.tree.n + tree.n)
+}
+
+fn lent_written() throws {
+	let tree = Tree { n: 1 }
+	let seen = Seen { tree: tree }
+	println(seen.tree.n + tree.n)
+}
+
+fn into_option() throws {
+	let tree = Tree { n: 2 }
+	let seen = SeenOpt { tree }
+	println((seen.tree?.n ?? 0) + tree.n)
+}
+
+fn into_option_written() throws {
+	let tree = Tree { n: 2 }
+	let seen = SeenOpt { tree: tree }
+	println((seen.tree?.n ?? 0) + tree.n)
+}
+
+fn option() throws {
+	let tree: Tree? = Tree { n: 3 }
+	let seen = SeenOpt { tree }
+	println((seen.tree?.n ?? 0) + (tree?.n ?? 0))
+}
+
+fn option_written() throws {
+	let tree: Tree? = Tree { n: 3 }
+	let seen = SeenOpt { tree: tree }
+	println((seen.tree?.n ?? 0) + (tree?.n ?? 0))
+}
+
+fn widened() throws {
+	let n: u32 = 7
+	let short = Wide { n }
+	let written = Wide { n: n }
+	let short_option = WideOpt { n }
+	let written_option = WideOpt { n: n }
+	println(f"{short.n} {written.n} {short_option.n ?? 0} {written_option.n ?? 0}")
+}
+
+fn main() throws {
+	lent()
+	lent_written()
+	into_option()
+	into_option_written()
+	option()
+	option_written()
+	widened()
+}

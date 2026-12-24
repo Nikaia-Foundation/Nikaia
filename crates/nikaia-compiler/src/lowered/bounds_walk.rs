@@ -9606,7 +9606,8 @@ pub(crate) fn bounding_expr<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
             if frame.is_some() && loaded == 0 {
                 let given = nikaia_std::index::or(frame, || nothing_changed().into());
                 let left = bounding_call_leaves(walk, facts, &called, &proved, args, context, program, words);
-                bounding_by_frame(walk, facts, &given, func, args, words);
+                let key = nikaia_std::index::or(bounding_variable(func, words), || "".into());
+                bounding_by_frame(walk, facts, &given, func, args, *nikaia_std::index::get(&context.around.lands, &key), words);
                 bounding_call_left(walk, facts, &left, &given, args, words);
                 return;
             }
@@ -9915,7 +9916,8 @@ pub(crate) fn bounding_method_call<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
     }
     if frame.is_some() {
         let known = nikaia_std::index::or(frame, || nothing_changed().into());
-        bounding_by_frame(walk, facts, &known, receiver, args, words);
+        let key = format!("{}::{}", nikaia_std::index::or(context.std_receivers.get(&node_key(call)), || ""), method);
+        bounding_by_frame(walk, facts, &known, receiver, args, *nikaia_std::index::get(&context.around.lands, &key), words);
         let written = frame_at_call(&known, (receiver_path).as_deref(), &frame_handed(args, words));
         rules_after_call(walk, facts, call, (path_of(receiver, words)).as_deref(), context, false, &written);
         return;
@@ -10640,16 +10642,23 @@ pub(crate) fn called_function_frame(func: &Expr, context: &BoundsContext, words:
 pub(crate) fn frame_handed(args: &[Expr], words: &winnow_grammar::InternerContext) -> Vec<Option<String>> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { path_of(arg, words) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
 
 #[inline(always)]
-pub(crate) fn bounding_by_frame<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, frame: &BoundsChanged, on: &Expr, args: &[Expr], words: &winnow_grammar::InternerContext) {
+pub(crate) fn bounding_by_frame<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &mut BoundsFacts, frame: &BoundsChanged, on: &Expr, args: &[Expr], lands: Option<&Vec<i64>>, words: &winnow_grammar::InternerContext) {
     if frame_writes(frame, "#self") { bounding_forget_aliases(walk, facts, on, words); }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
         if frame_writes(frame, &format!("#{}", at)) { bounding_forget_aliases(walk, facts, arg, words); }
     } } } }
     let changed = frame_at_call(frame, (path_of(on, words)).as_deref(), &frame_handed(args, words));
+    let handed = frame_handed(args, words);
+    let mut landed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for at in nikaia_std::index::or(lands, || &[][..]) {
+        let at = *at;
+        let name = match nikaia_std::index::flat(handed.get::<usize>(nikaia_std::count::of(at))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        landed.insert(nikaia_std::block::Text::from(name.to_string()));
+    }
     let mut grown: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for name in changed.lengths.iter() {
-        if frame_only_grows(&changed, name) && bounding_reads_name(&walk, &facts, &length_of(name)) {
+        if frame_only_grows(&changed, name) && (landed.contains(nikaia_std::index::as_text(&name)) || bounding_reads_name(&walk, &facts, &length_of(name))) {
             let old = bounding_rename(walk, facts, &length_of(name));
             let zero = walk.arena.int(0);
             let floor = walk.arena.ge(old, zero);
@@ -10661,8 +10670,17 @@ pub(crate) fn bounding_by_frame<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
     for (name, old) in grown.iter() {
         let old = *old;
         let len = walk.arena.var(&length_of(name));
-        let fact = walk.arena.ge(len, old);
-        bounding_push(&walk, facts, fact);
+        if landed.contains(nikaia_std::index::as_text(&name)) {
+            let one = walk.arena.int(1);
+            let longer = walk.arena.add(old, one);
+            let least = walk.arena.ge(len, longer);
+            let most = walk.arena.ge(longer, len);
+            bounding_push(&walk, facts, least);
+            bounding_push(&walk, facts, most);
+        } else {
+            let fact = walk.arena.ge(len, old);
+            bounding_push(&walk, facts, fact);
+        }
     }
     for name in changed.lengths.iter() { bounding_forget_room(&walk, facts, name); }
     for name in changed.parts.iter() { bounding_forget_room(&walk, facts, name); }

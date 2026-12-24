@@ -56,9 +56,9 @@ Rust, and one growth per label (see below).
     (#4763): rbtree, cfold, deriv.
   * A variant without values in a boxed field costs an allocation (a tree
     allocates for every leaf) (#4768): rbtree, cfold, deriv.
-  * A tree rebuilt by value reuses the memory of the node it replaces (#577):
-    waits for the decision that a function gets its argument's memory at the
-    caller's last use (#4760).
+  * A function that takes its tree by value (rbtree, cfold, deriv) still makes
+    a new box for each node it rebuilds. One that only reads its tree reuses
+    the boxes at the tree's last use (#577).
   * A list that grows past a page in a task block is copied whole at every
     growth (#4771): buffers, 24 % of its instructions in `memcpy`.
   * An f-string's text is not sized ahead, so every f-string with a hole grows

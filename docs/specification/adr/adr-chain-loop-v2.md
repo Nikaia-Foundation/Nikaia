@@ -1,7 +1,7 @@
 # ADR-chain-loop-v2: A Chain Is One Loop the Compiler Writes, With No List Between Its Steps and No Step Library; a Chain Kept as a Value Is a State the Compiler Writes; Where Its Lambdas Touch Nothing, the Order They Run In and Where an Overflow Stops It Are Not Fixed
 
 **Status:** Accepted
-**Date:** November 30, 2026 (the consolidation: D8 joins this record, #2925); D6 and D7 November 29, 2026 (owner, #2899); D8 October 3, 2026; the other decisions October 12, 2026 (#595)
+**Date:** December 23, 2026 (D1 amended for a named list walked once, owner, #4770); November 30, 2026 (the consolidation: D8 joins this record, #2925); D6 and D7 November 29, 2026 (owner, #2899); D8 October 3, 2026; the other decisions October 12, 2026 (#595)
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decisions were reached
 **Answers:** whether `xs.map(f).map(g)` builds a list between its two steps;
 what the compiler may change in a chain so that the chain a program writes runs
@@ -126,9 +126,37 @@ For D7, a chain kept as a value:
 `xs.map(f).map(g)`, `xs.map(f).iter()…`, `for x in xs.map(f)` and
 `xs.map(f).len()` build no list between the steps, where every lambda of the
 chain touches nothing (Part III 13.5) and changes no name outside it - what a
-`par_iter` lambda is asked, except that it may pause. A result that is named,
-or that a step needs whole (`sort`, an index), is a list as it is today. A
-chain with a lambda that touches something runs as written, step after step.
+`par_iter` lambda is asked, except that it may pause. A result that a step needs
+whole (`sort`, an index) is a list as it is today, and so is one that is named,
+but for the one case below. A chain with a lambda that touches something runs as
+written, step after step.
+
+**A named list that is walked only once is not built** (owner, 2026-12-23,
+#4770): its elements are computed in the walk.
+
+```nika
+let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+let mut sum = 0
+for y in ys { sum = sum + y }
+```
+
+Here `ys` takes no memory. That holds where all of this does, and the list is
+built as written everywhere else:
+
+* the only use of the name is one full walk, a `for` or a chain that walks it,
+  which no `break`, `return` or `throw` written in it and no early end (`any`,
+  `find`, `take`) leaves; and that walk is not inside a loop, a lambda or a task the `let`
+  stands outside of;
+* the lambdas of its chain touch nothing and change no name outside them, as
+  above, and cannot fail;
+* nothing the chain reads, the list it starts from or a name a lambda captures,
+  is changed or handed over between the `let` and the end of the walk.
+
+So no element is computed twice, and each is computed from the values the `let`
+saw. What D2 and D3 leave open for a chain, the order of its lambdas and the
+place of an overflow, here reaches from the `let` to the walk: an overflow in a
+lambda may stop the task in the walk, after what stands between the two. A name
+that is read more than once is never computed on each read.
 
 ### D2 — In such a chain, the order in which the lambdas reach the elements is not fixed, and neither is which panic stops it.
 
@@ -230,6 +258,8 @@ them: its position is a `usize` ([ADR-285](adr-285.md) D1).
 
 * `xs.map(f).map(g)` is one pass, and takes no room in the task's block between
   its steps.
+* Giving the result of a chain a name costs nothing where the name is only
+  walked, once (D1).
 * A chain of arithmetic over a list can be vectorized with its overflow checks
   kept.
 * A chain whose lambdas print, read or take a lock runs exactly as before.

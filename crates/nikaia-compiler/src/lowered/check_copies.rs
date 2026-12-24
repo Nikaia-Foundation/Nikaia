@@ -162,8 +162,8 @@ impl CheckState {
         match ret_type {
             Some(written) => {
                 let result = host.type_of(written);
-                if self.copy_holds_a_view(&result, 0) { return false; }
-                if !a_copied_part(&result, &self.copies_in_the_package) && self.copy_holds_a_view(&Ty::Named { name: nikaia_std::block::Text::from(owner.to_string()), args: vec![], view: false }, 0) { return false; }
+                if self.copy_holds_a_view(&result) { return false; }
+                if !a_copied_part(&result, &self.copies_in_the_package) && self.copy_holds_a_view(&Ty::Named { name: nikaia_std::block::Text::from(owner.to_string()), args: vec![], view: false }) { return false; }
             },
             None => { },
         }
@@ -220,31 +220,44 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn copy_holds_a_view(&self, ty: &Ty, depth: i64) -> bool {
-        if depth > 8 { return true; }
+    pub(crate) fn copy_holds_a_view(&self, ty: &Ty) -> bool {
+        let mut asked: collections::BTreeSet<String> = collections::BTreeSet::new();
+        self.copy_views_within(ty, &mut asked)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn copy_views_within(&self, ty: &Ty, asked: &mut collections::BTreeSet<String>) -> bool {
         match ty {
-            Ty::Named { view: true, .. } => true,
-            Ty::Pointed { .. } => true,
+            Ty::Named { view: true, .. } => return true,
+            Ty::Pointed { .. } => return true,
             Ty::Named { name, args, .. } => {
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { self.copy_holds_a_view(arg, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
-                if self.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
-                    let payloads = match self.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-                    return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match payloads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                for arg in args.iter() { if self.copy_views_within(arg, asked) { return true; } }
+                if !asked.insert(nikaia_std::block::Text::from(name.to_string())) { return false; }
+                match self.enum_payloads.get(nikaia_std::index::as_text(&name)) {
+                    None => { },
+                    Some(payloads) => {
+                        for part in payloads.iter() { if self.copy_views_within(part, asked) { return true; } }
+                        return false;
+                    },
                 }
                 let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { self.copy_holds_a_view(&field.ty, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+                for field in fields.iter() { if self.copy_views_within(&field.ty, asked) { return true; } }
+                return false;
             },
-            Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { self.copy_holds_a_view(part, depth + 1) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.copy_holds_a_view(inner, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) },
-            _ => false,
+            Ty::Tuple(parts) => {
+                for part in parts.iter() { if self.copy_views_within(part, asked) { return true; } }
+                return false;
+            },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return self.copy_views_within(inner, asked) },
+            _ => return false,
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn holds_views_itself(&mut self, given: &Expr, ty: &Ty) {
         let holds = match ty {
-            Ty::Named { name, args, .. } => self.copy_holds_a_view(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }, 0),
-            _ => self.copy_holds_a_view(ty, 0),
+            Ty::Named { name, args, .. } => self.copy_holds_a_view(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }),
+            _ => self.copy_holds_a_view(ty),
         };
         if holds { self.facts.view_holders.insert(id_of(given) as i64); }
     }

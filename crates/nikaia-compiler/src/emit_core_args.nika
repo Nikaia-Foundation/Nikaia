@@ -1113,6 +1113,15 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A part an owned version hands on is taken out of its box** (#577),
+		// which keeps the type's stand-in until the arm fills it.
+		if walk.owned_tree && walk.owned_arguments.contains(node_key(arg)) {
+			let taken = self.facts.tree_takes.get(node_key(arg)) ?? ""
+			if taken != "" {
+				out.push(taken)
+				return
+			}
+		}
 		// **An option made for the call and bound before it** (#3013) is lent
 		// as its binding, already wrapped.
 		if walk.held_options.contains(node_key(arg)) && walk.held.contains_key(node_key(arg)) {
@@ -1138,7 +1147,15 @@ impl EmitState {
 			&& !self.facts.boxes_kept.contains(node_key(arg))
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
-		if boxed_in {
+		// **Into a box the arm took apart** (ADR-views-v5 D36, #577).
+		let reused = if boxed_here && walk.owned_tree {
+			self.facts.tree_slots.get(node_key(arg)) ?? -1
+		} else {
+			-1
+		}
+		if reused >= 0 {
+			out.push("{ let __nikaia_fresh = ")
+		} else if boxed_in {
 			out.push(f"nikaia_std::block::Boxed::{boxed_built}_in(")
 		} else if boxed_here {
 			out.push(f"nikaia_std::block::Boxed::{boxed_built}(")
@@ -1582,7 +1599,9 @@ impl EmitState {
 			// so it cannot disagree with the type the position was lowered to.
 			out.push(".clone()")
 		}
-		if boxed_in {
+		if reused >= 0 {
+			out.push(f"; *__nikaia_part{reused} = __nikaia_fresh; __nikaia_part{reused} }}")
+		} else if boxed_in {
 			out.push(", __here)")
 		} else if boxed_here {
 			out.push(")")
@@ -2721,7 +2740,7 @@ impl EmitState {
 			&& path_types == ""
 			&& read_into == null
 			&& deadline.is_empty() {
-			self.emit_owned_argument(args)
+			self.emit_owned_argument(walk, args)
 		} else {
 			-1
 		}
