@@ -31,6 +31,7 @@ fn main() {
     // serves the previous emitter's output and calls it fresh. It lands only
     // on compiler developers, which is exactly why it would survive.
     println!("cargo:rustc-env=NIKAIA_COMPILER={}", compiler_fingerprint());
+    println!("cargo:rustc-env=NIKAIA_SOURCES={}", sources_read());
 
     // The machine this compiler is built for, which is the machine it runs
     // on: the target a build without `--target` is for (`Target::host`).
@@ -186,6 +187,44 @@ fn compiler_fingerprint() -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// **The Rust and the ledgers below `crates/`, as this build reads them**
+/// (ADR-prover-loops-v1 D19, #4715): SHA-256 over a line per file, its path and
+/// the SHA-256 of its bytes. `walker_digest.nika` reads the same files the same
+/// way when `lower-std` runs, and names the walker only where the two agree.
+/// Every lowered file counts here, unlike in [`compiler_fingerprint`]; one
+/// rewritten between this script and the compile is caught there, by the
+/// index's `LOWERED_DIGEST`.
+fn sources_read() -> String {
+    use sha2::{Digest, Sha256};
+
+    let crates = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
+    let mut files = Vec::new();
+    collect(&crates, &mut files);
+    let mut lines: Vec<String> = files
+        .iter()
+        .filter(|path| path.extension().is_some_and(|e| e != "nika"))
+        .filter_map(|path| {
+            let name = path.strip_prefix(&crates).ok()?.to_str()?.to_string();
+            let left_out = ["target", "tests", "benches", "examples"];
+            if name
+                .split('/')
+                .rev()
+                .skip(1)
+                .any(|dir| left_out.contains(&dir))
+            {
+                return None;
+            }
+            println!("cargo:rerun-if-changed={}", path.display());
+            Some(format!(
+                "{name} {:x}\n",
+                Sha256::digest(std::fs::read(path).ok()?)
+            ))
+        })
+        .collect();
+    lines.sort();
+    format!("{:x}", Sha256::digest(lines.concat()))
 }
 
 fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
