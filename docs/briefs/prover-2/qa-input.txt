@@ -1,0 +1,730 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia test of the changed tests, scripts and areas
+program "bytes_a_mapping_handed_to_a_method_that_reads_it_is_lent" (tests/bytes_a_mapping_handed_to_a_method_that_reads_it_is_lent.nika) ... ok
+program "byteset_every_search_is_the_byte_by_byte_one" (tests/byteset_every_search_is_the_byte_by_byte_one.nika) ... ok
+program "check_constructs" (tests/check_constructs.nika) ... ok
+program "check_of_a_test_program_reports_that_program" (tests/check_of_a_test_program_reports_that_program.nika) ... ok
+program "check_rustc_without_main" (tests/check_rustc_without_main.nika) ... ok
+program "cli_words_are_sorted_into_the_parameters" (tests/cli_words_are_sorted_into_the_parameters.nika) ... ok
+program "commit_already_committed" (tests/commit_already_committed.nika) ... ok
+program "commit_index_locked" (tests/commit_index_locked.nika) ... ok
+program "commit_inside_a_merge" (tests/commit_inside_a_merge.nika) ... ok
+program "commit_local" (tests/commit_local.nika) ... ok
+program "commit_lowered_digest" (tests/commit_lowered_digest.nika) ... ok
+program "commit_others_staged" (tests/commit_others_staged.nika) ... ok
+program "commit_partial" (tests/commit_partial.nika) ... ok
+program "commit_reviewed" (tests/commit_reviewed.nika) ... ok
+program "commit_reviewed_before_attribution" (tests/commit_reviewed_before_attribution.nika) ... ok
+program "commit_rules_note" (tests/commit_rules_note.nika) ... ok
+program "compare_kept_and_owned" (tests/compare_kept_and_owned.nika) ... ok
+program "comptime_value_kept_per_architecture" (tests/comptime_value_kept_per_architecture.nika) ... ok
+program "copied_elements_into_a_function_and_a_filter_map" (tests/copied_elements_into_a_function_and_a_filter_map.nika) ... ok
+program "corpus_shares_one_undecided_value_and_needs_no_tether" (tests/corpus_shares_one_undecided_value_and_needs_no_tether.nika) ... ok
+program "describe_reads_a_tuple_parameter" (tests/describe_reads_a_tuple_parameter.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_cache_limit" (tests/drive_cache_limit.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_found_cut" (tests/drive_found_cut.nika) ... ok
+program "drive_found_lane" (tests/drive_found_lane.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_check" (tests/drive_merge_check.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_repair_check" (tests/drive_repair_check.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "env_current_main_and_exe_per_launch_mode" (tests/env_current_main_and_exe_per_launch_mode.nika) ... ok
+program "env_var" (tests/env_var.nika) ... ok
+program "env_vars_lists_by_prefix_sorted_and_untrusted" (tests/env_vars_lists_by_prefix_sorted_and_untrusted.nika) ... ok
+program "facts_collect_knowledge" (tests/facts_collect_knowledge.nika) ... ok
+program "fix_writes_a_file_that_checks_with_its_sibling" (tests/fix_writes_a_file_that_checks_with_its_sibling.nika) ... ok
+program "fix_writes_scalars_in_a_test_and_after_parentheses" (tests/fix_writes_scalars_in_a_test_and_after_parentheses.nika) ... ok
+program "fmt_breaks_a_block_before_a_condition" (tests/fmt_breaks_a_block_before_a_condition.nika) ... ok
+program "fmt_keeps_a_broken_heads_block_at_its_level" (tests/fmt_keeps_a_broken_heads_block_at_its_level.nika) ... ok
+program "fmt_keeps_a_grammar_guard_whole" (tests/fmt_keeps_a_grammar_guard_whole.nika) ... ok
+program "fmt_leaves_a_line_that_ends_in_a_minus" (tests/fmt_leaves_a_line_that_ends_in_a_minus.nika) ... ok
+program "fn_type_mut_param_kept" (tests/fn_type_mut_param_kept.nika) ... ok
+program "focus_rotation" (tests/focus_rotation.nika) ... ok
+program "for_element_struct_fields_have_lengths" (tests/for_element_struct_fields_have_lengths.nika) ... ok
+program "for_takes_text_kept_by_inference" (tests/for_takes_text_kept_by_inference.nika) ... ok
+program "format_compared_contains_is_checked_in_place" (tests/format_compared_contains_is_checked_in_place.nika) ... ok
+program "format_compared_ends_with_is_checked_in_place" (tests/format_compared_ends_with_is_checked_in_place.nika) ... ok
+program "format_compared_equal_is_checked_in_place" (tests/format_compared_equal_is_checked_in_place.nika) ... ok
+program "format_compared_starts_with_is_checked_in_place" (tests/format_compared_starts_with_is_checked_in_place.nika) ... ok
+program "found_collected" (tests/found_collected.nika) ... ok
+program "found_facts_through_a_nullable_result" (tests/found_facts_through_a_nullable_result.nika) ... ok
+program "fs_a_mapping_is_bytes_and_its_text_is_checked_once" (tests/fs_a_mapping_is_bytes_and_its_text_is_checked_once.nika) ... ok
+program "fs_a_name_is_checked_against_its_root" (tests/fs_a_name_is_checked_against_its_root.nika) ... ok
+program "fs_canonical" (tests/fs_canonical.nika) ... ok
+program "gate_full_dry_run" (tests/gate_full_dry_run.nika) ... ok
+program "get_or_return_compared_over_literals" (tests/get_or_return_compared_over_literals.nika) ... ok
+program "grammar_a_rule_bound_is_checked" (tests/grammar_a_rule_bound_is_checked.nika) ... ok
+program "grammar_a_tuple_result_kept_as_published_text_is_refused" (tests/grammar_a_tuple_result_kept_as_published_text_is_refused.nika) ... ok
+program "grammar_emit_checked" (tests/grammar_emit_checked.nika) ... ok
+program "grammar_entry_input_made_in_the_call_is_kept" (tests/grammar_entry_input_made_in_the_call_is_kept.nika) ... ok
+program "grammar_entry_on_a_temporary_keeps_its_text" (tests/grammar_entry_on_a_temporary_keeps_its_text.nika) ... ok
+program "grammar_move_reproduces_the_moved_rules" (tests/grammar_move_reproduces_the_moved_rules.nika) ... ok
+program "grammar_typed_entry_of_another_file" (tests/grammar_typed_entry_of_another_file.nika) ... ok
+program "grammar_typed_entry_of_another_package" (tests/grammar_typed_entry_of_another_package.nika) ... ok
+program "grammar_unlike_alternatives_whose_values_are_unused" (tests/grammar_unlike_alternatives_whose_values_are_unused.nika) ... ok
+program "grammar_values_are_checked_where_they_stand" (tests/grammar_values_are_checked_where_they_stand.nika) ... ok
+program "grammar_words_required_kept" (tests/grammar_words_required_kept.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "hint_here" (tests/hint_here.nika) ... ok
+program "hint_here_of_a_float_costs_no_instruction" (tests/hint_here_of_a_float_costs_no_instruction.nika) ... ok
+program "hint_here_refused" (tests/hint_here_refused.nika) ... ok
+program "hint_here_wasm" (tests/hint_here_wasm.nika) ... ok
+program "hint_here_width" (tests/hint_here_width.nika) ... ok
+program "http1_head_size_and_length_have_ranges" (tests/http1_head_size_and_length_have_ranges.nika) ... ok
+program "http1_heads_that_must_be_refused" (tests/http1_heads_that_must_be_refused.nika) ... ok
+program "http_answer_status_and_content_type" (tests/http_answer_status_and_content_type.nika) ... ok
+program "http_file_body_that_changed_closes" (tests/http_file_body_that_changed_closes.nika) ... ok
+program "http_listen_answers_a_second_client_while_a_first_is_silent" (tests/http_listen_answers_a_second_client_while_a_first_is_silent.nika) ... ok
+program "http_listen_counts_a_body_from_its_first_byte" (tests/http_listen_counts_a_body_from_its_first_byte.nika) ... ok
+program "http_listen_keeps_a_connection_open" (tests/http_listen_keeps_a_connection_open.nika) ... ok
+program "http_listen_refuses_ambiguous_heads" (tests/http_listen_refuses_ambiguous_heads.nika) ... ok
+program "http_listen_times_out_a_slow_head_and_body" (tests/http_listen_times_out_a_slow_head_and_body.nika) ... ok
+program "if_text_arms_to_fs_write" (tests/if_text_arms_to_fs_write.nika) ... ok
+program "json_cut_copies_text_without_checking_it_again" (tests/json_cut_copies_text_without_checking_it_again.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "kani_mode_moves_a_kept_stream_into_the_chain_over_it" (tests/kani_mode_moves_a_kept_stream_into_the_chain_over_it.nika) ... ok
+program "kept_text_compared_with_owned" (tests/kept_text_compared_with_owned.nika) ... ok
+program "kept_verdicts" (tests/kept_verdicts.nika) ... ok
+program "kept_view_of_optional_field" (tests/kept_view_of_optional_field.nika) ... ok
+program "kind_test_taking_ref_is_unsized" (tests/kind_test_taking_ref_is_unsized.nika) ... ok
+program "lambda_result_checked" (tests/lambda_result_checked.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "length_of_zero_size_elements" (tests/length_of_zero_size_elements.nika) ... ok
+program "let_lent_field_kept" (tests/let_lent_field_kept.nika) ... ok
+program "libraries_flags" (tests/libraries_flags.nika) ... ok
+program "lines_kept_out_of_order_are_counted_plainly" (tests/lines_kept_out_of_order_are_counted_plainly.nika) ... ok
+program "list_clone_copies_each_item" (tests/list_clone_copies_each_item.nika) ... ok
+program "list_element_clone_viewed_back" (tests/list_element_clone_viewed_back.nika) ... ok
+program "locks_update_all_is_the_way_out" (tests/locks_update_all_is_the_way_out.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "lsp_diagnostics" (tests/lsp_diagnostics.nika) ... ok
+program "lsp_diagnostics_unopened" (tests/lsp_diagnostics_unopened.nika) ... ok
+program "lsp_diagnostics_unsaved" (tests/lsp_diagnostics_unsaved.nika) ... ok
+program "many_lists_grown_together_keep_their_length_rules_through_a_recursive_method" (tests/many_lists_grown_together_keep_their_length_rules_through_a_recursive_method.nika) ... ok
+program "many_trees_of_one_turn_fit_a_small_budget" (tests/many_trees_of_one_turn_fit_a_small_budget.nika) ... ok
+program "map_get_declared_returned_after_null_check" (tests/map_get_declared_returned_after_null_check.nika) ... ok
+program "map_get_returned_after_null_check" (tests/map_get_returned_after_null_check.nika) ... ok
+program "match_moves_a_field_of_an_owned_parameter" (tests/match_moves_a_field_of_an_owned_parameter.nika) ... ok
+program "match_on_a_kind_arm_checked" (tests/match_on_a_kind_arm_checked.nika) ... ok
+program "match_on_a_part_of_a_lent_parameter" (tests/match_on_a_part_of_a_lent_parameter.nika) ... ok
+program "match_ref_map_key" (tests/match_ref_map_key.nika) ... ok
+program "memory_nobody_checks_touches_everything_and_may_lock" (tests/memory_nobody_checks_touches_everything_and_may_lock.nika) ... ok
+program "migrate_views3_a_ref_parameter_is_never_kept" (tests/migrate_views3_a_ref_parameter_is_never_kept.nika) ... ok
+program "migrate_views3_rewrites_each_form" (tests/migrate_views3_rewrites_each_form.nika) ... ok
+program "more_than_a_types_rule_says_is_not_known_of_a_value" (tests/more_than_a_types_rule_says_is_not_known_of_a_value.nika) ... ok
+program "mut_list_length_kept_across_call" (tests/mut_list_length_kept_across_call.nika) ... ok
+program "mut_list_length_kept_proved" (tests/mut_list_length_kept_proved.nika) ... ok
+program "narrowing_div_rem_proves_an_index_by_its_rest" (tests/narrowing_div_rem_proves_an_index_by_its_rest.nika) ... ok
+program "net_listener_serve_answers_a_second_client_while_a_first_is_silent" (tests/net_listener_serve_answers_a_second_client_while_a_first_is_silent.nika) ... ok
+program "net_serve_a_panicking_handler_ends_only_its_connection" (tests/net_serve_a_panicking_handler_ends_only_its_connection.nika) ... ok
+program "net_tls_round_trip" (tests/net_tls_round_trip.nika) ... ok
+program "nikaia_lock_changes_only_with_its_inputs" (tests/nikaia_lock_changes_only_with_its_inputs.nika) ... ok
+program "nikaia_run_without_cargo_says_what_is_missing" (tests/nikaia_run_without_cargo_says_what_is_missing.nika) ... ok
+program "nikaia_test_known_moves_the_fixed_defects" (tests/nikaia_test_known_moves_the_fixed_defects.nika) ... ok
+program "nikaia_test_warms_the_program_std" (tests/nikaia_test_warms_the_program_std.nika) ... ok
+program "num_a_float_that_does_not_fit_stops" (tests/num_a_float_that_does_not_fit_stops.nika) ... ok
+program "option_kept_literal_text" (tests/option_kept_literal_text.nika) ... ok
+program "option_kept_through_let_mixed" (tests/option_kept_through_let_mixed.nika) ... ok
+program "option_literal_let_kept" (tests/option_literal_let_kept.nika) ... ok
+program "outside_data_an_i64_operation_the_ranges_prove_is_proved" (tests/outside_data_an_i64_operation_the_ranges_prove_is_proved.nika) ... ok
+program "outside_data_reaching_a_divisor_or_an_operation_is_marked" (tests/outside_data_reaching_a_divisor_or_an_operation_is_marked.nika) ... ok
+program "overlaps_lists_every_async_task" (tests/overlaps_lists_every_async_task.nika) ... ok
+program "overlaps_names_each_par_iter_execution" (tests/overlaps_names_each_par_iter_execution.nika) ... ok
+program "own_part_kept_in_outer_views" (tests/own_part_kept_in_outer_views.nika) ... ok
+program "own_part_kept_in_outer_views_valid" (tests/own_part_kept_in_outer_views_valid.nika) ... ok
+program "own_text_kept_where_a_view_is_declared" (tests/own_text_kept_where_a_view_is_declared.nika) ... ok
+program "owned_text_assigned_to_a_field_is_moved_not_kept" (tests/owned_text_assigned_to_a_field_is_moved_not_kept.nika) ... ok
+program "ownership_matrix_owned_kept_capture" (tests/ownership_matrix_owned_kept_capture.nika) ... ok
+program "ownership_matrix_owned_kept_coalesce" (tests/ownership_matrix_owned_kept_coalesce.nika) ... ok
+program "ownership_matrix_owned_kept_field" (tests/ownership_matrix_owned_kept_field.nika) ... ok
+program "ownership_matrix_owned_kept_fn_field" (tests/ownership_matrix_owned_kept_fn_field.nika) ... ok
+program "ownership_matrix_owned_kept_for" (tests/ownership_matrix_owned_kept_for.nika) ... ok
+program "ownership_matrix_owned_kept_index" (tests/ownership_matrix_owned_kept_index.nika) ... ok
+program "ownership_matrix_owned_kept_lambda_result" (tests/ownership_matrix_owned_kept_lambda_result.nika) ... ok
+program "ownership_matrix_owned_kept_map_value" (tests/ownership_matrix_owned_kept_map_value.nika) ... ok
+program "ownership_matrix_owned_kept_parameter" (tests/ownership_matrix_owned_kept_parameter.nika) ... ok
+program "ownership_matrix_owned_kept_result" (tests/ownership_matrix_owned_kept_result.nika) ... ok
+program "ownership_matrix_view_kept_capture" (tests/ownership_matrix_view_kept_capture.nika) ... ok
+program "ownership_matrix_view_kept_coalesce" (tests/ownership_matrix_view_kept_coalesce.nika) ... ok
+program "ownership_matrix_view_kept_field" (tests/ownership_matrix_view_kept_field.nika) ... ok
+program "ownership_matrix_view_kept_fn_field" (tests/ownership_matrix_view_kept_fn_field.nika) ... ok
+program "ownership_matrix_view_kept_for" (tests/ownership_matrix_view_kept_for.nika) ... ok
+program "ownership_matrix_view_kept_index" (tests/ownership_matrix_view_kept_index.nika) ... ok
+program "ownership_matrix_view_kept_lambda_result" (tests/ownership_matrix_view_kept_lambda_result.nika) ... ok
+program "ownership_matrix_view_kept_map_value" (tests/ownership_matrix_view_kept_map_value.nika) ... ok
+program "ownership_matrix_view_kept_parameter" (tests/ownership_matrix_view_kept_parameter.nika) ... ok
+program "ownership_matrix_view_kept_result" (tests/ownership_matrix_view_kept_result.nika) ... ok
+program "packages_yaml_reaches_its_book_fixpoint_in_one_build" (tests/packages_yaml_reaches_its_book_fixpoint_in_one_build.nika) ... ok
+program "par_fold_same_line" (tests/par_fold_same_line.nika) ... ok
+program "par_iter_gate_options" (tests/par_iter_gate_options.nika) ... ok
+program "parser_grammar_fn_head" (tests/parser_grammar_fn_head.nika) ... ok
+program "parser_grammar_literals" (tests/parser_grammar_literals.nika) ... ok
+program "parser_grammar_numbers" (tests/parser_grammar_numbers.nika) ... ok
+program "parser_grammar_trivia" (tests/parser_grammar_trivia.nika) ... ok
+program "parser_grammar_words" (tests/parser_grammar_words.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... ok
+program "perfgate_cpu" (tests/perfgate_cpu.nika) ... ok
+program "perfgate_run_environment" (tests/perfgate_run_environment.nika) ... ok
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "poison_access_poisons_nothing" (tests/poison_access_poisons_nothing.nika) ... ok
+program "poison_update_all_of_a_number_and_a_list_poisons_both" (tests/poison_update_all_of_a_number_and_a_list_poisons_both.nika) ... ok
+program "poison_update_all_of_two_numbers_poisons_nothing" (tests/poison_update_all_of_two_numbers_poisons_nothing.nika) ... ok
+program "poison_update_of_a_list_still_poisons" (tests/poison_update_of_a_list_still_poisons.nika) ... ok
+program "pre_push_area_tests" (tests/pre_push_area_tests.nika) ... ok
+program "pre_push_expectations" (tests/pre_push_expectations.nika) ... ok
+program "pre_push_generated" (tests/pre_push_generated.nika) ... ok
+program "pre_push_staged_only" (tests/pre_push_staged_only.nika) ... ok
+program "pre_push_walk_version" (tests/pre_push_walk_version.nika) ... ok
+program "probe_names_a_stale_binary" (tests/probe_names_a_stale_binary.nika) ... ok
+program "process_a_childs_environment_is_cleared_removed_then_set" (tests/process_a_childs_environment_is_cleared_removed_then_set.nika) ... ok
+program "process_a_spawned_child_outlives_the_program" (tests/process_a_spawned_child_outlives_the_program.nika) ... ok
+program "project_target_dir_env" (tests/project_target_dir_env.nika) ... ok
+program "prove_a_builders_lengths" (tests/prove_a_builders_lengths.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_checked_read_of_a_typed_list" (tests/prove_a_checked_read_of_a_typed_list.nika) ... ok
+program "prove_a_counter_bounded_through_a_second_counter" (tests/prove_a_counter_bounded_through_a_second_counter.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_flag_set_in_a_branch_keeps_what_held_there" (tests/prove_a_flag_set_in_a_branch_keeps_what_held_there.nika) ... ok
+program "prove_a_found_bound_is_a_length" (tests/prove_a_found_bound_is_a_length.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_list_twice_as_long" (tests/prove_a_list_twice_as_long.nika) ... ok
+program "prove_a_match_arm_keeps_the_facts" (tests/prove_a_match_arm_keeps_the_facts.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_read_after_many_lists" (tests/prove_a_read_after_many_lists.nika) ... ok
+program "prove_a_remainder_set_each_turn" (tests/prove_a_remainder_set_each_turn.nika) ... ok
+program "prove_a_surrogate_pair_decodes_to_a_scalar" (tests/prove_a_surrogate_pair_decodes_to_a_scalar.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_a_text_loop_by_its_bytes" (tests/prove_a_text_loop_by_its_bytes.nika) ... ok
+program "prove_a_value_read_out_of_a_map" (tests/prove_a_value_read_out_of_a_map.nika) ... ok
+program "prove_a_value_scaled_in_a_counted_loop" (tests/prove_a_value_scaled_in_a_counted_loop.nika) ... ok
+program "prove_a_whole_number_a_for_binds_is_tested" (tests/prove_a_whole_number_a_for_binds_is_tested.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prove_call_keeps_untouched_fields" (tests/prove_call_keeps_untouched_fields.nika) ... ok
+program "prove_check_after_loop" (tests/prove_check_after_loop.nika) ... ok
+program "prove_derived_precondition" (tests/prove_derived_precondition.nika) ... ok
+program "prove_derived_precondition_asserts" (tests/prove_derived_precondition_asserts.nika) ... ok
+program "prove_derived_precondition_beside" (tests/prove_derived_precondition_beside.nika) ... ok
+program "prove_derived_precondition_beside_stops" (tests/prove_derived_precondition_beside_stops.nika) ... ok
+program "prove_derived_precondition_call_sites" (tests/prove_derived_precondition_call_sites.nika) ... ok
+program "prove_derived_precondition_methods" (tests/prove_derived_precondition_methods.nika) ... ok
+program "prove_derived_precondition_methods_none" (tests/prove_derived_precondition_methods_none.nika) ... ok
+program "prove_derived_precondition_one_caller_over" (tests/prove_derived_precondition_one_caller_over.nika) ... ok
+program "prove_element_bound_end" (tests/prove_element_bound_end.nika) ... ok
+program "prove_element_bound_field" (tests/prove_element_bound_field.nika) ... ok
+program "prove_element_bound_field_over" (tests/prove_element_bound_field_over.nika) ... ok
+program "prove_element_bound_grows" (tests/prove_element_bound_grows.nika) ... ok
+program "prove_element_bound_one_caller_over" (tests/prove_element_bound_one_caller_over.nika) ... ok
+program "prove_element_bound_parameter" (tests/prove_element_bound_parameter.nika) ... ok
+program "prove_element_bound_popped" (tests/prove_element_bound_popped.nika) ... ok
+program "prove_element_bound_pub_field" (tests/prove_element_bound_pub_field.nika) ... ok
+program "prove_element_bound_pub_field_library" (tests/prove_element_bound_pub_field_library.nika) ... ok
+program "prove_for_counts_its_turns" (tests/prove_for_counts_its_turns.nika) ... ok
+program "prove_in_loop_assert_bounds" (tests/prove_in_loop_assert_bounds.nika) ... ok
+program "prove_loop_counter_bounds" (tests/prove_loop_counter_bounds.nika) ... ok
+program "prove_no_index_from_an_element_fact_of_an_empty_list" (tests/prove_no_index_from_an_element_fact_of_an_empty_list.nika) ... ok
+program "prove_outer_counter_over_inner_loop" (tests/prove_outer_counter_over_inner_loop.nika) ... ok
+program "prove_own_length_broken_by_a_write" (tests/prove_own_length_broken_by_a_write.nika) ... ok
+program "prove_own_length_union_find" (tests/prove_own_length_union_find.nika) ... ok
+program "prove_struct_rule_candidates" (tests/prove_struct_rule_candidates.nika) ... ok
+program "prove_struct_rule_parallel_and_arena" (tests/prove_struct_rule_parallel_and_arena.nika) ... ok
+program "prove_the_values_a_call_returns_bound_a_read" (tests/prove_the_values_a_call_returns_bound_a_read.nika) ... ok
+program "prove_while_counter_relative" (tests/prove_while_counter_relative.nika) ... ok
+program "prove_while_name_only_falls" (tests/prove_while_name_only_falls.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "queue_clash" (tests/queue_clash.nika) ... ok
+program "quiet_locks_skip_the_waiter_check" (tests/quiet_locks_skip_the_waiter_check.nika) ... ok
+program "range_a_kept_range_walks_again_from_both_ends" (tests/range_a_kept_range_walks_again_from_both_ends.nika) ... ok
+program "raw_memory_in_the_block_is_counted_by_the_block" (tests/raw_memory_in_the_block_is_counted_by_the_block.nika) ... ok
+program "reads_at_indexes_proved_equal_are_one_value" (tests/reads_at_indexes_proved_equal_are_one_value.nika) ... ok
+program "ref_that_changes_the_meaning_is_no_warning" (tests/ref_that_changes_the_meaning_is_no_warning.nika) ... ok
+program "release_heading" (tests/release_heading.nika) ... ok
+program "release_released_list" (tests/release_released_list.nika) ... ok
+program "release_rows_added" (tests/release_rows_added.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "release_sha" (tests/release_sha.nika) ... ok
+program "release_stages_own_version_lines" (tests/release_stages_own_version_lines.nika) ... ok
+program "room_ahead_is_not_asked_of_a_list" (tests/room_ahead_is_not_asked_of_a_list.nika) ... ok
+program "room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path" (tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika) ... ok
+program "room_through_two_ifs_on_opposite_conditions" (tests/room_through_two_ifs_on_opposite_conditions.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "rt_a_moved_sleeping_task_runs_once_per_wake" (tests/rt_a_moved_sleeping_task_runs_once_per_wake.nika) ... ok
+program "rt_a_pausing_task_moves_also_where_it_fails" (tests/rt_a_pausing_task_moves_also_where_it_fails.nika) ... ok
+program "rt_a_pausing_task_moves_only_where_it_shares_nothing" (tests/rt_a_pausing_task_moves_only_where_it_shares_nothing.nika) ... ok
+program "rt_pool_tasks_wait_in_written_order" (tests/rt_pool_tasks_wait_in_written_order.nika) ... ok
+program "rt_the_runtime_config_is_read_and_its_mistakes_named" (tests/rt_the_runtime_config_is_read_and_its_mistakes_named.nika) ... ok
+program "rt_two_reads_at_once_each_get_their_own_answer" (tests/rt_two_reads_at_once_each_get_their_own_answer.nika) ... ok
+program "run_after_a_toolchain_left" (tests/run_after_a_toolchain_left.nika) ... ok
+program "run_again_ignores_variables_the_compiler_reads_not" (tests/run_again_ignores_variables_the_compiler_reads_not.nika) ... ok
+program "run_again_says_its_warning_once_and_reads_nothing" (tests/run_again_says_its_warning_once_and_reads_nothing.nika) ... ok
+program "run_rebuilds_after_a_std_path_dependency_changed" (tests/run_rebuilds_after_a_std_path_dependency_changed.nika) ... ok
+program "run_takes_no_empty_manifest_above_as_the_project" (tests/run_takes_no_empty_manifest_above_as_the_project.nika) ... ok
+program "segments_and_small_blocks_share_one_pool" (tests/segments_and_small_blocks_share_one_pool.nika) ... ok
+program "self_hosting_share" (tests/self_hosting_share.nika) ... ok
+program "self_in_an_impl_parameter_is_the_impl_type" (tests/self_in_an_impl_parameter_is_the_impl_type.nika) ... ok
+program "shared_kept_parameter_refused" (tests/shared_kept_parameter_refused.nika) ... ok
+program "simd_float_lanes" (tests/simd_float_lanes.nika) ... ok
+program "simd_float_lanes_refused" (tests/simd_float_lanes_refused.nika) ... ok
+program "simd_made_in_a_method_argument" (tests/simd_made_in_a_method_argument.nika) ... ok
+program "simd_made_where_it_stands" (tests/simd_made_where_it_stands.nika) ... ok
+program "simd_select_by_a_compare_is_one_blend" (tests/simd_select_by_a_compare_is_one_blend.nika) ... ok
+program "simd_store" (tests/simd_store.nika) ... ok
+program "simd_store_past_the_end_stops" (tests/simd_store_past_the_end_stops.nika) ... ok
+program "simd_store_refused" (tests/simd_store_refused.nika) ... ok
+program "slot_fixed_dir" (tests/slot_fixed_dir.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "spec_rows" (tests/spec_rows.nika) ... ok
+program "split_once_default_owned" (tests/split_once_default_owned.nika) ... ok
+program "std_compiler_module_refused" (tests/std_compiler_module_refused.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+program "std_option_kept_literal_text" (tests/std_option_kept_literal_text.nika) ... ok
+program "std_private_module_refused" (tests/std_private_module_refused.nika) ... ok
+program "std_sources_need_no_tether" (tests/std_sources_need_no_tether.nika) ... ok
+program "stdout_per_thread_buffers_keep_each_call_whole" (tests/stdout_per_thread_buffers_keep_each_call_whole.nika) ... ok
+program "target_has_answers_each_named_level_at_build_time" (tests/target_has_answers_each_named_level_at_build_time.nika) ... ok
+program "text_in_a_tuple_a_collection_takes_is_no_path" (tests/text_in_a_tuple_a_collection_takes_is_no_path.nika) ... ok
+program "text_literals_in_pushed_tuples_go_into_a_field" (tests/text_literals_in_pushed_tuples_go_into_a_field.nika) ... ok
+program "text_looks_up_a_path_key" (tests/text_looks_up_a_path_key.nika) ... ok
+program "text_of_a_lists_element_behind_a_fallback_is_a_view" (tests/text_of_a_lists_element_behind_a_fallback_is_a_view.nika) ... ok
+program "text_pos_cut_at_proven_positions_has_no_boundary_check" (tests/text_pos_cut_at_proven_positions_has_no_boundary_check.nika) ... ok
+program "text_stands_where_an_optional_path_is_asked" (tests/text_stands_where_an_optional_path_is_asked.nika) ... ok
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_language_package_is_a_book_fixpoint_after_one_build" (tests/the_language_package_is_a_book_fixpoint_after_one_build.nika) ... ok
+program "the_least_greatest_and_first_line_of_a_kept_walk_are_counted" (tests/the_least_greatest_and_first_line_of_a_kept_walk_are_counted.nika) ... ok
+program "the_least_line_of_a_kept_walk_is_counted" (tests/the_least_line_of_a_kept_walk_is_counted.nika) ... ok
+program "the_old_check_words_are_refused_naming_checks" (tests/the_old_check_words_are_refused_naming_checks.nika) ... ok
+program "the_proof_key_is_the_hash_of_the_normal_text" (tests/the_proof_key_is_the_hash_of_the_normal_text.nika) ... ok
+program "the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller" (tests/the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller.nika) ... ok
+program "the_tools_package_allows_what_valid_nikaia_trips" (tests/the_tools_package_allows_what_valid_nikaia_trips.nika) ... ok
+program "tier_private_result_kept_by_another_file" (tests/tier_private_result_kept_by_another_file.nika) ... ok
+program "tier_result_kept_by_another_file" (tests/tier_result_kept_by_another_file.nika) ... ok
+program "to_string_of_view_owned" (tests/to_string_of_view_owned.nika) ... ok
+program "trees_one_after_the_other_in_a_turn_keep_their_counts" (tests/trees_one_after_the_other_in_a_turn_keep_their_counts.nika) ... ok
+program "trees_whose_lives_cross_keep_their_counts" (tests/trees_whose_lives_cross_keep_their_counts.nika) ... ok
+program "trees_whose_lives_cross_take_regions_of_the_turn" (tests/trees_whose_lives_cross_take_regions_of_the_turn.nika) ... ok
+program "twins_counts_the_checked_entries" (tests/twins_counts_the_checked_entries.nika) ... ok
+program "two_lists_built_apart_are_not_as_long_as_each_other" (tests/two_lists_built_apart_are_not_as_long_as_each_other.nika) ... ok
+program "two_lists_built_together_are_as_long_as_each_other" (tests/two_lists_built_together_are_as_long_as_each_other.nika) ... ok
+program "two_lists_every_caller_hands_equally_long_bound_each_other" (tests/two_lists_every_caller_hands_equally_long_bound_each_other.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length.nika) ... ok
+program "two_lists_that_hold_each_others_positions_are_a_found_rule" (tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika) ... ok
+program "type_kind_kept_at_run_time" (tests/type_kind_kept_at_run_time.nika) ... ok
+program "type_rules_asserts_broken" (tests/type_rules_asserts_broken.nika) ... ok
+program "type_rules_asserts_found" (tests/type_rules_asserts_found.nika) ... ok
+program "type_rules_found_field_handed" (tests/type_rules_found_field_handed.nika) ... ok
+program "unproved_checks_error_refuses_what_is_not_proved" (tests/unproved_checks_error_refuses_what_is_not_proved.nika) ... ok
+program "unproved_checks_warn_names_the_pub_field_another_package_may_write" (tests/unproved_checks_warn_names_the_pub_field_another_package_may_write.nika) ... ok
+program "views_a_result_from_a_lent_list_and_a_struct_handed_over_names_one_lifetime" (tests/views_a_result_from_a_lent_list_and_a_struct_handed_over_names_one_lifetime.nika) ... ok
+program "views_fn_type_from_is_accepted" (tests/views_fn_type_from_is_accepted.nika) ... ok
+program "views_result_source_accepted" (tests/views_result_source_accepted.nika) ... ok
+program "views_result_source_dangle" (tests/views_result_source_dangle.nika) ... ok
+program "views_trait_ref_result_is_not_warned" (tests/views_trait_ref_result_is_not_warned.nika) ... ok
+program "what_is_known_outside_a_match_holds_in_its_arms" (tests/what_is_known_outside_a_match_holds_in_its_arms.nika) ... ok
+program "where_outline" (tests/where_outline.nika) ... ok
+program "wide_add_narrowed_keeps_the_range_of_its_sum" (tests/wide_add_narrowed_keeps_the_range_of_its_sum.nika) ... ok
+program "wide_narrow_gives_a_bounded_value" (tests/wide_narrow_gives_a_bounded_value.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_of_narrowed_keeps_the_range_of_its_value" (tests/wide_of_narrowed_keeps_the_range_of_its_value.nika) ... ok
+program "wide_product_narrowed_keeps_its_interval" (tests/wide_product_narrowed_keeps_its_interval.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "a_checked_conversion_proves_no_more_than_its_number" (tests/a_checked_conversion_proves_no_more_than_its_number.nika)
+standard output (- expected, + printed):
+  7  xs[at]
++ 12  xs[n]
+- 12  xs[n]        proved
+  14  got + xs[n]
+  14  xs[n]
+  21  xs[n]
+  28  xs[n]
++ 35  xs[m]
+- 35  xs[m]        proved
+  37  xs[m]
+  exit 1
+
+test result: FAILED. 1035 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+e0ea94293a Merge batch H's candidate (walk version 35.0) into the prover-2 lane
+1c659054e0 bounds: two proofs the work gate does not allow come out of the bounds walk
+098c61b976 Merge origin/develop ce148c95d9 into batch H
+5ae7d964d6 ledgers: packages/logic drops a walk entry a build no longer writes
+0b44e2752e compiler, tests: check_boxes re-lowered, and drive_found_cut lends the repository path (NK1350)
+9c187feff9 Lowered files after the formatter and check_boxes repairs, and the new formatter test's output
+f8f5af56b5 check_boxes: hand the name to binding without a clone (NK1350)
+aabc575470 tests/specification: two new lowered blocks of the light page compile
+f055c34d96 tests/specification: the report follows the pages batch H changed
+3a146cd4e8 tests/compiler: four pinned warnings follow what develop changed
+3a9bec3dc8 docs: check --bounds of packages/logic before and after the kept site answers
+c9030a7efe fmt: a line that ends in a minus is not cut again after it
+372607fa02 Merge develop c1dc7f6be5 into batch H
+8eba3dd491 check_boxes: hand the name to binding without a clone (NK1350)
+d7583c32de drive: a repair of a red develop leaves the batch's quick steps to CI
+0a40686e85 Merge origin/develop b06d741da6 into integrator/batchH
+ddeba8b560 ledgers: packages/logic holds the two trace keys of the solver change merged from develop
+61d00c5835 ledgers: regenerate for the tree under test
+208bb24a5c tests/specification: two new lowered blocks of the light page compile
+063b801a6d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+301107757e tests/specification: the report follows the pages batch H changed
+06a52444a8 Merge origin/develop c2b6cfccc7 into integrator/batchH
+2e9703fe9b tests/compiler: four pinned warnings follow what develop changed
+2253a26168 ledgers on batch H after the merge of develop: logic-sound
+9938c6a747 Bounds measure: check --bounds scripts/drive.nika counted before and after #4044's walk changes
+98986674cb lower-std on batch H, pass 2: nothing lowered changes, trace lines only
+ada0c148aa lower-std after the merge of develop into batch H, pass 1
+8af6603d53 Rules: sessions the owner names prepare a batch; the self-hosting badge of batch H
+701170fec9 Merge develop (logic-sound's tests compile again) into batch H
+05b20f1b00 Merge queue/landing-round into batch H
+bb0e70336f drive: a round runs the cheap checks only CI ran
+b4b0c24c2b Merge queue/landing-round into batch H
+c398a5803b ledgers: batch H, two passes over the merged tree
+df6b525bc4 drive: a round runs the tests of packages/logic-sound
+cd7592a8e3 drive: 16G of cache only where the disk has 40 GB for it
+8da16eb39a Rules: integrator and red lane are two sessions (owner, 2026-12-23)
+702aaa236e logic-sound compiles again: SvQuery.apps is public, and the claims that reach a sort by key are bound before their assert
+0b49b24cd7 Merge fixes: prover_parameter_path takes develop's valued, bp_none sets work, the goalless ReturnsWalked carries the prover's fields; roadmap cites the live ADRs; re-lowered
+b19050b209 tests, drive: process::run calls merged from the prover, prio and registry lanes moved to process::command (ADR-process-command-v1 D6)
+197883b5c1 Merge branch 'red/prio' into red/batchH
+b118a4ab34 Merge origin/queue/prover into red/batchH, walk version 34.0
+6b3e0d6380 Merge remote-tracking branch 'origin/queue/fannkuch' into red/batchH
+067c4af2a7 Merge remote-tracking branch 'origin/queue/registry' into red/prio
+c0caf2517e Merge remote-tracking branch 'origin/queue/quick' into red/batchH
+c7e5e75794 Merge remote-tracking branch 'origin/queue/bugs-2' into red/batchH
+a03c09d835 Merge remote-tracking branch 'origin/queue/turn-drop' into red/batchH
+931aa14aaf Merge remote-tracking branch 'origin/queue/prover-2' into red/batchH
+cd8d6c03d5 Merge remote-tracking branch 'origin/queue/meta' into red/batchH
+a8497f7b2f Merge remote-tracking branch 'origin/queue/memory-gaps' into red/batchH
+af68f05bd1 Merge remote-tracking branch 'origin/queue/bugs-3' into red/batchH
+2336eb4d03 Merge remote-tracking branch 'origin/queue/landing-round' into red/batchH
+dd6e34e57b Merge remote-tracking branch 'origin/queue/stop-hook' into red/batchH
+419f3ec653 Merge remote-tracking branch 'origin/queue/nik-anim' into red/batchH
+747467a30c Merge remote-tracking branch 'origin/queue/memory-bench' into red/batchH
+15061459a7 Merge remote-tracking branch 'origin/queue/driver-founds' into red/batchH
+3d79ac25fa Merge remote-tracking branch 'origin/queue/website-roadmap' into red/batchH
+b650719b43 Merge remote-tracking branch 'origin/queue/clash-check' into red/batchH
+9893dde553 Merge remote-tracking branch 'origin/red/batchF' into red/batchH
+59ec09e22f tests: known defect, a parameter read through `?.` counts as kept
+2f34ca1cef ADR-tail-calls-v1: a function that calls itself last, or inside the value it returns, runs as a loop
+84228a7aaf benches/memory: nine memory programs against tuned Rust, Koka and Lean
+979f555baf compiler: a boxed child passed through a rebuilt node keeps its box
+56a00c89cc ADR-recursive-drop-v1: the deep one-sided tree is its own study
+e2be76adb6 ADR-recursive-drop-v1: free a recursive value at once, walk only what is left
+7411a937b7 ADR-views-v5 D37: a value pushed onto a list is read where it landed
+bbf723cfc6 ADR-views-v5 D36: a function that rebuilds a lent argument has an owned version
+7bf9c86021 task-block: the lock file names the winnow-grammar commit Cargo.toml pins
+2e29ee569f ADR-recursive-drop-v1: a recursive type's cleanup walks without recursion
+fd324238b4 task-block: a list's extend takes std's path only for elements that can vectorize
+04c986a43b drive: the short check counts the two x86-64-v3 rows of the perf gate when the compiler or std changed
+9b632a3b46 docs: memory-model gaps study against Perceus/Koka, Lean 4, Swift, Rust
+53bfda55aa task-block: a collect pushes item by item again, so the 1brc program costs what it did
+483b934de4 perfgate: a nikaia line names its CPU level, and fannkuch-redux and reverse-complement are counted at x86-64-v3
+59a127c050 website: Nik is rigged and plays five clips
+5871006a04 website: the three.js bundle adds the animation mixer and the meshopt decoder
+1fc27174ac Website and docs: Experimental, built in the open, in place of pre-alpha
+07b2019480 drive: a green step is not run again while nothing it may have read changed
+aa1f74c57e drive: the cache limit of its compiler runs follows the free disk
+72632e5fb4 Tests: a fieldless attribute, and a comptime in a function that calls a function
+5f0d69d64e ADR-source-place-v1: meta::here() and meta::package(); ADR-option-default-v1 follows ADR-318
+318563fd00 ledgers: packages/logic takes the book a second build settles on
+ad50042675 Website: the figures and states of 0.0.1801
+7ea8811f59 Roadmap page: cite ADR-grammar-syntax-v1, not the archived ADR-339
+ff2e1c9cce Roadmap page: the state of 0.0.1801, done / being built now / next
+2de93955c6 tests: a read after a shrink stays checked, not shown false, in the early-return test
+687d9a8a8c drive: a compiler test that timed out runs once more alone, beside other reds too
+4a6e3597c4 ledgers: regenerate for the tree under test
+eb7ee327d9 pre-push: the compiler runs keep the caller's cache limit
+e953a8d58e fannkuch-redux: speed.nika splits by the two highest counts, n (n-1) blocks handed out one at a time
+6f73ebfc04 simd: a compare's mask is copied whole again, so a select by it is one blend
+aa345fecdb The invariant past a loop is tried in full while walks are cheap
+f6559158a4 prover: the nearest facts' search and the loop equations guard the values they index and add
+22371256d9 tests: hint::here of a float adds no instruction, counted against the same function without it
+290e924986 The C boundary's two new counts are proved, so the unproved ledger falls
+a3e5f3951d Batch F: relower after merging batch E
+11122d70c7 ADR-process-command-v1 cites ADR-http-v1 D1, the live record of the archived ADR-289 D2
+20cd485b30 Merge remote-tracking branch 'origin/red/batchE' into red/batchF
+56e182a11a Batch F: the views field read_by_free lives on the package; relower after the merges
+1fbebcacdd supervisor: the registry lane in the Lanes list
+a739bc0790 Merge origin/develop into the fannkuch lane: WALK_VERSION takes develop's 12.1, simd's compare keeps the lane's const one-register choice with develop's mask_of, lowered files re-lowered
+da9201d805 A refusal with no position is shown as its message, not a panic
+14db73f281 queue: regenerate the generated files after the merge of red/next
+67287b8b2a tests: the raw-sink help's recording names process::command, as its program does
+3e8fea05e9 Merge origin/develop into the prover-2 lane
+b042475c13 driver: a Found gets the label of the lane that found it and runs first there
+28f0fbd43e ledgers: regenerate for the tree under test
+9b74f536d8 ADR-collections-v4 D35: plain items collected into a `C[T]?` build the `C[T]`
+6f1ff7659c tests: a known defect, a list of argument lists from outside at process::command
+000664caf1 docs: the index of the archived records stands in the order of the names
+51e7c93094 Merge red/batchE (b75fad090e) into queue/clash-check
+42d110f57b perf.baseline: record check.drive's output of the merged drive.nika
+d8b9842f0c A value with a part taken out is not bound again
+0f2c624d07 tests: the process calls merged from the batch queues use process::command (ADR-process-command-v1)
+0f1e9bc0d8 drive: drive.log says when the stop hook was found and emptied; its rules leave the docs
+755676b7fa Merge remote-tracking branch 'origin/queue/turn-drop' into red/batchF
+c5adafa377 Merge remote-tracking branch 'origin/queue/quick' into red/batchF
+5a58a3c416 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9a91d4d9b8 tests: the proof book of a dependency holds a question the cheap tier leaves open
+cad6e9288e Merge remote-tracking branch 'origin/queue/performance' into red/batchF
+a00f5b4c2a Merge remote-tracking branch 'origin/queue/library' into red/batchF
+2448b42ff1 prover: many lists of one length do not fill the facts of a question, and an uncalled method's conditions are not read
+b97ef9682a Merge origin/queue/fannkuch into red/batchF
+9d19c47bd0 scripts, tests: process::command(...).run() in the merged clash-check scripts and a bugs-3 probe (ADR-process-command-v1)
+172d521517 Merge origin/queue/http into red/batchF
+a2eb301af8 Merge remote-tracking branch 'origin/queue/stop-hook' into red/batchF
+e5802d56c2 Merge remote-tracking branch 'origin/queue/clash-check' into red/batchF
+3c4af1913c The walk past a loop guards the statement it reads
+61690d434f Merge remote-tracking branch 'origin/queue/prover-2' into red/batchF
+cf4c828de4 Merge remote-tracking branch 'origin/queue/bugs-3' into red/batchF
+fe16630d18 Merge branch 'develop' into red/batchF
+b52e9236b8 `x = xs.iter().collect()` builds the set, map or text its place holds
+29d705e976 ledgers: regenerate for the tree under test
+4305f07880 docs: the code table and the ADR index hold one line per entry, in order
+8287b9d3fc Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+305c9aa434 Merge origin/develop into develop: lowered files re-lowered, check.drive and check.gate digests recorded
+ec3cf8d2a7 drive: --watch empties the stop hook at every check, not only a driver's start
+5f834fba5a tests: a handler reads the message of its parameter of code's failure and passes it on
+9027c5e836 queue_clash.nika: which lanes' queues clash with each other, before the red lane merges them
+de29c58977 badges: regenerate for the tree under test
+ee1a0302f3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue-priority
+4cd9255c58 Merge origin/develop into queue/priority
+1847f9dcc3 docs: the stop hook is answered with a single dot and never reported to the owner
+05433c7798 check, emit: throw error passes several errors on to the catch around it, and a pausing par_iter for_each fails with every failure
+227aeadb20 tests: known defects, several errors passed on to a catch, a pausing for_each that fails, an error with a view
+9388474477 emit: a throw in a lambda handed to a step fails in the lambda's own channel, with its site
+9a16b82723 tests: known defect, a throw in a lambda handed to a sequence's step
+062b444b13 ledgers: regenerate for the tree under test
+9bda238540 Regenerate the lowered index, the proof books and the lock files on red/next
+4c230f9790 tests: a method's error read in its catch, a parameter's failure passed on, a claim against null
+a42e72a39f tests: a stale entry a worker searched again is written
+618d59989e ledgers: regenerate for the tree under test
+6d83444b68 bounds: walk version 12.1
+92b8ef0726 throws: a method's parameter of code is a place, and its ledger says from(p)
+66408714b0 emit: a method's failure is caught and handed on in its own channel
+f4f371d3f3 tests: known defects, a method's failure channel and its parameter of code
+62967ecb19 Regenerate the lowered index and the proof book on red/next
+c7c1d4344d emit: a handler passes a function value's failure on into a sum
+464a162ab4 tests: known defect, a handler passes a function value's failure on into a sum
+54d7b47e84 perfgate: a counted command sees a fixed few environment variables, not the container's
+8ba91a65ee buffers: a shed path is pushed in place, not onto a copy of its list
+5b78e2318b emit: a method call is lowered apart from the other forms, so a long chain fits the default stack
+b99368a12e A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+f30a147e43 ADR-297 D7, ADR-346 D3: main's error is printed before an expired deadline; a failing call detaches a bound task (#4590, #4591)
+db185299f7 http::serve takes a bound listener, and net_tls_round_trip binds before its clients start
+cb8ec0f765 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+02b82dc6a2 Merge origin/red/next into queue/bugs-3
+22f2499935 measuring: when a time ratio may be published, a ratio a round over 15 rounds, its spread, three runs an hour apart (owner, 2026-12-23)
+d2350fd4b3 ledgers: packages/logic takes the book a second build settles on
+33d5461aa0 Merge commit '371a947fec06470aa80066f84112105a71e9ef7b' into HEAD
+371a947fec prover: a found rule is asked for where self is handed on, and a write through an element counts
+1f5f1473d7 ledgers: regenerate for the tree under test
+1fc888e6cb Merge develop (0.0.1801) into the prover lane
+1cc7326a0a ledgers: regenerate for the tree under test
+ee22db78a3 ledgers: regenerate for the tree under test
+fcffe7eb9f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+7a0762c093 queue: regenerate the lowered index on red/next 0.0.1801
+90fe2124a0 ledgers: regenerate for the merge of develop
+331a28aa92 Re-lower the quick lane on red/next; a received text's test expects the full path of AsRef
+0819ca25fd prover: a checked conversion is the number it took
+486f1556ca Merge origin/develop into the prover-2 lane
+684da76a15 task-block: the tests open turns and regions, so Miri runs their unsafe code
+85e8068be1 text tiers: a list inside an option, a list or a map, or copied, has the tier of its text
+4a1834ae40 check: a text literal put into a hull is the hull's own text
+2f176d0d83 check: an arm that returns a field that moves takes the part it bound
+ab4415478c keeps: an arm that reads a number off a part it binds leaves the parameter lent
+987703806e docs/supervisor.md: the third bug lane, bugs-3, and its NK block
+387128700d Merge origin/red/next (0.0.1801) into queue/bugs-3
+c54a7d9719 tests: the proofs-file probe asks an overflow the cheap tier leaves to the engine
+72254eecb0 tests: the 600-voter referendum net writes its inclusive ranges with `..<`
+2c0e2c70c4 prover: a list an if chooses, or a map collects, has a known length
+872c1787d0 The unrolling report is merged in Nikaia, and a test pins BTreeMap.extend's later value
+897899c656 Guards for the unproved overflow and index checks the tuple, list and view changes added
+3e2a419cdf The codegen-units manifest test moves into manifest.nika
+92cec20660 A list of tuples with a null part holds that part as a T?
+121de4acc5 A local list of views handed to a call that only reads it is not kept
+7b3f65e1db Test: the Rust-names test loops with 0..<3, the exclusive range spelling
+7b3d69ac15 Test: a par_fold grammar that writes same_line runs over text and Bytes, in pieces and whole, with and without a words: table
+9e3ffe38cd Emitter: Rust's own names are written by their full path, so a program's Fn, AsRef, Full, HashMap or Iterator is its type
+b5a99a0966 Text looks up an fs::Path key in a map, a set and a list, and a path is a key of an ordered set (ADR-319 D2, D9)
+4ee73320e4 A collection refuses text inside a tuple or a list where its element holds an fs::Path, and a path where it holds text (NK1102)
+3fbc270f27 A ?? over an open number takes a block that leaves, or another open number, as its fallback
+56e45f2bb7 A get past a jump over a list of untyped literals hands back the element, compared or bound
+d4dd2091dc std: scalar::is_ascii_alphabetic and is_ascii_alphanumeric; the symbol prefix's check moves into Nikaia
+a6d86deafe tests: perfgate_baseline prints the gate's stderr when a gate call printed nothing
+142cfd66b0 perfgate: a counted command sees a fixed few environment variables, not the container's
+1711f04383 task-block: Text::from_str_in copies nothing for an empty str, so String::from("") costs no push_str call
+be5327af52 emit_expr_written takes a plain method call ahead of its large dispatch, so a 1,000-link chain fits the default stack
+9ab39e6294 A count written as a literal Rust cannot read as a usize goes through count::of
+bd477ee3e9 ledgers: regenerate for the tree under test
+5458435cf3 Merge origin/develop into queue/priority
+37b1678e42 The bounds walk goes on past a loop from where it stood
+12d264e3cc prover: a loop's result stands past a branch that holds another branch
+2db5d3937c check, emit: trees of a turn whose lives cross lie in regions of their own
+7665917dfa task-block: a turn has up to four regions, for values whose lives cross
+33d940f73b prover: a type's rule holds of an element's field, past ?? return and under != null
+5ed08550bf tests: the site searched once is one the cheap tier leaves open
+8b9ae092d9 prover: a field handed to a reader in another file keeps the type's rule in the package
+4b46b49867 prover: a break inside an expression ends the loop, and a loop with ?? return keeps its invariant
+f6a8b16307 prover: two lists a loop fills together, or a copy of both, are as long as each other
+8c7b5ba215 perf.baseline: record check.drive's output after the warnings sweep of drive.nika
+3df91a78c0 The batch's two new index checks are guarded where their values arrive
+e68d2e82f8 prover: a field of a field is a name the claim prover follows
+937fffe6e1 The NK1261 test returns its parameter where it expects a warning on the result
+8a04eae0cb A test program counts with 1..<3, not the old range spelling
+a24b5ce1a2 std.contracts writes the plain String its text and bigint parse functions now declare
+7572eb7fd9 A build writes back the proof it searched for an entry that does not check
+f6f04dfc59 tests: three proof-book tests ask what the cheap tier leaves to the engine, one names the root of NK1308's help
+1aa40f807b emit: the copy of a function that is handed the running block draws no name warning
+78976b6547 docs: ADR-prover-walk-v1 D7 says a question is asked with 32 facts, then 48
+692e58be09 badges: regenerate for the tree under test
+56ed4af988 A typed entry of a package's grammar is called from another package
+56966329b6 Merge queue/solver a689b9d5d into the prover lane: four long functions split at their inner loops
+d58a0baeed prover: a field a loop writes is followed through its turns, not taken for unchanged
+924bd74842 perfgate: a run row counts its program with PATH alone in its environment
+32b0b88d37 A type's methods and values are proved alike in every file of its package (ADR-369 D2, ADR-prover-walk-v1 D3)
+3dce78dc65 perf.baseline: record check.drive's and check.gate's output after the unpushed drive.nika and gate.nika change
+e693656f38 A binding's rule is a fact after a call and a with copy too, and a copy is read through its fields (ADR-369 D3)
+7d94288b01 docs: describe the second prover lane, prover-2
+73016f4b0b prover: a literal that reads the name it shadows gives no fact of the new binding
+0d9bbe82f7 check, emit: the turn-place reads of the compiler are proved in bounds
+3d525d9a1a Tests: a grammar entry on a temporary, unlike alternatives whose values are unused
+f6ba3d45d1 Specification: rules in traits, bound arms and enums read by shape (ADR-grammar-typed-read-v2 D12, D13, D16, D17); the library lane
+48a271f464 Merge the C boundary builds (ADR-c-boundary-v2) into the library lane
+f3b9557a56 A write from outside a type's methods keeps the type's written rule (ADR-369 D2)
+b3cdc06102 hint::here: a float stays in its vector register, ADR-hint-here-v1 D2 amended
+57a166cd9c ledgers: regenerate for the tree under test
+20be5b9fae A match over a for mut element binds its parts in place
+00b238e908 emit: a throw in the lambda of a std step goes into the lambda's own channel
+88d03556d7 ledgers: regenerate for the tree under test
+0c564a47d7 ledger: a par_iter element's task::OverBudget is in the throw set of the function that hands it on
+d8d96848ed hint::here(value): a value is computed where the program names it, fannkuch-redux 69.7 instructions a permutation
+f682eb9592 A type's written rule is a fact of a value read as a field of another (ADR-369 D3)
+c82b44b6d3 std::http1 refuses a head two servers could read differently, and Expect: 100-continue is answered
+b7bfa49c26 tests: the probes of 25 old checker and lowering bugs that no longer exist
+fa5d085b67 A type's written rule is a fact in every file of its package (ADR-369 D3)
+2a2ce6c04b examples/http: an answer keeps its status, a short file body closes, no header by a line break
+3cbf1d4a97 ADR-service-v1 and the HTTP records: a service knows no protocol (#4631)
+a9f03fd6f8 ADR-hint-here-v1: hint::here(value) keeps a value's computation where it is written, an empty register barrier as a platform primitive, NK1420 for a value wider than one register, nothing on wasm32 (owner, 2026-12-22, #4603; built by #4651)
+d47531b3f8 A typed grammar entry G::read[T] is called from every file of its package
+0d6a1bb991 Benches: the Rust references link glibc statically, and game and yaml count Nikaia's default build, checks off as a second row
+9a2d499295 drive: a long finding is cut at a whole character, not inside one
+1d30a6b05c A mapped file handed to a method that reads its Bytes is lent, and a result from a lent list and a struct handed over names one lifetime (both were NK1343)
+d329902265 check, emit: a tree of a turn gives its place back after its last use
+1e3cdd4159 Merge queue/solver a89d7a8c3 into the prover lane: bounding_nearest, walk version 18.0
+3bf191f08c The scripts, benches, fixtures and library tests hold no warning but NK1308
+b6a86549e5 std and the packages hold no redundant ref or clone, and NK1385 asks room only of a text
+0f30b86012 ADR-327 D21, the turn lane: a value of a turn gives its place back after its last use
+c86ae57857 task-block: a segment no block holds goes to the program's pool of pages, not to the system
+10d49ea8e3 Perf gate: a counted command sees a fixed few environment variables, not the container's
+359ac1d6bc The test programs hold no Nikaia warning but those they pin
+10e920933d ledgers: regenerate for the tree under test
+007711bb22 Merge origin/develop into the performance lane
+0343c0bb47 NK1350 and NK1261 no longer ask for a deletion the program is refused without, and a text given to a `with` field moves
+8661b4c1fb it: the type-rule and proofs-file tests follow the followed list lengths and the cheap tier
+70b106996e check, emit: a tree a `let` binds in a turn and only lends is not dropped box by box
+f6323fe879 The cache test asks a parity question the cheap tier leaves open, so its answer reaches the book
+c861a98d08 ledgers: regenerate for the tree under test
+99464ec8e3 Two raw-sink expectations name the root `root`, as the help writes it since fa6d3e8f6
+ee45a24e51 Merge queue/solver into the prover lane, walk version 17.0
+a3aeef609e ledgers: regenerate for the tree under test
+2583a91c22 The compiler's sources hold no redundant ref, clone or fallback: 5,087 warnings fall to 433
+7fa9e391ee Merge origin/develop into the fannkuch lane: check_simd's guards, the unproved ledger, the typecheck refusal tests and the short copy test take develop's versions of the same changes, lowered files re-lowered
+d551bfefcd Merge origin/develop into the prover lane, walk version 16.0
+b33a88c374 A static link that fails on a library its `.pc` omits is linked again dynamically, with NK1266 (ADR-static-link-v1 D2)
+dad9f4e9bc A number its uses type is converted into i8, u16 or i16 lanes, and a splat types the number it is given (#4601)
+82b09dfc59 `xs[i].field ?? other` reads the text a list's element holds, and is NK1131 where it would move the field out (was NK1343)
+1bdda0e36e NK1261 is silent where the ref on text says something, and a name bound again is not the lent one before it
+8699198dd4 A searched entry replaces a stale one in the worker books
+9952029bbb Known defect: a static link that fails on a dependency the `.pc` omits stops the build with NK1343 (#4597)
+56dfcc220e Perf gate: each row is counted with an empty user cache of its own, not the caller's
+fbd7a7d6ce ledgers: regenerate for the tree under test
+729ade0989 ledgers: packages/logic/nikaia.proofs rebuilt cold after the develop merge
+0c889b07fa tests: the referendum net's loops are spelled with ..<
+520583c804 tests: drive_queue_met asks the path text is_empty(), not len() (NK1383)
+b120d7f3d8 Merge origin/develop into the prover lane
+0515034309 Merge queue/solver 54ff9962f into the prover lane: cheap tier budget, re-recorded solver tests
+de580eaefb Merge queue/solver ab48ca4f4 into the prover lane, walk version 14.0
+daa9d62692 The first derived settle may add a claim its sites prove once their types' rules are held (ADR-prover-graph-v1 D4), walk version 13.0
+5a3fa4d19e unproved: guard the new checks in fold_bound and package_plan, drop the uncalled bounding_returns_count
+a3d4c5c46b emit_expr_written: a method call is dispatched from a small frame, so a long method chain fits the default stack
+69004c461d ledgers: regenerate for the tree under test
+b2c14a17f3 The body first in the derived order is entered before the first walk (ADR-prover-graph-v1 D4), walk version 12.0
+812a14e42f ledgers: regenerate for the tree under test
+7c4130d277 nikaia.proofs: the books as lower-std writes them after the settle by removal
+93fd0ca2ec The bounds walk's rounds settle by removal, without a cap (ADR-prover-graph-v1 D4)
+a22ca39a4d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f596d36df0 C boundary: memory a C function hands back for the caller to own is a list in a place of the declaration's own (ADR-c-boundary-v2 D16-D18)
+1b3ead6944 examples/sqlite reads a blob through sqlite3_column_blob of stmt len sqlite3_column_bytes(stmt, column) (ADR-c-boundary-v2 D15, D19)
+9b17a94bb2 C boundary: memory a C function hands back is declared with its length, and memory a handle owns is a view of the handle (ADR-c-boundary-v2 D15, D19)
+e8ed5867f4 C boundary: every handle parameter of an extern declaration says ref or mut (ADR-c-boundary-v2 D20)
+4c1fd45449 specification: baselines for the blocks ADR-c-boundary-v2 added to Part III 15.1
+2394c5ee2b ADR-c-boundary-v2: memory C hands back with its length, views of a handle, ref or mut on every handle parameter
+
+Briefs and reports of this batch (docs/briefs/prover-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover-2/issue-4044.md
+/home/user/Nikaia/docs/briefs/prover-2/issue-4044.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
