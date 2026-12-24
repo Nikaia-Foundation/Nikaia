@@ -1,0 +1,47 @@
+Gate: red short-checks
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia run scripts/unproved.nika -- --check
+
+nikaia run scripts/ledgers.nika -- --refresh
+    = help: Write `String` without `ref`.
+benches/lowering: built in 40 s
+examples/access-log: built in 28 s
+examples/c-library: built in 29 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 37 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 18 s
+examples/hello-http: built in 28 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 1 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 103 s
+packages/logic-sound: built in 15 s
+packages/logic/rod: built in 26 s
+packages/parser-generator: built in 21 s
+packages/yaml: built in 2 s
+tests/build-time: built in 20 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 1 s
+
+(ledgers.nika -- --check and the work gate not run: they need the refresh green)
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: grew: index 11 (ledger 9), overflow 66 (ledger 64)
+  line_breaks.nika index 2 (ledger 0), overflow 2 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-std/src/runtime/abort_lines.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+crates/nikaia-compiler/src: grew: index 987 (ledger 985)
+  emit_grammar.nika index 12 (ledger 10)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: nikaia run scripts/ledgers.nika -- --refresh; nikaia run scripts/unproved.nika -- --check
