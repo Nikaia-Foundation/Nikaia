@@ -1208,7 +1208,7 @@ pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
                 _ => { fields_expr(target, words, scan); },
             }
         },
-        Stmt::For { bindings, iter, body, mutable, mut_names, .. } => {
+        Stmt::For { bindings, iter, body, handler, mutable, mut_names, .. } => {
             let mutable = *mutable;
             let writes = mutable || mut_names.contains(&true);
             if writes {
@@ -1255,6 +1255,7 @@ pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
                 let n = *n;
                 scan.typed.remove(nikaia_std::index::as_text(&(words.resolve(n))));
             }
+            if handler.is_some() { fields_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, words, scan); }
         },
         Stmt::While { cond, body } => {
             fields_expr(cond, words, scan);

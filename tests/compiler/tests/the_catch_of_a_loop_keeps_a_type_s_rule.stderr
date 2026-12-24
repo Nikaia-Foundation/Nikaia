@@ -1,0 +1,28 @@
+error[NK1300]: `assert(0 <= self.at; message: "the rule of `Row`")` is not proved: it stands somewhere the prover doesn't look yet.
+   --> tests/the_catch_of_a_loop_keeps_a_type_s_rule.nika:54:5
+    |
+ 54 | 				return 1
+    |     ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(self.at < self.xs.len(); message: "the rule of `Row`")` is not proved: it stands somewhere the prover doesn't look yet.
+   --> tests/the_catch_of_a_loop_keeps_a_type_s_rule.nika:54:5
+    |
+ 54 | 				return 1
+    |     ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(9 <= 2; message: "the rule of `Span`")` is not proved: it stands somewhere the prover doesn't look yet.
+   --> tests/the_catch_of_a_loop_keeps_a_type_s_rule.nika:68:18
+    |
+ 68 | 		else => return Span { lo: 9, hi: 2 }
+    |                  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+3 type errors

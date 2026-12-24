@@ -3169,8 +3169,11 @@ fn derived_element_lets(
 			},
 			// `for atom in s` binds `atom` to each value read out of `s`, as
 			// `let atom = s[k]` does (#3910).
-			Stmt::For { bindings, mutable, mut_names, iter, body: inner, .. } => {
+			Stmt::For { bindings, mutable, mut_names, iter, body: inner, handler, .. } => {
 				derived_element_lets(inner, words, read, bound)
+				if handler != null {
+					derived_element_lets(handler ?? continue, words, read, bound)
+				}
 				if bindings.len() != 1 || mutable || mut_names.contains(true) {
 					continue
 				}
@@ -3523,9 +3526,12 @@ fn derived_statement(
 			derived_expr(target, at, words, scan)
 			derived_expr(value, at, words, scan)
 		},
-		Stmt::For { bindings, iter, body, .. } => {
+		Stmt::For { bindings, iter, body, handler, caught, .. } => {
 			derived_expr(iter, at, words, scan)
 			derived_bound_block(body, bindings, words, scan)
+			if handler != null {
+				derived_bound_block(handler ?? return, caught_names(caught), words, scan)
+			}
 		},
 		Stmt::While { cond, body } => {
 			derived_expr(cond, at, words, scan)

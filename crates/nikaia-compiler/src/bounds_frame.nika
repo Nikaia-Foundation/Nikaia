@@ -2120,7 +2120,7 @@ fn fields_stmt(stmt: ref Stmt, words: ref winnow_grammar::InternerContext, mut s
 				else => fields_expr(target, words, scan),
 			}
 		},
-		Stmt::For { bindings, iter, body, mutable, mut_names, .. } => {
+		Stmt::For { bindings, iter, body, handler, mutable, mut_names, .. } => {
 			// `for mut x in t.xs` may write each element of the field.
 			let writes = mutable || mut_names.contains(true)
 			if writes {
@@ -2182,6 +2182,9 @@ fn fields_stmt(stmt: ref Stmt, words: ref winnow_grammar::InternerContext, mut s
 			fields_block(body, words, scan)
 			for n in bindings {
 				scan.typed.remove(words.resolve(n))
+			}
+			if handler != null {
+				fields_block(handler ?? return, words, scan)
 			}
 		},
 		Stmt::While { cond, body } => {
