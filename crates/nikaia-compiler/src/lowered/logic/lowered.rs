@@ -694,7 +694,7 @@ pub mod sv_bva {
 }
 pub mod sv_check {
     #[allow(unused_imports)]
-    pub use super::{SvBound, SvEntry, SvVerdict, SvSum, SvRuled, sv_rule_input, sv_rule_learn, sv_rule_delete, sv_rule_combine, sv_rule_farkas, sv_rule_big_farkas, sv_rule_round, sv_rule_clause_bound, sv_rule_split, sv_rule_extend, sv_rule_xor_input, sv_rule_xor_sum, sv_rule_xor_clause, sv_rule_xor_gather};
+    pub use super::{SvBound, SvEntry, SvVerdict, SvSum, SvChecker, SvStream, SvRuled, sv_rule_input, sv_rule_learn, sv_rule_delete, sv_rule_combine, sv_rule_farkas, sv_rule_big_farkas, sv_rule_round, sv_rule_clause_bound, sv_rule_split, sv_rule_extend, sv_rule_xor_input, sv_rule_xor_sum, sv_rule_xor_clause, sv_rule_xor_gather};
 }
 pub mod sv_check_euf {}
 pub mod sv_check_tests {
@@ -707,7 +707,7 @@ pub mod sv_cnf {
 }
 pub mod sv_dimacs {
     #[allow(unused_imports)]
-    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited, sv_dimacs_line_set, sv_dimacs_check};
+    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited, SV_DIMACS_KEEP, sv_dimacs_line_set, sv_dimacs_check};
 }
 pub mod sv_drat {
     #[allow(unused_imports)]
@@ -902,4 +902,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4b1792525ce312d4be4b9fc9818501cd0d15b227ea8d0056e1efbe821a724a16";
+pub const LOWERED_DIGEST: &str = "25af669bb405ec213d00062282881f64d76ff4fe8f08b434187ce4698445f528";

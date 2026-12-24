@@ -164,6 +164,12 @@ pub fn sv_steps_of(list: &[SvStep]) -> SvSteps {
 }
 
 impl SvSteps {
+    pub(crate) fn clear(&mut self) {
+        self.kinds.clear();
+        self.starts.clear();
+        self.words.clear();
+        self.rich.clear();
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn len(&self) -> i64 { self.kinds.len() as i64 }
@@ -306,11 +312,12 @@ pub struct SvLog {
     pub(crate) columns: u32,
     pub(crate) limit: i64,
     pub(crate) walk: SvAssumes,
+    pub(crate) stream: Option<SvStream>,
 }
 
 pub(crate) fn sv_log(query: &SvQuery) -> Option<SvLog> {
     let atoms = match u32::try_from(query.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(SvLog { steps: sv_steps(), entries: 0, atoms, columns: query.columns, limit: 0, walk: sv_assumes() })
+    Some(SvLog { steps: sv_steps(), entries: 0, atoms, columns: query.columns, limit: 0, walk: sv_assumes(), stream: None })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -504,12 +511,42 @@ impl SvLog {
         self.entries = mark.entries;
         self.columns = mark.columns;
     }
-    pub(crate) fn over(&self) -> bool { self.limit > 0 && (self.steps.len() as i64) > self.limit }
+    pub(crate) fn over(&self) -> bool { self.limit > 0 && self.count() > self.limit }
+    pub(crate) fn count(&self) -> i64 { self.steps.len() as i64 + nikaia_std::index::or(self.stream.as_ref().map(|__nikaia_it| &__nikaia_it.checker).as_ref().map(|__nikaia_it| __nikaia_it.at), || 0) }
+    pub(crate) fn stream_to(&mut self, query: SvQuery, keep: i64) {
+        self.stream = Some(sv_stream(query, keep));
+        self.walk = sv_assumes();
+        self.hand_over_full();
+    }
+    pub(crate) fn hand_over_full(&mut self) {
+        let keep = match self.stream.as_ref().map(|__nikaia_it| __nikaia_it.keep) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if (self.steps.words.len() as i64) >= keep { self.hand_over(); }
+    }
+    pub(crate) fn hand_over(&mut self) {
+        match self.stream.as_mut() {
+            Some(__nikaia_it) => Some(__nikaia_it.take(&self.steps)),
+            None => None,
+        };
+        self.steps.clear();
+    }
+    pub(crate) fn stream_done(&mut self) -> Option<SvVerdict> {
+        if self.stream.is_none() { return None; }
+        self.hand_over();
+        match self.stream.as_ref().map(|__nikaia_it| &__nikaia_it.checker) {
+            Some(__nikaia_it) => Some(__nikaia_it.done()),
+            None => None,
+        }
+    }
     pub(crate) fn add(&mut self, step: SvStep, made: u32) -> u32 {
         let id = self.entries;
-        let at = nikaia_std::index::or(u32::try_from(self.steps.len() as i64).ok(), || 0u32);
-        self.walk.made(at, made);
-        self.steps.push(step);
+        if self.stream.is_none() {
+            let at = nikaia_std::index::or(u32::try_from(self.steps.len() as i64).ok(), || 0u32);
+            self.walk.made(at, made);
+            self.steps.push(step);
+        } else {
+            self.steps.push(step);
+            self.hand_over_full();
+        }
         self.entries += made;
         id
     }
@@ -527,7 +564,10 @@ impl SvLog {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn delete(&mut self, id: u32) { self.steps.push(SvStep::Delete(id)); }
+    pub fn delete(&mut self, id: u32) {
+        self.steps.push(SvStep::Delete(id));
+        self.hand_over_full();
+    }
     pub(crate) fn farkas(&mut self, lits: Vec<u32>, sources: Vec<SvSrc>, multipliers: Vec<i64>, den: i64) -> u32 { self.add(SvStep::Farkas(lits, sources, multipliers, den), 1u32) }
     pub(crate) fn big_farkas(&mut self, lits: Vec<u32>, sources: Vec<SvSrc>, multipliers: Vec<bigint::BigInt>, den: i64) -> u32 { self.add(SvStep::BigFarkas(lits, sources, multipliers, den), 1u32) }
     pub(crate) fn combine(&mut self, sources: Vec<SvSrc>, multipliers: Vec<i64>) -> u32 { self.add(SvStep::Combine(sources, multipliers), 1u32) }

@@ -960,6 +960,27 @@ At 30,000 conflicts ours' learned clauses average 236, 313 and 88 literals,
 kissat's 27, 24 and 28 (the `size` column of `kissat -v`, its moving
 average): `SvSat::analyze` learns the first-UIP clause with no minimization.
 
+**With the log checked while the search runs (#4453).** Measured
+2026-12-24, the same three files and conflicts, `VmHWM` of the whole run.
+Each time the log holds 1,048,576 numbers (4 MiB) the checker takes its steps
+and the log is emptied; `keep=0` keeps the log whole, as before. The search
+is the same with both (equal decisions, propagations and conflicts). The
+whole-log peaks are above those of the table before because the search has
+changed since.
+
+| file | conflicts | log whole | log checked on the way | the log's 4 MiB of that |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 450,000 | 2843 MiB | 109 MiB | 3.7 % |
+| hardware-verification | 880,000 | 1025 MiB | 249 MiB | 1.6 % |
+| termination-analysis | 650,000 | 325 MiB | 86 MiB | 4.7 % |
+
+What still grows with the run is the checker's own state: it keeps a slot for
+every entry ever made, also for a deleted clause. The check costs the same
+steps as at the end, only earlier, so a run that ends without a refutation
+now pays for it: termination-analysis to 60,000 conflicts takes 12.54 G
+instructions against 10.85 G with no check (+15.7 %). Emptying the log eight
+times as often (131,072 numbers) adds 0.5 %.
+
 **Instructions.** Both under `valgrind --tool=callgrind --branch-sim=yes`
 to 30,000 conflicts (ours `--stats xor:budget=30000` with
 `io-method = "blocking"`, kissat `-n --conflicts=30000`), a number kissat

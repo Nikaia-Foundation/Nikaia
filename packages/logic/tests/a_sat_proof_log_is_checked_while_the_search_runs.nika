@@ -1,0 +1,50 @@
+// #4453: a DIMACS answer whose proof log is checked and dropped while the
+// search runs is the answer whose log is kept whole and checked at the
+// end, line for line: unsatisfiable, satisfiable, with an XOR, with fresh
+// atoms, and stopped at the step limit.
+use logic
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		for a in 0..<p {
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+	}
+	return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+fn answer(source: String, steps: i64, bva: i64, keep: i64) -> String {
+	return logic::sv_dimacs_line_set(source, 100000, 300, 5, 12, steps, true, 0, bva, 1, keep, true)
+}
+
+fn both(name: String, source: String, steps: i64, bva: i64) throws {
+	let whole = answer(source, steps, bva, 0)
+	for keep in [1, 64, 4096] {
+		let streamed = answer(source, steps, bva, keep)
+		if streamed != whole {
+			println(f"{name}, keep {keep}: {streamed}\nwhole: {whole}")
+			return
+		}
+	}
+	let line = whole.split("\n").next() ?? ""
+	println(f"{name}: {line}, the same with the log checked on the way")
+}
+
+fn main() throws {
+	both("pigeonhole 6-into-5", pigeons(6, 5), 0, 0)
+	both("pigeonhole 5-into-5", pigeons(5, 5), 0, 0)
+	both("pigeonhole 7-into-6 with fresh atoms", pigeons(7, 6), 0, 100000)
+	both("pigeonhole 6-into-5, at most 100 steps", pigeons(6, 5), 100, 0)
+	both("two XOR lines that clash", "p cnf 3 2\nx1 2 3 0\nx1 2 -3 0\n", 0, 0)
+}
