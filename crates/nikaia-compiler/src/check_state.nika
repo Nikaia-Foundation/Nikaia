@@ -202,6 +202,9 @@ pub struct CheckPartOut {
 	pub part: String,
 	/// Which binding that is.
 	pub binding: i64,
+	/// Which binding the subject's first name is: an assignment to another of
+	/// the same name gives nothing back (#4806).
+	pub subject_binding: i64?,
 	/// The hand-over that took it.
 	pub handed: i64,
 	/// **What the subject is a view of**, for the message (ADR-views-v5 D19): the
@@ -223,6 +226,9 @@ pub struct CheckPartOut {
 /// **An assignment**, where it stands: what gives a part back.
 pub struct CheckGive {
 	pub path: String,
+	/// Which binding the path's first name was: an assignment to another of
+	/// the same name gives nothing back (#4806).
+	pub binding: i64?,
 	pub at: i64,
 	pub choices: Vec[(i64, i64)],
 }
@@ -419,7 +425,7 @@ impl CheckRepeats {
 			opened: opened,
 			held: [],
 		}
-		what_a_loop_does(words, body, found)
+		what_a_loop_does(words, body, found, [])
 		return found
 	}
 
@@ -450,11 +456,15 @@ impl CheckRepeats {
 	}
 }
 
+/// `shadowed` are the names a `let` around the block, in the loop's body,
+/// bound: an assignment to one gives the variable outside nothing (#4806).
 fn what_a_loop_does(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	mut found: CheckRepeats,
+	shadowed: ref Vec[String],
 ) {
+	let mut own = shadowed.clone()
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::Break => {
@@ -466,11 +476,14 @@ fn what_a_loop_does(
 			Stmt::Assign { target, .. } => {
 				match target {
 					Expr::Variable(name, _) => {
-						found.revived.insert(words.resolve(name).clone())
+						let written = words.resolve(name)
+						if !own.contains(written) {
+							found.revived.insert(written.clone())
+						}
 					}
 					Expr::Field { .. } => {
 						let part = a_part_assigned(words, target) ?? ""
-						if part != "" {
+						if part != "" && !own.contains(a_root_segment(part)) {
 							found.revived_parts.insert(part)
 						}
 					}
@@ -480,7 +493,16 @@ fn what_a_loop_does(
 			else => {}
 		}
 		for inner in blocks_of_stmt(stmt.node) {
-			what_a_loop_does(words, inner, found)
+			what_a_loop_does(words, inner, found, own)
+		}
+		// A `let` binds its names after its value is made.
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for name in names {
+					own.push(words.resolve(name).clone())
+				}
+			}
+			else => {}
 		}
 	}
 }
@@ -1189,7 +1211,7 @@ pub struct CheckState {
 	/// ADR-collections-v4): the name, its type, the byte the statement **ends** on, and who
 	/// took it in words. The statement's end and not its start, because the
 	/// reads inside the body are the move itself.
-	pub moved_into_a_task: Vec[(String, Ty, i64, String)],
+	pub moved_into_a_task: Vec[(String, Ty, i64, String, i64)],
 	/// **The impls keeping each parameter of the trait method being called**
 	/// (ADR-277 D17), from `CheckWorld.keepers`, set for the arguments of one
 	/// call and empty otherwise.
@@ -1212,11 +1234,13 @@ pub struct CheckState {
 	/// **Data handed to something that keeps it** (ADR-collections-v4 D39): `NK2105` is a
 	/// later read on the same path.
 	pub handed: Vec[CheckTaken],
-	/// Every place a local name was read, by the byte its statement starts at.
-	pub read_at: Vec[(String, i64)],
+	/// Every place a local name was read, by the byte its statement starts at,
+	/// and its binding (-1 where it has none).
+	pub read_at: Vec[(String, i64, i64)],
 	/// Every **path** assigned to - a name, or a part of one, `p.name` - by the
-	/// byte its statement starts at.
-	pub written_at: Vec[(String, i64)],
+	/// byte its statement starts at, and the binding assigned to: -1 for a
+	/// `let`, which makes a new one.
+	pub written_at: Vec[(String, i64, i64)],
 	/// **The parts of a `mut` parameter an arm took out** (`NK2108`), the
 	/// assignments that may give them back and the ways out of the function
 	/// they must not be missing at.

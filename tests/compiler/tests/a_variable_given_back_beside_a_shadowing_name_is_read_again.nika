@@ -1,0 +1,91 @@
+// #4806: the variable handed over is given back by an assignment to it,
+// whatever another variable of the same name does before or after. Text added
+// to is lent where the outer name is read past an inner one.
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn sum(t: Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => { return 0 }
+		Tree::Node(l, v, r) => { return sum(l) + v + sum(r) }
+	}
+}
+
+fn tree(v: i64) -> Tree sync {
+	return Tree::Node(Tree::Leaf, v, Tree::Leaf)
+}
+
+struct Lists {
+	t: Vec[i64],
+}
+
+enum Kind {
+	Text(Vec[i64]),
+	None,
+}
+
+fn swapped(mut n: Lists) -> i64 {
+	let pair = (n.t, 1)
+	let other = {
+		let mut n = Lists { t: [1] }
+		n.t = [2, 3]
+		n.t.len()
+	}
+	n.t = [other]
+	return pair.0.len()
+}
+
+// The parts an arm takes are given back by an assignment to the parameter,
+// not to another variable of its name.
+fn matched(mut kind: Kind) -> i64 {
+	let mut out: Vec[Vec[i64]] = []
+	match kind {
+		Kind::Text(list) => {
+			out.push(list)
+			if out.len() > 5 {
+				let kind = 1
+				out.push([kind])
+			}
+			kind = Kind::None
+		},
+		Kind::None => {},
+	}
+	return out.len()
+}
+
+fn main() throws {
+	let mut n = tree(1)
+	let pair = (n, 1)
+	n = tree(2)
+	if pair.1 == 1 {
+		let n = 5
+		println(f"{n}")
+	}
+	println(f"{sum(pair.0)} {sum(n)}")
+
+	let mut all: Vec[Tree] = []
+	for i in 0..2 {
+		all.push(n)
+		if i > 0 {
+			let mut n = 0
+			n = i
+			println(f"inner {n}")
+		}
+		n = tree(i)
+	}
+	println(f"{all.len()} {sum(n)}")
+
+	let mut lists = Lists { t: [1, 2, 3] }
+	println(f"{swapped(lists)} {lists.t.len()}")
+
+	let mut kind = Kind::Text([7, 8])
+	println(f"{matched(kind)} {matched(kind)}")
+
+	let word = all.len().to_string()
+	let longer = word + "x"
+	if longer != "" {
+		let word = 5
+		println(f"{word}")
+	}
+	println(f"{longer} {word}")
+}
