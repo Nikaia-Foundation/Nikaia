@@ -2520,11 +2520,12 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		said = pages.stdout + pages.stderr
 		drive_judged(reds, "nikaia test --project tests/page-examples", pages.ok, said, drive_tail(said, 60), began)
 	}
-	// Beside the ledger check, which leaves a third of the processors idle: the
-	// unproved checks and the perf gate, a compiler build and instruction
-	// counts, which the machine's load does not change. Neither has a time
-	// limit a busy machine could trip; the tests and the page examples have,
-	// so they ran before (those of logic-sound go here, below).
+	// Beside the ledger check, which builds two directories at once and still
+	// ends sooner so than one after another: the unproved checks and the perf
+	// gate, a compiler build and instruction counts, which the machine's load
+	// does not change. Neither has a time limit a busy machine could trip; the
+	// tests and the page examples have, so they ran before (those of
+	// logic-sound go here, below).
 	// The gate counts with the driver's compiler first (`--running`) and builds
 	// the release one only where a row is over its limit or less than 1 %
 	// below: that build alone was six of the round's forty minutes (2026-12-23).
