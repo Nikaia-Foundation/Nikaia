@@ -45,7 +45,7 @@ mod cache_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/cache.rs");
 }
 #[allow(unused_imports)]
@@ -56,7 +56,7 @@ mod host_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/host.rs");
 }
 #[allow(unused_imports)]
@@ -67,7 +67,7 @@ mod ledger_columns_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/ledger_columns.rs");
 }
 #[allow(unused_imports)]
@@ -78,7 +78,7 @@ mod parsed_lowered {
     #[allow(unused_imports)]
     use super::*;
     #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
     include!("lowered/parsed.rs");
 }
 #[allow(unused_imports)]
@@ -106,4 +106,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6d36bf920a6987d0dae3e1c40d9bf3e6ac10ff9e6229ed9dcd6b120fe7a5ade1";
+pub const LOWERED_DIGEST: &str = "50c3113beb7fb2e7ffa1947a501cec924fa2ce04dd15752281b335e6c808f431";

@@ -27,7 +27,7 @@ pub(crate) fn emit_type_contract(own: &Ledger, library: &Ledger, owner: &str) ->
     }
     let suffix = format!("::{}", owner);
     for key in library.types.keys() {
-        if AsRef::<str>::as_ref(&(key)) == AsRef::<str>::as_ref(&(owner)) || key.ends_with(AsRef::<str>::as_ref(&suffix)) {
+        if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(owner)) || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) {
             let contract = match library.types.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             return Some(contract.clone());
         }
@@ -45,8 +45,8 @@ impl EmitState {
         let parts: Vec<&str> = owner.split("::").collect::<Vec<_>>();
         if parts.len() >= 2 {
             let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }).to_string());
-            let variant = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
-            if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) { return self.is_boxed(&ty, &boxed_member(&variant, -1, field)); }
+            let variant = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
+            if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) { return self.is_boxed(&ty, &boxed_member(variant, -1, field)); }
         } ::core::mem::drop(parts);
         self.is_boxed(owner, field)
     }
@@ -58,15 +58,15 @@ impl EmitState {
         if path.len() < 2 { return false; }
         let names = emit_segments(world, path);
         let owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) }).to_string());
-        let variant = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) }).to_string());
-        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(&variant, at, ""))
+        let variant = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) };
+        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(variant, at, ""))
     }
     pub(crate) fn boxed_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], field: winnow_grammar::Symbol) -> bool {
         if path.len() < 2 { return false; }
         let names = emit_segments(world, path);
         let owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) }).to_string());
-        let variant = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) }).to_string());
-        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(&variant, -1, &emit_text(world, field)))
+        let variant = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) };
+        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(variant, -1, &emit_text(world, field)))
     }
     pub(crate) fn looks_inside_a_box(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
         match pattern {
@@ -142,7 +142,7 @@ impl EmitState {
     pub(crate) fn takes_a_size(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64) -> bool {
         let params = match self.foreign_params.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if at < 0 || ((at) as usize) >= params.len() { return false; }
-        let ty = (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone();
+        let ty = unsafe { nikaia_std::proven::read(&params, (at) as usize) };
         !ty.is_view && !ty.is_slice && world.words.resolve(ty.name) == "usize"
     }
     pub(crate) fn handle_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> Option<String> {

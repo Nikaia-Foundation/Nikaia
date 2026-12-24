@@ -182,10 +182,14 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
         placed_at: Option<i64>,
     ) -> Option<String> {
         let unit = &without_foreign(self.units[at as usize], contracts);
+        // A library's copied function reaches what the library does there
+        // (ADR-specialization-1 D9), as the package itself is lowered for it.
+        let mut build = self.build;
+        build.every_item_public |= self.units.iter().any(|unit| unit.copied_from.is_some());
         let body = crate::emit::emit_module_body_at(
             unit,
             &self.those(beside),
-            self.build,
+            build,
             self.provenance,
             contracts,
             &crate::contracts::Ledger::blank(),
@@ -1197,10 +1201,7 @@ impl ComptimeBundleHost for BundleHost {
     }
 
     fn cpu_level(&self) -> String {
-        CPU_LEVEL
-            .lock()
-            .map(|held| held.clone())
-            .unwrap_or_default()
+        cpu_level()
     }
 
     fn cpu_arch(&self) -> String {
@@ -1264,8 +1265,16 @@ static CPU_LEVEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()
 /// this machine's.
 static CPU_ARCH: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// The level `CPU_LEVEL` names, empty for the baseline.
+pub(crate) fn cpu_level() -> String {
+    CPU_LEVEL
+        .lock()
+        .map(|held| held.clone())
+        .unwrap_or_default()
+}
+
 /// The architecture `CPU_ARCH` names, this machine's where it is empty.
-fn cpu_arch() -> String {
+pub(crate) fn cpu_arch() -> String {
     CPU_ARCH
         .lock()
         .ok()

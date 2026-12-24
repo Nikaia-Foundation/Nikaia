@@ -669,7 +669,7 @@ impl EmitState {
 				// **A view handed back out of a parameter that holds views**
 				// (ADR-text-representation-v2 D20).
 				let mut inner_views: Vec[winnow_grammar::Symbol] = []
-				if emit_is_elided(lifetimes) && receiver == null && !has_kept {
+				if emit_is_elided(lifetimes) && !has_declared_by && !has_kept {
 					match ret_type {
 						ty => {
 							if self.carries_a_view(world, ty) && input_empty {
@@ -681,7 +681,7 @@ impl EmitState {
 									}
 									at += 1
 								}
-								if carrying.len() == 1 {
+								if carrying.len() == 1 && receiver == null {
 									let one = carrying[0]
 									let lent = self.emit_fn_lends(world, key, one)
 										&& !self.emit_fn_written_as_view(key, one)
@@ -725,23 +725,38 @@ impl EmitState {
 									// they view, so each is written over the one
 									// `'a` the result is, as one such parameter
 									// is above; elided, rustc cannot tell which
-									// of their lifetimes it is from.
+									// of their lifetimes it is from. **One handed
+									// over beside them too** (#4602): `fn
+									// with<'a>(ps: &[P<'a>], one: P<'a>) ->
+									// Vec<P<'a>>`, unless the result is from one
+									// parameter alone (`source_at`). Structs of
+									// views all handed over are `several_at`'s
+									// below (#1523). A method's `self` holds no
+									// views here, so the result is not from it.
 									let mut all: Vec[winnow_grammar::Symbol] = []
 									let mut names: Vec[String] = []
+									let mut listed = false
+									let mut handed = false
 									for one in carrying {
-										let lent = self.emit_fn_lends(world, key, one)
-											&& !self.emit_fn_written_as_view(key, one)
-										if !args[one].ty.is_view && !args[one].ty.either && lent {
+										let name = emit_text(world, args[one].name)
+										let ty = args[one].ty
+										let lent = self.emit_fn_lends(world, key, one + recv)
+										let owned = !lent && !self.emit_fn_changes(key, name)
+										if !ty.is_view
+											&& !ty.either
+											&& (lent || owned)
+											&& !self.emit_fn_written_as_view(key, one + recv) {
 											all.push(args[one].name)
-											names.push(emit_text(world, args[one].name))
+											names.push(name)
+											listed = listed || lent || !ty.generics.is_empty()
+											handed = handed || owned
 										}
 									}
-									let within = (self.emit_fn_borrows(key) ?? [])
-										.iter()
-										.all(fn(n) {
-											names.contains(n)
-										})
-									if all.len() == carrying.len() && within {
+									let from = self.emit_fn_borrows(key) ?? []
+									let within = from.iter().all(fn(n) { names.contains(n) })
+										&& !(handed && from.len() == 1)
+										&& (receiver == null || from.len() >= 2)
+									if all.len() == carrying.len() && within && listed {
 										inner_views = all
 									}
 								}
@@ -1396,7 +1411,7 @@ impl EmitState {
 							&& runs
 							&& reference.starts_with("&")
 							&& !reference.starts_with("&mut")
-							&& (spelled.starts_with("impl Fn(") || spelled.starts_with("impl for<")) {
+							&& (spelled.starts_with("impl ::core::ops::Fn(") || spelled.starts_with("impl for<")) {
 							let bound = (spelled.strip_prefix("impl ") ?? "").clone()
 							spelled = f"dyn {bound}"
 						}
@@ -1595,9 +1610,9 @@ impl EmitState {
 								body,
 							) {
 								if bounded.contains(": ") {
-									bounded = f"{bounded} + ?Sized"
+									bounded = f"{bounded} + ?::core::marker::Sized"
 								} else {
-									bounded = f"{bounded}: ?Sized"
+									bounded = f"{bounded}: ?::core::marker::Sized"
 								}
 							}
 						declared.push(bounded)
@@ -1633,7 +1648,7 @@ impl EmitState {
 				if !either_first.is_empty() {
 					declared.insert(0, "'e")
 				}
-				walk.either_prelude = either_first.clone()
+				walk.either_prelude = either_first
 
 				// Kap 7.1: `throws` becomes a `Result` over the failure channel.
 				let mut returned: String = ""
@@ -1852,7 +1867,7 @@ impl EmitState {
 				let a_copy = walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone()))
 				let weighed = self.facts.weighed_of(key)
-				let mut clauses: Vec[String] = projected_bounds.clone()
+				let mut clauses: Vec[String] = projected_bounds
 				if !a_copy {
 					for each in weighed {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
@@ -2153,8 +2168,11 @@ impl EmitState {
 					out.push(
 						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
 					)
-					let mut handed = signed.clone()
+					let mut handed = signed
 					handed.push("__here: &nikaia_std::block::Block")
+					// The twin's name is this compiler's too (#4640).
+					out.push("#[allow(non_snake_case)]\n")
+					out.push(pad)
 					if handed.len() > 7 {
 						out.push("#[allow(clippy::too_many_arguments)]\n")
 						out.push(pad)

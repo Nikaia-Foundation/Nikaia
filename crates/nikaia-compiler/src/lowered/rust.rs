@@ -28,28 +28,28 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Rec<'a, 'a1, 'a2, 'a3> {
-    pub what: &'a str,
-    pub name: &'a1 str,
-    pub parts: Vec<Part<'a2, 'a2>>,
-    pub derives: Vec<&'a3 str>,
+pub struct Rec<'a, 'a1, 'a2> {
+    pub what: String,
+    pub name: &'a str,
+    pub parts: Vec<Part<'a1, 'a1>>,
+    pub derives: Vec<&'a2 str>,
 }
-impl<'a, 'a1, 'a2, 'a3> Rec<'a, 'a1, 'a2, 'a3> {
+impl<'a, 'a1, 'a2> Rec<'a, 'a1, 'a2> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Group<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
-    pub what: &'a str,
-    pub name: &'a1 str,
-    pub via: &'a2 str,
-    pub generics: &'a3 str,
-    pub supers: &'a4 str,
+pub struct Group<'a, 'a1, 'a2, 'a3, 'a4> {
+    pub what: String,
+    pub name: &'a str,
+    pub via: &'a1 str,
+    pub generics: &'a2 str,
+    pub supers: &'a3 str,
     pub visible: bool,
-    pub items: Vec<RustItem<'a5>>,
+    pub items: Vec<RustItem<'a4>>,
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Group<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
+impl<'a, 'a1, 'a2, 'a3, 'a4> Group<'a, 'a1, 'a2, 'a3, 'a4> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
@@ -57,8 +57,8 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Group<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RustItem<'a> {
     Fun(Fun<'a, 'a, 'a, 'a, 'a, 'a>),
-    Rec(Rec<'a, 'a, 'a, 'a>),
-    Group(Group<'a, 'a, 'a, 'a, 'a, 'a>),
+    Rec(Rec<'a, 'a, 'a>),
+    Group(Group<'a, 'a, 'a, 'a, 'a>),
     Hidden(Fun<'a, 'a, 'a, 'a, 'a, 'a>),
     Crate(Fun<'a, 'a, 'a, 'a, 'a, 'a>),
     Used(&'a str),
@@ -301,13 +301,13 @@ grammar! {
           | SELF
             -> { }
 
-        rule record -> Rec<'a, 'a, 'a, 'a> =
+        rule record -> Rec<'a, 'a, 'a> =
             ds:attributes PUB STRUCT name:IDENT generics where_clause "{" fs:field_list "}"
-            -> { Rec { what: "struct", name, parts: fs, derives: ds } }
+            -> { Rec { what: String::from("struct"), name, parts: fs, derives: ds } }
           | ds:attributes PUB STRUCT name:IDENT generics tuple_body where_clause ";"
-            -> { Rec { what: "struct", name, parts: Vec::new(), derives: ds } }
+            -> { Rec { what: String::from("struct"), name, parts: Vec::new(), derives: ds } }
           | ds:attributes PUB ENUM name:IDENT generics where_clause "{" vs:variant_list "}"
-            -> { Rec { what: "enum", name, parts: vs, derives: ds } }
+            -> { Rec { what: String::from("enum"), name, parts: vs, derives: ds } }
 
         rule attributes -> Vec<&'a str> =
             all:attribute*
@@ -377,25 +377,25 @@ grammar! {
           | empty
             -> { }
 
-        rule group -> Group<'a, 'a, 'a, 'a, 'a, 'a> =
+        rule group -> Group<'a, 'a, 'a, 'a, 'a> =
             UNSAFE IMPL g:generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}"
-            -> { Group { what: "unsafe impl", name: t, via: v, generics: g, supers: "", visible: true, items } }
+            -> { Group { what: String::from("unsafe impl"), name: t, via: v, generics: g, supers: "", visible: true, items } }
           | UNSAFE IMPL g:generics t:IMPL_TYPE where_clause "{" items:public "}"
-            -> { Group { what: "unsafe impl", name: t, via: "", generics: g, supers: "", visible: true, items } }
+            -> { Group { what: String::from("unsafe impl"), name: t, via: "", generics: g, supers: "", visible: true, items } }
           | IMPL g:generics v:IMPL_TYPE FOR t:IMPL_TYPE where_clause "{" items:exposed "}"
-            -> { Group { what: "impl", name: t, via: v, generics: g, supers: "", visible: true, items } }
+            -> { Group { what: String::from("impl"), name: t, via: v, generics: g, supers: "", visible: true, items } }
           | IMPL g:generics t:IMPL_TYPE where_clause "{" items:public "}"
-            -> { Group { what: "impl", name: t, via: "", generics: g, supers: "", visible: true, items } }
+            -> { Group { what: String::from("impl"), name: t, via: "", generics: g, supers: "", visible: true, items } }
           | PUB TRAIT name:IDENT g:generics s:supertraits where_clause "{" items:exposed "}"
-            -> { Group { what: "trait", name, via: "", generics: g, supers: s, visible: true, items } }
+            -> { Group { what: String::from("trait"), name, via: "", generics: g, supers: s, visible: true, items } }
           | PUB MOD name:IDENT "{" items:public "}"
-            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: true, items } }
+            -> { Group { what: String::from("mod"), name, via: "", generics: "", supers: "", visible: true, items } }
           | PUB MOD name:IDENT ";"
-            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: true, items: Vec::new() } }
+            -> { Group { what: String::from("mod"), name, via: "", generics: "", supers: "", visible: true, items: Vec::new() } }
           | MOD name:IDENT "{" items:public "}"
-            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: false, items } }
+            -> { Group { what: String::from("mod"), name, via: "", generics: "", supers: "", visible: false, items } }
           | MOD name:IDENT ";"
-            -> { Group { what: "mod", name, via: "", generics: "", supers: "", visible: false, items: Vec::new() } }
+            -> { Group { what: String::from("mod"), name, via: "", generics: "", supers: "", visible: false, items: Vec::new() } }
 
         rule generics -> &'a str =
             "<" g:text(ANGLE_INNER) ">"
@@ -719,10 +719,10 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5> Fun<'a, 'a1, 'a2, 'a3, 'a4, 'a5> {
     }
 }
 
-impl<'a, 'a1, 'a2, 'a3> Rec<'a, 'a1, 'a2, 'a3> {
+impl<'a, 'a1, 'a2> Rec<'a, 'a1, 'a2> {
     #[allow(dead_code)]
-    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Rec<'k, 'k, 'k, 'k> {
-        Rec { what: keep.copied(self.what), name: keep.copied(self.name), parts: self.parts.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect(), derives: self.derives.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect() }
+    pub fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> Rec<'k, 'k, 'k> {
+        Rec { what: self.what.clone(), name: keep.copied(self.name), parts: self.parts.iter().map(|__nikaia_one| (*__nikaia_one).__copied(keep)).collect(), derives: self.derives.iter().map(|__nikaia_one| keep.copied(__nikaia_one)).collect() }
     }
 }
 

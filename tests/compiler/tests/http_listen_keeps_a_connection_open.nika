@@ -1,4 +1,4 @@
-// #1526, ADR-326 D9: `http::listen` keeps an HTTP/1.1 connection open for
+// #1526, ADR-http-server-v1 D7: `http::listen` keeps an HTTP/1.1 connection open for
 // the next request. Two requests on one connection are both answered, and two
 // sent in one write are answered in order. A connection that stays quiet for
 // `idle_timeout` is closed without a word. `Connection: close`, and HTTP/1.0

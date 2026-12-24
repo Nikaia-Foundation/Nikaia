@@ -220,9 +220,30 @@ fn check_walked_unsigned_slots(
 	}
 }
 
-/// **The unrolling report** (`--explain`): one line for each function that
-/// walks a parameter's fields, and one for each copy written.
-pub fn check_walked_unrolling(
+/// **What a `T::fields` loop was unrolled to, for the types actually used**
+/// ([ADR-304](../../docs/specification/adr/adr-304.md) D9, D10's
+/// `--comptime`): the information D3's diagnostic carries, on demand instead
+/// of on failure. `facts_of` is the walk's facts of one of the program's
+/// `units` files.
+///
+/// **Every unit and not just the first**: the function may be declared in one
+/// file and called from another, and a report built from one file would say
+/// *nothing calls it* about a function called twice.
+pub fn check_walked_unrolling_report(units: i64, facts_of: fn(i64) -> CheckFacts sync) -> String {
+	let mut walks_fields: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]] = collections::BTreeMap()
+	for at in 0..<units {
+		let found = facts_of(at)
+		walks_fields.extend(found.walks_fields)
+		unrolled.extend(found.unrolled)
+	}
+	return check_walked_unrolling(walks_fields, unrolled)
+}
+
+/// **The lines of the unrolling report**: one for each function that walks a
+/// parameter's fields, and one for each copy written. A function nothing calls
+/// has its own line: no copy is written, so nothing else says it exists.
+fn check_walked_unrolling(
 	walks_fields: ref collections::BTreeMap[String, String],
 	unrolled: ref collections::BTreeMap[(String, String), Vec[FieldContract]],
 ) -> String {
@@ -270,6 +291,7 @@ fn check_walked_written(value: ref Expr, words: ref winnow_grammar::InternerCont
 /// modules it brings into scope, `std`'s modules, and the handles and
 /// functions its `extern` blocks declare.
 fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
+	state.flow.copied_from = world.here.copied_from?.clone() ?? ""
 	for item in world.here.items {
 		match item.node {
 			Item::Grammar(def) => {

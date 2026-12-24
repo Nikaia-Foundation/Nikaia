@@ -32,6 +32,14 @@ fn findings(source: &str) -> Vec<check::Finding> {
         .collect()
 }
 
+/// The report `--comptime` prints for these files (`check_walked.nika`).
+fn unrolling_report(units: &[&nikaia::testing::parser::Parsed], own: &Ledger) -> String {
+    let reads = nikaia::testing::assets::Reads::none();
+    nikaia_compiler::check_walked::check_walked_unrolling_report(units.len() as i64, &mut |at| {
+        check::propagation_against(units[at as usize], units, own, &Ledger::empty(), &reads)
+    })
+}
+
 fn lowered(source: &str) -> String {
     let found = findings(source);
     assert!(found.is_empty(), "a correct program: {found:#?}");
@@ -257,7 +265,7 @@ fn the_report_prints_what_was_unrolled() {
                   }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
-    let report = check::unrolling_report(&[&parsed], &own, &nikaia::testing::assets::Reads::none());
+    let report = unrolling_report(&[&parsed], &own);
 
     assert!(
         report.contains("`describe` unrolled over `User` as `describe__User`")
@@ -334,7 +342,7 @@ fn a_shape_walk_is_unrolled_across_the_files_of_a_package() {
 
     // And the report is one report for the program, whichever file is first.
     for order in [[&declares, &calls], [&calls, &declares]] {
-        let report = check::unrolling_report(&order, &own, &reads);
+        let report = unrolling_report(&order, &own);
         assert!(
             report.contains("`describe` unrolled over `User` as `describe__User`")
                 && report.contains("`describe` unrolled over `Point` as `describe__Point`"),

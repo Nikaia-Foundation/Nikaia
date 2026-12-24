@@ -44,6 +44,8 @@ pub struct EmitContractsBuild {
 	pub crate_root: String,
 	/// The package is offered to Rust (`Build::offered_to_rust`, ADR-393 D1).
 	pub offered_to_rust: bool,
+	/// The file holds what was copied from a library (`ParsedView`, #3583).
+	pub a_copy: bool,
 	/// Every item is `pub`, for the package's own `tests/` programs
 	/// (`Build::every_item_public`, ADR-403 D4).
 	pub every_item_public: bool,
@@ -302,8 +304,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		// **The ensures the prover published** (#2725): the program's own
 		// ledger gets them only after it is lowered.
 		for (name, function) in published_contracts.functions.iter() {
-			let ensures = function.ensures?.clone() ?? []
-			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures) }
+			let ensures = function.ensures
+			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures.clone()) }
 		}
 	}
 	let mut state = EmitState {
@@ -354,6 +356,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		}),
 		crate_root: build.crate_root.clone(),
 		offered_to_rust: build.offered_to_rust,
+		a_copy: build.a_copy,
 		every_item_public: build.every_item_public,
 		environment_untrusted: build.environment_untrusted,
 		kani: kani,

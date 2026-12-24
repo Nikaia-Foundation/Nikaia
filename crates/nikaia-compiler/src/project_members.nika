@@ -276,10 +276,9 @@ fn project_members_packages_in[H: ProjectMembersHost](
 		// **Its own keys**, so its `use` lines are read the way its own
 		// build would read them (ADR-286 D21).
 		// A Rust crate among them under the name a call writes it by.
-		let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().map(fn(x) {
-			x.clone()
-		}).collect()
-		reachable.extend(dependency.foreign.clone())
+		let mut reachable: collections::BTreeSet[String] = dependency.keys.iter().chain(
+			dependency.foreign.iter(),
+		).map(fn(x) { x.clone() }).collect()
 		// And the official packages it takes in by a `use` (ADR-338 D3).
 		reachable.extend(project_members_taken_in(dependency, root, host).iter().map(fn(pair) {
 			pair.0.clone()
@@ -1203,7 +1202,7 @@ fn project_members_sources_that_moved[H: ProjectMembersForeignHost](
 	if ledger.sources.is_empty() {
 		return []
 	}
-	let crate_root = host.crate_root(root, name.clone()) ?? return []
+	let crate_root = host.crate_root(root, name) ?? return []
 	let mut out: Vec[String] = []
 	for (file, recorded) in ledger.sources {
 		// **A file that cannot be read is not a file that moved.** A

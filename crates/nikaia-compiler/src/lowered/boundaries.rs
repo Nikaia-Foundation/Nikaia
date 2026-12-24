@@ -52,8 +52,8 @@ pub(crate) fn the_boundary(on_the_line: Option<&str>, source: &str, boundaries: 
     let mut in_the_file: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in 0..boundaries.len() as i64 {
         let called = format!("{}::", unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) }.word);
-        if on_the_line.is_some() && line.contains(AsRef::<str>::as_ref(&called)) { return at; }
-        if source.contains(AsRef::<str>::as_ref(&called)) { in_the_file.push_in(at, nikaia_std::block::place::Block); }
+        if on_the_line.is_some() && line.contains(::core::convert::AsRef::<str>::as_ref(&called)) { return at; }
+        if source.contains(::core::convert::AsRef::<str>::as_ref(&called)) { in_the_file.push_in(at, nikaia_std::block::place::Block); }
     }
     for at in in_the_file.iter() {
         let at = *at;

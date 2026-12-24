@@ -20,7 +20,7 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
 	let ours = process::command(
-		nikaia.clone(),
+		nikaia,
 		["run", "tools/self-hosting.nika", "--", "--share"],
 	).dir(repo).run()
 	let python = process::command("python3", ["scripts/self_hosting.py", "--share"]).dir(repo).run()

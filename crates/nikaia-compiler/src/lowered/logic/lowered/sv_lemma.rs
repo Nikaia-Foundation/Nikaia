@@ -148,7 +148,7 @@ pub(crate) fn sv_lemma_formula(arena: &mut TermArena, defs: &[SvNl], l: &SvLemma
             let on = arena.and(vec![low, high]);
             return Some(arena.or(vec![off, on]));
         }
-        let is = match sv_la(arena, "=", &match sv_lin_sub(&r, &sv_lin_var(&nikaia_std::block::Text::from(m.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let is = match sv_la(arena, "=", &match sv_lin_sub(&r, &sv_lin_var(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let low = match sv_lv(arena, ">=", m, &zero) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let high = match sv_lv(arena, "<=", m, &top) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let on = arena.and(vec![is, low, high]);
@@ -199,14 +199,14 @@ pub(crate) fn sv_nl_value(t: &SvNl, values: &collections::BTreeMap<String, SvRat
     if t.op == "*" {
         return match sv_rat_mul(&a, &b) {
             None => SvNlValue::Overflow,
-            Some(r) => SvNlValue::Value(r.clone()),
+            Some(r) => SvNlValue::Value(r),
         };
     }
     if t.op == "/" {
         if b.num == 0 { return SvNlValue::Free; }
         return match sv_rat_div(&a, &b) {
             None => SvNlValue::Overflow,
-            Some(r) => SvNlValue::Value(r.clone()),
+            Some(r) => SvNlValue::Value(r),
         };
     }
     if t.op == "div" || t.op == "mod" {

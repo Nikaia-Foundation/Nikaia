@@ -47,7 +47,7 @@ fn main() throws {
     let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
     sh(tmp.path().to_text(), f"git init -q -b develop work; cd work; {id}; git -C '{repo}' archive HEAD {inputs} | tar -x; python3 scripts/badges.py >/dev/null; git add -A; git commit -q -m base")
     sh(work.path().to_text(), "ls -S crates/nikaia/src/*.rs | head -1 > ../big; rm $(cat ../big)")
-    step(nikaia.clone(), repo.clone(), work, "unstaged deletion")
+    step(nikaia, repo, work, "unstaged deletion")
     sh(work.path().to_text(), "git add -A crates/nikaia/src; git commit -q -m 'delete the largest'")
-    step(nikaia.clone(), repo.clone(), work, "committed deletion")
+    step(nikaia, repo, work, "committed deletion")
 }

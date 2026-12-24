@@ -6,7 +6,7 @@
 **Supersedes / Related:**
 [ADR-async-v7](adr-async-v7.md) D1, D2, D4, D15 (a stepper is one more `async` option; its tasks are an ordinary group and keep every rule of it), D21 (failures of a tick are reported, never dropped), D45 (suspended for a stepper's tasks: they never go to the pool);
 [ADR-313](adr-313.md) D2 (`time::sleep` stays in `std::time`, not in the prelude; so do `time::Clock` and the real clock);
-[ADR-touch-kinds-v1](adr-touch-kinds-v1.md) (a read of the real clock touches `clock read`; a read of a game clock touches only the clock value);
+[ADR-touch-kinds-v2](adr-touch-kinds-v2.md) (a read of the real clock touches `clock read`; a read of a game clock touches only the clock value);
 [ADR-platform-layer-v1](adr-platform-layer-v1.md) (the one Rust part: polling a stepper's ready tasks once and reporting)
 
 ## 1. Question

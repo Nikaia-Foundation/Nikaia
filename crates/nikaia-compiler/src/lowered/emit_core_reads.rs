@@ -260,7 +260,7 @@ impl EmitState {
         };
         let callee = match call_callee_name(world.words, world.aliases, call) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let borrows = contract.borrows.copy_owned();
+        let borrows = &contract.borrows;
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -440,7 +440,7 @@ impl EmitState {
                 Expr::Variable(name, _) => { let name = *name; format!("{}.{}", emit_text(world, name), emit_text(world, method)) },
                 _ => emit_text(world, method),
             };
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", named, named), at: Some(flow.statement) }, &"emit_core_a_field_call"));
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda calls `{}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{}` outside the lambda and pass in the value.", named, named), at: flow.refused_at() }, &"emit_core_a_field_call"));
         }
         out.push("(");
         if reached { out.push("__nikaia_it"); } else { self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)?; }
@@ -712,7 +712,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_select<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arms: &[SelectArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let count = arms.len() as i64;
-        if count < 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("A `select` needs at least two arms to choose between."), at: Some(flow.statement) }, &"emit_core_select")); }
+        if count < 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("A `select` needs at least two arms to choose between."), at: flow.refused_at() }, &"emit_core_select")); }
         let mut any_fails = false;
         let values = emit_arm_values(arms);
         for arm in arms.iter() { if self.branch_can_fail(world, arm.at as i64, &arm.value) { any_fails = true; } }
@@ -728,7 +728,7 @@ impl EmitState {
             out.push(&emit_race_before(count, task, false, &inner));
             out.push("async { ");
             let inside = EmitFlow { can_throw: fallible, statement: arm.at as i64, ..EmitFlow::plain() };
-            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
+            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
             if fallible { out.push(&format!("Ok::<_, {}>(", channel)); }
             self.emit_expr(world, walk, out, host, &arm.value, depth + 1, inside, &inside_scope)?;
             if fallible { out.push(")"); }
@@ -769,9 +769,9 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_race<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, expr: &Expr, arms: &[SelectArm], policy: Option<&Expr>, within: Option<&Expr>, limit: Option<&Expr>, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let count = arms.len() as i64;
-        if count < 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("An `async(race)` block needs at least two tasks to race."), at: Some(flow.statement) }, &"emit_core_race")); }
+        if count < 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("An `async(race)` block needs at least two tasks to race."), at: flow.refused_at() }, &"emit_core_race")); }
         let id = id_of(expr) as i64;
-        if policy.is_some() && !self.facts.race_first_ok.contains(&id) && !emit_race_first_ends(world, std::convert::identity(policy)) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`."), at: Some(flow.statement) }, &"emit_core_race")); }
+        if policy.is_some() && !self.facts.race_first_ok.contains(&id) && !emit_race_first_ends(world, std::convert::identity(policy)) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`."), at: flow.refused_at() }, &"emit_core_race")); }
         let gives = self.facts.race_values.contains(&id);
         let first_ok = self.facts.race_first_ok.contains(&id);
         let mut any_fails = false;
@@ -779,7 +779,7 @@ impl EmitState {
         for arm in arms.iter() { if self.branch_can_fail(world, arm.at as i64, &arm.value) { any_fails = true; } }
         let ok_race = first_ok && any_fails;
         let deadline = self.emit_async_deadline(world, walk, host, within, depth, &flow, scope)?;
-        if deadline != "" && !flow.can_throw && !flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(race, within: d)` ends with `task::TimedOut` on running out, which the function must be able to throw."), at: Some(flow.statement) }, &"emit_core_race")); }
+        if deadline != "" && !flow.can_throw && !flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(race, within: d)` ends with `task::TimedOut` on running out, which the function must be able to throw."), at: flow.refused_at() }, &"emit_core_race")); }
         let cap = self.emit_async_option(world, walk, host, limit, depth, &flow, scope)?;
         let fallible = ok_race || (flow.can_throw || flow.handled_here) && any_fails || deadline != "" && flow.handled_here;
         let mut channel = nikaia_std::block::Text::from(scope.channel.to_string());
@@ -800,7 +800,7 @@ impl EmitState {
             out.push("async { ");
             if cap != "" { out.push("let _nikaia_place = __nikaia_race_gate.place().await; "); }
             let inside = EmitFlow { can_throw: fallible, statement: arm.at as i64, ..EmitFlow::plain() };
-            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
+            let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), fails_with: if channel == scope.channel { scope.fails_with.copy_owned() } else { vec![] }, ..EmitScope::plain() };
             if fallible { out.push(&format!("Ok::<_, {}>(", channel)); }
             let st = out.mark();
             self.emit_expr(world, walk, out, host, &arm.value, depth + 1, inside, &inside_scope)?;
@@ -826,8 +826,8 @@ impl EmitState {
                 let mut all: Vec<String> = vec![String::from("task::AllFailed")];
                 if deadline != "" { all.push(String::from("task::TimedOut")); }
                 let outer = self.channel_of(world, &all, true, "'_", "'static", false);
-                out.push(&format!("{}Err(__nikaia_all) => Err(<{} as From<nikaia_std::task::AllFailed>>::from({})),\n", inner, outer, failed));
-            } else { out.push(&format!("{}Err(__nikaia_all) => {{ let __nikaia_never: Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({}); match __nikaia_never? {{}} }}\n", inner, failed)); }
+                out.push(&format!("{}Err(__nikaia_all) => Err(<{} as ::core::convert::From<nikaia_std::task::AllFailed>>::from({})),\n", inner, outer, failed));
+            } else { out.push(&format!("{}Err(__nikaia_all) => {{ let __nikaia_never: ::core::result::Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({}); match __nikaia_never? {{}} }}\n", inner, failed)); }
         }
         out.push(&format!("{}}}", pad));
         if deadline != "" { if flow.handled_here { out.push(&format!(" }}){}", emit_async_pause(&walk))); } else { out.push(&format!(") }}){}{}?", emit_async_pause(&walk), emit_async_settle(&walk))); } }

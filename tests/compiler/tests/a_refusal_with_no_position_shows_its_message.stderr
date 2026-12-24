@@ -1,0 +1,1 @@
+error: `dsl sql { … }` has no `:name` holes, and `sql` isn't a language the compiler knows. Add `:name` holes for the parameters, or use `dsl html`.

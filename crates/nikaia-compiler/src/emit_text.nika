@@ -59,9 +59,9 @@ fn rust_format_escape(text: String) -> String {
 				}
 			}
 		} else if c == '{' {
-			out.push_str("{{")
+			out.push_str(f"{{{{")
 		} else if c == '}' {
-			out.push_str("}}")
+			out.push_str(f"}}}}")
 		} else {
 			out.push(c)
 		}

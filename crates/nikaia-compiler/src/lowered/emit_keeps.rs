@@ -144,7 +144,7 @@ impl EmitState {
                     let held = self.held_type_counted(walk, &stream.counting);
                     return Some(match value {
                         Expr::Coalesce { .. } => held,
-                        _ => format!("Option<{}>", held),
+                        _ => format!("{}<{}>", self.rust_option(), held),
                     });
                 }
             }

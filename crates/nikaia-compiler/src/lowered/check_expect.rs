@@ -88,7 +88,7 @@ impl CheckState {
     pub(crate) fn floats_beyond_f32(&mut self, value: &Expr, want: &Ty, span: &Span) { if check_floats_beyond_f32(value, want) { self.findings.push(check_refusal("NK1116", span, String::from("This number is beyond the range of an `f32`."), vec![String::from("An `f32` holds finite values up to about 3.4e38 either side of zero.")], Some(String::from("Keep it an `f64`, or write a number within the `f32` range.")))); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn expect_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, span: &Span, what: &str, message: &mut dyn FnMut(&str, &str) -> String) {
+    pub(crate) fn expect_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, span: &Span, what: &str, message: &mut dyn ::core::ops::FnMut(&str, &str) -> String) {
         let narrowed: Option<Ty> = self.kind_narrowed(want);
         if narrowed.is_some() {
             self.a_value_takes_the_arms_type(want);
@@ -123,7 +123,7 @@ impl CheckState {
         let want_text = want.text();
         let mut said: String = message(&found_text, &want_text);
         let mut help: String = way_out_of_a_mismatch(found, want);
-        if what == "catch" && ::core::convert::identity(match (AsRef::<str>::as_ref(&(help)), AsRef::<str>::as_ref(&(found_text)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("`.").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix(", or change the declaration to `")).is_some() }) { help = format!("Hand back a `{}`, or `null` to make the value a `{}?` (Part I 7.1).", want_text, want_text); }
+        if what == "catch" && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(help)), ::core::convert::AsRef::<str>::as_ref(&(found_text)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("`.").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix(", or change the declaration to `")).is_some() }) { help = format!("Hand back a `{}`, or `null` to make the value a `{}?` (Part I 7.1).", want_text, want_text); }
         if !members.is_empty() {
             nikaia_std::search::replace_in(&mut said, &format!("`{}`", found_text), &format!("an error, one of {}", members_named(&members)));
             help = String::from("Take it apart first: `match error { … }`, and use what each arm binds.");
@@ -246,7 +246,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn expect_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: Option<&Expr>, keeper: &str, span: &Span, what: &str, message: &mut impl FnMut(&str, &str) -> String) {
+    pub(crate) fn expect_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: Option<&Expr>, keeper: &str, span: &Span, what: &str, message: &mut impl ::core::ops::FnMut(&str, &str) -> String) {
         if value.is_some() {
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             if check_float_literal_fits(given, want) {

@@ -109,9 +109,9 @@ pub fn source_package(origin: &SourceOrigin) -> BuildValue { BuildValue::Constan
 
 pub fn source_field(constructor: &str, parts: &[BuildValue], name: &str) -> Option<BuildValue> {
     let fields: Vec<&'static str> = if constructor == SOURCE_PLACE_NEW { vec!["file", "line", "column", "function", "module", "package"] } else if constructor == SOURCE_PACKAGE_NEW { vec!["name", "version"] } else { return None; };
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, field) = __nikaia_item; 
-        if AsRef::<str>::as_ref(&(field)) == AsRef::<str>::as_ref(&(name)) {
+        if ::core::convert::AsRef::<str>::as_ref(&(field)) == ::core::convert::AsRef::<str>::as_ref(&(name)) {
             return match parts.get(nikaia_std::count::of(at)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,

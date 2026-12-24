@@ -22,7 +22,7 @@ impl CheckState {
                 Item::Trait { name, generics, .. } => {
                     let name = *name;
                     if world.here.text(name) != bound { continue; }
-                    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, g) = __nikaia_item; 
                         if at < args.len() as i64 { out.insert(world.here.text(g.name), (*(&args[nikaia_std::index::at(at)])).clone()); }
                     } } } }
@@ -32,7 +32,7 @@ impl CheckState {
             }
         }
         let params = match *nikaia_std::index::get(&world.own.trait_params, bound) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.trait_params, bound) { Some(__nikaia_value) => __nikaia_value, None => return out } };
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
             let (name, _) = param;
             if at < args.len() as i64 { out.insert(nikaia_std::block::Text::from(name.to_string()), (*(&args[nikaia_std::index::at(at)])).clone()); }
@@ -234,15 +234,15 @@ impl CheckState {
             return a_nonempty(&contract.fields);
         }
         let suffix = format!("::{}", name);
-        for (entry_name, entry_value) in world.library.types.iter() { if entry_name == name || entry_name.ends_with(AsRef::<str>::as_ref(&suffix)) { return a_nonempty(&entry_value.fields); } }
+        for (entry_name, entry_value) in world.library.types.iter() { if entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return a_nonempty(&entry_value.fields); } }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn iterates_fallibly(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         let suffix = format!("::{}", name);
-        for (entry_name, entry_value) in world.own.types.iter() { if (entry_name == name || entry_name.ends_with(AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
-        for (entry_name, entry_value) in world.library.types.iter() { if (entry_name == name || entry_name.ends_with(AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
+        for (entry_name, entry_value) in world.own.types.iter() { if (entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
+        for (entry_name, entry_value) in world.library.types.iter() { if (entry_name == name || entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && entry_value.iterates_fallibly { return true; } }
         false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

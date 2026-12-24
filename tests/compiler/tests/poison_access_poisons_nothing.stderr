@@ -1,0 +1,2 @@
+tests/poison_access_poisons_nothing.nika:5: a task stopped: while reading
+tests/poison_access_poisons_nothing.nika:13: a task stopped: while reading both

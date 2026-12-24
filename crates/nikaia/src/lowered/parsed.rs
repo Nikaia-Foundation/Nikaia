@@ -23,6 +23,8 @@ pub struct Parsed {
     pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)>>,
     pub(crate) bounds_beside: lock::Once<compiler::BoundsBeside>,
     pub(crate) next_id: nikaia_std::lock::Crossing<u32>,
+    pub typed_rules: Option<std::sync::Arc<parser::TypedRules>>,
+    pub copied_from: Option<String>,
     pub expr_spans: collections::BTreeMap<u32, compiler::Span>,
     pub weights: collections::BTreeMap<i64, bool>,
     pub origin: compiler::SourceOrigin,
@@ -54,7 +56,15 @@ impl Parsed {
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_> { compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: (self.package).as_deref(), spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights, origin: &self.origin } }
+    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_> {
+        compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: match self.package.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights, origin: &self.origin, copied_from: match self.copied_from.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn written_ty(&self, ty: &compiler::Type) -> compiler::Ty { compiler::written_ty(&self.interner, &self.aliases, ty) }

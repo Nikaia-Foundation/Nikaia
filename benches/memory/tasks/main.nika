@@ -1,0 +1,59 @@
+// Values that cross tasks: a table of names built on the main task, read by
+// 64 parts of a `par_iter` walk. Each part makes its own list of labels from
+// the table, a new string each, and hands back their total size; the table
+// is shared by every part, the labels stay in the part that made them. The
+// argument is the number of labels, 1000000 if left out.
+//
+//     nikaia run main.nika -- 100000
+//     64 parts, 1117495 bytes
+
+use std::cli
+use std::text
+
+fn next(mut state: u64) -> u64 {
+	state = state.wrapping_add(0x9E3779B97F4A7C15)
+	let mut z = state
+	z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9)
+	z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB)
+	return z ^ (z >> 31)
+}
+
+fn part(k: i64, each: i64, names: ref Vec[String]) -> i64 {
+	let mut labels: Vec[String] = []
+	let mut state = k as u64
+	let mut i = 0
+	while i < each {
+		state = next(state)
+		let name = names[(state % 1000) as i64]
+		labels.push(f"{name}-{i}")
+		i += 1
+	}
+	let mut bytes = 0
+	for l in labels.iter() {
+		bytes += l.bytes.len() as i64
+	}
+	return bytes
+}
+
+fn main() throws {
+	let n = text::parse_i64(cli::args().nth(1) ?? "1000000") ?? 1000000
+	let mut names: Vec[String] = []
+	let mut i = 0
+	while i < 1000 {
+		names.push(f"name{i}")
+		i += 1
+	}
+	let mut ks: Vec[i64] = []
+	let mut k = 0
+	while k < 64 {
+		ks.push(k)
+		k += 1
+	}
+	let each = n / 64
+	let sizes: Vec[i64] = ks.par_iter().map(fn(k) { part(k, each, names) }).collect()
+	let mut total = 0
+	for s in sizes.iter() {
+		total += s
+	}
+	println(f"{sizes.len()} parts, {total} bytes")
+}

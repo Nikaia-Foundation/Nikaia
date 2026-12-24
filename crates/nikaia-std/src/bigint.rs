@@ -652,10 +652,10 @@ impl BigInt {
         if order < 0 { Ordering::Less } else if order > 0 { Ordering::Greater } else { Ordering::Equal }
     }
 }
-impl PartialOrd for BigInt {
+impl ::core::cmp::PartialOrd for BigInt {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> { Some(std::cmp::Ord::cmp(self, other)) }
 }
-impl Ord for BigInt {
+impl ::core::cmp::Ord for BigInt {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering { BigInt::compare(self, other) }
 }
 

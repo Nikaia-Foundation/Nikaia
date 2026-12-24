@@ -30,7 +30,7 @@ pub(crate) fn check_handed_follow(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_closed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, closed: &mut collections::BTreeSet<String>) {
+pub(crate) fn check_handed_closed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, closed: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, is_public, is_extern, .. } => {
@@ -57,11 +57,11 @@ pub(crate) fn check_handed_closed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_handed_valued_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, valued: &mut collections::BTreeSet<String>) { for item in view.items.iter() { check_handed_valued(view, &item.node, closed, valued); } }
+pub(crate) fn check_handed_valued_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, valued: &mut collections::BTreeSet<String>) { for item in view.items.iter() { check_handed_valued(view, &item.node, closed, valued); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_seed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn check_handed_seed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { .. } => { check_handed_seed(view, &item.node, None, closed, held); },
@@ -73,7 +73,7 @@ pub(crate) fn check_handed_seed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_round_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
+pub(crate) fn check_handed_round_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     for item in view.items.iter() {
         match &item.node {
@@ -87,7 +87,7 @@ pub(crate) fn check_handed_round_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>, target: Option<&str>) -> String {
+pub(crate) fn check_handed_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, name: Option<winnow_grammar::Symbol>, target: Option<&str>) -> String {
     let mut own_name: String = String::from("new");
     match name {
         Some(sym) => { own_name = view.text(sym); },
@@ -103,7 +103,7 @@ pub(crate) fn check_handed_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_params(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> Vec<String> {
+pub(crate) fn check_handed_params(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match item {
         Item::Fn { receiver, args, .. } => {
@@ -117,7 +117,7 @@ pub(crate) fn check_handed_params(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_valued(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, closed: &collections::BTreeSet<String>, valued: &mut collections::BTreeSet<String>) {
+pub(crate) fn check_handed_valued(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, closed: &collections::BTreeSet<String>, valued: &mut collections::BTreeSet<String>) {
     match item {
         Item::Fn { body, .. } => { check_handed_valued_block(view, body, closed, valued); },
         Item::Impl { methods, .. } => { for method in methods.iter() { check_handed_valued(view, &method.node, closed, valued); } },
@@ -127,7 +127,7 @@ pub(crate) fn check_handed_valued(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_valued_block(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, closed: &collections::BTreeSet<String>, valued: &mut collections::BTreeSet<String>) {
+pub(crate) fn check_handed_valued_block(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, closed: &collections::BTreeSet<String>, valued: &mut collections::BTreeSet<String>) {
     for stmt in block.stmts.iter() {
         let exprs = check_visit_stmt(&stmt.node);
         let mut called: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -159,7 +159,7 @@ pub(crate) fn check_handed_valued_block(view: &ParsedView<'_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_handed_seed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn check_handed_seed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) {
     match item {
         Item::Fn { name, is_public, .. } => {
             let is_public = *is_public; let name = *name;
@@ -175,7 +175,7 @@ pub(crate) fn check_handed_seed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_handed_round(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
+pub(crate) fn check_handed_round(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     match item {
         Item::Fn { name, body, .. } => {
             let name = *name;
@@ -216,7 +216,7 @@ pub(crate) fn check_handed_insert(held: &mut collections::BTreeMap<String, Strin
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: winnow_grammar::Symbol, number: u32, held: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: winnow_grammar::Symbol, number: u32, held: &collections::BTreeMap<String, String>) -> Option<String> {
     let at = match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &format!("@{}", number))))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -233,7 +233,7 @@ pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_mark(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, exprs: &[&Expr], state: &collections::BTreeMap<String, String>, held: &mut collections::BTreeMap<String, String>) -> bool {
+pub(crate) fn check_handed_mark(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, exprs: &[&Expr], state: &collections::BTreeMap<String, String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     for expr in exprs.iter() {
         let expr = *expr;
@@ -265,7 +265,7 @@ pub(crate) fn check_handed_bind(state: &mut collections::BTreeMap<String, String
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, block: &Block, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>, state: &mut collections::BTreeMap<String, String>) -> bool {
+pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, block: &Block, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>, state: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     let outer = state.copy_owned();
     let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -400,7 +400,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, expr: &Expr, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
+pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, expr: &Expr, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     match expr {
         Expr::Call { func, args, .. } => {
@@ -427,7 +427,7 @@ pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
                 if check_handed_defines(world, view, &named) { only = Some(named); }
             }
             for callee in closed.iter() {
-                if !::core::convert::identity(match (AsRef::<str>::as_ref(&(callee)), AsRef::<str>::as_ref(&(word)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { continue; }
+                if !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(word)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { continue; }
                 if only.is_some() && *callee != nikaia_std::index::or(only.as_deref(), || "") { continue; }
                 let params = check_handed_params_of(world, view, callee);
                 let skip: i64 = if !params.is_empty() && *unsafe { nikaia_std::proven::read(&params, (0) as usize) } == "self" { 1 } else { 0 };
@@ -448,7 +448,7 @@ pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_owner(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: &Expr) -> Option<String> {
+pub(crate) fn check_handed_owner(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: &Expr) -> Option<String> {
     match receiver {
         Expr::StructLit { name, .. } => { let name = *name; return Some(view.text(name)); },
         Expr::Variable(name, _) => {
@@ -468,7 +468,7 @@ pub(crate) fn check_handed_owner(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_handed_defines(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> bool {
+pub(crate) fn check_handed_defines(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> bool {
     if check_handed_params_in(view, named).is_some() { return true; }
     for unit in world.beside.iter() { if check_handed_params_in(unit, named).is_some() { return true; } }
     false
@@ -476,7 +476,7 @@ pub(crate) fn check_handed_defines(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_typed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str) -> Option<String> {
+pub(crate) fn check_handed_typed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name: own, .. } => {
@@ -503,7 +503,7 @@ pub(crate) fn check_handed_typed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_handed_typed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, name: &str) -> Option<String> {
+pub(crate) fn check_handed_typed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, name: &str) -> Option<String> {
     let mut found: Vec<String> = vec![];
     match item {
         Item::Fn { args, body, .. } => {
@@ -519,14 +519,14 @@ pub(crate) fn check_handed_typed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_type_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> Option<String> {
+pub(crate) fn check_handed_type_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> Option<String> {
     if ty.is_tuple || ty.is_nullable || (*ty.code).is_some() || !ty.generics.is_empty() { return None; }
     Some(view.text(ty.name))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_typed_block(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, name: &str, found: &mut Vec<String>) -> bool {
+pub(crate) fn check_handed_typed_block(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, name: &str, found: &mut Vec<String>) -> bool {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, ty, value, .. } => {
@@ -577,7 +577,7 @@ pub(crate) fn check_handed_typed_block(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_handed_callee(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
+pub(crate) fn check_handed_callee(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(view.text(name)) },
         Expr::Path(segments, _) => {
@@ -595,7 +595,7 @@ pub(crate) fn check_handed_callee(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_handed_params_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str) -> Vec<String> {
+pub(crate) fn check_handed_params_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &str) -> Vec<String> {
     let mine = check_handed_params_in(view, callee);
     if mine.is_some() { return nikaia_std::index::or(mine, || vec![].into()); }
     for unit in world.beside.iter() {
@@ -607,7 +607,7 @@ pub(crate) fn check_handed_params_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_params_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str) -> Option<Vec<String>> {
+pub(crate) fn check_handed_params_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &str) -> Option<Vec<String>> {
     for item in unit.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
@@ -633,7 +633,7 @@ pub(crate) fn check_handed_params_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_root(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+pub(crate) fn check_handed_root(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
     match place {
         Expr::Variable(name, _) => { let name = *name; Some(view.text(name)) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_handed_root(view, base) },
@@ -644,7 +644,7 @@ pub(crate) fn check_handed_root(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_carries(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, expr: &Expr, held: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn check_handed_carries(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, expr: &Expr, held: &collections::BTreeMap<String, String>) -> Option<String> {
     match expr {
         Expr::Variable(name, id) => { let id = *id; let name = *name; return check_handed_holds(view, key, name, id.get(), held); },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return check_handed_carries(world, view, key, base, held); },
@@ -682,7 +682,7 @@ pub(crate) fn check_handed_carries(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let word = view.text(method);
             let mut own = false;
-            for (name, contract) in world.own.functions.iter() { if !contract.described && ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(word)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { own = true; } }
+            for (name, contract) in world.own.functions.iter() { if !contract.described && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(name)), ::core::convert::AsRef::<str>::as_ref(&(word)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { own = true; } }
             if !own { return None; }
             let origin = check_handed_carries(world, view, key, receiver, held);
             if origin.is_some() { return std::convert::identity(origin); }
@@ -703,7 +703,7 @@ pub(crate) fn check_handed_carries(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_carries_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, block: &Block, held: &collections::BTreeMap<String, String>) -> Option<String> {
+pub(crate) fn check_handed_carries_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, block: &Block, held: &collections::BTreeMap<String, String>) -> Option<String> {
     let count = block.stmts.len() as i64;
     if count == 0 { return None; }
     match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
@@ -741,7 +741,7 @@ pub(crate) fn check_handed_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_pattern_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
+pub(crate) fn check_handed_pattern_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match pattern {
         MatchPattern::Path(segments) => { if segments.len() == 1 { out.push(view.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })); } },
@@ -753,5 +753,252 @@ pub(crate) fn check_handed_pattern_names(view: &ParsedView<'_, '_, '_, '_, '_, '
         _ => { },
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_handed_c_owned(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    let mut released: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let mut grown: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Extern { declarations, .. } => {
+                for declared in declarations.iter() {
+                    let release = match declared.node.ret_released { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let name = world.here.text(declared.node.name);
+                    if declared.node.ret_grown.is_some() { grown.insert(nikaia_std::block::Text::from(name.to_string())); }
+                    released.insert(name, nikaia_std::block::Text::from(world.here.text(release).to_string()));
+                }
+            },
+            _ => { },
+        }
+    }
+    if released.is_empty() { return; }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { body, .. } => { check_handed_c_owned_in(state, world, &released, &grown, body, &item.span); },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { body, .. } => { check_handed_c_owned_in(state, world, &released, &grown, body, &method.span); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn check_handed_c_origin(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            match func {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    let called = world.here.text(name);
+                    if released.contains_key(nikaia_std::index::as_text(&called)) { return Some(called); }
+                },
+                _ => { },
+            }
+        },
+        Expr::Variable(name, _) => {
+            let name = *name;
+            return match owned.get(nikaia_std::index::as_text(&(world.here.text(name)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+        },
+        Expr::Unsafe(inner, _) => { return check_handed_c_tail(world, released, owned, inner); },
+        Expr::Block(inner, _) => { return check_handed_c_tail(world, released, owned, inner); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return check_handed_c_origin(world, released, owned, inner); },
+        Expr::Coalesce { value, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            return check_handed_c_origin(world, released, owned, value);
+        },
+        _ => { },
+    }
+    None
+}
+
+pub(crate) fn check_handed_c_tail(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, block: &Block) -> Option<String> {
+    let count = block.stmts.len() as i64;
+    if count == 0 { return None; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
+        Stmt::Expr(value) => check_handed_c_origin(world, released, owned, value),
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_handed_c_lets(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &mut collections::BTreeMap<String, String>, block: &Block) {
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, value, .. } => {
+                if names.len() == 1 {
+                    let origin = check_handed_c_origin(world, released, &owned, value);
+                    if origin.is_some() { owned.insert(world.here.text(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), match origin { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+                }
+            },
+            Stmt::For { body, .. } => { check_handed_c_lets(world, released, owned, body); },
+            Stmt::While { body, .. } => { check_handed_c_lets(world, released, owned, body); },
+            _ => { },
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, grown: &collections::BTreeSet<String>, body: &Block, span: &Span) {
+    let mut owned: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    check_handed_c_lets(world, released, &mut owned, body);
+    let visited = visited_in_block(body);
+    for each in visited.iter() {
+        let each = *each;
+        match each {
+            Expr::Block(inner, _) => { check_handed_c_lets(world, released, &mut owned, inner); },
+            Expr::Unsafe(inner, _) => { check_handed_c_lets(world, released, &mut owned, inner); },
+            Expr::If { then_branch, else_branch, .. } => {
+                check_handed_c_lets(world, released, &mut owned, then_branch);
+                match else_branch {
+                    None => { },
+                    Some(other) => { check_handed_c_lets(world, released, &mut owned, other); },
+                }
+            },
+            _ => { },
+        }
+    }
+    for each in visited.iter() {
+        let each = *each;
+        match each {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                let called = world.words.resolve(method);
+                match receiver {
+                    Expr::Variable(name, _) => {
+                        let name = *name;
+                        let origin = owned.get(nikaia_std::index::as_text(&(world.here.text(name))));
+                        if origin.is_some() && !grown.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(origin, || "")))) && check_handed_c_grows(called) { check_handed_c_cannot_grow(state, world, receiver, nikaia_std::index::or(origin, || ""), nikaia_std::index::or(*nikaia_std::index::get(&released, nikaia_std::index::or(origin, || "")), || ""), called, span); }
+                    },
+                    _ => { },
+                }
+                for arg in args.iter() { check_handed_c_lost(state, world, released, &owned, arg, &format!("into `{}`'s argument", called), "A method's parameter may keep what it is handed, past where the compiler follows the list.", span); }
+            },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let callee = match func {
+                    Expr::Variable(name, _) => { let name = *name; world.here.text(name) },
+                    _ => String::from(""),
+                };
+                if released.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
+                let mut at: i64 = 0;
+                for arg in args.iter() {
+                    let parameter = check_handed_c_parameter(world, &callee, at);
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                    match parameter {
+                        None => { check_handed_c_lost(state, world, released, &owned, arg, &format!("into `{}`", callee), &format!("`{}` is no function of this file, so the compiler doesn't see what it does with the list.", callee), span); },
+                        Some(found) => {
+                            let (named, public, lent) = found;
+                            if lent { continue; }
+                            let why = if public { format!("`{}` is `pub`: its callers outside the package hand it lists the compiler never sees, so its parameter `{}` can't give back C's memory where it ends.", callee, named) } else { format!("The compiler follows such a list through the locals of the function that called the declaration and the parameters it lends it to, not yet into a parameter that keeps it, as `{}`'s `{}` does.", callee, named) };
+                            let into = if public { format!("into `pub fn {}`'s parameter `{}`", callee, named) } else { format!("into `{}`'s parameter `{}`", callee, named) };
+                            check_handed_c_lost(state, world, released, &owned, arg, &into, &why, span);
+                        },
+                    }
+                }
+            },
+            Expr::StructLit { fields, .. } => {
+                for field in fields.iter() {
+                    match &field.value {
+                        None => {
+                            let shorthand = Expr::Variable(field.name, node_id::NodeId::fresh());
+                            check_handed_c_lost(state, world, released, &owned, &shorthand, "into a field", "A field holds the list past where the compiler follows it.", span);
+                        },
+                        Some(given) => { check_handed_c_lost(state, world, released, &owned, given, "into a field", "A field holds the list past where the compiler follows it.", span); },
+                    }
+                }
+            },
+            Expr::ListLit { items, .. } => { for one in items.iter() { check_handed_c_lost(state, world, released, &owned, one, "into a list", "A container whose elements come from several places can't give each back with its own release.", span); } },
+            Expr::Return(value, _) => {
+                let value = nikaia_std::boxed::open(value);
+                check_handed_c_lost_maybe(state, world, released, &owned, (value).as_ref(), span);
+            },
+            _ => { },
+        }
+    } ::core::mem::drop(visited);
+    check_handed_c_moved_in(state, world, released, &owned, body, span, true);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_handed_c_moved_in(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, block: &Block, span: &Span, last: bool) {
+    let count = block.stmts.len() as i64;
+    let mut at: i64 = 0;
+    for stmt in block.stmts.iter() {
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        match &stmt.node {
+            Stmt::Let { value, .. } => {
+                match value {
+                    Expr::Variable(..) => { check_handed_c_lost(state, world, released, owned, value, "into another name", "The compiler follows such a list in the name the call's value was bound to.", span); },
+                    _ => { },
+                }
+            },
+            Stmt::Assign { value, .. } => { check_handed_c_lost(state, world, released, owned, value, "into what is assigned", "The compiler follows such a list in the name the call's value was bound to.", span); },
+            Stmt::Return(value) => { check_handed_c_lost_maybe(state, world, released, owned, (value).as_ref(), span); },
+            Stmt::Expr(value) => { if last && at == count { check_handed_c_lost(state, world, released, owned, value, "out of the function", "A result goes on in the caller, past where the compiler follows the list.", span); } },
+            Stmt::For { body, .. } => { check_handed_c_moved_in(state, world, released, owned, body, span, false); },
+            Stmt::While { body, .. } => { check_handed_c_moved_in(state, world, released, owned, body, span, false); },
+            _ => { },
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_handed_c_lost_maybe(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, value: Option<&Expr>, span: &Span) { check_handed_c_lost(state, world, released, owned, match value { Some(__nikaia_value) => __nikaia_value, None => return }, "out of the function", "A result goes on in the caller, past where the compiler follows the list.", span); }
+
+#[inline(always)]
+pub(crate) fn check_handed_c_parameter(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64) -> Option<(String, bool, bool)> {
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { name, args, is_public, .. } => {
+                let is_public = *is_public; let name = *name;
+                let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if world.here.text(named) != callee || ((at) as usize) >= args.len() { continue; }
+                let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
+                return Some((nikaia_std::block::Text::from(world.here.text(arg.name).to_string()), is_public, arg.ty.is_view && !arg.ty.is_mut || check_handed_c_lent(world, callee, at)));
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+pub(crate) fn check_handed_c_lent(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64) -> bool {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    lends_in(contract, at, &vec![world.library])
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_handed_c_grows(method: &str) -> bool { nikaia_std::list::contains(&vec!["push", "insert", "reserve", "reserve_exact", "extend", "extend_from_slice", "resize", "append"], &method) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_handed_c_lost(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, released: &collections::BTreeMap<String, String>, owned: &collections::BTreeMap<String, String>, expr: &Expr, into: &str, why: &str, span: &Span) {
+    let origin = match check_handed_c_origin(world, released, owned, expr) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let written = written_expression(world.words, expr);
+    let release = nikaia_std::index::or(*nikaia_std::index::get(&released, &origin), || "");
+    state.findings.push(check_refusal("NK2509", &check_span_at(world, expr, span), format!("`{}` is a list in `{}`'s memory, and the compiler can't follow it {}.", written, origin, into), vec![format!("`{}` hands back memory its caller owns, which `{}` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).", origin, release), nikaia_std::block::Text::from(why.to_string())], Some(format!("Write `{}.clone()` to hand on a copy in this language's memory.", written))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_handed_c_cannot_grow(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, origin: &str, release: &str, method: &str, span: &Span) {
+    let written = written_expression(world.words, receiver);
+    state.findings.push(check_refusal("NK2510", &check_span_at(world, receiver, span), format!("`{}.{}` would grow a list in `{}`'s memory, which its declaration gives no way to grow.", written, method, origin), vec![format!("`{}` says `released by {}` and no `grown by`: more of C's memory is made only by the library's own growth, which the declaration names (ADR-c-boundary-v2 D18).", origin, release)], Some(format!("Write `let mut copy = {}.clone()` and grow the copy, or add `grown by` to `{}` naming the library's growth.", written, origin))));
 }
 

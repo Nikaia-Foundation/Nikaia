@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1801 (Draft)
-**Date:** 2026-12-23
+**Version:** 0.0.1802 (Draft)
+**Date:** 2026-12-24
 
 ---
 
@@ -2856,6 +2856,51 @@ fn checked(rows: Vec[i64]) -> i64 {
 }
 ```
 
+### 5.7. A Call to Itself That Takes No Stack
+
+A function or method that calls itself runs as a loop in two forms. The depth of
+such a recursion is not limited by the stack, in any build.
+
+**The call is the last thing done.** Its value is the function's value,
+unchanged: `return f(x)`, the last expression, the arm of a returned `match` or
+`if`, or the last statement of a function without a value.
+
+```nika
+fn down(n: i64) -> i64 {
+    if n == 0 { return 0 }
+    return down(n - 1)
+}
+```
+
+**The call is one field of the returned value.** The function returns a struct
+or an enum variant, and one field of it, of the function's own type, is the
+call. A field written after the call is a name, a field or a literal.
+
+```nika
+struct Cell { value: i64, next: Cell? }
+
+fn up(c: Cell?) -> Cell? {
+    if c == null { return null }
+    let x = c ?? Cell { value: 0, next: null }
+    return Cell { value: x.value + 1, next: up(x.next) }
+}
+```
+
+Where a later step fails, the error leaves the function and the part already
+built is freed.
+
+The call is an ordinary call, and takes stack, where something is left to do
+after it:
+
+* a value of the function with its own `Drop` or `Cleanup` (6.4) ends after it;
+* it stands inside a `catch`, or in a block that does something when it ends;
+* an argument lends a value the function made itself. The fallback of a `??`
+  whose left side is proved not `null` (2.3) is never made.
+
+It is also an ordinary call where the type arguments differ, where the function
+is reached through a function value or a trait value, and where two functions
+call each other.
+
 ## Chapter 6: Memory and Ownership
 
 Memory is managed by **ownership and borrowing**, which the compiler enforces.
@@ -3267,7 +3312,10 @@ over the call graph and fails closed, so a use it cannot follow counts as
 keeping. It checks the signature against that: a body that keeps a parameter
 not marked `keep` is refused with `NK2302`, with a help that adds the word,
 and a `keep` on a parameter the body never keeps is a warning, `NK1334`. The
-ledger records each parameter's `keep` (6.7).
+ledger records each parameter's `keep` (6.7). A function that rebuilds a lent
+list or tree may write its result into the argument's memory where the call is
+the argument's last use; no program can tell, and nothing is written for it
+([ADR-views-v5](adr/adr-views-v5.md) D36).
 
 **The receiver follows the same rule**: `self` is lent, `mut self` is changed
 in place, `keep self` consumes the object.
@@ -3397,7 +3445,10 @@ statement is refused too. A **part** is tracked on its own: after
 `xs.push(p.name)`, `p.x` is still there and `p.name` and `p` are not. A part of
 something only lent is refused where it is handed over, with `NK2106`. A
 parameter whose part is handed over is kept, so it says `keep` and its caller
-hands it over whole.
+hands it over whole. One hand-over leaves the name readable: after
+`team.push(p)`, directly or in a function whose only change of `team` is that
+push, `p` is read where it landed, until `team` is changed other than by a push
+at its end, is handed over, or ends ([ADR-views-v5](adr/adr-views-v5.md) D37).
 
 ### 6.6. Escaping References Are Tethered
 

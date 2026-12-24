@@ -107,7 +107,7 @@ pub enum Piece {
 
 pub trait Decode {
     fn plain(&self, raw: &str) -> bool;
-    fn pieces(&self, raw: &str, each: &mut impl FnMut(&Piece) -> bool);
+    fn pieces(&self, raw: &str, each: &mut impl ::core::ops::FnMut(&Piece) -> bool);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

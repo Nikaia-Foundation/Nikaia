@@ -46,7 +46,7 @@ fn counted_block(
 
 /// The loops still in force after `name` is bound again: from there on in
 /// this block it is another binding.
-fn without(over: ref Vec[CountedLoop], name: ref String) -> Vec[CountedLoop] {
+fn without(over: ref Vec[CountedLoop], name: String) -> Vec[CountedLoop] {
 	let mut kept: Vec[CountedLoop] = []
 	for o in over {
 		if o.binding != name && path_root(o.list) != name {
@@ -164,7 +164,7 @@ fn starts_not_negative(
 	}
 }
 
-fn counts(over: ref Vec[CountedLoop], binding: ref String) -> bool {
+fn counts(over: ref Vec[CountedLoop], binding: String) -> bool {
 	for o in over {
 		if o.binding == binding {
 			return true
@@ -173,7 +173,7 @@ fn counts(over: ref Vec[CountedLoop], binding: ref String) -> bool {
 	return false
 }
 
-fn indexes_its_loop(over: ref Vec[CountedLoop], list: ref String, at: ref String) -> bool {
+fn indexes_its_loop(over: ref Vec[CountedLoop], list: String, at: String) -> bool {
 	for o in over {
 		if o.list == list && o.binding == at {
 			return true
@@ -370,7 +370,7 @@ fn counted_blocks(
 /// **Methods that leave a list's length as it was.** A method not on this
 /// list is taken to change it, so a method the list does not know costs a
 /// proof and never makes a wrong one.
-fn keeps_length(method: ref String) -> bool {
+fn keeps_length(method: String) -> bool {
 	return match method {
 		"len" => true, "is_empty" => true, "contains" => true, "iter" => true,
 		"first" => true, "last" => true, "get" => true, "clone" => true,
@@ -392,7 +392,7 @@ fn keeps_length(method: ref String) -> bool {
 
 /// **How many bytes a word read of a `Bytes` takes** (ADR-320 D12): 4 or 8
 /// for `u32_le` ... `u64_be`, 0 for any other method.
-fn bytes_word_width(method: ref String) -> i64 {
+fn bytes_word_width(method: String) -> i64 {
 	return match method {
 		"u32_le" => 4, "u32_be" => 4, "u64_le" => 8, "u64_be" => 8,
 		else => 0,
@@ -418,6 +418,8 @@ enum Seek {
 	Rebound(String),
 	/// The same for any of these names: one walk where each name would take one.
 	ReboundAny(collections::BTreeSet[String]),
+	/// A `let mut` whose value is this name or a cut of it (#4360).
+	GivenToMut(String),
 	/// The name read anywhere, or assigned.
 	Mentioned(String),
 	/// The values of this list read (#1587): the name anywhere but as the
@@ -434,7 +436,7 @@ enum Seek {
 /// **Nothing in `body` can change `list`'s length.**
 fn length_stays(
 	body: ref Block,
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return !seek_block(body, Seek::LengthChanged(list.clone()), words)
@@ -444,7 +446,7 @@ fn length_stays(
 /// asked of the statement and everything inside it.
 fn elements_change(
 	stmt: ref Stmt,
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return seek_statement(stmt, Seek::ElementsChanged(list.clone()), words)
@@ -453,7 +455,7 @@ fn elements_change(
 /// **Nothing in `body` can change an element of `list`** (ADR-prover-walk-v1 D5).
 fn elements_stay(
 	body: ref Block,
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return !seek_block(body, Seek::ElementsChanged(list.clone()), words)
@@ -462,7 +464,7 @@ fn elements_stay(
 /// Whether `stmt`, or anything inside it, binds `name` again.
 fn rebinds_in_statement(
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return seek_statement(stmt, Seek::Rebound(name.clone()), words)
@@ -472,14 +474,14 @@ fn rebinds_in_statement(
 /// where the body only pushes to it and asks its length.
 fn values_read(
 	body: ref Block,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return seek_block(body, Seek::ValuesRead(name.clone()), words)
 }
 
 /// The methods that grow or measure a list and read none of its values.
-fn only_grows_or_measures(method: ref String) -> bool {
+fn only_grows_or_measures(method: String) -> bool {
 	return method == "push" || method == "len" || method == "is_empty"
 }
 
@@ -494,8 +496,17 @@ fn rebinds_any(
 }
 
 /// Whether `body` binds `name` again anywhere.
-fn rebinds(body: ref Block, name: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+fn rebinds(body: ref Block, name: String, words: ref winnow_grammar::InternerContext) -> bool {
 	return seek_block(body, Seek::Rebound(name.clone()), words)
+}
+
+/// Whether a `let mut` in `body` is given `name`, or a cut of it.
+fn gives_to_a_mut(
+	body: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return seek_block(body, Seek::GivenToMut(name.clone()), words)
 }
 
 /// **A path of fields from a name** (ADR-prover-walk-v1 D3): `t`, `t.slots`,
@@ -512,7 +523,7 @@ fn path_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String
 }
 
 /// The name a path starts at: `t` of `t.slots`, of `t.slots.len()`.
-fn path_root(path: ref String) -> String {
+fn path_root(path: String) -> String {
 	// Cut where the first field starts: no list of the parts is made (#4297).
 	let at = path.find(".") ?? return path.clone()
 	return path.before(at.start).clone()
@@ -520,7 +531,7 @@ fn path_root(path: ref String) -> String {
 
 /// Whether `path` is `within` or a part of it: `t.slots` is within `t` and
 /// within `t.slots`, not within `t.used`.
-fn path_within(path: ref String, within: ref String) -> bool {
+fn path_within(path: String, within: String) -> bool {
 	// No text is made for the test (#727): what follows `within` starts a field.
 	// A loop's value where it was reached (`at.len()@98`, ADR-prover-loops-v1 D15) is a
 	// name of its own: no change after it moves it.
@@ -532,7 +543,7 @@ fn path_within(path: ref String, within: ref String) -> bool {
 /// may change `list`.
 fn holds_path(
 	expr: ref Expr,
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let path = path_of(expr, words) ?? return false
@@ -541,7 +552,7 @@ fn holds_path(
 
 fn any_holds_path(
 	exprs: ref Vec[Expr],
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	for e in exprs {
@@ -557,8 +568,8 @@ fn any_holds_path(
 /// of, which may change any of its fields.
 fn changes_through(
 	receiver: ref Expr,
-	method: ref String,
-	list: ref String,
+	method: String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let path = path_of(receiver, words) ?? return false
@@ -580,7 +591,7 @@ fn written_place(target: ref Expr, words: ref winnow_grammar::InternerContext) -
 
 /// A method that keeps a list's items where they are: one that keeps its
 /// length and does not reorder or overwrite them.
-fn keeps_items(method: ref String) -> bool {
+fn keeps_items(method: String) -> bool {
 	return match method {
 		"sort" => false, "sort_by" => false, "sort_by_key" => false,
 		"reverse" => false, "swap" => false, "fill" => false,
@@ -592,8 +603,8 @@ fn keeps_items(method: ref String) -> bool {
 /// does not know on the list itself, any method on a value it is a field of.
 fn changes_items_through(
 	receiver: ref Expr,
-	method: ref String,
-	list: ref String,
+	method: String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let path = path_of(receiver, words) ?? return false
@@ -605,7 +616,7 @@ fn changes_items_through(
 
 fn is_variable(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return match expr {
@@ -629,7 +640,7 @@ fn any_symbol_in(
 
 fn any_symbol(
 	symbols: ref Vec[winnow_grammar::Symbol],
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	for s in symbols {
@@ -677,6 +688,14 @@ fn statement_says(
 				Expr::Variable(n, _) => wanted.contains(words.resolve(n)),
 				else => false,
 			},
+			else => false,
+		},
+		Seek::GivenToMut(name) => match stmt {
+			Stmt::Let { value, mutable, .. } => mutable
+				&& (is_variable(value, name, words) || (given_cut_source(
+					value,
+					words,
+				) ?? "") == name),
 			else => false,
 		},
 		Seek::Mentioned(name) => match stmt {
@@ -754,6 +773,7 @@ fn expression_says(
 			Expr::Closure { params, .. } => any_symbol_in(params, names, words),
 			else => false,
 		},
+		Seek::GivenToMut(_) => false,
 		Seek::Mentioned(name) => is_variable(expr, name, words),
 		Seek::ValuesRead(name) => match expr {
 			Expr::Closure { params, .. } => any_symbol(params, name, words),

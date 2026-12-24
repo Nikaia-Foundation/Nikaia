@@ -1099,7 +1099,7 @@ fn outside_fills_stmt(
 				if outside {
 					tainted.insert(n.clone())
 					if !source.is_empty() {
-						sources.insert(n.clone(), source.clone())
+						sources.insert(n, source.clone())
 					}
 				} else {
 					tainted.remove(n)
@@ -1120,7 +1120,7 @@ fn outside_fills_stmt(
 				if outside {
 					seen.insert(n.clone())
 					if !source.is_empty() {
-						named.insert(n.clone(), source.clone())
+						named.insert(n, source.clone())
 					}
 				} else {
 					seen.remove(n)
@@ -3374,7 +3374,7 @@ fn prover_outside_expr(
 						// `Reading { name }`: the binding of the same name.
 						if tainted.contains(named) {
 							found.fields.insert(
-								at.clone(),
+								at,
 								sources[named]?.clone() ?? named.clone(),
 							)
 						}
@@ -3391,7 +3391,7 @@ fn prover_outside_expr(
 								holes_of,
 							)
 								?? at.clone()
-							found.fields.insert(at.clone(), source)
+							found.fields.insert(at, source)
 						}
 					},
 				}

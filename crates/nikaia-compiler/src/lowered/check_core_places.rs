@@ -484,6 +484,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) { state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
             state.hands_over(world, v, &given, &to, span);
+            state.a_box_moved_in(world, name, -1, field, v, &given, &want);
         }
     }
     if check_core_places_a_handle(&given) {
@@ -1261,7 +1262,7 @@ pub(crate) fn check_pos_of_text_parameter(words: &winnow_grammar::InternerContex
 pub(crate) fn check_pos_source_param(signature: &Signature, at: i64) -> i64 {
     let single = check_pos_text_param(&signature.params);
     if single >= 0 { return single; }
-    let named: &str = &(&signature.params[(at) as usize]).0;
+    let named = &(&signature.params[(at) as usize]).0;
     for (position, source) in signature.pos_from.iter() { if position == named { return check_pos_param_named(&signature.params, source); } }
     -1
 }
@@ -1369,10 +1370,10 @@ pub(crate) fn check_pos_parameter_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_undecided(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, local: &CheckLocal, texts: &[String], span: &Span) {
-    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}`", text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}`", text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let shown_texts = nikaia_std::block::Text::from(quoted.join(", "));
     let typed = local.ty.shown();
-    let written: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}: {} from {}`", local.name, typed, text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let written: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}: {} from {}`", local.name, typed, text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let lines = nikaia_std::block::Text::from(written.join(", or "));
     state.findings.push(check_refusal("NK1214", span, format!("`{}` is a position, but which of the texts {} it belongs to is not known here: the body cuts, searches or compares it with none of them.", local.name, shown_texts), vec![String::from("A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v3 D10).")], Some(format!("Say which text it belongs to after its type: {}", lines))));
 }
@@ -1389,7 +1390,7 @@ pub(crate) fn check_pos_written_from(state: &mut CheckState, world: &CheckWorld<
         let source: winnow_grammar::Symbol = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
         let named = world.words.resolve(source);
         let own = world.words.resolve(arg.name);
-        let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}`", text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}`", text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         let shown_texts = if texts.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(quoted.join(", ")) };
         let notes: Vec<String> = vec![String::from("`from` after a parameter's type names the text parameter a position parameter belongs to (ADR-text-positions-v3 D10).")];
         if i < params.len() as i64 && !check_pos_carrying(&unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1) { state.findings.push(check_refusal("NK1214", &arg.span, format!("`{}` writes `from {}`, but `{}` is no position: `from` after a parameter says which text a `text::Pos` or `text::Match` belongs to.", own, named, own), notes, Some(format!("Remove `from {}`.", named)))); } else if !nikaia_std::list::contains(&texts, &named) { state.findings.push(check_refusal("NK1214", &arg.span, format!("`{}` writes `from {}`, but `{}` is no text parameter of this function; its text parameters: {}.", own, named, named, shown_texts), notes, Some(String::from("Name one of its text parameters after `from`.")))); }

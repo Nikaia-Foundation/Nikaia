@@ -2,8 +2,9 @@
 
 From nothing to a running Nikaia program, and what to try after that.
 
-Nikaia is **pre-alpha**. Expect small programs to work and larger ones to hit a missing
-piece. The [roadmap](../docs/project_status_and_roadmap.md#where-the-project-actually-stands)
+Nikaia is **experimental and built in the open**: it is not for production use, parts are
+missing and rules still change. Expect small programs to work and larger ones to hit a
+missing piece. The [roadmap](../docs/project_status_and_roadmap.md#where-the-project-actually-stands)
 lists which.
 
 ## What you need
@@ -192,7 +193,7 @@ http::listen("0.0.0.0:8443"; tls: tls) fn(request) {
 A client opens an encrypted connection with `net::connect(at; tls:
 net::Tls::trusting("cert.pem"))`. It trusts the system's roots, plus the certificate
 in the file, which lets a test talk to a server that signed its own. TLS comes from
-the Rust library `rustls` ([ADR-289](../docs/specification/adr/adr-289.md) D34). Each
+the Rust library `rustls` ([ADR-net-serve-v1](../docs/specification/adr/adr-net-serve-v1.md) D7). Each
 connection runs its handshake in its own task: a client whose handshake fails loses
 its connection, the server names the failure on stderr, and every other connection
 is answered as before.

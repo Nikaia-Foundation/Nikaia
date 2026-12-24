@@ -289,6 +289,9 @@ pub struct CheckPendingCoalesce {
 	pub fallback: i64,
 	/// The fallback's type.
 	pub fallback_ty: Ty,
+	/// The `NK1131` of each side that is part of a list's element (#4597),
+	/// said where the `??` is taken.
+	pub elements: Vec[CheckFinding],
 }
 
 /// **A name of owned text beside a `+`** (ADR-081, #1324): its buffer is
@@ -1047,7 +1050,7 @@ pub struct CheckState {
 	/// file, where no call crosses a file boundary.
 	pub modules: collections::BTreeSet[String],
 	/// **The names an `extern "C"` block declares**
-	/// ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D3).
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D3).
 	///
 	/// Collected from the item tree rather than read off the ledger, because
 	/// the ledger records what a name *is* and this asks where it **came
@@ -1055,7 +1058,7 @@ pub struct CheckState {
 	/// one of them has to be called inside an `unsafe` block.
 	pub foreign_names: collections::BTreeSet[String],
 	/// **The opaque handles this file declares**
-	/// ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D7), by name.
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D7), by name.
 	///
 	/// A handle is an address the language never dereferences, so it has no
 	/// fields and no indexing — and both are refused here rather than left to

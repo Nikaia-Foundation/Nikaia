@@ -25,7 +25,7 @@ pub(crate) fn check_cleanup_in(ledger: &Ledger, name: &str, base: &str, qualifie
     for one in types.iter() {
         let tail = format!("::{}", one);
         let mut hit = false;
-        if qualified { hit = one == name || name.ends_with(AsRef::<str>::as_ref(&tail)); } else { hit = check_base(one) == base; }
+        if qualified { hit = one == name || name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)); } else { hit = check_base(one) == base; }
         if hit { return Some(nikaia_std::block::Text::from(one.to_string())); }
     }
     None

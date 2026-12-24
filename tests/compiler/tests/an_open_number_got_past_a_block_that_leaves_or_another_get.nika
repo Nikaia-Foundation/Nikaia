@@ -1,0 +1,48 @@
+// A `??` over a number whose type nothing has settled yet asks for none where
+// its fallback is a block that leaves, or another such number (#947, Part I 3.5).
+fn a_block(k: i64) -> bool {
+    let xs = [1, 2]
+    let x = xs.get(k) ?? { return false }
+    return x == 1
+}
+
+fn a_block_over_a_list_filled_later(k: i64) -> bool {
+    let mut xs = Vec()
+    xs.push(1)
+    let x = xs.get(k) ?? { return false }
+    return x == 1
+}
+
+fn a_longer_block(k: i64) -> i64 {
+    let xs = [1, 2]
+    let mut missed = 0
+    for i in 0..<k {
+        let x = xs.get(i) ?? {
+            missed += 1
+            continue
+        }
+        missed += x * 10
+    }
+    return missed
+}
+
+fn a_chain(k: i64) -> bool {
+    let xs = [1, 2]
+    let ys = [3, 4, 5]
+    let x = xs.get(k) ?? ys.get(k) ?? return false
+    return x == 5
+}
+
+fn a_chain_at_once(k: i64) -> bool {
+    let xs = [1, 2]
+    let ys = [3, 4, 5]
+    return (xs.get(k) ?? ys.get(k) ?? return false) == 5
+}
+
+fn main() throws {
+    println(f"{a_block(0)} {a_block(1)} {a_block(5)}")
+    println(f"{a_block_over_a_list_filled_later(0)} {a_block_over_a_list_filled_later(5)}")
+    println(f"{a_longer_block(2)} {a_longer_block(4)}")
+    println(f"{a_chain(0)} {a_chain(2)} {a_chain(5)}")
+    println(f"{a_chain_at_once(0)} {a_chain_at_once(2)} {a_chain_at_once(5)}")
+}

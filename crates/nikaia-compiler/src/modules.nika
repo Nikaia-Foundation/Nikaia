@@ -82,7 +82,7 @@ pub fn a_use_refused(
 		if once.contains(called) {
 			return refusal(
 				"NK1338",
-				span.clone(),
+				span,
 				f"`{called}` is used twice in this file.",
 				["Two packages can't have the same name in one file."],
 				"Write `use … as …` to give one of them another name.",
@@ -100,7 +100,7 @@ pub fn a_use_refused(
 		if alone {
 			return refusal(
 				"NK1339",
-				span.clone(),
+				span,
 				f"a single file outside a project has no dependencies, so there's no `{package}` to use.",
 				["Dependencies are declared in a project's `nikaia.toml`."],
 				f"Put this file in a project whose `nikaia.toml` declares it:\n    [dependencies]\n    {package} = {{ path = \"../{package}\" }}",
@@ -109,7 +109,7 @@ pub fn a_use_refused(
 		if beside(package) {
 			return refusal(
 				"NK1340",
-				span.clone(),
+				span,
 				"the files of a package already see each other, so there's nothing to bring in.",
 				[],
 				"Remove the line and use the name directly.",
@@ -117,7 +117,7 @@ pub fn a_use_refused(
 		}
 		return refusal(
 			"NK1341",
-			span.clone(),
+			span,
 			f"there's no dependency called `{package}`.",
 			[],
 			f"Add it to the project's `[dependencies]` under that name:\n    [dependencies]\n    {package} = {{ path = \"../{package}\" }}",
@@ -309,7 +309,7 @@ pub fn lost_sync_against(all: ref Vec[SyncLost], committed: ref Ledger) -> Strin
 				}
 			},
 			at => {
-				let found = at ?? continue
+				let found = at
 				let function = lost.key.before(found.start)
 				let number = text::parse_i64(lost.key.after(found.end)) ?? continue
 				let before = committed.functions[function] ?? continue
@@ -350,13 +350,13 @@ pub fn lost_pieces_all(
 		match pauses.get(pause.callee) {
 			null => {},
 			why => {
-				let way = why ?? continue
+				let way = why
 				if way.chain.len() > 1 {
 					notes.push(f"{pause_path(way.chain)}, which pauses here.")
 				}
 				match way.site {
 					null => {},
-					at => notes.push(f"{(at ?? continue).what} can pause."),
+					at => notes.push(f"{at.what} can pause."),
 				}
 			},
 		}
@@ -437,7 +437,7 @@ pub fn declared_once(
 					at,
 					refusal(
 						"NK1148",
-						span.clone(),
+						span,
 						f"`{name}` is declared twice in this package: in {first} and in {path}.",
 						["All files of a package share their names."],
 						"Rename one of the two, or keep one declaration and use it from the other file.",
@@ -493,6 +493,26 @@ fn as_promised(mut ledger: Ledger, another: fn(ref String) -> bool sync) {
 		entry.sync_claim = Sync::Unpromised
 		ledger.functions.insert(key.clone(), entry)
 	}
+}
+
+/// **What `ledger` says of today's bodies**, another package's as well: what
+/// the copy of a library's grammar is checked against (ADR-specialization-1
+/// D9, #3583). It is made from the source this build read, so it relies on no
+/// promise about a later one, as the grammar in its own package does not.
+pub fn contracts_of_today(ledger: ref Ledger) -> Ledger {
+	let mut today = ledger.clone()
+	let mut seen: Vec[String] = []
+	for (key, contract) in ledger.functions {
+		if contract.sync_claim == Sync::Unpromised {
+			seen.push(key.clone())
+		}
+	}
+	for key in seen {
+		let mut entry = (today.functions[key] ?? continue).clone()
+		entry.sync_claim = Sync::Inferred
+		today.functions.insert(key.clone(), entry)
+	}
+	return today
 }
 
 /// **The program's contracts as its own files are checked against them**
@@ -1647,6 +1667,9 @@ pub trait ModulesProgramHost[P: EmitHolesHost] {
 	fn unit_path(ref self, at: i64) -> fs::Path sync
 	/// The text of unit `at`.
 	fn unit_source(ref self, at: i64) -> String from self sync
+	/// Whether unit `at` holds the copy of another package's grammar
+	/// (ADR-specialization-1 D9), whose text is no source of this one.
+	fn unit_is_copy(ref self, at: i64) -> bool sync
 	/// The program's `[trust]` table (`contracts::program_trust_table`).
 	fn trust_table(ref self) -> Vec[String] sync
 	/// The inference of units `from..<to` against `library`, with the units
@@ -1686,12 +1709,16 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 		return (host.empty_ledger(), modules_noted_none())
 	}
 	let mut paths: Vec[fs::Path] = []
+	let mut own_paths: Vec[fs::Path] = []
 	let mut texts: Vec[String] = []
 	for at in from..<to {
 		paths.push(host.unit_path(at))
-		texts.push(host.unit_source(at).clone())
+		if !host.unit_is_copy(at) {
+			own_paths.push(host.unit_path(at))
+			texts.push(host.unit_source(at).clone())
+		}
 	}
-	let sources = modules_sources_of(paths, texts, host)
+	let sources = modules_sources_of(own_paths, texts, host)
 
 	let mut dependency = false
 	match package {
@@ -2000,7 +2027,7 @@ pub trait ModulesEmitHost {
 	fn unit_items(ref self, at: i64) -> i64 sync
 	/// The functions of dependency `package` whose ledger line is `keyed`, or
 	/// that have none (`contracts::maps::keyed_functions`).
-	fn keyed_functions(ref self, package: ref String) -> Vec[String] sync
+	fn keyed_functions(ref self, package: String) -> Vec[String] sync
 	/// Every name an expression of the program's own files writes.
 	fn own_names(ref self) -> collections::BTreeSet[String] sync
 	/// The barriers the program's own files declare, or with `all` every
@@ -2168,11 +2195,14 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			let error = body.error?.clone() ?? String()
 			if body.refused_at != null && at < shown.len() && at < sources.len() {
 				let line = host.render_refusal(error, body.refused_at ?? 0, shown[at], sources[at])
-				host.fail(at, line.clone())
+				host.fail(at, line)
 				throw ModulesRefusal::Refused(line)
 			}
-			host.fail(at, null)
-			throw ModulesRefusal::Refused(error)
+			// One about no statement has no line to show, and is an error all
+			// the same (#1222).
+			let said = f"error: {error}"
+			host.fail(at, said)
+			throw ModulesRefusal::Refused(said)
 		}
 		// The unit's map as it reads once its text is placed at `begin`.
 		emit_out_placed(body.entries, begin, at)

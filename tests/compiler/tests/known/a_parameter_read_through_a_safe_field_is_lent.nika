@@ -1,0 +1,30 @@
+// Known defect: A parameter read through `?.` counts as kept: the caller loses it, and a recursion over `c?.next` is refused (#4788)
+struct Cell {
+	value: i64,
+	next: Cell?,
+}
+
+fn first(c: Cell?) -> i64 {
+	if c == null {
+		return 0
+	}
+	return c.value
+}
+
+fn second(c: Cell?) -> i64 {
+	return first(c?.next)
+}
+
+fn steps(c: Cell?, n: i64) -> i64 {
+	if c == null {
+		return n
+	}
+	return steps(c?.next, n + 1)
+}
+
+fn main() throws {
+	let list = Cell { value: 1, next: Cell { value: 2, next: null } }
+	println(f"{second(list)}")
+	println(f"{second(list)}")
+	println(f"{steps(list, 0)}")
+}

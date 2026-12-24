@@ -307,7 +307,7 @@ pub struct CompareDeclared {
     pub uncloned: Vec<String>,
 }
 
-pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> CompareDeclared {
+pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> CompareDeclared {
     let mut declared: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in here.items.iter() {
         match &item.node {
@@ -439,7 +439,7 @@ pub(crate) fn compare_base(name: &str) -> String {
     last
 }
 
-pub(crate) fn compare_path_within(path: &str, name: &str, inside: &str) -> bool { path == name || path.starts_with(AsRef::<str>::as_ref(inside)) }
+pub(crate) fn compare_path_within(path: &str, name: &str, inside: &str) -> bool { path == name || path.starts_with(::core::convert::AsRef::<str>::as_ref(inside)) }
 
 pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, parameters: &collections::BTreeMap<String, Vec<String>>, key: &str, wanted: &collections::BTreeMap<String, Vec<String>>, bound: &collections::BTreeMap<String, Ty>, span: &Span) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
@@ -555,7 +555,7 @@ pub(crate) fn compare_parameter_bounds(ty: &Ty, parameters: &collections::BTreeM
     bounds.copy_owned()
 }
 
-pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<CheckFinding> {
+pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
     for item in here.items.iter() {
         match &item.node {
@@ -570,7 +570,7 @@ pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_
     refused
 }
 
-pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, words: &[String], span: &Span) -> Option<CheckFinding> {
+pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, words: &[String], span: &Span) -> Option<CheckFinding> {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return None };
     let trait_text = here.text(symbol);
     if trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" && trait_text != "Iterator" || asking.own.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { return None; }

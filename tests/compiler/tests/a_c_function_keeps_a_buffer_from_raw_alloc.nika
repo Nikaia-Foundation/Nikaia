@@ -5,15 +5,15 @@ extern {
 	fn fclose(f: FILE) -> i32
 	fn dup(fd: i32) -> i32
 	fn fdopen(fd: i32, mode: ref Array[u8]) -> FILE
-	fn setvbuf(f: FILE, buf: raw::PointerMut[u8], mode: i32, size: usize) -> i32
-	fn fputs(s: ref Array[u8], f: FILE) -> i32
+	fn setvbuf(mut f: FILE, buf: raw::PointerMut[u8], mode: i32, size: usize) -> i32
+	fn fputs(s: ref Array[u8], mut f: FILE) -> i32
 }
 
 fn main() throws {
 	let buffer = unsafe { raw::alloc[u8](256) } ?? return
 	// `out` is closed at the end of its block, and C writes the buffer then.
 	let rc = {
-		let out = unsafe { fdopen(dup(1), "w\0") }
+		let mut out = unsafe { fdopen(dup(1), "w\0") }
 		let rc = unsafe { setvbuf(out, buffer, 0, 256) }
 		unsafe {
 			fputs("written through a buffer C keeps\n\0", out)

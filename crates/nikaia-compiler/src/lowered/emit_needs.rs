@@ -23,7 +23,7 @@ pub(crate) fn block_text_close(on: bool) -> String {
 pub(crate) fn emit_callee_is_std_text(callee: Option<&str>) -> bool {
     let key = match callee { Some(__nikaia_value) => __nikaia_value, None => return true };
     if key.starts_with("str::") || key.starts_with("String::") || key.starts_with("Vec::") { return true; }
-    for scalar in ["i64::", "i32::", "u8::", "u32::", "u64::", "int::", "f64::", "f32::", "bool::", "char::"] { if key.starts_with(AsRef::<str>::as_ref(scalar)) { return true; } }
+    for scalar in ["i64::", "i32::", "u8::", "u32::", "u64::", "int::", "f64::", "f32::", "bool::", "char::"] { if key.starts_with(::core::convert::AsRef::<str>::as_ref(scalar)) { return true; } }
     false
 }
 
@@ -80,7 +80,7 @@ impl EmitNeeds {
         }
         out.push_str("#[allow(unused_imports)]\npub use nikaia_std::prelude::*;\n");
         out.push_str(&block_types_import(true));
-        if self.fails { out.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full;\n"); }
+        if self.fails { out.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n"); }
         for path in self.foreign_traits.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("#[allow(unused_imports)]\npub use {};\n", path)); }; }
         out
     }
