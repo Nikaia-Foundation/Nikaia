@@ -470,10 +470,11 @@ pub struct Program {
     /// [ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D20): read by the
     /// emitter for one question, whether a call into one can fail. Empty
     /// outside a project and for a project that declares no crate.
-    pub described: crate::contracts::Ledger,
+    pub described: std::sync::Arc<crate::contracts::Ledger>,
     /// One ledger for the project (Part III, 13.5), with every module's entries
-    /// under the name a caller writes.
-    pub contracts: crate::contracts::Ledger,
+    /// under the name a caller writes. Counted, as `described` is: every
+    /// file of the program is lowered against the same one.
+    pub contracts: std::sync::Arc<crate::contracts::Ledger>,
     /// **Each dependency's ledger as that package itself wrote it**, before
     /// `absorb` qualified its keys and the types inside them.
     ///
@@ -858,8 +859,8 @@ impl Program {
         Ok(Program {
             units,
             entry_shown_as: None,
-            described: crate::contracts::Ledger::blank(),
-            contracts,
+            described: std::sync::Arc::new(crate::contracts::Ledger::blank()),
+            contracts: std::sync::Arc::new(contracts),
             as_its_own: parts.as_its_own,
             elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
             tests: Vec::new(),
@@ -988,6 +989,7 @@ impl Program {
             build,
             reads,
             beside: self.units.iter().map(|unit| &unit.parsed).collect(),
+            seeds: std::sync::OnceLock::new(),
             errors: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
         };
@@ -1151,6 +1153,9 @@ struct EmitHost<'a> {
     /// asked the same question — a unit lowered against fewer files than it
     /// was checked against would refuse an item the check accepted.
     beside: Vec<&'a Parsed>,
+    /// The map seeds of `beside`, read once: every unit is in it, so each
+    /// unit's own are these.
+    seeds: std::sync::OnceLock<crate::emit::seeds::Seeds>,
     errors: RefCell<BTreeMap<usize, anyhow::Error>>,
     failed: RefCell<Option<anyhow::Error>>,
 }
@@ -1212,9 +1217,11 @@ impl EmitHost<'_> {
 
 /// The body of unit `at` as the emitter writes it, in its file, the
 /// generated `fn main` written from it where it is the `entry`.
+#[allow(clippy::too_many_arguments)]
 fn unit_body(
     program: &Program,
     beside: &[&Parsed],
+    seeds: &std::sync::OnceLock<crate::emit::seeds::Seeds>,
     build: crate::emit::Build,
     reads: &crate::assets::Reads,
     provenance: crate::contracts::Provenance,
@@ -1238,8 +1245,18 @@ fn unit_body(
                 .get(&at)
                 .cloned()
                 .unwrap_or_default(),
+            Some(seeds_once(seeds, beside, program).clone()),
         )
     })
+}
+
+/// The program's map seeds, read by the first who asks.
+fn seeds_once<'s>(
+    seeds: &'s std::sync::OnceLock<crate::emit::seeds::Seeds>,
+    beside: &[&Parsed],
+    program: &Program,
+) -> &'s crate::emit::seeds::Seeds {
+    seeds.get_or_init(|| crate::emit::seeds_of(beside, &program.described))
 }
 
 impl collecting::ModulesEmitHost for EmitHost<'_> {
@@ -1287,7 +1304,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
 
     fn barrier_names(&self, all: bool) -> BTreeSet<String> {
         match all {
-            true => crate::emit::barrier_names(&self.beside, &self.program.described),
+            true => seeds_once(&self.seeds, &self.beside, self.program).barrier_names(),
             false => crate::emit::barrier_names(&self.own(), &self.program.described),
         }
     }
@@ -1319,6 +1336,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         let body = unit_body(
             self.program,
             &self.beside,
+            &self.seeds,
             self.build,
             self.reads,
             *provenance,
@@ -1336,13 +1354,14 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         // Started in the order given, answered in it (`in_parallel` answers
         // by index).
         let order: Vec<usize> = (0..units.len()).collect();
-        let (program, beside) = (self.program, &self.beside);
+        let (program, beside, seeds) = (self.program, &self.beside, &self.seeds);
         let (build, reads) = (self.build, self.reads);
         let done = crate::proofs::in_parallel_deep(&order, None, true, |k| {
             let (at, entry) = units[k];
             unit_body(
                 program,
                 beside,
+                seeds,
                 build,
                 reads,
                 *provenance,

@@ -152,7 +152,7 @@ pub(crate) fn check_simd_literal(value: &Expr) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, of: &Expr) -> Option<Vec<i64>> {
+pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, of: &Expr) -> Option<Vec<i64>> {
     let (func, args) = match of {
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
         _ => return None,
@@ -199,7 +199,7 @@ pub(crate) fn check_simd_a_buffer(key: &str, ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_a_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+pub(crate) fn check_simd_a_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     let func = match value {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
         _ => return false,
@@ -212,7 +212,7 @@ pub(crate) fn check_simd_a_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> String {
+pub(crate) fn check_simd_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> String {
     let parts = match func {
         Expr::Path(parts, _) => parts,
         _ => return String::new(),
@@ -227,7 +227,7 @@ pub(crate) fn check_simd_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_wanted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: Option<&Ty>) -> Option<Ty> {
+pub(crate) fn check_simd_wanted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: Option<&Ty>) -> Option<Ty> {
     let ty: Ty = match match want {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
@@ -331,7 +331,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_shuffle_out_of_lanes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: &str, args: &[Expr], span: &Span) {
+    pub(crate) fn a_shuffle_out_of_lanes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: &str, args: &[Expr], span: &Span) {
         let two = method == "shuffle_with";
         if method != "shuffle" && !two || check_simd_kind(on) != "Fixed" { return; }
         let wanted: i64 = if two { 2 } else { 1 };
@@ -352,7 +352,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_lookup_out_of_lanes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: &str, args: &[Expr], span: &Span) {
+    pub(crate) fn a_lookup_out_of_lanes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: &str, args: &[Expr], span: &Span) {
         if method != "lookup" && method != "lookup_or_zero" || check_simd_kind(on) != "Fixed" { return; }
         let lane = check_simd_lane_of(on);
         if lane != "u8" {
@@ -384,7 +384,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_counted(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
+    pub(crate) fn lanes_counted(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
         match value {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -416,7 +416,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_at_most_resting(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
+    pub(crate) fn lanes_at_most_resting(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
         match value {
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); self.lanes_at_most_made(world, func, args, resting) },
             Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); if *op == BinaryOp::BitAnd { self.lanes_at_most_least(world, lhs, rhs, resting) } else { None } },
@@ -442,7 +442,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_at_most_least(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, a: &Expr, b: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
+    pub(crate) fn lanes_at_most_least(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, a: &Expr, b: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
         let mut on_a: Vec<i64> = vec![];
         let mut on_b: Vec<i64> = vec![];
         let left: Option<i64> = self.lanes_at_most_resting(world, a, &mut on_a);
@@ -454,7 +454,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn lanes_at_most_made(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr], resting: &mut Vec<i64>) -> Option<i64> {
+    pub(crate) fn lanes_at_most_made(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr], resting: &mut Vec<i64>) -> Option<i64> {
         let parts = match func {
             Expr::Path(parts, _) => parts,
             _ => return None,
@@ -485,7 +485,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_below_a_split(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, mask: &Expr, kept: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
+    pub(crate) fn lanes_below_a_split(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, mask: &Expr, kept: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
         let local: CheckLocal = match kept {
             Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
             _ => return None,
@@ -514,7 +514,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_splat_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
+    pub(crate) fn lanes_splat_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
         match value {
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); if args.len() == 1 && check_simd_path(world, func) == "simd::splat" { check_simd_constant(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
             Expr::Variable(name, _) => {
@@ -527,7 +527,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, id: i64, ty: &Ty) {
+    pub(crate) fn lanes_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, id: i64, ty: &Ty) {
         if check_simd_kind(ty) != "Fixed" { return; }
         let lane = check_simd_lane_of(ty);
         let span: i64 = match &*lane {
@@ -570,7 +570,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn lanes_at_most_all(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], resting: &mut Vec<i64>) -> Option<i64> {
+    pub(crate) fn lanes_at_most_all(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], resting: &mut Vec<i64>) -> Option<i64> {
         if items.is_empty() { return None; }
         let mut most: i64 = 0;
         for item in items.iter() {
@@ -581,7 +581,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_of_a_mut(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) {
+    pub(crate) fn lanes_of_a_mut(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, name: &str) {
         if self.scope.is_empty() { return; }
         let frame = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) };
         let slot = check_simd_slot_of(unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }, name);
@@ -646,7 +646,7 @@ impl CheckState {
     pub(crate) fn lanes_most_set(&mut self, frame: i64, slot: i64, most: Option<i64>) { if frame >= 0 && ((frame) as usize) < self.scope.len() { check_simd_most_set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.scope, (frame) as usize) }), slot, most); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_assigned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, op: Option<&BinaryOp>, value: &Expr, from: i64) {
+    pub(crate) fn lanes_assigned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, op: Option<&BinaryOp>, value: &Expr, from: i64) {
         if op.is_some() { return; }
         let name: String = match target {
             Expr::Variable(found, _) => { let found = *found; nikaia_std::block::Text::from(world.words.resolve(found).to_string()) },
@@ -711,7 +711,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_lane_read(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: &str, expr: &Expr, receiver: &Expr) {
+    pub(crate) fn a_lane_read(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, method: &str, expr: &Expr, receiver: &Expr) {
         if method != "lane" || check_simd_kind(on) != "Fixed" { return; }
         let lane = check_simd_lane_of(on);
         if lane != "u8" && lane != "u16" && lane != "u32" && lane != "u64" { return; }
@@ -740,7 +740,7 @@ pub(crate) fn check_simd_most_set(row: &mut Vec<CheckLocal>, slot: i64, most: Op
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_assigned_into<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &'a Stmt, name: &str, out: &mut Vec<&'a Expr>) -> bool {
+pub(crate) fn check_simd_assigned_into<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &'a Stmt, name: &str, out: &mut Vec<&'a Expr>) -> bool {
     match stmt {
         Stmt::Assign { target, op, value } => {
             if check_core_is_the_name(world, target, name) {

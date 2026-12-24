@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_spread_value<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &'r Expr) -> Option<&'r Expr> {
+pub(crate) fn check_spread_value<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &'r Expr) -> Option<&'r Expr> {
     match expr {
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); if args.len() == 1 && spread_written_word(world.words, func) { Some(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
         _ => None,
@@ -12,14 +12,14 @@ pub(crate) fn check_spread_value<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_spread_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr]) -> bool {
+pub(crate) fn check_spread_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr]) -> bool {
     for arg in args.iter() { if check_spread_value(world, arg).is_some() { return true; } }
     false
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_spread_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, span: &Span) -> bool {
+pub(crate) fn check_spread_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, span: &Span) -> bool {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -45,7 +45,7 @@ pub(crate) fn check_spread_call<H: CheckHost>(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_spread_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, args: &[Expr], span: &Span) {
+pub(crate) fn check_spread_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, args: &[Expr], span: &Span) {
     let mut count = 0;
     for arg in args.iter() {
         if check_spread_value(world, arg).is_some() {
@@ -85,7 +85,7 @@ pub(crate) fn check_spread_arguments<H: CheckHost>(state: &mut CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_spread_noted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, before: i64) {
+pub(crate) fn check_spread_noted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, before: i64) {
     let made = match world.here.spreads.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let first = made.at.saturating_add(1);
     let last = made.at.saturating_add(made.width);
@@ -97,7 +97,7 @@ pub(crate) fn check_spread_noted(state: &mut CheckState, world: &CheckWorld<'_, 
     }
 }
 
-pub(crate) fn check_spread_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+pub(crate) fn check_spread_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     match expr {
         Expr::Block(block, _) => {
             let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };

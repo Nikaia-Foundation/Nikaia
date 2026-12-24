@@ -197,15 +197,14 @@ impl Parsed {
 			} => {
 				let mut said: String = ""
 				match read {
-					// `{:#?}` writes a node's number (`NodeId`), `{:?}` does not.
 					// Item by item: a large file's tree is long as one text.
 					compiler::Program { items, set_aside } => {
 						for item in items {
-							said.push_str(walk_read_hash(f"{item:#?}"))
+							said.push_str(compiler::walker_item(item))
 						}
 						said.push('|')
 						for item in set_aside {
-							said.push_str(walk_read_hash(f"{item:#?}"))
+							said.push_str(compiler::walker_item(item))
 						}
 					},
 				}

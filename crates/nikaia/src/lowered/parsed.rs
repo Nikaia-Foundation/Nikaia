@@ -74,9 +74,9 @@ impl Parsed {
                 let mut said: String = String::from("");
                 match read {
                     compiler::Program { items, set_aside } => {
-                        for item in items.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                        for item in items.iter() { said.push_str(&compiler::walker_item(&item)); }
                         said.push('|');
-                        for item in set_aside.iter() { said.push_str(&walk_read_hash(&format!("{:#?}", item))); }
+                        for item in set_aside.iter() { said.push_str(&compiler::walker_item(&item)); }
                     },
                 }
                 said.push_str(&compiler::walker_words(names, words));
