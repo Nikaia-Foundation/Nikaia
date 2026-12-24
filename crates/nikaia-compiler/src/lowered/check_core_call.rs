@@ -1600,7 +1600,7 @@ pub(crate) fn check_core_splat_lane_marked(state: &mut CheckState, made: &Ty, ar
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: Option<&Expr>, args: &[Expr], found: &[Ty]) {
+pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: Option<&Expr>, args: &[Expr], found: &[Ty]) {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut changed: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match receiver {
