@@ -1,0 +1,2 @@
+docs/briefs/priority/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/priority/issue-4746.md
