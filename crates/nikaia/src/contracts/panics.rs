@@ -169,8 +169,11 @@ pub fn infer(
     use nikaia_compiler::package_plan as plan_of;
     let besides: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> =
         walking.iter().map(|p| p.bounds_beside()).collect();
-    let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> = (0..walking.len())
-        .map(|at| {
+    // On every core, in the units' order (#5017): each unit's walk reads its
+    // own program and the shared `besides`, and writes nothing.
+    let every: Vec<usize> = (0..walking.len()).collect();
+    let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> =
+        crate::proofs::in_parallel(&every, None, |at| {
             let others: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> = besides
                 .iter()
                 .enumerate()
@@ -182,8 +185,7 @@ pub fn infer(
                 &others,
                 &walking[at].interner,
             )
-        })
-        .collect();
+        });
     let free: Vec<Vec<String>> = walking
         .iter()
         .map(|p| plan_of::bounds_free_functions(&p.program, &p.interner))
