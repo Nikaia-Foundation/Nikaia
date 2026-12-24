@@ -261,16 +261,20 @@ impl FmtLexer {
 		}
 	}
 
-	// Whether the tokens before a `{` are `dsl NAME` or `dsl NAME::NAME`.
+	// Whether the tokens before a `{` are `dsl NAME`, `dsl NAME::NAME` or
+	// `dsl NAME::NAME::NAME`.
 	fn after_dsl(ref self) -> bool sync {
-		let n = self.tokens.len()
-		if n < 2 || self.tokens[n - 1].kind != FmtKind::Word {
-			return false
+		let mut n = self.tokens.len()
+		for _ in 0..<3 {
+			if n < 2 || self.tokens[n - 1].kind != FmtKind::Word {
+				return false
+			}
+			if self.tokens[n - 2].text != "::" {
+				return self.tokens[n - 2].text == "dsl"
+			}
+			n -= 2
 		}
-		if self.tokens[n - 2].text == "dsl" {
-			return true
-		}
-		return n >= 4 && self.tokens[n - 2].text == "::" && self.tokens[n - 4].text == "dsl"
+		return false
 	}
 
 	// A `dsl` body from its `{` through `} eod`.
@@ -720,7 +724,8 @@ impl FmtPrinter {
 		// A line of a grammar's body that starts a rule starts one, even after
 		// `item*`, which is the whole body of an `@stream` entry
 		// (ADR-grammar-typed-read-v2 D7) and only looks like an operator left hanging.
-		let starts_rule = fmt_starts_rule(first.text)
+		let main = first.text == "main" && line.toks.len() > 1 && line.toks[1].text == "entry"
+		let starts_rule = main || fmt_starts_rule(first.text)
 		if self.in_grammar() && starts_rule {
 			return inner
 		}

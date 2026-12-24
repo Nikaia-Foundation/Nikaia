@@ -1644,7 +1644,11 @@ grammar! {
         rule kw_pub -> () = KW_PUB -> { () }
         // `entry rule file` (ADR-grammar-syntax-v1 D6). A word of the grammar sublanguage,
         // like `rule`: a name everywhere else.
-        rule kw_entry -> () = KW_ENTRY -> { () }
+        // Whether it is the `main entry rule`, which a `dsl` block that names
+        // no entry runs (ADR-database-v2 D21).
+        rule entry_words -> bool =
+            KW_MAIN KW_ENTRY -> { true }
+          | KW_ENTRY -> { false }
 
         // **`sync` and `throws` stand after the result type**
         // ([ADR-140](../../../../docs/specification/adr/adr-140.md) D4), which
@@ -2580,6 +2584,7 @@ grammar! {
                 GrammarRule {
                     name: _state.intern(""),
                     is_entry: false,
+                    is_main: false,
                     stream: false,
                     frame: None,
                     ret_type: None,
@@ -2601,6 +2606,7 @@ grammar! {
                 GrammarRule {
                     name: _state.intern(""),
                     is_entry: false,
+                    is_main: false,
                     stream: false,
                     frame: None,
                     ret_type: None,
@@ -2615,7 +2621,7 @@ grammar! {
             }
           | stream_attr
             frame:frame_attr?
-            kw_entry
+            entry:entry_words
             KW_RULE
             name:NAME
             generics:generic_list?
@@ -2629,6 +2635,7 @@ grammar! {
                 GrammarRule {
                     name,
                     is_entry: true,
+                    is_main: entry,
                     stream: true,
                     frame,
                     ret_type: ret,
@@ -2642,7 +2649,7 @@ grammar! {
                 }
             }
           | frame:frame_attr?
-            entry:kw_entry?
+            entry:entry_words?
             KW_RULE
             name:NAME
             generics:generic_list?
@@ -2658,6 +2665,7 @@ grammar! {
                 GrammarRule {
                     name,
                     is_entry: entry.is_some(),
+                    is_main: entry == Some(true),
                     stream: false,
                     frame,
                     ret_type: ret,
@@ -2722,6 +2730,7 @@ grammar! {
         rule g_rule_starts -> u8 =
             KW_RULE -> { 0 }
           | KW_ENTRY -> { 0 }
+          | KW_MAIN KW_ENTRY -> { 0 }
           | KW_PUB -> { 0 }
           | "@frame" -> { 0 }
           | "@stream" -> { 0 }
@@ -4897,26 +4906,27 @@ grammar! {
         // grammar's business and is decided when it is lowered.
         // **A grammar from a package is `package::Grammar`**
         // ([ADR-database-v2](../../../../docs/specification/adr/adr-database-v2.md) D20); one the
-        // program declares is bare.
+        // program declares is bare. A name after the grammar's is the entry
+        // the block runs (D21); `A::B` is read as `package::Grammar` here, and
+        // the checker, which knows the grammars, tells `Grammar::entry` from it.
         rule dsl_block_expr -> Expr =
-            KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {
-                match rest {
-                    Some(grammar) => Expr::Dsl {
-                        target: grammar,
-                        package: Some(first),
-                        context: None,
-                        content: body.to_text(), id: NodeId::parsed()
-                    },
-                    None => Expr::Dsl {
-                        target: first,
-                        package: None,
-                        context: None,
-                        content: body.to_text(), id: NodeId::parsed()
-                    },
+            KW_DSL first:NAME second:dsl_segment? third:dsl_segment?
+            "{" body:until("} eod") "} eod" -> {
+                let (package, target) = match second {
+                    Some(grammar) => (Some(first), grammar),
+                    None => (None, first),
+                };
+                Expr::Dsl {
+                    target,
+                    package,
+                    entry: third,
+                    context: None,
+                    content: body.to_text(),
+                    id: NodeId::parsed(),
                 }
             }
 
-        rule dsl_grammar -> Symbol = "::" name:NAME -> { name }
+        rule dsl_segment -> Symbol = "::" name:NAME -> { name }
 
         // **The form that is gone** ([ADR-grammar-syntax-v1](../../../docs/specification/adr/adr-grammar-syntax-v1.md)
         // D5). A grammar is entered by an ordinary call — `Json::value(input)`,
@@ -5167,6 +5177,7 @@ grammar! {
         rule KW_IMPL = "impl" not(ident)
         rule KW_IN = "in" not(ident)
         rule KW_LET = "let" not(ident)
+        rule KW_MAIN = "main" not(ident)
         rule KW_MATCH = "match" not(ident)
         rule KW_MUT = "mut" not(ident)
         rule KW_NULL = "null" not(ident)

@@ -771,10 +771,11 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
             comptime_reach_maybe_expr(words, (second).as_ref(), out);
             comptime_reach_maybe_expr(words, (third).as_ref(), out);
         },
-        Expr::Dsl { target, package, context, content, .. } => {
-            let context = *context; let package = *package; let target = *target;
+        Expr::Dsl { target, package, entry, context, content, .. } => {
+            let context = *context; let entry = *entry; let package = *package; let target = *target;
             comptime_reach_symbol(words, target, out);
             comptime_reach_maybe(words, package, out);
+            comptime_reach_maybe(words, entry, out);
             comptime_reach_maybe(words, context, out);
             comptime_reach_text(content, out);
         },

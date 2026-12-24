@@ -1,0 +1,9 @@
+error[NK1242]: `Two` has several entries, and this `dsl` block doesn't say which one it runs.
+   --> tests/dsl_block_over_several_entries_names_one.nika:10:2
+    |
+ 10 | 	let x = dsl Two { 1 } eod
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Its entries are `plus`, `one`, and none is marked `main`.
+    = help: Name the entry, `dsl Two::plus { … } eod`, or mark the one a block runs by default in the grammar, `main entry rule plus`.
+1 type error

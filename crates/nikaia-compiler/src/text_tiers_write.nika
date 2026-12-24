@@ -512,9 +512,10 @@ fn tier_set_id(mut expr: Expr, id: node_id::NodeId) {
 		},
 		Expr::Async(inner, _, a, b, c) => expr = Expr::Async(inner, id, a, b, c),
 		Expr::AsyncGroup(block, _, a, b, c) => expr = Expr::AsyncGroup(block, id, a, b, c),
-		Expr::Dsl { target, package, context, content, .. } => expr = Expr::Dsl {
+		Expr::Dsl { target, package, entry, context, content, .. } => expr = Expr::Dsl {
 			target,
 			package,
+			entry,
 			context,
 			content,
 			id,

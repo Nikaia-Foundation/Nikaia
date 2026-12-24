@@ -157,6 +157,10 @@ pub struct CheckFacts {
 	/// `"<start>:<S>"`, the call's place.
 	pub member_names: collections::BTreeMap[String, Vec[String?]],
 	pub dsl_values: collections::BTreeMap[i64, (String, String)],
+	/// **Why a `dsl` block over a known grammar runs none of its rules**
+	/// (ADR-database-v2 D21), by the block's node: what the lowering refuses it
+	/// with, in the words a call of the same rule is refused with.
+	pub dsl_refused: collections::BTreeMap[i64, String],
 	pub with_types: collections::BTreeMap[i64, String],
 	/// **The type each `throw` raises**, by the thrown expression's node (Part
 	/// I 7.1, #3478): `throw e` with `let e = Bad { .. }` raises `Bad`, which
@@ -1710,6 +1714,7 @@ impl CheckFacts {
 			turn_comptime_values: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
+			dsl_refused: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
 			thrown_types: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),

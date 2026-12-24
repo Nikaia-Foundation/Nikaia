@@ -511,8 +511,8 @@ impl EmitState {
         }
         if !found {
             let rule = emit_text(world, entry);
-            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
-            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("Grammar `{}` has no entry called `{}`.", name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
+            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: a_rule_that_is_no_entry(&name, &rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
+            return Err(nikaia_std::error::throwing(EmitRefused { message: a_grammar_without_the_entry(&name, &rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
         }
         let mut over = "";
         let mut lowered: String = nikaia_std::block::Text::from(name.to_string());

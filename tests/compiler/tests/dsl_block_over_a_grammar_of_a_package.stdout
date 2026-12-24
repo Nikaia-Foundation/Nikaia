@@ -1,0 +1,23 @@
+1 102 3
+14 5
+exit 0
+6
+exit 0
+error[NK1242]: `lib::Two` has several entries, and this `dsl` block doesn't say which one it runs.
+  --> TMP/app/src/main.nika:4:2
+   |
+ 4 | 	let x = dsl lib::Two { 1 } eod
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Its entries are `a`, `b`, and none is marked `main`.
+   = help: Name the entry, `dsl lib::Two::a { … } eod`, or mark the one a block runs by default in the grammar, `main entry rule a`.
+1 type error
+exit 1
+error: `D` in grammar `lib::Two` isn't an entry, so the program can't call it. Write `entry rule D`.
+  --> TMP/app/src/main.nika:4:2
+   |
+ 4 | 	let x = dsl lib::Two::D { 1 } eod
+   |  ^
+   |
+
+exit 1

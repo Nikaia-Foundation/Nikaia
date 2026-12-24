@@ -917,6 +917,7 @@ fn check_function_grammar[H: CheckHost](
 	host: ref H,
 	gram: ref GrammarDef,
 ) sync {
+	check_core_two_main_entries(state, world, gram)
 	let named = world.words.resolve(gram.name).clone()
 	let mut results: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()

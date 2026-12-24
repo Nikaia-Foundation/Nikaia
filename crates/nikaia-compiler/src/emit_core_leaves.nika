@@ -948,12 +948,12 @@ impl EmitState {
 			// **A rule that is not an entry is the grammar's own** (D25).
 			if named {
 				throw EmitRefused {
-					message: f"`{rule}` in grammar `{name}` isn't an entry, so the program can't call it. Write `entry rule {rule}`.",
+					message: a_rule_that_is_no_entry(name, rule),
 					at: flow.refused_at(),
 				}
 			}
 			throw EmitRefused {
-				message: f"Grammar `{name}` has no entry called `{rule}`.",
+				message: a_grammar_without_the_entry(name, rule),
 				at: flow.refused_at(),
 			}
 		}

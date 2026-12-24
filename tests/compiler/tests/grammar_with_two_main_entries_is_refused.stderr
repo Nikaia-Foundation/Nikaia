@@ -1,0 +1,9 @@
+error[NK1243]: Grammar `Two` marks both `plus` and `one` as its `main` entry.
+  --> tests/grammar_with_two_main_entries_is_refused.nika:5:2
+   |
+ 5 | 	main entry rule one -> i64 = a:Digits -> { a }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The `main` entry is the one `dsl Two { … } eod` runs, so a grammar has at most one.
+   = help: Write `entry rule one`, without `main`; a block runs it as `dsl Two::one { … } eod`.
+1 type error

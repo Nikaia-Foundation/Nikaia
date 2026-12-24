@@ -365,8 +365,8 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             *expr = Expr::AsyncGroup(block, id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c));
         },
         Expr::Dsl { .. } => {
-            let Expr::Dsl { target, package, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
-            *expr = Expr::Dsl { target, package, context, content, id };
+            let Expr::Dsl { target, package, entry, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            *expr = Expr::Dsl { target, package, entry, context, content, id };
         },
         Expr::Path(_, _) => {
             let Expr::Path(path, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };

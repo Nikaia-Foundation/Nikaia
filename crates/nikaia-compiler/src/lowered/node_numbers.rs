@@ -146,7 +146,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
                 let alts = numbers_alts(rule.alts, st);
                 let args = numbers_fn_args(rule.args, st);
                 let config = numbers_config_params(rule.config, st);
-                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for });
+                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, is_main: rule.is_main, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for });
             }
             return Item::Grammar(GrammarDef { name: def.name, rules, public: def.public });
         },
@@ -619,7 +619,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let within2 = numbers_maybe_expr(within, st);
             return Expr::Spawn { body: nikaia_std::block::Boxed::new(numbers_expr(body, st)), written_async, child, deferred, within: nikaia_std::block::Boxed::new(within2), admission: nikaia_std::block::Boxed::new(numbers_maybe_expr(admission, st)), id: id2 };
         },
-        Expr::Dsl { target, package, context, content, id } => { return Expr::Dsl { target, package, context, content, id: numbers_id(id, st) }; },
+        Expr::Dsl { target, package, entry, context, content, id } => { return Expr::Dsl { target, package, entry, context, content, id: numbers_id(id, st) }; },
         Expr::Path(segments, id) => { return Expr::Path(segments, numbers_id(id, st)); },
         Expr::MethodCall { receiver, method, types, args, config, id } => {
             let receiver = nikaia_std::boxed::open(receiver);

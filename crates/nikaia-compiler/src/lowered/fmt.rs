@@ -293,11 +293,15 @@ impl FmtLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn after_dsl(&self) -> bool {
-        let n = self.tokens.len() as i64;
-        if n < 2 || unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }.kind != FmtKind::Word { return false; }
-        if unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }.text == "dsl" { return true; }
-        n >= 4 && unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }.text == "::" && unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 4)) as usize) }.text == "dsl"
+        let mut n = self.tokens.len() as i64;
+        for _ in 0..3 {
+            if n < 2 || unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) }.kind != FmtKind::Word { return false; }
+            if unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }.text != "::" { return unsafe { nikaia_std::proven::read(&self.tokens, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }.text == "dsl"; }
+            n = unsafe { nikaia_std::proven::sub::<i64>(n, 2) };
+        }
+        false
     }
     #[inline(always)]
     pub(crate) fn verbatim(&mut self) -> Result<(), nikaia_std::error::Thrown<Refused>> {
@@ -645,7 +649,8 @@ impl FmtPrinter {
             if inner > 0 { return unsafe { nikaia_std::proven::sub::<i64>(inner, 1) }; }
             return 0;
         }
-        let starts_rule = fmt_starts_rule(&first.text);
+        let main = first.text == "main" && line.toks.len() > 1 && unsafe { nikaia_std::proven::read(&line.toks, (1) as usize) }.text == "entry";
+        let starts_rule = main || fmt_starts_rule(&first.text);
         if self.in_grammar() && starts_rule { return inner; }
         if self.hanging { return inner + 1; }
         if self.in_grammar() { return inner + 1; }
