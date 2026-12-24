@@ -2155,8 +2155,8 @@ impl SvSimplex {
 
 impl SvSimplex {
     pub(crate) fn big_value(&self, u: i64) -> SvBigDelta {
-        if self.big_on { return (*(&self.big_values[nikaia_std::index::at(u)])).clone(); }
-        sv_big_delta_of((&self.values[nikaia_std::index::at(u)]))
+        if self.big_on { return (*(&self.big_values[(u) as usize])).clone(); }
+        sv_big_delta_of((&self.values[(u) as usize]))
     }
     pub(crate) fn on_side(&self, u: i64) -> bool {
         let lo = *unsafe { nikaia_std::proven::read(&self.lower, (u) as usize) };
