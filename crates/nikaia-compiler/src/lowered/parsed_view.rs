@@ -2,7 +2,7 @@
 // Edit parsed_view.nika in the directory above, not this file.
 
 #[derive(Debug, Clone)]
-pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     pub words: &'a winnow_grammar::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,
     pub items: &'a2 [Spanned<Item>],
@@ -11,13 +11,14 @@ pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub viewed_arms: &'a5 collections::BTreeSet<i64>,
     pub given_pushes: &'a6 collections::BTreeSet<i64>,
     pub weights: &'a7 collections::BTreeMap<i64, bool>,
+    pub spreads: &'a8 collections::BTreeMap<i64, SpreadCall>,
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
 
-impl<'a> ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
+impl<'a> ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     pub fn text(&self, sym: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }
     pub fn unaliased(&self, name: &str) -> String { unaliased_in(self.aliases, name) }
 }

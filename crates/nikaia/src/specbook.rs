@@ -208,9 +208,20 @@ fn reading_name(name: &str) -> &'static str {
 
 /// One source, through the three stages.
 fn reach(source: &str, reads: &crate::assets::Reads) -> (Stage, BTreeSet<String>) {
-    let Ok(parsed) = crate::parser::parse_to_ast(source) else {
+    reach_spread(source, reads, crate::parser::Spreads::new())
+}
+
+/// The same with the spreads of its calls as wide as `spreads` says
+/// (ADR-call-spread-v1 D1): what the check finds of them is read again.
+fn reach_spread(
+    source: &str,
+    reads: &crate::assets::Reads,
+    mut spreads: crate::parser::Spreads,
+) -> (Stage, BTreeSet<String>) {
+    let Ok(mut parsed) = crate::parser::parse_spread(source, &spreads) else {
         return (Stage::Fragment, BTreeSet::new());
     };
+    crate::text_tiers::refine(&mut parsed);
     let place = reads.build_time_dir().place();
     let own = crate::comptime_run::defaults_compiled_in(place, || {
         crate::contracts::Ledger::infer(&parsed)
@@ -225,6 +236,15 @@ fn reach(source: &str, reads: &crate::assets::Reads) -> (Stage, BTreeSet<String>
         &crate::check::Newly::new(),
         reads,
     );
+    if found
+        .facts
+        .spreads
+        .keys()
+        .any(|at| !spreads.contains_key(at))
+    {
+        spreads.extend(found.facts.spreads);
+        return reach_spread(source, reads, spreads);
+    }
     let codes: BTreeSet<String> = found.findings.iter().map(|f| f.code.to_text()).collect();
     // A warning is not a refusal, but it is worth recording: `NK1111` on a page
     // is a plain string holding what looks like a hole, which is exactly the

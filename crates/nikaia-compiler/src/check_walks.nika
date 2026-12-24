@@ -2101,6 +2101,16 @@ impl CheckState {
 		expr: ref Expr,
 		mut found: Vec[String],
 	) sync {
+		// **The block a spread's value is bound in only binds**: what it holds
+		// is looked at as the rest of the condition is (ADR-call-spread-v1).
+		if check_spread_block(world, expr) {
+			for part in check_spread_block_parts(expr) {
+				for inner in check_visit_preorder(part) {
+					self.a_claim_looks_at(world, host, inner, found)
+				}
+			}
+			return
+		}
 		self.a_claim_reads(world, expr, found)
 		if check_visit_has_holes(expr) {
 			for hole in host.literal_holes(expr) {

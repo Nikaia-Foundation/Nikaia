@@ -72,6 +72,13 @@ pub struct Parsed {
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3): only the emitter writes them.
 	pub weights: collections::BTreeMap[i64, bool],
+	/// **The calls written with a spread**, by their nodes
+	/// (ADR-call-spread-v1 D1): the tree holds them written out, and a refusal
+	/// names the spread by this.
+	pub spreads: collections::BTreeMap[i64, compiler::SpreadCall],
+	/// Whether a spread stands in the tree still: the checker has not said
+	/// how wide it is.
+	pub spread_left: bool,
 	/// **Every comment of the file, in order**, by the bytes it stands on
 	/// (ADR-337 D2): beside the tree and not in it.
 	pub comments: Vec[compiler::Span],
@@ -137,6 +144,7 @@ impl Parsed {
 			viewed_arms: self.viewed_arms,
 			given_pushes: self.given_pushes,
 			weights: self.weights,
+			spreads: self.spreads,
 		}
 	}
 

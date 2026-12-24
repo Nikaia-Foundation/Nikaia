@@ -1,0 +1,18 @@
+// Only a tuple is spread before the `;`: how many values another value has is
+// not known while the program is built (ADR-call-spread-v1 D4, #2636).
+struct Pair {
+    a: int,
+    b: int,
+}
+
+fn show(a: int, b: int) throws {
+    println(f"{a} {b}")
+}
+
+fn main() throws {
+    let list = [1, 2]
+    show(..list)
+    let pair = Pair { a: 1, b: 2 }
+    show(..pair)
+    show(1, ..2)
+}

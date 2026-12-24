@@ -1,0 +1,208 @@
+// crates/nikaia-compiler/src/check_spread.nika
+//
+// **The checker's half of a spread in a call** (ADR-call-spread-v1 D1, D4,
+// Part I 5.1): how many values the tuple of `f(..t)` has, which the file is
+// read again with (`spread.nika`), `NK1355` for a spread that has none or
+// stands beside another, and the spread named in a refusal of the call it was
+// written out into.
+
+use std::winnow_grammar
+
+/// The value of the spread `expr` is, or `null`.
+fn check_spread_value(world: ref CheckWorld, expr: ref Expr) -> ref Expr? sync {
+	return match expr {
+		Expr::Call { func, args, .. } => if args.len() == 1
+			&& spread_written_word(world.words, func) {
+			args[0]
+		} else {
+			null
+		},
+		else => null,
+	}
+}
+
+/// Whether one of a call's arguments is a spread still.
+fn check_spread_in(world: ref CheckWorld, args: ref Vec[Expr]) -> bool sync {
+	for arg in args {
+		if check_spread_value(world, arg) != null {
+			return true
+		}
+	}
+	return false
+}
+
+/// **A call whose spread is not written out yet**: `true` where `expr` is
+/// one. Its arguments are typed and the spread's width noted; the call itself
+/// is checked once it is written out, so nothing is said of it here.
+fn check_spread_call[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	span: ref Span,
+) -> bool sync {
+	match expr {
+		Expr::Call { func, args, .. } => {
+			if !check_spread_in(world, args) {
+				return false
+			}
+			check_spread_arguments(state, world, host, func, args, span)
+		},
+		Expr::MethodCall { receiver, args, .. } => {
+			if !check_spread_in(world, args) {
+				return false
+			}
+			check_core_expr(state, world, host, receiver, span)
+			check_spread_arguments(state, world, host, receiver, args, span)
+		},
+		Expr::SafeMethod { receiver, args, .. } => {
+			if !check_spread_in(world, args) {
+				return false
+			}
+			check_core_expr(state, world, host, receiver, span)
+			check_spread_arguments(state, world, host, receiver, args, span)
+		},
+		else => return false,
+	}
+	return true
+}
+
+fn check_spread_arguments[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+) sync {
+	let mut count = 0
+	for arg in args {
+		if check_spread_value(world, arg) != null {
+			count += 1
+			continue
+		}
+		// What a lambda takes is the callee's to say, once the call is
+		// written out.
+		let lambda = match arg {
+			Expr::Closure { .. } => true,
+			else => false,
+		}
+		if !lambda {
+			check_core_expr(state, world, host, arg, span)
+		}
+	}
+	let mut seen = false
+	let mut at = -1
+	for arg in args {
+		at += 1
+		let value = check_spread_value(world, arg) ?? continue
+		let stands = world.here.spans.get(id_of(arg))?.clone() ?? span.clone()
+		let written = written_expression(world.words, value)
+		let found = check_core_expr(state, world, host, value, span)
+		if seen {
+			state.findings.push(check_refusal(
+				"NK1355",
+				stands,
+				f"`..{written}` is a second spread before the `;`: a call takes one there.",
+				["A tuple's values are passed at the place of its spread (Part I 5.1)."],
+				"Write the values of one of the two out, `t.0, t.1`.",
+			))
+			continue
+		}
+		seen = true
+		match found {
+			Ty::Tuple(parts) => {
+				if count > 1 {
+					continue
+				}
+				state.facts.spreads.insert(stands.start as i64, SpreadWidth {
+					width: parts.len() as i64,
+					names: spread_names(receiver, args, at, value),
+				})
+				// A program is read again with the width before it is
+				// refused for anything (`modules.rs`, `read_spread`): this
+				// is seen only where the reader does not.
+				state.findings.push(check_refusal(
+					"NK1355",
+					stands,
+					f"`..{written}` can't be spread here: a file of the toolchain itself is read once.",
+					[],
+					f"Write the {parts.len()} values out, `{written}.0, {written}.1`.",
+				))
+			},
+			// Nothing is known of it: a refusal says why where there is one.
+			Ty::Unknown => if state.findings.len() == 0 {
+				state.findings.push(check_refusal(
+					"NK1355",
+					stands,
+					f"`..{written}` can't be spread: its type isn't known here, and only a tuple can be spread before the `;`.",
+					[],
+					f"Give `{written}` a type where it is bound, `let t: (A, B) = …`.",
+				))
+			},
+			other => state.findings.push(check_refusal(
+				"NK1355",
+				stands,
+				f"`..{written}` spreads a `{other.shown()}`, but only a tuple can be spread before the `;`.",
+				[
+					"A spread passes the values of a tuple, in order, as that many arguments (Part I 5.1).",
+				],
+				f"Pass it as it is, `{written}`, or its parts one by one.",
+			)),
+		}
+	}
+}
+
+/// **The spread named in what the call it was written out into is refused
+/// for** (D4): `NK1101` and `NK1102` found since `before`.
+fn check_spread_noted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	before: i64,
+) sync {
+	let made = world.here.spreads.get(node_key(expr)) ?? return
+	let first = made.at + 1
+	let last = made.at + made.width
+	let note = f"The spread `..{written_expression(world.words, made.value)}` passes {made.width} values: arguments {first} to {last}."
+	let mut at = 0
+	for mut finding in state.findings {
+		if at >= before && (finding.code == "NK1101" || finding.code == "NK1102") {
+			finding.notes.push(note.clone())
+		}
+		at += 1
+	}
+}
+
+/// Whether `expr` is the block that binds a spread's value for the call it was
+/// written out into (`spread.nika`).
+fn check_spread_block(world: ref CheckWorld, expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Block(block, _) => {
+			let last = block.stmts.last() ?? return false
+			match last.node {
+				Stmt::Expr(call) => world.here.spreads.contains_key(node_key(call)),
+				else => false,
+			}
+		},
+		else => false,
+	}
+}
+
+/// What such a block evaluates: the values it binds, and the call.
+fn check_spread_block_parts(expr: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match expr {
+		Expr::Block(block, _) => {
+			for stmt in block.stmts {
+				match stmt.node {
+					Stmt::Let { value, .. } => out.push(value),
+					Stmt::Expr(call) => out.push(call),
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+	return out
+}

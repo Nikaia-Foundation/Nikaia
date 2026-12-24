@@ -23,6 +23,10 @@
 // bound still proves), and only the emitter, which reads the table, writes
 // it. Elsewhere (`let f = @likely(c)`) the call stays, typed and written as
 // `std` describes it.
+//
+// **A tuple spread in a call is written out here** (ADR-call-spread-v1 D1,
+// `spread.nika`), where the checker has said how wide it is: before anything
+// is numbered, so the values it passes are nodes like any other.
 
 use std::node_id
 use std::winnow_grammar
@@ -35,6 +39,10 @@ pub struct NodeNumbersItems {
 	pub next: u32,
 	/// Each weighed condition's number, `true` for `@likely`.
 	pub weights: Vec[(i64, bool)],
+	/// Each call written with a spread, by its number.
+	pub spreads: Vec[(i64, SpreadCall)],
+	/// Whether a spread stands in the tree still, its width not known.
+	pub spread_left: bool,
 }
 
 /// One expression, numbered - a hole of a template, a type's rule read
@@ -62,15 +70,21 @@ struct NodeNumbersState {
 	/// `@likely` and `@unlikely` as the file interned them, or none.
 	weight_words: Vec[winnow_grammar::Symbol],
 	weights: Vec[(i64, bool)],
+	/// How wide the file's spreads are, or none.
+	plan: SpreadPlan?,
+	spreads: Vec[(i64, SpreadCall)],
+	spread_left: bool,
 }
 
 /// Numbers a parsed file's items from `first`.
 /// `weight_words` are `@likely` and `@unlikely` as the file's interner has
-/// them: the conditions they weigh come off the tree.
+/// them: the conditions they weigh come off the tree. `plan` is how wide the
+/// spreads of the file's calls are, where the checker has said so.
 pub fn node_numbers_items(
 	items: Vec[Spanned[Item]],
 	first: u32,
 	weight_words: Vec[winnow_grammar::Symbol],
+	plan: SpreadPlan,
 ) -> NodeNumbersItems {
 	let mut st = NodeNumbersState {
 		next: first,
@@ -79,6 +93,9 @@ pub fn node_numbers_items(
 		pairs: [],
 		weight_words: weight_words,
 		weights: [],
+		plan: plan,
+		spreads: [],
+		spread_left: false,
 	}
 	let numbered = numbers_items(items, st)
 	return NodeNumbersItems {
@@ -86,6 +103,8 @@ pub fn node_numbers_items(
 		spans: st.spans,
 		next: st.next,
 		weights: st.weights,
+		spreads: st.spreads,
+		spread_left: st.spread_left,
 	}
 }
 
@@ -98,6 +117,9 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 		pairs: [],
 		weight_words: [],
 		weights: [],
+		plan: null,
+		spreads: [],
+		spread_left: false,
 	}
 	let numbered = numbers_expr(expr, st)
 	return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
@@ -117,6 +139,9 @@ pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
 		pairs: [],
 		weight_words: [],
 		weights: [],
+		plan: null,
+		spreads: [],
+		spread_left: false,
 	}
 	let numbered = numbers_alts(alts, st)
 	return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
@@ -781,9 +806,140 @@ fn numbers_match_patterns(
 	return out
 }
 
+/// Where the call `expr` has its one spread, and how wide it is, or `null`
+/// for any other expression.
+fn numbers_spread(expr: ref Expr, st: ref NodeNumbersState) -> (i64, i64)? {
+	let plan = st.plan ?? return null
+	return match expr {
+		Expr::Call { args, .. } => spread_known(plan, args),
+		Expr::MethodCall { args, .. } => spread_known(plan, args),
+		Expr::SafeMethod { args, .. } => spread_known(plan, args),
+		else => null,
+	}
+}
+
+/// Whether `func` is the word of a spread.
+fn numbers_a_spread(func: ref Expr, st: ref NodeNumbersState) -> bool {
+	let plan = st.plan ?? return false
+	return match func {
+		Expr::Variable(name, _) => name == plan.word,
+		else => false,
+	}
+}
+
+/// **A call with a spread, written out** (ADR-call-spread-v1 D1) and then
+/// numbered as if the file wrote it so: the call itself, or the block that
+/// binds its values first.
+fn numbers_spread_out(expr: Expr, at: i64, width: i64, mut st: NodeNumbersState) -> Expr {
+	let plan = st.plan?.clone() ?? return expr
+	let mut lets: Vec[Spanned[Stmt]] = []
+	let mut value: Expr = Expr::LitNull(node_id::NodeId::parsed())
+	let mut read: (u32, u32)? = null
+	let mut call = expr
+	match call {
+		Expr::Call { func, args, config, id } => {
+			let made = spread_written(plan, func, args, at, width)
+			lets = made.lets
+			value = made.value
+			read = id.span()
+			call = Expr::Call { func: made.receiver, args: made.args, config: config, id: id }
+		},
+		Expr::MethodCall { receiver, method, types, args, config, id } => {
+			let made = spread_written(plan, receiver, args, at, width)
+			lets = made.lets
+			value = made.value
+			read = id.span()
+			call = Expr::MethodCall {
+				receiver: made.receiver,
+				method: method,
+				types: types,
+				args: made.args,
+				config: config,
+				id: id,
+			}
+		},
+		Expr::SafeMethod { receiver, method, args, config, id } => {
+			let made = spread_written(plan, receiver, args, at, width)
+			lets = made.lets
+			value = made.value
+			read = id.span()
+			call = Expr::SafeMethod {
+				receiver: made.receiver,
+				method: method,
+				args: made.args,
+				config: config,
+				id: id,
+			}
+		},
+		else => {},
+	}
+	let binds = !lets.is_empty()
+	let where = read ?? (0, 0)
+	let around = numbers_id_where(binds, where, st)
+	let mut block = numbers_block(Block { stmts: lets }, st)
+	let written = numbers_expr(call, st)
+	st.spreads.push((id_of(written) as i64, SpreadCall { at: at, width: width, value: value }))
+	if !binds {
+		return written
+	}
+	block.stmts.push(Spanned {
+		node: Stmt::Expr(written),
+		span: Span { start: where.0, end: where.1 },
+		doc: null,
+		attributes: [],
+	})
+	return Expr::Block(block, around)
+}
+
+/// The number of the block around a written-out call, where there is one.
+fn numbers_id_where(
+	binds: bool,
+	where: (u32, u32),
+	mut st: NodeNumbersState,
+) -> node_id::NodeId {
+	let id = node_id::NodeId::parsed().at(where.0, where.1)
+	if !binds {
+		return id
+	}
+	return numbers_id(id, st)
+}
+
+/// Whether the last spread written out is the last statement of `expr`.
+fn numbers_spread_made(expr: ref Expr, st: ref NodeNumbersState) -> bool {
+	let last = st.spreads.last() ?? return false
+	return match expr {
+		Expr::Block(block, _) => {
+			let end = block.stmts.last() ?? return false
+			match end.node {
+				Stmt::Expr(call) => id_of(call) as i64 == last.0,
+				else => false,
+			}
+		},
+		else => false,
+	}
+}
+
+/// `fn { … }` over a block.
+fn numbers_as_a_lambda(expr: Expr, mut st: NodeNumbersState) -> Expr {
+	match expr {
+		Expr::Block(block, _) => return Expr::Closure {
+			params: [],
+			types: [],
+			mutable: [],
+			body: block,
+			id: numbers_id(node_id::NodeId::parsed(), st),
+		},
+		other => return other,
+	}
+}
+
 /// One expression: its own number first, then its children in the order they
 /// are written.
 fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
+	let spread = numbers_spread(expr, st)
+	if spread != null {
+		return numbers_spread_out(expr, spread.0, spread.1, st)
+	}
 	match expr {
 		Expr::LitInt { value, negative, id } => {
 			return Expr::LitInt { value: value, negative: negative, id: numbers_id(id, st) }
@@ -892,6 +1048,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 		},
 		Expr::Call { func, args, config, id } => {
 			let id2 = numbers_id(id, st)
+			st.spread_left = st.spread_left || numbers_a_spread(func, st)
 			let func2 = numbers_expr(func, st)
 			let args2 = numbers_exprs(args, st)
 			let config2 = numbers_config(config, st)
@@ -1003,7 +1160,17 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			let within2 = numbers_maybe_expr(within, st)
 			let admission2 = numbers_maybe_expr(admission, st)
 			let on2 = numbers_maybe_expr(on, st)
-			return Expr::Async(numbers_expr(inner, st), id2, within2, admission2, on2)
+			// The task binds what a spread of it needs bound, so the prefix
+			// stands before a lambda and not before a block.
+			let work = numbers_expr(inner, st)
+			let bound = match work {
+				Expr::Block(_, _) => numbers_spread_made(work, st),
+				else => false,
+			}
+			if bound {
+				return Expr::Async(numbers_as_a_lambda(work, st), id2, within2, admission2, on2)
+			}
+			return Expr::Async(work, id2, within2, admission2, on2)
 		},
 		Expr::Throw(inner, id) => {
 			let id2 = numbers_id(id, st)

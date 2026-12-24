@@ -29,6 +29,9 @@ pub struct ParsedView {
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3, `node_numbers.nika`).
 	pub weights: ref collections::BTreeMap[i64, bool],
+	/// **The calls written with a spread**, by their nodes
+	/// (ADR-call-spread-v1, `spread.nika`): they stand written out in `items`.
+	pub spreads: ref collections::BTreeMap[i64, SpreadCall],
 }
 
 impl ParsedView {

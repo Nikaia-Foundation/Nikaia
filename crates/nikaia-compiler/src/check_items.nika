@@ -851,6 +851,7 @@ impl CheckState {
 			|| name == "assume"
 			|| name == "@likely"
 			|| name == "@unlikely"
+			|| name == "@spread"
 			|| imports_a_package(view, name)
 		if declared {
 			return

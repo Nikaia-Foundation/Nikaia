@@ -78,7 +78,7 @@ pub(crate) fn function_views(item: &Item, target: Option<&str>, names: &winnow_g
     held
 }
 
-pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
+pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
     let mut solved: collections::BTreeMap<String, Vec<Held>> = collections::BTreeMap::new();
     let mut package = PackageTypes::empty();
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
@@ -478,7 +478,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let arms: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let pushes: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let weights: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
-    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights }];
+    let spreads: collections::BTreeMap<i64, SpreadCall> = collections::BTreeMap::new();
+    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights, spreads: &spreads }];
     let mut whole = own.clone();
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();

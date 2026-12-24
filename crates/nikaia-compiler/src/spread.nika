@@ -1,0 +1,334 @@
+// crates/nikaia-compiler/src/spread.nika
+//
+// **A tuple spread in a call** (ADR-call-spread-v1 D1, D4, Part I 5.1):
+// `f(a, ..t)` is `f(a, t.0, t.1)`. How many values `t` has is its type's
+// answer, so the parser leaves `..t` as a call of the word `@spread`, which no
+// program can declare, the checker says how wide each one is
+// (`check_spread.nika`), and the file is read again with those widths: the
+// numbering pass (`node_numbers.nika`) then writes the call out, so every pass
+// after it sees the written-out call and none has to know the spread.
+//
+// **The spread's value is evaluated once** (D4). A place (`t`, `self.pair`,
+// `pairs[i]`) is read part by part where the call stands, so it is moved or
+// lent as written, and a tuple written in the call is its parts. Any other
+// value is bound first, and what is written before it and may do something is
+// bound before it, so everything still runs in the order it is written:
+//
+//     f(first(), ..pair())
+//     { let __spread0 = first()
+//       let __spread1 = pair()
+//       f(__spread0, __spread1.0, __spread1.1) }
+
+use std::collections
+use std::node_id
+use std::winnow_grammar
+
+/// What the checker found of one spread: how many values it passes, and how
+/// many names writing its call out binds.
+pub struct SpreadWidth {
+	pub width: i64,
+	pub names: i64,
+}
+
+/// What the numbering pass writes the spreads of a file out with.
+pub struct SpreadPlan {
+	/// `@spread`, as the file interned it.
+	pub word: winnow_grammar::Symbol,
+	/// The width of each spread, by the byte its `..` stands at.
+	pub widths: collections::BTreeMap[i64, SpreadWidth],
+	/// `0`, `1`, … as the parts of a tuple are named.
+	pub parts: Vec[winnow_grammar::Symbol],
+	/// `__spread0`, `__spread1`, …
+	pub names: Vec[winnow_grammar::Symbol],
+}
+
+/// **A call that was written with a spread**, beside its node: the arguments
+/// from `at`, `width` of them, are the values of `value`. A refusal of the
+/// call names the spread by it.
+pub struct SpreadCall {
+	pub at: i64,
+	pub width: i64,
+	pub value: Expr,
+}
+
+/// The plan for a file whose spreads are as wide as `widths` says.
+pub fn spread_plan(
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	widths: collections::BTreeMap[i64, SpreadWidth],
+) -> SpreadPlan {
+	let mut wide = 0
+	let mut named = 0
+	for (_, found) in widths {
+		wide = wide.max(found.width)
+		named = named.max(found.names)
+	}
+	let word = intern("@spread")
+	let mut parts: Vec[winnow_grammar::Symbol] = []
+	for i in 0..<wide {
+		parts.push(intern(f"{i}"))
+	}
+	let mut names: Vec[winnow_grammar::Symbol] = []
+	for i in 0..<named {
+		names.push(intern(f"__spread{i}"))
+	}
+	return SpreadPlan { word: word, widths: widths, parts: parts, names: names }
+}
+
+/// The value of the spread `expr` is, or `null` for any other expression.
+pub fn spread_value(word: winnow_grammar::Symbol, expr: ref Expr) -> ref Expr? sync {
+	return match expr {
+		Expr::Call { func, args, .. } => match func {
+			Expr::Variable(name, _) => if name == word && args.len() == 1 { args[0] } else { null },
+			else => null,
+		},
+		else => null,
+	}
+}
+
+/// **A place, read part by part where the call stands**: a name, a field of a
+/// place, an element of one at an index that does nothing.
+pub fn spread_place(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Field { base, .. } => spread_place(base),
+		Expr::Index { base, index, .. } => spread_place(base) && spread_still(index),
+		else => false,
+	}
+}
+
+/// Whether the spread of `value` binds nothing: a place, or a tuple written in
+/// the call, whose parts are the arguments.
+fn spread_in_place(value: ref Expr) -> bool {
+	return match value {
+		Expr::Tuple(_, _) => true,
+		else => spread_place(value),
+	}
+}
+
+/// Whether evaluating `expr` can be seen by nothing else: it may stay behind
+/// the value of a spread written after it.
+fn spread_still(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitNull(_) => true,
+		Expr::Variable(_, _) => true,
+		Expr::Path(_, _) => true,
+		Expr::TypeArgument(_, _) => true,
+		Expr::Closure { .. } => true,
+		Expr::Field { base, .. } => spread_still(base),
+		Expr::SafeField { base, .. } => spread_still(base),
+		Expr::Index { base, index, .. } => spread_still(base) && spread_still(index),
+		Expr::Unary { expr: inner, .. } => spread_still(inner),
+		Expr::Cast { expr: inner, .. } => spread_still(inner),
+		Expr::Binary { lhs, rhs, .. } => spread_still(lhs) && spread_still(rhs),
+		Expr::Coalesce { value, fallback, .. } => spread_still(value) && spread_still(fallback),
+		Expr::Range { start, end, .. } => spread_still(start) && spread_still(end),
+		Expr::ListRepeat { value, count, .. } => spread_still(value) && spread_still(count),
+		Expr::Tuple(items, _) => items.iter().all(fn(item) { spread_still(item) }),
+		Expr::ListLit { items, .. } => items.iter().all(fn(item) { spread_still(item) }),
+		else => false,
+	}
+}
+
+/// How many names `expr`, written before a spread, is bound with. A list and
+/// a tuple stay where they are, so the parameter still types them; only what
+/// in them may do something is bound.
+fn spread_names_before(expr: ref Expr) -> i64 {
+	if spread_still(expr) {
+		return 0
+	}
+	return match expr {
+		Expr::Tuple(items, _) => spread_names_of(items),
+		Expr::ListLit { items, .. } => spread_names_of(items),
+		else => 1,
+	}
+}
+
+fn spread_names_of(items: ref Vec[Expr]) -> i64 {
+	let mut names = 0
+	for item in items {
+		names += spread_names_before(item)
+	}
+	return names
+}
+
+/// How many names writing the call out binds, for the spread of `value` at
+/// `at` among `args`, called on `receiver`.
+pub fn spread_names(receiver: ref Expr, args: ref Vec[Expr], at: i64, value: ref Expr) -> i64 {
+	if spread_in_place(value) {
+		return 0
+	}
+	let mut names = 1 + spread_names_before(receiver)
+	for (i, arg) in args.iter().enumerate() {
+		if i < at {
+			names += spread_names_before(arg)
+		}
+	}
+	return names
+}
+
+/// The one spread of `args` the plan knows the width of: where it stands and
+/// how wide it is, or `null` where the call is left as it is.
+pub fn spread_known(plan: ref SpreadPlan, args: ref Vec[Expr]) -> (i64, i64)? sync {
+	let mut found: (i64, i64)? = null
+	for (i, arg) in args.iter().enumerate() {
+		if spread_value(plan.word, arg) != null {
+			if found != null {
+				return null
+			}
+			let known = plan.widths.get(spread_span(arg).start as i64) ?? return null
+			found = (i, known.width)
+		}
+	}
+	return found
+}
+
+/// The parts of a tuple written in the call, or none for any other value.
+fn spread_items(value: ref Expr) -> Vec[Expr] {
+	return match value {
+		Expr::Tuple(items, _) => items.clone(),
+		else => [],
+	}
+}
+
+/// Where a spread stands, `..` and all, before its node is numbered.
+fn spread_span(expr: ref Expr) -> Span {
+	return match expr {
+		Expr::Call { id, .. } => {
+			let read = id.span() ?? return Span::nowhere()
+			Span { start: read.0, end: read.1 }
+		},
+		else => Span::nowhere(),
+	}
+}
+
+/// What a call is written out as: the names bound before it, and its
+/// arguments; `receiver` in its new form.
+pub struct SpreadWritten {
+	pub lets: Vec[Spanned[Stmt]],
+	pub receiver: Expr,
+	pub args: Vec[Expr],
+	pub value: Expr,
+}
+
+/// **The call written out** (D1): the spread at `at` of `args` as `width`
+/// parts, with the names it binds first (`spread_names`).
+pub fn spread_written(
+	plan: ref SpreadPlan,
+	receiver: Expr,
+	args: Vec[Expr],
+	at: i64,
+	width: i64,
+) -> SpreadWritten {
+	let mut lets: Vec[Spanned[Stmt]] = []
+	let mut out: Vec[Expr] = []
+	let nothing = Expr::LitNull(node_id::NodeId::parsed())
+	let mut spread = nothing.clone()
+	let mut span = Span::nowhere()
+	for (i, arg) in args.iter().enumerate() {
+		if i == at {
+			spread = spread_value(plan.word, arg)?.clone() ?? nothing.clone()
+			span = spread_span(arg)
+		}
+	}
+	let binds = !spread_in_place(spread)
+	let called = if binds { spread_bound(plan, receiver, true, span, lets) } else { receiver }
+	let mut i = -1
+	for arg in args.drain() {
+		i += 1
+		if i < at && binds {
+			out.push(spread_bound(plan, arg, false, span, lets))
+		} else if i == at {
+			let items = spread_items(spread)
+			if items.len() > 0 {
+				out.extend(items)
+				continue
+			}
+			let place = if binds {
+				spread_let(plan, spread.clone(), false, span, lets)
+			} else {
+				spread.clone()
+			}
+			for part in 0..<width {
+				let name = plan.parts.get(part) ?? continue
+				out.push(Expr::Field {
+					base: place.clone(),
+					name: name,
+					id: node_id::NodeId::parsed().at(span.start, span.end),
+				})
+			}
+		} else {
+			out.push(arg)
+		}
+	}
+	return SpreadWritten { lets: lets, receiver: called, args: out, value: spread }
+}
+
+/// `expr` as it stands in the written-out call, what in it may do something
+/// bound to a name first.
+fn spread_bound(
+	plan: ref SpreadPlan,
+	expr: Expr,
+	mutable: bool,
+	span: Span,
+	mut lets: Vec[Spanned[Stmt]],
+) -> Expr {
+	if spread_still(expr) {
+		return expr
+	}
+	match expr {
+		Expr::Tuple(items, id) => {
+			let mut out: Vec[Expr] = []
+			for item in items.drain() {
+				out.push(spread_bound(plan, item, false, span, lets))
+			}
+			return Expr::Tuple(out, id)
+		},
+		Expr::ListLit { items, id } => {
+			let mut out: Vec[Expr] = []
+			for item in items.drain() {
+				out.push(spread_bound(plan, item, false, span, lets))
+			}
+			return Expr::ListLit { items: out, id: id }
+		},
+		other => return spread_let(plan, other, mutable, span, lets),
+	}
+}
+
+/// `let <the next name> = value`, and the name.
+fn spread_let(
+	plan: ref SpreadPlan,
+	value: Expr,
+	mutable: bool,
+	span: Span,
+	mut lets: Vec[Spanned[Stmt]],
+) -> Expr {
+	let name = plan.names.get(lets.len() as i64) ?? return value
+	lets.push(Spanned {
+		node: Stmt::Let {
+			names: [name],
+			shape: [],
+			mutable: mutable,
+			mut_names: [],
+			deep: false,
+			ty: null,
+			value: value,
+		},
+		span: span,
+		doc: null,
+		attributes: [],
+	})
+	return Expr::Variable(name, node_id::NodeId::parsed())
+}
+
+/// Whether `func` is the word a spread is left as, read back as `..t`.
+fn spread_written_word(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool {
+	return match func {
+		Expr::Variable(name, _) => words.resolve(name) == "@spread",
+		else => false,
+	}
+}

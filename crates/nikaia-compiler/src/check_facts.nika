@@ -1007,6 +1007,10 @@ pub struct CheckFacts {
 	/// count of its parameters. That type's channel is the box, so the
 	/// lowering hands over a closure that puts the function's own error in it.
 	pub boxed_fn_values: collections::BTreeMap[i64, i64],
+	/// **How wide each spread of a call is that still stands in the tree**
+	/// (ADR-call-spread-v1 D1), by the byte its `..` stands at: what the file
+	/// is read again with, the calls written out (`spread.nika`).
+	pub spreads: collections::BTreeMap[i64, SpreadWidth],
 	/// A declared function that cannot fail, named where a parameter of a
 	/// `fn(..) throws` type runs it (ADR-351 D4, #732): the argument and the
 	/// count of its parameters. The lowering hands over a closure that wraps
@@ -1853,6 +1857,7 @@ impl CheckFacts {
 			changing_code_args: collections::BTreeMap(),
 			sync_functions_run_async: collections::BTreeMap(),
 			boxed_fn_values: collections::BTreeMap(),
+			spreads: collections::BTreeMap(),
 			infallible_fn_values: collections::BTreeMap(),
 			never_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),

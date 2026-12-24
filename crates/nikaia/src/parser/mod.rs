@@ -472,6 +472,8 @@ impl Parsed {
             next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
+            spreads: self.spreads.clone(),
+            spread_left: self.spread_left,
             comments: self.comments.clone(),
             dumped_source: None,
         }
@@ -701,6 +703,16 @@ pub fn parse_to_ast(input: &str) -> Result<Parsed> {
 /// fields of the others (`text_tiers::refine_package`,
 /// [ADR-text-representation-v2](../../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
 pub fn parse_unrefined(input: &str) -> Result<Parsed> {
+    parse_spread(input, &Spreads::new())
+}
+
+/// How wide the spreads of a file's calls are, by the byte each stands at
+/// (`CheckFacts::spreads`).
+pub type Spreads = std::collections::BTreeMap<i64, nikaia_compiler::spread::SpreadWidth>;
+
+/// [`parse_unrefined`], each call with a spread in `spreads` written out
+/// (ADR-call-spread-v1 D1, `spread.nika`).
+pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
     fits(input.len())?;
     // Generated parsers run on a `Stateful` stream: `LocatingSlice` supplies the
     // spans, `ParseContext` carries the shared parser state including the
@@ -777,9 +789,14 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         interner.intern_string("@likely"),
         interner.intern_string("@unlikely"),
     ];
+    let plan = nikaia_compiler::spread::spread_plan(
+        &mut |text| interner.intern_string(text),
+        spreads.clone(),
+    );
     let numbered =
-        nikaia_compiler::node_numbers::node_numbers_items(program.items, 0, weight_words);
+        nikaia_compiler::node_numbers::node_numbers_items(program.items, 0, weight_words, plan);
     let weights = numbered.weights.into_iter().collect();
+    let spreads = numbered.spreads.into_iter().collect();
     let program = ast::Program {
         items: numbered.items,
         set_aside: program.set_aside,
@@ -818,6 +835,8 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
         weights,
+        spreads,
+        spread_left: numbered.spread_left,
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
     };
@@ -3918,10 +3937,30 @@ grammar! {
             }
 
         rule call_args -> Vec<Expr> =
-            head:expr tail:call_args_tail* ","? -> {
+            head:call_arg tail:call_arg_tail* ","? -> {
                 let mut args = vec![head];
                 args.extend(tail);
                 args
+            }
+
+        rule call_arg_tail -> Expr = "," e:call_arg -> { e }
+
+        // **A tuple spread, `..t`** (ADR-call-spread-v1 D1): a call of the word
+        // `@spread`, which no program can declare. The numbering pass writes
+        // the values out where the checker has said how many there are
+        // (`spread.nika`).
+        rule call_arg -> Expr =
+            s:call_spread -> { s }
+          | e:expr -> { e }
+
+        rule call_spread -> Expr @=
+            ".." e:expr -> {
+                ast::spanned(Expr::Call {
+                    func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern("@spread"), NodeId::parsed())),
+                    args: vec![e],
+                    config: Vec::new(),
+                    id: NodeId::parsed(),
+                }, _state.user().cut(_span))
             }
 
         rule call_args_tail -> Expr = "," e:expr -> { e }
@@ -5247,7 +5286,9 @@ grammar! {
             // (#3610): `make[Slot[i64]](3)` and `make[(i64, String)](3)`; a
             // tuple is one part here, where the list still says how many
             // were written.
-            same_line "[" args:call_args "]" peek("(") -> {
+            same_line "[" head:expr tail:call_args_tail* ","? "]" peek("(") -> {
+                let mut args = vec![head];
+                args.extend(tail);
                 let words = _state.interner.clone();
                 bracket_arguments(args, &words, &mut |text| words.intern_string(text))
             }

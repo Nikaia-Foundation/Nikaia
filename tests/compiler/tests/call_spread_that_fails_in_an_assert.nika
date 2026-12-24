@@ -1,0 +1,14 @@
+// What a spread evaluates in an `assert`'s condition is held to what the
+// condition may do (ADR-269 D3, ADR-call-spread-v1 D4, #2636).
+fn add(a: int, b: int) -> int {
+    return a + b
+}
+
+fn loud() -> (int, int) throws {
+    println("loud")
+    return (1, 2)
+}
+
+fn main() throws {
+    assert(add(..loud()) == 3)
+}

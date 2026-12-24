@@ -1,0 +1,10 @@
+// A call takes one spread before its `;` (ADR-call-spread-v1 D4, #2636).
+fn show(a: int, b: int, c: int, d: int) throws {
+    println(f"{a} {b} {c} {d}")
+}
+
+fn main() throws {
+    let t = (1, 2)
+    let u = (3, 4)
+    show(..t, ..u)
+}

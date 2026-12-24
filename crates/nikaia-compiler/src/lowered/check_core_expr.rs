@@ -65,10 +65,13 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     state.flow.reached = reaching;
     check_narrow_reads_of_the_maybe(state, expr);
     let said_before = state.flow.unknown_said;
+    if check_spread_call(state, world, host, expr, span) { return Ty::Unknown; }
+    let found_before = state.findings.len() as i64;
     let walked = match expr {
         Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
         _ => check_core_value_of(state, world, host, expr, span),
     };
+    check_spread_noted(state, world, expr, found_before);
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
     let flat = check_core_expr_flat_get(state, world, expr, opened);

@@ -34,6 +34,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "over.nika" = "3763fad2587360e7bdc5d03b04ae6337b2790e166e145583c4f4bf9414e18452"
 "slice_beside.nika" = "e30e4c63ecd34b7c3d1e6a9cac164a64fae6e2222b77d80bd790bf8cc9fba337"
 "slice_beside_caller.nika" = "e60cdebb8c2b2c482e3a1d267291680dc748870cf29ef0805429cff0763921a5"
+"spread_beside.nika" = "6f4d13881df7f1f1cc9188e006fa78bc68a73a73c5ab88acb5464927d130efa0"
 "taking_beside.nika" = "46b1e0e303cf0d96b4c8e00961d2d64aa5359697ad8c2fdda5129bd5a3eea923"
 "tier_beside.nika" = "f8b364e0e55b29b8f931218c7dd52129eb3fe7a28e972742d109d612d93b6736"
 "tier_beside_keep.nika" = "58aea4f9d64902022dbd0cad515e3f78fc5ef0338cd689add2aa8c246eb03904"

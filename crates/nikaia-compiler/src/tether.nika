@@ -941,6 +941,7 @@ test "the per-function tether entry gives the whole-package column" {
 	let arms: collections::BTreeSet[i64] = collections::BTreeSet()
 	let pushes: collections::BTreeSet[i64] = collections::BTreeSet()
 	let weights: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+	let spreads: collections::BTreeMap[i64, SpreadCall] = collections::BTreeMap()
 	let units: Vec[ParsedView] = [ParsedView {
 		words: words,
 		aliases: aliases,
@@ -950,6 +951,7 @@ test "the per-function tether entry gives the whole-package column" {
 		viewed_arms: arms,
 		given_pushes: pushes,
 		weights: weights,
+		spreads: spreads,
 	}]
 	let mut whole = own.clone()
 	tether_infer(whole, units, Ledger::blank())
