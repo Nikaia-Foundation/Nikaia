@@ -1,0 +1,12 @@
+1. **Most cost:** three build cycles. My first try dropped the lend for an element, which produced `*…as_ref()`. My second try also caught the compiler's own map reads (`functions[key]`), so the lowered files no longer compiled. Fixing that took a bootstrap round with `$NIKAIA_OLD lower-std`.
+2. **Looked up:** how the emitter handles a lent element read. The `&` that `lent_returns` adds is undone by `take_lend` in `emit_core_places.nika`, which turns off the element's `*`. The checker marks map indexing in `map_indices` (keyed by the base). The field rule from #1486 is in `check_core_returns` and `check_function_tail_checks`.
+3. **Checks:** the issue's probe on HEAD; neighbour shapes (field, generic, struct, `String?`, map, free function), all useful; the new test in both settings and its fails-before run; `--filter lent/option/element`; pre-push; clippy on one crate; `cargo fmt --check`. Wasted: cycle 2, which a probe of the compiler's own map reads would have saved. The extra `lower-std` after reshaping was also wasted: its output was identical.
+4. **Change:** in builder.md, say that a checker change that alters how the compiler's own `.nika` lowers needs `$NIKAIA_OLD lower-std` before building when the last binary was faulty, and that new lowered output should be checked against `crates/nikaia-compiler/src/*.nika` reads of the same shape (map vs list) before building.
+5. **Issue lacked:**
+   - `knowledge: Lowering | a `T?` lent into a `ref T?` result is written `.as_ref()` only for a field (check_core_returns, check_function_tail_checks), and map reads must stay out of it because they are `Option<&V>` already.`
+   - `rules-gap: the issue did not say whether the `String?` / free-function twin was in scope; it fails for a separate reason (NK1131 for the field vs NK1343 for the element).`
+6. Traps for the next builder:
+   - `Fact: Core | after a build whose binary mis-lowers the compiler's own code, run lower-std with $NIKAIA_OLD, then build, then lower-std, or the lowered files will not compile.`
+   - `Fact: Core | nikaia fmt on a compiler .nika reshapes the whole file's pre-#2976 if-heads; reapply your edits on `git show HEAD:` text instead of committing only part of the file.`
+   - `Fact: Lowering | for a list read, `lent_returns` or `lent_reads` pushes an `&` that `take_lend` removes along with the element's `*`; dropping the lend gives `*read(..)`.`
+7. `Fact: none`
