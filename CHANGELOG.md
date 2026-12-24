@@ -8,6 +8,15 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1809] — 2026-12-24
+
+**Five wrong bounds proofs gone, more indexes proved, and `retain` for the sets (#4775, #4776, #4737, #4742, #4755, #4739)**
+- Programs whose index check was left out although the index could lie outside the list are checked again: after a call through a function field that changes its argument (#4775), after a write past an element of a list (`h.walks[i].at = -9`), where a call's result was `null`, and where an `&&`, a `??` or a branch had passed a call over
+- A kept proof walk is taken again only where every fact it read is the same: its key left out the greatest value of a vector's lanes, the narrowing casts and the arguments a call may change (#4776)
+- More indexes are proved without a check: a type's found rules hold where another type's methods fill its lists (#4737), a list keeps its length under a new name (#4742), an `if` that is a value keeps what both its branches know (#4755), and a recursive function's result is bounded by its arguments
+- An `assert` may read a relation between lists that the bounds walk found (Part of #4841)
+- `HashSet` and `BTreeSet` have `retain`, as `Vec` and the maps do (#4739)
+
 ## [0.0.1808] — 2026-12-24
 
 **Trees rebuilt in place, long lists freed at once, and a pushed value read where it landed (#577, #4773, #4777, #4778, #4763, #4770, #4788, #4826)**
