@@ -640,7 +640,7 @@ impl EmitState {
         let wants_a_size = self.takes_a_size(world, callee, i) || self.facts.count_args.contains(&node);
         let count = wants_a_size && !(only_literals(arg) && a_size_as_written(arg));
         let lent_path = self.facts.lent_args.contains(&node) && emit_arg_made_a_path(&self.facts.nullable_args, node);
-        let mut lend = self.a_reflected_read(world, &walk, arg) && self.a_slot_lends(callee, i) || self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
+        let mut lend = self.a_reflected_read(world, &walk, arg) && self.a_slot_lends(callee, i) || self.facts.lent_args.contains(&node) && !walk.owned_arguments.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
         let changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
         if changing_code == 3 { out.push("&mut &*"); } else if changing_code == 4 || changing_code == 6 {
@@ -1322,7 +1322,12 @@ impl EmitState {
         if value_copy.is_some() { out.push(nikaia_std::index::or(value_copy.as_deref(), || "")); }
         let routed = *nikaia_std::index::get(&self.instancing.routes, &(node_key(func)));
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
-        let here_call = walk.here_block && routed.is_none() && read_into.is_none() && deadline.is_empty() && self.emit_here_callee(world, func);
+        let owned = if routed.is_none() && value_copy.is_none() && path_types == "" && read_into.is_none() && deadline.is_empty() { self.emit_owned_argument(args) } else { -1 };
+        if owned >= 0 {
+            out.push(REBUILDS_OWNED);
+            walk.owned_arguments.insert(owned);
+        }
+        let here_call = walk.here_block && owned < 0 && routed.is_none() && read_into.is_none() && deadline.is_empty() && self.emit_here_callee(world, func);
         if here_call { out.push("__here"); }
         out.push(&path_types);
         let callee_name = nikaia_std::index::or(emit_callee_text(world, func), || "".into());

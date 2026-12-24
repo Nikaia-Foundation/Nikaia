@@ -1,0 +1,67 @@
+// The Benchmarks Game's `binary-trees` as a library (#4750), native and for
+// WebAssembly: `benches/game/binary-trees/main.nika` with its lines handed
+// back instead of printed. The trees of the inner loop end with their turn,
+// so they are built in the loop-turn region of the task's block (ADR-327
+// D18). The input is the largest depth in digits; `report` runs it.
+pub struct Bench {
+	depth: i64,
+}
+
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+fn bottom_up(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(bottom_up(depth - 1), bottom_up(depth - 1))
+}
+
+// The number of nodes of `tree`.
+fn check(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + check(left) + check(right) }
+	}
+}
+
+fn trees(n: i64) -> String sync {
+	let min_depth = 4
+	let mut max_depth = n
+	if max_depth < min_depth + 2 {
+		max_depth = min_depth + 2
+	}
+	let stretch = max_depth + 1
+	let mut out = f"stretch tree of depth {stretch}\t check: {check(bottom_up(stretch))}\n"
+	let long_lived = bottom_up(max_depth)
+	let mut depth = min_depth
+	while depth <= max_depth {
+		let iterations = 1 << (max_depth - depth + min_depth)
+		let mut sum = 0
+		for _ in 0..<iterations {
+			sum = sum + check(bottom_up(depth))
+		}
+		out.push_str(f"{iterations}\t trees of depth {depth}\t check: {sum}\n")
+		depth = depth + 2
+	}
+	out.push_str(f"long lived tree of depth {max_depth}\t check: {check(long_lived)}\n")
+	return out
+}
+
+impl Bench {
+	pub extern fn new() -> Bench sync {
+		return Bench { depth: 0 }
+	}
+
+	pub extern fn feed(ref mut self, chunk: Bytes) sync {
+		for b in chunk {
+			if b >= '0' && b <= '9' {
+				self.depth = self.depth * 10 + (b - '0')
+			}
+		}
+	}
+
+	pub extern fn report(ref mut self) -> String sync {
+		return trees(self.depth)
+	}
+}
