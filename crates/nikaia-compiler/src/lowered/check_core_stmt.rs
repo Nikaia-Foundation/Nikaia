@@ -5493,7 +5493,6 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
         }
     }
     let mut walk = CheckReturned { owner: String::from(""), candidates: candidates.copy_owned(), calls: vec![], sites: vec![], bars: vec![], trees: collections::BTreeMap::new(), types: check_tree_types(&state, world), at_top: false, ends_with_main: false, kept: vec![] };
-    let main_ends = check_core_main_runs_once(world);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name, body, config, .. } => {
@@ -5502,7 +5501,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
                 walk.owner = format!("{}", world.words.resolve(sym));
                 for option in config.iter() { walk.names(world, &option.default); }
                 walk.at_top = true;
-                walk.ends_with_main = main_ends && walk.owner == "main";
+                walk.ends_with_main = walk.owner == "main" && check_core_main_runs_once(world);
                 let goes = walk.result(-1);
                 check_core_returned_block(&state, world, body, &mut walk, &goes, -1);
             },
@@ -5800,12 +5799,14 @@ pub(crate) fn check_core_trees_unwalked(state: &mut CheckState, kept: &[(CheckTr
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_returned_leaves(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, owner: &str, candidates: &collections::BTreeSet<String>, calls: &mut Vec<(String, String)>) {
+    if candidates.is_empty() { return; }
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut read);
     for named in read.iter() { if candidates.contains(nikaia_std::index::as_text(&named)) { calls.push((nikaia_std::block::Text::from(named.to_string()), format!("!{}", owner))); } }
 }
 
 pub(crate) fn check_core_returned_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    if candidates.is_empty() { return collections::BTreeSet::new(); }
     match world.package {
         None => check_core_returned_counted(world, &check_core_names_read(&world.beside, world.here_at >= 0), candidates),
         Some(given) => check_core_returned_counted(world, &given.names_read, candidates),
@@ -5942,6 +5943,7 @@ impl CheckReturned {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn names(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) {
+        if self.candidates.is_empty() { return; }
         let owner = nikaia_std::block::Text::from(self.owner.to_string());
         let candidates = self.candidates.copy_owned();
         check_core_returned_leaves(world, expr, &owner, &candidates, &mut self.calls);

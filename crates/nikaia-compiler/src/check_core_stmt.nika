@@ -9704,7 +9704,6 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 		ends_with_main: false,
 		kept: [],
 	}
-	let main_ends = check_core_main_runs_once(world)
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name, body, config, .. } => {
@@ -9714,7 +9713,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 					walk.names(world, option.default)
 				}
 				walk.at_top = true
-				walk.ends_with_main = main_ends && walk.owner == "main"
+				walk.ends_with_main = walk.owner == "main" && check_core_main_runs_once(world)
 				let goes = walk.result(-1)
 				check_core_returned_block(state, world, body, walk, goes, -1)
 			},
@@ -10141,6 +10140,10 @@ fn check_core_returned_leaves(
 	candidates: ref collections::BTreeSet[String],
 	mut calls: Vec[(String, String)],
 ) sync {
+	// Without a candidate there is no name to look for.
+	if candidates.is_empty() {
+		return
+	}
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(expr, world.words, read)
 	for named in read {
@@ -10161,6 +10164,9 @@ fn check_core_returned_beside(
 	world: ref CheckWorld,
 	candidates: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
+	if candidates.is_empty() {
+		return collections::BTreeSet()
+	}
 	return match world.package {
 		null => check_core_returned_counted(
 			world,
@@ -10353,6 +10359,9 @@ impl CheckReturned {
 
 	/// Every function of the file `expr` names lets its result leave.
 	fn names(ref mut self, world: ref CheckWorld, expr: ref Expr) sync {
+		if self.candidates.is_empty() {
+			return
+		}
 		let owner = self.owner.clone()
 		let candidates = self.candidates.clone()
 		check_core_returned_leaves(world, expr, owner, candidates, self.calls)
