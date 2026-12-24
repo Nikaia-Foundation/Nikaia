@@ -3409,7 +3409,7 @@ pub mod check_buildtime {}
 pub mod check_buildtime2 {}
 pub mod check_calls {
     #[allow(unused_imports)]
-    pub use super::{check_callees};
+    pub use super::{check_callees, check_package_callees};
 }
 pub mod check_claims {
     #[allow(unused_imports)]
@@ -4273,4 +4273,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "44d81588262778b89ec09ee7d2b74cf1957abe98f6c8d3bab39d9afaa8473817";
+pub const LOWERED_DIGEST: &str = "a61f16cd3eb759696ca59854b8fd56aa5c307b2c4305a6a170a211d1d7ac37bc";

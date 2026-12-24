@@ -2831,7 +2831,7 @@ pub struct Around<'a> {
     /// **What the program's own units read alike, made once for all of
     /// them** (#2685, #3110), for an own unit checked against
     /// `checking.promised`; `None` where each check works it out itself.
-    pub package: Option<&'a check::PackageFacts>,
+    pub package: Option<&'a check::PackageFacts<'a>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2921,7 +2921,7 @@ struct CheckHost<'a> {
     /// The packages whose own `tests/` the unit is a program of (ADR-403 D1).
     tested: &'a BTreeSet<String>,
     /// The package's facts made once for its own units (#2685, #3110).
-    package_facts: Option<&'a check::PackageFacts>,
+    package_facts: Option<&'a check::PackageFacts<'a>>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
