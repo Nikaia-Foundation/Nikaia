@@ -1435,6 +1435,9 @@ fn check_core_args_copied_elements(
 	let want = wanted ?? return
 	let mut at = 0
 	for item in items {
+		if at >= walked.len() {
+			break
+		}
 		let found = walked[at].clone()
 		if found.is_a_view() && state.a_view_copied_out(world, found, want, item) {
 			walked[at] = unviewed_type(found)

@@ -2618,7 +2618,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 		let wanted: String? = name.clone()
 		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
 		for at in 0..<units.len() {
-			if host.unit_package(units[at]) != wanted {
+			if host.unit_package(units[at]) != wanted || at >= pieces.len() || at >= kept.len() {
 				continue
 			}
 			for (piece, stays) in pieces[at].iter().zip(kept[at].iter()) {

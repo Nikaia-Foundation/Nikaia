@@ -1521,8 +1521,8 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
         let mut held: collections::BTreeSet<String> = collections::BTreeSet::new();
         for at in 0..units.len() as i64 {
-            if host.unit_package(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }) != wanted { continue; }
-            for (piece, stays) in (*(&pieces[(at) as usize])).iter().zip((*unsafe { nikaia_std::proven::read(&kept, (at) as usize) }).iter().copied()) { if stays { held.extend(piece.names.iter().cloned()); } }
+            if host.unit_package(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }) != wanted || ((at) as usize) >= pieces.len() || ((at) as usize) >= kept.len() { continue; }
+            for (piece, stays) in (*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).iter().zip((*unsafe { nikaia_std::proven::read(&kept, (at) as usize) }).iter().copied()) { if stays { held.extend(piece.names.iter().cloned()); } }
         }
         (*own).traits.retain(|declared, _| { held.contains(nikaia_std::index::as_text(&declared)) });
     }

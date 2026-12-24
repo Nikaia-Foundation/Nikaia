@@ -739,7 +739,8 @@ pub(crate) fn check_core_args_copied_elements(state: &mut CheckState, world: &Ch
     let want = match wanted { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut at: i64 = 0;
     for item in items.iter() {
-        let found = (*(&walked[(at) as usize])).clone();
+        if ((at) as usize) >= walked.len() { break; }
+        let found = (*unsafe { nikaia_std::proven::read(&walked, (at) as usize) }).clone();
         if found.is_a_view() && state.a_view_copied_out(world, &found, &want, Some(item)) { { let __nikaia_stored = unviewed_type(&found); unsafe { nikaia_std::proven::write(&mut *walked, (at) as usize, __nikaia_stored) }; } }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
