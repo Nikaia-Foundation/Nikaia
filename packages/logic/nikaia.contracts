@@ -1154,6 +1154,36 @@ panics = false
 touches = []
 signature = "(ref self) -> i64"
 
+[fn."SvSat::gate_and"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["rest: borrowed"]
+signature = "(ref mut self, rest: ref Vec[Vec[Vec[u32]]], s: i64) -> bool"
+
+[fn."SvSat::gate_find"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, p: i64) -> bool"
+
+[fn."SvSat::gate_ite"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["rest: borrowed"]
+signature = "(ref mut self, rest: ref Vec[Vec[Vec[u32]]]) -> bool"
+
+[fn."SvSat::gate_xor"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["rest: borrowed"]
+signature = "(ref mut self, rest: ref Vec[Vec[Vec[u32]]], p: u32) -> bool"
+
 [fn."SvSat::heap_down"]
 sync = "inferred"
 panics = true
@@ -1283,7 +1313,7 @@ signature = "(ref mut self, c: i64, on: bool)"
 sync = "inferred"
 panics = true
 touches = []
-signature = "(ref mut self, p: i64, limit: i64) -> bool"
+signature = "(ref mut self, p: i64, limit: i64, gated: bool) -> bool"
 
 [fn."SvSat::inproc_settle"]
 sync = "inferred"
@@ -1294,6 +1324,7 @@ signature = "(ref mut self)"
 [fn."SvSat::inproc_try"]
 sync = "inferred"
 panics = true
+places = true
 touches = []
 signature = "(ref mut self, v: i64)"
 
@@ -11506,7 +11537,7 @@ hashes = true
 
 [type."SvInproc"]
 pub = true
-fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: Vec[Vec[u32]]", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub removed: i64", "pub resolvents: i64"]
+fields = ["pub on: bool", "pub first: i64", "pub step: i64", "pub effort: i64", "next: i64", "propagated: i64", "pub rounds: i64", "pub satisfied: i64", "pub elim: i64", "pub bound: i64", "pub bound_limit: i64", "pub occ_limit: i64", "pub size_limit: i64", "ticks: i64", "gone: Vec[bool]", "tried: Vec[bool]", "occurs: Vec[Vec[u32]]", "marked: Vec[bool]", "made: Vec[u32]", "made_of: Vec[(u32, u32, i64)]", "gate: Vec[Vec[bool]]", "stack: Vec[u32]", "stack_at: Vec[i64]", "pub eliminated: i64", "pub gates: i64", "pub removed: i64", "pub resolvents: i64"]
 compares = true
 equates = true
 hashes = true

@@ -1,0 +1,159 @@
+// packages/logic/src/sv_gates.nika
+//
+// **Gate definitions** (#4435): before `sv_inproc.nika` eliminates a
+// variable `v` it looks among the clauses of `v` for some that define it as
+// a function of other variables. Those clauses, `G`, leave no assignment of
+// the others without a value for `v` ruled out, so the resolvents of two
+// clauses outside `G` follow from those with one inside it and are not
+// made (Eén and Biere, SAT 2005).
+//
+// * **AND**: `s` is `y1 & .. & yk` by the clauses `¬s | yi` and
+//   `s | ¬y1 | .. | ¬yk`, for `s` either literal of `v` (an OR is the AND of
+//   the negations); with one `y` it is an equivalence.
+// * **ITE**: `v` is `c ? t : e` by four clauses of three literals; an XOR
+//   of three variables has the same form, with `e` the negation of `t`.
+// * **XOR** of four or five variables, as `sv_xor_gather` finds it.
+
+impl SvSat {
+	/// Whether clauses of variable `p / 2` define it: `inproc.gate` then
+	/// says for each clause of `p`, and of `p + 1`, in the order of
+	/// `inproc.occurs`, whether it is one of them.
+	fn gate_find(ref mut self, p: i64) -> bool {
+		// The literals beside `v` that are not false at level zero.
+		let mut rest: Vec[Vec[Vec[u32]]] = []
+		self.inproc.gate.truncate(0)
+		for l in p..<(p + 2) {
+			let mut side: Vec[Vec[u32]] = []
+			let mut flags: Vec[bool] = []
+			for i in 0..<self.inproc.occurs[l].len() {
+				let c = self.inproc.occurs[l][i] as i64
+				let mut lits: Vec[u32] = []
+				for k in 0..<(self.arena[c] as i64) {
+					let m = self.arena[c + 3 + k]
+					if m as i64 != l && self.lit_value(m) == 0 {
+						lits.push(m)
+					}
+				}
+				side.push(lits)
+				flags.push(false)
+			}
+			self.inproc.ticks += side.len()
+			rest.push(side)
+			self.inproc.gate.push(flags)
+		}
+		return self.gate_and(rest, 0) || self.gate_and(rest, 1) || self.gate_ite(rest)
+			|| self.gate_xor(rest, p as u32)
+	}
+
+	/// The AND that literal `p + s` equals, or the one other literal.
+	fn gate_and(ref mut self, rest: ref Vec[Vec[Vec[u32]]], s: i64) -> bool {
+		for r in rest[1 - s] {
+			if r.len() == 1 {
+				self.inproc.marked[r[0] as i64] = true
+			}
+		}
+		let mut base: i64 = -1
+		let mut i = 0
+		while base < 0 && i < rest[s].len() {
+			let mut all = rest[s][i].len() > 0
+			for l in rest[s][i] {
+				if !self.inproc.marked[(l ^ 1) as i64] {
+					all = false
+					break
+				}
+			}
+			if all {
+				base = i
+			}
+			i += 1
+		}
+		for r in rest[1 - s] {
+			if r.len() == 1 {
+				self.inproc.marked[r[0] as i64] = false
+			}
+		}
+		if base < 0 {
+			return false
+		}
+		self.inproc.gate[s][base] = true
+		for j in 0..<rest[1 - s].len() {
+			if rest[1 - s][j].len() == 1 && rest[s][base].contains(rest[1 - s][j][0] ^ 1) {
+				self.inproc.gate[1 - s][j] = true
+			}
+		}
+		return true
+	}
+
+	/// The choice `v` equals: a half of it is a clause `v | x | y` with its
+	/// partner `¬v | x | ¬y` (`v` is `¬y` where `x` is false), and two halves
+	/// on `x` and `¬x` make the whole.
+	fn gate_ite(ref mut self, rest: ref Vec[Vec[Vec[u32]]]) -> bool {
+		let mut halves: Vec[(u32, i64, i64)] = []
+		for i in 0..<rest[0].len() {
+			if rest[0][i].len() != 2 {
+				continue
+			}
+			for j in 0..<rest[1].len() {
+				self.inproc.ticks += 1
+				if rest[1][j].len() != 2 {
+					continue
+				}
+				for k in 0..<2 {
+					let x = rest[0][i][k]
+					let y = rest[0][i][1 - k] ^ 1
+					let (a, b) = (rest[1][j][0], rest[1][j][1])
+					if (a == x && b == y) || (a == y && b == x) {
+						halves.push((x, i, j))
+					}
+				}
+			}
+		}
+		for (x, i, j) in halves {
+			for (z, m, n) in halves {
+				if z == (x ^ 1) {
+					self.inproc.gate[0][i] = true
+					self.inproc.gate[0][m] = true
+					self.inproc.gate[1][j] = true
+					self.inproc.gate[1][n] = true
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	/// The XOR of four or five variables that `v` is in.
+	fn gate_xor(ref mut self, rest: ref Vec[Vec[Vec[u32]]], p: u32) -> bool {
+		let mut clauses: Vec[Vec[u32]] = []
+		let mut from: Vec[(i64, i64)] = []
+		let mut long = 0
+		for side in 0..<2 {
+			for i in 0..<rest[side].len() {
+				let size = rest[side][i].len()
+				if size > 0 && size < 5 {
+					let mut lits = rest[side][i].clone()
+					lits.push(p + side as u32)
+					clauses.push(lits)
+					from.push((side, i))
+					if size > 2 {
+						long += 1
+					}
+				}
+			}
+		}
+		// Half of the eight clauses of four variables; shorter ones may
+		// subsume the others.
+		if long < 4 {
+			return false
+		}
+		self.inproc.ticks += clauses.len()
+		for x in sv_xor_gather(clauses, 5) {
+			for at in x.clauses {
+				let (s, i) = from[at as i64]
+				self.inproc.gate[s][i] = true
+			}
+			return true
+		}
+		return false
+	}
+}

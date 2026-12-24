@@ -1,0 +1,117 @@
+// #4435: a variable that some of its clauses define (an AND, an if-then-else,
+// an XOR) is eliminated by resolving only pairs with a clause of the
+// definition: the other resolvents follow from those. On a multiplier, whose
+// variables but the inputs are all defined, that makes fewer resolvents per
+// variable than plain distribution (`elim=1`), with the same answers. A sat
+// answer is printed only where the model holds against the file's own clauses,
+// an unsat one only where `sv_check` accepts the log.
+use logic
+use std::text
+
+// A CNF file under construction: its variables and clauses.
+struct Net {
+	vars: i64,
+	clauses: Vec[String],
+}
+
+impl Net {
+	fn fresh(ref mut self) -> i64 {
+		self.vars += 1
+		return self.vars
+	}
+
+	fn both(ref mut self, a: i64, b: i64) -> i64 {
+		let x = self.fresh()
+		self.clauses.push(f"-{x} {a} 0")
+		self.clauses.push(f"-{x} {b} 0")
+		self.clauses.push(f"{x} -{a} -{b} 0")
+		return x
+	}
+
+	// The XOR of `a`, `b` and `c`, as eight clauses of four literals.
+	fn odd(ref mut self, a: i64, b: i64, c: i64) -> i64 {
+		let x = self.fresh()
+		for m in 0..<8 {
+			let (p, q, r) = (m % 2, m / 2 % 2, m / 4)
+			let s = if (p + q + r) % 2 == 1 { "" } else { "-" }
+			let (i, j, k) = (sign(p), sign(q), sign(r))
+			self.clauses.push(f"{s}{x} {i}{a} {j}{b} {k}{c} 0")
+		}
+		return x
+	}
+
+	// Whether two of `a`, `b` and `c` hold.
+	fn most(ref mut self, a: i64, b: i64, c: i64) -> i64 {
+		let x = self.fresh()
+		for (p, q) in [(a, b), (a, c), (b, c)] {
+			self.clauses.push(f"{x} -{p} -{q} 0")
+			self.clauses.push(f"-{x} {p} {q} 0")
+		}
+		return x
+	}
+}
+
+// The sign that is false where the bit is set.
+fn sign(bit: i64) -> String {
+	return if bit == 1 { "-" } else { "" }
+}
+
+// The factors of `n` bits each of `product`, in the array multiplier.
+fn factors(n: i64, product: i64) -> String {
+	let mut net = Net { vars: 2 * n + 1, clauses: [] }
+	let zero = 2 * n + 1
+	net.clauses.push(f"-{zero} 0")
+	let mut sum: Vec[i64] = []
+	for _ in 0..<(2 * n) {
+		sum.push(zero)
+	}
+	for i in 0..<n {
+		let mut carry = zero
+		for j in 0..<n {
+			let bit = net.both(i + 1, n + j + 1)
+			let old = sum[i + j]
+			sum[i + j] = net.odd(old, bit, carry)
+			carry = net.most(old, bit, carry)
+		}
+		sum[i + n] = carry
+	}
+	let mut left = product
+	for s in sum {
+		net.clauses.push(if left % 2 == 1 { f"{s} 0" } else { f"-{s} 0" })
+		left = left / 2
+	}
+	return f"p cnf {net.vars} {net.clauses.len()}\n" + net.clauses.join("\n") + "\n"
+}
+
+// The number after `name ` in the stats line of `line`.
+fn counted(line: String, name: String) -> i64 {
+	for piece in line.split(";") {
+		for part in piece.trim().split(", ") {
+			let figure = part.strip_prefix(name + " ") ?? continue
+			return text::parse_i64(figure) ?? 0
+		}
+	}
+	return 0
+}
+
+fn report(label: String, source: String) throws {
+	for elim in [1, 2] {
+		let line = logic::sv_line_stats(source, f"xor:rows=0,elim={elim}", true)
+		let answer = line.lines().next() ?? ""
+		let eliminated = counted(line, "variables eliminated")
+		let gates = counted(line, "by a gate")
+		let removed = counted(line, "clauses removed")
+		let resolvents = counted(line, "resolvents")
+		println(f"{label}, elim={elim}: {answer}, eliminated {eliminated}, by a gate {gates}, clauses removed {removed}, resolvents {resolvents}")
+	}
+}
+
+fn main() throws {
+	// 30011, 100003 and 300007 are prime.
+	report("8 bits, prime 30011", factors(8, 30011))
+	report("8 bits, 173 * 181", factors(8, 173 * 181))
+	report("9 bits, prime 100003", factors(9, 100003))
+	report("9 bits, 293 * 347", factors(9, 293 * 347))
+	report("10 bits, prime 300007", factors(10, 300007))
+	report("10 bits, 509 * 593", factors(10, 509 * 593))
+}
