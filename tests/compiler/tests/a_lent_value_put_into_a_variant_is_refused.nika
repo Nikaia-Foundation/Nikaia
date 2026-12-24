@@ -1,4 +1,3 @@
-// Known defect: a lent value put whole into a variant is an internal compiler error (NK1343) (#3810)
 // A variant keeps its part, as a struct's field does: an element of a list
 // read again later is a view, so putting it into `Node::Leaf` is refused with
 // the field's code and never reaches rustc.

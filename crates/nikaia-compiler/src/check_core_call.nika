@@ -774,6 +774,14 @@ fn check_core_call_feed_params[H: CheckHost](
 	}
 }
 
+/// Whether `found` is a view of exactly the declared type `want`.
+fn check_core_call_lent_whole(found: ref Ty, want: ref Ty) -> bool sync {
+	return match found {
+		Ty::Named { view, .. } => view && !want.is_a_view() && unviewed_type(found) == want,
+		else => false,
+	}
+}
+
 /// **A variant is built by its constructor, and its parts are what it keeps**
 /// (0.0.236).
 fn check_core_call_variant_parts[H: CheckHost](
@@ -835,6 +843,23 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// (ADR-387 D1, #3734): `Start::Maybe(set)` over a `set` bound out of a
 		// `ref Start`.
 		let copied_out = state.a_view_copied_out(world, found_i, parts[i], arg)
+		// **Any other view of a value of its own is refused as a field's is**
+		// (`NK1106`, #3810): `Node::Leaf(one)` over an element a `for` lends.
+		if !copied_out
+			&& !a_plain_str_view(found_i)
+			&& check_core_call_lent_whole(found_i, parts[i]) {
+			let keeper = f"`{name}` keeps its part after this line"
+			state.expect_kept_asked(
+				world,
+				found_i,
+				parts[i],
+				arg,
+				keeper,
+				span,
+				"field",
+				fn(was, wanted) { f"`{name}` holds `{wanted}`, but you're giving it `{was}`." },
+			)
+		}
 		// **A part that holds code keeps it** (Part I 5.3), as a struct's
 		// field does: a lambda or a named function is the shared closure.
 		check_core_a_kept_lambda(state, world, host, parts[i], arg, span)

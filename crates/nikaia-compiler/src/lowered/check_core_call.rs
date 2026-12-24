@@ -429,6 +429,15 @@ pub(crate) fn check_core_call_feed_params<H: CheckHost>(state: &mut CheckState, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_lent_whole(found: &Ty, want: &Ty) -> bool {
+    match found {
+        Ty::Named { view, .. } => { let view = *view; view && !want.is_a_view() && unviewed_type(found) == *want },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], name: &str, span: &Span) -> Ty {
     let parts: Vec<Ty> = nikaia_std::index::or(match *nikaia_std::index::get(&state.variant_parts, name) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -451,6 +460,10 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
             }
         }
         let copied_out = state.a_view_copied_out(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
+        if !copied_out && !a_plain_str_view(&found_i) && check_core_call_lent_whole(&found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) {
+            let keeper = format!("`{}` keeps its part after this line", name);
+            state.expect_kept_asked(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), &keeper, span, "field", &mut |was, wanted| { format!("`{}` holds `{}`, but you're giving it `{}`.", name, wanted, was) });
+        }
         check_core_a_kept_lambda(state, world, host, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span);
         let how = check_widened_slot(state, world, host, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), span);
         if how.is_some() { state.facts.wrapped.insert(id_of(arg) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue }); }

@@ -1,8 +1,0 @@
-error[NK1106]: `Node::Leaf` holds a `Part` of its own, but you're giving it a view of a `Part`.
-  --> tests/a_lent_value_put_into_a_variant_is_refused.nika:17:23
-   |
-17 | 		out.push(Node::Leaf(one))
-   |                       ^^^
-   |
-   = help: Write `.clone()` to turn this view into a value of its own.
-1 type error
