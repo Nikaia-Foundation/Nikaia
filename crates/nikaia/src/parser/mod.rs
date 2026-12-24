@@ -859,12 +859,15 @@ impl std::fmt::Debug for TypedRules {
 /// the calling package knows, so the grammar's item is taken from the
 /// library's file, its names written by the library's path
 /// (`grammar_packages.nika`), and copied as one the caller declares. Each such
-/// file is handed back ([`CopiedFile`]).
+/// file is handed back ([`CopiedFile`]). So is a function that hands its type
+/// to such a rule (`grammar_types_functions`), and one that walks a type's
+/// shape (`grammar_types_walks`, #4619).
 pub fn complete_packages(
     packages: &mut [PackageFiles<'_>],
 ) -> std::result::Result<Vec<CopiedFile>, ((usize, usize), anyhow::Error)> {
     use nikaia_compiler::grammar_types as types;
     let words = InternerContext::default();
+    let more = packages.len() > 1;
     let read: Vec<types::GrammarTypesPackage> = packages
         .iter()
         .map(|package| {
@@ -878,62 +881,92 @@ pub fn complete_packages(
                     &mut said,
                 );
             }
+            // Its own walks of a type's shape matter to the others alone.
+            if more {
+                let views: Vec<_> = package.files.iter().map(|file| file.view()).collect();
+                types::grammar_types_walks(&views, &mut said);
+            }
             said
         })
         .collect();
     let mut copied = Vec::new();
     if read.iter().any(types::grammar_types_needed) {
+        let read = with_forwards(read, packages, &words);
         let mut known = Vec::new();
         for (at, package) in packages.iter_mut().enumerate() {
-            let mut said = read[at].clone();
-            for (from, theirs) in read.iter().enumerate().filter(|(from, _)| *from != at) {
-                if let Some(called) = &package.called[from] {
-                    types::grammar_types_beside(&mut said, theirs, called, &words, &mut |text| {
-                        words.intern_string(text)
-                    });
-                }
-            }
+            let mut said = beside(&read, at, &package.called, &words);
             for (file, parsed) in package.files.iter_mut().enumerate() {
                 call_copies(parsed, file, &words, &mut said)
                     .map_err(|error| ((at, file), error))?;
             }
-            known.push(std::sync::Arc::new(TypedRules {
-                package: said,
-                words: words.clone(),
-            }));
+            known.push(said);
         }
         // The library's files as they were written, before their own copies.
-        for (at, typed) in known.iter().enumerate() {
-            for from in 0..packages.len() {
-                let Some(called) = packages[at].called[from].clone() else {
-                    continue;
-                };
-                let wanted = types::grammar_types_asked_of_package(&typed.package, &called);
-                if wanted.is_empty() {
-                    continue;
-                }
-                let files = taken(&packages[from].files, wanted, &called, &read[from])
-                    .map_err(|(file, error)| ((from, file), error))?;
-                for (file, mut parsed) in files {
-                    if let Some(refusal) = make_copies(&mut parsed, typed) {
-                        return Err(match placed(refusal, typed, &packages[at].files) {
-                            (Some(said_in), error) => ((at, said_in), error),
-                            (None, error) => ((from, file), error),
-                        });
+        // A function's copy asks for more, of its own package's or another's
+        // rules, so both are taken until nothing more is asked for.
+        let mut typed_rules = Vec::new();
+        for (at, mut said) in known.into_iter().enumerate() {
+            let mut files;
+            loop {
+                let asked = (said.asked.len(), said.taken.len());
+                for file in 0..packages[at].files.len() {
+                    let parsed = &mut *packages[at].files[file];
+                    if let Some(refusal) = function_copies(parsed, "", &words, &mut said) {
+                        let (said_in, error) = placed(refusal, &said, &packages[at].files);
+                        return Err(((at, said_in.unwrap_or(file)), error));
                     }
-                    parsed.typed_rules = Some(typed.clone());
-                    copied.push(CopiedFile {
-                        package: at,
-                        from: (from, file),
-                        parsed,
-                    });
+                }
+                files = Vec::new();
+                for from in 0..packages.len() {
+                    let Some(called) = packages[at].called[from].clone() else {
+                        continue;
+                    };
+                    let wanted = types::grammar_types_asked_of_package(&said, &called);
+                    if wanted.is_empty() {
+                        continue;
+                    }
+                    let theirs = taken(&packages[from].files, wanted, &called, &read[from])
+                        .map_err(|(file, error)| ((from, file), error))?;
+                    for (file, mut parsed) in theirs {
+                        if let Some(refusal) =
+                            function_copies(&mut parsed, &called, &words, &mut said)
+                        {
+                            return Err(match placed(refusal, &said, &packages[at].files) {
+                                (Some(said_in), error) => ((at, said_in), error),
+                                (None, error) => ((from, file), error),
+                            });
+                        }
+                        files.push((from, file, parsed));
+                    }
+                }
+                if (said.asked.len(), said.taken.len()) == asked {
+                    break;
                 }
             }
+            let typed = std::sync::Arc::new(TypedRules {
+                package: said,
+                words: words.clone(),
+            });
+            for (from, file, mut parsed) in files {
+                if let Some(refusal) = make_copies(&mut parsed, &typed) {
+                    return Err(match placed(refusal, &typed.package, &packages[at].files) {
+                        (Some(said_in), error) => ((at, said_in), error),
+                        (None, error) => ((from, file), error),
+                    });
+                }
+                parsed.typed_rules = Some(typed.clone());
+                copied.push(CopiedFile {
+                    package: at,
+                    from: (from, file),
+                    parsed,
+                });
+            }
+            typed_rules.push(typed);
         }
-        for (at, typed) in known.iter().enumerate() {
+        for (at, typed) in typed_rules.iter().enumerate() {
             for file in 0..packages[at].files.len() {
                 if let Some(refusal) = make_copies(packages[at].files[file], typed) {
-                    let (said_in, error) = placed(refusal, typed, &packages[at].files);
+                    let (said_in, error) = placed(refusal, &typed.package, &packages[at].files);
                     return Err(((at, said_in.unwrap_or(file)), error));
                 }
                 packages[at].files[file].typed_rules = Some(typed.clone());
@@ -946,6 +979,73 @@ pub fn complete_packages(
         }
     }
     Ok(copied)
+}
+
+/// **What the packages of a build say, with the functions that hand a type of
+/// their own to a rule that takes types** (ADR-grammar-typed-read-v2 D10):
+/// one may hand it to another's, in any package, so each is asked until none
+/// is met (`grammar_types_forwards`).
+fn with_forwards(
+    mut read: Vec<nikaia_compiler::grammar_types::GrammarTypesPackage>,
+    packages: &[PackageFiles<'_>],
+    words: &InternerContext,
+) -> Vec<nikaia_compiler::grammar_types::GrammarTypesPackage> {
+    use nikaia_compiler::grammar_types as types;
+    let mut said: Vec<_> = (0..packages.len())
+        .map(|at| beside(&read, at, &packages[at].called, words))
+        .collect();
+    let mut met = true;
+    while met {
+        met = false;
+        for (at, package) in packages.iter().enumerate() {
+            for file in &package.files {
+                let interner = &file.interner;
+                met |= types::grammar_types_forwards(
+                    &file.program.items,
+                    interner,
+                    &file.aliases,
+                    &mut |text| interner.intern_string(text),
+                    &mut said[at],
+                );
+            }
+        }
+        for (from, own) in read.iter_mut().enumerate() {
+            own.forwards = said[from].forwards.clone();
+            own.forwards.retain(|(of, _), _| of.is_empty());
+            own.walks = said[from].walks.clone();
+            own.walks.retain(|(of, _), _| of.is_empty());
+            own.made = said[from].made.clone();
+            for (at, package) in packages.iter().enumerate() {
+                if let Some(called) = &package.called[from] {
+                    met |= types::grammar_types_forwards_beside(&mut said[at], own, called);
+                }
+            }
+        }
+    }
+    read
+}
+
+/// What the package `at` says, with what each other says it may call
+/// (`grammar_types_beside`), by the names it `called` them.
+fn beside(
+    read: &[nikaia_compiler::grammar_types::GrammarTypesPackage],
+    at: usize,
+    called: &[Option<String>],
+    words: &InternerContext,
+) -> nikaia_compiler::grammar_types::GrammarTypesPackage {
+    let mut said = read[at].clone();
+    for (theirs, called) in read.iter().zip(called) {
+        if let Some(called) = called {
+            nikaia_compiler::grammar_types::grammar_types_beside(
+                &mut said,
+                theirs,
+                called,
+                words,
+                &mut |text| words.intern_string(text),
+            );
+        }
+    }
+    said
 }
 
 /// One package of a build: its files, and what it calls each package of the
@@ -963,7 +1063,8 @@ pub struct CopiedFile {
     pub parsed: Parsed,
 }
 
-/// Whether the file declares a `pub` grammar with an entry that takes types.
+/// Whether the file declares what another package takes from its source: a
+/// grammar with rules that take types, or a function that walks a type's shape.
 pub fn offers_typed_rules(parsed: &Parsed) -> bool {
     use nikaia_compiler::grammar_types as types;
     let words = InternerContext::default();
@@ -975,7 +1076,8 @@ pub fn offers_typed_rules(parsed: &Parsed) -> bool {
         &mut |text| words.intern_string(text),
         &mut said,
     );
-    !said.offered.is_empty()
+    types::grammar_types_walks(&[parsed.view()], &mut said);
+    !said.rules.is_empty() || !said.walks.is_empty()
 }
 
 /// [`complete_packages`] of one package alone.
@@ -1042,10 +1144,10 @@ fn taken(
 /// the calling package it stands in, `None` where no call did.
 fn placed(
     mut refusal: nikaia_compiler::grammar_types::GrammarTypesRefusal,
-    typed: &TypedRules,
+    said: &nikaia_compiler::grammar_types::GrammarTypesPackage,
     files: &[&mut Parsed],
 ) -> (Option<usize>, anyhow::Error) {
-    let asked = typed.package.asked.get(refusal.call as usize);
+    let asked = said.asked.get(refusal.call as usize);
     if let Some(asked) = asked
         && let Some(span) = files[asked.file as usize].expr_spans.get(&asked.id)
     {
@@ -1061,7 +1163,13 @@ pub fn complete_again(again: &mut Parsed, was: &Parsed) -> anyhow::Result<()> {
         // Its calls are among the package's already.
         let mut package = nikaia_compiler::grammar_types::grammar_types_package();
         package.rules = typed.package.rules.clone();
+        package.forwards = typed.package.forwards.clone();
+        package.walks = typed.package.walks.clone();
         call_copies(again, 0, &typed.words, &mut package)?;
+        let mut package = typed.package.clone();
+        if let Some(refusal) = function_copies(again, "", &typed.words, &mut package) {
+            return Err(a_types_refusal(refusal));
+        }
         if let Some(refusal) = make_copies(again, typed) {
             return Err(a_types_refusal(refusal));
         }
@@ -1094,6 +1202,32 @@ fn call_copies(
     }
 }
 
+/// The copies the package asks for of the functions one file declares that
+/// hand their types on (`grammar_types_functions`), `owner` the package the
+/// file is taken from; the first that cannot be made.
+fn function_copies(
+    file: &mut Parsed,
+    owner: &str,
+    words: &InternerContext,
+    package: &mut nikaia_compiler::grammar_types::GrammarTypesPackage,
+) -> Option<nikaia_compiler::grammar_types::GrammarTypesRefusal> {
+    if !package.asked.iter().any(|asked| asked.function) {
+        return None;
+    }
+    let interner = file.interner.clone();
+    let expanded = nikaia_compiler::grammar_types::grammar_types_functions(
+        &file.program.items,
+        owner,
+        words,
+        &interner,
+        &file.aliases,
+        &mut |text| interner.intern_string(text),
+        &mut |text| words.intern_string(text),
+        package,
+    );
+    put_copies(file, expanded)
+}
+
 /// The copies the package asks for of the rules one file declares, and the
 /// first that cannot be made.
 fn make_copies(
@@ -1108,6 +1242,14 @@ fn make_copies(
         &interner,
         &mut |text| interner.intern_string(text),
     );
+    put_copies(file, expanded)
+}
+
+/// A file's items with the copies put in, and the first refusal.
+fn put_copies(
+    file: &mut Parsed,
+    expanded: nikaia_compiler::grammar_types::GrammarTypesExpanded,
+) -> Option<nikaia_compiler::grammar_types::GrammarTypesRefusal> {
     file.program.items = expanded.items;
     // A copy's node, which took an id of its own, stands where the rule's did.
     for (made, was) in expanded.again {

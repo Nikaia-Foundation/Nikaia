@@ -80,6 +80,10 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
         state.a_kind_read(&flat, expr);
     } else { narrowed = state.a_kind_read_again(&flat, expr); }
     let ty = nikaia_std::index::or(narrowed, || flat.into());
+    match ty {
+        Ty::Nullable(_) => { if check_core_stmt_a_call(expr) { state.facts.null_calls.insert(id_of(expr) as i64); } },
+        _ => { },
+    }
     if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
         state.flow.map_read_sites.insert(id_of(expr) as i64);
         if ty.is_a_view() { state.flow.view_reads.insert(id_of(expr) as i64); }

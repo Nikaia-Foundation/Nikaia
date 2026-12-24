@@ -1,0 +1,43 @@
+// A bound of a result is found where two functions call each other
+// (ADR-prover-found-facts-v1 D8, #4790): `even(d) <= d` and `odd(d) <= d`,
+// `rise(d) >= d` and `climb(d) >= d`, assumed together and proved together.
+fn even(depth: i64) -> i64 {
+	if depth <= 0 { return 0 }
+	let below = odd(depth - 1)
+	return below
+}
+
+fn odd(depth: i64) -> i64 {
+	if depth <= 0 { return 0 }
+	let below = even(depth - 1)
+	return below
+}
+
+fn rise(depth: i64) -> i64 {
+	if depth >= 512 { return depth }
+	let above = climb(depth + 1)
+	return above
+}
+
+fn climb(depth: i64) -> i64 {
+	if depth >= 512 { return depth }
+	return rise(depth + 1)
+}
+
+pub fn low(xs: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 || at >= xs.len() { return 0 }
+	let k = even(at)
+	if k < 0 { return 0 }
+	return xs[k]
+}
+
+pub fn high(xs: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 { return 0 }
+	let k = rise(at)
+	if k >= xs.len() { return 0 }
+	return xs[k]
+}
+
+fn main() throws {
+	println(f"{low([4, 5, 6], 2)} {high([4, 5, 6], 1)}")
+}
