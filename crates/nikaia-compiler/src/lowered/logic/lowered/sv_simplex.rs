@@ -442,15 +442,15 @@ impl SvSimplex {
             self.rb_has.push(false);
             self.rb_val.push(sv_sx_zero());
         }
-        self.stamp = unsafe { nikaia_std::proven::add::<i64>(self.stamp, 1) };
+        self.stamp += 1;
         self.row_at.push(self.stamp);
         self.gcd_at.push(-1);
         self.gcd_row_in.push(false);
         self.gcd_row(r);
         for c in unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols.iter() {
             let c = *c;
-            { let __nikaia_stored = 1; let __nikaia_at = (c as i64) as usize; let __nikaia_stored = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&self.col_count, __nikaia_at), __nikaia_stored) }; unsafe { nikaia_std::proven::write(&mut self.col_count, __nikaia_at, __nikaia_stored) }; }
-            (*unsafe { nikaia_std::proven::slot(&mut self.col_rows, (c as i64) as usize) }).push(r);
+            self.col_count[nikaia_std::index::at(c as i64)] += 1;
+            self.col_rows[nikaia_std::index::at(c as i64)].push(r);
         }
         self.basic.push(s);
         { let __nikaia_stored = r; unsafe { nikaia_std::proven::write(&mut self.row_of, (s) as usize, __nikaia_stored) }; }
@@ -461,10 +461,10 @@ impl SvSimplex {
         }
         let value = if left { None } else { nikaia_std::index::or_maybe(self.row_value(r), || self.row_value_wide(r)) };
         if value.is_none() {
-            self.overflows = unsafe { nikaia_std::proven::add::<i64>(self.overflows, 1) };
+            self.overflows += 1;
             return if self.big_enter() { Some(s) } else { None };
         }
-        { let __nikaia_stored = match value { Some(__nikaia_value) => __nikaia_value, None => return None }; unsafe { nikaia_std::proven::write(&mut self.values, (s) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = match value { Some(__nikaia_value) => __nikaia_value, None => return None }; (self.values)[nikaia_std::index::at(s)] = __nikaia_stored; }
         Some(s)
     }
     #[inline(always)]
@@ -1301,7 +1301,7 @@ impl SvSimplex {
             }
         }
         self.big_rows.push(row);
-        { let __nikaia_stored = self.big_row_value(unsafe { nikaia_std::proven::sub::<i64>(self.big_rows.len() as i64, 1) }); unsafe { nikaia_std::proven::write(&mut self.big_values, (s) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = self.big_row_value(unsafe { nikaia_std::proven::sub::<i64>(self.big_rows.len() as i64, 1) }); (self.big_values)[(s) as usize] = __nikaia_stored; }
     }
     #[inline(always)]
     pub(crate) fn big_move(&mut self, v: i64, to: SvBigDelta) {
@@ -1909,9 +1909,9 @@ impl SvSimplex {
     pub(crate) fn gcd_unchanged(&self, r: i64) -> bool {
         let at = *(&self.gcd_at[nikaia_std::index::at(r)]);
         if at < *unsafe { nikaia_std::proven::read(&self.row_at, (r) as usize) } { return false; }
-        for c in unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }.cols.iter() {
+        for c in (&self.rows[nikaia_std::index::at(r)]).cols.iter() {
             let c = *c;
-            if *unsafe { nikaia_std::proven::read(&self.bound_at, (c as i64) as usize) } > at { return false; }
+            if *(&self.bound_at[nikaia_std::index::at(c as i64)]) > at { return false; }
         }
         true
     }

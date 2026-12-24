@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "38.1"
+pub comptime WALK_VERSION: ref String = "41.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -1041,6 +1041,7 @@ struct BpFacts {
 	whole_loops: collections::BTreeMap[i64, String],
 	whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
 	whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
+	null_calls: collections::BTreeSet[i64],
 	array_lengths: collections::BTreeMap[i64, i64],
 	/// The `comptime` values a walk reads ([`bp_comptimes_read`]).
 	comptimes: collections::BTreeMap[i64, (String, String)],
@@ -1089,6 +1090,7 @@ fn bp_facts(facts: ref CheckFacts, alike: bool) -> BpFacts {
 		whole_loops: facts.whole_loops.clone(),
 		whole_parts: facts.whole_parts.clone(),
 		whole_arms: facts.whole_arms.clone(),
+		null_calls: facts.null_calls.clone(),
 		array_lengths: facts.array_lengths.clone(),
 		comptimes: bp_comptimes_read(facts.comptime_values),
 		list_indices: facts.list_indices.clone(),
@@ -1183,6 +1185,7 @@ fn bp_context(
 		whole_loops: facts.whole_loops,
 		whole_parts: facts.whole_parts,
 		whole_arms: facts.whole_arms,
+		null_calls: facts.null_calls,
 		array_lengths: facts.array_lengths,
 		through_loops: through_loops,
 		kani: kani,

@@ -106,6 +106,9 @@ pub struct BoundsContext {
 	/// The names a `match` arm binds to a whole number, by the node of the
 	/// arm's body, with their types (#3309).
 	pub whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
+	/// The calls whose result may be `null`, by node: what is said of such a
+	/// result holds only where it is a value (`bounding_only_present`).
+	pub null_calls: collections::BTreeSet[i64],
 	/// **The length an `Array[T, N]`'s type says**, by the node of the
 	/// array read or counted: `len()` is `N` (#711).
 	pub array_lengths: collections::BTreeMap[i64, i64],
@@ -3926,8 +3929,28 @@ fn bounding_axiom_stands(walk: ref BoundsWalk, facts: ref BoundsFacts, name: Str
 	return facts.ran.contains(call)
 }
 
+/// **The key of "the call at `node` returned a value, not `null`"** among the
+/// calls that returned: below zero, where no node's is.
+fn bounding_gave_value(node: i64) -> i64 {
+	return -1 - node
+}
+
+/// **The key the axioms of the call at `node` stand under**: that it
+/// returned, and where its result may be `null` that it gave a value.
+/// `null` is in no range, so `find(xs, 3)` that found nothing says nothing
+/// of `xs.len()`.
+fn bounding_called_key(node: i64, context: ref BoundsContext) -> i64 {
+	if context.null_calls.contains(node) {
+		return bounding_gave_value(node)
+	}
+	return node
+}
+
 /// **The calls that have returned once `expr` has a value** (#4790), onto
 /// `out`: not those a short circuit, a branch or a `??` may pass over.
+///
+/// A call whose result may be `null` is there as one that returned; that it
+/// gave a value is said of `bounding_gave_value`, past a `??` that leaves.
 fn bounding_calls_returned(expr: ref Expr, mut out: Vec[i64]) {
 	match expr {
 		Expr::Call { args, .. } => {
@@ -3959,6 +3982,7 @@ fn bounding_calls_returned(expr: ref Expr, mut out: Vec[i64]) {
 		Expr::Coalesce { value, fallback, .. } => {
 			if bounding_leaves(fallback) {
 				bounding_calls_returned(value, out)
+				out.push(bounding_gave_value(node_key(value)))
 			}
 		},
 		else => {},
@@ -4228,6 +4252,9 @@ fn bounding_range(
 	// (a loop's assignment, the `x` of `x ?? d`).
 	let mut returned: Vec[i64] = []
 	bounding_calls_returned(expr, returned)
+	if context.null_calls.contains(node_key(expr)) {
+		returned.push(bounding_gave_value(node_key(expr)))
+	}
 	if returned.iter().any(fn(call) { !facts.ran.contains(call) }) {
 		let mut read = facts.clone()
 		read.ran.extend(returned)
@@ -4394,7 +4421,12 @@ fn bounding_range_shaped(
 		// **`x ?? d` lies where the number `x` holds or `d` does**: what the
 		// ledger ensures of a callee's `result` is said of the number in it.
 		Expr::Coalesce { value, fallback, .. } => {
-			let held = bounding_range(walk, value, facts, context, program, words, ask)
+			let there = bounding_facts_present(walk, facts, value, words)
+			let held = if there != null {
+				bounding_range(walk, value, there ?? return null, context, program, words, ask)
+			} else {
+				bounding_range(walk, value, facts, context, program, words, ask)
+			}
 				?? return null
 			// `x ?? return`, `?? continue`, `?? break` leave: `x` is read.
 			if bounding_leaves(fallback) {
@@ -5288,6 +5320,7 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 		}
 	}
 	bounding_hold(walk.arena, facts, fact, walk.rule_given)
+	bounding_present_bare(walk, facts, fact)
 }
 
 /// `fact` held, the oldest fact not `kept` going past the cap; where every
@@ -7378,7 +7411,7 @@ fn bounding_ensured(
 		}
 		holds.push(held)
 	}
-	walk.called.insert(name.clone(), call)
+	walk.called.insert(name.clone(), bounding_called_key(call, context))
 	walk.axioms.insert(name, holds)
 	return result
 }
@@ -7461,7 +7494,7 @@ fn bounding_found_axioms(
 	}
 	let name = f"found#{walk.codes}"
 	walk.codes = walk.codes.saturating_add(1)
-	walk.called.insert(name.clone(), node_key(value))
+	walk.called.insert(name.clone(), bounding_called_key(node_key(value), context))
 	walk.axioms.insert(name, holds)
 }
 
@@ -9314,19 +9347,105 @@ fn bounding_nullness(
 			else => return null,
 		},
 	}
-	let name = match named {
-		Expr::Variable(name, _) => words.resolve(name),
-		else => return null,
-	}
-	if !facts.ints.contains(name) {
+	let name = path_of(named, words) ?? return null
+	if !facts.ints.contains(name) && !bounding_reads_name(walk, facts, bounding_null_flag(name)) {
 		return null
 	}
-	let flag = walk.arena.var(f"{name}.null#")
+	let flag = walk.arena.var(bounding_null_flag(name))
 	let zero = walk.arena.int(0)
 	if present {
 		return walk.arena.le(flag, zero)
 	}
 	return walk.arena.gt(flag, zero)
+}
+
+/// The number that is above zero where the nullable `name` is `null`.
+fn bounding_null_flag(name: String) -> String {
+	return f"{name}.null#"
+}
+
+/// **What `facts` say of the nullable `name` holds only where it is a
+/// value**: each fact that reads `name` becomes `name.null# > 0 || fact`.
+/// Without the guard `0 <= at < xs.len()` of a call that found nothing said
+/// that `xs` is not empty, on the very path `at == null` leaves open.
+fn bounding_only_present(mut walk: BoundsWalk, mut facts: BoundsFacts, name: String) {
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		kept.push(if bounding_touches(walk, fact, name) {
+			bounding_where_a_value(walk, fact, name)
+		} else {
+			fact
+		})
+	}
+	facts.facts = kept
+}
+
+/// `name.null# > 0 || fact`; a fact of the flag itself stays as it is.
+fn bounding_where_a_value(mut walk: BoundsWalk, fact: i64, name: String) -> i64 {
+	let flag = bounding_null_flag(name)
+	if walk.arena.mentions(fact, flag) {
+		return fact
+	}
+	let of = walk.arena.var(flag)
+	let zero = walk.arena.int(0)
+	let absent = walk.arena.gt(of, zero)
+	return walk.arena.or([absent, fact])
+}
+
+/// **Where `fact` says that a nullable name is a value, the facts that hold
+/// only there are held bare**: the range of a name is read off a fact that
+/// is a bound, not off one side of an `||`.
+fn bounding_present_bare(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
+	let flag = match walk.arena.at(fact) {
+		logic::SolverTerm::Le(a, b) => match walk.arena.at(a) {
+			logic::SolverTerm::Var(n) => {
+				if !n.ends_with(".null#") || (walk.arena.constant(b) ?? 1) != 0 {
+					return
+				}
+				n.clone()
+			},
+			else => return,
+		},
+		else => return,
+	}
+	for held in facts.facts.clone() {
+		let parts = match walk.arena.at(held) {
+			logic::SolverTerm::Or(parts) => parts,
+			else => continue,
+		}
+		if parts.len() != 2 {
+			continue
+		}
+		let guards = match walk.arena.at(parts[0]) {
+			logic::SolverTerm::Gt(a, b) => walk.arena.is_the_variable(a, flag)
+				&& (walk.arena.constant(b) ?? 1) == 0,
+			else => false,
+		}
+		if guards {
+			bounding_push(walk, facts, parts[1])
+		}
+	}
+}
+
+/// `facts` where the nullable name `value` is a value, or nothing where
+/// `value` is no name they say that of.
+fn bounding_facts_present(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> BoundsFacts? {
+	let name = path_of(value, words) ?? return null
+	let flag = bounding_null_flag(name)
+	if !bounding_reads_name(walk, facts, flag) {
+		return null
+	}
+	let mut there = facts.clone()
+	let of = walk.arena.var(flag)
+	let zero = walk.arena.int(0)
+	let fact = walk.arena.le(of, zero)
+	bounding_push(walk, there, fact)
+	return there
 }
 
 /// Whether `facts` hold the nullable `name` present: `name.null# <= 0`
@@ -9723,6 +9842,7 @@ fn bounding_name_call(
 		else => false,
 	}
 	if !call
+		|| context.null_calls.contains(node_key(side))
 		|| !returned.contains(node_key(side))
 		|| bounding_found_options(side)
 		|| bounding_lin(walk, side, facts, context, program, words) != null {
@@ -14531,7 +14651,27 @@ fn bounding_let(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	bounding_expr(walk, value, facts, context, program, words, ask)
-	let value_lin = bounding_lin(walk, value, facts, context, program, words)
+	// **`let y = x ?? return` is past it only where `x` is a value.**
+	match value {
+		Expr::Coalesce { value: held, fallback, .. } => {
+			if bounding_leaves(fallback) {
+				let there = bounding_facts_present(walk, facts, held, words)
+				if there != null {
+					facts.facts = there?.facts?.clone() ?? facts.facts.clone()
+				}
+			}
+		},
+		else => {},
+	}
+	let mut value_lin = bounding_lin(walk, value, facts, context, program, words)
+	// **A call whose result may be `null`** is no number of the walk: what
+	// it ensures holds where it gave a value (`bounding_only_present`).
+	let maybe = names.len() == 1 && context.null_calls.contains(node_key(value))
+	let mut ensured: Vec[i64] = []
+	if maybe && value_lin != null {
+		ensured = bounding_ensured_of(walk, value_lin ?? 0, value, words.resolve(names[0]))
+		value_lin = null
+	}
 	bounding_settle(walk, facts)
 	// The call a `?? return` unwraps (#1758): what it is found to return
 	// holds of the name.
@@ -14708,6 +14848,10 @@ fn bounding_let(
 	bounding_returned_facts(walk, facts, name, unwrapped, context, words)
 	// **What the callee is found to hold of its arguments** (ADR-prover-found-facts-v1 D8).
 	bounding_relations_push(walk, facts, name, relations)
+	for fact in ensured {
+		facts.ints.insert(name.clone())
+		bounding_push(walk, facts, fact)
+	}
 	// **What each field of its struct result is found to hold** (ADR-prover-found-facts-v1
 	// D10), as facts of the path.
 	for fact in field_facts {
@@ -14747,6 +14891,9 @@ fn bounding_let(
 		bounding_push(walk, facts, fact)
 	}
 	bounding_built_choice(walk, facts, name, value, context, program, words, ask)
+	if maybe {
+		bounding_only_present(walk, facts, name)
+	}
 	if bounding_declared_list(ty, words) {
 		bounding_collected(walk, facts, name, value, context, program, words)
 	}
@@ -14867,7 +15014,7 @@ fn bounding_choice_facts(
 			let mut passed = facts.clone()
 			bounding_assume_not(walk, passed, cond, context, program, words)
 			let first = bounding_arm_value(then_branch) ?? return []
-			let mut held = bounding_arm_facts(
+			let mut held = bounding_arm_maybe(
 				walk,
 				facts,
 				name,
@@ -14883,7 +15030,7 @@ fn bounding_choice_facts(
 			bounding_calls_returned(first, taken.ran)
 			states.push(taken)
 			let second = bounding_arm_value(otherwise) ?? return []
-			let mut held_else = bounding_arm_facts(
+			let mut held_else = bounding_arm_maybe(
 				walk,
 				facts,
 				name,
@@ -14925,7 +15072,7 @@ fn bounding_choice_facts(
 					return []
 				}
 				let arm_value = bounding_arm_body(arm.body) ?? return []
-				own.push(bounding_arm_facts(
+				own.push(bounding_arm_maybe(
 					walk,
 					facts,
 					name,
@@ -14944,17 +15091,32 @@ fn bounding_choice_facts(
 			if bounding_leaves(fallback) {
 				return []
 			}
-			own.push(bounding_arm_facts(
+			let there = bounding_facts_present(walk, facts, held, words) ?? facts.clone()
+			let mut value_held = bounding_arm_facts(
 				walk,
-				facts,
+				there,
 				name,
 				held,
 				context,
 				program,
 				words,
 				ask,
-			) ?? return [])
-			states.push(facts.clone())
+			)
+				?? return []
+			// What holds of `x` only where it is a value, of the name too.
+			bounding_arm_restated(
+				walk,
+				facts,
+				there,
+				name,
+				held,
+				context,
+				program,
+				words,
+				value_held,
+			)
+			own.push(value_held)
+			states.push(there)
 			own.push(bounding_arm_facts(
 				walk,
 				facts,
@@ -15013,6 +15175,9 @@ fn bounding_arm_restated(
 	words: ref winnow_grammar::InternerContext,
 	mut held: Vec[i64],
 ) {
+	if context.null_calls.contains(node_key(value)) {
+		return
+	}
 	let term = bounding_lin(walk, value, facts, context, program, words) ?? return
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	walk.arena.variables(term, read)
@@ -15072,6 +15237,23 @@ fn bounding_arm_value(arm: ref Block) -> ref Expr? {
 	}
 }
 
+/// **What a call that may give `null` ensures, said of `name`**, the name
+/// its result `term` goes to: as [`bounding_called_of`], and that `name` is
+/// `term` where that reads no value `name` had before.
+fn bounding_ensured_of(
+	mut walk: BoundsWalk,
+	term: i64,
+	value: ref Expr,
+	name: String,
+) -> Vec[i64] {
+	let mut out = bounding_called_of(walk, term, node_key(value), name)
+	if !bounding_touches(walk, term, name) {
+		let n = walk.arena.var(name)
+		out.push(walk.arena.equal(n, term))
+	}
+	return out
+}
+
 /// **What the call at the node `call` ensures of its result `term`, said of
 /// `name`** (#4790): each of its axioms that reads the result.
 fn bounding_called_of(mut walk: BoundsWalk, term: i64, call: i64, name: String) -> Vec[i64] {
@@ -15082,12 +15264,13 @@ fn bounding_called_of(mut walk: BoundsWalk, term: i64, call: i64, name: String) 
 	}
 	let mut read: Vec[i64] = []
 	for (key, node) in walk.called {
-		if node != call {
+		if node != call && node != bounding_gave_value(call) {
 			continue
 		}
 		let held = walk.axioms.get(key) ?? continue
 		for fact in held {
-			if walk.arena.mentions(fact, result) {
+			// One that reads `name` reads the value it had before.
+			if walk.arena.mentions(fact, result) && !walk.arena.mentions(fact, name) {
 				read.push(fact)
 			}
 		}
@@ -15096,6 +15279,30 @@ fn bounding_called_of(mut walk: BoundsWalk, term: i64, call: i64, name: String) 
 	given.insert(result, walk.arena.var(name))
 	for fact in read {
 		out.push(walk.arena.substitute(fact, given))
+	}
+	return out
+}
+
+/// [`bounding_arm_facts`] of an arm whose value the name takes as it is,
+/// `null` too: `if c { find(xs, 3) } else { 0 }`.
+fn bounding_arm_maybe(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	name: String,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[i64]? {
+	let given = bounding_arm_facts(walk, facts, name, value, context, program, words, ask)
+		?? return null
+	if !context.null_calls.contains(node_key(value)) {
+		return given
+	}
+	let mut out: Vec[i64] = []
+	for fact in given {
+		out.push(bounding_where_a_value(walk, fact, name))
 	}
 	return out
 }
@@ -16335,6 +16542,25 @@ fn bounding_assign(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	bounding_assign_value(walk, facts, name, op, value, context, program, words, ask)
+	if op == null && context.null_calls.contains(node_key(value)) {
+		bounding_only_present(walk, facts, name)
+	}
+}
+
+/// [`bounding_assign`] of a value taken as there: what a call that may give
+/// `null` is found to hold is guarded there.
+fn bounding_assign_value(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: String,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
 	if !facts.ints.contains(name) {
 		if walk.growing.contains(name) {
 			walk.grow_failed.insert(name.clone())
@@ -16362,7 +16588,12 @@ fn bounding_assign(
 		}
 		return
 	}
-	let value_lin = bounding_lin(walk, value, facts, context, program, words)
+	let mut value_lin = bounding_lin(walk, value, facts, context, program, words)
+	let mut ensured: Vec[i64] = []
+	if op == null && value_lin != null && context.null_calls.contains(node_key(value)) {
+		ensured = bounding_ensured_of(walk, value_lin ?? 0, value, name)
+		value_lin = null
+	}
 	bounding_settle(walk, facts)
 	let now = walk.arena.var(name)
 	let mut by: i64? = null
@@ -16482,6 +16713,9 @@ fn bounding_assign(
 	}
 	// **What the callee is found to hold of its arguments** (ADR-prover-found-facts-v1 D8).
 	bounding_relations_push(walk, facts, name, relations)
+	for fact in ensured {
+		bounding_push(walk, facts, fact)
+	}
 }
 
 /// How many scalars `"text".scalars` hands, for ASCII text.
