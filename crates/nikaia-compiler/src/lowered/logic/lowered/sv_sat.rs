@@ -580,12 +580,57 @@ impl SvSat {
         }
         out
     }
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    pub(crate) fn shrink_reason(&mut self, c: i64, level: i64, levels: i64, met: &mut Vec<i64>, zero: &mut Vec<i64>, removed: &mut Vec<i64>, poisoned: &mut Vec<i64>) -> i64 {
+        let size = *(&self.arena[(c) as usize]) as i64;
+        let mut more: i64 = 0;
+        let mut k: i64 = 0;
+        while k < size {
+            let w = sv_sat_var(*(&self.arena[(c + 3 + k) as usize]));
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+            if *(&self.block[nikaia_std::index::at(w)]) { continue; }
+            if *(&self.level[nikaia_std::index::at(w)]) == level {
+                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.block, (w) as usize, __nikaia_stored) }; }
+                met.push(w);
+                more += 1;
+            } else if *(&self.seen[nikaia_std::index::at(w)]) { continue; } else if *unsafe { nikaia_std::proven::read(&self.level, (w) as usize) } == 0 {
+                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (w) as usize, __nikaia_stored) }; }
+                zero.push(w);
+            } else if *(&self.poison[nikaia_std::index::at(w)]) || *(&self.reason[nikaia_std::index::at(w)]) < 0 || levels & 1 << *unsafe { nikaia_std::proven::read(&self.level, (w) as usize) } % 63 == 0 || !self.redundant(w, levels, zero, removed, poisoned) { return -1; } else {
+                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (w) as usize, __nikaia_stored) }; }
+                removed.push(w);
+            }
+        }
+        more
+    }
+    #[inline(always)]
+    pub(crate) fn shrink_marks(&mut self, point: u32, met: &[i64], own: i64, removed: &mut Vec<i64>) -> Vec<u32> {
+        let u = sv_sat_var(point);
+        let mut out: Vec<u32> = vec![];
+        let mut i: i64 = 0;
+        while ((i) as usize) < met.len() {
+            let v = *unsafe { nikaia_std::proven::read(&met, (i) as usize) };
+            if v == u {
+                if i < own || !*(&self.seen[nikaia_std::index::at(u)]) { out.push(point ^ 1u32); }
+                if !*(&self.seen[nikaia_std::index::at(u)]) {
+                    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (u) as usize, __nikaia_stored) }; }
+                    self.bump_var(u);
+                }
+            } else if i < own || !*(&self.seen[nikaia_std::index::at(v)]) {
+                { let __nikaia_stored = true; (self.seen)[nikaia_std::index::at(v)] = __nikaia_stored; }
+                removed.push(v);
+            }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        out
+    }
     pub(crate) fn shrink_block(&mut self, block: Vec<u32>, level: i64, levels: i64, zero: &mut Vec<i64>, removed: &mut Vec<i64>, poisoned: &mut Vec<i64>) -> Vec<u32> {
-        let mut met: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        met.reserve_in(block.iter().size_hint().0, nikaia_std::block::place::Block); for q in block.iter() {
+        let mut met: Vec<i64> = vec![];
+        met.reserve(block.iter().size_hint().0); for q in block.iter() {
             let q = *q;
             { let __nikaia_stored = true; (self.block)[nikaia_std::index::at(sv_sat_var(q))] = __nikaia_stored; }
-            met.push_in(sv_sat_var(q), nikaia_std::block::place::Block);
+            met.push(sv_sat_var(q));
         }
         let mut open = block.len() as i64;
         let mut t = unsafe { nikaia_std::proven::sub::<i64>(*(&self.limits[nikaia_std::index::at(level)]), 1) };
@@ -600,51 +645,19 @@ impl SvSat {
                 failed = true;
                 break;
             }
-            let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
-            let mut k: i64 = 0;
-            while k < size && !failed {
-                let w = sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)]));
-                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-                if *(&self.block[nikaia_std::index::at(w)]) { continue; }
-                if *(&self.level[nikaia_std::index::at(w)]) == level {
-                    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.block, (w) as usize, __nikaia_stored) }; }
-                    met.push_in(w, nikaia_std::block::place::Block);
-                    open = unsafe { nikaia_std::proven::add::<i64>(open, 1) };
-                } else if *(&self.seen[nikaia_std::index::at(w)]) { continue; } else if *unsafe { nikaia_std::proven::read(&self.level, (w) as usize) } == 0 {
-                    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (w) as usize, __nikaia_stored) }; }
-                    zero.push(w);
-                } else if *(&self.poison[nikaia_std::index::at(w)]) || *(&self.reason[nikaia_std::index::at(w)]) < 0 || levels & 1 << *unsafe { nikaia_std::proven::read(&self.level, (w) as usize) } % 63 == 0 || !self.redundant(w, levels, zero, removed, poisoned) { failed = true; } else {
-                    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (w) as usize, __nikaia_stored) }; }
-                    removed.push(w);
-                }
+            let more = self.shrink_reason(c, level, levels, &mut met, zero, removed, poisoned);
+            if more < 0 {
+                failed = true;
+                break;
             }
-            if failed { break; }
-            open -= 1;
+            open += unsafe { nikaia_std::proven::sub::<i64>(more, 1) };
         }
         for v in met.iter() {
             let v = *v;
             { let __nikaia_stored = false; (self.block)[nikaia_std::index::at(v)] = __nikaia_stored; }
         }
         if failed { return block; }
-        let point = *(&self.trail[nikaia_std::index::at(t)]);
-        let u = sv_sat_var(point);
-        let mut out: Vec<u32> = vec![];
-        let mut i: i64 = 0;
-        while ((i) as usize) < met.len() {
-            let v = *unsafe { nikaia_std::proven::read(&met, (i) as usize) };
-            if v == u {
-                if ((i) as usize) < block.len() || !*(&self.seen[nikaia_std::index::at(u)]) { out.push(point ^ 1u32); }
-                if !*(&self.seen[nikaia_std::index::at(u)]) {
-                    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (u) as usize, __nikaia_stored) }; }
-                    self.bump_var(u);
-                }
-            } else if ((i) as usize) < block.len() || !*(&self.seen[nikaia_std::index::at(v)]) {
-                { let __nikaia_stored = true; (self.seen)[nikaia_std::index::at(v)] = __nikaia_stored; }
-                removed.push(v);
-            }
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        }
-        out
+        self.shrink_marks(*(&self.trail[nikaia_std::index::at(t)]), &met, block.len() as i64, removed)
     }
     pub(crate) fn backjump(&mut self, target: i64) {
         if self.decision_level() <= target { return; }
