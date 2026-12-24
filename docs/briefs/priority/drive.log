@@ -1,0 +1,7 @@
+STARTED 30932
+STOP-HOOK watch 2026-12-24T12:24:52Z: emptied in /root, written 950 s ago, container up 993 s
+STOP-HOOK start 2026-12-24T12:24:52Z: emptied in /root, written 950 s ago, container up 993 s
+RESUME c88c32e5 from drive-backup/priority: 24 commits, 130 lane files
+RESTART drive: the backup brought scripts/drive.nika
+STOP-HOOK start 2026-12-24T12:32:07Z: already empty in /root
+RESUME c88c32e5 from drive-backup/priority: 0 commits, 0 lane files
