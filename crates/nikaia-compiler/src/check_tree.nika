@@ -79,14 +79,16 @@ impl CheckTreeWalk {
 		let mut low = 0
 		let mut high = self.starts.len()
 		while high - low > 1 {
-			let middle = low + (high - low) / 2
+			let width = high.checked_sub(low) ?? break
+			let middle = low.checked_add(width / 2) ?? break
+			if middle < 0 || middle >= self.starts.len() { break }
 			if self.starts[middle] <= at {
 				low = middle
 			} else {
 				high = middle
 			}
 		}
-		return low + 1
+		return low.checked_add(1) ?? low
 	}
 
 	/// Enters a function and gives its index. `rule` is the grammar rule, for
@@ -113,12 +115,12 @@ impl CheckTreeWalk {
 		let at = self.nodes.len()
 		let mut nth = self.items
 		let mut parent: i64? = null
-		if up.at >= 0 {
+		if up.at >= 0 && up.at < self.below.len() {
 			nth = self.below[up.at]
-			self.below[up.at] = nth + 1
+			self.below[up.at] = nth.checked_add(1) ?? nth
 			parent = up.at
 		} else {
-			self.items += 1
+			self.items = self.items.checked_add(1) ?? self.items
 		}
 		let mut line = up.line
 		let mut start: i64? = null
@@ -246,7 +248,7 @@ pub fn check_tree_file(
 	let mut starts: Vec[i64] = [0]
 	let mut at = 0
 	for b in source.bytes() {
-		at += 1
+		at = at.checked_add(1) ?? at
 		if b == 10 {
 			starts.push(at)
 		}

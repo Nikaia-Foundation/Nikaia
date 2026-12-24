@@ -38,10 +38,12 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         let mut low: i64 = 0;
         let mut high = self.starts.len() as i64;
         while high - low > 1 {
-            let middle = unsafe { nikaia_std::proven::add::<i64>(low, (nikaia_std::proven::sub::<i64>(high, low)) / 2) };
+            let width = match high.checked_sub(low) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let middle = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
+            if middle < 0 || middle >= self.starts.len() as i64 { break; }
             if *unsafe { nikaia_std::proven::read(&self.starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
         }
-        low + 1
+        nikaia_std::index::or(low.checked_add(1), || low)
     }
     pub(crate) fn function(&mut self, name: &str, rule: Option<&str>) -> i64 {
         let at = self.functions.len() as i64;
@@ -53,11 +55,11 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         let at = self.nodes.len() as i64;
         let mut nth = self.items;
         let mut parent: Option<i64> = None;
-        if up.at >= 0 {
-            nth = *(&self.below[nikaia_std::index::at(up.at)]);
-            { let __nikaia_stored = nth + 1; unsafe { nikaia_std::proven::write(&mut self.below, (up.at) as usize, __nikaia_stored) }; }
+        if up.at >= 0 && up.at < self.below.len() as i64 {
+            nth = *unsafe { nikaia_std::proven::read(&self.below, (up.at) as usize) };
+            { let __nikaia_stored = nikaia_std::index::or(nth.checked_add(1), || nth); unsafe { nikaia_std::proven::write(&mut self.below, (up.at) as usize, __nikaia_stored) }; }
             parent = Some(up.at);
-        } else { self.items += 1; }
+        } else { self.items = nikaia_std::index::or(self.items.checked_add(1), || self.items.into()); }
         let mut line = up.line;
         let mut start: Option<i64> = None;
         let mut end: Option<i64> = None;
@@ -112,7 +114,7 @@ pub fn check_tree_file(path: &str, program: &Program, words: &winnow_grammar::In
     let mut starts: Vec<i64> = vec![0];
     let mut at: i64 = 0;
     for b in source.bytes() {
-        at += 1;
+        at = nikaia_std::index::or(at.checked_add(1), || at);
         if b == 10 { starts.push(at); }
     }
     let mut walk = CheckTreeWalk { words, spans, starts, functions: vec![], nodes: vec![], below: vec![], items: 0 };

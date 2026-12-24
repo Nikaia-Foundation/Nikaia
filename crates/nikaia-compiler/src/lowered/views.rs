@@ -68,8 +68,8 @@ pub(crate) fn lent_only(asked: &Asked<'_, '_, '_>, contract: &FnContract, at: i6
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return false };
     let position = match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if !signature.takes_a_receiver() || position >= signature.params.len() as i64 { return false; }
-    let lent = &(&signature.params[nikaia_std::index::at(position)]).0;
+    if !signature.takes_a_receiver() || position < 0 || position >= signature.params.len() as i64 { return false; }
+    let lent = &unsafe { nikaia_std::proven::read(&signature.params, (position) as usize) }.0;
     if nikaia_std::list::contains(&contract.keeps, &lent) { return false; }
     for (name, ty) in signature.params.iter() { if name == "self" { if contract.mutates && a_receiver_with_a_view(asked, ty) { return false; } } else if name != lent && nikaia_std::list::contains(&signature.mutable, &name) { if rsrc_ty_holds_view(asked, ty) { return false; } } }
     true
@@ -897,11 +897,11 @@ pub(crate) fn lent_to_methods(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: 
             match each {
                 Expr::MethodCall { receiver, method, args, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                    for i in 0..args.len() as i64 { if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) && read_by_the_method(unit, asked, here, &made, receiver, method, i) { lent += 1; } }
+                    for i in 0..args.len() as i64 { if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) && read_by_the_method(unit, asked, here, &made, receiver, method, i) { lent = nikaia_std::index::or(lent.checked_add(1), || lent); } }
                 },
                 Expr::SafeMethod { receiver, method, args, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                    for i in 0..args.len() as i64 { if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) && read_by_the_method(unit, asked, here, &made, receiver, method, i) { lent += 1; } }
+                    for i in 0..args.len() as i64 { if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) && read_by_the_method(unit, asked, here, &made, receiver, method, i) { lent = nikaia_std::index::or(lent.checked_add(1), || lent); } }
                 },
                 _ => { },
             }
@@ -958,7 +958,8 @@ pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block:
                 },
                 Expr::Call { func, args, .. } => {
                     let func = nikaia_std::boxed::open(func);
-                    through += read_by_a_free_call(names, func, args, name, read_by_free);
+                    let read = read_by_a_free_call(names, func, args, name, read_by_free);
+                    through = nikaia_std::index::or(through.checked_add(read), || through);
                 },
                 _ => { },
             }

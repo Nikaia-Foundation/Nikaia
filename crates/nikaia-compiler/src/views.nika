@@ -162,7 +162,7 @@ pub fn result_package(asked: ref Asked) -> ResultPackage {
 fn lent_only(asked: ref Asked, contract: ref FnContract, at: i64) -> bool {
 	let signature = contract.signature?.clone() ?? return false
 	let position = at.checked_add(1) ?? return false
-	if !signature.takes_a_receiver() || position >= signature.params.len() {
+	if !signature.takes_a_receiver() || position < 0 || position >= signature.params.len() {
 		return false
 	}
 	let lent = signature.params[position].0
@@ -1605,7 +1605,7 @@ fn lent_to_methods(
 					for i in 0..<args.len() {
 						if a_variable_named(asked.names, args[i], name)
 							&& read_by_the_method(unit, asked, here, made, receiver, method, i) {
-							lent += 1
+							lent = lent.checked_add(1) ?? lent
 						}
 					}
 				},
@@ -1613,7 +1613,7 @@ fn lent_to_methods(
 					for i in 0..<args.len() {
 						if a_variable_named(asked.names, args[i], name)
 							&& read_by_the_method(unit, asked, here, made, receiver, method, i) {
-							lent += 1
+							lent = lent.checked_add(1) ?? lent
 						}
 					}
 				},
@@ -1715,7 +1715,8 @@ fn struct_handed_back(
 				// (#1152): the struct is read there, as through its fields. A
 				// name inside an option's value is a use nothing counts here.
 				Expr::Call { func, args, .. } => {
-					through += read_by_a_free_call(names, func, args, name, read_by_free)
+					let read = read_by_a_free_call(names, func, args, name, read_by_free)
+					through = through.checked_add(read) ?? through
 				},
 				else => {},
 			}
