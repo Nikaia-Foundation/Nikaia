@@ -72,6 +72,10 @@ pub struct ProverWalk {
 	/// statement started with says nothing of the read
 	/// (`prover_reshaped_reads`).
 	pub reshaped: collections::BTreeSet[i64],
+	/// **The operations that stand past a point where the body may have
+	/// left** (#4876), by id: a check nobody writes at one is handed to the
+	/// callers with that mark (`prover_past_block`).
+	pub past_exit: collections::BTreeSet[i64],
 }
 
 /// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
@@ -900,6 +904,23 @@ fn prover_function(
 			walk.state.option_carried.clear()
 			walk.state.code_params = prover_code_params(args, body, words)
 			raw_sink_mut_starts(walk, key ?? "", body, args, config, program, words, written_of)
+			// Only pass 1 hands a check on, and none out of a test.
+			if walk.state.collecting && !was_a_test {
+				let mut past = ProverPast { gone: false, left: false, hard: false }
+				prover_past_block(
+					walk,
+					body,
+					past,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+			}
 			let leaves = prover_block(
 				walk,
 				body,
@@ -1339,6 +1360,9 @@ fn prover_stmt(
 						span: span,
 						grouped: false,
 						id: fresh_id(),
+					}
+					if walk.past_exit.contains(id_of(target) as i64) {
+						walk.past_exit.insert(id_of(written_out) as i64)
 					}
 					prover_unwritten_check(
 						walk,
@@ -6966,6 +6990,912 @@ fn prover_reshaped_in(
 	return now || changes_length_in_expr(expr, list, walk.state.readers, words)
 }
 
+/// **What may have left the function before the point the walk is at**
+/// (ADR-prover-refusals-v1 D1, #4876), as `prover_past_block` goes through a
+/// body in the order it runs.
+struct ProverPast {
+	/// Whether the body may have left before here with nothing in the scope's
+	/// path saying so.
+	gone: bool,
+	/// Whether anything walked so far may leave, also where the path says when.
+	left: bool,
+	/// Whether what may leave is no failure a `catch` around it takes.
+	hard: bool,
+}
+
+impl ProverPast {
+	/// A failure leaves here, which a `catch` around it takes.
+	fn fails(ref mut self) {
+		self.gone = true
+		self.left = true
+	}
+
+	/// The function ends here, `catch` or not.
+	fn ends(ref mut self) {
+		self.fails()
+		self.hard = true
+	}
+
+	/// The state at the start of a part that `gone` says may not be reached.
+	fn part(ref self, gone: bool) -> ProverPast {
+		return ProverPast { gone: self.gone || gone, left: false, hard: false }
+	}
+
+	/// Past a part: what may leave in it may have left here, unless the path
+	/// says when it did (`told`).
+	fn past(ref mut self, part: ref ProverPast, told: bool) {
+		self.gone = self.gone || (part.left && !told)
+		self.left = self.left || part.left
+		self.hard = self.hard || part.hard
+	}
+}
+
+/// **The checks nobody writes that stand past a point where the body may
+/// have left** (#4876), into `walk.past_exit`: past `x ?? return`, a `throw`
+/// in an expression, or a call that may fail and is not caught. The state
+/// that breaks such a check may never reach it, so no caller is refused for
+/// it. An `if` or a `match` whose side always leaves is told by the scope's
+/// path instead (`prover_if`, `prover_match`), and stays asked. Whether the
+/// block always leaves, as `prover_block` answers.
+fn prover_past_block(
+	mut walk: ProverWalk,
+	block: ref Block,
+	mut past: ProverPast,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	for stmt in block.stmts {
+		let leaves = match stmt.node {
+			Stmt::Let { value, .. } => {
+				prover_past_expr(
+					walk,
+					value,
+					past,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				false
+			},
+			// The value runs before the place it is stored in is read.
+			Stmt::Assign { target, value, .. } => {
+				prover_past_expr(
+					walk,
+					value,
+					past,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				prover_past_expr(
+					walk,
+					target,
+					past,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				// `x op= e` is asked by its target's id, a name's too.
+				if past.gone {
+					walk.past_exit.insert(id_of(target) as i64)
+				}
+				false
+			},
+			// A loop's body and what follows the loop have no path, so only
+			// what leaves the function from inside it is asked here.
+			Stmt::For { iter, body, handler, .. } => {
+				prover_past_expr(
+					walk,
+					iter,
+					past,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				prover_past_side(
+					walk,
+					body,
+					past,
+					false,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				match handler {
+					null => {},
+					caught => {
+						prover_past_side(
+							walk,
+							caught,
+							past,
+							false,
+							scope,
+							at,
+							program,
+							words,
+							own,
+							library,
+							holes_of,
+							unaliased,
+						)
+					},
+				}
+				false
+			},
+			Stmt::While { cond, body } => {
+				prover_past_expr(
+					walk,
+					cond,
+					past,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				prover_past_side(
+					walk,
+					body,
+					past,
+					false,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				a_true_literal(cond) && !breaks(body, words)
+			},
+			Stmt::Return(value) => {
+				match value {
+					null => {},
+					given => prover_past_expr(
+						walk,
+						given,
+						past,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						holes_of,
+						unaliased,
+					),
+				}
+				past.ends()
+				true
+			},
+			Stmt::Break => true,
+			Stmt::Continue => true,
+			Stmt::Expr(inner) => prover_past_stmt(
+				walk,
+				inner,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			),
+			Stmt::Emit(inner) => prover_past_stmt(
+				walk,
+				inner,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			),
+			else => false,
+		}
+		if leaves {
+			return true
+		}
+	}
+	return false
+}
+
+/// A block that runs where it stands or not at all, and what may have left
+/// past it; `told` where the path says when a block that always leaves ran.
+fn prover_past_side(
+	mut walk: ProverWalk,
+	block: ref Block,
+	mut past: ProverPast,
+	told: bool,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	let mut side = past.part(false)
+	let leaves = prover_past_block(
+		walk,
+		block,
+		side,
+		scope,
+		at,
+		program,
+		words,
+		own,
+		library,
+		holes_of,
+		unaliased,
+	)
+	past.past(side, told && leaves)
+	return leaves
+}
+
+/// An `if`'s sides, each from the state past its condition.
+fn prover_past_if(
+	mut walk: ProverWalk,
+	then_branch: ref Block,
+	else_branch: ref Block?,
+	mut past: ProverPast,
+	told: bool,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	let mut other = past.part(false)
+	let then_leaves = prover_past_side(
+		walk,
+		then_branch,
+		past,
+		told,
+		scope,
+		at,
+		program,
+		words,
+		own,
+		library,
+		holes_of,
+		unaliased,
+	)
+	let block = else_branch ?? return false
+	let else_leaves = prover_past_block(
+		walk,
+		block,
+		other,
+		scope,
+		at,
+		program,
+		words,
+		own,
+		library,
+		holes_of,
+		unaliased,
+	)
+	past.past(other, told && else_leaves)
+	return then_leaves && else_leaves
+}
+
+/// An expression standing as a statement; whether it always leaves, as
+/// `prover_expr_stmt` answers.
+fn prover_past_stmt(
+	mut walk: ProverWalk,
+	expr: ref Expr,
+	mut past: ProverPast,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	match expr {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			prover_past_expr(
+				walk,
+				cond,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			return prover_past_if(
+				walk,
+				then_branch,
+				else_branch,
+				past,
+				true,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+		},
+		Expr::Match { value, arms, .. } => {
+			prover_past_expr(
+				walk,
+				value,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			let before = past.part(false)
+			let mut going = 0
+			let mut guarded = false
+			let mut leaving = past.part(false)
+			for arm in arms {
+				let mut side = before.part(false)
+				match arm.guard {
+					null => {},
+					guard => {
+						let mut asked = before.part(true)
+						prover_past_expr(
+							walk,
+							guard,
+							asked,
+							scope,
+							at,
+							program,
+							words,
+							own,
+							library,
+							holes_of,
+							unaliased,
+						)
+						past.past(asked, false)
+						side.past(asked, false)
+					},
+				}
+				let leaves = match arm.body {
+					Expr::Block(block, _) => prover_past_block(
+						walk,
+						block,
+						side,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						holes_of,
+						unaliased,
+					),
+					Expr::AsyncGroup(block, _, _, _, _) => prover_past_block(
+						walk,
+						block,
+						side,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						holes_of,
+						unaliased,
+					),
+					else => prover_past_stmt(
+						walk,
+						arm.body,
+						side,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						holes_of,
+						unaliased,
+					),
+				}
+				if leaves {
+					leaving.past(side, false)
+				} else {
+					going += 1
+					guarded = guarded || arm.guard != null
+					past.past(side, false)
+				}
+			}
+			// The path says which value went on only where one arm alone does.
+			past.past(leaving, going == 1 && !guarded)
+			return going == 0 && !arms.is_empty()
+		},
+		Expr::Unsafe(block, _) => return prover_past_side(
+			walk,
+			block,
+			past,
+			true,
+			scope,
+			at,
+			program,
+			words,
+			own,
+			library,
+			holes_of,
+			unaliased,
+		),
+		Expr::Block(block, _) => if prover_block_leaves(expr) {
+			prover_past_block(
+				walk,
+				block,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			return true
+		},
+		else => {},
+	}
+	prover_past_expr(walk, expr, past, scope, at, program, words, own, library, holes_of, unaliased)
+	return match expr {
+		Expr::Throw(_, _) => true,
+		Expr::Return(_, _) => true,
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
+		else => prover_never_back(expr, walk.leaving, scope.locals, words),
+	}
+}
+
+/// One expression, its parts in the order they run: its own id goes into
+/// `walk.past_exit` where the body may have left once its parts are done.
+/// What may not run at all - the fallback of `??`, the arguments of `?.m(…)`,
+/// a guard - is marked whole: no path says when it does. A lambda is no part
+/// of the body's own way.
+fn prover_past_expr(
+	mut walk: ProverWalk,
+	expr: ref Expr,
+	mut past: ProverPast,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	unaliased: fn(ref String) -> String sync,
+) {
+	match expr {
+		Expr::Closure { .. } => return,
+		Expr::Spawn { .. } => return,
+		Expr::Coalesce { value, fallback, .. } => {
+			prover_past_expr(
+				walk,
+				value,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			let mut side = past.part(true)
+			prover_past_expr(
+				walk,
+				fallback,
+				side,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			past.past(side, false)
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			prover_past_expr(
+				walk,
+				receiver,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			let mut side = past.part(true)
+			for arg in args {
+				prover_past_expr(
+					walk,
+					arg,
+					side,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+			}
+			for option in config {
+				prover_past_expr(
+					walk,
+					option.value,
+					side,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+			}
+			past.past(side, false)
+		},
+		// **A failure inside is caught here**: past it the body goes on,
+		// unless the handler leaves or a `return` stands inside.
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			let mut caught = past.part(false)
+			prover_past_expr(
+				walk,
+				inner,
+				caught,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			if caught.hard {
+				past.ends()
+			}
+			let mut side = past.part(true)
+			prover_past_block(
+				walk,
+				handler,
+				side,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			past.past(side, false)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			prover_past_expr(
+				walk,
+				cond,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			prover_past_if(
+				walk,
+				then_branch,
+				else_branch,
+				past,
+				false,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+		},
+		Expr::Match { value, arms, .. } => {
+			prover_past_expr(
+				walk,
+				value,
+				past,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+			let before = past.part(false)
+			for arm in arms {
+				let mut side = before.part(arm.guard != null)
+				match arm.guard {
+					null => {},
+					guard => prover_past_expr(
+						walk,
+						guard,
+						side,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						holes_of,
+						unaliased,
+					),
+				}
+				prover_past_expr(
+					walk,
+					arm.body,
+					side,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				past.past(side, false)
+			}
+		},
+		Expr::Block(block, _) => {
+			prover_past_side(
+				walk,
+				block,
+				past,
+				false,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+		},
+		Expr::AsyncGroup(block, _, _, _, _) => {
+			prover_past_side(
+				walk,
+				block,
+				past,
+				false,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+		},
+		Expr::Unsafe(block, _) => {
+			prover_past_side(
+				walk,
+				block,
+				past,
+				false,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				holes_of,
+				unaliased,
+			)
+		},
+		Expr::Select(arms, _, _, _, _, _) => {
+			let before = past.part(true)
+			for arm in arms {
+				let mut side = before.part(true)
+				prover_past_expr(
+					walk,
+					arm.value,
+					side,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				prover_past_block(
+					walk,
+					arm.body,
+					side,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+				past.past(side, false)
+			}
+		},
+		Expr::Variable(_, _) | Expr::LitInt { .. } | Expr::LitStr { .. } | Expr::Path(_, _) => return,
+		else => {
+			for part in check_visit_children(expr) {
+				prover_past_expr(
+					walk,
+					part,
+					past,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					holes_of,
+					unaliased,
+				)
+			}
+			if check_visit_has_holes(expr) {
+				for hole in holes_of(expr) {
+					prover_past_expr(
+						walk,
+						hole,
+						past,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						holes_of,
+						unaliased,
+					)
+				}
+			}
+		},
+	}
+	if past.gone {
+		walk.past_exit.insert(id_of(expr) as i64)
+	}
+	match expr {
+		Expr::Return(_, _) => past.ends(),
+		Expr::Throw(_, _) => past.fails(),
+		Expr::Try(_, _) => past.fails(),
+		// An `assert` that fails is refused where it stands.
+		Expr::Call { func, .. } => if (prover_variable_named(func, words) ?? "") != "assert" {
+			if prover_never_back(expr, walk.leaving, scope.locals, words) {
+				past.ends()
+			} else if !prover_a_case(func, program, words) {
+				if prover_call_fails(
+					walk,
+					expr,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					unaliased,
+				) {
+					past.fails()
+				}
+			}
+		},
+		Expr::MethodCall { .. } | Expr::SafeMethod { .. } => {
+			if prover_call_fails(walk, expr, scope, at, program, words, own, library, unaliased) {
+				past.fails()
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether a callee is a case of an enum of the program, `Way::Up(n)`, which
+/// builds a value and cannot fail.
+fn prover_a_case(
+	func: ref Expr,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let segments = match func {
+		Expr::Path(segments, _) => segments,
+		else => return false,
+	}
+	if segments.len() != 2 {
+		return false
+	}
+	let ty = words.resolve(segments[0])
+	let case = words.resolve(segments[1])
+	return program.items.iter().any(fn(item) {
+		match item.node {
+			Item::Enum { name, variants, .. } => words.resolve(name) == ty
+				&& variants.iter().any(fn(variant) { words.resolve(variant.name) == case }),
+			else => false,
+		}
+	})
+}
+
 /// Every call inside `expr`, as `contracts::sync`'s walk reaches them: not
 /// into nested blocks, the holes of literals included.
 fn prover_calls_in(
@@ -7717,6 +8647,24 @@ fn prover_calls_in(
 						condition,
 					)
 				} else {
+					// No path says when this arm runs, so what it checks is
+					// asked of no caller (#4876).
+					if walk.state.collecting && !walk.state.in_test {
+						let mut unsaid = ProverPast { gone: true, left: false, hard: false }
+						prover_past_expr(
+							walk,
+							arm.body,
+							unsaid,
+							scope,
+							at,
+							program,
+							words,
+							own,
+							library,
+							holes_of,
+							unaliased,
+						)
+					}
 					prover_calls_in(
 						walk,
 						arm.body,
@@ -8029,6 +8977,7 @@ fn prover_unwritten_check(
 					index: true,
 					within: "",
 					site: span,
+					left: walk.past_exit.contains(id_of(expr) as i64),
 				}
 				walk.state.an_unwritten_check(walk.arena, check, scope, at, ask, model)
 				return
@@ -8185,6 +9134,7 @@ fn prover_unwritten_check(
 					index: false,
 					within: "",
 					site: span,
+					left: walk.past_exit.contains(id_of(expr) as i64),
 				}
 				walk.state.an_unwritten_check(walk.arena, check, scope, at, ask, model)
 				return
@@ -12085,6 +13035,7 @@ fn prover_overflow_check(
 			index: false,
 			within: "",
 			site: span,
+			left: walk.past_exit.contains(id_of(expr) as i64),
 		}
 		walk.state.an_unwritten_check(walk.arena, check, scope, at, ask, model)
 		return
@@ -13203,6 +14154,7 @@ fn prover_a_call(
 	if walk.state.collecting && walk.state.known_unwritten.contains_key(callee) {
 		let function = free_function(program, words, callee) ?? return
 		let all = arguments_in_order(function, args, config, words)
+		let left = walk.past_exit.contains(call)
 		walk.state.carry_unwritten(
 			walk.arena,
 			words,
@@ -13212,6 +14164,7 @@ fn prover_a_call(
 			span,
 			scope,
 			at,
+			left,
 			ask,
 			model,
 		)
@@ -13468,6 +14421,7 @@ fn prover_a_method_call(
 		)
 	}
 	if walk.state.collecting {
+		let left = walk.past_exit.contains(call)
 		walk.state.carry_unwritten(
 			walk.arena,
 			words,
@@ -13477,6 +14431,7 @@ fn prover_a_method_call(
 			span,
 			scope,
 			at,
+			left,
 			ask,
 			model,
 		)
@@ -13602,6 +14557,7 @@ fn prover_a_call_on(
 		)
 	}
 	if walk.state.collecting {
+		let left = walk.past_exit.contains(call)
 		walk.state.carry_unwritten(
 			walk.arena,
 			words,
@@ -13611,6 +14567,7 @@ fn prover_a_call_on(
 			span,
 			scope,
 			at,
+			left,
 			ask,
 			model,
 		)

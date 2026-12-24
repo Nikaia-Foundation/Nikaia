@@ -336,6 +336,7 @@ fn prove_walked(
 		free_functions: prove_free_functions(program, words),
 		rule_loops: collections::BTreeMap(),
 		reshaped: collections::BTreeSet(),
+		past_exit: collections::BTreeSet(),
 	}
 	prover_pin_cases(walk.state.pinned, program, words)
 	let answers = prover_passes(

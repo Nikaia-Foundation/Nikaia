@@ -32,6 +32,10 @@ pub struct UnwrittenCheck {
 	/// division, or the call that carried it here - where a `pub` function
 	/// that leaves it open is refused (ADR-prover-refusals-v1 D11).
 	pub site: Span,
+	/// **Whether the body may have left before it** (#4876), with nothing in
+	/// the goal saying so: the state that breaks it may never reach it, so a
+	/// call is refused for it only with data from outside.
+	pub left: bool,
 }
 
 /// **A raw sink a parameter reaches** (ADR-raw-sinks-1 D2, #2354): in the
