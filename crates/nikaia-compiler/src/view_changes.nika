@@ -1693,7 +1693,9 @@ fn vc_kept_in_places(
 			continue
 		}
 		let place = pieces[0].clone()
-		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch { continue }
+		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch {
+			continue
+		}
 		let held_at = vc_param_index(signature, place)
 		let source_at = vc_param_index(signature, source)
 		// A value storing its own views (`v:v`) holds no view of another.
@@ -2013,7 +2015,16 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 	match value {
 		Expr::StructLit { fields, .. } => {
 			for field in fields {
-				let given = field.value ?? continue
+				let given = match field.value {
+					// The shorthand reads the local of its name (Part I 4.1).
+					null => {
+						if ask.lent_fields.contains(field_key(value, fields, field)) {
+							out.push(Expr::Variable(field.name, fresh_id()))
+						}
+						continue
+					}
+					v => v,
+				}
 				if ask.lent_fields.contains(node_key(given)) {
 					out.push(given.clone())
 				} else {

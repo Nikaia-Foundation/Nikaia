@@ -721,18 +721,15 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             let of = interner.resolve(name);
             for field in fields.iter() {
                 let viewing = keeps_a_view_field(of, interner.resolve(field.name), own);
-                if field.value.is_none() {
-                    let named = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
-                    keep_viewed_name(&named, walk);
-                    let lent_here = viewing && keeps_lendable(&named, context) || keeps_held_by_a_literal(&named, context);
-                    if context.parameters.contains(nikaia_std::index::as_text(&named)) && !keeps_a_lent_text(&named, context) && !lent_here { walk.uses.kept.insert(named); }
-                } else {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    let lent = parameter_named(value, interner, context);
-                    let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || keeps_held_by_a_literal(nikaia_std::index::or(lent.as_deref(), || ""), context) || keeps_bytes_of_text(of, interner.resolve(field.name), value, interner, context, own, &walk);
-                    if !lent_here && (lent.is_none() || !keeps_a_lent_text(nikaia_std::index::or(lent.as_deref(), || ""), context)) { keep_part(Option::as_ref(&field.value), interner, context, own, library, walk); }
-                    keep_lambda(Option::as_ref(&field.value), interner, &mut *holes_of, context, walk);
-                }
+                let shorthand = Expr::Variable(field.name, fresh_id());
+                let value = match &field.value {
+                    None => &shorthand,
+                    Some(given) => given,
+                };
+                let lent = parameter_named(value, interner, context);
+                let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || keeps_held_by_a_literal(nikaia_std::index::or(lent.as_deref(), || ""), context) || keeps_bytes_of_text(of, interner.resolve(field.name), value, interner, context, own, &walk);
+                if !lent_here && (lent.is_none() || !keeps_a_lent_text(nikaia_std::index::or(lent.as_deref(), || ""), context)) { keep_part(Some(value), interner, context, own, library, walk); }
+                keep_lambda(Some(value), interner, &mut *holes_of, context, walk);
             }
         },
         Expr::ListLit { items, .. } => {
@@ -757,7 +754,14 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             keep_named(base, interner, context, own, library, walk);
-            for field in fields.iter() { if field.value.is_some() { keep_part(Option::as_ref(&field.value), interner, context, own, library, walk); } }
+            for field in fields.iter() {
+                let shorthand = Expr::Variable(field.name, fresh_id());
+                let value = match &field.value {
+                    None => &shorthand,
+                    Some(given) => given,
+                };
+                keep_part(Some(value), interner, context, own, library, walk);
+            }
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
@@ -1244,20 +1248,15 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
             let of = interner.resolve(name);
             for field in fields.iter() {
                 let at = interner.resolve(field.name);
-                let bytes = match &field.value {
-                    Some(value) => keeps_bytes_of_text(of, at, value, interner, context, own, walk),
-                    None => false,
+                let shorthand = Expr::Variable(field.name, fresh_id());
+                let value = match &field.value {
+                    None => &shorthand,
+                    Some(given) => given,
                 };
-                let held = match &field.value {
-                    Some(value) => keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(value, interner, context), || "".into()), context),
-                    None => keeps_held_by_a_literal(at, context),
-                };
+                let bytes = keeps_bytes_of_text(of, at, value, interner, context, own, walk);
+                let held = keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(value, interner, context), || "".into()), context);
                 if !bytes && !held && !keeps_a_view_field(of, at, own) { continue; }
-                let mut root = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
-                if field.value.is_some() {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    root = match keeps_bytes_text_of(value, interner, context, walk) { Some(__nikaia_value) => __nikaia_value, None => match keeps_place_root(value, interner) { Some(__nikaia_value) => __nikaia_value, None => continue } };
-                }
+                let root = match keeps_bytes_text_of(value, interner, context, walk) { Some(__nikaia_value) => __nikaia_value, None => match keeps_place_root(value, interner) { Some(__nikaia_value) => __nikaia_value, None => continue } };
                 if keeps_lendable(&root, context) && !context.lent.contains(nikaia_std::index::as_text(&root)) { found.insert(root); }
             }
         },

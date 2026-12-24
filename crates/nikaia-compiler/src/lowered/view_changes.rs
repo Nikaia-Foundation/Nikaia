@@ -1087,7 +1087,13 @@ pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_
     match value {
         Expr::StructLit { fields, .. } => {
             for field in fields.iter() {
-                let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let given = match &field.value {
+                    None => {
+                        if ask.lent_fields.contains(&field_key(value, fields, field)) { out.push(Expr::Variable(field.name, fresh_id())); }
+                        continue;
+                    },
+                    Some(v) => v,
+                };
                 if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else { vc_lent_parts(given, ask, out); }
             }
         },
