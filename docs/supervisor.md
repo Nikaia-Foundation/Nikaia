@@ -939,7 +939,9 @@ that a lane never runs the complete suite.
 * **Where.** Detached, in the worktree `target/check-tree` with its own
   `target/`, one per checkout; it outlives the driver, and the next look handles
   its result (`DIR/check-result.txt`, log `DIR/check.log`, `CHECK` lines in the
-  drive log).
+  drive log). The test step says each finished part (`part ...`) in that log and
+  each test in `target/check-tree/target/gate-tests-*.log` as it ends, so a run
+  that is cut off still tells how far it got.
 * **Beside a builder.** It starts only with 8 GB of memory and 8 GB of disk free
   (20 GB the first time), takes half the cores at the lowest priority, is what
   the kernel ends first, and is stopped below 1 GB of memory or 3 GB of disk
