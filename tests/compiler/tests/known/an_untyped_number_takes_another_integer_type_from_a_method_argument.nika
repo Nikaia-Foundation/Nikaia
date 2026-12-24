@@ -1,0 +1,44 @@
+// Known defect: An open number whose method is given another integer type is still lowered against i64 (#4126)
+//
+// An untyped number whose method is given a `u8`, `u32`, `u64` or `i32` takes
+// that type from the use (ADR-285 D2, D24), as `sum + x` does, and the call
+// is that type's method, its result too.
+fn main() throws {
+	let sum = 0
+	let x: u8 = 5
+	println(sum.wrapping_add(x))
+	// It wraps as a `u8` does.
+	let high = 253
+	println(high.wrapping_add(x))
+	let long = 0
+	let y: u64 = 5
+	println(long.wrapping_sub(y))
+	// A chain hands the number on.
+	let mut hash = 3
+	let z: u32 = 4000000000
+	hash = hash.wrapping_mul(31).wrapping_add(z)
+	println(hash)
+	// So does a method that hands back more than the number.
+	let small = 3
+	let w: i32 = 5
+	println(small.checked_add(w) ?? w)
+	let under = 3
+	let (left, over) = under.overflowing_sub(y)
+	println(f"{left} {over}")
+	let wide = 3
+	let (upper, lower) = wide.widening_mul(y)
+	println(f"{upper} {lower}")
+	// Two parameters, one of them a literal.
+	let held = 9
+	println(held.clamp(z, 4100000000))
+	// A receiver written in place.
+	println((3 + 4).wrapping_sub(x))
+	// Another open number in the argument is the same number.
+	let step = 250
+	let from = 10
+	println(from.wrapping_add(step + x))
+	// A typed operation is no open number: its argument widens.
+	let n: i64 = 300
+	let k = 1
+	println((k + n).wrapping_add(x))
+}
