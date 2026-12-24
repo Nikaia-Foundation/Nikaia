@@ -12,8 +12,8 @@ QUEUED <the map lane work> on queue/map, 0 reports
 queued
 == the integrator lists the queue
 bugs <the bugs lane work> 1 commits, 1 files, 1 reports: merges clean; not checked, 0 issues
-map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
 solver <the solver lane work> 1 commits, 2 files, 0 reports: conflicts only in generated files: crates/nikaia-compiler/src/lowered/a.rs; not checked, 0 issues
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
 == the integrator merges it
 QUEUE-MERGED bugs <the bugs lane work>: 1 reports
 QUEUE-MERGED solver <the solver lane work>: 0 reports
