@@ -29,8 +29,8 @@ pub(crate) fn not_a_module(name: &str) -> bool { name == "f64" || name == "i32" 
 #[inline(always)]
 pub(crate) fn something_public_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, module: &str) -> bool {
     let prefix = format!("{}::", module);
-    for (key, contract) in world.library.functions.iter() { if contract.public && key.starts_with(AsRef::<str>::as_ref(&prefix)) { return true; } }
-    for (key, contract) in world.library.types.iter() { if contract.public && key.starts_with(AsRef::<str>::as_ref(&prefix)) { return true; } }
+    for (key, contract) in world.library.functions.iter() { if contract.public && key.starts_with(::core::convert::AsRef::<str>::as_ref(&prefix)) { return true; } }
+    for (key, contract) in world.library.types.iter() { if contract.public && key.starts_with(::core::convert::AsRef::<str>::as_ref(&prefix)) { return true; } }
     false
 }
 
@@ -50,7 +50,7 @@ impl CheckState {
         if !a_type {
             let prefix = format!("{}::", last);
             for (entry_name, entry_value) in world.library.functions.iter() {
-                let rest = match entry_name.strip_prefix(AsRef::<str>::as_ref(&prefix)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let rest = match entry_name.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if rest.contains("::") { continue; }
                 if has_a_self_parameter(entry_value) { a_type = true; }
             }
@@ -62,8 +62,8 @@ impl CheckState {
         let mut help: String = format!("Remove the line: `{}` is always available, no `use` needed.", last);
         let tail = format!("::{}", last);
         for (entry_name, _) in world.library.types.iter() {
-            if entry_name.ends_with(AsRef::<str>::as_ref(&tail)) {
-                let module = nikaia_std::index::or(entry_name.strip_suffix(AsRef::<str>::as_ref(&tail)), || "");
+            if entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)) {
+                let module = nikaia_std::index::or(entry_name.strip_suffix(::core::convert::AsRef::<str>::as_ref(&tail)), || "");
                 help = format!("Write `use std::{}`, and then `{}::{}` where you need it.", module, module, last);
                 break;
             }

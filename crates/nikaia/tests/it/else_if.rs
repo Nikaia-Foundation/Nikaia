@@ -87,28 +87,26 @@ fn an_else_block_with_more_than_an_if_stays_a_block() {
 /// **A `return` inside a link leaves the function** (D1), which is the rule of
 /// `if` the chain inherits rather than a rule of its own.
 ///
-/// `examples/http`'s `status_line` is this shape, and it is the program §5's
-/// third step names: four statements that read as three decisions, now one.
+/// `examples/http`'s `File::content_type` is this shape: one decision by the
+/// file's extension. (`status_line` was, until it answered every status HTTP
+/// has and became a `match`, #4625.)
 #[test]
-fn the_http_examples_status_line_is_one_decision() {
+fn the_http_examples_content_type_is_one_decision() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/http/src/main.nika");
     let source = std::fs::read_to_string(&path).expect("examples/http/src/main.nika");
     assert!(
-        source.contains("} else if status == 404 {"),
+        source.contains("} else if name.ends_with(\".css\") {"),
         "the example is written as a chain"
     );
     let rust = lowered(&source).expect("the example lowers");
     let line = rust
         .lines()
-        .find(|l| l.contains("fn status_line"))
-        .expect("the function is emitted");
-    // **Five links now**, which is the server's arrival and not a rewrite: the
-    // refusals it answers are a 408, a 413 and a 431, and each is a status this
-    // function had no line for.
+        .find(|l| l.contains("if name.ends_with(\".html\")"))
+        .expect("the decision is emitted");
     assert_eq!(
         line.matches("else if").count(),
-        5,
-        "five links between the first `if` and the final `else`: {line}"
+        7,
+        "seven links after the first `if`: {line}"
     );
     assert!(!line.contains("else { if "), "{line}");
 }

@@ -1,0 +1,8 @@
+warning[NK1334]: `f` is marked `keep`, but `hold` never keeps it.
+  --> tests/a_kept_code_parameter_takes_a_lambda_that_changes_a_capture.nika:3:9
+   |
+ 3 | fn hold(keep f: fn(i64)) {
+   |         ^^^^^^^^^^^^^^^
+   |
+   = note: A parameter the body only reads or changes is lent (ADR-views-v5 D2).
+   = help: Remove `keep` before `f`.

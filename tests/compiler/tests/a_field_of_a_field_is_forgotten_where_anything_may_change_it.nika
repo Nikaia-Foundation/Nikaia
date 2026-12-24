@@ -1,0 +1,29 @@
+// A field of a field is forgotten where anything may change it (#4687): the
+// field that holds it bound again, a method on it or on the whole, a call the
+// whole is handed to, the binding again, a loop's writes, a name shadowed, a
+// `mut` parameter, a copy written after it was given. No claim below is proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Span2 {\n\tlo: i64,\n\thi: i64,\n\tassert(lo <= hi)\n}\nstruct Holder {\n\tspan: Span2,\n\txs: Vec[i64],\n}\nstruct Outer {\n\th: Holder,\n}\nimpl Span2 {\n\tfn grow(mut self) {\n\t\tself.hi += 1\n\t}\n}\nimpl Holder {\n\tfn wide(mut self) {\n\t\tself.span.hi = self.span.hi + 5\n\t}\n\tfn read(self) -> i64 {\n\t\tassert(self.span.lo <= self.span.hi)\n\t\treturn self.span.lo\n\t}\n}\nfn bad_whole() {\n\tlet mut h = Holder { span: Span2 { lo: 1, hi: 2 }, xs: [1] }\n\th.span = Span2 { lo: 5, hi: 6 }\n\tassert(h.span.lo == 1)\n}\nfn bad_method() {\n\tlet mut h = Holder { span: Span2 { lo: 1, hi: 2 }, xs: [1] }\n\th.span.grow()\n\tassert(h.span.hi == 2)\n}\nfn bad_outer() {\n\tlet mut h = Holder { span: Span2 { lo: 1, hi: 2 }, xs: [1] }\n\th.wide()\n\tassert(h.span.hi == 2)\n}\nfn change(mut h: Holder) {\n\th.span.hi = 100\n}\nfn bad_call() {\n\tlet mut h = Holder { span: Span2 { lo: 1, hi: 2 }, xs: [1] }\n\tchange(h)\n\tassert(h.span.hi == 2)\n}\nfn bad_rebound() {\n\tlet mut h = Holder { span: Span2 { lo: 1, hi: 2 }, xs: [1] }\n\th = Holder { span: Span2 { lo: 3, hi: 4 }, xs: [1] }\n\tassert(h.span.hi == 2)\n}\nfn bad_loop() {\n\tlet mut h = Holder { span: Span2 { lo: 1, hi: 2 }, xs: [1] }\n\tfor i in 0..<3 {\n\t\th.span.hi += 1\n\t}\n\tassert(h.span.hi == 2)\n}\nfn bad_shadow() {\n\tlet h = Holder { span: Span2 { lo: 5, hi: 6 }, xs: [1] }\n\tlet h = Holder { span: Span2 { lo: 1, hi: h.span.lo }, xs: [1] }\n\tassert(h.span.hi == 1)\n}\nfn bad_param(mut h: Holder) {\n\tif h.span.hi == 2 {\n\t\th.span.grow()\n\t\tassert(h.span.hi == 2)\n\t}\n}\nfn bad_part_changed() {\n\tlet mut s = Span2 { lo: 1, hi: 2 }\n\tlet mut h = Holder { span: s.clone(), xs: [1] }\n\th.span.hi = 7\n\ts.hi = 8\n\tassert(h.span.hi == 8)\n}\nfn main() {\n}\n",
+	)
+	let out = process::command(toolchain(), ["check", "--asserts", "main.nika"]).dir(tmp.path().to_text()).run()
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("  assert(h.span.hi == ") || line.contains("  assert(h.span.lo == ") {
+			println(line.trim())
+		}
+	}
+}

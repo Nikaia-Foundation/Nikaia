@@ -62,7 +62,7 @@ pub(crate) fn stepped(n: Option<Integer>, heading: bool, pinned: String) -> Fold
     Folded::Value(Constant { value: found, pinned })
 }
 
-pub fn constant_of(expr: &Expr, name_is: &mut dyn FnMut(&winnow_grammar::Symbol) -> Folded) -> Folded {
+pub fn constant_of(expr: &Expr, name_is: &mut dyn ::core::ops::FnMut(&winnow_grammar::Symbol) -> Folded) -> Folded {
     match expr {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; Folded::Value(Constant { value: integer(value, negative), pinned: String::from("") }) },
         Expr::Variable(name, _) => { let name = *name; name_is(&name) },
@@ -72,7 +72,7 @@ pub fn constant_of(expr: &Expr, name_is: &mut dyn FnMut(&winnow_grammar::Symbol)
     }
 }
 
-pub(crate) fn negated(op: &UnaryOp, inner: &Expr, name_is: &mut dyn FnMut(&winnow_grammar::Symbol) -> Folded) -> Folded {
+pub(crate) fn negated(op: &UnaryOp, inner: &Expr, name_is: &mut dyn ::core::ops::FnMut(&winnow_grammar::Symbol) -> Folded) -> Folded {
     if *op != UnaryOp::Neg { return Folded::Nothing; }
     match constant_of(inner, &mut &mut *name_is) {
         Folded::Value(c) => pinned_step(Constant { value: integer_negated(&c.value), pinned: c.pinned }),
@@ -83,7 +83,7 @@ pub(crate) fn negated(op: &UnaryOp, inner: &Expr, name_is: &mut dyn FnMut(&winno
 
 pub(crate) fn pinned_step(c: Constant) -> Folded { if fits(&c, &c.pinned) { Folded::Value(c) } else { Folded::Overflows(c) } }
 
-pub(crate) fn combined(op: &BinaryOp, lhs: &Expr, rhs: &Expr, name_is: &mut dyn FnMut(&winnow_grammar::Symbol) -> Folded) -> Folded {
+pub(crate) fn combined(op: &BinaryOp, lhs: &Expr, rhs: &Expr, name_is: &mut dyn ::core::ops::FnMut(&winnow_grammar::Symbol) -> Folded) -> Folded {
     let a = match constant_of(lhs, &mut &mut *name_is) {
         Folded::Value(c) => c,
         other => return other,

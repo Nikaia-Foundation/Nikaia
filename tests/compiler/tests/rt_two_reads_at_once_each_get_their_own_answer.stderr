@@ -1,0 +1,9 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `read_one` touches isn't known.
+   --> tests/rt_two_reads_at_once_each_get_their_own_answer.nika:19:15
+    |
+ 19 | 	let second = async(handle) fn { read_one(tmp, "theirs") }
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `read_one`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.

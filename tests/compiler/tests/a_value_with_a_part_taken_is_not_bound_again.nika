@@ -1,0 +1,43 @@
+// A value that may hold views is bound again after a later `let` it may view
+// (#490), but not once a part of it was taken: it is no longer whole (#1173).
+struct Inner {
+	names: Vec[String],
+}
+
+struct Bag {
+	xs: Vec[i64],
+	maybe: Vec[i64]?,
+	inner: Inner,
+}
+
+impl Bag {
+	fn rename(mut self, mut from: Vec[String]) {
+		self.inner.names = from.drain().collect()
+	}
+}
+
+fn taken() throws {
+	let mut b = Bag { xs: [5, 6], maybe: [4], inner: Inner { names: [] } }
+	b.rename(["c"])
+	println(b.inner.names[0])
+	println(f"{(b.maybe ?? []).len()}")
+	let mut from = [7, 8]
+	b.xs = from.drain().collect()
+	println(f"{b.xs[1]}")
+}
+
+fn given_back() throws {
+	let mut b = Bag { xs: [5, 6], maybe: [4], inner: Inner { names: [] } }
+	b.rename(["d"])
+	println(b.inner.names[0])
+	println(f"{(b.maybe ?? []).len()}")
+	b.maybe = null
+	let mut from = [9, 10]
+	b.xs = from.drain().collect()
+	println(f"{b.xs[1]} {b.maybe == null}")
+}
+
+fn main() throws {
+	taken()
+	given_back()
+}

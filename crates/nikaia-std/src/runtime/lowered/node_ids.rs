@@ -24,7 +24,7 @@ impl Drop for NodeBlock {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn node_within<T>(ids: (u32, u32), work: &mut impl FnMut() -> T) -> T {
+pub fn node_within<T>(ids: (u32, u32), work: &mut impl ::core::ops::FnMut() -> T) -> T {
     let (next, end) = node_id::handed();
     let _before = NodeBlock { next, end };
     node_id::hand(ids.0, ids.1);

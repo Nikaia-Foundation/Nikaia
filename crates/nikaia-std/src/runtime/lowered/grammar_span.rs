@@ -140,7 +140,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = caret("fn f() {\n\t\tx = ;\n}\n", 15, 1);
     let (_, carets) = nikaia_std::index::or(out.split_once("\n"), || ("", ""));
-    if !(AsRef::<str>::as_ref(&(carets)) == AsRef::<str>::as_ref(&("       \t\t    ^"))) { nikaia_std::abort::assertion_failed("assert(carets == \"       \\t\\t    ^\")", None, &[("carets", (&&nikaia_std::abort::Operand(&(carets))).shown()), ]) };
+    if !(::core::convert::AsRef::<str>::as_ref(&(carets)) == ::core::convert::AsRef::<str>::as_ref(&("       \t\t    ^"))) { nikaia_std::abort::assertion_failed("assert(carets == \"       \\t\\t    ^\")", None, &[("carets", (&&nikaia_std::abort::Operand(&(carets))).shown()), ]) };
     Ok(())
 }
 
@@ -191,7 +191,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
     }, || -1);
     let out = caret(&src, offset, 1);
     let (text, _) = nikaia_std::index::or(out.split_once("\n"), || ("", ""));
-    if !(AsRef::<str>::as_ref(&(text)) == AsRef::<str>::as_ref(&("   2 | let y = ;"))) { nikaia_std::abort::assertion_failed("assert(text == \"   2 | let y = ;\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
+    if !(::core::convert::AsRef::<str>::as_ref(&(text)) == ::core::convert::AsRef::<str>::as_ref(&("   2 | let y = ;"))) { nikaia_std::abort::assertion_failed("assert(text == \"   2 | let y = ;\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     Ok(())
 }
 

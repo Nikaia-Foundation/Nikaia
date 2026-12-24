@@ -73,14 +73,14 @@ pub fn kept_walks_named() -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn kept_walks_own_key(parsed: &Parsed, key: Option<&str>, trees: &mut impl FnMut() -> String, facts: &compiler::CheckFacts) -> Option<String> {
+pub fn kept_walks_own_key(parsed: &Parsed, key: Option<&str>, trees: &mut impl ::core::ops::FnMut() -> String, facts: &compiler::CheckFacts) -> Option<String> {
     if bounds::lowers_std().is_none() { return None; }
     compiler::walker_own_key(key, project::kani_asked(), proofs::locked(), proofs::searching_unproved(), &mut *trees, facts, parsed.numbered())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn kept_walks_put(parsed: &Parsed, own: Option<&str>, key: &str, trees: &mut impl FnMut() -> String, facts: &compiler::CheckFacts, text: &str) {
+pub fn kept_walks_put(parsed: &Parsed, own: Option<&str>, key: &str, trees: &mut impl ::core::ops::FnMut() -> String, facts: &compiler::CheckFacts, text: &str) {
     let root = kept_walks_root();
     sysroot::kept_put(&root, key, text);
     let before = match own { Some(__nikaia_value) => __nikaia_value, None => return };

@@ -33,7 +33,7 @@ fn main() throws {
     let repo = root()
     let lane = test_lane(repo.clone(), "found_collected")
     let tmp = fs::Root::Dir(f"{repo}/{lane}")
-    let nikaia = toolchain(repo.clone())
+    let nikaia = toolchain(repo)
     // The scripts run in their lane's directory, which lies below the
     // working directory; they find the toolchain and scripts under the
     // checkout's names.
@@ -43,27 +43,27 @@ fn main() throws {
     fs::write("a.md", tmp, "body\n")
     let head = "Result: done\nPushed: local abc\nGate: green\n"
     fs::write("a.md.report.md", tmp, head + "Found: NK1131 refuses a lent field (probe p.nika)\nDeviation: none\nChangelog: none\n")
-    let batch = process::command(nikaia.clone(), ["run", f"{repo}/scripts/batch.nika", "--", "."]).dir(f"{repo}/{lane}").run()
+    let batch = process::command(nikaia, ["run", f"{repo}/scripts/batch.nika", "--", "."]).dir(f"{repo}/{lane}").run()
     print(f"batch: {batch.stdout}")
     for k in 0..<2 {
-        let found = process::command(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]).dir(repo).run()
+        let found = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]).dir(repo).run()
         print(f"drive {k}: {found.stdout}")
     }
     print("found.txt:\n" + fs::read_to_string("found.txt", tmp))
     // One defect per `Found:` line (#1677): two lines are two findings.
     fs::write("b.md.report.md", tmp, head + "Found: NK1131 refuses a lent field (probe p.nika)\nFound: describe writes ? for [T; N] (probe q.nika)\nFound: none\nDeviation: none\n")
-    let two = process::command(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/b.md"]).dir(repo).run()
+    let two = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/b.md"]).dir(repo).run()
     print(f"two: {two.stdout}")
     fs::write("c.md.report.md", tmp, head + "Found: none\nNeeds: supervisor decision: ADR-prover-found-facts-v1 has no rule for a struct result's fields\n")
-    let gap = process::command(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/c.md"]).dir(repo).run()
+    let gap = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/c.md"]).dir(repo).run()
     print(f"needs gap: {gap.stdout}")
     fs::write("c.md.report.md", tmp, head + "Found: none\nNeeds: supervisor decision\n")
-    let bare = process::command(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/c.md"]).dir(repo).run()
+    let bare = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/c.md"]).dir(repo).run()
     print(f"needs bare: {bare.stdout}")
     fs::write("a.md.report.md", tmp, head + "Found: none\nDeviation: step 2 not built\nChangelog: none\n")
-    let cut = process::command(nikaia.clone(), ["run", f"{repo}/scripts/batch.nika", "--", "."]).dir(f"{repo}/{lane}").run()
+    let cut = process::command(nikaia, ["run", f"{repo}/scripts/batch.nika", "--", "."]).dir(f"{repo}/{lane}").run()
     print(f"deviation: {cut.stdout}")
-    let none = process::command(nikaia.clone(), ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]).dir(repo).run()
+    let none = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--found", lane.clone(), f"{lane}/a.md"]).dir(repo).run()
     print(f"no found: {none.stdout}")
     fs::remove(lane, fs::Root::Dir(repo); recursive: true)
 }

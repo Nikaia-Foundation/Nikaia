@@ -46,7 +46,7 @@ test "a map keyed by numbers holds text" {
 // (ADR-text-representation-v2 D12): the key written `String` is a view below, so nothing is
 // copied - where this used to be refused with ADR-text-representation-v2's sentence asking for a
 // `.clone()`.
-fn handed_over_count(text: ref String) -> i64 {
+fn handed_over_count(text: String) -> i64 {
     let mut m: collections::HashMap[String, i64] = collections::HashMap()
     for w in text.split(" ") {
         m[w] = (m[w] ?? 0) + 1
@@ -195,7 +195,7 @@ fn handed_over_first(xs: ref Array[i64]) -> Vec[i64] {
     return xs.clone()
 }
 
-fn handed_over_shout(name: ref String) -> String {
+fn handed_over_shout(name: String) -> String {
     let copy = name.clone()
     return copy + "!"
 }
@@ -271,7 +271,7 @@ test "a name bound again is not the one handed over" {
 // take a view of the sum; found writing a miniature compiler in Nikaia, where
 // emitted code is built up this way. The growing is read off `+`, `+=` and an
 // f-string, which can only be owned text.
-fn handed_over_width(s: ref String) -> i64 { return s.bytes.len() as i64 }
+fn handed_over_width(s: String) -> i64 { return s.bytes.len() as i64 }
 
 test "a literal binding the body grows is text of its own" {
     let mut out = "fn main() {\n"

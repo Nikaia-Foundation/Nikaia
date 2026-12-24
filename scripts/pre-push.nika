@@ -100,6 +100,11 @@ use std::hash
 use std::path
 use std::process
 
+// The cache limit of the compiler runs started here: the caller's where it
+// gave one, else 2G. A fixed 2G, from the tests of this script, emptied the
+// cache all of a run's tests share, whatever limit the run had.
+fn cache_limit() -> String { return env::var("NIKAIA_CACHE_LIMIT") ?? "2G" }
+
 fn check(name: String, cmd: String, args: Vec[String], dir: String) -> bool throws {
     let out = process::command(cmd, args).dir(dir).run()
     if out.code == 0 {
@@ -262,7 +267,7 @@ fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws 
         args.push("--filter")
         args.push(name.clone())
     }
-    return process::command(run, args).env("NIKAIA_CACHE_LIMIT", "2G").run()
+    return process::command(run, args).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
 }
 
 // **The solver program built before the tests that run it**, as CI's build
@@ -281,7 +286,7 @@ fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) thr
     let kept = fs::canonical("target/solver-rod", fs::Root::Dir(".")).display()
     process::command("ln", ["-sfn", kept, f"{copy}/target/solver-rod"]).run()
     let named = fs::canonical(exe, fs::Root::Dir(".")).display()
-    process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([("NIKAIA_CACHE_LIMIT", "2G")]).run()
+    process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([("NIKAIA_CACHE_LIMIT", cache_limit())]).run()
 }
 
 // The `nikaia test --filter`s of the areas a staged path lies in, by the
@@ -534,7 +539,7 @@ fn warnings(copy: String, staged: ref Vec[String]) -> bool throws {
         return true
     }
     let exe = env::current_exe()?.display() ?? "nikaia"
-    let out = process::command(exe, args).dir(copy).env("NIKAIA_CACHE_LIMIT", "2G").run()
+    let out = process::command(exe, args).dir(copy).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
     if out.code == 0 {
         println(out.stdout.lines().next() ?? "warnings green")
         return true

@@ -1,0 +1,10 @@
+exit 1
+main.nika:30  assert(h.span.lo == 1)  refused, not proved: nothing before it shows it
+main.nika:35  assert(h.span.hi == 2)  refused, not proved: nothing before it shows it
+main.nika:40  assert(h.span.hi == 2)  refused, not proved: nothing before it shows it
+main.nika:48  assert(h.span.hi == 2)  refused, not proved: nothing before it shows it
+main.nika:53  assert(h.span.hi == 2)  refused, not proved: nothing before it shows it
+main.nika:60  assert(h.span.hi == 2)  refused, not proved: nothing before it shows it; no invariant found for the loop that changes `h.span.hi`, `i` carries it
+main.nika:65  assert(h.span.hi == 1)  refused, not proved: `h.span.hi` is not a whole number the prover reads
+main.nika:70  assert(h.span.hi == 2)  refused, not proved: nothing before it shows it, and a claim about parameters is a precondition only at the top of the function's body
+main.nika:78  assert(h.span.hi == 8)  refused, not proved: it is false every time it is reached (`h.span.hi` is 7)

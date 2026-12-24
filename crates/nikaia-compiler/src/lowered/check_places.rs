@@ -148,7 +148,7 @@ impl CheckState {
         let mark = format!("${}", name);
         let mut other: i64 = 0;
         while other < wanted.len() as i64 {
-            if other != at && unsafe { nikaia_std::proven::read(&wanted, (other) as usize) }.1.text().contains(AsRef::<str>::as_ref(&mark)) { return false; }
+            if other != at && unsafe { nikaia_std::proven::read(&wanted, (other) as usize) }.1.text().contains(::core::convert::AsRef::<str>::as_ref(&mark)) { return false; }
             other = unsafe { nikaia_std::proven::add::<i64>(other, 1) };
         }
         true

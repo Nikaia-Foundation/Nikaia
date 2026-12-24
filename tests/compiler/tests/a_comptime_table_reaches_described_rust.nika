@@ -32,7 +32,7 @@ fn ran(nikaia: String, tmp: fs::Root, case: String, keep args: Vec[String]) thro
 
 fn main() throws {
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
 	process::command("cp", ["-r", f"{repo}/tests/compiler/own_rust/lines", tmp.path().to_text()]).run()
 	let lines = tmp.join("lines")

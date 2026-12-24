@@ -92,18 +92,18 @@ fn main() throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	fs::write("proved.nika", tmp, proved_source())
-	let ran = process::command(nikaia.clone(), ["run", "proved.nika"]).dir(tmp.path().to_text()).run()
+	let ran = process::command(nikaia, ["run", "proved.nika"]).dir(tmp.path().to_text()).run()
 	print(ran.stdout)
 	println(f"exit {ran.code}")
 	let lowered = process::command(
-		nikaia.clone(),
+		nikaia,
 		["lower", "proved.nika", "-o", "proved.rs"],
 	).dir(tmp.path().to_text()).run()
 	println(f"lower exit {lowered.code}")
 	let twins = process::command(
-		nikaia.clone(),
+		nikaia,
 		["run", f"{repo}/scripts/twins.nika", "--", "proved.rs"],
 	).dir(tmp.path().to_text()).run()
 	for line in twins.stdout.lines() {
@@ -115,7 +115,7 @@ fn main() throws {
 	for text in ["abc", ""] {
 		fs::write("warned.nika", tmp, warned_source().replace("TEXT", text))
 		let out = process::command(
-			nikaia.clone(),
+			nikaia,
 			["run", "--unproved-claims=warn", "warned.nika"],
 		).dir(tmp.path().to_text()).run()
 		print(out.stdout)

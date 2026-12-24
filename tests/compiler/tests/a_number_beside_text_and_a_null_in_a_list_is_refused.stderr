@@ -1,0 +1,33 @@
+error[NK1154]: This list mixes `String` and a number, but a list holds one type.
+  --> tests/a_number_beside_text_and_a_null_in_a_list_is_refused.nika:5:2
+   |
+ 5 | 	let mixed = ["x", 1, null]
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The first element with a known type sets the type for the rest.
+   = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes `f64` and `??`, but a list holds one type.
+  --> tests/a_number_beside_text_and_a_null_in_a_list_is_refused.nika:6:2
+   |
+ 6 | 	let numbers = [2.5, 1, null]
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The first element with a known type sets the type for the rest.
+   = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes `(String, String)` and a `(String, i64)` whose parts are views, but a list holds one type.
+  --> tests/a_number_beside_text_and_a_null_in_a_list_is_refused.nika:7:2
+   |
+ 7 | 	let rows = [("a", "x"), ("b", 1), ("c", null)]
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The first element with a known type sets the type for the rest.
+   = help: Convert the element that doesn't fit, or use two lists.
+error[NK1154]: This list mixes `(String, i64)` and a `(String, ??)` whose parts are views, but a list holds one type.
+  --> tests/a_number_beside_text_and_a_null_in_a_list_is_refused.nika:9:2
+   |
+ 9 | 	let unwritten = [pair, ("b", null)]
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The first element with a known type sets the type for the rest.
+   = help: Convert the element that doesn't fit, or use two lists.
+4 type errors

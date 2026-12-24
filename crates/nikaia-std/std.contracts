@@ -75,7 +75,7 @@
 # program wrong rather than merely slow. Only the entries below say it; every
 # other function in this file keeps the order it was written in.
 #
-# The resources it may name are a **closed list** (ADR-touch-kinds-v1 D1) -
+# The resources it may name are a **closed list** (ADR-touch-kinds-v2 D1) -
 # `file(path)`, `stdin` (every read writes it), `stdout`, `stderr`, `args`,
 # `lock(p)`, `socket`, `clock` and `env` (only read), and `channel(p)`,
 # `handle(p)` and `process(p)`, named by the parameter that holds the value -
@@ -85,7 +85,7 @@
 # overlap rather than fail to buy one. A word from outside the list is answered
 # the way ADR-292 D3 answers everything it cannot read - the function reaches
 # everything and keeps its place - and the list grows by a new version of
-# ADR-touch-kinds-v1 when a function needs it (ADR-288 D11), never by a word here.
+# ADR-touch-kinds-v2 when a function needs it (ADR-288 D11), never by a word here.
 #
 # **`touches = []` is a claim about resources and not about memory.** A function
 # that changes something it was handed - `Vec::push`, `String::push_str`,
@@ -3120,7 +3120,7 @@ panics = false
 sync = true
 # Keeps the counting allocator on (ADR-327 D9 as amended, #4244): a program that reads no count runs on plain `Classes`.
 reaches = ["counts"]
-# No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
+# No `touches` line (ADR-touch-kinds-v2 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
 # The calling thread's bytes in use: allocated less freed, negative where it freed more.
@@ -3130,7 +3130,7 @@ panics = false
 sync = true
 # Keeps the counting allocator on (ADR-327 D9 as amended, #4244): a program that reads no count runs on plain `Classes`.
 reaches = ["counts"]
-# No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
+# No `touches` line (ADR-touch-kinds-v2 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
 # ## The name of the calling thread (ADR-401)
@@ -3158,7 +3158,7 @@ copies = true
 pub = true
 panics = false
 sync = true
-# No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which a move to another thread changes.
+# No `touches` line (ADR-touch-kinds-v2 D6): it reports on the run itself, which a move to another thread changes.
 signature = "() -> thread::Id"
 
 # ## The CPU level a program is built for (ADR-371 D6)
@@ -3208,7 +3208,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i32) -> i32?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: i32) -> i32?"
 
 # Subtraction of an `i32`, or `null` where the answer does not fit.
 [fn."i32::checked_sub"]
@@ -3216,7 +3217,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i32) -> i32?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: i32) -> i32?"
 
 # Multiplication of an `i32`, or `null` where the answer does not fit.
 [fn."i32::checked_mul"]
@@ -3248,6 +3250,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == -self"]
 signature = "(self) -> i32?"
 
 # The number without its sign of an `i32`, or `null` where the answer does not fit.
@@ -3264,7 +3267,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i64) -> i64?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: i64) -> i64?"
 
 # Subtraction of an `i64`, or `null` where the answer does not fit.
 [fn."i64::checked_sub"]
@@ -3272,7 +3276,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, i64) -> i64?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: i64) -> i64?"
 
 # Multiplication of an `i64`, or `null` where the answer does not fit.
 [fn."i64::checked_mul"]
@@ -3304,6 +3309,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == -self"]
 signature = "(self) -> i64?"
 
 # The number without its sign of an `i64`, or `null` where the answer does not fit.
@@ -3320,7 +3326,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u32) -> u32?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u32) -> u32?"
 
 # Subtraction of a `u32`, or `null` where the answer does not fit.
 [fn."u32::checked_sub"]
@@ -3328,7 +3335,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u32) -> u32?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u32) -> u32?"
 
 # Multiplication of a `u32`, or `null` where the answer does not fit.
 [fn."u32::checked_mul"]
@@ -3360,7 +3368,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u8) -> u8?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u8) -> u8?"
 
 # Subtraction of a `u8`, or `null` where the answer does not fit.
 [fn."u8::checked_sub"]
@@ -3368,7 +3377,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u8) -> u8?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u8) -> u8?"
 
 # Multiplication of a `u8`, or `null` where the answer does not fit.
 [fn."u8::checked_mul"]
@@ -3400,7 +3410,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u64) -> u64?"
+ensures = ["result == null || result == self + other"]
+signature = "(self, other: u64) -> u64?"
 
 # Subtraction of a `u64`, or `null` where the answer does not fit.
 [fn."u64::checked_sub"]
@@ -3408,7 +3419,8 @@ pub = true
 panics = false
 sync = true
 touches = []
-signature = "(self, u64) -> u64?"
+ensures = ["result == null || result == self - other"]
+signature = "(self, other: u64) -> u64?"
 
 # Multiplication of a `u64`, or `null` where the answer does not fit.
 [fn."u64::checked_mul"]
@@ -3804,6 +3816,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # An `i64` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3812,6 +3825,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i64` as a `u64`, or `null` where a `u64` does not hold it.
@@ -3820,6 +3834,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u64?"
 
 # A `u64` as an `i32`, or `null` where an `i32` does not hold it.
@@ -3828,6 +3843,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # A `u64` as an `i64`, or `null` where an `i64` does not hold it.
@@ -3836,6 +3852,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i64?"
 
 # A `u64` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3844,6 +3861,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i32` as a `u32`, or `null` where a `u32` does not hold it.
@@ -3852,6 +3870,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u32?"
 
 # An `i32` as a `u64`, or `null` where a `u64` does not hold it.
@@ -3860,6 +3879,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u64?"
 
 # A `u32` as an `i32`, or `null` where an `i32` does not hold it.
@@ -3868,6 +3888,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> i32?"
 
 # An `i32` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3876,6 +3897,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # An `i64` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3884,6 +3906,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # A `u32` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3892,6 +3915,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # A `u64` as a `u8`, or `null` where a `u8` does not hold it.
@@ -3900,6 +3924,7 @@ pub = true
 panics = false
 sync = true
 touches = []
+ensures = ["result == null || result == self"]
 signature = "(self) -> u8?"
 
 # The place in the map this key names, whether or not anything is there yet.
@@ -4036,7 +4061,7 @@ signature = "[K, V](mut self: ref collections::HashMap[K, V], key: ?) -> V?"
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[K, V](mut self: ref collections::HashMap[K, V], f: fn(ref K, ref V) -> bool)"
 
 # Whether the map holds this key.
@@ -4303,7 +4328,7 @@ signature = "[K, V](mut self: ref collections::BTreeMap[K, V])"
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[K, V](mut self: ref collections::BTreeMap[K, V], f: fn(ref K, ref V) -> bool)"
 
 # Whether the map holds this key.
@@ -4467,7 +4492,7 @@ signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[(ref K, ref V)]
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[V](self: Entry[V], f: fn(ref V)) -> Entry[V]"
 
 # The value that is there, putting this one in first where there is none.
@@ -4489,7 +4514,7 @@ signature = "[V](self: Entry[V], value: ?) -> ref V"
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[V](self: Entry[V], f: fn() -> V) -> ref V"
 
 # The same as `or_insert_with(fn { V() })`: the value that is there, putting in
@@ -4711,7 +4736,7 @@ signature = "(self, other: Ordering) -> Ordering"
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "(self, f: fn() -> Ordering) -> Ordering"
 
 # `Less` and `Greater` swapped, `Equal` kept: the order turned round.
@@ -4904,7 +4929,7 @@ signature = "[T: Ord](mut self: ref Array[T, ?])"
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[T, K](mut self: ref Array[T, ?], f: fn(ref T) -> K)"
 
 # Put the elements in the order the comparator says, in place: `f(a, b)` is
@@ -4914,7 +4939,7 @@ signature = "[T, K](mut self: ref Array[T, ?], f: fn(ref T) -> K)"
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[T](mut self: ref Array[T, ?], f: fn(ref T, ref T) -> Ordering)"
 
 # Exchange the elements at two positions, in place. A position past the end
@@ -5639,7 +5664,7 @@ signature = "[T: Ord](mut self: ref Vec[T])"
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[T](mut self: ref Vec[T], f: fn(ref T) -> bool)"
 
 # Exchange the elements at two positions, in place.
@@ -5958,7 +5983,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 ensures = ["self.is_sorted_by_key(f)"]
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[T, K](mut self: ref Vec[T], f: fn(ref T) -> K)"
 
 # Whether every element is at most the next in their natural order (Part I
@@ -6013,7 +6038,7 @@ signature = "[T, K: Ord](self: ref Vec[T], key: ref K, f: fn(ref T) -> K) -> i64
 pub = true
 panics = false
 sync = "sync(f)"
-# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v2 §6).
 signature = "[T](mut self: ref Vec[T], f: fn(ref T, ref T) -> Ordering)"
 
 # The text's UTF-8, one byte at a time ([ADR-285](../../docs/specification/adr/adr-285.md) D4).
@@ -6114,6 +6139,25 @@ signature = "(self) -> bool"
 
 # Whether the character is one of the ASCII digits `0` to `9`.
 [fn."scalar::is_ascii_digit"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+# Whether the character is one of the ASCII letters: `a` to `z` and `A` to `Z`.
+# A letter outside ASCII is none; `is_alphabetic` counts those too.
+[fn."scalar::is_ascii_alphabetic"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+# Whether the character is an ASCII letter or an ASCII digit: `a` to `z`, `A`
+# to `Z` and `0` to `9`. A letter or a digit outside ASCII is none;
+# `is_alphanumeric` counts those too.
+[fn."scalar::is_ascii_alphanumeric"]
 pub = true
 panics = false
 sync = true
@@ -6553,7 +6597,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> i64?"
+signature = "(text: String) -> i64?"
 
 # The whole number this text writes as an `i32`, or nothing where it writes
 # none or one an `i32` does not hold. The text is read as `parse_i64` reads
@@ -6564,7 +6608,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> i32?"
+signature = "(text: String) -> i32?"
 
 # The whole number this text writes as a `u32`, or nothing where it writes
 # none or one a `u32` does not hold. Decimal digits with an optional `+`; an
@@ -6575,7 +6619,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> u32?"
+signature = "(text: String) -> u32?"
 
 # The whole number this text writes as a `u8`, or nothing where it writes
 # none or one a `u8` does not hold, as `parse_u32` reads it.
@@ -6585,7 +6629,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> u8?"
+signature = "(text: String) -> u8?"
 
 # The whole number this text writes as a `u64`, or nothing where it writes
 # none or one a `u64` does not hold, as `parse_u32` reads it.
@@ -6595,7 +6639,7 @@ panics = true
 sync = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> u64?"
+signature = "(text: String) -> u64?"
 
 # The text with every character that could steer a log escaped, as a
 # string literal writes it: `\n`, `\r`, `\t`, `\\`, and `\u{1b}` for any
@@ -6632,13 +6676,13 @@ variants = ["Raw(i64, i64)", "Char(scalar)"]
 [fn."text::Decode::plain"]
 pub = true
 sync = true
-# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+# No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
 signature = "(ref self, raw: String) -> bool"
 
 [fn."text::Decode::pieces"]
 pub = true
 sync = true
-# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+# No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
 signature = "(ref self, raw: String, each: fn(ref text::Piece) -> bool sync)"
 
 # The text `raw` says, decoded by `rule` (ADR-text-representation-v2 D36):
@@ -6699,7 +6743,7 @@ signature = "(text: ref String) -> f64?"
 # `touches` line above bought it (ADR-292). The claim is a promise about a
 # Rust type, written here and reviewed like code, exactly as `sync = true` is.
 # **Text a C library owns**
-# ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D8). An opaque handle with
+# ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D8). An opaque handle with
 # **no cleanup**, which is what tells it from that record's D3: a `FILE` is ours
 # to close and a C string is not ours at all, so nothing here frees anything.
 #
@@ -6722,7 +6766,7 @@ pub = true
 #
 # `throws` in the one way this can fail - bytes that are not UTF-8 - which is
 # what `fs::read_to_string` fails on for the same reason. *There is no text* was
-# the second until [ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D13 made it
+# the second until [ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D13 made it
 # a **value**: a declaration says `-> CStr?` where the library may find nothing,
 # and `getenv` finding nothing is an ordinary Tuesday rather than an error.
 # A copy of the text, owned by whoever asked for it.
@@ -7639,7 +7683,7 @@ pub = true
 # names, on either integer type.
 #
 # **A span computed while the program is built is written as its constructor
-# over its parts** (ADR-318 D5): a `comptime` or an option's default of this
+# over its parts** (ADR-option-default-v1 D5): a `comptime` or an option's default of this
 # type crosses as `time::Duration::new(30, 0)`.
 [type."time::Duration"]
 pub = true
@@ -8063,12 +8107,12 @@ signature = "(span: time::Duration)"
 [fn."time::Clock::now"]
 pub = true
 sync = true
-# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+# No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
 signature = "(ref self) -> time::Duration"
 
 [fn."time::Clock::sleep"]
 pub = true
-# No `touches` line (ADR-touch-kinds-v1 D6), and no `sync`: a suspension point.
+# No `touches` line (ADR-touch-kinds-v2 D6), and no `sync`: a suspension point.
 signature = "(ref self, span: time::Duration)"
 
 # **The real clock** (ADR-steps-v1 D5, D7): `now` is the span since the run's
@@ -8435,7 +8479,7 @@ panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
 keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(program: ref String, args: Vec[String], dir: ref String, env: Vec[(String, String)], env_remove: Vec[String], env_clear: bool, within: time::Duration?, stdin: process::Input, stdout: process::Stream, stderr: process::Stream, group: bool) -> process::Output"
 
 [fn."process::command_spawn"]
@@ -8445,7 +8489,7 @@ sync = true
 throws = ["io::IoError"]
 provenance = "untrusted"
 keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(program: ref String, args: Vec[String], dir: ref String, env: Vec[(String, String)], env_remove: Vec[String], env_clear: bool, stdin: process::Input, stdout: process::Stream, stderr: process::Stream, group: bool) -> process::Child"
 
 # **A joined command's platform call** (ADR-process-command-v1 D2, D4,
@@ -8458,7 +8502,7 @@ pub = false
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the children can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the children can do anything.
 signature = "(whole: ref Command) -> process::Output"
 
 # **A joined command spawned** (ADR-process-command-v1 D3, D4,
@@ -8472,7 +8516,7 @@ panics = false
 sync = true
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the children can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the children can do anything.
 signature = "(whole: ref Command) -> process::Child"
 
 # --- `process::command`: a command as a value (ADR-process-command-v1) -------
@@ -8645,7 +8689,7 @@ pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(ref self) -> process::Output"
 
 # **`.text()`** (D3): `run`, and its standard output where it exited with
@@ -8657,7 +8701,7 @@ pub = true
 panics = false
 throws = ["process::ProcessError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(ref self) -> String"
 
 # **`.spawn()`** (D3): start it and hand it back running, a `process::Child`
@@ -8672,7 +8716,7 @@ panics = false
 sync = true
 throws = ["io::IoError"]
 provenance = "untrusted"
-# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
+# No `touches` line (ADR-touch-kinds-v2 D6): the child can do anything.
 signature = "(ref self) -> process::Child"
 
 # **This process's id** (#3609): a platform primitive
@@ -8715,7 +8759,7 @@ pub = true
 panics = false
 sync = true
 throws = ["process::Exit"]
-# No `touches` line (ADR-touch-kinds-v1 D6): it ends everything, so it orders against everything.
+# No `touches` line (ADR-touch-kinds-v2 D6): it ends everything, so it orders against everything.
 # It never comes back (ADR-never-v1 D8): a call of it is a jump.
 signature = "(code: i64) -> never"
 
@@ -8728,9 +8772,9 @@ variants = ["Code(i64)"]
 
 [impl."Fatal for process::Exit"]
 
-# --- `net`: the socket `std` lends (ADR-289 D6) ------------------------------
+# --- `net`: the socket `std` lends (ADR-net-serve-v1 D1) ------------------------------
 #
-# [ADR-289](../../docs/specification/adr/adr-289.md) D2's subtraction carried one
+# [ADR-http-v1](../../docs/specification/adr/adr-http-v1.md) D1's subtraction carried one
 # item further: what was pushed out of `std` is the *protocol and the framework*,
 # and a socket is neither - it is an operating-system resource of exactly the kind
 # `fs` and `io` already own. The `http` package is Nikaia and cannot syscall, so
@@ -8954,8 +8998,8 @@ touches = ["socket write"]
 throws = ["io::IoError", "task::TimedOut"]
 signature = "(address: ref String, within: time::Duration; tls: net::Tls? = null) -> net::Connection"
 
-# **TLS is an option of the socket** ([ADR-289](../../docs/specification/adr/adr-289.md)
-# D34, by ADR-303 D2: `rustls` on the `ring` provider). Past the handshake a
+# **TLS is an option of the socket** ([ADR-net-serve-v1](../../docs/specification/adr/adr-net-serve-v1.md)
+# D7, by ADR-303 D2: `rustls` on the `ring` provider). Past the handshake a
 # connection carries plaintext, so every protocol above `net` is unchanged.
 # What `tls:` takes: a server's certificate and key, or a client's trust.
 #
@@ -9040,7 +9084,7 @@ provenance = "untrusted"
 signature = "(mut self: ref Connection) -> Bytes"
 
 # **`read(within: d)` limits this one wait to `d`**
-# ([ADR-326](../../docs/specification/adr/adr-326.md) D8): what a protocol bounds
+# ([ADR-net-serve-v1](../../docs/specification/adr/adr-net-serve-v1.md) D13): what a protocol bounds
 # a read by. The wait is the same readiness registration as `read`'s with the
 # time left on it, so no task is started per read.
 # The next bytes the peer sent, waiting at most `within` for them.
@@ -9162,10 +9206,10 @@ sync = true
 touches = []
 signature = "(self: ref net::IpAddr) -> String"
 
-# **The one place a protocol accepts** ([ADR-326](../../docs/specification/adr/adr-326.md)
-# D1): `handler` is kept, because each connection's task calls it after this
+# **The one place a protocol accepts** ([ADR-net-serve-v1](../../docs/specification/adr/adr-net-serve-v1.md)
+# D8): `handler` is kept, because each connection's task calls it after this
 # call has gone on accepting. It ends only where the address cannot be bound
-# or accepting fails for a reason other than a full descriptor table (D3).
+# or accepting fails for a reason other than a full descriptor table (D10).
 # Accept connections and run `handler` on each, in a task of its own.
 #
 # A handler that panics or throws ends its own connection, and the server goes
@@ -9180,7 +9224,7 @@ throws = ["io::IoError"]
 keeps = ["handler"]
 signature = "(address: ref String, handler: fn(net::Connection) throws; tls: net::Tls? = null)"
 
-# **`net::serve` on a listener already bound** (ADR-326 D10): `net::serve(at, h)`
+# **`net::serve` on a listener already bound** (ADR-net-serve-v1 D11): `net::serve(at, h)`
 # is `net::listen(at).serve(h)`. `connections:` is D5's test tool, counted here
 # where the accepting is: after that many accepts it accepts no more and returns
 # once they have all finished; `0` serves until the program ends.
@@ -9316,7 +9360,7 @@ signature = "[P: supervisor::Restart](body: fn() throws; restart: supervisor::Ki
 reaches = ["tasks", "timers"]
 pub = true
 throws = ["supervisor::Escalated", "supervisor::Handed"]
-# No `touches` line (ADR-touch-kinds-v1 D6): it runs children whose bodies are the program's, so it reaches what they do.
+# No `touches` line (ADR-touch-kinds-v2 D6): it runs children whose bodies are the program's, so it reaches what they do.
 signature = "(children: Vec[supervisor::Child]; strategy: supervisor::Strategy = supervisor::Strategy::OneForOne)"
 
 # Close it now rather than when it is dropped.
@@ -9378,10 +9422,10 @@ provenance = "untrusted"
 signature = "(mut self: ref net::Stream, mut into: Vec[u8], within: time::Duration) -> i64"
 ensures = ["0 <= result", "result <= into.len()"]
 
-# --- `http1`: HTTP/1.1's text half (ADR-289 D13) -------------------------------
+# --- `http1`: HTTP/1.1's text half (ADR-http-server-v1 D3) -------------------------------
 #
 # **Not named `http`**, and that is not a taste: a program reaches a *package* by
-# that word (ADR-289 D1), and a `std` module of the same name would make
+# that word (ADR-http-v1 D1), and a `std` module of the same name would make
 # `http::Response` mean two things. This file's own note about a crate's word
 # colliding with a module's says what that day costs; this is the day not to
 # create one.
@@ -9470,7 +9514,7 @@ throws = ["io::IoError"]
 signature = "(self: ref Buffer, cap: i64) -> i64"
 
 # The bytes from `at` up to `end`, as text: one request's body where the next
-# request may already follow it on a kept-alive connection (ADR-326 D9).
+# request may already follow it on a kept-alive connection (ADR-http-server-v1 D7).
 [fn."http1::Buffer::text_between"]
 pub = true
 panics = false
@@ -9483,7 +9527,7 @@ signature = "(self: ref Buffer, at: i64, end: i64) -> String"
 provenance = "untrusted"
 
 # Forget the first `count` bytes, the request just answered, so what is left
-# starts the next one (ADR-326 D9). More than there are forgets them all.
+# starts the next one (ADR-http-server-v1 D7). More than there are forgets them all.
 [fn."http1::Buffer::discard"]
 pub = true
 panics = false
@@ -9530,7 +9574,7 @@ sync = true
 touches = []
 signature = "(self: ref Head) -> ref(self) String"
 
-# The path, **without** the query string, and **not decoded** (ADR-289 D20, which
+# The path, **without** the query string, and **not decoded** (ADR-http-v1 D19, which
 # writes `path()` and `query()` as two things).
 [fn."http1::Head::path"]
 pub = true
@@ -9550,7 +9594,7 @@ sync = true
 touches = []
 signature = "(self: ref Head) -> ref(self) String"
 
-# **`String?` and not an empty string** (ADR-289 D20: *Kap 3.5's nullable*): a name
+# **`String?` and not an empty string** (ADR-http-v1 D19: *Kap 3.5's nullable*): a name
 # the client did not write and one it wrote empty are two different facts, and a
 # server that read them as one would answer a question nobody asked.
 # What the query string says under this name, or nothing where it says nothing.
@@ -9568,7 +9612,7 @@ signature = "(self: ref Head, name: ?) -> ref(self) String?"
 
 # What the client sent under this name, or nothing where it sent none.
 #
-# **Case-insensitive, as the protocol is** (ADR-289 D20). Where a client sent the
+# **Case-insensitive, as the protocol is** (ADR-http-v1 D19). Where a client sent the
 # same name twice this is the **first**: joining them with a comma is what the
 # protocol says a *list-valued* header means, and which headers those are is not
 # something this module knows.
@@ -9609,7 +9653,7 @@ touches = []
 ensures = ["4 <= result"]
 signature = "(self: ref Head) -> i64"
 
-# Whether the connection stays open after this request (ADR-326 D9): HTTP/1.1
+# Whether the connection stays open after this request (ADR-http-server-v1 D7): HTTP/1.1
 # unless the client said `Connection: close`, HTTP/1.0 only where it said
 # `Connection: keep-alive`.
 [fn."http1::Head::keep_alive"]
@@ -9865,7 +9909,7 @@ fields = ["pub last_uptime: time::Duration", "pub consecutive: i64", "pub since_
 [fn."supervisor::Restart::decide"]
 pub = true
 sync = true
-# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+# No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
 signature = "(ref self, history: supervisor::Failures) -> supervisor::Next"
 keeps = ["history"]
 
@@ -9941,7 +9985,7 @@ fields = ["pub start: i64", "pub budget: i64", "pub again: time::Duration? = nul
 [fn."task::Admission::decide"]
 pub = true
 sync = true
-# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+# No `touches` line (ADR-touch-kinds-v2 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
 signature = "(ref self, load: task::Load) -> task::Decision"
 keeps = ["load"]
 
@@ -10203,6 +10247,20 @@ touches = []
 signature = "(ref self, span: time::Duration)"
 
 [impl."time::Clock for task::StepClock"]
+
+# --- `hint`: what a program says to the code generator (ADR-hint-here-v1) ----
+#
+# **`hint::here(value)`: `value` is computed by this point of the program**
+# (D1). It changes no value. A platform primitive (ADR-platform-layer-v1): an
+# empty register barrier, nothing on wasm32 (D4). `value` is a number, a `bool`
+# or a `simd::Fixed` one vector register of the target holds; another is
+# `NK1420` (D3).
+[fn."hint::here"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(value: ?)"
 
 # --- `simd`: vectors a program holds (ADR-377, provisional) ------------------
 #
@@ -11421,7 +11479,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: ref String) -> bigint::BigInt?"
+signature = "(text: String) -> bigint::BigInt?"
 
 [fn."bigint::BigInt::rem"]
 pub = true

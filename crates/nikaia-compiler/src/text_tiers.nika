@@ -1068,8 +1068,8 @@ struct TierLocal {
 	walked_list: Declaring?,
 }
 
-/// A list inside a declared position: the declared position's owner with
-/// the list's own type, and where it stands inside the declared type.
+/// A list, a set or a map inside a declared position: the declared
+/// position's owner with the list's own type, and where it stands inside the declared type.
 struct InnerList {
 	at: Declaring,
 	path: Vec[i64],
@@ -1448,7 +1448,7 @@ fn tier_at(word: String, mut walk: TierWalk) -> Tier {
 		walk.reads.tiers.insert(word.clone())
 	}
 	let found = walk.tiers[word] ?? return Tier::Owned
-	return found.clone()
+	return found
 }
 
 fn mixed_at(word: String, mut walk: TierWalk) -> bool {
@@ -1703,10 +1703,10 @@ fn flow_tuple_parts(
 			for item in items {
 				let mut path = going.path.clone()
 				path.push(at)
-				let mut given = text.clone()
+				let mut given = text
 				if parts.len() == items.len()
 					&& !tuple_part_holds_text(ask.names, ty.generics[at]) {
-						given = parts[at].clone()
+						given = parts[at]
 					}
 				given = lent_back_in_part(going, ty.generics[at], path, item, given, ask, walk)
 				flow_value(
@@ -1751,7 +1751,7 @@ fn flow_tuple_parts(
 	link(
 		Declaring { owner: from.owner.clone(), ty: from.ty.clone() },
 		from.path.clone(),
-		Declaring { owner: going.owner.clone(), ty: ty.clone() },
+		Declaring { owner: going.owner.clone(), ty: ty },
 		going.path.clone(),
 		ask,
 		walk,
@@ -1984,13 +1984,24 @@ fn adopt(value: ref Expr?, going: ref TierGoing, ask: ref TierAsk, mut walk: Tie
 		return
 	}
 	if own {
-		let mut ty = going.ty.clone()
+		let mut ty = present_type(going.ty)
 		ty.is_view = false
 		ty.is_mut = false
 		walk.flows.adopted.insert(at, Declaring { owner: TextOwner::Let(at), ty: ty })
 		return
 	}
-	walk.flows.adopted.insert(at, Declaring { owner: going.owner.clone(), ty: going.ty.clone() })
+	walk.flows.adopted.insert(
+		at,
+		Declaring { owner: going.owner.clone(), ty: present_type(going.ty) },
+	)
+}
+
+/// The type a `T?` is once it is there: the list a `let` holds that goes into
+/// a `Vec[String]?` is a `Vec[String]` (#2623).
+fn present_type(ty: ref Type) -> Type {
+	let mut out = ty.clone()
+	out.is_nullable = false
+	return out
 }
 
 /// The name of the list a value going whole into a position is, or is a copy
@@ -2028,7 +2039,7 @@ fn adopt_lent(given: ref Expr, going: ref TierGoing, ask: ref TierAsk, mut walk:
 	if at < 0 || walk.flows.adopted.contains_key(at) {
 		return
 	}
-	let mut ty = going.ty.clone()
+	let mut ty = present_type(going.ty)
 	ty.is_view = false
 	ty.is_mut = false
 	if !a_container(ask.names, ty) || !holds_text(ask.names, ty) {
@@ -2250,7 +2261,7 @@ fn element_text_word(
 		return null
 	}
 	let found = source_of(base, ask, walk) ?? return null
-	let ty = found.ty.clone()
+	let ty = found.ty
 	if !a_container(ask.names, ty) {
 		return null
 	}
@@ -2372,7 +2383,7 @@ fn element_word(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> String?
 		else => {}
 	}
 	let found = inner_list(iter, ask, walk) ?? return null
-	let ty = found.at.ty.clone()
+	let ty = found.at.ty
 	if !a_container(ask.names, ty) || a_map(ask.names, ty) || ty.generics.len() == 0 {
 		return null
 	}
@@ -2403,25 +2414,95 @@ fn inner_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerLis
 			let outer = inner_list(base, ask, walk) ?? return null
 			return inner_element(outer, ask)
 		}
+		// **What a lookup hands out is the element** (#1167): `m.get(k)` a
+		// map's value, `runs.first()` a list's item.
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let name = ask.names.resolve(method)
+			let looked_up = name == "get" && args.len() == 1
+			let an_end = (name == "first" || name == "last") && args.len() == 0
+			if looked_up || an_end {
+				let outer = inner_list(receiver, ask, walk)
+				if outer != null {
+					return inner_element(outer ?? return null, ask)
+				}
+			}
+		}
+		Expr::Coalesce { value: first, fallback, .. } => {
+			if !adds_no_text(fallback, ask) {
+				return null
+			}
+			let mut found = inner_list(first, ask, walk) ?? return null
+			if !a_container(ask.names, found.at.ty) {
+				return null
+			}
+			found.at.ty = present_type(found.at.ty)
+			return found
+		}
 		else => {}
 	}
 	let found = source_of(value, ask, walk) ?? return null
 	return InnerList { at: found, path: [] }
 }
 
-/// The element of a list inside a declared position, where it is a list
-/// or a set itself.
-fn inner_element(outer: ref InnerList, ask: ref TierAsk) -> InnerList? {
-	let ty = outer.at.ty.clone()
-	if !a_container(ask.names, ty) || a_map(ask.names, ty) || ty.generics.len() == 0 {
+/// **The declared list a whole value is, or is a copy of** (#1167): a copy
+/// of a list holds the same text below, so it is of the list's tier, as the
+/// list itself handed over is (ADR-text-representation-v2 D16). None for
+/// anything that is no list, set or map.
+fn whole_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let under: Expr? = match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.len() != 0 || !a_copy_of_a_list(ask.names.resolve(method)) {
+				return declared_list(value, ask, walk)
+			}
+			receiver.clone()
+		}
+		Expr::SafeMethod { receiver, method, args, .. } => {
+			if args.len() != 0 || !a_copy_of_a_list(ask.names.resolve(method)) {
+				return declared_list(value, ask, walk)
+			}
+			receiver.clone()
+		}
+		Expr::Coalesce { value: first, fallback, .. } => {
+			if !adds_no_text(fallback, ask) {
+				return null
+			}
+			first.clone()
+		}
+		else => return declared_list(value, ask, walk),
+	}
+	let mut list = whole_list(under ?? return null, ask, walk) ?? return null
+	list.at.ty = present_type(list.at.ty)
+	return list
+}
+
+/// The list, set or map `inner_list` finds, none for anything else.
+fn declared_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let list = inner_list(value, ask, walk) ?? return null
+	if !a_container(ask.names, list.at.ty) {
 		return null
 	}
-	let element = ty.generics[0].clone()
-	if !a_container(ask.names, element) || a_map(ask.names, element) {
+	return list
+}
+
+/// The methods that copy a list whole, its text as it is.
+fn a_copy_of_a_list(method: String) -> bool {
+	return method == "clone" || method == "to_owned" || method == "to_vec"
+}
+
+/// The element of a list inside a declared position, or the value of a map,
+/// where it is a container itself.
+fn inner_element(outer: ref InnerList, ask: ref TierAsk) -> InnerList? {
+	let ty = outer.at.ty.clone()
+	let at = if a_map(ask.names, ty) { 1 } else { 0 }
+	if !a_container(ask.names, ty) || ty.generics.len() <= at {
+		return null
+	}
+	let element = ty.generics[at].clone()
+	if !a_container(ask.names, element) {
 		return null
 	}
 	let mut path = outer.path.clone()
-	path.push(0)
+	path.push(at)
 	return InnerList { at: Declaring { owner: outer.at.owner.clone(), ty: element }, path: path }
 }
 
@@ -2434,20 +2515,61 @@ fn walked_list(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerLis
 			if args.len() == 0 && (name == "iter" || name == "drain" || name == "into_iter") {
 				return walked_list(receiver, ask, walk)
 			}
+			if args.len() == 0 && name == "values" {
+				let map = inner_list(receiver, ask, walk) ?? return null
+				if !a_map(ask.names, map.at.ty) {
+					return null
+				}
+				return inner_element(map, ask)
+			}
 		}
 		else => {}
 	}
 	let outer = inner_list(iter, ask, walk) ?? return null
+	// A walk of a map binds pairs, no value alone.
+	if a_map(ask.names, outer.at.ty) {
+		return null
+	}
 	return inner_element(outer, ask)
 }
 
-/// The list a `let` without a type reads out of a list of lists by index,
-/// `let words = runs[0]` (#2184).
+/// The list a `let` without a type reads out of a list of lists or a map by
+/// index or lookup, `let words = runs[0]` (#2184), or a copy of a list,
+/// `let mut mine = v.clone()` (#1167).
 fn read_list(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
 	return match value {
-		Expr::Index { .. } => inner_list(value, ask, walk),
+		Expr::Index { .. } => whole_list(value, ask, walk),
+		Expr::MethodCall { .. } => whole_list(value, ask, walk),
+		Expr::SafeMethod { .. } => whole_list(value, ask, walk),
+		Expr::Coalesce { .. } => whole_list(value, ask, walk),
 		else => null,
 	}
+}
+
+/// **The list a value is put into**: a declared place, or one inside it
+/// (#980), `lists[1]` and `e` of `let mut e = lists[1]`.
+fn list_put_into(place: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let declared = place_of(place, ask, walk)
+	if declared != null {
+		return InnerList { at: declared ?? return null, path: [] }
+	}
+	let found = match place {
+		Expr::Variable(_, _) => inner_list(place, ask, walk),
+		Expr::Index { .. } => inner_list(place, ask, walk),
+		else => null,
+	}
+	let list = found ?? return null
+	if !a_container(ask.names, list.at.ty) {
+		return null
+	}
+	return list
+}
+
+/// The path of a list's item, key or value: the list's own and `at`.
+fn path_in(list: ref InnerList, at: i64) -> Vec[i64] {
+	let mut path = list.path.clone()
+	path.push(at)
+	return path
 }
 
 /// Whether a value is a name or a field read, and nothing else: a field read
@@ -2611,9 +2733,6 @@ fn bind_bare_payload(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
-	if scrutinee.either || (scrutinee.owned && (scrutinee.view || scrutinee.still)) {
-		return
-	}
 	let name = match pattern {
 		MatchPattern::Path(named) => {
 			if !null_arm || named.len() != 1 {
@@ -2639,6 +2758,26 @@ fn bind_bare_payload(
 	}
 	let word = ask.names.resolve(name)
 	if names_a_type(word) {
+		return
+	}
+	// **The list a `Vec[String]?` holds, bound there, is that list** (#2623):
+	// of its tier, and linked to where it goes.
+	let list = whole_list(subject, ask, walk)
+	if list != null {
+		let held = list ?? return
+		let owner = held.at.owner.clone()
+		let ty = present_type(held.at.ty)
+		let mut local = plain_local(kinds_of(owner, ty, held.path.clone(), ask, walk))
+		let declared = Declaring { owner: owner, ty: ty }
+		if held.path.len() == 0 {
+			local.declared = declared
+		} else {
+			local.inner = InnerList { at: declared, path: held.path.clone() }
+		}
+		bind_tier_local(word.clone(), local, walk)
+		return
+	}
+	if scrutinee.either || (scrutinee.owned && (scrutinee.view || scrutinee.still)) {
 		return
 	}
 	let mut local = plain_local(scrutinee.clone())
@@ -3337,6 +3476,14 @@ fn unlinked_inside(
 /// a field it was stored in): a view kept there is built into text of its
 /// own, not taken as `EitherText`.
 fn lent_whole(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	let inner = inner_list(value, ask, walk)
+	if inner != null {
+		let list = inner ?? return
+		if a_followed(ask.names, list.at.ty) {
+			unlinked_inside(list.at.owner, list.at.ty, list.path.clone(), ask, walk)
+		}
+		return
+	}
 	let source = source_of(value, ask, walk) ?? return
 	if !a_followed(ask.names, source.ty) {
 		return
@@ -3521,7 +3668,8 @@ fn comes_whole(value: ref Expr?, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 		Expr::ListLit { .. } => true,
 		else => false,
 	}
-	return !collected && source_of(given, ask, walk) != null
+	return !collected
+		&& (source_of(given, ask, walk) != null || whole_list(given, ask, walk) != null)
 }
 
 /// **A container going in whole** (ADR-text-representation-v2 D16): a literal's items one by
@@ -3585,7 +3733,7 @@ fn kinds_beside_lent_items(
 	if !a_container(ask.names, result) || a_map(ask.names, result) || result.generics.len() == 0 {
 		return kinds.clone()
 	}
-	let element = result.generics[0].clone()
+	let element = result.generics[0]
 	if !plain_string(ask.names, element) || element.is_nullable {
 		return kinds.clone()
 	}
@@ -3637,7 +3785,17 @@ fn lent_back_in_part(
 }
 
 fn link_from(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
-	let source = source_of(value, ask, walk)
+	// `null` holds no text and is no list (#2623).
+	if a_null(value) {
+		return
+	}
+	let mut source = whole_list(value, ask, walk)
+	if source == null {
+		let found = source_of(value, ask, walk)
+		if found != null {
+			source = InnerList { at: found ?? return, path: [] }
+		}
+	}
 	// **A list handed to a parameter from where the walk cannot link it** -
 	// what `std` built, a name bound without a type - has one type below
 	// already, so the parameter's elements cannot be both kinds (ADR-text-representation-v2
@@ -3655,7 +3813,7 @@ fn link_from(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: 
 	}
 	let from = source ?? return
 	let to = Declaring { owner: going.owner.clone(), ty: going.ty.clone() }
-	link(from, [], to, going.path.clone(), ask, walk)
+	link(from.at, from.path.clone(), to, going.path.clone(), ask, walk)
 }
 
 /// A `collect` into a container: a map is collected from pairs, its key and
@@ -3765,8 +3923,26 @@ fn source_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 			}
 			source_of(guarded, ask, walk)
 		}
+		// **A `Vec[String]?` past a `??` that adds no text** is the list it
+		// holds (#2623): `some(t) ?? return`, `r.names ?? []`.
+		Expr::Coalesce { value: first, fallback, .. } => {
+			if !adds_no_text(fallback, ask) {
+				return null
+			}
+			let found = source_of(first, ask, walk) ?? return null
+			if !a_container(ask.names, found.ty) {
+				return null
+			}
+			Declaring { owner: found.owner.clone(), ty: present_type(found.ty) }
+		}
 		else => null,
 	}
+}
+
+/// A fallback of a `??` over a list that brings no text with it: one that
+/// jumps, or an empty list.
+fn adds_no_text(fallback: ref Expr, ask: ref TierAsk) -> bool {
+	return tier_a_jump(fallback) || an_empty_container(fallback, ask)
 }
 
 /// Whether a block ends by leaving it: a `return`, `break`, `continue` or
@@ -3805,7 +3981,7 @@ fn method_result(
 	let key = keys[0].clone()
 	let function = walk.declared.fns[key] ?? return null
 	let result = function.result ?? return null
-	return Declaring { owner: TextOwner::Returned(key.clone()), ty: result.clone() }
+	return Declaring { owner: TextOwner::Returned(key), ty: result.clone() }
 }
 
 /// **The program's methods a call of `method` on this receiver may be**
@@ -4201,7 +4377,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			open_tier_scope(walk)
 			let mut at = 0
 			for binding in bindings {
-				let mut local = plain_local(kinds.clone())
+				let mut local = plain_local(kinds)
 				if bindings.len() == 1 {
 					local.from = from?.clone()
 					local.of = walked?.clone()
@@ -4235,6 +4411,10 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 						&& found.ty.generics.len() > 0
 						&& plain_string(ask.names, found.ty.generics[0]) {
 						local.from = seen(found.owner, [0], walk)
+					}
+					// The value a walk of a map binds is the map's (#1167).
+					if at == 1 {
+						local.inner = inner_element(InnerList { at: found, path: [] }, ask)
 					}
 				}
 				bind_tier_local(ask.names.resolve(binding).clone(), local, walk)
@@ -4420,6 +4600,10 @@ fn tier_let(
 		let mut inner: InnerList? = null
 		if declared == null {
 			inner = read_list(value, ask, walk)
+			if inner != null {
+				let list = inner?.clone() ?? return
+				bound = kinds_of(list.at.owner, list.at.ty, list.path.clone(), ask, walk)
+			}
 		}
 		let local = TierLocal {
 			kinds: bound,
@@ -4457,7 +4641,7 @@ fn tier_let(
 		let unkept = bound.view
 			&& (unkept_root(value, ask, walk) || views_a_temporary(value, ask, walk))
 		for name in names {
-			let mut local = plain_local(bound.clone())
+			let mut local = plain_local(bound)
 			local.unkept = unkept
 			bind_tier_local(ask.names.resolve(name).clone(), local, walk)
 		}
@@ -4540,7 +4724,7 @@ fn tier_assign(
 		// `m[k] = v`: a map's key and value, a run's element.
 		Expr::Index { base, index, .. } => {
 			let key = tier_expr(index, ask, walk)
-			let found_place = place_of(base, ask, walk)
+			let found_place = list_put_into(base, ask, walk)
 			if found_place == null {
 				// Into a container no position this walk sees declares.
 				if key.still {
@@ -4551,7 +4735,8 @@ fn tier_assign(
 				}
 				return
 			}
-			let place = found_place ?? return
+			let list = found_place ?? return
+			let place = list.at.clone()
 			let ty = place.ty.clone()
 			if !a_container(ask.names, ty) {
 				return
@@ -4559,14 +4744,14 @@ fn tier_assign(
 			if a_map(ask.names, ty) {
 				if ty.generics.len() == 2 {
 					flow_value(
-						going_into(place.owner, ty.generics[0], [0], true),
+						going_into(place.owner, ty.generics[0], path_in(list, 0), true),
 						index,
 						key,
 						ask,
 						walk,
 					)
 					flow_value(
-						going_into(place.owner, ty.generics[1], [1], true),
+						going_into(place.owner, ty.generics[1], path_in(list, 1), true),
 						value,
 						kinds,
 						ask,
@@ -4577,7 +4762,7 @@ fn tier_assign(
 			}
 			if ty.generics.len() > 0 {
 				flow_value(
-					going_into(place.owner, ty.generics[0], [0], true),
+					going_into(place.owner, ty.generics[0], path_in(list, 0), true),
 					value,
 					kinds,
 					ask,
@@ -5087,7 +5272,7 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 	if at < function.keeps.len() && function.keeps[at] {
 		return null
 	}
-	let ty = function.params[at].clone()
+	let ty = function.params[at]
 	if !plain_string(ask.names, ty) || ty.is_view {
 		return null
 	}
@@ -5207,7 +5392,7 @@ fn call_ties(
 				let local = tier_local(name, walk)
 				if local != null {
 					let found: TierLocal = local ?? plain_local(no_kinds())
-					let kinds = found.kinds.clone()
+					let kinds = found.kinds
 					let depth = tie_depth(name, walk)
 					if depth >= 0 && !lasting_tier(tier_of_kinds(kinds)) {
 						let word = seen(TextOwner::Param(callee.clone(), at), no_path(), walk)
@@ -6696,22 +6881,22 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 	let mut arms: collections::BTreeSet[i64] = collections::BTreeSet()
 	for node in late.found {
 		if !late.kept_parts.contains(node) {
-			arms.insert(node.clone())
+			arms.insert(node)
 		}
 	}
 	let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
 	for node in late.lent {
 		if !late.kept_parts.contains(node) {
-			lent.insert(node.clone())
+			lent.insert(node)
 		}
 	}
 	let mut moved: collections::BTreeMap[i64, (String, String)] = collections::BTreeMap()
 	let mut held: collections::BTreeSet[i64] = collections::BTreeSet()
 	for (node, position) in late.moved {
 		if arms.contains(node) {
-			moved.insert(node.clone(), position.clone())
+			moved.insert(node, position.clone())
 			if late.held_moves.contains(node) {
-				held.insert(node.clone())
+				held.insert(node)
 			}
 		}
 	}
@@ -7354,7 +7539,7 @@ fn late_pushed_cut(
 	let key = f"{word} {serial}"
 	let mut pushed = late.cut_pushes.remove(key) ?? []
 	pushed.push(node_key(args[0]))
-	late.cut_pushes.insert(key.clone(), pushed)
+	late.cut_pushes.insert(key, pushed)
 	let loops = late_loops(word, late)
 	if late.loops > loops
 		|| beside.contains(f"{word} {serial}")
@@ -8421,7 +8606,7 @@ fn tier_lent_view(expr: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool 
 
 fn kinds_of_local(name: String, walk: ref TierWalk) -> Kinds {
 	let local = tier_local(name, walk) ?? return name_kinds(name, walk)
-	return local.kinds.clone()
+	return local.kinds
 }
 
 fn items_kinds(items: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
@@ -8750,11 +8935,12 @@ fn std_container_args(
 			std_whole_list(arg, params[at].1, ask, walk)
 		}
 		at += 1
-		let whole = source_of(extend_source(arg, ask), ask, walk)
+		let whole = handed_whole(arg, ask, walk)
 		if whole != null {
-			let found = whole ?? return
+			let list = whole ?? return
+			let found = list.at.clone()
 			if a_followed(ask.names, found.ty) && holds_text(ask.names, found.ty) {
-				demote_inside(found.owner, found.ty, [], ask, walk)
+				demote_inside(found.owner, found.ty, list.path.clone(), ask, walk)
 				// **A container handed whole to a `std` parameter that owns
 				// its text is never both kinds** (#2916): `process::command`'s
 				// `Vec[String]` is `List<Text>` below, so a view pushed into
@@ -8762,11 +8948,22 @@ fn std_container_args(
 				// into text of its own, as for one lent whole (`lent_whole`),
 				// not taken as `EitherText`, which rustc refused (`NK1343`).
 				if owns_inside {
-					unlinked_inside(found.owner, found.ty, [], ask, walk)
+					unlinked_inside(found.owner, found.ty, list.path.clone(), ask, walk)
 				}
 			}
 		}
 	}
+}
+
+/// The declared list or tuple a value handed to `std` or to an option is, or
+/// is a copy of, also inside another one (#1167) and past a `??` (#2623).
+fn handed_whole(arg: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> InnerList? {
+	let list = whole_list(arg, ask, walk)
+	if list != null {
+		return list
+	}
+	let found = source_of(extend_source(arg, ask), ask, walk) ?? return null
+	return InnerList { at: found, path: [] }
 }
 
 /// **The options of a call of `std` holding text of its own** (#1592): a
@@ -8808,9 +9005,9 @@ fn std_option_lists(
 			}
 			std_whole_list(option.value, declared.ty, ask, walk)
 			// A copy (`e.clone()`) holds the same text as the list (#1759).
-			let whole = source_of(extend_source(option.value, ask), ask, walk) ?? continue
-			if a_followed(ask.names, whole.ty) && holds_text(ask.names, whole.ty) {
-				demote_inside(whole.owner, whole.ty, [], ask, walk)
+			let whole = handed_whole(option.value, ask, walk) ?? continue
+			if a_followed(ask.names, whole.at.ty) && holds_text(ask.names, whole.at.ty) {
+				demote_inside(whole.at.owner, whole.at.ty, whole.path.clone(), ask, walk)
 			}
 		}
 	}
@@ -8847,9 +9044,9 @@ fn own_option_containers(
 			owned_literal_lets(option.value, ask, walk)
 			continue
 		}
-		let whole = source_of(option.value, ask, walk) ?? continue
-		if a_followed(ask.names, whole.ty) && holds_text(ask.names, whole.ty) {
-			demote_inside(whole.owner, whole.ty, [], ask, walk)
+		let whole = handed_whole(option.value, ask, walk) ?? continue
+		if a_followed(ask.names, whole.at.ty) && holds_text(ask.names, whole.at.ty) {
+			demote_inside(whole.at.owner, whole.at.ty, whole.path.clone(), ask, walk)
 		}
 	}
 }
@@ -9138,12 +9335,13 @@ fn method_kinds(
 	}
 	// **Into or out of a container another file of the package publishes**
 	// (ADR-text-representation-v2 D17, #956).
-	if place_of(receiver, ask, walk) == null {
+	let into = list_put_into(receiver, ask, walk)
+	if into == null {
 		kept_beside(receiver, method, args, ask, walk)
 	}
 	// **Into a container no position this walk sees declares**: a list of
 	// its own or of a struct of another file.
-	if puts_its_argument(method) && any_still(given) && place_of(receiver, ask, walk) == null {
+	if puts_its_argument(method) && any_still(given) && into == null {
 		kept_args(args, given, ask, walk)
 	}
 	// **Into a value a method of `std` keeps** (#3401): `tx.send(s)` on a
@@ -9165,15 +9363,19 @@ fn method_kinds(
 		}
 		std_method_lists(method, of, args, ask, walk)
 	}
-	// **Into a container that declares its element `String`**.
+	// **Into a container that declares its element `String`**, or one inside
+	// it (#980).
+	if into != null && puts_its_argument(method) {
+		let list = into?.clone() ?? return owned_kinds()
+		if a_container(ask.names, list.at.ty) {
+			put_into_container(list, method, args, given, ask, walk)
+			return owned_kinds()
+		}
+	}
 	let place = place_of(receiver, ask, walk)
 	if place != null {
 		let found = place ?? return owned_kinds()
 		let ty = found.ty.clone()
-		if puts_its_argument(method) && a_container(ask.names, ty) {
-			put_into_container(found, method, args, given, ask, walk)
-			return owned_kinds()
-		}
 		// **`entry(k)` puts its key into the map** whatever the chain after it
 		// does with the value.
 		if method == "entry"
@@ -9332,7 +9534,7 @@ fn elements_by_name(receiver: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, m
 		if function.params.len() != 1 {
 			continue
 		}
-		let param = function.params[0].clone()
+		let param = function.params[0]
 		if plain_string(ask.names, param) || !holds_text(ask.names, param) {
 			continue
 		}
@@ -9588,25 +9790,26 @@ fn cuts_in_two(method: String) -> bool {
 }
 
 fn put_into_container(
-	place: ref Declaring,
+	list: ref InnerList,
 	method: String,
 	args: ref Vec[Expr],
 	given: ref Vec[Kinds],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
+	let place = list.at.clone()
 	let ty = place.ty.clone()
 	if a_map(ask.names, ty) {
 		if args.len() == 2 && given.len() == 2 && ty.generics.len() == 2 {
 			flow_value(
-				going_into(place.owner, ty.generics[0], [0], true),
+				going_into(place.owner, ty.generics[0], path_in(list, 0), true),
 				args[0],
 				given[0],
 				ask,
 				walk,
 			)
 			flow_value(
-				going_into(place.owner, ty.generics[1], [1], true),
+				going_into(place.owner, ty.generics[1], path_in(list, 1), true),
 				args[1],
 				given[1],
 				ask,
@@ -9620,20 +9823,20 @@ fn put_into_container(
 			let keys = pair_kinds(args[0], true, given[0], ask, walk)
 			let values = pair_kinds(args[0], false, given[0], ask, walk)
 			flow_value(
-				going_into(place.owner, ty.generics[0], [0], false),
+				going_into(place.owner, ty.generics[0], path_in(list, 0), false),
 				args[0],
 				keys,
 				ask,
 				walk,
 			)
 			flow_value(
-				going_into(place.owner, ty.generics[1], [1], false),
+				going_into(place.owner, ty.generics[1], path_in(list, 1), false),
 				args[0],
 				values,
 				ask,
 				walk,
 			)
-			extended_from(place, args[0], ask, walk)
+			extended_from(list, args[0], ask, walk)
 		}
 		return
 	}
@@ -9648,7 +9851,7 @@ fn put_into_container(
 	// read as `still` beside the text of its own a `std` call asks makes
 	// both `EitherText`.
 	if method == "extend" && args.len() == 1 && extends_linked(place, args[0], ask, walk) {
-		extended_from(place, args[0], ask, walk)
+		extended_from(list, args[0], ask, walk)
 		return
 	}
 	let wrap = method != "extend" && method != "append"
@@ -9657,7 +9860,7 @@ fn put_into_container(
 	// place** is a view of it where it goes into a list (ADR-views-v5 D5,
 	// #2478). The element itself goes in as it did, refused where it is a
 	// view of text a list of literals or a library's list holds.
-	let part = args[args.len() - 1].clone()
+	let part = args[args.len() - 1]
 	let a_field = match part {
 		Expr::Field { base, .. } => walked_part(base, ask, walk),
 		else => false,
@@ -9666,14 +9869,14 @@ fn put_into_container(
 		kinds = view_kinds()
 	}
 	flow_value(
-		going_into(place.owner, ty.generics[0], [0], wrap),
+		going_into(place.owner, ty.generics[0], path_in(list, 0), wrap),
 		args[args.len() - 1],
 		kinds,
 		ask,
 		walk,
 	)
 	if method == "extend" && args.len() == 1 {
-		extended_from(place, args[0], ask, walk)
+		extended_from(list, args[0], ask, walk)
 		// **Items of a walk going into a mixed list are handed over each**
 		// (ADR-text-representation-v2 D16, #4323), as a `collect` into it
 		// hands them: `out.extend(xs.iter().map(fn(k) { k.clone() }))` beside
@@ -9683,7 +9886,7 @@ fn put_into_container(
 		// (ADR-collections-v4 D4).
 		if plain_string(ask.names, ty.generics[0])
 			&& (walks_items(args[0], ask) || a_list_copy(args[0], ask)) {
-			let word = seen(place.owner, [0], walk)
+			let word = seen(place.owner, path_in(list, 0), walk)
 			if walk.in_hole && walk.hole_text < 0 {
 				walk.flows.unwrappable.insert(word)
 			} else if mixed_at(word, walk) {
@@ -9746,10 +9949,10 @@ fn extends_linked(
 /// so the two element positions are linked, as a list handed whole is
 /// (ADR-text-representation-v2 D16); `a.extend(b)` with literals in `b` and text of its own in
 /// `a` is one type below, not a `&str` going into an `EitherText`.
-fn extended_from(place: ref Declaring, items: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+fn extended_from(place: ref InnerList, items: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 	let from = extend_source(items, ask)
 	let found = place_of(from, ask, walk) ?? return
-	link(found, [], place, [], ask, walk)
+	link(found, [], place.at, place.path.clone(), ask, walk)
 }
 
 /// What an `extend` takes its elements out of: `other` for `other`,
@@ -10062,23 +10265,23 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 		}
 	}
 	for (at, kept) in from.literal_lets {
-		into.literal_lets.entry(at.clone()).or_insert(collections::BTreeSet()).extend(kept.clone())
+		into.literal_lets.entry(at).or_insert(collections::BTreeSet()).extend(kept.clone())
 	}
 	into.owned_lets.extend(from.owned_lets.clone())
 	for (at, hand) in from.wraps {
-		into.wraps.insert(at.clone(), hand.clone())
+		into.wraps.insert(at, hand)
 	}
 	into.param_into.extend(from.param_into.clone())
 	into.handed_beyond.extend(from.handed_beyond.clone())
 	for (at, wraps) in from.hole_wraps {
-		into.hole_wraps.entry(at.clone()).or_insert([]).extend(wraps.clone())
+		into.hole_wraps.entry(at).or_insert([]).extend(wraps.clone())
 	}
 	into.links.extend(from.links.clone())
 	into.unwrappable.extend(from.unwrappable.clone())
 	into.viewed.extend(from.viewed.clone())
 	into.still_into.extend(from.still_into.clone())
 	for (at, target) in from.adopted {
-		into.adopted.insert(at.clone(), target.clone())
+		into.adopted.insert(at, target.clone())
 	}
 	into.demoted.extend(from.demoted.clone())
 	into.in_maps.extend(from.in_maps.clone())
@@ -10113,7 +10316,7 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 		into.arm_uses.insert(word.clone(), before + count)
 	}
 	for (node, word) in from.param_arm_into {
-		into.param_arm_into.insert(node.clone(), word.clone())
+		into.param_arm_into.insert(node, word.clone())
 	}
 	for (word, forced) in from.forced {
 		if !into.forced.contains_key(word) {
@@ -10201,12 +10404,12 @@ fn changed_nodes(
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	for node in a {
 		if !b.contains(node) {
-			out.insert(node.clone())
+			out.insert(node)
 		}
 	}
 	for node in b {
 		if !a.contains(node) {
-			out.insert(node.clone())
+			out.insert(node)
 		}
 	}
 	return out
@@ -10219,17 +10422,17 @@ fn changed_adopted(
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	for (at, target) in a {
 		if !b.contains_key(at) {
-			out.insert(at.clone())
+			out.insert(at)
 			continue
 		}
 		let other = b[at] ?? continue
 		if owner_word(target.owner) != owner_word(other.owner) {
-			out.insert(at.clone())
+			out.insert(at)
 		}
 	}
 	for (at, _) in b {
 		if !a.contains_key(at) {
-			out.insert(at.clone())
+			out.insert(at)
 		}
 	}
 	return out
@@ -11352,7 +11555,7 @@ fn viewed_param_arms(
 		let named = flows.uses[word] ?? 0
 		let arms = counts[word] ?? 0
 		if named == arms {
-			out.insert(at.clone())
+			out.insert(at)
 		}
 	}
 	return out
@@ -11375,7 +11578,7 @@ fn a_keeping_target(function: ref FnDecl, at: i64, ask: ref TierAsk) -> bool {
 	if at < function.keeps.len() && function.keeps[at] {
 		return false
 	}
-	let ty = function.params[at].clone()
+	let ty = function.params[at]
 	return plain_string(ask.names, ty) && !ty.is_nullable && !ty.is_view
 }
 
@@ -11574,7 +11777,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	let found = late_arms(program, walk.declared, ask)
 	for cut in found.cuts {
 		if !found.args.contains(cut) {
-			walk.late_cuts.insert(cut.clone())
+			walk.late_cuts.insert(cut)
 		}
 	}
 	walk.late = found.arms
@@ -11629,7 +11832,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 			}
 		let tiers_moved = changed_tier_words(next, walk.tiers)
 		let mut keeping_moved = changed_words(keeping, walk.keeping)
-		keeping_moved.extend(keepers_moved.clone())
+		keeping_moved.extend(keepers_moved)
 		let arms_moved = changed_nodes(arms, walk.param_arms)
 		let adopted_moved = changed_adopted(walk.flows.adopted, walk.adopted)
 		let mut v = 0
@@ -11652,7 +11855,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	let mut tiers: Vec[(TextPosition, Tier)] = []
 	for (word, tier) in walk.tiers {
 		let position = walk.flows.known[word]?.clone() ?? continue
-		tiers.push((position, tier.clone()))
+		tiers.push((position, tier))
 	}
 	// **A name bound to a literal and kept where text of its own is wanted is
 	// declared `String`** (ADR-text-representation-v2 D17).
@@ -11661,7 +11864,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	for (at, kept) in walk.flows.literal_lets {
 		for word in kept {
 			if !walk.tiers.contains_key(word) {
-				lets.insert(at.clone())
+				lets.insert(at)
 				break
 			}
 		}
@@ -11669,7 +11872,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 	let mut adopted: collections::BTreeMap[i64, TierAdopted] = collections::BTreeMap()
 	for (at, target) in walk.flows.adopted {
 		adopted.insert(
-			at.clone(),
+			at,
 			TierAdopted { owner: target.owner.clone(), ty: target.ty.clone() },
 		)
 	}
@@ -11691,7 +11894,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 				continue
 			}
 			refused_moves.insert(
-				node.clone(),
+				node,
 				TierRefusal {
 					position: moved.1.clone(),
 					forced: walk.flows.forced[moved.0]?.clone(),
