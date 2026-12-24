@@ -61,7 +61,7 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
 {"file": "text.nika", "functions": [{"name": "main"}, {"name": "Ones::ones", "rule": "ones"}], "walks": [{"for": "check", "steps": [
 {"step": 0, "up": null, "pass": 1, "node": 4, "start": 138, "end": 149, "line": 7, "code": "\"q\\\"b\\\\c\u0001\u001f\"", "kind": "LitStr", "fn": 0, "type": "String", "calc": []},
 {"step": 1, "up": null, "pass": 1, "node": 5, "start": 159, "end": 187, "line": 8, "code": "async fn() { t.bytes.len() }", "kind": "Async", "fn": 0, "type": "i64", "calc": []},
-{"step": 2, "up": 1, "pass": 1, "node": 6, "start": 151, "end": 189, "line": 8, "code": "let a = async fn() { t.bytes.len() }\n\t", "kind": "Closure", "fn": 0, "type": "?", "calc": []},
+{"step": 2, "up": 1, "pass": 1, "node": 6, "start": 165, "end": 187, "line": 8, "code": "fn() { t.bytes.len() }", "kind": "Closure", "fn": 0, "type": "?", "calc": []},
 {"step": 3, "up": 2, "pass": 1, "node": 7, "start": 172, "end": 185, "line": 8, "code": "t.bytes.len()", "kind": "MethodCall", "fn": 0, "type": "i64", "calc": []},
 {"step": 4, "up": 3, "pass": 1, "node": 8, "start": 172, "end": 179, "line": 8, "code": "t.bytes", "kind": "Field", "fn": 0, "type": "Bytes", "calc": []},
 {"step": 5, "up": 4, "pass": 1, "node": 9, "start": 172, "end": 173, "line": 8, "code": "t", "kind": "Variable", "fn": 0, "type": "String", "calc": []},

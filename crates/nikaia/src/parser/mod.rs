@@ -4125,7 +4125,10 @@ grammar! {
         // the `fn` of `fn(user) { … }` and then fails on the `(` with the
         // parameter list already unreachable. The `fn ":"` arm stays last and
         // still wins at a `fn:`, because neither arm above it can match a colon.
-        rule trailing_lambda -> Expr =
+        rule trailing_lambda -> Expr @=
+            e:trailing_lambda_bare -> { ast::spanned(e, _state.user().cut(_span)) }
+
+        rule trailing_lambda_bare -> Expr =
             KW_FN "(" params:closure_params? ")" body:block -> {
                 lambda(&params.unwrap_or_default(), body)
             }
@@ -4740,9 +4743,8 @@ grammar! {
             // **`async(on: s) { … }` starts one task on the stepper `s`**
             // (ADR-steps-v1 D1): the block is the task's body, as `fn { … }`
             // would be. Without `on:` the options are a group's, read above.
-          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block -> {
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") l:async_block_task -> {
                 let [within, admission, on] = async_one_options(vec![head], t);
-                let l = Expr::Closure { params: Vec::new(), types: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() };
                 Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission), nikaia_std::block::Boxed::new(on))
             }
           | KW_ASYNC "(" OPT_HANDLE ")" fail(
@@ -4764,6 +4766,14 @@ grammar! {
             }
           | KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda -> {
                 Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
+            }
+
+        // The block of `async(on: s) { … }` as the lambda `fn { … }` would be,
+        // standing where the block does.
+        rule async_block_task -> Expr @=
+            body:block -> {
+                let task = Expr::Closure { params: Vec::new(), types: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() };
+                ast::spanned(task, _state.user().cut(_span))
             }
 
         // `async` before a function's declaration is `NK2115` (D5,
