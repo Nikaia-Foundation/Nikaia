@@ -205,6 +205,21 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   fast-forwards `main`, deploys the website and closes the issues. Runs on
   `stage` queue, none is cancelled. A red `stage` run is the red lane's like
   a red `develop` run.
+* **A package lands by itself from `ci/integrator`** (owner, 2026-12-24). The
+  integrator pushes the whole package there, version, `CHANGELOG.md`, badges
+  and generated files included, so that the tested commit is the one that
+  lands. Green, `promote` in `nikaia.yml` fast-forwards `develop` to exactly
+  that commit, moves `stage`, starts `stage.yml` and closes the issues its
+  commits finish; nothing is tested a second time. Red, nothing moves:
+  * the package that caused it goes back to its lane at once and the rest runs
+    again. The search for the cause ends after 30 minutes, and a package is
+    restarted at most once; otherwise all of it goes back and the next one has
+    its turn. The lane repairs beside the queue.
+  * `develop` moved during the run: merge it in and push again.
+
+  A push to `ci/integrator` cancels the run in progress there, so only the
+  integrator pushes it, and never while `promote` runs. Every other
+  `ci/<name>` is a trial run that lands nothing.
 * **Every push to `develop` gets its own CI run.** The concurrency group of a
   push contains the run id, so runs overlap and none replaces another. (With one
   shared group GitHub keeps one running and one pending run and cancels every
@@ -222,7 +237,8 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   pushes to `develop` a commit with a line `Fixes #N` (`drive_close_pushed` in
   `scripts/drive.nika`): as completed, with a comment naming the commit, and
   without `wip`. `promote` still closes what reaches `main` named with
-  `Fixes`, `Closes` or `Resolves` (`scripts/fixed-issues.py`), so a push by
+  `Fixes`, `Closes` or `Resolves` (`scripts/fixed-issues.py`), and does so on
+  `develop` for a package from `ci/integrator`, so a push by
   hand is caught there; `(#N)` and `Part of #N` close nothing. Any tense
   counts, in prose too (5d7be91e's "the compiler fix #1000" closed #1000
   unbuilt). The commit that builds the last step of a *To build* list writes

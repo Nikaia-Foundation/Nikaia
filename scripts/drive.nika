@@ -4315,7 +4315,9 @@ fn drive_repo() -> String {
 // `green <sha>` when the run of the workflow Nikaia on that commit passed,
 // `red <sha> <run id>` when it ended otherwise, `pending <sha>` while it runs
 // or before it starts, `unknown <sha>` when the fetch or the `gh api` call
-// failed (nothing is pushed on a guess).
+// failed (nothing is pushed on a guess). A package that landed from
+// `ci/integrator` (nikaia.yml; owner, 2026-12-24) has no run of its own on
+// `develop`: its run on `ci/integrator` answers.
 fn drive_develop_state() -> String throws {
 	let fetched = process::command("git", ["fetch", "-q", "origin", "develop"]).run()
 	let head = process::command("git", ["rev-parse", "-q", "--verify", "origin/develop"]).run().stdout.trim().clone()
@@ -4327,7 +4329,7 @@ fn drive_develop_state() -> String throws {
 			"api",
 			f"repos/{repo}/actions/workflows/nikaia.yml/runs?per_page=100",
 			"--jq",
-			f".workflow_runs[] | select(.head_sha == \"{head}\" and .head_branch == \"develop\" and .event == \"push\") | \"\\(.id) \\(.status) \\(.conclusion)\"",
+			f"[.workflow_runs[] | select(.head_sha == \"{head}\" and (.head_branch == \"develop\" or .head_branch == \"ci/integrator\") and .event == \"push\")] | sort_by(.head_branch != \"develop\") | .[] | \"\\(.id) \\(.status) \\(.conclusion)\"",
 		],
 	).run()
 	if !runs.ok { return f"unknown {head}" }
@@ -5334,7 +5336,7 @@ fn drive_slow_lines(lines: String) -> String throws {
 // One CI verdict for SHA: the log text and whether it is green.
 fn drive_ci_poll(sha: String, on: String) -> (String, bool) throws {
 	let repo = drive_repo()
-	let branch = if on == "develop" { "(.head_branch == \"develop\")" } else { "(.head_branch | startswith(\"ci/\"))" }
+	let branch = if on == "develop" { "(.head_branch == \"develop\" or .head_branch == \"ci/integrator\")" } else { "(.head_branch | startswith(\"ci/\"))" }
 	let query = f".workflow_runs[] | select(.head_sha == \"{sha}\" and .event == \"push\" and {branch}) | \"\\(.id) \\(.status) \\(.conclusion)\""
 	let mut polls: i64 = 0
 	let mut reruns: i64 = 0
