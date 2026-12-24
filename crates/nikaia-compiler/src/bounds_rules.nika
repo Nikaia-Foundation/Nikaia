@@ -392,6 +392,22 @@ fn rules_candidates(
 		}
 	}
 	let mut dropped: collections::BTreeSet[String] = collections::BTreeSet()
+	// **A field written past an element or a call** (`h.walks[i].at = 1`):
+	// no path of a frame names it, so no walk asks for its rules there.
+	for deep in bounds_deep_changed(program, context.around, words) {
+		let part = if deep.ends_with("[]") { "[]" } else { "" }
+		let written = deep.strip_suffix("[]")?.clone() ?? deep.clone()
+		let named = rules_changed_name(written, returns, types)
+		if named.contains(".") {
+			dropped.insert(f"{named}{part}")
+			continue
+		}
+		for (owner, fields) in every_field {
+			if fields.contains(named) {
+				dropped.insert(f"{owner}.{named}{part}")
+			}
+		}
+	}
 	let mut results: Vec[(String, String)] = []
 	for item in program.items {
 		match item.node {

@@ -487,6 +487,13 @@ callee's frame. A frame changes no meaning and no check; it only keeps facts
 the walk now throws away. *Narrowed by D16:* a found relation of a length in
 the frame to its value before the call is a fact again after it.
 
+**A field written past an element or a call** (amended 2026-12-24): the body's
+paths end at the list whose element is reached, so `h.walks[i].at = -9` names
+`h.walks` and no field of `Walk`. The found rules over `Walk.at` are asked for
+nowhere there, so they are not taken as holding in the package; a write of one
+element of such a field's list ends only the rules over its elements. Only the
+type of the field written loses its rule, where that type can be told.
+
 ### D13 — A derived fact is kept, not searched again.
 
 A derived precondition's obligations and a frame's uses are claims like any

@@ -201,6 +201,19 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         }
     }
     let mut dropped: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for deep in bounds_deep_changed(program, &context.around, words) {
+        let part = if deep.ends_with("[]") { "[]" } else { "" };
+        let written = nikaia_std::index::or(match deep.strip_suffix("[]") {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || nikaia_std::block::Text::from(deep.to_string()).into());
+        let named = rules_changed_name(&written, &returns, &types);
+        if named.contains('.') {
+            dropped.insert(format!("{}{}", named, part));
+            continue;
+        }
+        for (owner, fields) in every_field.iter() { if nikaia_std::list::contains(&fields, &named) { dropped.insert(format!("{}.{}{}", owner, named, part)); } }
+    }
     #[allow(unused_mut)] let mut results: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
         match &item.node {
