@@ -858,6 +858,10 @@ pub struct CheckFacts {
 	/// (#997), by the lambda: the types of its parameters, written on them
 	/// below, where nothing else says them.
 	pub lambda_params_by_use: collections::BTreeMap[i64, Vec[Ty]],
+	/// **A lambda bound by `let` that hands back a view of what it is lent**
+	/// (#4704), by the lambda: the `fn` type of its first use, which says the
+	/// result lives as long as the argument, as no written closure can.
+	pub lending_let_lambdas: collections::BTreeMap[i64, Ty],
 	/// **A lambda bound by `let` without a type**, by the binding (#1043): the
 	/// lambda, made a kept one where the name is handed to something that
 	/// keeps a function value, as a typed `let`'s is.
@@ -1814,6 +1818,7 @@ impl CheckFacts {
 			copied_mut_item_params: collections::BTreeSet(),
 			copied_entry_lambdas: collections::BTreeSet(),
 			lambda_params_by_use: collections::BTreeMap(),
+			lending_let_lambdas: collections::BTreeMap(),
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
 			pos_texts: collections::BTreeMap(),
