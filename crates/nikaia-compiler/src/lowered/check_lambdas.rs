@@ -70,6 +70,9 @@ impl CheckState {
     pub(crate) fn a_lambda_hands_back_nothing(&mut self, id: i64, result: Option<&Ty>) { if result.is_none() { self.facts.valueless_lambdas.insert(id); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_kept_lambdas_lent(&mut self, id: i64, given: &[Ty]) { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |ty| { lent_mut(ty).is_some() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.facts.lent_lambda_params.insert(id, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |ty| { lent_mut(ty).is_some() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })); } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_kept_lambdas_result(&mut self, id: i64, result: Option<&Ty>, pauses: bool, fails: bool) {
         if !pauses || fails { return; }
         let declared: Ty = nikaia_std::index::or(match result {

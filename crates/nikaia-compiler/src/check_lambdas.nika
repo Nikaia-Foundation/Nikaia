@@ -75,6 +75,17 @@ impl CheckState {
 		}
 	}
 
+	/// **The parameters a kept lambda is lent `mut`** are recorded, of the
+	/// types `given` its place hands it.
+	fn a_kept_lambdas_lent(ref mut self, id: i64, given: ref Vec[Ty]) sync {
+		if given.iter().any(fn(ty) { lent_mut(ty) != null }) {
+			self.facts.lent_lambda_params.insert(
+				id,
+				given.iter().map(fn(ty) { lent_mut(ty) != null }).collect(),
+			)
+		}
+	}
+
 	/// **A pausing kept lambda's integer result is recorded** (#1029): its
 	/// boxed future is cast to `BoxedIn<'_, i64>`, not `<'_, _>`, or each bare
 	/// literal it hands back is `rustc`'s `i32`. One that may fail keeps `_`.

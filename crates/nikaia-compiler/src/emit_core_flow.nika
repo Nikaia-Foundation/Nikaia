@@ -584,6 +584,9 @@ impl EmitState {
 		// handed its arguments, so `fn(mut conn)` is a binding it may change,
 		// written `mut conn`, and not the address a lock's door hands an `update`
 		// block.
+		// **One its function type lends `mut` is that address** (Part I 5.4 C):
+		// bound as it comes, every mention dereferenced, as a run lambda's is.
+		let lent: Vec[bool] = self.facts.lent_lambda_params.get(node_key(node))?.clone() ?? []
 		// **One an untyped `let` bound** (#1043) is cast below, so its
 		// parameters' types are written, as nothing else says them.
 		let from_a_let = self.facts.let_kept_lambdas.contains(node_key(node))
@@ -596,8 +599,9 @@ impl EmitState {
 		let mut k = 0
 		for p in params {
 			let name = spelled[k].clone()
+			let is_lent = lent.get(k) ?? false
 			k += 1
-			if mutable.contains(p) {
+			if mutable.contains(p) && !is_lent {
 				bound.push(f"mut {name}")
 			} else {
 				bound.push(name)
@@ -609,6 +613,13 @@ impl EmitState {
 			if !params.contains(each) {
 				changed.push(each.clone())
 			}
+		}
+		k = 0
+		for p in params {
+			if lent.get(k) ?? false {
+				changed.push(p)
+			}
+			k += 1
 		}
 		let inside = EmitFlow::plain() with {
 			in_lambda: !pauses,
@@ -693,8 +704,10 @@ impl EmitState {
 		// closure to be unsized to: cast to the `dyn Fn` of its arity.
 		if from_a_let {
 			let mut each: Vec[String] = []
+			k = 0
 			for p in params {
-				each.push("_")
+				each.push(if lent.get(k) ?? false { "&mut _" } else { "_" })
+				k += 1
 			}
 			let mut crossing: String = ""
 			if host.overlaps_user_code() {
@@ -3077,7 +3090,12 @@ fn emit_core_flow_typed_names(names: ref Vec[String], given: ref Vec[Ty]) -> Vec
 	for name in names {
 		let mut spelled: String = "_"
 		if at < given.len() as i64 {
-			spelled = plain_rust_spelling(given[at])
+			// A parameter lent `mut` is that address (Part I 5.4 C).
+			let changed: Ty? = lent_mut(given[at])
+			spelled = match changed {
+				null => plain_rust_spelling(given[at]),
+				held => f"&mut {plain_rust_spelling(held)}",
+			}
 		}
 		if spelled == "_" {
 			out.push(name.clone())

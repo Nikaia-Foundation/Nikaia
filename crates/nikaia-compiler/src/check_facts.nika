@@ -944,6 +944,10 @@ pub struct CheckFacts {
 	/// **Such a lambda, made kept by a use**, by the lambda (#1043): the
 	/// `let` names no type, so its closure is cast to the `dyn Fn` below.
 	pub let_kept_lambdas: collections::BTreeSet[i64],
+	/// **The parameters a kept lambda is lent `mut`** (Part I 5.4 C), by the
+	/// lambda: `true` at each one its function type writes `mut`, which is an
+	/// address below and no value of the lambda's own. None where none is.
+	pub lent_lambda_params: collections::BTreeMap[i64, Vec[bool]],
 	/// **Which text a position or a match a `let` holds belongs to**
 	/// (ADR-text-positions-v3 D5), by the binding.
 	pub pos_texts: collections::BTreeMap[i64, CheckPosText],
@@ -1930,6 +1934,7 @@ impl CheckFacts {
 			lambda_params_by_use: collections::BTreeMap(),
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
+			lent_lambda_params: collections::BTreeMap(),
 			pos_texts: collections::BTreeMap(),
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),
