@@ -1,0 +1,19 @@
+// Known defect: A throwing trait method called on a known type gives an internal compiler error (#4932)
+trait Teller {
+    fn tell(self) throws
+}
+
+struct Out {
+    n: i64,
+}
+
+impl Teller for Out {
+    fn tell(self) throws {
+        println(f"{self.n} x")
+    }
+}
+
+fn main() throws {
+    let o = Out { n: 1 }
+    o.tell()
+}

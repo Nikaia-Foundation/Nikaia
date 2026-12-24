@@ -429,7 +429,9 @@ Paths: `function value`, `emit_core_args.nika`, `function_as_a_value`, `emit_arg
 Paths: `reflection`, `F::result`, `F::params`, `check_reflect_fn.nika`, `check_core_pilot.nika`, `parameter_attributes`
 
 * Key files: `check_reflect_fn.nika` (function keys, `F::result`), `check_core_pilot.nika` (walks, kinds), `emit_misc.nika` (`type_asked`), `comptime_tree.nika`, `ledger_items.nika` (`parameter_attributes`). (issue-4654)
-* Only one shape-bound type parameter of a free function is walked; a second one, or one in a method, draws NK1171 with a misleading help until #4711 is built. (issue-4654)
+* A function that walks a shape is copied per type: `check_function.nika` finds the walks, `check_core_pilot.nika` records the copies, `check_program.nika` checks them turn by turn, `emit_core_calls.nika` names the call. Test with `nikaia test --both-settings --project tests/compiler --filter reflect --filter walk`. (issue-4711)
+* Several bound type parameters are walked, in methods too, but not in a trait's method (#4903). `check_program_turns` walks one parameter's turn at a time, so a `comptime` over two nested walks gets a wrong value or none (#4900, #4901). (issue-4711)
+* A probe matrix for a walk names the shapes that hand a type on: the receiver, swapped arguments, a field's `.ty`, a trait's method, nested walks. (issue-4711)
 
 ### Grammar
 
