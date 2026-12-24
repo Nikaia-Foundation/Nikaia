@@ -1,0 +1,7 @@
+1. **Time:** the one build and `lower-std` cycle with the ratchet check, about 8 minutes, then the tests, clippy and pre-push, about 6. The search itself took only a few turns, because the log named the file.
+2. **Lookups:** the guard form for the three sites came from the compiler's help. I also checked `scripts/drive.nika` to confirm that no later short-check step was left unrun.
+3. **Checks:** `unproved.nika --check`, four filtered tests, clippy, `nikaia fmt` and pre-push. None found anything further. The full `assets.nika --unproved-checks=error` listing was needed to get the line numbers.
+4. **Best change:** have `unproved.nika --check` print each grown site's `file:line` and reason, not just a count per file. A builder who adds `.nika` under the compiler should also run it before committing. #5021's report lists clippy and pre-push but not the ratchet, which is why it went red.
+5. **Missing:** `rules-gap`: the builder instructions' cheap checks do not include `unproved.nika --check` for a change under `std` or the compiler, although the driver runs it.
+6. Fact: Core | A change to a `.nika` under `crates/nikaia-compiler/src` or `crates/nikaia-std/src` runs `target/fast/nikaia run scripts/unproved.nika -- --check` before the commit, since pre-push does not run it and the driver does.
+7. Fact: Ledger and bounds proofs | A new `list[param]` or unbounded `+ 1` in the compiler turns the ratchet red. A `return if i < 0 || i >= list.len() as i64` guard or `saturating_add` cleared it (2026-12-24, c2ef7bdc: compiler index 978, overflow 998, division 3).
