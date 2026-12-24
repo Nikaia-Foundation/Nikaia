@@ -1,0 +1,34 @@
+== a red check
+CHECK red
+exit 1, checks run: yes, red/next: <base>
+== green, without --publish
+CHECK green
+exit 0, checks run: yes, red/next: <base>
+== HEAD moves during the check
+CHECK green
+RED-NEXT not published: HEAD moved from <batch 1> to <a commit beside it> during the check
+exit 1, checks run: yes, red/next: <base>
+== a file changes during the check
+CHECK green
+RED-NEXT not published: the checkout is not HEAD: crates/a.rs
+exit 1, checks run: yes, red/next: <base>
+== a checkout with an uncommitted file
+CHECK not started, RED-NEXT not published: the checkout is not HEAD: crates/a.rs
+exit 2, checks run: no, red/next: <base>
+== a checkout with an untracked file
+CHECK not started, RED-NEXT not published: the checkout is not HEAD: crates/untracked.rs
+exit 2, checks run: no, red/next: <base>
+== a base no one checked
+CHECK not started, RED-NEXT not published: BASE is neither on develop nor on red/next
+exit 2, checks run: no, red/next: <base>
+== green, a build writes the lock's toolchain line
+CHECK green
+RED-NEXT <batch 1>
+exit 0, checks run: yes, red/next: <batch 1>
+== the next batch, checked from red/next
+CHECK green
+RED-NEXT <batch 2>
+exit 0, checks run: yes, red/next: <batch 2>
+== a batch that lacks a published commit
+CHECK not started, RED-NEXT not published: HEAD lacks commits of red/next (<batch 2>): merge origin/red/next first
+exit 2, checks run: no, red/next: <batch 2>

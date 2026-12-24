@@ -569,6 +569,10 @@ fn function_key(
 		entry.os_text = entries(value, n)
 	} else if key == "mixed" {
 		entry.mixed = entries(value, n)
+	} else if key == "copies_whole" {
+		entry.copies_whole = entries(value, n)
+	} else if key == "copies_run" {
+		entry.copies_run = entries(value, n)
 	} else if key == "mutates" {
 		entry.mutates = value == "true"
 	} else if key == "locks" {

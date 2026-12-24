@@ -151,8 +151,9 @@ ours-side
 index
 a.nika c.nika 
 local
-refreshed
+refreshed, no program built
 cargo runs: 3
+lowered files after the ledgers: untouched
 == index only
 MERGE timing build Ns, round 1 build Ns, lower-std Ns, round 2 build Ns, lower-std Ns, badges Ns, ledgers Ns, total Ns
 MERGE SHA re-lowered crates/nikaia-compiler/src/lowered.rs
