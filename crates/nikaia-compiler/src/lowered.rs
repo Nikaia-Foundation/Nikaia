@@ -3332,7 +3332,7 @@ pub mod bounds_body {
 }
 pub mod bounds_derived {
     #[allow(unused_imports)]
-    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
+    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, BoundsMentions, bounds_mentions, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
@@ -3348,7 +3348,7 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, bp_facts_text, WORK_LOG, bounds_work_again};
+    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bounds_work_again, bp_comptimes_read};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -3442,7 +3442,7 @@ pub mod check_buildtime {}
 pub mod check_buildtime2 {}
 pub mod check_calls {
     #[allow(unused_imports)]
-    pub use super::{check_callees};
+    pub use super::{check_callees, check_package_callees};
 }
 pub mod check_claims {
     #[allow(unused_imports)]
@@ -4230,7 +4230,7 @@ pub mod walker_digest {
 }
 pub mod walker_kept {
     #[allow(unused_imports)]
-    pub use super::{walker_own_key, walker_kept_text, walker_keeps, walker_words, walker_ids};
+    pub use super::{walker_own_key, walker_item, walker_kept_text, walker_keeps, walker_words, walker_ids};
 }
 pub mod written {
     #[allow(unused_imports)]
@@ -4315,4 +4315,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "11cf16bd2fcd903e305af8e49ed9307b6219a93e8bb9e1208311eeb108962790";
+pub const LOWERED_DIGEST: &str = "a5d829cbacf87bc7a8a447304dbfc75ca6364deb94ba86accd073eda2e177bf5";

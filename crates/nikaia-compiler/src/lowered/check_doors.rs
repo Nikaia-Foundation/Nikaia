@@ -22,7 +22,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn io_inside_a_door(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, what: &str, span: &Span) {
+    pub(crate) fn io_inside_a_door(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, what: &str, span: &Span) {
         if !self.inside_a_door { return; }
         let name = match on {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
@@ -98,7 +98,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_change_through_a_reading_pointer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr, span: &Span) -> bool {
+    pub(crate) fn a_change_through_a_reading_pointer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr, span: &Span) -> bool {
         let kind: String = match check_core_places_through_a_pointer(self, world, place) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if kind != "raw::Pointer" { return false; }
         let shown = written_expression(world.words, place);
