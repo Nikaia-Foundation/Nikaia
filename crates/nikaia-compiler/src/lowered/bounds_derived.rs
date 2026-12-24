@@ -74,7 +74,52 @@ pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::
 
 pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeMap::new(), order: vec![], walked: 0, answers: collections::BTreeMap::new(), entry: collections::BTreeMap::new(), gates: collections::BTreeMap::new(), foreign: collections::BTreeMap::new() } }
 
-pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) -> Derived {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct DerivedMet {
+    pub(crate) called: collections::BTreeSet<String>,
+    pub(crate) valued: collections::BTreeSet<String>,
+}
+
+pub(crate) fn derived_defined(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { name, .. } => {
+                let name = *name;
+                let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                names.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+            },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, .. } => {
+                            let name = *name;
+                            let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            names.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    names
+}
+
+pub(crate) fn derived_met(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> DerivedMet {
+    let mut met = DerivedMet { called: collections::BTreeSet::new(), valued: collections::BTreeSet::new() };
+    for name in derived_defined(program, words) {
+        for other in beside.iter() {
+            let other = *other;
+            if !other.names.contains(nikaia_std::index::as_text(&name)) { continue; }
+            if other.called.contains(nikaia_std::index::as_text(&name)) { met.called.insert(nikaia_std::block::Text::from(name.to_string())); } else { met.valued.insert(nikaia_std::block::Text::from(name.to_string())); }
+        }
+    }
+    met
+}
+
+pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) -> Derived {
     let mut derived = no_derived();
     let mut everywhere = derived_scan();
     let mut called: Vec<collections::BTreeSet<String>> = vec![];
@@ -107,10 +152,8 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], foreign: &
     }
     for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut everywhere.values); }
     let own_values = everywhere.values.copy_owned();
-    for other in beside.iter() {
-        let other = *other;
-        for name in other.names.iter() { if other.called.contains(nikaia_std::index::as_text(&name)) { everywhere.beside.insert(nikaia_std::block::Text::from(name.to_string())); } else { everywhere.values.insert(nikaia_std::block::Text::from(name.to_string())); } }
-    }
+    everywhere.beside = met.called.copy_owned();
+    for name in met.valued.iter() { everywhere.values.insert(nikaia_std::block::Text::from(name.to_string())); }
     everywhere.taken = taken.copy_owned();
     everywhere.reads = derived_guards(program, words);
     let steps = derived_step_functions(program, words);
@@ -196,14 +239,37 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], foreign: &
     derived
 }
 
-pub fn bounds_offered(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> Vec<DerivedFunction> {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BoundsMentions {
+    pub(crate) called: collections::BTreeMap<String, i64>,
+    pub(crate) valued: collections::BTreeMap<String, i64>,
+}
+
+pub fn bounds_mentions(files: &[&BoundsBeside]) -> BoundsMentions {
+    let mut called: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    let mut valued: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    for file in files.iter() {
+        let file = *file;
+        for name in file.called.iter() { called.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&called, name), || 0) + 1); }
+        for name in file.names.iter() { if !file.called.contains(nikaia_std::index::as_text(&name)) { valued.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&valued, name), || 0) + 1); } }
+    }
+    BoundsMentions { called, valued }
+}
+
+pub fn bounds_offered(program: &Program, own: &BoundsBeside, mentions: &BoundsMentions, words: &winnow_grammar::InternerContext) -> Vec<DerivedFunction> {
     let mut taken: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for other in beside.iter() {
-        let other = *other;
-        for name in other.called.iter() { taken.insert(nikaia_std::block::Text::from(name.to_string()), vec![]); }
+    let mut met = DerivedMet { called: collections::BTreeSet::new(), valued: collections::BTreeSet::new() };
+    for name in derived_defined(program, words) {
+        let calls_it = own.called.contains(nikaia_std::index::as_text(&name));
+        let values_it = !calls_it && own.names.contains(nikaia_std::index::as_text(&name));
+        if nikaia_std::index::or(*nikaia_std::index::get(&mentions.called, &name), || 0) > if calls_it { 1 } else { 0 } {
+            met.called.insert(nikaia_std::block::Text::from(name.to_string()));
+            taken.insert(nikaia_std::block::Text::from(name.to_string()), vec![]);
+        }
+        if nikaia_std::index::or(*nikaia_std::index::get(&mentions.valued, &name), || 0) > if values_it { 1 } else { 0 } { met.valued.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
     let none: Vec<&DerivedFunction> = vec![];
-    let derived = derived_of(program, beside, &none, &taken, words);
+    let derived = derived_of(program, &met, &none, &taken, words);
     let mut out: Vec<DerivedFunction> = vec![];
     for (name, function) in derived.functions.iter() { if taken.contains_key(nikaia_std::index::as_text(&name)) { out.push(function.clone()); } }
     out
