@@ -96,8 +96,8 @@ pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckStat
 pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, ty: &Ty, default: &Expr, span: &Span, kind: &CheckComputing) {
     if a_literal(default) { return; }
     let walked_from = state.findings.len() as i64;
-    check_core_expr(state, world, host, default, span);
-    if check_defaults_errors_since(&state, walked_from) { return; }
+    let (_, met) = check_core_comptime_walked(state, world, host, default, span);
+    if check_defaults_errors_since(&state, walked_from) || check_core_comptime_can_fail(state, world, default, &met, &format!("The default of `{}`", name), String::from("Handle the failure in the default: `… catch { … }`."), span) { return; }
     state.computing_default = true;
     let declared_ty = check_defaults_as_built(ty.clone());
     let compiled = state.compiled_build_time_value(world, host, default, &declared_ty, name, span);

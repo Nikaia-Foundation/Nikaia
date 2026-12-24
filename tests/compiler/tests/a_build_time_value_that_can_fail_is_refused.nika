@@ -1,4 +1,4 @@
-// Known defect: a `comptime` or a default whose call can fail, with no `catch`, reaches rustc (#4125)
+// A `comptime` or a default whose call can fail, with no `catch`, is NK2605 (#4125)
 //
 // A call that can fail stands in a function that declares `throws` (Part I
 // 7.1). A value computed while the program is built has no such function

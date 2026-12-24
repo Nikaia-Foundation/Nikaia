@@ -134,7 +134,13 @@ the same code does when the program runs: an overflow stops the build where it
 would stop the program. An initialiser of literals alone is folded by the
 checker. A run that stops is refused with `NK1244`, in the words the program
 would print and at the line where it stopped: an index past the end, an
-overflow, a `panic()`. A folded initialiser stops with the same words. A package's build-time code is compiled once per change and its
+overflow, a `panic()`. A folded initialiser stops with the same words. An
+initialiser that can **fail** is refused with `NK2605` (Part I 7.1): it runs
+before the program does, so no function is there to pass the failure to, not
+even one that declares `throws` around it, and a `catch` in the initialiser
+handles it. The default of an option or a field is refused the same way. A
+grammar the initialiser calls is the exception: input it refuses fails the
+build, as above. A package's build-time code is compiled once per change and its
 results are kept; an unchanged `comptime` is not run again.
 
 **A build-time run has a step budget and a memory bound.** Each turn of a loop

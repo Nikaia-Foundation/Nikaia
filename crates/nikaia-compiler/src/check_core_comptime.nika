@@ -440,7 +440,7 @@ fn check_core_comptime_binding[H: CheckHost](
 	let outside = state.flow.inside_a_comptime
 	state.flow.inside_a_comptime = true
 	let walked_from = state.findings.len()
-	let found = check_core_expr(state, world, host, value, span)
+	let (found, met) = check_core_comptime_walked(state, world, host, value, span)
 	state.flow.inside_a_comptime = outside
 	// **A `comptime` another one reads is used** (#836): the reader is written
 	// below as its folded value, so the language below sees no read and is
@@ -464,6 +464,16 @@ fn check_core_comptime_binding[H: CheckHost](
 		at = at + 1
 	}
 	let bound = world.words.resolve(name).clone()
+	let fails = !check_defaults_errors_since(state, walked_from)
+		&& check_core_comptime_can_fail(
+			state,
+			world,
+			value,
+			met,
+			f"`{bound}`",
+			f"Handle the failure in the value, `… catch {{ … }}`, or write `let {bound} = …` to compute it while the program runs.",
+			span,
+		)
 	state.nameable(bound, span, "a `comptime`")
 	let mut want: Ty? = null
 	if ty != null {
@@ -501,17 +511,17 @@ fn check_core_comptime_binding[H: CheckHost](
 		}
 	}
 	let mut folded: CheckConstant? = null
-	if !waits_for_a_turn && !marked {
+	if !waits_for_a_turn && !marked && !fails {
 		folded = state.constant_of(world, read)
 	}
 	let mut fold_type: String? = null
 	let mut evaluated: BuildValue? = null
-	let mut said = waits_for_a_turn
+	let mut said = waits_for_a_turn || fails
 	let is_null = match read {
 		Expr::LitNull(_) => true,
 		else => false,
 	}
-	if waits_for_a_turn {
+	if waits_for_a_turn || fails {
 	} else if is_null && check_core_comptime_nullable(want ?? Ty::Unknown) {
 		// **`null` is a `const`** (Part II 10.2, #1087): nothing to run.
 		evaluated = BuildValue::Variant { ty: "Option", variant: "None", payload: [] }
@@ -774,6 +784,93 @@ fn check_core_comptime_binding[H: CheckHost](
 		lanes_at_most: lanes,
 	})
 	return Ty::Tuple([])
+}
+
+/// **A value computed while the program is built, walked under a guard of its
+/// own** (Part I 7.1, Part II 10.2, #4125): its calls run before the program
+/// does, so a failure in it reaches neither the function it stands in nor a
+/// `catch` or lambda around it. What it can fail with is handed back.
+fn check_core_comptime_walked[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+) -> (Ty, CheckGuarded) sync {
+	let saved = check_core_expr_hold_a_task(state)
+	let found = check_core_expr(state, world, host, value, span)
+	let met: CheckGuarded = state.flow.guarded?.clone() ?? CheckGuarded::nothing()
+	check_core_expr_task_held(state, saved)
+	return (found, met)
+}
+
+/// Whether `value` runs a grammar of another package, `p::G::rule(input)`: a
+/// call of three segments whose contract fails with a grammar's error alone and
+/// takes `input` first, as `grammar_a_stream_entry` reads one.
+fn check_core_comptime_runs_a_package_grammar(world: ref CheckWorld, value: ref Expr) -> bool sync {
+	return visited_in_expr(value).iter().any(fn(expr) {
+		let func = match expr {
+			Expr::Call { func, .. } => func,
+			else => return false,
+		}
+		let segments = match func {
+			Expr::Path(segments, _) => segments,
+			else => return false,
+		}
+		if segments.len() != 3 {
+			return false
+		}
+		let contract = world.own.functions.get(check_core_call_joined(world, segments))
+			?? return false
+		let signature = contract.signature ?? return false
+		contract.fails_with.len() == 1 && a_grammar_error(contract.fails_with[0])
+			&& signature.params.len() >= 1 && signature.params[0].0 == "input"
+	})
+}
+
+/// **`NK2605`: a value computed while the program is built can fail** (#4125),
+/// `met` being what its walk came to; whether it was refused. A grammar run by
+/// the value itself is no such failure: input it refuses fails the build, in
+/// the parser's own words (Part II 10.2, `NK1178`).
+fn check_core_comptime_can_fail(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	met: ref CheckGuarded,
+	subject: String,
+	help: String,
+	span: ref Span,
+) -> bool sync {
+	if !met.fallible {
+		return false
+	}
+	let (grammars, _) = host_grammars_and_enums(world)
+	let runs = host_runs_a_grammar(world, value, grammars)
+		|| check_core_comptime_runs_a_package_grammar(world, value)
+	if runs && met.thrown.iter().all(fn(error) { a_grammar_error(error) }) {
+		return false
+	}
+	let mut errors: Vec[String] = []
+	let mut named = true
+	for error in met.thrown {
+		if error == "?" || throws_given(error) {
+			named = false
+		} else {
+			errors.push(error.clone())
+		}
+	}
+	let mut what: String = ""
+	if named && errors.len() > 0 {
+		what = f" with {names_listed(errors)}"
+	}
+	state.findings.push(check_refusal(
+		"NK2605",
+		span,
+		f"{subject} can't be computed while the program is built, because it can fail{what}.",
+		["It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it."],
+		help,
+	))
+	return true
 }
 
 /// **`dsl G { … } eod` over a grammar of this program** (#518): the grammar's

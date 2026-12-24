@@ -168,6 +168,22 @@ pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, 
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn host_grammars_and_enums(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) -> (collections::BTreeSet<String>, collections::BTreeSet<String>) {
+    let mut grammars: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut enums: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if world.here_at < 0 {
+        host_grammar_names(&world.here, &mut grammars);
+        host_enum_names(&world.here, &mut enums);
+    }
+    for file in world.beside.iter() {
+        host_grammar_names(file, &mut grammars);
+        host_enum_names(file, &mut enums);
+    }
+    (grammars, enums)
+}
+
 pub(crate) fn host_runs_a_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, grammars: &collections::BTreeSet<String>) -> bool {
     let mut runs = false;
     for expr in visited_in_expr(value) {
@@ -440,16 +456,7 @@ impl CheckState {
         }
         let mut here = world.here_at;
         if here < 0 { here = 0; }
-        let mut grammars: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut enums: collections::BTreeSet<String> = collections::BTreeSet::new();
-        if world.here_at < 0 {
-            host_grammar_names(&world.here, &mut grammars);
-            host_enum_names(&world.here, &mut enums);
-        }
-        for file in world.beside.iter() {
-            host_grammar_names(file, &mut grammars);
-            host_enum_names(file, &mut enums);
-        }
+        let (grammars, enums) = host_grammars_and_enums(world);
         if host_runs_a_grammar(world, value, &grammars) { return nothing; }
         if host_folds(world, value, &enums) { return nothing; }
         if !host.somewhere() {

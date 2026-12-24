@@ -180,10 +180,19 @@ fn check_defaults_computed_value[H: CheckHost](
 		return
 	}
 	let walked_from = state.findings.len()
-	check_core_expr(state, world, host, default, span)
-	if check_defaults_errors_since(state, walked_from) {
-		return
-	}
+	let (_, met) = check_core_comptime_walked(state, world, host, default, span)
+	if check_defaults_errors_since(state, walked_from)
+		|| check_core_comptime_can_fail(
+			state,
+			world,
+			default,
+			met,
+			f"The default of `{name}`",
+			"Handle the failure in the default: `… catch { … }`.",
+			span,
+		) {
+			return
+		}
 	state.computing_default = true
 	let declared_ty = check_defaults_as_built(ty.clone())
 	let compiled = state.compiled_build_time_value(world, host, default, declared_ty, name, span)

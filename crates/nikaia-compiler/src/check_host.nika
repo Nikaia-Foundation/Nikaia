@@ -289,6 +289,24 @@ fn host_grammar_names(view: ref ParsedView, mut out: collections::BTreeSet[Strin
 	}
 }
 
+/// The names of the grammars and of the enums every file of the program
+/// declares, this one among them.
+fn host_grammars_and_enums(
+	world: ref CheckWorld,
+) -> (collections::BTreeSet[String], collections::BTreeSet[String]) sync {
+	let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut enums: collections::BTreeSet[String] = collections::BTreeSet()
+	if world.here_at < 0 {
+		host_grammar_names(world.here, grammars)
+		host_enum_names(world.here, enums)
+	}
+	for file in world.beside {
+		host_grammar_names(file, grammars)
+		host_enum_names(file, enums)
+	}
+	return (grammars, enums)
+}
+
 /// Whether an initialiser runs a grammar of the program: `Json.value(..)` or
 /// `Json::value(..)`.
 fn host_runs_a_grammar(
@@ -736,16 +754,7 @@ impl CheckState {
 		}
 		// **A grammar run is its own** (ADR-grammar-build-time-v1): its parser is compiled and
 		// run by the grammar's build-time directory, and the text it reads is folded.
-		let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
-		let mut enums: collections::BTreeSet[String] = collections::BTreeSet()
-		if world.here_at < 0 {
-			host_grammar_names(world.here, grammars)
-			host_enum_names(world.here, enums)
-		}
-		for file in world.beside {
-			host_grammar_names(file, grammars)
-			host_enum_names(file, enums)
-		}
+		let (grammars, enums) = host_grammars_and_enums(world)
 		if host_runs_a_grammar(world, value, grammars) {
 			return nothing
 		}
