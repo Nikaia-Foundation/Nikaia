@@ -1,14 +1,14 @@
 // #4032: every rule of the `grammar!` block of `crates/nikaia/src/parser/mod.rs`
 // is in `crates/nikaia-compiler/src/parser_grammar.nika`, as the migration
-// tool `tools/grammar_move` reads the two (`--new`), but for the two listed: a
-// statement asks at its end whether another may follow (`statement_end`) and
-// no longer at the next one's start (`next_stmt`), and a tuple pattern keeps
-// that a name was written `mut`, not where (`mut_name`), since the grammar has
-// no state to note it in (ADR-grammar-syntax-v1 D18). That the rules read the
-// same is `parser_grammar_reads_the_same_trees`'s. What a rule refuses with
-// is the Rust grammar's words; listed are the ones it noted in its state and
-// `parse_findings.nika` words, which are a `fail` here. The tool is copied to a
-// scratch package beside the package `parser_generator` it reads with.
+// tool `tools/grammar_move` reads the two (`--new`), but for the one listed: a
+// tuple pattern keeps that a name was written `mut`, not where (`mut_name`),
+// since the grammar has no state to note it in (ADR-grammar-syntax-v1 D18).
+// That the rules read the same is `parser_grammar_reads_the_same_trees`'s. What
+// a rule refuses with is the Rust grammar's words; listed are the ones it noted
+// in its state, which are a `fail` here with a marker (`NKxxxx: …`) that
+// `parse_findings.nika` words (`parser_grammar_refuses_alike` compares those
+// words). The tool is copied to a scratch package beside the package
+// `parser_generator` it reads with.
 use std::env
 use std::fs
 use std::process

@@ -1,9 +1,9 @@
 exit 0
-left out: next_stmt
 left out: mut_name
-not the Rust grammar's words: `async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`.
-not the Rust grammar's words: `async` stands before a `let`, but `async` is a prefix of an expression. Write it before the value: `let x = async f()`.
-not the Rust grammar's words: `async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.
-not the Rust grammar's words: `async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.
-not the Rust grammar's words: `limit:` stands on a form that starts one task. Remove `limit:`, or write it on the `async { … }` around the tasks it should hold back.
+not the Rust grammar's words: NK2115: `async` before `fn`
+not the Rust grammar's words: NK1307: `mut` before one name
+not the Rust grammar's words: NK2115: `async` before `let`
+not the Rust grammar's words: NK2115: `async` before `for`
+not the Rust grammar's words: NK2115: `async` before `while`
+not the Rust grammar's words: NK2112: `limit:` on one task
 refusals compared: true
