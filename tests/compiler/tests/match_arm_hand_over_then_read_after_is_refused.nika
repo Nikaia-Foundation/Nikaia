@@ -1,0 +1,17 @@
+// The other side of it (ADR-collections-v4 D41): a name an arm of a `match`
+// hands over is gone after the `match`, whichever arm ran.
+struct Name {
+	text: String,
+}
+
+fn or_else(name: Name, n: i64?) -> String {
+	let made = match n {
+		null => name,
+		i => Name { text: f"{i}" },
+	}
+	return f"{made.text} {name.text}"
+}
+
+fn main() throws {
+	println(or_else(Name { text: f"{1}" }, null))
+}

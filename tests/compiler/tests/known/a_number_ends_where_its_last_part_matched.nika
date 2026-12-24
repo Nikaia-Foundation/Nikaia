@@ -1,0 +1,15 @@
+// Known defect: A number read with `dec` whose last part is absent is refused when whitespace follows it (#4880)
+use std::winnow_grammar
+
+grammar T {
+	entry rule covered -> String = t:text(digit "x"?) -> { t.clone() }
+	entry rule number -> i64 = n:dec[i64](text(digit "x"?)) -> { n }
+	entry rule bare -> i64 = n:dec[i64](digit "x"?) -> { n }
+	rule WS = multispace0 -> { }
+}
+
+fn main() throws {
+	println(f"[{T::covered("7 ")}]")
+	println(f"[{T::number("7 ")}]")
+	println(f"[{T::bare("7 ")}]")
+}

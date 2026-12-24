@@ -124,6 +124,9 @@
 // **No `unsafe` here** (ADR-218): each lowered file's module takes
 // `#[allow(unsafe_code)]` for the emitter's `nikaia_std::proven` calls at a
 // proved site (ADR-218 D5); hand-written Rust here stays under the `deny`.
+// The rules of `parser_grammar.nika` call one another deeper than the default
+// 128 instantiations, as the Rust grammar's do in `nikaia` (#4032).
+#![recursion_limit = "512"]
 #![deny(unsafe_code)]
 #![allow(
     unused_unsafe,
@@ -237,6 +240,10 @@ use nikaia_std::text::TextQuoted;
 /// lowering writes `.shown()`, and a tool has no prelude to bring it.
 #[allow(unused_imports)]
 use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
+/// What a function that calls a grammar's entry throws, by the bare name the
+/// lowering writes: a program's prelude brings it.
+#[allow(unused_imports)]
+use nikaia_std::grammar::{Expected, ParseError};
 
 // --- ast.nika ---
 
@@ -331,5 +338,5 @@ pub fn file(
     };
     Rust::parse_file()
         .parse_next(&mut stream)
-        .map_err(|error| nikaia_std::grammar::ParseError::of(error.render(text)))
+        .map_err(|error| nikaia_std::grammar::failed(error.render(text), error))
 }

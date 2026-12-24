@@ -2610,6 +2610,17 @@ mod parsed_view_lowered {
 pub use parsed_view_lowered::*;
 
 #[allow(unsafe_code)]
+mod parser_compare_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/parser_compare.rs");
+}
+#[allow(unused_imports)]
+pub use parser_compare_lowered::*;
+
+#[allow(unsafe_code)]
 mod parser_grammar_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3974,7 +3985,7 @@ pub mod parse_errors {
 }
 pub mod parse_findings {
     #[allow(unused_imports)]
-    pub use super::{ParseFindingsRefusal, parse_findings_too_long, parse_findings_char_of, parse_findings_at, parse_findings_parse_error, parse_findings_failure, parse_findings_mut_name_in_a_tuple, parse_findings_misplaced_async, parse_findings_one_task_limit, parse_findings_refusal, parse_findings_types_refusal};
+    pub use super::{ParseFindingsRefusal, parse_findings_too_long, parse_findings_char_of, parse_findings_at, parse_findings_parse_error, parse_findings_failure, parse_findings_of, parse_findings_mut_name_in_a_tuple, parse_findings_misplaced_async, parse_findings_one_task_limit, parse_findings_refusal, parse_findings_types_refusal};
 }
 pub mod parse_notes {}
 pub mod parse_numbers {
@@ -3989,9 +4000,13 @@ pub mod parsed_view {
     #[allow(unused_imports)]
     pub use super::{ParsedView};
 }
+pub mod parser_compare {
+    #[allow(unused_imports)]
+    pub use super::{ParserCompareRust, parser_compare_files, parser_compare_piece};
+}
 pub mod parser_grammar {
     #[allow(unused_imports)]
-    pub use super::{PgToken, PgKind, ParserGrammar, pg_render, pg_count, pg_head};
+    pub use super::{PgToken, PgKind, ParserGrammar, ParserComments, pg_render, pg_count, pg_head};
 }
 pub mod parser_leaves {
     #[allow(unused_imports)]
