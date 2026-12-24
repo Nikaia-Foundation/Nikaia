@@ -1,0 +1,66 @@
+// Known defect: A function that hands back its parameter or a part of it is refused or counts as keeping it, unless `from` is written (NK2105, NK1104, NK1343) (#4979)
+struct Node {
+	name: String,
+	size: i64,
+}
+
+enum Either {
+	Left(Node),
+	Right(Node),
+}
+
+fn make(name: String, size: i64) -> Node {
+	return Node { name: f"{name}{size}", size: size }
+}
+
+fn unless_empty(node: Node) -> Node? {
+	if node.size == 0 {
+		return null
+	}
+	return node
+}
+
+fn second(nodes: Vec[Node]) -> Node? {
+	if nodes.is_empty() {
+		return null
+	}
+	return nodes[1]
+}
+
+fn first_large(nodes: Vec[Node]) -> Node {
+	for node in nodes {
+		if node.size > 1 {
+			return node
+		}
+	}
+	return nodes[0]
+}
+
+fn counted_down(nodes: Vec[Node], at: i64) -> Node {
+	if at > 0 {
+		return counted_down(nodes, at - 1)
+	}
+	return nodes[1]
+}
+
+fn either(value: Either) -> Node {
+	match value {
+		Either::Left(node) => return node,
+		Either::Right(node) => return node,
+	}
+}
+
+fn main() throws {
+	let node = make("n", 1)
+	let nodes = [make("a", 1), make("b", 2)]
+	let left = Either::Left(make("l", 3))
+	let right = Either::Right(make("r", 4))
+	for _ in 0..<2 {
+		println(unless_empty(node)?.name ?? "none")
+		println(second(nodes)?.name ?? "none")
+		println(first_large(nodes).name)
+		println(counted_down(nodes, 2).name)
+		println(f"{either(left).name} {either(right).name}")
+	}
+	println(f"{node.name} {nodes.len()}")
+}
