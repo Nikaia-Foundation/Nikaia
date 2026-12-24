@@ -6,10 +6,3 @@ warning[NK1395]: `walk(16)` gives the same value every time this is reached.
     |
     = note: Its arguments are known while the program is built, and `walk` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
     = help: Compute it once while the program is built: write `comptime WALK = walk(16)` at item level and use `WALK` in its place.
-warning: Function `walk__here` should have a snake case name.
-   --> tests/a_local_tree_is_built_in_the_block.nika:15:1
-    |
- 15 | fn walk(depth: i64) -> i64 {
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-    = note: Convert the identifier to snake case.
