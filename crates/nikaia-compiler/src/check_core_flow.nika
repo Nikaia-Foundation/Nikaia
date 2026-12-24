@@ -2174,6 +2174,15 @@ fn check_core_flow_arm[H: CheckHost](
 				}
 		}
 	}
+	// The part of an outer arm's place this arm is over, where it is one
+	// (#4969).
+	let within = check_core_flow_bound_in_place(state, world, value)
+	let out_of_a_place = mut_subject != null || within >= 0
+	if out_of_a_place {
+		state.flow.in_place_parts.extend(in_place.clone())
+	}
+	let reads_from = state.reads_on_paths.len() as i64
+	let gives_from = state.gives.len() as i64
 	state.scope.push(frame)
 	state.branch.push((choice, taken))
 	let from = state.taken_so_far()
@@ -2205,6 +2214,19 @@ fn check_core_flow_arm[H: CheckHost](
 		|| listed
 		|| lent_subject
 		|| (name != "" && (on.is_a_view() || state.got_past_a_jump.contains(name)))
+	if out_of_a_place {
+		state.parts_an_arm_gives_out(
+			world,
+			dotted_path(world, value) ?? "",
+			within,
+			arm.body,
+			ty,
+			handed_from,
+			reads_from,
+			gives_from,
+			span,
+		)
+	}
 	check_core_flow_lent_parts(
 		state,
 		world,
@@ -2234,6 +2256,7 @@ fn check_core_flow_arm[H: CheckHost](
 			parts,
 			handed_from,
 			span.start as i64,
+			if leaves { span.end as i64 } else { null },
 		)
 		check_core_flow_parts_handed_on_in_place(state, world, arm.body, in_place)
 	}

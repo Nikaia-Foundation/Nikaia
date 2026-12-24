@@ -1968,6 +1968,12 @@ fn check_function_fn[H: CheckHost](
 	state.flow.last_walks = check_last_walks(world.here.words, body)
 	if expected == null {
 		check_core_stmt_tail_unused(state, body)
+	} else if !(expected?.is_a_view() ?? true) {
+		// **The last value is a `return` written without the word** (#4969).
+		let last = tail_value_of(body)
+		if last != null {
+			state.leaves_handed_back(world, last ?? return)
+		}
 	}
 	let tail = check_core_block(state, world, host, body)
 	state.flow.grown_text = outer_grown
@@ -2064,6 +2070,9 @@ fn check_function_fn[H: CheckHost](
 	state.flow.last_walks = outer_walks
 	state.needless_clones_said()
 	state.reads_on_paths.clear()
+	state.flow.parts_given_out.clear()
+	state.flow.in_place_parts.clear()
+	state.flow.returned_leaves.clear()
 	state.flow.read_index.clear()
 	state.flow.statement_changes.clear()
 	state.lent_lets.clear()

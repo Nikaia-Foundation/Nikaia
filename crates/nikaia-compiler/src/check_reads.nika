@@ -673,6 +673,174 @@ impl CheckState {
 		}
 	}
 
+	/// **The parts of a place the function hands back** (#4969, ADR-views-v5
+	/// D33): `return list` in an arm that bound `list` out of a `mut`
+	/// parameter takes it out of the parameter, as `let mine = list` does. So
+	/// does each value an `if`, a `match` or a block comes to.
+	fn parts_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+		span: ref Span,
+	) sync {
+		if self.flow.in_place_parts.is_empty() {
+			return
+		}
+		for leaf in self.value_leaves(world, value) {
+			let ty = self.arm_type_of(check_peeled(leaf)) ?? found.clone()
+			self.a_part_given_out(world, leaf, ty, "handed back to the caller", span)
+		}
+	}
+
+	/// The values `value` comes to are the function's result, said before
+	/// they are walked: an arm asks as it closes (`parts_an_arm_gives_out`).
+	fn leaves_handed_back(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
+			return
+		}
+		for leaf in self.value_leaves(world, value) {
+			let added = self.flow.returned_leaves.insert(node_key(check_peeled(leaf)))
+		}
+	}
+
+	/// One value read off a part of a place, given out for good.
+	fn a_part_given_out(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) sync {
+		let named = check_peeled(value)
+		let id = self.part_read(named) ?? return
+		if !self.takes_away(world, ty.unseen()) {
+			return
+		}
+		let path = dotted_path(world, named) ?? return
+		let at = check_span_at(world, named, span)
+		let mut taken = self.taken(path, ty.clone(), self.read_seq, to, at)
+		taken.binding = id
+		self.flow.parts_given_out.push(taken)
+	}
+
+	/// The part of a place `value` reads, whole or a field of it, by its id.
+	fn part_read(ref self, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Variable(_, _) => match self.facts.declared.get(node_key(value)) {
+				null => null,
+				CheckDeclared::Binding(id) => if self.flow.in_place_parts.contains(id) {
+					id
+				} else {
+					null
+				},
+				else => null,
+			},
+			Expr::Field { base, .. } => self.part_read(base),
+			else => null,
+		}
+	}
+
+	/// **What the arm being closed gives out of the place it matched**
+	/// (#4969), where its frame still stands: what it comes to, where the
+	/// function hands that back; and a part it reads once the place has a new
+	/// value, which only a part taken out before can still be. An arm over a
+	/// part of an outer arm (`within`) that takes one of its own parts takes
+	/// it out of that part as well.
+	fn parts_an_arm_gives_out(
+		ref mut self,
+		world: ref CheckWorld,
+		subject: String,
+		within: i64,
+		body: ref Expr,
+		ty: ref Ty,
+		handed_from: i64,
+		reads_from: i64,
+		gives_from: i64,
+		span: ref Span,
+	) sync {
+		if self.scope.len() == 0 {
+			return
+		}
+		let frame = self.scope[self.scope.len() - 1].clone()
+		for leaf in self.value_leaves(world, body) {
+			if self.flow.returned_leaves.contains(node_key(check_peeled(leaf))) {
+				let held = self.arm_type_of(check_peeled(leaf)) ?? ty.clone()
+				self.a_part_given_out(world, leaf, held, "handed back to the caller", span)
+			}
+		}
+		let around = self.binding_id_around(a_root_segment(subject))
+		let mut late: Vec[CheckTaken] = []
+		for local in frame {
+			if !self.flow.in_place_parts.contains(local.id) || !self.takes_away(
+				world,
+				local.ty.unseen(),
+			) {
+				continue
+			}
+			let mut at = gives_from
+			while at < self.gives.len() as i64 {
+				let give = self.gives[at]
+				if give.binding == around && a_path_revives(give.path, subject) {
+					let mut read_at = reads_from
+					while read_at < self.reads_on_paths.len() as i64 {
+						let read = self.reads_on_paths[read_at]
+						if (read.binding ?? -1) == local.id
+							&& read.at > give.at
+							&& !choices_apart(read.choices, give.choices) {
+							late.push(CheckTaken {
+								path: read.path.clone(),
+								ty: local.ty.clone(),
+								from: read.at,
+								at: read.at,
+								seq: read.seq,
+								choices: read.choices.clone(),
+								until: null,
+								to: f"read after `{subject}` was assigned",
+								binding: local.id,
+								copy_at: -1,
+							})
+						}
+						read_at += 1
+					}
+				}
+				at += 1
+			}
+		}
+		self.flow.parts_given_out.extend(late)
+		if within < 0 {
+			return
+		}
+		for local in frame {
+			if !self.flow.in_place_parts.contains(local.id) {
+				continue
+			}
+			let mut inner: CheckTaken? = self.given_out_part(local.id)
+			let mut at = handed_from
+			while inner == null && at < self.handed.len() as i64 {
+				if (self.handed[at].binding ?? -1) == local.id {
+					inner = self.handed[at].clone()
+				}
+				at += 1
+			}
+			let mut taken = inner ?? continue
+			taken.path = subject.clone()
+			taken.binding = within
+			self.flow.parts_given_out.push(taken)
+		}
+	}
+
+	/// The `return` or late read that took the part bound as `binding`.
+	fn given_out_part(ref self, binding: i64) -> CheckTaken? sync {
+		for one in self.flow.parts_given_out {
+			if (one.binding ?? -1) == binding {
+				return one.clone()
+			}
+		}
+		return null
+	}
+
 	/// **The parts of a `mut` parameter an arm took out** (`NK2108`, ADR-views-v5 D33):
 	/// the arm of a `match` over the parameter, or a place in it, bound a part and
 	/// handed it to something that keeps it. **And the arm that does is told to
@@ -687,6 +855,7 @@ impl CheckState {
 		parts: ref collections::BTreeMap[String, Ty],
 		handed_from: i64,
 		from: i64,
+		until: i64?,
 	) sync {
 		for repeat in self.repeats {
 			if repeat.what == "lambda" {
@@ -716,8 +885,10 @@ impl CheckState {
 				}
 				at = at + 1
 			}
+			let mut given_out: CheckTaken? = null
 			if at >= self.handed.len() {
-				continue
+				given_out = self.given_out_part(binding) ?? continue
+				at = -1
 			}
 			any = true
 			self.parts_out.push(CheckPartOut {
@@ -726,6 +897,8 @@ impl CheckState {
 				binding: binding,
 				subject_binding: subject_binding,
 				handed: at,
+				given_out: given_out,
+				until: until,
 				view: "",
 				frame: -1,
 				ends: -1,

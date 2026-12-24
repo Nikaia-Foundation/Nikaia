@@ -1,0 +1,30 @@
+error[NK2108]: This `return` leaves `kind` without `list`.
+  --> tests/a_part_handed_back_and_not_given_back_is_refused.nika:8:2
+   |
+ 8 | 	match kind {
+   |  ^ leaves the function with the part still out
+ 9 | 		Kind::Text(list) => return list,
+   |                              ---- taken out of `kind` here
+   |
+   = note: `kind` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `list` was handed back to the caller, and nothing has put it back.
+   = help: Assign `kind` (or the part) before the function is left, or build the value by value with `fn f(kind: T) -> T`.
+error[NK2108]: `kind` is left without `list`: it was taken out and never given back.
+   --> tests/a_part_handed_back_and_not_given_back_is_refused.nika:16:23
+    |
+ 16 | 		Kind::Text(list) => list,
+    |                       ^^^^ taken out here and not given back
+    |
+    = note: `kind` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `list` was handed back to the caller, and nothing has put it back.
+    = help: Assign `kind` (or the part) before the function is left, or build the value by value with `fn f(kind: T) -> T`.
+error[NK2108]: This `return` leaves `kind` without `list`.
+   --> tests/a_part_handed_back_and_not_given_back_is_refused.nika:32:2
+    |
+ 25 | 				let mine = list
+    |                ---- taken out of `kind` here
+    ...
+ 32 | 	return []
+    |  ^^^^^^ leaves the function with the part still out
+    |
+    = note: `kind` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `list` was bound to `mine` by a `let`, and nothing has put it back.
+    = help: Assign `kind` (or the part) before the function is left, or build the value by value with `fn f(kind: T) -> T`.
+

@@ -1229,7 +1229,13 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.lone_texts = lone_texts_of(world.here.words, body);
     let outer_walks = state.flow.last_walks.copy_owned();
     state.flow.last_walks = check_last_walks(world.here.words, body);
-    if expected.is_none() { check_core_stmt_tail_unused(state, body); }
+    if expected.is_none() { check_core_stmt_tail_unused(state, body); } else if !nikaia_std::index::or(match expected.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+        None => None,
+    }, || true) {
+        let last = tail_value_of(body);
+        if last.is_some() { state.leaves_handed_back(world, match last { Some(__nikaia_value) => __nikaia_value, None => return }); }
+    }
     let tail = check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
@@ -1289,6 +1295,9 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.last_walks = outer_walks;
     state.needless_clones_said();
     state.reads_on_paths.clear();
+    state.flow.parts_given_out.clear();
+    state.flow.in_place_parts.clear();
+    state.flow.returned_leaves.clear();
     state.flow.read_index.clear();
     state.flow.statement_changes.clear();
     state.lent_lets.clear();
