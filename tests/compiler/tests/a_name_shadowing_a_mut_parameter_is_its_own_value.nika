@@ -1,4 +1,4 @@
-// Known defect: An assignment to an inner variable named as a `mut` parameter is written through the parameter's reference (#4971)
+// A name shadowing a `mut` parameter is a value of its own (#4971)
 //
 // A name bound again inside the function is a value of its own (Part I): it is
 // read, written, lent and handed on as that, and the parameter's place in the

@@ -712,7 +712,7 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.comptime_uses.get(&at), || "").to_string()));
             return Ok(());
         }
-        if !flow.in_a_place && self.copied_in_place(&scope.function, &text) {
+        if !flow.in_a_place && self.copied_in_place(world, &scope.function, node) {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }

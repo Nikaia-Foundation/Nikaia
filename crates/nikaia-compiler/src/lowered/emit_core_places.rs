@@ -502,14 +502,7 @@ impl EmitState {
             return Ok(());
         }
         if self.proven_indices.contains(&node_key(base)) && self.map_key(index, true).is_none() {
-            let mut lent_on = false;
-            match base {
-                Expr::Variable(name, _) => {
-                    let name = *name;
-                    lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
-                },
-                _ => { },
-            }
+            let lent_on = self.changes_in_place(world, &scope.function, base);
             out.push("(*");
             out.open_unsafe(walk.in_program_unsafe);
             if lent_on { out.push("nikaia_std::proven::slot(&mut *"); } else { out.push("nikaia_std::proven::slot(&mut "); }

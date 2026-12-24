@@ -131,7 +131,19 @@ impl EmitState {
         for candidate in candidates.iter() { if !emit_changes(candidate, i) { return false; } }
         true
     }
-    pub(crate) fn changes_in_place(&self, function: &str, name: &str) -> bool {
+    pub(crate) fn changes_in_place(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
+        let name = match place {
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+            _ => return false,
+        };
+        if !self.a_mut_parameter_of(function, &name) { return false; }
+        let found = match self.facts.declared.get(&node_key(place)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        match found {
+            CheckDeclared::Binding(id) => { let id = *id; self.facts.mut_parameters.contains(&id) },
+            _ => true,
+        }
+    }
+    pub(crate) fn a_mut_parameter_of(&self, function: &str, name: &str) -> bool {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -163,8 +175,12 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn copied_in_place(&self, function: &str, name: &str) -> bool {
-        if !self.changes_in_place(function, name) { return false; }
+    pub(crate) fn copied_in_place(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
+        if !self.changes_in_place(world, function, place) { return false; }
+        let name = match place {
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+            _ => return false,
+        };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

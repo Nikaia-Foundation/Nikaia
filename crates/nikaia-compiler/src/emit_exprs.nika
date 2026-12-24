@@ -198,8 +198,31 @@ impl EmitState {
 		return true
 	}
 
+	/// **Whether `place` names a `mut` parameter of `function`**, which is a
+	/// `&mut` below (ADR-views-v5 D3). A name bound again inside the function
+	/// is a value of its own (#4971): the checker says which binding is read.
+	fn changes_in_place(
+		ref self,
+		world: ref EmitWorld,
+		function: String,
+		place: ref Expr,
+	) -> bool {
+		let name = match place {
+			Expr::Variable(name, _) => emit_text(world, name),
+			else => return false,
+		}
+		if !self.a_mut_parameter_of(function, name) {
+			return false
+		}
+		let found = self.facts.declared.get(node_key(place)) ?? return true
+		return match found {
+			CheckDeclared::Binding(id) => self.facts.mut_parameters.contains(id),
+			else => true,
+		}
+	}
+
 	/// Whether the function `function` takes `name` as a `mut` parameter.
-	fn changes_in_place(ref self, function: String, name: String) -> bool {
+	fn a_mut_parameter_of(ref self, function: String, name: String) -> bool {
 		let contract = self.own_contracts.functions.get(function) ?? return false
 		let signature = contract.signature?.clone() ?? return false
 		for mutable in signature.mutable {
@@ -248,11 +271,20 @@ impl EmitState {
 		return false
 	}
 
-	/// Whether `name` is a `mut` parameter of `function` that is a plain
+	/// Whether `place` names a `mut` parameter of `function` that is a plain
 	/// copy, not a view: it is copied in and written back.
-	fn copied_in_place(ref self, function: String, name: String) -> bool {
-		if !self.changes_in_place(function, name) {
+	fn copied_in_place(
+		ref self,
+		world: ref EmitWorld,
+		function: String,
+		place: ref Expr,
+	) -> bool {
+		if !self.changes_in_place(world, function, place) {
 			return false
+		}
+		let name = match place {
+			Expr::Variable(name, _) => emit_text(world, name),
+			else => return false,
 		}
 		let contract = self.own_contracts.functions.get(function) ?? return false
 		let signature = contract.signature?.clone() ?? return false
