@@ -1,5 +1,5 @@
 //! **A socket in `std`**, driven end to end
-//! ([ADR-289](../../../docs/specification/adr/adr-289.md) D6).
+//! ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D1).
 //!
 //! Its own test binary for `at_yes.rs`'s reason: the runtime is one per process
 //! ([ADR-303](../../../docs/specification/adr/adr-303.md) D4), and what is

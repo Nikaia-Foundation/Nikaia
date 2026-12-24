@@ -492,7 +492,7 @@ fn check_core_method_a_within_form(world: ref CheckWorld, method: String) -> boo
 
 /// Whether the receiver's type has the entry `T::{method}(within)`, which a
 /// `within: d` on the call reaches, whatever the method is called
-/// (ADR-external-waits-v1 D4, ADR-326 D8).
+/// (ADR-external-waits-v1 D4, ADR-net-serve-v1 D13).
 fn check_core_method_within_entry(
 	world: ref CheckWorld,
 	ty: ref Ty,
@@ -585,7 +585,7 @@ fn check_core_method_changes(
 	// and none through a `raw::Pointer`.
 	let through: String? = check_core_places_through_a_pointer(state, world, receiver)
 	let rooted: String? = state.rooted_at(world, receiver)
-	if rooted == null && through == null {
+	if rooted == null && through == null && !state.a_held_clone(receiver) {
 		return
 	}
 	let mut count = 0
@@ -624,6 +624,7 @@ fn check_core_method_changes(
 	if through != null {
 		state.a_change_through_a_reading_pointer(world, receiver, span)
 	} else {
+		state.a_clone_to_change(world, receiver)
 		let root: String = (rooted ?? return).clone()
 		state.a_changed_binding_says_mut(root, f"changed here, by `{name}`", span.clone())
 		state.a_shared_name_changed_in_parallel(root, span)
@@ -675,8 +676,10 @@ fn check_core_method_text_searched(
 		?? last?.clone()
 		?? ""
 	// A search by halving asks the same way (#2389): `names.binary_search("b")`.
+	// Not in a list of `fs::Path`: the text is made a name (ADR-319 D2, #1116).
 	if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search")
-		&& args.len() == 1 {
+		&& args.len() == 1
+		&& !check_reads_keyed_by_paths(on, Ty::Named { name: "String", args: [], view: false }) {
 			// A literal is text as well (`names.contains("?")`).
 			let text = match args[0] {
 				Expr::Variable(_, _) => check_core_method_text_local(state, world, args[0]),
@@ -1564,7 +1567,10 @@ fn check_core_method_called[H: CheckHost](
 				// whose variants hold nothing and a type the ledger says
 				// copies (`Symbol`) are copied at a read, as a number is.
 				// **So is a tuple of copies** (ADR-294 D9.1, #3982).
+				// **So is an open number of a list filled later** (#947):
+				// `let mut xs = Vec()`, `xs.push(1)`.
 				if a_copy_by_value(inner)
+					|| (inner.is_unknown() && state.open_items_of(world, receiver) != null)
 					|| state.a_word_by_its_kind(world, inner)
 					|| state.a_tuple_of_copies(world, inner)
 					|| check_core_method_views_of_text(on) {

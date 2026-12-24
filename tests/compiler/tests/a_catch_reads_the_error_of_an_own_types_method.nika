@@ -1,0 +1,29 @@
+// Part I 7.1: `error` in a `catch` is what was thrown, matched by its case or
+// asked for its message, when a method of an own type threw it (#4629).
+enum E { NotFound(i64), Empty }
+impl Error for E {
+	fn message(ref self) -> String { "e" }
+}
+
+struct S { n: i64 }
+impl S {
+	fn order(ref self, id: i64) -> i64 throws {
+		if id == 0 { throw E::Empty }
+		throw E::NotFound(id)
+	}
+}
+
+fn main() throws {
+	let s = S { n: 1 }
+	for id in 8..<10 {
+		let none = s.order(id) catch {
+			println(error.message())
+			match error {
+				E::NotFound(id) => println(f"no order {id}"),
+				else => {},
+			}
+			continue
+		}
+		println(none)
+	}
+}

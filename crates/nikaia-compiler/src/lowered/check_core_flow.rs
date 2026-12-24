@@ -228,7 +228,10 @@ pub(crate) fn check_core_flow_meet(state: &mut CheckState, world: &CheckWorld<'_
     if text.is_some() { return nikaia_std::index::or(text, || Ty::Unknown); }
     let at_null = state.arms_meet_at_null(world, arms);
     if at_null.is_some() { return nikaia_std::index::or(at_null, || Ty::Unknown); }
-    let with_holes = arms_meet_with_holes(arms);
+    let met_tuples = state.tuples_meet_at_null(world, arms);
+    let mut met: Vec<CheckArm<'_>> = vec![];
+    if met_tuples.is_some() { for (arm, ty) in arms.iter().zip(nikaia_std::index::or(met_tuples, || vec![].into()).iter()) { met.push(CheckArm { tail: arm.tail, ty: ty.clone() }); } }
+    let with_holes = arms_meet_with_holes(if !met.is_empty() { &met } else { arms });
     if with_holes.is_some() { return nikaia_std::index::or(with_holes, || Ty::Unknown); }
     check_core_flow_disagree(state, world, expr, arms, span);
     Ty::Unknown
@@ -1284,6 +1287,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     }
     check_core_flow_changed_copies(state, &arm.body, changed_from, &in_place, mut_subject.is_some());
     if mut_subject.is_some() && !through_the_reference { check_core_flow_kept_in_place(state, &arm.body, &in_place); }
+    if mut_subject.is_none() && !by_reference && !typed.is_a_view() && !lent_parts { state.boxes_passed_through(world, host, &arm.pattern, (arm.guard).as_ref(), &arm.body); }
     state.branch.pop();
     state.scope.pop();
     if state.leaves(world, &arm.body) || ty.is_never() { return None; }
@@ -1510,7 +1514,7 @@ pub(crate) fn check_core_flow_parts_at(pattern: &MatchPattern, at: i64, count: i
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { check_core_flow_parts_at(alternative, at, count, out); } },
         _ => {
             let parts: Vec<MatchPattern> = match check_core_flow_tuple_parts(pattern, count) { Some(__nikaia_value) => __nikaia_value, None => return };
-            out.push((*(&parts[nikaia_std::index::at(at)])).clone());
+            out.push((*(&parts[(at) as usize])).clone());
         },
     }
 }
@@ -1706,7 +1710,7 @@ pub(crate) fn check_core_flow_fallback_set(guarded: &Expr, answers: &Ty) -> Opti
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_written_literally(expr: &Expr) -> bool {
     match expr {
-        Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_written_literally(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_flow_written_literally(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Expr::LitStr { .. } => true,
         Expr::LitChar(_, _) => true,
         Expr::LitBool(_, _) => true,
@@ -1973,7 +1977,7 @@ pub(crate) fn check_core_flow_race<H: CheckHost>(state: &mut CheckState, world: 
 pub(crate) fn race_first_ok(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, policy: Option<&Expr>) -> bool {
     let p = match policy { Some(__nikaia_value) => __nikaia_value, None => return false };
     match p {
-        Expr::Path(segments, _) => !segments.is_empty() && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), AsRef::<str>::as_ref(&("FirstOk")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }),
+        Expr::Path(segments, _) => !segments.is_empty() && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("FirstOk")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }),
         _ => false,
     }
 }

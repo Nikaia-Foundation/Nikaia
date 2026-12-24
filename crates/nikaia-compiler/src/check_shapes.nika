@@ -186,7 +186,7 @@ fn a_named_constant_type(
 			|| name == "scalar" {
 				return name.clone()
 			}
-		// **A `std` type its ledger gives a `constant` constructor** (ADR-318 D5)
+		// **A `std` type its ledger gives a `constant` constructor** (ADR-option-default-v1 D5)
 		// is a `const` too: the constructor is a `const fn`.
 		let entry = library.types[name]
 		if entry != null {
@@ -258,7 +258,7 @@ fn element_below(library: ref Ledger, found: ref Ty) -> String? sync {
 /// What a `&[T]` is a view of, and `None` for anything else.
 ///
 /// **`&mut [T]` is not one.** It is the C boundary's
-/// ([ADR-c-boundary-v1](../../docs/specification/adr/adr-c-boundary-v1.md) D5) and is refused away
+/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D5) and is refused away
 /// from it, so a position that may be written through never reaches here — and
 /// a `const` that could be written through would not be a `const`.
 fn slice_element(ty: ref Ty) -> Ty? sync {

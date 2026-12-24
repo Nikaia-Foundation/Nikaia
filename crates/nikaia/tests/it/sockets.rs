@@ -1,9 +1,8 @@
 //! **A Nikaia program binds a socket and talks over it**
-//! ([ADR-289](../../../docs/specification/adr/adr-289.md) D6), which is the
+//! ([ADR-net-serve-v1](../../../../docs/specification/adr/adr-net-serve-v1.md) D1), which is the
 //! step issue #90 calls the blocker:
-//! [ADR-289](../../../docs/specification/adr/adr-289.md) entire,
-//! [ADR-289](../../../docs/specification/adr/adr-289.md), and the roadmap's
-//! route hashing all wait on something for a handler to run *for*.
+//! [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md) entire, and the
+//! roadmap's route hashing wait on something for a handler to run *for*.
 //!
 //! The whole of it is a `.nika` file: `net::listen`, `accept`, `read`, `write`.
 //! Nothing here says how the waiting is done, which is
@@ -174,7 +173,7 @@ fn main() throws {
     );
 }
 
-/// A server on `net::serve` (ADR-326 D1): it echoes, and a message of four
+/// A server on `net::serve` (ADR-net-serve-v1 D8): it echoes, and a message of four
 /// bytes makes its handler panic.
 const SERVED: &str = "\
 use std::net
@@ -225,7 +224,7 @@ fn ask(stream: &mut std::net::TcpStream, what: &[u8]) -> Vec<u8> {
     back
 }
 
-/// **Each connection is a task of its own** (ADR-326 D1, D4), at both settings:
+/// **Each connection is a task of its own** (ADR-net-serve-v1 D8, D12), at both settings:
 /// a client that has connected and sent nothing does not hold up the next one,
 /// and a handler that panics ends its own connection while the server goes on.
 /// Asked by order, not by time: the second client's answer arrives while the

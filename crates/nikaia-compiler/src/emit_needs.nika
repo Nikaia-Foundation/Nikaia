@@ -204,7 +204,7 @@ impl EmitNeeds {
 			// Kap 7.1: `error.full()` is a method on whatever a `catch` bound,
 			// so the trait has to be in scope even in a program that imports
 			// no `std` module of its own.
-			out.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full;\n")
+			out.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n")
 		}
 		// **A trait reached across a package is imported** (ADR-286), as the
 		// path the program already wrote, because that is the path the

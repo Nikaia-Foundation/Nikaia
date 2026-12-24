@@ -260,6 +260,19 @@ impl CheckState {
     pub(crate) fn a_number_beside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { check_copied(ty) && self.a_side_is_a_value(world, side, ty) || check_number_by_form(side) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_path_key_from_text(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, on: &Ty, args: &[Expr], found: &[Ty]) -> bool {
+        let bare: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix("collections::"), || std::convert::AsRef::<str>::as_ref(key)).to_string());
+        let entry = bare == "HashMap::entry" || bare == "BTreeMap::entry";
+        let halved = bare == "Vec::binary_search";
+        if !(entry || halved || is_a_lookup(key)) || !world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+        if args.len() != 1 || found.len() != 1 || !check_reads_keyed_by_paths(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { return false; }
+        let a_list = halved || key.starts_with("Vec::") || key.starts_with("Array::");
+        let form = if entry { FactKeyForm::PathKept } else if a_list { FactKeyForm::PathLent } else { FactKeyForm::PathView };
+        self.facts.map_keys.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, false), form);
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_lookup_key_lent(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, on: &Ty, args: &[Expr], found: &[Ty]) {
         if !is_a_lookup(key) || !world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return; }
         if args.len() != 1 || found.len() != 1 { return; }
@@ -392,6 +405,15 @@ pub(crate) fn check_reads_keyed_by_text(on: &Ty) -> bool {
             let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set";
             keyed && !args.is_empty() && names_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) })
         },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_reads_keyed_by_paths(on: &Ty, found: &Ty) -> bool {
+    match on.unseen() {
+        Ty::Named { ref args, .. } => !args.is_empty() && text_as_a_path(found, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) >= 0,
         _ => false,
     }
 }

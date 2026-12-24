@@ -616,7 +616,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: &mut impl FnMut(&str, &str) -> String) -> bool {
+    pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: &mut impl ::core::ops::FnMut(&str, &str) -> String) -> bool {
         let hulled = found.unseen().is_open() && self.a_read_of_an_open_hull(world, value);
         if !hulled && (!found.is_open() || !self.number_shaped(world, value)) { return false; }
         let asked = if hulled { want.unseen() } else { want.clone() };

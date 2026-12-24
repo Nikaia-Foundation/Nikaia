@@ -28,7 +28,7 @@ fn value(
 	id: i64,
 	values: collections::BTreeMap[String, i64],
 ) -> i64? {
-	let node = nodes[id].clone()
+	let node = nodes[id]
 	return match node {
 		SolverTerm::Var(name) => values[name] ?? 0,
 		SolverTerm::Int(n) => n,
@@ -42,7 +42,7 @@ fn twice(
 	id: i64,
 	values: collections::BTreeMap[String, i64],
 ) -> i64? {
-	let node = nodes[id].clone()
+	let node = nodes[id]
 	return match node {
 		SolverTerm::Var(name) => {
 			let a = values[name] ?? 0

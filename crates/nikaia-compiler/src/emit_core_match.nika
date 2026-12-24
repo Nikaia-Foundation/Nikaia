@@ -213,7 +213,7 @@ fn emit_match_subject[H: EmitHost](
 		else => false,
 	}
 	if text && state.facts.viewed_text_scrutinees.contains(node_key(value)) {
-		out.push("AsRef::<str>::as_ref(&")
+		out.push("::core::convert::AsRef::<str>::as_ref(&")
 		out.push(deref)
 		if !plain {
 			out.push("(")
@@ -1344,7 +1344,10 @@ impl EmitState {
 		}
 		let mut opened: Vec[String] = []
 		for name in self.boxed_bindings(world, pattern) {
-			if !guard_only.contains(name) {
+			// **A box the arm only moves into one it builds stays shut**
+			// (#4763): the part takes it as it is.
+			if !guard_only.contains(name)
+				&& !self.facts.boxes_passed.contains((node_key(body), name.clone())) {
 				opened.push(name.clone())
 			}
 		}
@@ -1571,7 +1574,7 @@ impl EmitState {
 		if listed == null {
 			throw EmitRefused {
 				message: f"There's no error set called `{sum}`.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		let members = listed ?? return
@@ -1614,7 +1617,7 @@ impl EmitState {
 				if !home.contains(at) {
 					throw EmitRefused {
 						message: f"This `match error` doesn't handle `{members[at]}`: add an arm for it, or `else => …` for everything else.",
-						at: flow.statement,
+						at: flow.refused_at(),
 					}
 				}
 			}

@@ -28,8 +28,7 @@ pub mod bounds_report {
 pub mod check {
     pub use crate::check::{
         Checked, CodeOps, Finding, HULLS, Kept, Label, MethodCalls, MultiLock, Newly, Severity,
-        check, check_against, check_program, common_integer, propagation_against, unrolling_report,
-        value_node,
+        check, check_against, check_program, common_integer, propagation_against, value_node,
     };
 }
 

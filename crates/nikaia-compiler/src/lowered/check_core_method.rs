@@ -368,7 +368,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     if check_core_method_a_field_of(&state, world, on, name) { return; }
     let through: Option<String> = check_core_places_through_a_pointer(&state, world, receiver);
     let rooted: Option<String> = state.rooted_at(world, receiver);
-    if rooted.is_none() && through.is_none() { return; }
+    if rooted.is_none() && through.is_none() && !state.a_held_clone(receiver) { return; }
     let mut count = 0;
     let mut all = true;
     let typed: Option<CheckResolved<'_>> = match on {
@@ -393,6 +393,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     }
     if count == 0 || !all { return; }
     if through.is_some() { state.a_change_through_a_reading_pointer(world, receiver, span); } else {
+        state.a_clone_to_change(world, receiver);
         let root: String = nikaia_std::block::Text::from(match rooted { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
         state.a_changed_binding_says_mut(&root, &format!("changed here, by `{}`", name), span.clone());
         state.a_shared_name_changed_in_parallel(&root, span);
@@ -427,7 +428,7 @@ pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &Ch
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || "".into()).into());
-    if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search") && args.len() == 1 {
+    if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search") && args.len() == 1 && !check_reads_keyed_by_paths(on, &Ty::Named { name: String::from("String"), args: vec![], view: false }) {
         let text = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Expr::Variable(_, _) => check_core_method_text_local(&state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
             Expr::LitStr { .. } => true,
@@ -478,13 +479,13 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
         state.facts.owned_copies.insert(id_of(receiver) as i64);
         if key == "String::clone" || key == "str::clone" { state.facts.text_copies.insert(id_of(receiver) as i64); }
     }
-    if ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::fold".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::fold")).is_some() }) && args.len() == 2 {
+    if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(key)), ::core::convert::AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::fold".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::fold")).is_some() }) && args.len() == 2 {
         match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Expr::LitStr { .. } => { state.facts.owned_texts.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); },
             _ => { },
         }
     }
-    let counts = ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::count".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::count")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::position".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::position")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::enumerate".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::enumerate")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(PAR)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::count".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::count")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(key)), AsRef::<str>::as_ref(&(PAR)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::position".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::position")).is_some() });
+    let counts = ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(key)), ::core::convert::AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::count".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::count")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(key)), ::core::convert::AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::position".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::position")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(key)), ::core::convert::AsRef::<str>::as_ref(&(SEQ)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::enumerate".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::enumerate")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(key)), ::core::convert::AsRef::<str>::as_ref(&(PAR)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::count".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::count")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(key)), ::core::convert::AsRef::<str>::as_ref(&(PAR)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.len() == __nikaia_f0.len() + "::position".len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::position")).is_some() });
     if counts && !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { state.facts.counted.insert(id_of(receiver) as i64); }
 }
 
@@ -925,7 +926,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         match value {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if a_copy_by_value(inner) || state.a_word_by_its_kind(world, inner) || state.a_tuple_of_copies(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" { let ended = state.flow.list_ends.insert(id_of(expr) as i64); }
+                if a_copy_by_value(inner) || inner.is_unknown() && state.open_items_of(world, receiver).is_some() || state.a_word_by_its_kind(world, inner) || state.a_tuple_of_copies(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" { let ended = state.flow.list_ends.insert(id_of(expr) as i64); }
             },
             _ => { },
         }
@@ -1097,7 +1098,7 @@ pub(crate) fn check_core_method_cloned(state: &mut CheckState, expr: &Expr, on: 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_cloned_item(item: &Ty) -> Ty {
     match item {
-        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { unviewed_type(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { unviewed_type(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         _ => unviewed_type(item),
     }
 }
@@ -1703,7 +1704,7 @@ pub(crate) fn check_core_method_an_ip_address(on: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_a_v4_made(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     match receiver {
-        Expr::Call { func: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Path(_, _)) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Path(segments, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; segments.len() >= 2 && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), AsRef::<str>::as_ref(&("V4")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && ::core::convert::identity(match (AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 2)) as usize) }))), AsRef::<str>::as_ref(&("IpAddr")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
+        Expr::Call { func: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Path(_, _)) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Path(segments, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; segments.len() >= 2 && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("V4")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 2)) as usize) }))), ::core::convert::AsRef::<str>::as_ref(&("IpAddr")), ) { (__nikaia_f0, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() && __nikaia_t.strip_prefix(__nikaia_f0).is_some() }) },
         _ => false,
     }
 }

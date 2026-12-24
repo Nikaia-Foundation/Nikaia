@@ -1,4 +1,4 @@
-// Two tasks that read the environment meet on nothing (ADR-touch-kinds-v1
+// Two tasks that read the environment meet on nothing (ADR-touch-kinds-v2
 // D4, #3211): `env` is a read, and two reads do not conflict.
 use std::env
 

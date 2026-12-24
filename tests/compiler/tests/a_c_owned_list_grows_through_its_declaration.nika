@@ -1,0 +1,18 @@
+// Memory a C function hands back for the caller to own is a `Vec[T]` in a
+// place of the declaration's own (ADR-c-boundary-v2 D16, D18): `calloc`'s
+// four zeroed bytes are read as a list, grown through `realloc`, and given
+// back with `free` where the list ends.
+
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn realloc(p: raw::PointerMut[u8], size: usize) -> raw::PointerMut[u8]?
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free grown by realloc len count
+}
+
+fn main() throws {
+	let mut bytes = unsafe { calloc(4, 1) } ?? []
+	bytes.push(7)
+	println(f"{bytes.len()} {bytes[0]} {bytes[4]}")
+}

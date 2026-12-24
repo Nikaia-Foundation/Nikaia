@@ -429,17 +429,21 @@ fn main() throws {
 
 ```text
 $ nikaia check --asserts --bounds --unproved-claims=warn shapes.nika
-asserts in shapes.nika: 1 - not proved 1 (refused 0, checked at run time 1, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0)
+asserts in shapes.nika: 1 - not proved 1 (refused 0, checked at run time 1, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0); derived from the callers 2
   shapes.nika:2  assert(whole > 0)  precondition of `percent`: one call checks it when it runs; any other call proves it or reaches the entry that checks it
-bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 4 proved - proven checks: indexes remove, operations remove
+  shapes.nika  derived  halved: 0 <= depth, 0 <= part, 0 <= whole, whole != 0, proved at the calls on lines 8, 22
+  shapes.nika  derived  percent: 0 <= whole, whole != 0, proved at the calls on lines 7
+bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 5 proved - proven checks: indexes remove, operations remove
      3  part * 100 / whole  proved
      3  part * 100          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-     8  depth - 1           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+     8  depth - 1           proved
     14  i + 1               checked: a name the loop on line 14 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
     15  xs[i + 1]           proved
     15  i + 1               proved
     16  i * 2 + 1           proved
     16  i * 2               proved
+  derived  halved: 0 <= depth, 0 <= part, 0 <= whole, whole != 0, proved at the calls on lines 8, 22
+  derived  percent: 0 <= whole, whole != 0, proved at the calls on lines 7
 warning[NK1300]: `assert(whole > 0)`, the precondition of `percent`, is not proved: one call does not prove it.
 ...
 Checked shapes.nika

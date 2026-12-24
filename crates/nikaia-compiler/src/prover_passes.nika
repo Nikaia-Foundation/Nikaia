@@ -346,7 +346,7 @@ fn count_checked_calls(mut walk: ProverWalk) {
 			),
 			else => held.clone(),
 		}
-		counted.insert(key.clone(), now)
+		counted.insert(key, now)
 	}
 	walk.held = counted
 }

@@ -11,7 +11,7 @@
 /// newline inside `text` would make two lines of one call, which D2 refuses
 /// when it runs: `fs.rs` then stops the program with
 /// `file_line_refusal`, at the caller's line (ADR-300 D10).
-pub fn file_line_text(text: ref String) -> String? {
+pub fn file_line_text(text: String) -> String? {
 	if text.contains("\n") {
 		return null
 	}

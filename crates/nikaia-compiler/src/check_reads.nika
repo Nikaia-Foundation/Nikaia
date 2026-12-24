@@ -523,6 +523,40 @@ impl CheckState {
 			|| check_number_by_form(side)
 	}
 
+	/// **Text looked up where a file's name is the key** (ADR-319 D2, D9,
+	/// #1116): `seen.contains("a/b")` on a set of `fs::Path`, a map's `get`,
+	/// `contains_key` and `remove` ask with a view of a name, `entry` keeps
+	/// one made from the text, and a list's `contains` and `binary_search`
+	/// compare with a name of their own. True where the key is such text.
+	fn a_path_key_from_text(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		on: ref Ty,
+		args: ref Vec[Expr],
+		found: ref Vec[Ty],
+	) -> bool sync {
+		let bare: String = (key.strip_prefix("collections::") ?? key).clone()
+		let entry = bare == "HashMap::entry" || bare == "BTreeMap::entry"
+		let halved = bare == "Vec::binary_search"
+		if !(entry || halved || is_a_lookup(key)) || !world.library.functions.contains_key(key) {
+			return false
+		}
+		if args.len() != 1 || found.len() != 1 || !check_reads_keyed_by_paths(on, found[0]) {
+			return false
+		}
+		let a_list = halved || key.starts_with("Vec::") || key.starts_with("Array::")
+		let form = if entry {
+			FactKeyForm::PathKept
+		} else if a_list {
+			FactKeyForm::PathLent
+		} else {
+			FactKeyForm::PathView
+		}
+		self.facts.map_keys.insert((id_of(args[0]) as i64, false), form)
+		return true
+	}
+
 	/// **A lookup's key is lent** (0.0.235, issue #169): `m.get(k)`,
 	/// `m.contains_key(k)` and a set's `contains(k)` and `remove(k)` take the key
 	/// by reference in the language below, and the `&` is recorded here for
@@ -797,6 +831,15 @@ fn check_reads_keyed_by_text(on: ref Ty) -> bool sync {
 				|| base == "Set"
 			keyed && args.len() > 0 && names_text(args[0])
 		},
+		else => false,
+	}
+}
+
+/// Whether the keys of a map or a set, or the items of a list, are an
+/// `fs::Path` and what is looked up is text (ADR-319 D2).
+fn check_reads_keyed_by_paths(on: ref Ty, found: ref Ty) -> bool sync {
+	return match on.unseen() {
+		Ty::Named { args, .. } => args.len() > 0 && text_as_a_path(found, args[0]) >= 0,
 		else => false,
 	}
 }

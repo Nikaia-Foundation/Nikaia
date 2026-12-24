@@ -16,7 +16,7 @@ const loadButton = status.querySelector("button");
 const poseButtons = [...controls.querySelectorAll("[data-pose]")];
 
 if (navigator.connection?.saveData) {
-  // About 3 MB: a visitor who saves data decides.
+  // About 1.3 MB: a visitor who saves data decides.
   status.hidden = loadButton.hidden = false;
   loadButton.addEventListener("click", load, { once: true });
 } else {
@@ -54,7 +54,7 @@ function tell(text) {
 async function fetchModel() {
   const answer = await fetch(stage.dataset.model);
   if (!answer.ok) throw new Error(`${stage.dataset.model}: ${answer.status}`);
-  const total = Number(answer.headers.get("content-length")) || 2232144;
+  const total = Number(answer.headers.get("content-length")) || 1061684;
   const parts = [];
   let received = 0;
   const reader = answer.body.getReader();
@@ -68,35 +68,25 @@ async function fetchModel() {
   return new Blob(parts).arrayBuffer();
 }
 
-// The movement fur and skin share: the tail wags, the membrane flutters, the
-// belly breathes.
-const MOVEMENT = `
-uniform float time, gliding;
-vec3 moved(vec3 p, float w){
-  if(gliding<.5){
-    float a=w*sin(time*1.3)*.16; vec2 c=vec2(.55,-2.1), d=p.xy-c;
-    p.xy=c+mat2(cos(a),sin(a),-sin(a),cos(a))*d;
-    float belly=smoothstep(-2.6,-1.4,p.y)*(1.-smoothstep(-1.2,-.3,p.y))*(1.-w);
-    p.z+=belly*sin(time*1.9)*.025;
-  }else p.z+=w*(sin(time*7.+p.y*3.+abs(p.x)*2.)*.045+sin(time*2.1)*.05);
-  return p;
-}`;
-
 // Fur is drawn as shells: the same surface many times, each a little further
 // out, and each keeps only the points where a hair still reaches that far.
-// `_fur` holds the combing direction and the hair length, `_sway` how much a
-// point follows the movement.
-const FUR_VERTEX = `attribute float shell; attribute vec4 _fur; attribute vec4 _sway;
-varying vec3 vP,vN,vC,vV; varying float vH,vL; ${MOVEMENT}
+// `_fur` holds the combing direction and the hair length. The shells are
+// skinned like the skin below them, so they follow every bone.
+const FUR_VERTEX = `#include <skinning_pars_vertex>
+attribute float shell; attribute vec4 _fur;
+varying vec3 vP,vN,vC,vV; varying float vH,vL; uniform float time;
 void main(){
   vH=shell; vP=position; vC=color.rgb; vL=_fur.w*.4*1.2;
   vec3 n=normalize(normal), k=_fur.xyz;
-  vec3 p=moved(position,_sway.x);
   float h=shell;
-  p+=n*vL*h*(1.-.38*h)+k*vL*h*h*.95;
-  p.x+=sin(time*1.7+position.y*2.)*vL*h*h*.06;
-  vec4 m=modelViewMatrix*vec4(p,1.);
-  vN=normalize(normalMatrix*normalize(n+k*.35*h)); vV=-m.xyz;
+  vec3 transformed=position+n*vL*h*(1.-.38*h)+k*vL*h*h*.95;
+  transformed.x+=sin(time*1.7+position.y*2.)*vL*h*h*.06;
+  vec3 objectNormal=normalize(n+k*.35*h);
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <skinning_vertex>
+  vec4 m=modelViewMatrix*vec4(transformed,1.);
+  vN=normalize(normalMatrix*objectNormal); vV=-m.xyz;
   gl_Position=projectionMatrix*m;
 }`;
 
@@ -174,12 +164,12 @@ async function start() {
   const pixel = { value: 0.001 }; // the size of one pixel at distance 1
   const hairs = { value: hairTexture(THREE) };
 
-  function furMaterial(gliding) {
+  function furMaterial() {
     return new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: true,
       vertexColors: true,
-      uniforms: { time, gliding: { value: gliding }, hairs, pixel },
+      uniforms: { time, hairs, pixel },
       vertexShader: FUR_VERTEX,
       fragmentShader: FUR_FRAGMENT,
     });
@@ -196,11 +186,11 @@ async function start() {
     });
   }
 
-  const gltf = await new THREE.GLTFLoader().parseAsync(model, "");
+  const gltf = await new THREE.GLTFLoader().setMeshoptDecoder(THREE.MeshoptDecoder).parseAsync(model, "");
   const small = matchMedia("(max-width: 700px), (pointer: coarse)").matches;
   const MAX_SHELLS = 40;
   let shells = small ? 22 : MAX_SHELLS;
-  const furs = [], eyes = [], poses = {};
+  const furs = [], eyes = [], poses = {}, mixers = {};
   // The names in the model file are German: fell = fur, auge = eye, haut = skin.
   for (const name of ["sit", "glide"]) {
     const root = gltf.scene.getObjectByName(name);
@@ -210,32 +200,65 @@ async function start() {
     holder.visible = false;
     scene.add(holder);
     poses[name] = holder;
-    for (const part of [...root.children]) {
+    mixers[name] = new THREE.AnimationMixer(root);
+    const parts = [];
+    root.traverse((part) => { if (part.isMesh) parts.push(part); });
+    for (const part of parts) {
       if (part.name.endsWith("_fell")) {
+        // The skinned mesh keeps its bones; only its surface becomes shells.
         const geometry = new THREE.InstancedBufferGeometry();
         geometry.index = part.geometry.index;
         for (const [key, value] of Object.entries(part.geometry.attributes)) geometry.setAttribute(key, value);
         geometry.setAttribute("shell", new THREE.InstancedBufferAttribute(new Float32Array(MAX_SHELLS), 1));
-        const fur = new THREE.Mesh(geometry, furMaterial(name === "glide" ? 1 : 0));
-        fur.position.copy(part.position);
-        fur.scale.copy(part.scale);
-        fur.quaternion.copy(part.quaternion);
-        fur.frustumCulled = false;
-        fur.renderOrder = 2;
-        root.remove(part);
-        root.add(fur);
+        part.geometry = geometry;
+        part.material = furMaterial();
+        part.frustumCulled = false;
+        part.renderOrder = 2;
         furs.push(geometry);
       } else if (part.name.includes("_auge")) {
         part.material = eyeMaterial();
-        eyes.push(part.material);
+        part.frustumCulled = false;
+        eyes.push({ eye: part, lid: root.getObjectByName(part.name.replace("_auge", "_lid")), pose: name });
       } else if (part.name.endsWith("_haut")) {
         part.material = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35, side: THREE.DoubleSide });
+        part.frustumCulled = false;
       } else {
         const coloured = !!part.geometry.attributes.color;
         part.material = new THREE.MeshStandardMaterial({ vertexColors: coloured, color: coloured ? 0xffffff : 0x4a3b38, roughness: 0.6 });
+        part.frustumCulled = false;
       }
     }
   }
+
+  // The clips: each moves the bones of one pose, which its track names begin
+  // with. All but the landing loop.
+  const clips = {};
+  for (const clip of gltf.animations) {
+    const owner = clip.tracks[0].name.split("_")[0];
+    const action = mixers[owner].clipAction(clip);
+    if (clip.name === "land") {
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+    }
+    clips[clip.name] = { owner, action, lids: clip.tracks.some((t) => t.name.includes("_lid")) };
+  }
+  const playing = {};
+  let clipStarted = 0, nextAct = 8;
+  function play(name, fade = 0.5) {
+    const { owner, action } = clips[name];
+    const current = playing[owner];
+    action.reset().setEffectiveWeight(1).play();
+    if (current && current !== action) {
+      if (fade) current.crossFadeTo(action, fade, false);
+      else current.stop();
+    }
+    playing[owner] = action;
+    clipStarted = time.value;
+    if (calm.matches) mixers[owner].update(0);
+  }
+  const playingName = (owner) => Object.keys(clips).find((k) => clips[k].action === playing[owner]);
+  // `?nik-clips` in the address shows a button per clip, to look at each.
+  const debug = new URLSearchParams(location.search).has("nik-clips");
   function setShells(n) {
     shells = n;
     for (const geometry of furs) {
@@ -276,6 +299,7 @@ async function start() {
 
   function showPose(next) {
     pose = next;
+    if (!playing[next] || playingName(next) === "land") play(next === "sit" ? "idle" : "glide", 0);
     arrival = calm.matches ? 1 : 0;
     spin.set(0, 0);
     turned.identity();
@@ -284,7 +308,35 @@ async function start() {
     resize();
     wake();
   }
-  for (const button of poseButtons) button.addEventListener("click", () => showPose(button.dataset.pose));
+  // From gliding to sitting Nik lands first.
+  let landing = false;
+  function choose(next) {
+    if (next === "sit" && pose === "glide" && !calm.matches && !landing) {
+      landing = true;
+      play("land", 0.3);
+      wake();
+    } else if (!landing) showPose(next);
+  }
+  mixers.glide.addEventListener("finished", () => {
+    if (!landing) return;
+    landing = false;
+    showPose("sit");
+  });
+  for (const button of poseButtons) button.addEventListener("click", () => choose(button.dataset.pose));
+  if (debug) {
+    for (const name of Object.keys(clips)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = name;
+      button.addEventListener("click", () => {
+        landing = name === "land";
+        if (pose !== clips[name].owner) showPose(clips[name].owner);
+        play(name, 0.3);
+        wake();
+      });
+      controls.append(button);
+    }
+  }
 
   // On a touch screen the stylesheet leaves an up-and-down swipe to the page
   // (`touch-action: pan-y`), so the section does not trap the reader; a drag
@@ -382,7 +434,21 @@ async function start() {
     const dt = last ? Math.min(0.05, now - last) : 0.016;
     if (last) measure(now - last);
     last = now;
-    if (!quiet) time.value += dt;
+    if (!quiet) {
+      time.value += dt;
+      const T = time.value;
+      // Sitting, Nik now and then looks around or grooms, then rests again.
+      if (pose === "sit" && !debug) {
+        const act = playingName("sit");
+        if (act === "idle" && T > nextAct) {
+          play(Math.random() < 0.5 ? "look" : "groom", 0.6);
+        } else if (act !== "idle" && T > clipStarted + clips[act].action.getClip().duration - 0.6) {
+          play("idle", 0.6);
+          nextAct = T + 6 + Math.random() * 6;
+        }
+      }
+      mixers[pose].update(dt);
+    }
     const T = time.value;
     if (!drag) {
       turn(spin.x, spin.y);
@@ -417,21 +483,25 @@ async function start() {
     body.position.add(centre).sub(centre.applyQuaternion(turned));
     shadow.material.opacity = THREE.MathUtils.smoothstep(axis.set(0, 1, 0).applyQuaternion(turned).y, 0.7, 0.97);
 
-    // The gaze as the head sees it, limited so the pupil stays in the eye.
-    gaze.set(look.x * 0.55, look.y * 0.45, 1).normalize().applyQuaternion(inverse.copy(body.quaternion).invert());
-    if (gaze.z < 0.86) {
-      const r = Math.hypot(gaze.x, gaze.y) || 1, m = Math.sqrt(1 - 0.86 * 0.86);
-      gaze.set((gaze.x / r) * m, (gaze.y / r) * m, 0.86);
-    }
-    if (!quiet && T > nextBlink) {
+    // A clip with lids blinks itself; otherwise Nik blinks now and then.
+    const own = clips[playingName(pose)]?.lids;
+    if (!quiet && !own && T > nextBlink) {
       blinkAt = T;
       nextBlink = T + 2.5 + Math.random() * 3.5;
     }
     const blink = (T - blinkAt) / 0.2;
     const closed = blink > 0 && blink < 1 ? Math.sin(blink * Math.PI) : 0;
-    for (const eye of eyes) {
-      eye.uniforms.gaze.value.copy(gaze);
-      eye.uniforms.closed.value = closed;
+    scene.updateMatrixWorld();
+    for (const { eye, lid, pose: own } of eyes) {
+      if (own !== pose) continue;
+      // The gaze as the eye sees it, limited so the pupil stays in the eye.
+      gaze.set(look.x * 0.55, look.y * 0.45, 1).normalize().applyQuaternion(eye.getWorldQuaternion(inverse).invert());
+      if (gaze.z < 0.86) {
+        const r = Math.hypot(gaze.x, gaze.y) || 1, m = Math.sqrt(1 - 0.86 * 0.86);
+        gaze.set((gaze.x / r) * m, (gaze.y / r) * m, 0.86);
+      }
+      eye.material.uniforms.gaze.value.copy(gaze);
+      eye.material.uniforms.closed.value = Math.max(closed, lid ? 1 - Math.min(1, lid.scale.y) : 0);
     }
     renderer.render(scene, camera);
     if ((!quiet || drag) && visible && !document.hidden) frame = requestAnimationFrame(draw);

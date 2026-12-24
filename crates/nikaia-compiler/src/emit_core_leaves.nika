@@ -127,6 +127,20 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **Text made a file's name** (ADR-319 D2, #1116), of its own or a view
+		// of one.
+		let (named, closed) = match form {
+			FactKeyForm::PathView => ("std::path::Path::new(&(", "))"),
+			FactKeyForm::PathLent => ("&std::path::Path::new(&(", ")).to_path_buf()"),
+			FactKeyForm::PathKept => ("std::path::PathBuf::from(", ")"),
+			else => ("", ""),
+		}
+		if !named.is_empty() {
+			out.push(named)
+			self.emit_expr(world, walk, out, host, index, depth, flow, scope)
+			out.push(closed)
+			return
+		}
 		let kind = match form {
 			FactKeyForm::Lent => 2,
 			FactKeyForm::Viewed => 3,
@@ -408,7 +422,7 @@ impl EmitState {
 			n += 1
 			match part {
 				FPart::Text(text) => {
-					let shown = text.replace("{{", "{").replace("}}", "}")
+					let shown = text.replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
 					out.push(f"std::ffi::OsStr::new(\"{shown}\")")
 				},
 				FPart::Hole { expr, at, .. } => {
@@ -488,7 +502,7 @@ impl EmitState {
 					let copied = n < changing
 					n += 1
 					if copied {
-						out.push("ToOwned::to_owned(&(")
+						out.push("::std::borrow::ToOwned::to_owned(&(")
 					}
 					let escaped = self.escaped_holes.contains(node_key(expr))
 					if escaped {
@@ -567,7 +581,7 @@ impl EmitState {
 				if !emit_leaf_has_holes(parts) {
 					// No `format!` around it, so the doubled braces of the
 					// source are written once (#1099).
-					let text = format_of(parts).replace("{{", "{").replace("}}", "}")
+					let text = format_of(parts).replace(f"{{{{", f"{{").replace(f"}}}}", f"}}")
 					// On the block types (#490) the block's text is made
 					// from the literal itself, with no Rust `String` first.
 					if self.on_block_types() {
@@ -931,7 +945,7 @@ impl EmitState {
 		if !self.grammars.contains_key(name.clone()) {
 			throw EmitRefused {
 				message: f"There's no grammar called `{name}` in this file.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		let def = self.grammars.get(name.clone()) ?? return
@@ -959,12 +973,12 @@ impl EmitState {
 			if named {
 				throw EmitRefused {
 					message: f"`{rule}` in grammar `{name}` isn't an entry, so the program can't call it. Write `entry rule {rule}`.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 			throw EmitRefused {
 				message: f"Grammar `{name}` has no entry called `{rule}`.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// **A `Bytes` argument enters the grammar's copy over bytes** (ADR-grammar-input-v1
@@ -1045,7 +1059,7 @@ impl EmitState {
 					walk,
 					f"{name}::{rule_name}",
 					item_name,
-					flow.statement,
+					flow.refused_at(),
 				)
 			}
 			// **A `String` is copied and walked as text** (#2716): the
@@ -1063,7 +1077,7 @@ impl EmitState {
 			if self.facts.awaited_stream_entries.contains(node_key(input)) {
 				throw EmitRefused {
 					message: f"The compiler can't walk a `net::Stream` through `{name}::{rule_name}` here yet: only in a `for` whose body does not pause.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 			if read {
@@ -1256,7 +1270,7 @@ impl EmitState {
 						let said = self.template_errors.get((site, expr.clone())) ?? ""
 						throw EmitRefused {
 							message: f"The template hole `{{{expr}}}` can't be read. {said}",
-							at: flow.statement,
+							at: flow.refused_at(),
 						}
 					}
 					let parsed = self.template_holes.get((site, expr.clone())) ?? return
@@ -1309,7 +1323,7 @@ impl EmitState {
 				let given = context ?? return
 				throw EmitRefused {
 					message: f"`dsl {name} {{ … }}` with `:name` holes can't take a context, but `{emit_text(world, given)}` was given.",
-					at: flow.statement,
+					at: flow.refused_at(),
 				}
 			}
 			let trimmed: String = content.trim().clone()
@@ -1319,21 +1333,21 @@ impl EmitState {
 		if name != "html" {
 			throw EmitRefused {
 				message: f"`dsl {name} {{ … }}` has no `:name` holes, and `{name}` isn't a language the compiler knows. Add `:name` holes for the parameters, or use `dsl html`.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		if context != null {
 			let given = context ?? return
 			throw EmitRefused {
 				message: f"`dsl html` can't take a context, but `{emit_text(world, given)}` was given.",
-				at: flow.statement,
+				at: flow.refused_at(),
 			}
 		}
 		// The framing whitespace is not markup; the template's own refusals get
 		// the statement's place too.
 		let framed: String = content.trim().clone()
 		let segments = split(framed) catch {
-			throw EmitRefused { message: f"{error}", at: flow.statement }
+			throw EmitRefused { message: f"{error}", at: flow.refused_at() }
 		}
 		// ADR-017 D3. Every hole that escaping cannot make safe, at once.
 		let unsafe_holes = illegal(segments)

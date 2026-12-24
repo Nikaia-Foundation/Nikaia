@@ -135,6 +135,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn lent_to_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given_expr: &Expr, found: &Ty, want: &Ty, takes_a_receiver: bool, written: &str, span: &Span) -> bool {
+        self.a_clone_to_change(world, given_expr);
         if check_reference_written(given_expr) && !takes_a_receiver && !found.is_unknown() {
             let mut under = false;
             for owned in viewed_from_type(found) { if owned.fits(want) || self.fits_through_deref(world, &owned, want) { under = true; } }
