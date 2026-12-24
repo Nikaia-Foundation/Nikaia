@@ -276,8 +276,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `rows=0` is the plain CDCL search), learned clauses minimized unless
 /// `minimize=0` (#4436), symmetries broken within `sym` work (none,
 /// #4448), products of clauses replaced by fresh atoms within `bva` work
-/// (none, #4447), variables eliminated between restarts unless `elim=0`
-/// (#4435); a `c EXPECT: sat` or `unsat` line is held against
+/// (none, #4447), variables eliminated between restarts unless `elim=0`,
+/// and by their gate definitions unless `elim=1` (#4435); a `c EXPECT: sat` or `unsat` line is held against
 /// the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
@@ -288,7 +288,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut minimize = true
 	let mut sym: i64 = 0
 	let mut bva: i64 = 0
-	let mut elim: i64 = 1
+	let mut elim: i64 = 2
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
