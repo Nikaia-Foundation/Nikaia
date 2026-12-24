@@ -1,0 +1,75 @@
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+   |
+help: consider removing the workspace dependency `thiserror`
+
+running 2795 tests
+i...................................................................................... 87/2795
+....................................................................................... 174/2795
+............test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+........................................................................... 261/2795
+....................................................................................... 348/2795
+.................................... 384/2795
+contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources --- FAILED
+....................................................................................... 472/2795
+....................................................................................... 559/2795
+....................................................................................... 646/2795
+....................................................................................... 733/2795
+............................................iii........................................ 820/2795
+.............................ii........................................................ 907/2795
+....................................................................................... 994/2795
+....................................................................................... 1081/2795
+...................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................... 1168/2795
+....................................................................................... 1255/2795
+..................test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+..................................................................... 1342/2795
+..................................................................iiiii................ 1429/2795
+....................................................................................... 1516/2795
+....................................................................................... 1603/2795
+......................................................i................................ 1690/2795
+....................................................................................... 1777/2795
+....................................................................................... 1864/2795
+....................................................................................... 1951/2795
+....................................................................................... 2038/2795
+....................................................................................... 2125/2795
+....................................................................................... 2212/2795
+....................................................................................... 2299/2795
+....................................................................................... 2386/2795
+....................................................................................... 2473/2795
+....................................................................................... 2560/2795
+....................................................................................... 2647/2795
+....................................................................................... 2734/2795
+.............................................................
+failures:
+
+---- contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources stdout ----
+
+thread 'contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources' (18156) panicked at crates/nikaia/tests/it/contracts.rs:745:13:
+assertion `left == right` failed: std.contracts and time.nika disagree about `time::HostInstant::minus`
+  left: FnContract { public: true, twin_of: "", twin: "", rust_signature: "", default_body: false, sync_claim: Asserted, pauses_on: [], pauses_here: "", fails_with: [], throws_from: [], touches: [], touches_known: false, provenance: None, trusted: [], provenance_by: "", trusted_by: "", trusted_below: [], signature: Some(Signature { bounds: [], params: [("self", Named { name: "time::HostInstant", args: [], view: true }), ("span", Named { name: "time::Duration", args: [], view: false })], mutable: [], config: [], result: Some(Named { name: "time::HostInstant", args: [], view: false }), pos_from: [], comptime_params: [] }), borrows: [], returns: "", stores: [], by_value: [], keeps: [], copies_whole: [], copies_run: [], held_whole: [], at_once: [], par_iter: [], os_text: [], mixed: [], mutates: false, touches_a_lock: Undecided, panics: Yes, places: false, reaches: [], threads: Undecided, views: [], sharing: [], maps: [], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: [], throws_sum: [], resumes: [], consumers: [], requires: [], ensures: [], ensures_each: [], inferred: [], from: [], described: false }
+ right: FnContract { public: true, twin_of: "", twin: "", rust_signature: "", default_body: false, sync_claim: Asserted, pauses_on: [], pauses_here: "", fails_with: [], throws_from: [], touches: [], touches_known: true, provenance: None, trusted: [], provenance_by: "", trusted_by: "", trusted_below: [], signature: Some(Signature { bounds: [], params: [("self", Named { name: "time::HostInstant", args: [], view: true }), ("span", Named { name: "time::Duration", args: [], view: false })], mutable: [], config: [], result: Some(Named { name: "time::HostInstant", args: [], view: false }), pos_from: [], comptime_params: [] }), borrows: [], returns: "", stores: [], by_value: [], keeps: [], copies_whole: [], copies_run: [], held_whole: [], at_once: [], par_iter: [], os_text: [], mixed: [], mutates: false, touches_a_lock: Undecided, panics: Yes, places: false, reaches: [], threads: Undecided, views: [], sharing: [], maps: [], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: [], throws_sum: [], resumes: [], consumers: [], requires: [], ensures: [], ensures_each: [], inferred: [], from: [], described: false }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+
+test result: FAILED. 2782 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 440.54s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 989 (ledger 985), overflow 1008 (ledger 1005)
+  build_eval.nika index 12 (ledger 11)
+  ledger_items.nika index 6 (ledger 5)
+  source_place.nika index 2 (ledger 0), overflow 3 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
