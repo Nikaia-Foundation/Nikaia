@@ -1,0 +1,229 @@
+STARTED 12557
+BACKUP 47e13fdf and docs/briefs/sat-search pushed to drive-backup/sat-search
+SKIPPED #4435 waits for #4434
+SKIPPED #4437 waits for #4435
+SKIPPED #4436 waits for #4434
+SKIPPED #4438 waits for #4437
+SKIPPED #4439 waits for #4438, #4435
+SKIPPED #4440 waits for #4436, #4439
+QUEUED #4434 sat-search
+QUEUED-FLAG +#4434
+MERGE skipped before the next issue: develop red at 96d83623
+BINS 47e13fdfc0bb made
+builder done 9aca16de report /home/user/nikaia/docs/briefs/sat-search/issue-4434.md.report.md cost 3.7048568000000004 turns 12
+FOUND issue-4434: Found: Tuning (no decision yet): the length of the later modes is my own choice, round^2 times the ticks of the first focused mode, not take...
+FOUND issue-4434: Found: Regression on one file: `compare --sat --timeout 60 --files target/satcomp/crafted-cec/0876c518e5653369e20fb1ee0bb8db40.cnf` answers ...
+FOUND issue-4434: Found: Rephasing has no local walk (kissat's W) in this run: the cycle is O I B F B, with no figure yet on whether a walk would help. Probe:...
+FILED #4470 issue-4434
+FILED #4471 issue-4434
+FILED #4472 issue-4434
+BACKUP 9aca16de and docs/briefs/sat-search pushed to drive-backup/sat-search
+BACKUP 9aca16de and docs/briefs/sat-search pushed to drive-backup/sat-search
+QUEUED #4436 sat-search
+WATCH the driver 12557 runs: watched
+CLEANUP after the ledgers freed 1314 MB, 53137 MB free: target/ledger-target/fast/incremental 1464 MB, 0 stale sandboxes
+MERGE timing build 52s, round 1 build 1s, lower-std 225s, round 2 build 89s, lower-std 208s, badges 1s, ledgers 232s, total 809s
+MERGE 94d4aaec regenerated crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/fix.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_dimacs.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_sat.rs crates/nikaia-compiler/src/nikaia.proofs benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.proofs packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 94d4aaec pulled 1 commits
+BINS 94d4aaecbc9e made
+builder done ff1d9e90 report /home/user/nikaia/docs/briefs/sat-search/issue-4436.md.report.md cost 3.567716800000001 turns 12
+COMMENT #4074 issue-4436
+BACKUP ff1d9e90 and docs/briefs/sat-search pushed to drive-backup/sat-search
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 53334 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+CLEANUP after the ledgers freed 1181 MB, 53326 MB free: target/ledger-target/fast/incremental 1324 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.proofs packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE c0ae8c23 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests solver_regress
+LOCAL warnings (9 .nika files)
+KNOWN timing 4 s
+SUITE c0ae8c23 short checks green, develop green at 62226c42: pushed
+QUEUED c0ae8c23 on queue/sat-search, 4 reports
+RELEASE ROWS none
+SUITE c0ae8c23 queued for the integration
+BACKUP c0ae8c23 and docs/briefs/sat-search pushed to drive-backup/sat-search
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52985 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 389 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WATCH the driver 12557 has ended: started again
+STARTED 20137
+RESUME c0ae8c23 from drive-backup/sat-search: 0 commits, 0 lane files
+BACKUP c0ae8c23 and docs/briefs/sat-search pushed to drive-backup/sat-search
+QUEUED #4435 sat-search
+QUEUED #4471 sat-search
+QUEUED #4472 sat-search
+QUEUED-FLAG +#4435
+QUEUED-FLAG +#4471
+QUEUED-FLAG +#4472
+BINS c0ae8c232eab made
+builder done c0ae8c23 report /home/user/nikaia/docs/briefs/sat-search/issue-4435.md.report.md cost 0.22520800000000002 turns 5
+FOUND issue-4435: Found: #4435 says "After #4434"; #4434 is open (prompt state), its fix commit "solver-research: the SAT search's two modes on the SAT Compet...
+FILED #4486 issue-4435
+BACKUP c0ae8c23 and docs/briefs/sat-search pushed to drive-backup/sat-search
+BACKUP c0ae8c23 and docs/briefs/sat-search pushed to drive-backup/sat-search
+DROPPED #4435 waits for #4486
+QUEUED #4470 sat-search
+QUEUED-FLAG +#4470
+builder done 2b6a279d report /home/user/nikaia/docs/briefs/sat-search/issue-4471.md.report.md cost 1.1984184 turns 36
+COMMENT #4434 issue-4471
+BACKUP 2b6a279d and docs/briefs/sat-search pushed to drive-backup/sat-search
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52369 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 389 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 0 MB, 52361 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 2b6a279d short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests solver_regress
+LOCAL warnings (9 .nika files)
+KNOWN timing 3 s
+SUITE 2b6a279d short checks green, develop green at 62226c42: pushed
+QUEUED 2b6a279d on queue/sat-search, 5 reports
+RELEASE ROWS none
+SUITE 2b6a279d queued for the integration
+BACKUP 2b6a279d and docs/briefs/sat-search pushed to drive-backup/sat-search
+QUEUED #4487 sat-search
+QUEUED-FLAG +#4470
+QUEUED-FLAG +#4487
+BINS 2b6a279df092 made
+builder done 2b6a279d report /home/user/nikaia/docs/briefs/sat-search/issue-4472.md.report.md cost 0.515373 turns 12
+COMMENT #4472 issue-4472
+BACKUP 2b6a279d and docs/briefs/sat-search pushed to drive-backup/sat-search
+BACKUP 2b6a279d and docs/briefs/sat-search pushed to drive-backup/sat-search
+QUEUED #4435 sat-search
+QUEUED-FLAG +#4470
+QUEUED-FLAG +#4435
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52843 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 389 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1283 MB, 52687 MB free: target/ledger-target/fast/incremental 1434 MB, 0 stale sandboxes
+MERGE timing build 229s, round 1 build 0s, lower-std 197s, round 2 build 85s, lower-std 181s, badges 1s, ledgers 220s, total 915s
+MERGE e14d3566 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs packages/logic/nikaia.lock packages/logic/rod/nikaia.lock
+MERGE e14d3566 pulled 27 commits
+CLEANUP after the ledgers freed 1182 MB, 52673 MB free: target/ledger-target/fast/incremental 1325 MB, 0 stale sandboxes
+MERGE e14d3566 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests solver_regress
+LOCAL warnings (9 .nika files)
+KNOWN timing 2 s
+MERGE 6235e619 pulled 1 commits
+MERGE 6235e619 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests each_run_bundle_names_a_library_of_its_own
+SUITE 6235e619 short checks green, develop pending at e8db54c9: pushed
+QUEUED 6235e619 on queue/sat-search, 5 reports
+RELEASE ROWS none
+SUITE 6235e619 queued for the integration
+ESCALATE CUT issue-4472.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 5bb22f309)
+WAKE CUT read=docs/briefs/sat-search/issue-4472.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4472.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 5bb22f309)
+WATCH the driver 20137 has ended: started again
+STARTED 20924
+RESUME 2b6a279d from drive-backup/sat-search: 0 commits, 5 lane files
+BACKUP 6235e619 and docs/briefs/sat-search pushed to drive-backup/sat-search
+QUEUED #4496 sat-search
+QUEUED-FLAG +#4496
+BINS 6235e6193267 made
+WATCH the driver 20924 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 5bb22f309)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 5bb22f309)
+WATCH the driver 20924 has ended: started again
+STARTED 14829
+RESUME 6235e619 from drive-backup/sat-search: 0 commits, 0 lane files
+BACKUP 6235e619 and docs/briefs/sat-search pushed to drive-backup/sat-search
+CLEANUP after the ledgers freed 1289 MB, 50769 MB free: target/ledger-target/fast/incremental 1439 MB, 2 stale sandboxes
+MERGE timing build 422s, round 1 build 1s, lower-std 245s, badges 1s, ledgers 233s, total 903s
+MERGE 589436b8 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 589436b8 pulled 10 commits
+BINS 589436b81a0e made
+builder done b903dcde report /home/user/nikaia/docs/briefs/sat-search/issue-4470.md.report.md cost 0.786655 turns 6
+BACKUP b903dcde and docs/briefs/sat-search pushed to drive-backup/sat-search
+BACKUP b903dcde and docs/briefs/sat-search pushed to drive-backup/sat-search
+CLEANUP after the ledgers freed 1184 MB, 49105 MB free: target/ledger-target/fast/incremental 1328 MB, 0 stale sandboxes
+MERGE timing build 254s, round 1 build 0s, lower-std 327s, badges 1s, ledgers 304s, total 889s
+MERGE 4a8944e6 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs packages/logic/nikaia.lock packages/logic/rod/nikaia.lock
+MERGE 4a8944e6 pulled 39 commits
+RESTART drive: the merge brought scripts/drive.nika
+RESUME b903dcde from drive-backup/sat-search: 0 commits, 0 lane files
+BACKUP 4a8944e6 and docs/briefs/sat-search pushed to drive-backup/sat-search
+BINS 4a8944e6bc1b made
+WATCH the driver 14829 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika f59f63014)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika f59f63014)
+WATCH the driver 14829 has ended: started again
+STARTED 8472
+RESUME 4a8944e6 from drive-backup/sat-search: 0 commits, 0 lane files
+BACKUP 4a8944e6 and docs/briefs/sat-search pushed to drive-backup/sat-search
+QUEUED-FLAG +#4435
+QUEUED-FLAG +#4496
+CLEANUP after the ledgers freed 1289 MB, 47990 MB free: target/ledger-target/fast/incremental 1441 MB, 0 stale sandboxes
+MERGE timing build 305s, round 1 build 0s, lower-std 315s, badges 1s, ledgers 264s, total 887s
+MERGE 324b1f9a re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 324b1f9a pulled 48 commits
+BINS 324b1f9a7869 made
+ESCALATE drive: refused: docs/briefs/sat-search/ESCALATE exists (drive.nika f59f63014)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: refused: docs/briefs/sat-search/ESCALATE exists (drive.nika f59f63014)
+WATCH the driver 8472 has ended: started again
+STARTED 5485
+RESUME 4a8944e6 from drive-backup/sat-search: 0 commits, 0 lane files
+BACKUP 324b1f9a and docs/briefs/sat-search pushed to drive-backup/sat-search
+MERGE 50199868 pulled 1 commits
+BINS 50199868f211 made
+builder done f373d468 report /home/user/nikaia/docs/briefs/sat-search/issue-4487.md.report.md cost 2.041274200000001 turns 60
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: pinned (docs/briefs/sat-search/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push (PIN f0fa18f5 kept); agents run with target/pin/sat-search first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with target/pin/sat-search/nikaia alone by nikaia test in packages/logic and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin docs/briefs/sat-search renews the pin, --handover docs/briefs/sat-search runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4435/comments -F body=@<Brief queued: issue-4435, the brief, the footer>; write /home/user/Nikaia/docs/briefs/sat-search/issue-4435.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4435/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/sat-search/issue-4435.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/sat-search/issue-4435.md --dir docs/briefs/sat-search
+would run: append <date> issue-4435 <seconds from /home/user/Nikaia/docs/briefs/sat-search/issue-4435.md.posted to its run.json, else duration_ms> to docs/briefs/sat-search/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4435>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4435
+would run: append /home/user/Nikaia/docs/briefs/sat-search/issue-4435.md to docs/briefs/sat-search/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+STARTED 7188
+STOP-HOOK start 2026-12-24T10:21:16Z: already empty in /root
+STOP-HOOK watch 2026-12-24T10:21:16Z: emptied in /root, written 1350 s ago, container up 1352 s
+RESUME f373d468 from drive-backup/sat-search: 0 commits, 5 lane files
+BACKUP f0fa18f5 and docs/briefs/sat-search pushed to drive-backup/sat-search
+SKIPPED #4487 fixed on develop
+QUEUED-FLAG +#4435
+QUEUED-FLAG +#4496
+PIN f0fa18f5 kept before the next issue
+BINS f0fa18f51d38 made
+ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika 098c61b976)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika 098c61b976)
+WATCH the driver 7188 ended with the container (uptime 197 s, its pid file 7284 s old): started again
+STARTED 21893
+STOP-HOOK start 2026-12-24T12:22:40Z: already empty in /root
+STOP-HOOK watch 2026-12-24T12:22:40Z: emptied in /root, written 196 s ago, container up 197 s
+RESUME f0fa18f5 from drive-backup/sat-search: 0 commits, 0 lane files
+BACKUP fa41946d and docs/briefs/sat-search pushed to drive-backup/sat-search
+SKIPPED #4995 waits for #4731
+QUEUED-FLAG +#4432
+PIN f0fa18f5 kept before the next issue
+BINS fa41946d2e16 made
+WATCH the driver 21893 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 098c61b976)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 098c61b976)
+WATCH the driver 21893 has ended: started again
+STARTED 11778
+STOP-HOOK start 2026-12-24T16:29:29Z: already empty in /root
+RESUME fa41946d from drive-backup/sat-search: 0 commits, 0 lane files
