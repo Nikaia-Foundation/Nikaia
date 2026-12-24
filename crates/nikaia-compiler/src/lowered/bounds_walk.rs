@@ -657,7 +657,7 @@ pub(crate) fn bounding_pass<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
         let range = *range;
         if !walk.shape.bound.contains(nikaia_std::index::as_text(&name)) { bounding_bounded(walk, &mut facts, &length_of(name), &range); }
     }
-    bounding_heights_given(walk, args, context, words);
+    bounding_heights_given(walk, &mut facts, args, context, words);
     bounding_derived_entry(walk, &mut facts, args, body, context);
     for name in walk.return_assumed.copy_owned() { bounding_at_least_zero(walk, &mut facts, &name); }
     rules_span_moves(walk, body, words);
