@@ -23,7 +23,8 @@
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
 //   to the second highest level of the learned clause, VSIDS activity in a
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
-//   (Luby restarts in large units, target phases, rephasing) taking turns.
+//   (Luby restarts in large units, target phases, rephasing, one kind of it
+//   the local walk of `sv_probsat.nika`) taking turns.
 // * **The clause database** is reduced by glue (the number of decision
 //   levels of a learned clause, at its learning): at a restart once enough
 //   conflicts passed, half of the learned clauses of glue above two go, the
@@ -205,6 +206,8 @@ pub struct SvSat {
 	pub pb: SvPb,
 	/// Inprocessing between restarts (`sv_inproc.nika`, #4435).
 	pub inproc: SvInproc,
+	/// The local walk of the rephasing cycle (`sv_probsat.nika`, #4496).
+	pub walk: SvProbsat,
 }
 
 /// How many reasons deep a minimization walk goes before it keeps the
@@ -331,6 +334,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		gauss: sv_gauss(),
 		pb: sv_pb(),
 		inproc: sv_inproc(),
+		walk: sv_probsat(),
 	}
 	let mut v: u32 = 0
 	while v < vars {
@@ -1231,16 +1235,27 @@ impl SvSat {
 	}
 
 	/// Resets the saved phases, cycling original (all false), inverted
-	/// (all true), best, flipped (each saved phase negated), best; the
-	/// targets start from them, the target and the best trail anew. The
-	/// local walk of kissat's cycle is left out.
-	fn rephase(ref mut self) {
-		let kind = self.stats.rephases % 5
+	/// (all true), best, walk (the local walk, `sv_probsat.nika`), flipped
+	/// (each saved phase negated), best, walk; without the walk, original,
+	/// inverted, best, flipped, best. The targets start from them, the
+	/// target and the best trail anew.
+	fn rephase(ref mut self) sync {
+		let cycle: Vec[scalar] = if self.walk.effort > 0 {
+			['O', 'I', 'B', 'W', 'F', 'B', 'W']
+		} else {
+			['O', 'I', 'B', 'F', 'B']
+		}
+		let kind = cycle[self.stats.rephases % cycle.len()]
+		if kind == 'W' {
+			self.probsat_walk()
+		}
 		for v in 0..<self.phase.len() {
-			let p = if kind == 0 { false } else if kind == 1 { true } else if kind == 3 {
+			let p = if kind == 'O' { false } else if kind == 'I' { true } else if kind == 'F' {
 				!self.phase[v]
-			} else {
+			} else if kind == 'B' {
 				self.best[v]
+			} else {
+				self.phase[v]
 			}
 			self.phase[v] = p
 			self.target[v] = p
@@ -2000,21 +2015,46 @@ test "the stable mode decides by the target phase" {
 	assert(focused.contains(sv_sat_test_neg(0)))
 }
 
-test "rephasing cycles original, inverted, best, flipped, best" {
+// The phases `n` rephasings set, one text each, `?` where the target is
+// another.
+fn sv_sat_test_rephase(mut s: SvSat, n: i64) -> String {
+	let mut seen: Vec[String] = []
+	for _ in 0..<n {
+		s.rephase()
+		let mut text = ""
+		for v in 0..<4 {
+			let p = s.phase[v]
+			text = text + if s.target[v] != p { "?" } else if p { "1" } else { "0" }
+		}
+		seen.push(text)
+	}
+	return seen.join(" ")
+}
+
+test "rephasing cycles original, inverted, best, walk, flipped, best, walk" {
+	// The best phases 1010 leave -x0 | -x2 | x1 false; the walk mends it.
+	let q = sv_sat_test_query(4, [
+		[sv_sat_test_neg(0), sv_sat_test_neg(2), sv_sat_test_pos(1)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
+		[sv_sat_test_pos(0), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(2), sv_sat_test_pos(3)],
+		[sv_sat_test_pos(2), sv_sat_test_neg(1)],
+	])
+	let mut s = sv_sat_of(q) ?? return
+	s.walk.effort = 50
+	s.best = [true, false, true, false]
+	s.phase = [true, true, false, false]
+	let seen = sv_sat_test_rephase(s, 8)
+	assert(seen == "0000 1111 1010 1110 0001 1010 1110 0000")
+	assert(s.stats.rephases == 8 && s.next_rephase == 9000 && s.walk.walks == 2)
+}
+
+test "rephasing without the walk cycles original, inverted, best, flipped, best" {
 	let q = sv_sat_test_query(4, [])
 	let mut s = sv_sat_of(q) ?? return
 	s.best = [true, false, true, false]
 	s.phase = [true, true, false, false]
-	let mut seen: Vec[String] = []
-	for _ in 0..<5 {
-		s.rephase()
-		let mut text = ""
-		for v in 0..<4 {
-			assert(s.target[v] == s.phase[v])
-			text = text + if s.phase[v] { "1" } else { "0" }
-		}
-		seen.push(text)
-	}
-	assert(seen.join(" ") == "0000 1111 1010 0101 1010")
-	assert(s.stats.rephases == 5 && s.next_rephase == 6000)
+	let seen = sv_sat_test_rephase(s, 5)
+	assert(seen == "0000 1111 1010 0101 1010")
+	assert(s.stats.rephases == 5 && s.next_rephase == 6000 && s.walk.walks == 0)
 }

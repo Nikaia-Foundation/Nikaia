@@ -266,7 +266,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N]`
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N,elim=N,walk=N]`
 /// (ADR-solver-xor-v1): a DIMACS CNF file with XOR lines, solved by the
 /// SAT core with its XORs and those of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
@@ -277,7 +277,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `minimize=0` (#4436), symmetries broken within `sym` work (none,
 /// #4448), products of clauses replaced by fresh atoms within `bva` work
 /// (none, #4447), variables eliminated between restarts unless `elim=0`,
-/// and by their gate definitions unless `elim=1` (#4435); a
+/// and by their gate definitions unless `elim=1` (#4435), and the local
+/// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496); a
 /// `c EXPECT: sat` or `unsat` line is held against the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
@@ -289,6 +290,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut sym: i64 = 0
 	let mut bva: i64 = 0
 	let mut elim: i64 = 2
+	let mut walk: i64 = 0
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -313,6 +315,8 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 				bva = value
 			} else if name == "elim" {
 				elim = value
+			} else if name == "walk" {
+				walk = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -336,6 +340,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 		sym,
 		bva,
 		elim,
+		walk,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")

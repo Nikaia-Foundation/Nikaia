@@ -1,0 +1,4 @@
+random 3-SAT 250/1050 seed 2, walk=50: sat, walks 1, improved 1, flips 3079, steps 197144, false clauses left 0
+random 3-SAT 250/1050 seed 2, walk=0: sat, no walk
+random 3-SAT 220/1000 seed 1, walk=50: unsat, walks 1, improved 1, flips 7953, steps 500043, false clauses left 1
+random 3-SAT 220/1000 seed 1, walk=0: unsat, no walk

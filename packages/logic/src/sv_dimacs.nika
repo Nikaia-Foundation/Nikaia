@@ -165,14 +165,29 @@ pub fn sv_dimacs_line_limited(
 	steps: i64,
 	stats: bool,
 ) -> String sync {
-	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 2, stats)
+	return sv_dimacs_line_set(
+		source,
+		budget,
+		max_rows,
+		gather,
+		concat,
+		steps,
+		true,
+		0,
+		0,
+		2,
+		0,
+		stats,
+	)
 }
 
 /// `sv_dimacs_line_limited` with learned-clause minimization on or off
 /// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
 /// #4448) and products of clauses replaced by fresh atoms within `bva`
 /// work (`0`: none, #4447) and variables eliminated between restarts
-/// (`elim`, `0`: none, `1`: without their gate definitions, #4435).
+/// (`elim`, `0`: none, `1`: without their gate definitions, #4435) and the
+/// local walk given `walk` per mille of the search's propagations (`0`: no
+/// walk, #4496).
 pub fn sv_dimacs_line_set(
 	source: String,
 	budget: i64,
@@ -184,6 +199,7 @@ pub fn sv_dimacs_line_set(
 	sym: i64,
 	bva: i64,
 	elim: i64,
+	walk: i64,
 	stats: bool,
 ) -> String sync {
 	let query = match sv_dimacs_read(source) {
@@ -195,6 +211,7 @@ pub fn sv_dimacs_line_set(
 	s.book.log.limit = steps
 	s.minimize = minimize
 	s.inproc.elim = elim
+	s.walk.effort = walk
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -227,6 +244,10 @@ pub fn sv_dimacs_line_set(
 		if s.inproc.eliminated > 0 {
 			out = out
 				+ f"; variables eliminated {s.inproc.eliminated}, by a gate {s.inproc.gates}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
+		}
+		if s.walk.walks > 0 {
+			out = out
+				+ f"; walks {s.walk.walks}, improved {s.walk.improved}, flips {s.walk.flips}, steps {s.walk.steps}, false clauses left {s.walk.least}"
 		}
 		if g.switched_off > 0 {
 			out = out
