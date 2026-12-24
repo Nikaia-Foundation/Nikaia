@@ -1,0 +1,362 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/workgate.nika
+WORK tests/language/src/file_paths.nika walks 12 6 asks 0 0 worst file_paths_owned 1
+WORK tests/language/src/fixed_size_array.nika walks 4 2 asks 12 6 worst fixed_size_array_scaled 1
+WORK tests/language/src/foreign_declarations.nika walks 4 0 asks 0 0 worst test 2
+WORK tests/language/src/four_words_freed.nika walks 2 0 asks 2 0 worst test 1
+WORK tests/language/src/from_is_a_name.nika walks 4 2 asks 4 4 worst from_is_a_name_step 1
+WORK tests/language/src/function_types.nika walks 65 36 asks 4 6 worst test 7
+WORK tests/language/src/handed_over.nika walks 162 72 asks 38 4 worst test 10
+WORK tests/language/src/indexing.nika walks 36 0 asks 42 0 worst test 3
+WORK tests/language/src/integer_widening.nika walks 186 54 asks 80 38 worst test 8
+WORK tests/language/src/joining.nika walks 52 36 asks 2 2 worst joining_match_on_the_block 5
+WORK tests/language/src/jump_guards.nika walks 41 20 asks 4 0 worst test 5
+WORK tests/language/src/jumps.nika walks 104 24 asks 74 20 worst jumps_read_them 8
+WORK tests/language/src/kept_copies.nika walks 14 8 asks 0 0 worst tail 1
+WORK tests/language/src/kept_functions.nika walks 32 14 asks 2 2 worst test 2
+WORK tests/language/src/lent_arguments.nika walks 64 48 asks 60 62 worst lent_arguments_add 6
+WORK tests/language/src/list_operators.nika walks 8 0 asks 14 0 worst test 3
+WORK tests/language/src/list_patterns.nika walks 46 20 asks 8 18 worst list_patterns_firsts 6
+WORK tests/language/src/literals.nika walks 6 0 asks 2 0 worst test 3
+WORK tests/language/src/lowering_costs.nika walks 44 8 asks 50 14 worst test 16
+WORK tests/language/src/map_reads.nika walks 114 18 asks 106 22 worst test 10
+WORK tests/language/src/match_views.nika walks 102 6 asks 26 0 worst test 24
+WORK tests/language/src/mixed_arms.nika walks 22 14 asks 32 8 worst mixed_arms_block_null 3
+WORK tests/language/src/mut_bindings.nika walks 10 4 asks 2 2 worst mut_bindings_fill 1
+WORK tests/language/src/nullable.nika walks 274 368 asks 108 104 worst test 17
+WORK tests/language/src/number_methods.nika walks 18 14 asks 2 4 worst number_methods_calc 3
+WORK tests/language/src/numbers_by_use.nika walks 53 16 asks 86 42 worst test 16
+WORK tests/language/src/overflow.nika walks 45 24 asks 8 2 worst test 4
+WORK tests/language/src/parallel_walks.nika walks 26 2 asks 20 0 worst test 10
+WORK tests/language/src/pausing_lambdas.nika walks 55 10 asks 18 2 worst test 7
+WORK tests/language/src/racing.nika walks 18 10 asks 0 0 worst RacingTimeout.message 2
+WORK tests/language/src/reader_shapes.nika walks 74 12 asks 18 6 worst test 13
+WORK tests/language/src/recursive_types.nika walks 62 32 asks 2 0 worst test 10
+WORK tests/language/src/reflection.nika walks 7 6 asks 0 0 worst reflection_describe 3
+WORK tests/language/src/reserved_below.nika walks 2 0 asks 0 0 worst test 1
+WORK tests/language/src/returns.nika walks 26 20 asks 6 0 worst returns_announce 3
+WORK tests/language/src/self_hosting.nika walks 126 66 asks 381 682 worst test 17
+WORK tests/language/src/sequence_shapes.nika walks 92 10 asks 30 4 worst test 15
+WORK tests/language/src/shadowed_callee.nika walks 6 4 asks 4 4 worst shadowed_callee_twice 1
+WORK tests/language/src/shape_bounds.nika walks 6 4 asks 0 0 worst shape_bounds_describe 1
+WORK tests/language/src/shared.nika walks 43 24 asks 10 8 worst shared_bump 3
+WORK tests/language/src/std_bounds.nika walks 28 20 asks 0 0 worst BoundsPoint.compare 5
+WORK tests/language/src/stored_views.nika walks 28 20 asks 0 0 worst StoredViewsLabel. 1
+WORK tests/language/src/supervision.nika walks 39 24 asks 0 0 worst supervision_flaky_after 3
+WORK tests/language/src/sync_of_a_lambda.nika walks 27 18 asks 0 0 worst sync_of_a_lambda_firsts 3
+WORK tests/language/src/task_panics.nika walks 12 4 asks 0 0 worst task_panics_checked 2
+WORK tests/language/src/tasks.nika walks 8 2 asks 2 2 worst tasks_work 1
+WORK tests/language/src/tether_keep.nika walks 48 44 asks 18 22 worst tether_keep_pieces 13
+WORK tests/language/src/text_literals.nika walks 50 30 asks 20 4 worst text_literals_branches 5
+WORK tests/language/src/text_tiers.nika walks 2 0 asks 0 0 worst test 1
+WORK tests/language/src/traits.nika walks 24 14 asks 0 0 worst test 2
+WORK tests/language/src/tuple_let.nika walks 30 2 asks 0 0 worst test 14
+WORK tests/language/src/update_doors.nika walks 12 2 asks 0 0 worst update_doors_button_of 1
+WORK tests/language/src/views_across_files.nika walks 6 4 asks 0 0 worst views_across_first 2
+WORK tests/language/src/views_handed_back.nika walks 30 16 asks 4 0 worst views_handed_back_first 2
+WORK tests/language/src/views_kept.nika walks 34 26 asks 14 42 worst ViewsKeptShape.missing 6
+WORK tests/language/src/with_copy.nika walks 6 0 asks 0 0 worst test 1
+WORK tests/language/src/witness_door.nika walks 24 0 asks 2 0 worst test 9
+WORK tests/language/src/word_locks.nika walks 6 4 asks 0 0 worst word_locks_bump 1
+WORK tests/page-examples/src/main.nika walks 316 174 asks 281 256 worst fenced 36
+Work: red packages/logic/src/sv_fast.nika packages/logic/src/sv_num.nika packages/logic/src/sv_pre.nika packages/logic/src/sv_row.nika
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+5ae7d964d6 ledgers: packages/logic drops a walk entry a build no longer writes
+0b44e2752e compiler, tests: check_boxes re-lowered, and drive_found_cut lends the repository path (NK1350)
+f8f5af56b5 check_boxes: hand the name to binding without a clone (NK1350)
+aabc575470 tests/specification: two new lowered blocks of the light page compile
+f055c34d96 tests/specification: the report follows the pages batch H changed
+3a146cd4e8 tests/compiler: four pinned warnings follow what develop changed
+3a9bec3dc8 docs: check --bounds of packages/logic before and after the kept site answers
+61d00c5835 ledgers: regenerate for the tree under test
+063b801a6d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9938c6a747 Bounds measure: check --bounds scripts/drive.nika counted before and after #4044's walk changes
+702aaa236e logic-sound compiles again: SvQuery.apps is public, and the claims that reach a sort by key are bound before their assert
+0b49b24cd7 Merge fixes: prover_parameter_path takes develop's valued, bp_none sets work, the goalless ReturnsWalked carries the prover's fields; roadmap cites the live ADRs; re-lowered
+b19050b209 tests, drive: process::run calls merged from the prover, prio and registry lanes moved to process::command (ADR-process-command-v1 D6)
+197883b5c1 Merge branch 'red/prio' into red/batchH
+b118a4ab34 Merge origin/queue/prover into red/batchH, walk version 34.0
+6b3e0d6380 Merge remote-tracking branch 'origin/queue/fannkuch' into red/batchH
+067c4af2a7 Merge remote-tracking branch 'origin/queue/registry' into red/prio
+c0caf2517e Merge remote-tracking branch 'origin/queue/quick' into red/batchH
+c7e5e75794 Merge remote-tracking branch 'origin/queue/bugs-2' into red/batchH
+a03c09d835 Merge remote-tracking branch 'origin/queue/turn-drop' into red/batchH
+931aa14aaf Merge remote-tracking branch 'origin/queue/prover-2' into red/batchH
+cd8d6c03d5 Merge remote-tracking branch 'origin/queue/meta' into red/batchH
+a8497f7b2f Merge remote-tracking branch 'origin/queue/memory-gaps' into red/batchH
+af68f05bd1 Merge remote-tracking branch 'origin/queue/bugs-3' into red/batchH
+2336eb4d03 Merge remote-tracking branch 'origin/queue/landing-round' into red/batchH
+dd6e34e57b Merge remote-tracking branch 'origin/queue/stop-hook' into red/batchH
+419f3ec653 Merge remote-tracking branch 'origin/queue/nik-anim' into red/batchH
+747467a30c Merge remote-tracking branch 'origin/queue/memory-bench' into red/batchH
+15061459a7 Merge remote-tracking branch 'origin/queue/driver-founds' into red/batchH
+3d79ac25fa Merge remote-tracking branch 'origin/queue/website-roadmap' into red/batchH
+b650719b43 Merge remote-tracking branch 'origin/queue/clash-check' into red/batchH
+9893dde553 Merge remote-tracking branch 'origin/red/batchF' into red/batchH
+59ec09e22f tests: known defect, a parameter read through `?.` counts as kept
+2f34ca1cef ADR-tail-calls-v1: a function that calls itself last, or inside the value it returns, runs as a loop
+84228a7aaf benches/memory: nine memory programs against tuned Rust, Koka and Lean
+979f555baf compiler: a boxed child passed through a rebuilt node keeps its box
+56a00c89cc ADR-recursive-drop-v1: the deep one-sided tree is its own study
+e2be76adb6 ADR-recursive-drop-v1: free a recursive value at once, walk only what is left
+7411a937b7 ADR-views-v5 D37: a value pushed onto a list is read where it landed
+bbf723cfc6 ADR-views-v5 D36: a function that rebuilds a lent argument has an owned version
+7bf9c86021 task-block: the lock file names the winnow-grammar commit Cargo.toml pins
+2e29ee569f ADR-recursive-drop-v1: a recursive type's cleanup walks without recursion
+fd324238b4 task-block: a list's extend takes std's path only for elements that can vectorize
+04c986a43b drive: the short check counts the two x86-64-v3 rows of the perf gate when the compiler or std changed
+9b632a3b46 docs: memory-model gaps study against Perceus/Koka, Lean 4, Swift, Rust
+53bfda55aa task-block: a collect pushes item by item again, so the 1brc program costs what it did
+483b934de4 perfgate: a nikaia line names its CPU level, and fannkuch-redux and reverse-complement are counted at x86-64-v3
+59a127c050 website: Nik is rigged and plays five clips
+5871006a04 website: the three.js bundle adds the animation mixer and the meshopt decoder
+1fc27174ac Website and docs: Experimental, built in the open, in place of pre-alpha
+07b2019480 drive: a green step is not run again while nothing it may have read changed
+aa1f74c57e drive: the cache limit of its compiler runs follows the free disk
+72632e5fb4 Tests: a fieldless attribute, and a comptime in a function that calls a function
+5f0d69d64e ADR-source-place-v1: meta::here() and meta::package(); ADR-option-default-v1 follows ADR-318
+318563fd00 ledgers: packages/logic takes the book a second build settles on
+ad50042675 Website: the figures and states of 0.0.1801
+7ea8811f59 Roadmap page: cite ADR-grammar-syntax-v1, not the archived ADR-339
+ff2e1c9cce Roadmap page: the state of 0.0.1801, done / being built now / next
+2de93955c6 tests: a read after a shrink stays checked, not shown false, in the early-return test
+687d9a8a8c drive: a compiler test that timed out runs once more alone, beside other reds too
+4a6e3597c4 ledgers: regenerate for the tree under test
+eb7ee327d9 pre-push: the compiler runs keep the caller's cache limit
+e953a8d58e fannkuch-redux: speed.nika splits by the two highest counts, n (n-1) blocks handed out one at a time
+6f73ebfc04 simd: a compare's mask is copied whole again, so a select by it is one blend
+aa345fecdb The invariant past a loop is tried in full while walks are cheap
+f6559158a4 prover: the nearest facts' search and the loop equations guard the values they index and add
+22371256d9 tests: hint::here of a float adds no instruction, counted against the same function without it
+290e924986 The C boundary's two new counts are proved, so the unproved ledger falls
+a3e5f3951d Batch F: relower after merging batch E
+11122d70c7 ADR-process-command-v1 cites ADR-http-v1 D1, the live record of the archived ADR-289 D2
+20cd485b30 Merge remote-tracking branch 'origin/red/batchE' into red/batchF
+56e182a11a Batch F: the views field read_by_free lives on the package; relower after the merges
+1fbebcacdd supervisor: the registry lane in the Lanes list
+a739bc0790 Merge origin/develop into the fannkuch lane: WALK_VERSION takes develop's 12.1, simd's compare keeps the lane's const one-register choice with develop's mask_of, lowered files re-lowered
+da9201d805 A refusal with no position is shown as its message, not a panic
+14db73f281 queue: regenerate the generated files after the merge of red/next
+67287b8b2a tests: the raw-sink help's recording names process::command, as its program does
+3e8fea05e9 Merge origin/develop into the prover-2 lane
+b042475c13 driver: a Found gets the label of the lane that found it and runs first there
+28f0fbd43e ledgers: regenerate for the tree under test
+9b74f536d8 ADR-collections-v4 D35: plain items collected into a `C[T]?` build the `C[T]`
+6f1ff7659c tests: a known defect, a list of argument lists from outside at process::command
+000664caf1 docs: the index of the archived records stands in the order of the names
+51e7c93094 Merge red/batchE (b75fad090e) into queue/clash-check
+42d110f57b perf.baseline: record check.drive's output of the merged drive.nika
+d8b9842f0c A value with a part taken out is not bound again
+0f2c624d07 tests: the process calls merged from the batch queues use process::command (ADR-process-command-v1)
+0f1e9bc0d8 drive: drive.log says when the stop hook was found and emptied; its rules leave the docs
+755676b7fa Merge remote-tracking branch 'origin/queue/turn-drop' into red/batchF
+c5adafa377 Merge remote-tracking branch 'origin/queue/quick' into red/batchF
+5a58a3c416 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9a91d4d9b8 tests: the proof book of a dependency holds a question the cheap tier leaves open
+cad6e9288e Merge remote-tracking branch 'origin/queue/performance' into red/batchF
+a00f5b4c2a Merge remote-tracking branch 'origin/queue/library' into red/batchF
+2448b42ff1 prover: many lists of one length do not fill the facts of a question, and an uncalled method's conditions are not read
+b97ef9682a Merge origin/queue/fannkuch into red/batchF
+9d19c47bd0 scripts, tests: process::command(...).run() in the merged clash-check scripts and a bugs-3 probe (ADR-process-command-v1)
+172d521517 Merge origin/queue/http into red/batchF
+a2eb301af8 Merge remote-tracking branch 'origin/queue/stop-hook' into red/batchF
+e5802d56c2 Merge remote-tracking branch 'origin/queue/clash-check' into red/batchF
+3c4af1913c The walk past a loop guards the statement it reads
+61690d434f Merge remote-tracking branch 'origin/queue/prover-2' into red/batchF
+cf4c828de4 Merge remote-tracking branch 'origin/queue/bugs-3' into red/batchF
+fe16630d18 Merge branch 'develop' into red/batchF
+b52e9236b8 `x = xs.iter().collect()` builds the set, map or text its place holds
+29d705e976 ledgers: regenerate for the tree under test
+4305f07880 docs: the code table and the ADR index hold one line per entry, in order
+8287b9d3fc Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+305c9aa434 Merge origin/develop into develop: lowered files re-lowered, check.drive and check.gate digests recorded
+ec3cf8d2a7 drive: --watch empties the stop hook at every check, not only a driver's start
+5f834fba5a tests: a handler reads the message of its parameter of code's failure and passes it on
+9027c5e836 queue_clash.nika: which lanes' queues clash with each other, before the red lane merges them
+de29c58977 badges: regenerate for the tree under test
+ee1a0302f3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue-priority
+4cd9255c58 Merge origin/develop into queue/priority
+1847f9dcc3 docs: the stop hook is answered with a single dot and never reported to the owner
+05433c7798 check, emit: throw error passes several errors on to the catch around it, and a pausing par_iter for_each fails with every failure
+227aeadb20 tests: known defects, several errors passed on to a catch, a pausing for_each that fails, an error with a view
+9388474477 emit: a throw in a lambda handed to a step fails in the lambda's own channel, with its site
+9a16b82723 tests: known defect, a throw in a lambda handed to a sequence's step
+062b444b13 ledgers: regenerate for the tree under test
+9bda238540 Regenerate the lowered index, the proof books and the lock files on red/next
+4c230f9790 tests: a method's error read in its catch, a parameter's failure passed on, a claim against null
+a42e72a39f tests: a stale entry a worker searched again is written
+618d59989e ledgers: regenerate for the tree under test
+6d83444b68 bounds: walk version 12.1
+92b8ef0726 throws: a method's parameter of code is a place, and its ledger says from(p)
+66408714b0 emit: a method's failure is caught and handed on in its own channel
+f4f371d3f3 tests: known defects, a method's failure channel and its parameter of code
+62967ecb19 Regenerate the lowered index and the proof book on red/next
+c7c1d4344d emit: a handler passes a function value's failure on into a sum
+464a162ab4 tests: known defect, a handler passes a function value's failure on into a sum
+54d7b47e84 perfgate: a counted command sees a fixed few environment variables, not the container's
+8ba91a65ee buffers: a shed path is pushed in place, not onto a copy of its list
+5b78e2318b emit: a method call is lowered apart from the other forms, so a long chain fits the default stack
+b99368a12e A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+f30a147e43 ADR-297 D7, ADR-346 D3: main's error is printed before an expired deadline; a failing call detaches a bound task (#4590, #4591)
+db185299f7 http::serve takes a bound listener, and net_tls_round_trip binds before its clients start
+cb8ec0f765 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+02b82dc6a2 Merge origin/red/next into queue/bugs-3
+22f2499935 measuring: when a time ratio may be published, a ratio a round over 15 rounds, its spread, three runs an hour apart (owner, 2026-12-23)
+d2350fd4b3 ledgers: packages/logic takes the book a second build settles on
+33d5461aa0 Merge commit '371a947fec06470aa80066f84112105a71e9ef7b' into HEAD
+371a947fec prover: a found rule is asked for where self is handed on, and a write through an element counts
+1f5f1473d7 ledgers: regenerate for the tree under test
+1fc888e6cb Merge develop (0.0.1801) into the prover lane
+1cc7326a0a ledgers: regenerate for the tree under test
+ee22db78a3 ledgers: regenerate for the tree under test
+fcffe7eb9f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+7a0762c093 queue: regenerate the lowered index on red/next 0.0.1801
+90fe2124a0 ledgers: regenerate for the merge of develop
+331a28aa92 Re-lower the quick lane on red/next; a received text's test expects the full path of AsRef
+0819ca25fd prover: a checked conversion is the number it took
+486f1556ca Merge origin/develop into the prover-2 lane
+684da76a15 task-block: the tests open turns and regions, so Miri runs their unsafe code
+85e8068be1 text tiers: a list inside an option, a list or a map, or copied, has the tier of its text
+4a1834ae40 check: a text literal put into a hull is the hull's own text
+2f176d0d83 check: an arm that returns a field that moves takes the part it bound
+ab4415478c keeps: an arm that reads a number off a part it binds leaves the parameter lent
+987703806e docs/supervisor.md: the third bug lane, bugs-3, and its NK block
+387128700d Merge origin/red/next (0.0.1801) into queue/bugs-3
+c54a7d9719 tests: the proofs-file probe asks an overflow the cheap tier leaves to the engine
+72254eecb0 tests: the 600-voter referendum net writes its inclusive ranges with `..<`
+2c0e2c70c4 prover: a list an if chooses, or a map collects, has a known length
+872c1787d0 The unrolling report is merged in Nikaia, and a test pins BTreeMap.extend's later value
+897899c656 Guards for the unproved overflow and index checks the tuple, list and view changes added
+3e2a419cdf The codegen-units manifest test moves into manifest.nika
+92cec20660 A list of tuples with a null part holds that part as a T?
+121de4acc5 A local list of views handed to a call that only reads it is not kept
+7b3f65e1db Test: the Rust-names test loops with 0..<3, the exclusive range spelling
+7b3d69ac15 Test: a par_fold grammar that writes same_line runs over text and Bytes, in pieces and whole, with and without a words: table
+9e3ffe38cd Emitter: Rust's own names are written by their full path, so a program's Fn, AsRef, Full, HashMap or Iterator is its type
+b5a99a0966 Text looks up an fs::Path key in a map, a set and a list, and a path is a key of an ordered set (ADR-319 D2, D9)
+4ee73320e4 A collection refuses text inside a tuple or a list where its element holds an fs::Path, and a path where it holds text (NK1102)
+3fbc270f27 A ?? over an open number takes a block that leaves, or another open number, as its fallback
+56e45f2bb7 A get past a jump over a list of untyped literals hands back the element, compared or bound
+d4dd2091dc std: scalar::is_ascii_alphabetic and is_ascii_alphanumeric; the symbol prefix's check moves into Nikaia
+a6d86deafe tests: perfgate_baseline prints the gate's stderr when a gate call printed nothing
+142cfd66b0 perfgate: a counted command sees a fixed few environment variables, not the container's
+1711f04383 task-block: Text::from_str_in copies nothing for an empty str, so String::from("") costs no push_str call
+be5327af52 emit_expr_written takes a plain method call ahead of its large dispatch, so a 1,000-link chain fits the default stack
+9ab39e6294 A count written as a literal Rust cannot read as a usize goes through count::of
+bd477ee3e9 ledgers: regenerate for the tree under test
+5458435cf3 Merge origin/develop into queue/priority
+37b1678e42 The bounds walk goes on past a loop from where it stood
+12d264e3cc prover: a loop's result stands past a branch that holds another branch
+2db5d3937c check, emit: trees of a turn whose lives cross lie in regions of their own
+7665917dfa task-block: a turn has up to four regions, for values whose lives cross
+33d940f73b prover: a type's rule holds of an element's field, past ?? return and under != null
+5ed08550bf tests: the site searched once is one the cheap tier leaves open
+8b9ae092d9 prover: a field handed to a reader in another file keeps the type's rule in the package
+4b46b49867 prover: a break inside an expression ends the loop, and a loop with ?? return keeps its invariant
+f6a8b16307 prover: two lists a loop fills together, or a copy of both, are as long as each other
+8c7b5ba215 perf.baseline: record check.drive's output after the warnings sweep of drive.nika
+3df91a78c0 The batch's two new index checks are guarded where their values arrive
+e68d2e82f8 prover: a field of a field is a name the claim prover follows
+937fffe6e1 The NK1261 test returns its parameter where it expects a warning on the result
+8a04eae0cb A test program counts with 1..<3, not the old range spelling
+a24b5ce1a2 std.contracts writes the plain String its text and bigint parse functions now declare
+7572eb7fd9 A build writes back the proof it searched for an entry that does not check
+f6f04dfc59 tests: three proof-book tests ask what the cheap tier leaves to the engine, one names the root of NK1308's help
+1aa40f807b emit: the copy of a function that is handed the running block draws no name warning
+78976b6547 docs: ADR-prover-walk-v1 D7 says a question is asked with 32 facts, then 48
+692e58be09 badges: regenerate for the tree under test
+56ed4af988 A typed entry of a package's grammar is called from another package
+56966329b6 Merge queue/solver a689b9d5d into the prover lane: four long functions split at their inner loops
+d58a0baeed prover: a field a loop writes is followed through its turns, not taken for unchanged
+924bd74842 perfgate: a run row counts its program with PATH alone in its environment
+32b0b88d37 A type's methods and values are proved alike in every file of its package (ADR-369 D2, ADR-prover-walk-v1 D3)
+3dce78dc65 perf.baseline: record check.drive's and check.gate's output after the unpushed drive.nika and gate.nika change
+e693656f38 A binding's rule is a fact after a call and a with copy too, and a copy is read through its fields (ADR-369 D3)
+7d94288b01 docs: describe the second prover lane, prover-2
+73016f4b0b prover: a literal that reads the name it shadows gives no fact of the new binding
+0d9bbe82f7 check, emit: the turn-place reads of the compiler are proved in bounds
+3d525d9a1a Tests: a grammar entry on a temporary, unlike alternatives whose values are unused
+f6ba3d45d1 Specification: rules in traits, bound arms and enums read by shape (ADR-grammar-typed-read-v2 D12, D13, D16, D17); the library lane
+48a271f464 Merge the C boundary builds (ADR-c-boundary-v2) into the library lane
+f3b9557a56 A write from outside a type's methods keeps the type's written rule (ADR-369 D2)
+b3cdc06102 hint::here: a float stays in its vector register, ADR-hint-here-v1 D2 amended
+57a166cd9c ledgers: regenerate for the tree under test
+20be5b9fae A match over a for mut element binds its parts in place
+00b238e908 emit: a throw in the lambda of a std step goes into the lambda's own channel
+88d03556d7 ledgers: regenerate for the tree under test
+0c564a47d7 ledger: a par_iter element's task::OverBudget is in the throw set of the function that hands it on
+d8d96848ed hint::here(value): a value is computed where the program names it, fannkuch-redux 69.7 instructions a permutation
+f682eb9592 A type's written rule is a fact of a value read as a field of another (ADR-369 D3)
+c82b44b6d3 std::http1 refuses a head two servers could read differently, and Expect: 100-continue is answered
+b7bfa49c26 tests: the probes of 25 old checker and lowering bugs that no longer exist
+fa5d085b67 A type's written rule is a fact in every file of its package (ADR-369 D3)
+2a2ce6c04b examples/http: an answer keeps its status, a short file body closes, no header by a line break
+3cbf1d4a97 ADR-service-v1 and the HTTP records: a service knows no protocol (#4631)
+a9f03fd6f8 ADR-hint-here-v1: hint::here(value) keeps a value's computation where it is written, an empty register barrier as a platform primitive, NK1420 for a value wider than one register, nothing on wasm32 (owner, 2026-12-22, #4603; built by #4651)
+d47531b3f8 A typed grammar entry G::read[T] is called from every file of its package
+0d6a1bb991 Benches: the Rust references link glibc statically, and game and yaml count Nikaia's default build, checks off as a second row
+9a2d499295 drive: a long finding is cut at a whole character, not inside one
+1d30a6b05c A mapped file handed to a method that reads its Bytes is lent, and a result from a lent list and a struct handed over names one lifetime (both were NK1343)
+d329902265 check, emit: a tree of a turn gives its place back after its last use
+1e3cdd4159 Merge queue/solver a89d7a8c3 into the prover lane: bounding_nearest, walk version 18.0
+3bf191f08c The scripts, benches, fixtures and library tests hold no warning but NK1308
+b6a86549e5 std and the packages hold no redundant ref or clone, and NK1385 asks room only of a text
+0f30b86012 ADR-327 D21, the turn lane: a value of a turn gives its place back after its last use
+c86ae57857 task-block: a segment no block holds goes to the program's pool of pages, not to the system
+10d49ea8e3 Perf gate: a counted command sees a fixed few environment variables, not the container's
+359ac1d6bc The test programs hold no Nikaia warning but those they pin
+10e920933d ledgers: regenerate for the tree under test
+007711bb22 Merge origin/develop into the performance lane
+0343c0bb47 NK1350 and NK1261 no longer ask for a deletion the program is refused without, and a text given to a `with` field moves
+8661b4c1fb it: the type-rule and proofs-file tests follow the followed list lengths and the cheap tier
+70b106996e check, emit: a tree a `let` binds in a turn and only lends is not dropped box by box
+f6323fe879 The cache test asks a parity question the cheap tier leaves open, so its answer reaches the book
+c861a98d08 ledgers: regenerate for the tree under test
+99464ec8e3 Two raw-sink expectations name the root `root`, as the help writes it since fa6d3e8f6
+ee45a24e51 Merge queue/solver into the prover lane, walk version 17.0
+a3aeef609e ledgers: regenerate for the tree under test
+2583a91c22 The compiler's sources hold no redundant ref, clone or fallback: 5,087 warnings fall to 433
+7fa9e391ee Merge origin/develop into the fannkuch lane: check_simd's guards, the unproved ledger, the typecheck refusal tests and the short copy test take develop's versions of the same changes, lowered files re-lowered
+d551bfefcd Merge origin/develop into the prover lane, walk version 16.0
+b33a88c374 A static link that fails on a library its `.pc` omits is linked again dynamically, with NK1266 (ADR-static-link-v1 D2)
+dad9f4e9bc A number its uses type is converted into i8, u16 or i16 lanes, and a splat types the number it is given (#4601)
+82b09dfc59 `xs[i].field ?? other` reads the text a list's element holds, and is NK1131 where it would move the field out (was NK1343)
+1bdda0e36e NK1261 is silent where the ref on text says something, and a name bound again is not the lent one before it
+8699198dd4 A searched entry replaces a stale one in the worker books
+9952029bbb Known defect: a static link that fails on a dependency the `.pc` omits stops the build with NK1343 (#4597)
+56dfcc220e Perf gate: each row is counted with an empty user cache of its own, not the caller's
+fbd7a7d6ce ledgers: regenerate for the tree under test
+729ade0989 ledgers: packages/logic/nikaia.proofs rebuilt cold after the develop merge
+0c889b07fa tests: the referendum net's loops are spelled with ..<
+520583c804 tests: drive_queue_met asks the path text is_empty(), not len() (NK1383)
+b120d7f3d8 Merge origin/develop into the prover lane
+0515034309 Merge queue/solver 54ff9962f into the prover lane: cheap tier budget, re-recorded solver tests
+de580eaefb Merge queue/solver ab48ca4f4 into the prover lane, walk version 14.0
+daa9d62692 The first derived settle may add a claim its sites prove once their types' rules are held (ADR-prover-graph-v1 D4), walk version 13.0
+5a3fa4d19e unproved: guard the new checks in fold_bound and package_plan, drop the uncalled bounding_returns_count
+a3d4c5c46b emit_expr_written: a method call is dispatched from a small frame, so a long method chain fits the default stack
+69004c461d ledgers: regenerate for the tree under test
+b2c14a17f3 The body first in the derived order is entered before the first walk (ADR-prover-graph-v1 D4), walk version 12.0
+812a14e42f ledgers: regenerate for the tree under test
+7c4130d277 nikaia.proofs: the books as lower-std writes them after the settle by removal
+93fd0ca2ec The bounds walk's rounds settle by removal, without a cap (ADR-prover-graph-v1 D4)
+a22ca39a4d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f596d36df0 C boundary: memory a C function hands back for the caller to own is a list in a place of the declaration's own (ADR-c-boundary-v2 D16-D18)
+1b3ead6944 examples/sqlite reads a blob through sqlite3_column_blob of stmt len sqlite3_column_bytes(stmt, column) (ADR-c-boundary-v2 D15, D19)
+9b17a94bb2 C boundary: memory a C function hands back is declared with its length, and memory a handle owns is a view of the handle (ADR-c-boundary-v2 D15, D19)
+e8ed5867f4 C boundary: every handle parameter of an extern declaration says ref or mut (ADR-c-boundary-v2 D20)
+4c1fd45449 specification: baselines for the blocks ADR-c-boundary-v2 added to Part III 15.1
+2394c5ee2b ADR-c-boundary-v2: memory C hands back with its length, views of a handle, ref or mut on every handle parameter
+
+Briefs and reports of this batch (docs/briefs/prover-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover-2/issue-4044.md
+/home/user/Nikaia/docs/briefs/prover-2/issue-4044.md.report.md
+docs/briefs/prover-2/qa/qa-task.md
+docs/briefs/prover-2/qa/qa-task.md.report.md
