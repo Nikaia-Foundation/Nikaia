@@ -66,11 +66,13 @@ pub(crate) struct DerivedScan {
     pub(crate) reads: collections::BTreeMap<String, Vec<DerivedClaim>>,
     pub(crate) beside: collections::BTreeSet<String>,
     pub(crate) taken: collections::BTreeMap<String, Vec<String>>,
+    pub(crate) tall: TallTypes,
+    pub(crate) limits: Vec<i64>,
 }
 
 pub(crate) fn most_claims() -> i64 { 12 }
 
-pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new(), beside: collections::BTreeSet::new(), taken: collections::BTreeMap::new() } }
+pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new(), beside: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), tall: no_tall_types(), limits: vec![] } }
 
 pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeMap::new(), order: vec![], walked: 0, answers: collections::BTreeMap::new(), entry: collections::BTreeMap::new(), gates: collections::BTreeMap::new(), foreign: collections::BTreeMap::new() } }
 
@@ -155,6 +157,8 @@ pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&Derive
     everywhere.beside = met.called.copy_owned();
     for name in met.valued.iter() { everywhere.values.insert(nikaia_std::block::Text::from(name.to_string())); }
     everywhere.taken = taken.copy_owned();
+    everywhere.tall = tall_types(program, words);
+    everywhere.limits = tall_limits(program, &everywhere.tall, words);
     everywhere.reads = derived_guards(program, words);
     let steps = derived_step_functions(program, words);
     let mut gated: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -368,6 +372,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
                 None => None,
             }, || derived_counted_of(args, body, counts, words).into());
             let mut claims = derived_claims(args, body, method, steps, &counted, words);
+            for claim in derived_heights(args, body, &everywhere.tall, &everywhere.limits, words) { claims.push(claim); }
             let reads = nikaia_std::index::or(match *nikaia_std::index::get(&everywhere.reads, &text) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -1767,7 +1772,12 @@ pub(crate) fn derived_written(claim: &DerivedClaim) -> String {
         if claim.offset != 0 { grown = format!("{} + {}", grown, claim.offset); }
         return format!("{} <= {}.capacity()", grown, claim.right);
     }
-    let named = if claim.at != "" { format!("{}[{}]", claim.left, claim.at) } else { nikaia_std::block::Text::from(claim.left.to_string()) };
+    let named = if claim.at != "" { format!("{}[{}]", claim.left, claim.at) } else {
+        nikaia_std::index::or(match claim.left.strip_suffix("()") {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || nikaia_std::block::Text::from(claim.left.to_string()).into())
+    };
     if claim.apart { return format!("{} != {}", named, nikaia_std::index::or(claim.fixed, || 0)); }
     let mut left = if named == "" { String::from("0") } else { named };
     if claim.measured { left = format!("{}.len()", left); }
@@ -1790,7 +1800,10 @@ pub(crate) fn derived_rows(around: &Around) -> Vec<String> {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let held = match *nikaia_std::index::get(&around.derived.entry, &function.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         #[allow(unused_mut)] let mut claims: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        claims.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for claim in held.iter() { claims.push_in(derived_written(claim), nikaia_std::block::place::Block); }
+        for claim in held.iter() {
+            let weaker = claim.left.ends_with(".height()") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { other.left == claim.left && nikaia_std::index::or(other.fixed, || 0) < nikaia_std::index::or(claim.fixed, || 0) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            if !weaker { claims.push_in(derived_written(claim), nikaia_std::block::place::Block); }
+        }
         #[allow(unused_mut)] let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
         sites.reserve_in(function.sites.iter().size_hint().0, nikaia_std::block::place::Block); for site in function.sites.iter() {
             let site = *site;

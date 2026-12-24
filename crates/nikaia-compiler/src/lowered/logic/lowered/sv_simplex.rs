@@ -578,18 +578,18 @@ impl SvSimplex {
         SvChecked::Consistent
     }
     pub(crate) fn tighten(&mut self, v: i64, upper: bool, side: SvSide, book: &mut SvBook) -> SvChecked {
-        let had = if upper { (*(&self.upper[nikaia_std::index::at(v)])).clone() } else { (*(&self.lower[nikaia_std::index::at(v)])).clone() };
+        let had = if upper { (*unsafe { nikaia_std::proven::read(&self.upper, (v) as usize) }).clone() } else { (*unsafe { nikaia_std::proven::read(&self.lower, (v) as usize) }).clone() };
         if had.set {
             let order = sv_delta_cmp(&had.value, &side.value);
             if upper && order <= 0 || !upper && order >= 0 { return SvChecked::Consistent; }
         }
-        let other = if upper { *(&self.lower[nikaia_std::index::at(v)]) } else { *(&self.upper[nikaia_std::index::at(v)]) };
+        let other = if upper { *unsafe { nikaia_std::proven::read(&self.lower, (v) as usize) } } else { *unsafe { nikaia_std::proven::read(&self.upper, (v) as usize) } };
         if other.set {
             let order = sv_delta_cmp(&side.value, &other.value);
             if upper && order < 0 || !upper && order > 0 { return self.conflict(&vec![sv_side_part(&side, upper, 1), sv_side_part(&other, !upper, 1)], book); }
         }
         self.undo.push(SvUndo { var: v, upper, old: had });
-        if !*(&self.touched[nikaia_std::index::at(v)]) {
+        if !*unsafe { nikaia_std::proven::read(&self.touched, (v) as usize) } {
             { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.touched, (v) as usize, __nikaia_stored) }; }
             self.touched_list.push(v);
         }
@@ -599,13 +599,13 @@ impl SvSimplex {
         let value = side.value;
         if upper { { let __nikaia_stored = side; unsafe { nikaia_std::proven::write(&mut self.upper, (v) as usize, __nikaia_stored) }; } } else { { let __nikaia_stored = side; unsafe { nikaia_std::proven::write(&mut self.lower, (v) as usize, __nikaia_stored) }; } }
         if *unsafe { nikaia_std::proven::read(&self.row_of, (v) as usize) } < 0 {
-            let order = if self.big_on { sv_big_delta_cmp_small((&self.big_values[nikaia_std::index::at(v)]), &value) } else { sv_delta_cmp((&self.values[nikaia_std::index::at(v)]), &value) };
+            let order = if self.big_on { sv_big_delta_cmp_small((&self.big_values[(v) as usize]), &value) } else { sv_delta_cmp((&self.values[(v) as usize]), &value) };
             if upper && order > 0 || !upper && order < 0 {
                 if self.big_on {
                     self.big_move(v, sv_big_delta_of(&value));
                     return SvChecked::Consistent;
                 }
-                let old = (*(&self.values[nikaia_std::index::at(v)])).clone();
+                let old = (*(&self.values[(v) as usize])).clone();
                 { let __nikaia_stored = value; unsafe { nikaia_std::proven::write(&mut self.values, (v) as usize, __nikaia_stored) }; }
                 if !self.refresh(v, &old) {
                     self.overflows += 1;

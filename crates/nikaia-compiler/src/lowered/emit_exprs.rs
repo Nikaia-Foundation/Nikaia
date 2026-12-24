@@ -230,7 +230,7 @@ impl EmitState {
         }
     }
     pub(crate) fn inner_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, inner: &BinaryOp, rhs: &Expr) -> bool {
-        if precedence(&inner) < precedence(&op) + 1 { return false; }
+        if precedence(&inner) < unsafe { nikaia_std::proven::add::<i64>(precedence(&op), 1) } { return false; }
         self.ends_in_a_cast(world, rhs)
     }
     pub fn map_name(&self, trusting: bool, name: &str) -> String {

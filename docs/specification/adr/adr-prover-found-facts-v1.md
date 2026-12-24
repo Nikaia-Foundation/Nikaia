@@ -364,6 +364,13 @@ as before; at most four are tried of an argument. A call inside the value
 handed back is a number of its own (`return 1 + down(d - 1)`), and a relation
 left open past a loop is itself a candidate of that loop's invariant.
 
+*Amended 2026-12-24 (#4792):* a `match` or an `if` handed back is a return in
+each of its arms, with what holds there: `return match x { 0 => 0, else => t }`
+says what the two `return`s say. The height of a value whose type reaches
+itself (ADR-recursion-depth-v1 D2) is one more result: at most that of a
+parameter, or with a depth and a constant as above. A claim on a parameter's
+height (D11) is tried with the limits of the file's readers, at most four.
+
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against
 the lengths it indexes), not every one that holds.
