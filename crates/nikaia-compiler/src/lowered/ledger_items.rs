@@ -661,6 +661,18 @@ pub(crate) fn item_catches(item: &Item, words: &winnow_grammar::InternerContext)
     }
 }
 
+pub(crate) fn ledger_lands_first<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) {
+    let mut kept = ledger.clone();
+    ledger_result_sources(&mut kept, units, host);
+    host.infer_keeps(&mut kept);
+    for (key, contract) in kept.functions.iter() {
+        if !contract.lands.is_empty() {
+            let own = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            own.lands = contract.lands.copy_owned();
+        }
+    }
+}
+
 pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], library: &Ledger, host: &H) {
     let defaults = declare_items(units, borrowing, ledger);
     host.check_units(&ledger);
@@ -672,10 +684,12 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
     ledger_evaluate_defaults(ledger, units, &defaults, host);
+    ledger_lands_first(ledger, units.len() as i64, host);
     let mut typed = ledger.clone();
     host.infer_throws(&mut typed);
     if ledger_units_catch(units) && ledger_error_sets_named(&typed, &ledger) { host.check_units(&typed); }
     host.infer_panics(ledger, &typed);
+    for contract in ledger.functions.values_mut() { (*contract).lands = vec![]; }
     host.infer_throws(ledger);
     host.infer_touch(ledger);
     ledger_result_sources(ledger, units.len() as i64, host);

@@ -1,0 +1,53 @@
+// #4778, item 4: a field's shorthand, `Node { left, right: .. }`, in a
+// function handed the block it builds in is cut from that block, as the
+// written-out field beside it is. What is read, and what is held after the
+// loop, are the same for both.
+use std::mem
+
+enum Tree { Leaf, Node { left: Tree, right: Tree } }
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node { left: build(depth - 1), right: build(depth - 1) }
+}
+
+/// The parameter by its shorthand.
+fn wrap(left: Tree, depth: i64) -> Tree sync {
+	if depth == 0 { return left }
+	return wrap(Tree::Node { left, right: Tree::Leaf }, depth - 1)
+}
+
+/// The parameter written out.
+fn wrap_written(left: Tree, depth: i64) -> Tree sync {
+	if depth == 0 { return left }
+	return wrap_written(Tree::Node { left: left, right: Tree::Leaf }, depth - 1)
+}
+
+/// The shorthand in a returned constructor.
+fn around(left: Tree) -> Tree sync {
+	return Tree::Node { left, right: build(2) }
+}
+
+fn size(tree: ref Tree) -> i64 sync {
+	return match tree {
+		Tree::Leaf => 1,
+		Tree::Node { left, right } => size(left) + size(right) + 1,
+	}
+}
+
+fn main() throws {
+	let before = mem::usage()
+	let mut short = 0
+	let mut written = 0
+	let mut both = 0
+	for i in 0..<100 {
+		short = short + size(wrap(build(i % 4), 5))
+		written = written + size(wrap_written(build(i % 4), 5))
+		both = both + size(around(build(i % 4)))
+	}
+	let held = mem::usage() - before
+	println(f"shorthand: {short}")
+	println(f"written out: {written}")
+	println(f"returned: {both}")
+	println(f"held after the loop: {held}")
+}

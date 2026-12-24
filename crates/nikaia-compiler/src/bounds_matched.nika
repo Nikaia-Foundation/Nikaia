@@ -606,11 +606,45 @@ fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[Stri
 	return out
 }
 
+/// **The arguments a call of each function makes one longer** (ADR-views-v5
+/// D37): the lists its body pushes one value onto and changes no further
+/// (`FnContract.lands`). The first ledger that has the function answers.
+fn bm_lands(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[i64]] {
+	let mut out: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	for ledger in ledgers {
+		for (key, contract) in ledger.functions {
+			if !seen.insert(key.clone()) {
+				continue
+			}
+			let lists = bm_lists_landed_on(contract)
+			if !lists.is_empty() {
+				out.insert(key.clone(), lists)
+			}
+		}
+	}
+	return out
+}
+
+/// The arguments of one function's call that end one longer.
+fn bm_lists_landed_on(contract: ref FnContract) -> Vec[i64] {
+	if contract.lands.is_empty() {
+		return []
+	}
+	let signature = contract.signature ?? return []
+	let before = if signature.takes_a_receiver() { 1 } else { 0 }
+	return lands_places(contract, signature.params.len() as i64 - before)
+		.iter()
+		.map(fn(place) { place.0 })
+		.collect()
+}
+
 /// **What the readers above read of one function** (#4276), as text:
 /// `entries` are the function `key`'s entries in the ledgers the walk is
 /// handed, one per ledger that has it, in their order, and the text holds
 /// what `bm_ensured`, `bm_collected`, `bm_required`, `bm_each`,
-/// `bm_changing_params`, `bm_changing_methods` and `bm_free_functions` read
+/// `bm_changing_params`, `bm_changing_methods`, `bm_free_functions` and
+/// `bm_lands` (the first entry) read
 /// of them: an entry a reader passes over is left out, and so is one whose
 /// `ensures` (or `ensures_each`) an earlier entry over the same parameters
 /// holds all of, since where that one reads back nothing this one does not
@@ -676,6 +710,11 @@ pub fn bm_key_reads(key: String, entries: ref Vec[ref FnContract]) -> String {
 		} else if !key.contains("::") {
 			// `bm_free_functions`: the last entry answers.
 			free = flags
+		}
+	}
+	if !entries.is_empty() {
+		for at in bm_lists_landed_on(entries[0]) {
+			out.push_str(f"d{at};")
 		}
 	}
 	if !free.is_empty() {

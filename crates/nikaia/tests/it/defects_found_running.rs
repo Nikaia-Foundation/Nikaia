@@ -130,8 +130,8 @@ fn a_bare_call_nothing_declares_is_refused() {
 
 /// **A `for` binding is a binding of its own** (0.0.245): `for (k, v) in seen`
 /// after an outer `k` was written into the map as a key read the loop's `k` as
-/// the one handed over, and refused a correct program with `NK2105`. A read of
-/// the outer one after the loop is still refused.
+/// the one handed over, and refused a correct program with `NK2105`. Pushing
+/// the outer one again after the loop is still refused.
 #[test]
 fn a_loop_binding_is_not_the_name_it_shadows() {
     let source = "fn main() throws {\n\
@@ -141,9 +141,11 @@ fn a_loop_binding_is_not_the_name_it_shadows() {
          \x20   for (k, v) in [(f\"x\", 1)] {\n\
          \x20       println(f\"{k} {v}\")\n\
          \x20   }\n\
-         \x20   println(k)\n\
+         \x20   kept.push(k)\n\
          }\n";
-    let outer = source.find("println(k)").expect("the read after the loop");
+    let outer = source
+        .rfind("kept.push(k)")
+        .expect("the push after the loop");
     let handed: Vec<usize> = findings(source)
         .iter()
         .filter(|f| f.code == "NK2105")
@@ -152,7 +154,7 @@ fn a_loop_binding_is_not_the_name_it_shadows() {
     assert_eq!(
         handed,
         vec![outer],
-        "the outer `k`, read after the loop, was handed over, and the loop's is another"
+        "the outer `k`, pushed again after the loop, was handed over, and the loop's is another"
     );
 }
 
