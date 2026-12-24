@@ -89,7 +89,7 @@ fn main() throws {
 	fs::write(
 		"work/bin/cargo",
 		tmp,
-		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n",
+		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n[ ! -f {work}/bin/slow ] || sleep 300\n",
 	)
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
@@ -122,7 +122,10 @@ fn main() throws {
 	check(bench, "no verdict", "echo 'the build is done'; exit 0\n", "5")
 	check(bench, "green, but a red status", "echo 'CHECK green'; exit 1\n", "5")
 	check(bench, "out of disk", "echo 'x: No space left on device'; echo 'CHECK red'; echo tests; exit 1\n", "5")
-	check(bench, "out of time", "sleep 300\n", "0")
+	// The build before the merge is what runs over, however fast the machine is.
+	sh(work, "touch bin/slow")
+	check(bench, "out of time", green, "0")
+	sh(work, "rm bin/slow")
 	check(bench, "its process is killed", "kill -KILL $(cat ../check-run/group)\nsleep 5\n", "5")
 	check(bench, "the check changes a file", f"echo changed > notes; {green}", "5")
 	check(bench, "the check changes a lock's toolchain and source", f"sed -i 's/rustc 1/rustc 2/; s/\"a\"/\"b\"/' lib/nikaia.lock; {green}", "5")
