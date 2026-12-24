@@ -24,7 +24,7 @@ fn run_or_stop(what: String, script: String, args: Vec[String]) throws {
 	for a in args {
 		all.push(a.clone())
 	}
-	let out = process::run("sh", all)
+	let out = process::command("sh", all).run()
 	print(out.stdout)
 	if !out.ok {
 		eprintln(f"{what} failed: {out.stderr}")
