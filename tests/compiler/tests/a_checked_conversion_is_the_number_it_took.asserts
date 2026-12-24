@@ -1,4 +1,4 @@
-asserts in tests/a_checked_conversion_is_the_number_it_took.nika: 4 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 4 (proved 4, preconditions proved at every call 0); derived from the callers 4; type rules 9 (written 0, found 5, not found 4)
+asserts in tests/a_checked_conversion_is_the_number_it_took.nika: 4 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 4 (proved 4, preconditions proved at every call 0); derived from the callers 4; type rules 9 (written 0, found 1, not found 8)
   tests/a_checked_conversion_is_the_number_it_took.nika:55  assert(at == k)  proved
   tests/a_checked_conversion_is_the_number_it_took.nika:57  assert(less == k - d)  proved
   tests/a_checked_conversion_is_the_number_it_took.nika:59  assert(turned == 0 - d)  proved
@@ -11,8 +11,8 @@ asserts in tests/a_checked_conversion_is_the_number_it_took.nika: 4 - not proved
   tests/a_checked_conversion_is_the_number_it_took.nika  not found  `Book`: every element of values is in 0..<values.len() - `put` does not keep it, so what it would prove is checked
   tests/a_checked_conversion_is_the_number_it_took.nika  not found  `Book`: values.len() == 2 * starts.len() - `put` does not keep it, so what it would prove is checked
   tests/a_checked_conversion_is_the_number_it_took.nika  not found  `Book`: every element of values is in 0..starts.len() - `put` does not keep it, so what it would prove is checked
-  tests/a_checked_conversion_is_the_number_it_took.nika  found  `Book`: starts ascends: starts[i] <= starts[i + 1] - every literal builds `starts` of at most one item, and every body that may write its fields keeps it: `put`, `main`
+  tests/a_checked_conversion_is_the_number_it_took.nika  not found  `Book`: starts ascends: starts[i] <= starts[i + 1] - `put` does not keep it, so what it would prove is checked
   tests/a_checked_conversion_is_the_number_it_took.nika  found  `Book`: starts.len() == values.len() - every method that writes one length writes the other, and every literal builds them so, and every body that may write its fields keeps it: `put`, `main`
-  tests/a_checked_conversion_is_the_number_it_took.nika  found  `Book`: every element of starts is in 0..<values.len() - `starts` holds whole numbers and every literal builds it empty, and every body that may write its fields keeps it: `put`, `main`
-  tests/a_checked_conversion_is_the_number_it_took.nika  found  `Book`: every element of starts is in 0..values.len() - a statement of its methods names `starts` beside `values`, and every literal builds `starts` empty, and every body that may write its fields keeps it: `put`, `main`
-  tests/a_checked_conversion_is_the_number_it_took.nika  found  `Book`: every element of starts is in 0..<starts.len() - `starts` holds whole numbers and every literal builds it empty, and every body that may write its fields keeps it: `put`, `main`
+  tests/a_checked_conversion_is_the_number_it_took.nika  not found  `Book`: every element of starts is in 0..<values.len() - `put` does not keep it, so what it would prove is checked
+  tests/a_checked_conversion_is_the_number_it_took.nika  not found  `Book`: every element of starts is in 0..values.len() - `put` does not keep it, so what it would prove is checked
+  tests/a_checked_conversion_is_the_number_it_took.nika  not found  `Book`: every element of starts is in 0..<starts.len() - `put` does not keep it, so what it would prove is checked
