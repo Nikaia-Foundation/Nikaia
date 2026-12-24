@@ -288,6 +288,13 @@ fn check_program_instantiations_beside[H: CheckHost](
 	// file's walk is kept too: it may call one of this unit's (#5012).
 	for said in host.instantiations_beside(state.modules) {
 		for (key, fields) in said.unrolled {
+			// **The type's kind and parts too** (ADR-type-kinds-v1 D2, #4619), which
+			// the call's own file knows: the copy's `match T::kind` is decided here.
+			for one in key.1.split(" & ") {
+				if !check_fn_is_key(one) {
+					check_core_part(state, world, parse(one), false)
+				}
+			}
 			state.facts.unrolled.entry(key.clone()).or_insert(fields.clone())
 		}
 		state.facts.copies_through.extend(said.copies_through.clone())

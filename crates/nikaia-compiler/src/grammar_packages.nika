@@ -97,7 +97,7 @@ pub fn grammar_packages_made(
 }
 
 /// **The items of a library's file a copy in another package needs**: each
-/// `pub` grammar, `comptime` and copied function of `wanted`, named
+/// grammar, `comptime` and copied function of `wanted`, named
 /// `grammar_packages_copied` and with the library's `names` written by
 /// `package`, those in `made` by their copies' names, and the file's `use`s,
 /// which they are written under. The copied names they reach go into `read`,
@@ -146,7 +146,7 @@ pub fn grammar_packages_taken(
 			},
 			Item::Grammar(def) => {
 				let called = f"{words.resolve(def.name)}"
-				if !def.public || !wanted.contains(called) {
+				if !wanted.contains(called) {
 					continue
 				}
 				let mut copy = grammar_types_offered_only(def, words)

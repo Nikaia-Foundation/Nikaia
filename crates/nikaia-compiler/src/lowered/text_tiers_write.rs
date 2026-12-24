@@ -9,11 +9,12 @@ pub struct TierBeside {
     pub lists: collections::BTreeSet<String>,
     pub views: collections::BTreeSet<String>,
     pub beneath: collections::BTreeMap<String, bool>,
+    pub members: collections::BTreeSet<String>,
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath, members: tier_beside_members(files) } }
 
-pub fn tier_alone() -> TierBeside { TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), beneath: collections::BTreeMap::new() } }
+pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> TierBeside { TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&vec![file]) } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TierRefined {
@@ -29,7 +30,7 @@ pub struct TierRefined {
 pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, library: &Ledger, methods: &MethodIndex, beside: &TierBeside) -> TierRefined {
     tier_separate_repeated_ids(program);
     tier_comptime_text_is_a_view(program, names);
-    let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beneath: &beside.beneath };
+    let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, beneath: &beside.beneath, members: &beside.members };
     let decided = text_tiers(&program, &ask);
     let handed = tier_hand_back(program, names, &beside.fills, &decided.tiers);
     let mut refined = TierRefined { viewed_arms: decided.viewed_arms.copy_owned(), given_pushes: decided.given_pushes.copy_owned(), grown_lets: decided.grown_lets.copy_owned(), refused_moves: decided.refused_moves.copy_owned(), hole_wraps: collections::BTreeMap::new(), said: None, views: handed.copy_owned() };

@@ -236,6 +236,60 @@ pub struct TierAsk {
 	/// a view of text (`tier_beneath_views`, `tier_ledger_views`): a call of
 	/// one is answered as a call of a method of `std` is.
 	pub beneath: ref collections::BTreeMap[String, bool],
+	/// **The structs a `members[S]` of the package's grammars fills**
+	/// (`tier_beside_members`): each field is given text of its own there
+	/// (ADR-text-representation-v2 D12, D13).
+	pub members: ref collections::BTreeSet[String],
+}
+
+/// **The structs the grammars of a package's files fill by `members[S]`**
+/// (ADR-grammar-typed-read-v2 D3, #4619), by name: the struct may stand in
+/// another file than the grammar, whose walk does not see it filled.
+pub fn tier_beside_members(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Grammar(def) => {
+					for rule in def.rules {
+						for alt in rule.alts {
+							tier_members_in(alt.pattern.node, file, out)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// The structs the `members[S]` in a pattern fill.
+fn tier_members_in(
+	pattern: ref Pattern,
+	file: ref ParsedView,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Members { ty, .. } => {
+			out.insert(file.text(ty.name).clone())
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Repeat { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Counted { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Group(inner) => tier_members_in(inner.node, file, out),
+		else => {},
+	}
 }
 
 /// **The functions of the package's files declared to hand back a list of
@@ -307,7 +361,8 @@ pub fn tier_beside_views(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 										&& !returned.is_nullable
 										&& !returned.is_view,
 								}
-								let of_self = ret_from.len() == 1 && file.words.resolve(ret_from[0]) == "self"
+								let of_self = ret_from.len() == 1
+									&& file.words.resolve(ret_from[0]) == "self"
 								let mut seen = methods[key]?.clone() ?? []
 								seen.push(text && of_self)
 								methods.insert(key, seen)
@@ -415,8 +470,8 @@ fn owned_text_list(names: ref winnow_grammar::InternerContext, ty: ref Type) -> 
 		|| ty.is_tuple
 		|| ty.generics.len() != 1
 		|| !is_a_container_name(names.resolve(ty.name)) {
-			return false
-		}
+		return false
+	}
 	let element = ty.generics[0]
 	return plain_string(names, element) && !element.is_nullable && !element.lasting
 }
@@ -1712,8 +1767,8 @@ fn part_root(base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> TierGoing?
 			if !a_container(ask.names, list.ty)
 				|| a_map(ask.names, list.ty)
 				|| list.ty.generics.len() == 0 {
-					return null
-				}
+				return null
+			}
 			let mut path = list.path.clone()
 			path.push(0)
 			return going_into(list.owner, list.ty.generics[0], path, true)
@@ -1794,8 +1849,8 @@ fn flow_tuple_parts(
 				let mut given = text
 				if parts.len() == items.len()
 					&& !tuple_part_holds_text(ask.names, ty.generics[at]) {
-						given = parts[at]
-					}
+					given = parts[at]
+				}
 				given = lent_back_in_part(going, ty.generics[at], path, item, given, ask, walk)
 				flow_value(
 					going_into(going.owner, ty.generics[at], path, true),
@@ -1920,25 +1975,25 @@ fn flow_value(
 		&& !a_map(ask.names, ty)
 		&& ty.generics.len() == 1
 		&& a_followed_tuple(ask.names, ty.generics[0]) {
-			let whole = value ?? return
-			match whole {
-				Expr::ListLit { items, .. } => {
-					let mut inner = path.clone()
-					inner.push(0)
-					for item in items {
-						flow_value(
-							going_into(owner, ty.generics[0], inner.clone(), going.wrap),
-							item,
-							kinds,
-							ask,
-							walk,
-						)
-					}
-					linked = true
+		let whole = value ?? return
+		match whole {
+			Expr::ListLit { items, .. } => {
+				let mut inner = path.clone()
+				inner.push(0)
+				for item in items {
+					flow_value(
+						going_into(owner, ty.generics[0], inner.clone(), going.wrap),
+						item,
+						kinds,
+						ask,
+						walk,
+					)
 				}
-				else => {}
+				linked = true
 			}
+			else => {}
 		}
+	}
 	// **Text read out of a position and put back into it** adds nothing to
 	// what flows there (#659): a key of a map walked whole, entered again.
 	if plain && tier_a_name(value) {
@@ -1965,8 +2020,8 @@ fn flow_value(
 			// holds it past the loop.
 			if views_a_temporary(given, ask, walk)
 				|| (unkept_root(given, ask, walk) && !walked_part(given, ask, walk)) {
-					flowed = owned_kinds()
-				}
+				flowed = owned_kinds()
+			}
 		}
 		flow_type(owner, ty, path.clone(), flowed, ask, walk)
 	}
@@ -2000,9 +2055,9 @@ fn flow_value(
 		&& !a_followed_tuple(ask.names, ty)
 		&& kinds.still
 		&& value != null {
-			let unseen = value ?? return
-			kept_unseen(unseen, ask, walk)
-		}
+		let unseen = value ?? return
+		kept_unseen(unseen, ask, walk)
+	}
 	if walk.in_hole && walk.hole_text < 0 && going.wrap && plain {
 		let word = seen(owner, path, walk)
 		walk.flows.unwrappable.insert(word)
@@ -2101,8 +2156,8 @@ fn adopted_name(given: ref Expr, ask: ref TierAsk) -> String? {
 			let called = ask.names.resolve(method)
 			if args.len() != 0
 				|| (called != "clone" && called != "to_owned" && called != "to_vec") {
-					return null
-				}
+				return null
+			}
 			match receiver {
 				Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 				else => null,
@@ -2680,8 +2735,8 @@ fn map_walked(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 			let name = ask.names.resolve(method)
 			if args.len() == 0
 				&& (name == "iter" || name == "drain" || name == "into_iter" || name == "iter_mut") {
-					return map_walked(receiver, ask, walk)
-				}
+				return map_walked(receiver, ask, walk)
+			}
 		}
 		else => {}
 	}
@@ -3450,7 +3505,7 @@ fn kept_unseen(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 				flow_word(read_from, owned_kinds(), walk)
 				walk.flows.demoted.insert(read_from.clone())
 			}
-		}
+		},
 	}
 }
 
@@ -3562,7 +3617,7 @@ fn choice_ends(value: ref Expr, mut out: Vec[ref Expr]) {
 			if !tier_a_jump(value) {
 				out.push(value)
 			}
-		}
+		},
 	}
 }
 
@@ -4528,10 +4583,10 @@ fn handed_by_name(stmt: ref Stmt, block: ref Block, at: i64, ask: ref TierAsk) -
 			if names.len() == 1
 				&& handed_struct(value) >= 0
 				&& local_struct_handed_back(ask.names, block, at, ask.names.resolve(names[0])) > 0 {
-					handed_struct(value)
-				} else {
-					-1
-				}
+				handed_struct(value)
+			} else {
+				-1
+			}
 		},
 		else => -1,
 	}
@@ -4549,8 +4604,27 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 				&& names.len() == 1
 				&& walk.grown.contains(ask.names.resolve(names[0]))
 				&& given_cut_source(value, ask.names) != null {
-					let name = ask.names.resolve(names[0]).clone()
-					let mut local = tier_local(name, walk) ?? return no_kinds()
+				let name = ask.names.resolve(names[0]).clone()
+				let mut local = tier_local(name, walk) ?? return no_kinds()
+				local.kinds = owned_kinds()
+				local.from = null
+				local.through = []
+				local.unkept = false
+				bind_tier_local(name, local, walk)
+				walk.flows.grown_lets.insert(node_key(value))
+				return no_kinds()
+			}
+			// **And any other view it grows is copied** (#3135): text of its own.
+			if mutable
+				&& names.len() == 1
+				&& walk.grown_texts.contains(ask.names.resolve(names[0]))
+				&& !a_literal_text(value) {
+				let name = ask.names.resolve(names[0]).clone()
+				let mut local = tier_local(name, walk) ?? return no_kinds()
+				if local.kinds.view
+					|| local.kinds.lasting
+					|| local.kinds.still
+					|| local.kinds.either {
 					local.kinds = owned_kinds()
 					local.from = null
 					local.through = []
@@ -4559,26 +4633,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					walk.flows.grown_lets.insert(node_key(value))
 					return no_kinds()
 				}
-			// **And any other view it grows is copied** (#3135): text of its own.
-			if mutable
-				&& names.len() == 1
-				&& walk.grown_texts.contains(ask.names.resolve(names[0]))
-				&& !a_literal_text(value) {
-					let name = ask.names.resolve(names[0]).clone()
-					let mut local = tier_local(name, walk) ?? return no_kinds()
-					if local.kinds.view
-						|| local.kinds.lasting
-						|| local.kinds.still
-						|| local.kinds.either {
-							local.kinds = owned_kinds()
-							local.from = null
-							local.through = []
-							local.unkept = false
-							bind_tier_local(name, local, walk)
-							walk.flows.grown_lets.insert(node_key(value))
-							return no_kinds()
-						}
-				}
+			}
 			tie_bound(names, value, ask, walk)
 		}
 		// A local `comptime` text is still text, as one at the top is
@@ -5135,8 +5190,8 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 		&& !result.is_view
 		&& !function.of_a_trait
 		&& kind_text_arms_lent(value, ask, walk) {
-			handed = view_kinds()
-		}
+		handed = view_kinds()
+	}
 	// **A call through a function value written `from`** hands back what
 	// the argument its `from` names is (ADR-views-v5 D14, #1254): static text
 	// given there comes back static, as `return s` hands it back.
@@ -5215,7 +5270,10 @@ fn kind_text_arms_lent(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) ->
 		let read: (String, Vec[String])? = check_reflect_arm(ask.names, arm.pattern)
 		let (case, names) = read ?? return false
 		for tail in tails {
-			if tier_a_jump(tail) || a_never_call(tail, ask, walk) || a_null(tail) || a_literal_text(tail) {
+			if tier_a_jump(tail)
+				|| a_never_call(tail, ask, walk)
+				|| a_null(tail)
+				|| a_literal_text(tail) {
 				continue
 			}
 			if case != "Text" || names.len() != 0 || !a_lent_parameter_of(tail, kind, ask, walk) {
@@ -5241,7 +5299,9 @@ fn a_never_call(value: ref Expr, ask: ref TierAsk, walk: ref TierWalk) -> bool {
 	if walk.declared.fns.contains_key(callee) {
 		let function = walk.declared.fns[callee] ?? return false
 		let result = function.result ?? return false
-		return ask.names.resolve(result.name) == "never" && !result.is_nullable && result.generics.len() == 0
+		return ask.names.resolve(result.name) == "never"
+			&& !result.is_nullable
+			&& result.generics.len() == 0
 	}
 	if callee == "panic" {
 		return true
@@ -5521,8 +5581,8 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 	if (function.of_a_trait && !function.fed.contains(at))
 		|| at >= function.params.len()
 		|| function.changes[at] {
-			return null
-		}
+		return null
+	}
 	// **A `keep` parameter handed back is owned** (ADR-views-v5 D12, #1491):
 	// `fn own(keep a: String) -> String { return a }` moves `a` out, so its
 	// result owns and the caller gives `a` up.
@@ -5704,8 +5764,8 @@ fn hands_back_a_value(function: ref FnDecl, ask: ref TierAsk, walk: ref TierWalk
 		|| result.is_tuple
 		|| result.is_slice
 		|| result.code != null {
-			return false
-		}
+		return false
+	}
 	return walk.declared.types.contains(ask.names.resolve(result.name))
 }
 
@@ -5740,13 +5800,13 @@ fn tie_leaves(
 			&& tie.through_text
 			&& !tie.from.is_empty()
 			&& !result_plain_text(ask, walk) {
-				walk.flows.lent_back.insert((tie.word.clone(), tie.from.clone()))
-			}
+			walk.flows.lent_back.insert((tie.word.clone(), tie.from.clone()))
+		}
 		if tie.depth > depth
 			&& !(back && tie.depth == 0 && tie.through_text)
 			&& !(back && tie.depth > 0 && tie.through_value) {
-				walk.unlent.insert(tie.word.clone())
-			}
+			walk.unlent.insert(tie.word.clone())
+		}
 	}
 	let name = into ?? return
 	let mut all = walk.ties.entry(name).or_insert([])
@@ -5764,8 +5824,8 @@ fn tie_add(mut all: Vec[TextTie], tie: ref TextTie) {
 			&& held.depth == tie.depth
 			&& held.through_text == tie.through_text
 			&& held.through_value == tie.through_value {
-				return
-			}
+			return
+		}
 	}
 	all.push(tie.clone())
 }
@@ -5823,7 +5883,7 @@ fn lent_field(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 			// is (#585): by the type that file publishes it with.
 			let place = place_of(value, ask, walk)
 				?? return beside_text(base, ask.names.resolve(name), false, ask, walk)
-					&& lent_root(base, ask, walk)
+				&& lent_root(base, ask, walk)
 			plain_string(ask.names, place.ty) && !place.ty.is_nullable && lent_root(base, ask, walk)
 		},
 		Expr::Index { base, .. } => lent_element(base, false, ask, walk),
@@ -5847,8 +5907,8 @@ fn lent_walked_list(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Typ
 		|| list.ty.generics.len() != 1
 		|| !is_a_container_name(ask.names.resolve(list.ty.name))
 		|| a_map(ask.names, list.ty) {
-			return null
-		}
+		return null
+	}
 	let lent = match iter {
 		Expr::Variable(name, _) => lent_list_parameter(ask.names.resolve(name), walk),
 		Expr::Field { base: inner, .. } => !list.ty.is_view && lent_root(inner, ask, walk),
@@ -5870,15 +5930,21 @@ fn lent_element(base: ref Expr, made: bool, ask: ref TierAsk, mut walk: TierWalk
 	}
 	let list = list_place(base, ask, walk) ?? return match base {
 		// A list field of a struct another file declares (#585).
-		Expr::Field { base: inner, name, .. } => beside_text(inner, ask.names.resolve(name), true, ask, walk)
+		Expr::Field { base: inner, name, .. } => beside_text(
+			inner,
+			ask.names.resolve(name),
+			true,
+			ask,
+			walk,
+		)
 			&& lent_root(inner, ask, walk),
 		else => false,
 	}
 	if list.ty.is_nullable
 		|| list.ty.generics.len() != 1
 		|| !is_a_container_name(ask.names.resolve(list.ty.name)) {
-			return false
-		}
+		return false
+	}
 	let element = list.ty.generics[0]
 	if !plain_string(ask.names, element) || element.is_nullable {
 		return false
@@ -5919,8 +5985,8 @@ fn list_place(base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 			if outer.ty.is_nullable
 				|| outer.ty.generics.len() != 1
 				|| !is_a_container_name(ask.names.resolve(outer.ty.name)) {
-					return null
-				}
+				return null
+			}
 			Declaring { owner: outer.owner.clone(), ty: outer.ty.generics[0].clone() }
 		},
 		else => place_of(base, ask, walk),
@@ -6069,7 +6135,9 @@ pub fn list_read_for_one(
 				return null
 			}
 			match receiver {
-				Expr::MethodCall { receiver: list, method: walk, args: none, .. } => if words.resolve(walk) == "iter" && none.is_empty() {
+				Expr::MethodCall { receiver: list, method: walk, args: none, .. } => if words.resolve(walk)
+					== "iter"
+					&& none.is_empty() {
 					list
 				} else {
 					null
@@ -6114,8 +6182,8 @@ fn made_element_read(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> S
 				if a_range(index)
 					|| !(made_list_local(named, walk) || untyped_text_list(base, ask, walk))
 					|| !lent_element(base, true, ask, walk) {
-						return null
-					}
+					return null
+				}
 				named
 			},
 			else => null,
@@ -6164,8 +6232,8 @@ fn handed_kinds(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: T
 	if same_kinds(kinds, owned_kinds())
 		&& result_plain_text(ask, walk)
 		&& made_element(value, ask, walk) {
-			return view_kinds()
-		}
+		return view_kinds()
+	}
 	// A read off a lent parameter is a view of it, whatever its elements
 	// hold, so the kinds it carries do not decide.
 	if result_nullable_text(ask, walk) && lent_nullable_element(value, ask, walk) {
@@ -6292,7 +6360,7 @@ fn lent_root(base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 			// A struct field of a struct another file declares (#585).
 			let place = place_of(base, ask, walk)
 				?? return beside_struct(inner, ask.names.resolve(name), ask, walk) != null
-					&& lent_root(inner, ask, walk)
+				&& lent_root(inner, ask, walk)
 			!place.ty.is_view && !place.ty.is_nullable && lent_root(inner, ask, walk)
 		},
 		// **An element of a lent list** (ADR-views-v5 D5, #2478): `ns[0]` of
@@ -6429,8 +6497,8 @@ fn element_struct(list: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Strin
 		|| element.is_tuple
 		|| element.is_slice
 		|| element.code != null {
-			return null
-		}
+		return null
+	}
 	return ask.names.resolve(element.name).clone()
 }
 
@@ -6442,8 +6510,8 @@ fn walked_struct(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> String
 			let name = ask.names.resolve(method)
 			if args.len() == 0
 				&& (name == "iter" || name == "iter_mut" || name == "drain" || name == "into_iter") {
-					return walked_struct(receiver, ask, walk)
-				}
+				return walked_struct(receiver, ask, walk)
+			}
 			return null
 		}
 		else => {}
@@ -6502,8 +6570,8 @@ fn raw_alloc_struct(made: ref Expr, ask: ref TierAsk) -> String? {
 			if parts.len() != 2
 				|| ask.names.resolve(parts[0]) != "raw"
 				|| ask.names.resolve(parts[1]) != "alloc" {
-					return null
-				}
+				return null
+			}
 			match index {
 				Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 				Expr::TypeArgument(ty, _) => plain_type_name(ty, ask),
@@ -6605,8 +6673,8 @@ fn field_struct(
 		|| place.ty.is_tuple
 		|| place.ty.is_slice
 		|| place.ty.code != null {
-			return null
-		}
+		return null
+	}
 	return ask.names.resolve(place.ty.name).clone()
 }
 
@@ -6640,7 +6708,10 @@ fn beside_text(
 	let held = if list {
 		match ty {
 			Ty::Named { name, args, view } => {
-				if view || args.len() != 1 || !is_a_container_name(name) || is_a_map_name(last_segment(name)) {
+				if view
+					|| args.len() != 1
+					|| !is_a_container_name(name)
+					|| is_a_map_name(last_segment(name)) {
 					return false
 				}
 				args[0].clone()
@@ -6841,9 +6912,9 @@ fn flow_args(
 			if tier_a_choice(args[at])
 				&& mixed(tier_of_kinds(given[at]))
 				&& plain_string(ask.names, function.params[at]) {
-					let word = seen(owner, no_path(), walk)
-					walk.unlent.insert(word)
-				}
+				let word = seen(owner, no_path(), walk)
+				walk.unlent.insert(word)
+			}
 			// **A field of a parameter taken by value, holding both kinds**
 			// (ADR-text-representation-v2 D14, #3221): the caller owns that
 			// value, so its field is moved through a mixed parameter - lent,
@@ -6851,9 +6922,9 @@ fn flow_args(
 			if mixed(tier_of_kinds(given[at]))
 				&& plain_string(ask.names, function.params[at])
 				&& field_of_an_owned_parameter(args[at], ask, walk) {
-					let word = seen(owner, no_path(), walk)
-					walk.unlent.insert(word)
-				}
+				let word = seen(owner, no_path(), walk)
+				walk.unlent.insert(word)
+			}
 			// **A parameter handed on as it is to a `String` parameter**
 			// goes in as nothing yet: lent, it goes in as a view (#678).
 			let mut kinds = given[at].clone()
@@ -6863,18 +6934,18 @@ fn flow_args(
 			// is one too - the position takes both kinds (`EitherText`).
 			if a_keeping_target(function, at, ask)
 				&& tier_keeping_read(position_word(owner, no_path()), walk) {
-					let only_owned = kinds.owned && !kinds.view && !kinds.either && !kinds.still
-					if only_owned
-						&& walk.late_args.contains(node_key(args[at]))
-						&& lendable_parameter(args[at], ask, walk) == null
-						&& !outlived_by_a_keeper(key, at, args, ask, walk) {
-							walk.flows.viewed_arms.insert(node_key(args[at]))
-							kinds = view_kinds()
-						}
-					if tier_a_choice(args[at]) {
-						param_arm_leaves(args[at], ask, walk)
-					}
+				let only_owned = kinds.owned && !kinds.view && !kinds.either && !kinds.still
+				if only_owned
+					&& walk.late_args.contains(node_key(args[at]))
+					&& lendable_parameter(args[at], ask, walk) == null
+					&& !outlived_by_a_keeper(key, at, args, ask, walk) {
+					walk.flows.viewed_arms.insert(node_key(args[at]))
+					kinds = view_kinds()
 				}
+				if tier_a_choice(args[at]) {
+					param_arm_leaves(args[at], ask, walk)
+				}
+			}
 			if a_text_parameter(ask.names, function.params[at]) {
 				let source = lendable_parameter(args[at], ask, walk)
 				if source != null {
@@ -7594,7 +7665,9 @@ fn late_expr(expr: ref Expr, leaf: bool, ask: ref TierAsk, mut late: TierLate) {
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			late_expr(cond, false, ask, late)
 			if else_branch == null {
-				let waited = if late.branches > 0 { late.branch_args.len() } else { late.pending.len() }
+				let waited = if late.branches > 0 { late.branch_args.len() } else {
+					late.pending.len()
+				}
 				late.alone.push((late.branches, waited))
 				late_block(then_branch, false, ask, late)
 				late.alone.pop()
@@ -7852,8 +7925,8 @@ fn late_pushed_cut(
 	if late.loops > loops
 		|| beside.contains(f"{word} {serial}")
 		|| !late.made.contains(f"{word} {serial}") {
-			return
-		}
+		return
+	}
 	// A view bound to the local may outlive the push: the local stays.
 	if late.viewers.contains_key(f"{word} {serial}") {
 		return
@@ -7909,8 +7982,8 @@ fn late_makes_its_text(item: ref Item, names: ref winnow_grammar::InternerContex
 		|| result.is_view
 		|| result.is_slice
 		|| result.code != null {
-			return false
-		}
+		return false
+	}
 	let ways = hb_ways_out(body)
 	if ways.is_empty() {
 		return false
@@ -8206,8 +8279,8 @@ fn late_holding(name: String, value: ref Expr, ask: ref TierAsk, mut late: TierL
 		if moved == name
 			|| late_key(moved, late) == null
 			|| !late.text_fields.contains(f"{of}.{label}") {
-				continue
-			}
+			continue
+		}
 		held.push((
 			node_key(given),
 			(
@@ -8601,9 +8674,9 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			if a_range(index)
 				&& walk.late_cuts.contains(node_key(expr))
 				&& only_own_text(received) {
-					walk.flows.given_cuts.insert(node_key(expr))
-					return owned_kinds()
-				}
+				walk.flows.given_cuts.insert(node_key(expr))
+				return owned_kinds()
+			}
 			if a_range(index) {
 				return viewed(received)
 			}
@@ -8954,8 +9027,8 @@ fn cut_part_kinds(expr: ref Expr, whole: ref Kinds, ask: ref TierAsk, walk: ref 
 		|| tier_part_index(ask.names.resolve(name)) < 0
 		|| whole.either
 		|| (whole.owned && (whole.view || whole.still)) {
-			return owned_kinds()
-		}
+		return owned_kinds()
+	}
 	return whole.clone()
 }
 
@@ -9685,22 +9758,22 @@ fn method_kinds(
 			&& args.len() == 1
 			&& given.len() == 1
 			&& ty.generics.len() == 2 {
-				flow_value(
-					going_into(found.owner, ty.generics[0], [0], true),
-					args[0],
-					given[0],
-					ask,
-					walk,
-				)
-				return owned_kinds()
-			}
+			flow_value(
+				going_into(found.owner, ty.generics[0], [0], true),
+				args[0],
+				given[0],
+				ask,
+				walk,
+			)
+			return owned_kinds()
+		}
 		if looks_up(method)
 			&& a_container(ask.names, ty)
 			&& args.len() == 1
 			&& ty.generics.len() > 0
 			&& a_followed_tuple(ask.names, ty.generics[0]) {
-				kept_in_lookup(args[0], found.owner, [0], ty.generics[0], ask, walk)
-			}
+			kept_in_lookup(args[0], found.owner, [0], ty.generics[0], ask, walk)
+		}
 		if hands_back_an_element(method) {
 			return element_kinds(found, method == "keys", ask, walk)
 		}
@@ -9711,8 +9784,8 @@ fn method_kinds(
 			&& args.len() == 0
 			&& a_container(ask.names, ty)
 			&& received.still {
-				demote_inside(found.owner, ty, [], ask, walk)
-			}
+			demote_inside(found.owner, ty, [], ask, walk)
+		}
 	}
 	// **`fold`'s first value is what its lambda hands back** below - one type
 	// - so where the lambda makes text of its own, the name it starts from
@@ -9746,8 +9819,8 @@ fn method_kinds(
 		|| method == "skip"
 		|| method == "take"
 		|| method == "step_by" {
-			return received
-		}
+		return received
+	}
 	// **`cloned()` of a walk of a list is text of its own**
 	// (ADR-collections-v4 D11, #2982), and below it copies each element as
 	// it is: where the list holds static text, the copy would be static text
@@ -9765,36 +9838,36 @@ fn method_kinds(
 	if method == "to_string"
 		&& args.len() == 0
 		&& (!no_text(received) || a_text_read_whole(receiver, ask, walk)) {
-			// A `String` parameter is handed on as the bare name is (#896).
-			if handed_parameter(receiver, ask, walk) != null {
-				return received
-			}
-			// **The text form of a number, a `bool` or a `char` is new text**
-			// (ADR-text-representation-v2 D8, #998): a name declared as one, a parameter or a part a
-			// pattern binds, is no view of anything.
-			if tier_scalar_name(receiver, ask, walk) {
-				return owned_kinds()
-			}
-			// **An owned local's text form is owned** (ADR-text-representation-v2 D8, #1005): a
-			// name bound to text of its own (`f"..."`, `+`, `clone`) or to a
-			// number keeps it through `.to_string()`.
-			if owned_local(receiver, received, ask, walk) {
-				return owned_kinds()
-			}
-			// **A view of an element a loop walks is text of its own** (#1144):
-			// no keep holds the element past the loop.
-			if unkept_root(receiver, ask, walk) {
-				return owned_kinds()
-			}
-			// **A view of a call's result does not outlive the statement**: the
-			// text it hands back is a temporary, so `a(n).trim().to_string()`
-			// is text of its own, unless only static text flows in.
-			let kept = viewed(received)
-			if kept.view && read_off_a_call(receiver, ask) {
-				return owned_kinds()
-			}
-			return kept
+		// A `String` parameter is handed on as the bare name is (#896).
+		if handed_parameter(receiver, ask, walk) != null {
+			return received
 		}
+		// **The text form of a number, a `bool` or a `char` is new text**
+		// (ADR-text-representation-v2 D8, #998): a name declared as one, a parameter or a part a
+		// pattern binds, is no view of anything.
+		if tier_scalar_name(receiver, ask, walk) {
+			return owned_kinds()
+		}
+		// **An owned local's text form is owned** (ADR-text-representation-v2 D8, #1005): a
+		// name bound to text of its own (`f"..."`, `+`, `clone`) or to a
+		// number keeps it through `.to_string()`.
+		if owned_local(receiver, received, ask, walk) {
+			return owned_kinds()
+		}
+		// **A view of an element a loop walks is text of its own** (#1144):
+		// no keep holds the element past the loop.
+		if unkept_root(receiver, ask, walk) {
+			return owned_kinds()
+		}
+		// **A view of a call's result does not outlive the statement**: the
+		// text it hands back is a temporary, so `a(n).trim().to_string()`
+		// is text of its own, unless only static text flows in.
+		let kept = viewed(received)
+		if kept.view && read_off_a_call(receiver, ask) {
+			return owned_kinds()
+		}
+		return kept
+	}
 	if owns_its_text(method) {
 		return owned_kinds()
 	}
@@ -9822,8 +9895,8 @@ fn elements_by_name(receiver: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, m
 	if !a_container(ask.names, found.ty)
 		|| a_map(ask.names, found.ty)
 		|| found.ty.generics.len() != 1 {
-			return
-		}
+		return
+	}
 	for arg in args {
 		if !a_variable(arg) {
 			continue
@@ -9879,8 +9952,8 @@ fn list_of_elements(walked: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> D
 	if !a_container(ask.names, found.ty)
 		|| a_map(ask.names, found.ty)
 		|| found.ty.generics.len() != 1 {
-			return null
-		}
+		return null
+	}
 	return found
 }
 
@@ -9919,8 +9992,8 @@ fn list_walked_by(receiver: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> D
 				|| name == "skip"
 				|| name == "take"
 				|| name == "step_by" {
-					return list_walked_by(inner, ask, walk)
-				}
+				return list_walked_by(inner, ask, walk)
+			}
 			return null
 		}
 		else => return place_of(receiver, ask, walk),
@@ -10028,8 +10101,8 @@ fn std_kept_arguments(
 			if param >= signature.params.len()
 				|| !contract.keeps.contains(signature.params[param].0)
 				|| signature.params[param].1.is_a_view() {
-					kept[i] = false
-				}
+				kept[i] = false
+			}
 			i += 1
 		}
 	}
@@ -10072,7 +10145,8 @@ fn std_method_lists(
 		for arg in args {
 			let param = at + 1
 			at += 1
-			if param >= signature.params.len() || !contract.keeps.contains(signature.params[param].0) {
+			if param >= signature.params.len()
+				|| !contract.keeps.contains(signature.params[param].0) {
 				continue
 			}
 			std_whole_list(arg, signature.params[param].1, ask, walk)
@@ -10412,8 +10486,8 @@ fn tier_scalar_type(ask: ref TierAsk, ty: ref Type) -> bool {
 		|| ty.is_tuple
 		|| ty.is_slice
 		|| ty.code != null {
-			return false
-		}
+		return false
+	}
 	let w = ask.names.resolve(ty.name)
 	return w == "i8"
 		|| w == "i16"
@@ -10440,8 +10514,8 @@ fn viewed(received: ref Kinds) -> Kinds {
 		&& !received.owned
 		&& !received.view
 		&& !received.either {
-			return still_kinds()
-		}
+		return still_kinds()
+	}
 	return view_kinds()
 }
 
@@ -10538,8 +10612,13 @@ fn walk_unit(
 			fresh_tier_frame(walk)
 			kept_unseen(value, ask, walk)
 		},
-		Item::Struct { fields, .. } => {
+		Item::Struct { name, fields, .. } => {
 			fresh_tier_frame(walk)
+			// A `members[S]` gives each field text of its own (#4619).
+			let filled = ask.names.resolve(name)
+			if ask.members.contains(filled) {
+				own_text_of(filled, ask, walk)
+			}
 			for field in fields {
 				let given = field.default ?? continue
 				kept_unseen(given.value, ask, walk)
@@ -10820,8 +10899,8 @@ fn bind_rule_value(
 		|| ty.is_slice
 		|| ty.code != null
 		|| a_container(ask.names, ty) {
-			return
-		}
+		return
+	}
 	let of = ask.names.resolve(ty.name).clone()
 	if !walk.declared.types.contains(of) {
 		return
@@ -10843,7 +10922,11 @@ fn bind_rule_value(
 /// (`emit_stream_thread_refused`).
 fn own_stream_items(ret_type: ref Type?, ask: ref TierAsk, mut walk: TierWalk) {
 	let ty = ret_type ?? return
-	let item = ask.names.resolve(ty.name).clone()
+	own_text_of(ask.names.resolve(ty.name), ask, walk)
+}
+
+/// The text a value of the type `item` holds is text of its own.
+fn own_text_of(item: String, ask: ref TierAsk, mut walk: TierWalk) {
 	let mut owners: Vec[(TextOwner, Type)] = []
 	let prefix = f"{item}::"
 	for (key, field) in walk.declared.fields {
@@ -11029,8 +11112,8 @@ fn grammar_repeat_kinds(
 				&& args.len() == 0
 				&& !rules.contains(called)
 				&& (called == "digit" || called == "hex_digit" || called == "any") {
-					return view_kinds()
-				}
+				return view_kinds()
+			}
 		}
 		else => {}
 	}
@@ -11074,8 +11157,8 @@ fn grammar_reference_kinds(
 	}
 	if args.len() == 0
 		&& (called == "raw_ident" || called == "string" || called == "alpha1" || called == "multispace0" || called == "multispace1") {
-			return view_kinds()
-		}
+		return view_kinds()
+	}
 	return no_kinds()
 }
 
@@ -11271,8 +11354,8 @@ fn decide_tiers(
 		if flows.unwrappable.contains(word)
 			|| fixed_by_publishing(word, flows, declared)
 			|| demoted_for_keeping(word, flows, declared) {
-				fixed.insert(word.clone())
-			}
+			fixed.insert(word.clone())
+		}
 	}
 	let mut changed = true
 	while changed {
@@ -11317,9 +11400,9 @@ fn decide_tiers(
 					let before = positions[word]?.clone() ?? no_kinds()
 					if lasting_tier(tier_of_kinds(before))
 						&& joins_kinds(word, kinds_joined(before, owned_kinds()), positions) {
-							demoted.insert(word.clone())
-							changed = true
-						}
+						demoted.insert(word.clone())
+						changed = true
+					}
 				}
 			}
 		}
@@ -11355,9 +11438,9 @@ fn decide_tiers(
 			if fixed.contains(to)
 				&& !fixed.contains(from)
 				&& mixed(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
-					fixed.insert(from.clone())
-					changed = true
-				}
+				fixed.insert(from.clone())
+				changed = true
+			}
 		}
 		// **A published position only literals reach keeps text of its own**
 		// (ADR-text-representation-v2 D22, D29): another package may put
@@ -11367,9 +11450,9 @@ fn decide_tiers(
 			if !fixed.contains(word)
 				&& a_published_position(word, flows, declared)
 				&& lasting_tier(tier_of_kinds(positions[word]?.clone() ?? no_kinds())) {
-					fixed.insert(word.clone())
-					changed = true
-				}
+				fixed.insert(word.clone())
+				changed = true
+			}
 		}
 		// **A parameter whose value leaves through something fixed is fixed**
 		// (ADR-text-representation-v2 D24).
@@ -11411,8 +11494,8 @@ fn decide_tiers(
 		if lasting_tier(tier)
 			&& a_parameter_itself(word, flows)
 			&& !a_nullable_parameter(word, flows, declared) {
-				only_read.insert(word.clone())
-			}
+			only_read.insert(word.clone())
+		}
 	}
 	for word in flows.handed_beyond {
 		only_read.remove(word)
@@ -11466,8 +11549,8 @@ fn decide_tiers(
 		if (flows.uses[word] ?? 0) == count
 			&& !flows.changed.contains(word)
 			&& !a_published_parameter(word, flows, declared) {
-				out.insert(word.clone(), Tier::View)
-			}
+			out.insert(word.clone(), Tier::View)
+		}
 	}
 	// **A text field no text goes into holds none** (#1063): where only
 	// `null` and reads of the field itself go into it, in a struct that
@@ -11561,8 +11644,8 @@ fn lent_parameters(
 		if lent.contains(from)
 			&& !flows.lent_into.contains((from.clone(), to.clone()))
 			&& !a_parameter_itself(to, flows) {
-				lent.remove(from)
-			}
+			lent.remove(from)
+		}
 	}
 	// **A parameter handed on to one that only reads it** stays lent (#678):
 	// one named nowhere but as an argument to such parameters, or a lent one,
@@ -12126,8 +12209,8 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 			&& settled
 			&& walk.demoted.len() == demoted_before
 			&& walk.unlent.len() == unlent_before {
-				break
-			}
+			break
+		}
 		let tiers_moved = changed_tier_words(next, walk.tiers)
 		let mut keeping_moved = changed_words(keeping, walk.keeping)
 		keeping_moved.extend(keepers_moved)
@@ -12961,9 +13044,9 @@ fn sf_slice_fields(
 						let run = sf_a_run(field.ty, words)
 							&& (sf_every(own.filled, package.filled, key) ?? false)
 						if run || (sf_a_buffer(field.ty, words)
-							&& (sf_every(own.pieces, package.pieces, key) ?? false)) {
-							field.ty.is_view = true
-						}
+								&& (sf_every(own.pieces, package.pieces, key) ?? false)) {
+									field.ty.is_view = true
+								}
 					}
 				}
 			},
@@ -13014,8 +13097,8 @@ fn sf_variant_views(
 				if !handed_on
 					&& sf_a_buffer(part, words)
 					&& (sf_every(own.pieces, package.pieces, f"{short}#{at}") ?? false) {
-						part.is_view = true
-					}
+					part.is_view = true
+				}
 				at += 1
 			}
 		},
@@ -13485,8 +13568,8 @@ fn sv_lend(
 					&& !arg.ty.is_mut
 					&& !arg.ty.is_view
 					&& arg.ty.code == null {
-						hb_set(arg.ty)
-					}
+					hb_set(arg.ty)
+				}
 			}
 		},
 		Item::Impl { methods, .. } => {
@@ -13541,8 +13624,8 @@ fn sv_a_named_value(
 		|| ty.either
 		|| ty.lasting
 		|| !ty.generics.is_empty() {
-			return false
-		}
+		return false
+	}
 	return types.contains(words.resolve(ty.name))
 }
 
@@ -13932,8 +14015,8 @@ fn hb_fn(
 						&& !arg.ty.is_mut
 						&& arg.ty.code == null
 						&& hb_type_may_be_a_view(arg.ty, words, plain) {
-							hb_set(arg.ty)
-						}
+						hb_set(arg.ty)
+					}
 				}
 				hb_set_maybe(ret_type)
 				hb_enter(name, sources, words, views, free)
@@ -14112,8 +14195,8 @@ fn hb_text_field_roots(
 				if words.resolve(arg.name) == root
 					&& hb_a_list_type(arg.ty, words)
 					&& !held.contains(position_word(TextOwner::Param(function.clone(), at), [])) {
-						list = true
-					}
+					list = true
+				}
 				at += 1
 			}
 		}
@@ -14203,8 +14286,8 @@ fn hb_stored_fields(
 					&& word != "push_back"
 					&& word != "push_front"
 					&& word != "insert" {
-						continue
-					}
+					continue
+				}
 				let root = hb_place_root(receiver, words) ?? continue
 				if !args.iter().any(fn(arg) { arg.mutable && words.resolve(arg.name) == root }) {
 					continue
@@ -14339,8 +14422,8 @@ fn hb_binding_only_read(
 		match expr {
 			Expr::Variable(name, _) => if words.resolve(name) == binding
 				&& !read.contains(id_of(expr) as i64) {
-					return false
-				},
+				return false
+			},
 			Expr::Closure { .. } => return false,
 			else => {},
 		}
@@ -14426,8 +14509,8 @@ fn hb_only_field_reads(
 		match expr {
 			Expr::Variable(name, _) => if words.resolve(name) == root
 				&& !read.contains(id_of(expr) as i64) {
-					return false
-				},
+				return false
+			},
 			Expr::Closure { .. } => return false,
 			else => {},
 		}
@@ -14763,7 +14846,11 @@ fn hb_whole_name(
 /// where `way` is no such tuple.
 fn hb_tuple_item(way: ref Expr, at: i64, width: i64) -> ref Expr? {
 	return match way {
-		Expr::Tuple(items, _) => if items.len() == width && at >= 0 && at < width { items[at] } else { null },
+		Expr::Tuple(items, _) => if items.len() == width && at >= 0 && at < width {
+			items[at]
+		} else {
+			null
+		},
 		else => null,
 	}
 }
@@ -14801,8 +14888,8 @@ fn hb_type_may_be_a_view(
 		|| t.count != null
 		|| t.either
 		|| t.lasting {
-			return false
-		}
+		return false
+	}
 	let name = words.resolve(t.name)
 	if plain.contains(name) {
 		return false

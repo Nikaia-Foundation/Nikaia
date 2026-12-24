@@ -193,7 +193,10 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
     }
     if !writes { return; }
     for said in host.instantiations_beside(&state.modules) {
-        for (key, fields) in said.unrolled.iter() { state.facts.unrolled.entry(key.clone()).or_insert(fields.copy_owned()); }
+        for (key, fields) in said.unrolled.iter() {
+            for one in key.1.split(" & ") { if !check_fn_is_key(one) { check_core_part(state, world, &parse(one), false); } }
+            state.facts.unrolled.entry(key.clone()).or_insert(fields.copy_owned());
+        }
         state.facts.copies_through.extend(said.copies_through.iter().cloned());
         state.facts.slot_calls.extend(said.slot_calls.iter().map(|(key, value)| (key.clone(), value.clone())));
     }

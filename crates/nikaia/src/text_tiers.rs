@@ -53,7 +53,8 @@ use std::collections::BTreeMap;
 
 /// One file alone: nothing beside it.
 pub fn refine(parsed: &mut Parsed) {
-    refine_with(parsed, &tier_alone());
+    let alone = tier_alone(parsed.view());
+    refine_with(parsed, &alone);
 }
 
 /// **One package's files, each decided against the published fields of all

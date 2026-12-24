@@ -1812,7 +1812,12 @@ fn check_reflect_record(mut state: CheckState, world: ref CheckWorld, ty: ref Ty
 	if written == "" || state.facts.type_parts.contains_key(written) {
 		return
 	}
-	let kind: String = state.facts.type_kinds.get(written)?.clone() ?? check_reflect_kind(state, ty)
+	let mut kind: String = state.facts.type_kinds.get(written)?.clone()
+		?? check_reflect_kind(state, ty)
+	// A struct another file declares has its fields, whichever file asks.
+	if kind == "Opaque" && state.shape_of(world.here, world, written) != null {
+		kind = "Struct"
+	}
 	let mut parts: Vec[Ty] = []
 	match ty {
 		Ty::Nullable(inner) => parts.push(inner.clone()),

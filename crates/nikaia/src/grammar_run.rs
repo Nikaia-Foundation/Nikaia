@@ -366,7 +366,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
             &crate::assets::Reads::none(),
             None,
             std::collections::BTreeMap::new(),
-            None,
+            crate::emit::PackageTables::default(),
         )
         .map(|body| body.rust)
         .map_err(|error| format!("{error:#}").into())

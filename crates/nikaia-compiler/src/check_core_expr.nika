@@ -132,6 +132,14 @@ fn check_core_expr[H: CheckHost](
 		narrowed = state.a_kind_read_again(flat, expr)
 	}
 	let ty = narrowed ?? flat
+	match ty {
+		Ty::Nullable(_) => {
+			if check_core_stmt_a_call(expr) {
+				state.facts.null_calls.insert(id_of(expr) as i64)
+			}
+		},
+		else => {},
+	}
 	if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
 		state.flow.map_read_sites.insert(id_of(expr) as i64)
 		// **A read of a map whose element is a view** (#996), through the
