@@ -2233,9 +2233,8 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // perf gate's compile rows (below), the compiler's tests the batch names
 // (drive_round_filters), every
 // test of `it` but the heavy ones CI deals to shards of their own
-// (drive_heavy_tests; about 8 minutes on four cores), the unit tests of
-// crate nikaia (`--lib`, as CI's it-0 shard runs them; they went red on
-// 902781a9 and no short check ran them), `nikaia test --std`, the ledger refresh's
+// (drive_heavy_tests; about 8 minutes on four cores; the unit tests of crate
+// nikaia are its `units::`), `nikaia test --std`, the ledger refresh's
 // verdict (drive_ledgers_refresh_on: a failed refresh is red), where the
 // batch can change the prover's work (drive_work_touched) CI's
 // `ledgers.nika -- --check` and the work gate on the work it logged (#2897,
@@ -2312,10 +2311,6 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	drive_log(f"LOCAL tests of it (all but {heavy.len()} heavy)")
 	let (it_ok, it_said) = drive_step("it", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips, "")
 	drive_judged(reds, "cargo test --test it", it_ok, it_said, drive_tail(it_said, 60), began)
-	began = drive_now()
-	drive_log("LOCAL unit tests of nikaia")
-	let (unit_ok, unit_said) = drive_step("lib", "cargo test -q --profile fast -p nikaia --lib", "")
-	drive_judged(reds, "cargo test -p nikaia --lib", unit_ok, unit_said, drive_tail(unit_said, 60), began)
 	began = drive_now()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"]).run()
