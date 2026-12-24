@@ -2622,7 +2622,7 @@ pub(crate) fn rules_called<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>
             let root = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let owner = match walk.rule_roots.get(nikaia_std::index::as_text(&root)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let typed = match context.std_receivers.get(&node_key(call)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if typed != owner { return None; }
+            if ::core::convert::AsRef::<str>::as_ref(&(typed)) != ::core::convert::AsRef::<str>::as_ref(&(owner)) { return None; }
             return Some((nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(words.resolve(method).to_string())));
         },
         _ => return None,

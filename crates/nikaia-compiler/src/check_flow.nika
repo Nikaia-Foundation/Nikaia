@@ -549,8 +549,13 @@ pub struct CheckFlow {
 	/// to, by name, for `lambda_parameter` to bind as lent.
 	pub lent_params: collections::BTreeSet[String],
 	/// **The text parameters of such a lambda** (#688), by binding: a view
-	/// of the item one level or two below, so compared as `str`.
+	/// of the item one level or two below, so compared as `str`. So is a
+	/// `let` of a text read out of a list or a map (#4965).
 	pub lent_text_params: collections::BTreeSet[i64],
+	/// **The names a `let` binds to an element read past a jump** (#4965), by
+	/// binding: a reference below, though the name is typed the element here.
+	/// Text is in `lent_text_params`.
+	pub got_elements: collections::BTreeSet[i64],
 	/// **The names a `for` over a stream's call binds** (ADR-stream-buffers-v1
 	/// D10), by binding: each a view of the stream's pool, which a name that
 	/// holds a `String` keeps by the loop's count.
@@ -942,6 +947,7 @@ impl CheckFlow {
 			walk_lent_tuples: collections::BTreeSet(),
 			lent_params: collections::BTreeSet(),
 			lent_text_params: collections::BTreeSet(),
+			got_elements: collections::BTreeSet(),
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,

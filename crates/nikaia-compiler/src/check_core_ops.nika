@@ -422,7 +422,8 @@ fn check_core_ops_lent_text_item(
 ) -> bool sync {
 	let name = check_core_flow_variable(world, side)
 	if name == "" {
-		return false
+		// **An element read past a jump in the comparison itself** (#4965).
+		return check_core_stmt_elements_read(state, world, side) > 0
 	}
 	let local: CheckLocal = state.binding(name) ?? return false
 	return state.flow.lent_text_params.contains(local.id)

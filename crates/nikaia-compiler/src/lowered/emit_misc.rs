@@ -250,7 +250,7 @@ impl EmitState {
     }
     pub(crate) fn copy_substitutes(&self, on: &str) -> bool {
         let kind = match self.facts.type_kinds.get(nikaia_std::index::as_text(&on)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        kind == "Struct" || kind == "Enum" || kind == "Opaque"
+        ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("Struct")) || ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("Enum")) || ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("Opaque"))
     }
     pub(crate) fn type_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, head: &str) -> String {
         let bound = walk.type_names.get(nikaia_std::index::as_text(&head));

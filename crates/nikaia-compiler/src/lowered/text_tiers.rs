@@ -8792,7 +8792,7 @@ pub(crate) fn hb_walked_binding(value: &Expr, walks: &collections::BTreeMap<Stri
         _ => return None,
     };
     let list = match *nikaia_std::index::get(&walks, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if list == "" { return None; }
+    if ::core::convert::AsRef::<str>::as_ref(&(list)) == ::core::convert::AsRef::<str>::as_ref(&("")) { return None; }
     Some(name)
 }
 

@@ -508,7 +508,7 @@ pub(crate) fn through_a_view(func: &Expr, args: &[Expr], interner: &winnow_gramm
 
 pub(crate) fn keeps_a_plain_text_parameter(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
     let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    (ty == "String" || ty == "str") && !context.options.contains(nikaia_std::index::as_text(&name))
+    (::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str"))) && !context.options.contains(nikaia_std::index::as_text(&name))
 }
 
 pub(crate) fn a_position_the_result_points_into(callee: Option<&str>, at: i64, own: &Ledger, library: &Ledger) -> bool {
@@ -917,7 +917,7 @@ pub(crate) fn keeps_a_text_parameter(base: &Expr, interner: &winnow_grammar::Int
         Expr::Variable(ident, _) => {
             let ident = *ident;
             let ty = match *nikaia_std::index::get(&context.types, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            return ty == "String" || ty == "str";
+            return ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str"));
         },
         _ => return false,
     }
@@ -1151,7 +1151,7 @@ pub(crate) fn keeps_text_as_is(expr: &Expr, interner: &winnow_grammar::InternerC
                 Expr::Variable(ident, _) => {
                     let ident = *ident;
                     let ty = match *nikaia_std::index::get(&context.types, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    return ty == "String";
+                    return ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String"));
                 },
                 _ => return false,
             }
@@ -1232,7 +1232,7 @@ pub(crate) fn keeps_bytes_source(value: &Expr, interner: &winnow_grammar::Intern
     };
     if text == "self" || context.options.contains(nikaia_std::index::as_text(&text)) { return None; }
     let ty = match *nikaia_std::index::get(&context.types, &text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if ty != "String" && ty != "str" { return None; }
+    if ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("String")) && ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("str")) { return None; }
     Some(nikaia_std::block::Text::from(text.to_string()))
 }
 
@@ -1288,7 +1288,7 @@ pub(crate) fn keeps_place_root(expr: &Expr, interner: &winnow_grammar::InternerC
 pub(crate) fn keeps_a_lent_text(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
     if name == "self" || !context.lent.contains(nikaia_std::index::as_text(&name)) { return false; }
     let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    ty == "String"
+    ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String"))
 }
 
 pub(crate) fn keep_viewed_name(name: &str, walk: &mut KeepsWalk) {

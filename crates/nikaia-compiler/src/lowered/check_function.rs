@@ -1323,7 +1323,7 @@ pub(crate) fn check_function_unchecked_pointer(state: &CheckState, words: &winno
             Expr::MethodCall { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let name = match state.facts.raw_methods.get(&(id_of(expr) as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if name == "read" || name == "write" { accessed.push(check_function_pointer_root(receiver, words)); }
+                if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("read")) || ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("write")) { accessed.push(check_function_pointer_root(receiver, words)); }
             },
             Expr::Index { base, .. } => {
                 let base = nikaia_std::boxed::open(base);

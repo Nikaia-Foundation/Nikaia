@@ -228,7 +228,7 @@ pub(crate) fn check_core_ops_same(state: &CheckState, op: &BinaryOp, lhs: &Expr,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_lent_text_item(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr) -> bool {
     let name = check_core_flow_variable(world, side);
-    if name == "" { return false; }
+    if name == "" { return check_core_stmt_elements_read(state, world, side) > 0; }
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     state.flow.lent_text_params.contains(&local.id)
 }

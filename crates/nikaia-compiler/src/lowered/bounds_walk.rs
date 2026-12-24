@@ -2541,7 +2541,7 @@ pub(crate) fn bounding_range_of<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
             let ty = match *nikaia_std::index::get(&context.shifts, &at) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let inside = match Range::of_type(ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let mut held: Option<Range> = None;
-            if ty != "i64" && ty != "isize" { held = Range::held_by_type(ty); }
+            if ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("i64")) && ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("isize")) { held = Range::held_by_type(ty); }
             let by = match bounding_range(walk, rhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return held };
             let k = match by.lo { Some(__nikaia_value) => __nikaia_value, None => return held };
             let same = match by.hi { Some(__nikaia_value) => __nikaia_value, None => return held };

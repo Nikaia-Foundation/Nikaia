@@ -69,8 +69,12 @@ fn in_place(all: ref Vec[String], named: ref collections::HashMap[i64, String]) 
 fn out_of_a_map(shelf: ref Shelf) -> bool {
 	let v = shelf.named.get(1) ?? return false
 	let u = shelf.named[1] ?? return false
+	let t = match shelf.named[1] {
+		null => return false
+		x => x
+	}
 	let w = made("x")
-	return w == v && v == w && u == w && w == u
+	return w == v && v == w && u == w && w == u && w == t && t == w
 }
 
 fn by_another_name(all: ref Vec[String]) -> bool {

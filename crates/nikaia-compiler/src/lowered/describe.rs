@@ -336,7 +336,7 @@ pub(crate) fn describe_header_version(text: &str, crate_word: &str) -> Option<St
     let line = match nikaia_std::text::text_lines(&text).find_map(|line| { line.strip_prefix("# crate: ") }) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let words: Vec<&str> = line.split_whitespace().collect::<Vec<_>>();
     let first = match words.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if first != crate_word { return None; }
+    if ::core::convert::AsRef::<str>::as_ref(&(first)) != ::core::convert::AsRef::<str>::as_ref(&(crate_word)) { return None; }
     Some(nikaia_std::block::Text::from(nikaia_std::index::or(words.get(1).copied(), || "?").to_string()))
 }
 
