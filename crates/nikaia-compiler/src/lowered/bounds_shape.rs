@@ -34,6 +34,7 @@ pub struct Around {
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
     pub changing_receivers: collections::BTreeSet<String>,
+    pub lands: collections::BTreeMap<String, Vec<i64>>,
     pub frames: collections::BTreeMap<String, BoundsChanged>,
     pub rules: Vec<BoundsRule>,
     pub rules_unread: collections::BTreeSet<String>,

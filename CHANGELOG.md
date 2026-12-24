@@ -8,6 +8,27 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1809] — 2026-12-24
+
+**The compiler reads, looks up and copies less per package (#727, #4715)**
+- **The map seeds are read once per program** (Part of #727): 7.2 % fewer instructions for a package of 40 files, 10.5 % for 80 files, 11.0 % for the parser generator.
+- **A package's files share one ledger while they are emitted** (Part of #727): the parser generator goes from 43,170,330,417 to 43,037,843,506 instructions.
+- **The checker makes its tables of callees and of fields by base once per package** (Part of #727): 1.5 % fewer instructions for 40 files, 2.2 % for 80 files, 0.2 % for the parser generator.
+- **The library's sums are hashed once per walk of a package** (Part of #727): 13.2 % fewer instructions for 40 files, 9.7 % for 80 files, 1.4 % for the parser generator.
+- **The key of a kept walk is flat, and the panics ask only for names a file defines** (Part of #4715). `WALK_VERSION` is 41.0, so kept walks are proved again once.
+- **The fields of a slice are looked up instead of copied for every file** (Part of #4715): the parse phase of the compiler's own package takes about 5 s instead of about 10 s.
+
+## [0.0.1808] — 2026-12-24
+
+**Trees rebuilt in place, long lists freed at once, and a pushed value read where it landed (#577, #4773, #4777, #4778, #4763, #4770, #4788, #4826)**
+- A function that takes a tree apart in a `match` and builds a node of the same enum works in the old node's memory when the call is the tree's last use. A tree of 65,535 nodes rebuilt by `inc(t)` makes no allocation, before 131,072. A tree read again is lent as before. `out.push(names[at])` into a `Vec[ref T]` now lends the element (#577)
+- After `team.push(p)`, or a call of the same package known to push `p` onto the list it was given, `p` is read as the element where it landed, without a copy or a checked index. NK2105 stays where something ended that, and its note names the line; a view of the value is a view of the list, NK2305 (ADR-views-v5 D37). A result borrowing from a parameter and from a list's views no longer ends in NK1343 (#4773)
+- A list built by a loop (`head = Cell { .., next: head }`) is placed in the turn's or the task's block and freed at once, so a long list no longer overflows the stack there. A tree rebuilt in an inner loop was freed too early, and a default value in a left-out boxed field was never freed; both are repaired (#4778)
+- Trees built in a turn are given back without a walk in more shapes: nodes with scalar variables, variants with scalars alone, fields written in shorthand, and parts bound to a `let` first. A `return` inside a `catch` was not seen as a result, so its value could be used after it was freed; that is repaired too (#4777, #4763)
+- A named list that is walked only once is not built: its elements are computed in the walk (#4770)
+- A function that only reads a parameter through `?.` no longer keeps it, so the caller can go on using the value (#4788)
+- A field written by its name alone (`Pair { left }`) is kept, lent and widened as `Pair { left: left }` is; a moved parameter or a view put in this way no longer ends in an internal compiler error (#4826)
+
 ## [0.0.1807] — 2026-12-24
 
 **Checked conversions from `f64`, room ahead for a set, and quieter grammar copies (#749, #729, #3020, #4671, #2621)**

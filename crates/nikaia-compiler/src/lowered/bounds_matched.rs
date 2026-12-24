@@ -392,6 +392,27 @@ pub(crate) fn bm_free_functions(ledgers: &[&Ledger]) -> collections::BTreeMap<St
     out
 }
 
+pub(crate) fn bm_lands(ledgers: &[&Ledger]) -> collections::BTreeMap<String, Vec<i64>> {
+    let mut out: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for ledger in ledgers.iter() {
+        let ledger = *ledger;
+        for (key, contract) in ledger.functions.iter() {
+            if !seen.insert(nikaia_std::block::Text::from(key.to_string())) { continue; }
+            let lists = bm_lists_landed_on(contract);
+            if !lists.is_empty() { out.insert(nikaia_std::block::Text::from(key.to_string()), lists); }
+        }
+    }
+    out
+}
+
+pub(crate) fn bm_lists_landed_on(contract: &FnContract) -> Vec<i64> {
+    if contract.lands.is_empty() { return vec![]; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let before: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
+    lands_places(contract, unsafe { nikaia_std::proven::sub::<i64>(signature.params.len() as i64, before) }).iter().map(|place| { place.0 }).collect::<Vec<_>>()
+}
+
 pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
     let mut out = String::new();
     let mut required = false;
@@ -431,6 +452,7 @@ pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
             for name in signature.mutable.iter() { if name != "self" { shared.insert(format!("m{}:{}", last.as_bytes().len() as i64, last)); } }
         } else if !key.contains("::") { free = flags; }
     }
+    if !entries.is_empty() { for at in bm_lists_landed_on(*unsafe { nikaia_std::proven::read(&entries, (0) as usize) }) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("d{};", at)); }; } }
     if !free.is_empty() {
         out.push_str("f");
         bm_said(&mut out, &free);

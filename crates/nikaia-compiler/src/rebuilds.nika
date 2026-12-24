@@ -11,6 +11,9 @@
 // keeps), which calls take the owned version (`owned_args`, `owned_calls`),
 // and the two shapes the emitter writes differently.
 //
+// A function that rebuilds a tree (#577) has its own shape, its own question of
+// where the boxes live and its own arms (`rebuild_trees.nika`).
+//
 // **In doubt, a call lends**: an owned version is an optimisation, and a call
 // that takes one wrongly is a moved value read again.
 
@@ -43,18 +46,20 @@ fn rebuilds_of(
 	mut found: collections::BTreeMap[String, String],
 ) {
 	match item {
-		Item::Fn { name, receiver, generics, args, config, spread, body, .. } => {
+		Item::Fn { name, receiver, generics, args, config, spread, ret_type, body, .. } => {
 			if receiver != null || !generics.is_empty() || !config.is_empty() || spread != null {
 				return
 			}
 			let key = view.text(name ?? return)
 			let contract = ledger.functions.get(key) ?? return
-			let parameter = rebuilds_shape(view.words, body) ?? return
+			let tree = rebuild_tree_shape(view, args, ret_type, body)
+			let parameter = tree?.clone() ?? rebuilds_shape(view.words, body) ?? return
 			for a in args {
 				if view.text(a.name) == parameter && !a.mutable {
 					let mut read = contract.clone()
 					read.rebuilds = [parameter.clone()]
-					if rebuilds_types_fit(read, parameter) {
+					if rebuilds_types_fit(read, parameter)
+						&& rebuilds_a_tree(read) == (tree != null) {
 						found.insert(key, parameter)
 					}
 					return
@@ -66,15 +71,18 @@ fn rebuilds_of(
 }
 
 /// Whether the parameter and the result are lists of values that hold no
-/// view and no map, whose hasher the caller's package would choose.
+/// view and no map, whose hasher the caller's package would choose, or one
+/// plain type, the tree's (#577).
 fn rebuilds_types_fit(contract: ref FnContract, parameter: String) -> bool sync {
 	let signature = contract.signature ?? return false
-	if signature.takes_a_receiver() || !rebuilds_a_list(signature.result ?? return false) {
+	let result = signature.result ?? return false
+	let listed = rebuilds_a_list(result)
+	if signature.takes_a_receiver() || !(listed || rebuilds_a_bare_name(result)) {
 		return false
 	}
 	for (named, ty) in signature.params {
 		if named == parameter {
-			return rebuilds_a_list(ty)
+			return if listed { rebuilds_a_list(ty) } else { ty == result }
 		}
 	}
 	return false
@@ -87,6 +95,16 @@ fn rebuilds_a_list(ty: ref Ty) -> bool sync {
 			&& !view
 			&& args.len() == 1
 			&& rebuilds_plain_type(args[0]),
+		else => false,
+	}
+}
+
+/// A type of the program's own by its name alone, as a tree's is.
+fn rebuilds_a_bare_name(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => name != "Vec"
+			&& args.is_empty()
+			&& rebuilds_plain_type(ty),
 		else => false,
 	}
 }
@@ -107,14 +125,12 @@ fn rebuilds_plain_type(ty: ref Ty) -> bool sync {
 }
 
 /// **The parameter an owned version of this function takes**, "" where it has
-/// none: the body rebuilds it (`rebuilds`), the function neither pauses nor
-/// fails, and its result points into nothing it was handed. Read off the
+/// none: the body rebuilds it (`rebuilds`), the function does not pause, a
+/// list's does not fail, and its result points into nothing it was handed. Read off the
 /// contract alone, so the function's own file and each caller's agree.
 pub fn rebuilds_parameter(contract: ref FnContract) -> String sync {
 	if contract.rebuilds.len() != 1
 		|| !contract.sync_claim.is_sync()
-		|| !contract.fails_with.is_empty()
-		|| !contract.throws_from.is_empty()
 		|| !contract.borrows.is_empty() {
 		return ""
 	}
@@ -124,9 +140,11 @@ pub fn rebuilds_parameter(contract: ref FnContract) -> String sync {
 		|| contract.at_once.contains(parameter)
 		|| contract.mixed.contains(parameter)
 		|| contract.mixed.contains("<result>")
-		|| !rebuilds_types_fit(contract, parameter) {
-		return ""
-	}
+		|| !rebuilds_types_fit(contract, parameter)
+		|| (!rebuilds_a_tree(contract)
+				&& (!contract.fails_with.is_empty() || !contract.throws_from.is_empty())) {
+					return ""
+				}
 	return parameter
 }
 
@@ -469,6 +487,8 @@ pub struct CheckRebuildCall {
 	pub plain: collections::BTreeSet[String],
 	/// Whether a loop the name is declared outside of runs the call again.
 	pub again: bool,
+	/// Whether the callee rebuilds a tree, whose boxes' place is asked too.
+	pub tree: bool,
 }
 
 impl CheckState {
@@ -501,19 +521,21 @@ impl CheckState {
 		// (D36), so its list is not handed over; nor is one whose elements
 		// hold views, which end where what they view does.
 		let list = signature.params[at].1.clone()
-		if self.copy_holds_a_view(list, 0) || self.cleanup_of(world, list) != null {
+		if self.copy_holds_a_view(list) || self.cleanup_of(world, list) != null {
 			return
 		}
 		let node = id_of(given[at]) as i64
+		let tree = rebuilds_a_tree(contract)
 		match given[at] {
 			Expr::Variable(symbol, _) => {
-				self.a_rebuilt_name_seen(world, world.words.resolve(symbol), key, node, span)
+				self.a_rebuilt_name_seen(world, world.words.resolve(symbol), key, node, tree, span)
 			},
 			Expr::Call { func, .. } => {
 				self.a_rebuilding_call_takes(
 					key,
 					node,
 					f"what {copy_run_function_key(world.words, func)} made",
+					tree,
 					span,
 				)
 			},
@@ -521,7 +543,7 @@ impl CheckState {
 			// from a text are lent as the text's own (#2385), with no list.
 			Expr::ListLit { items, .. } => {
 				if !items.is_empty() {
-					self.a_rebuilding_call_takes(key, node, "the list made for it", span)
+					self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span)
 				}
 			},
 			Expr::MethodCall { method, .. } => {
@@ -531,7 +553,7 @@ impl CheckState {
 					else => true,
 				}
 				if world.words.resolve(method) == "collect" && !bytes {
-					self.a_rebuilding_call_takes(key, node, "the list made for it", span)
+					self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span)
 				}
 			},
 			else => {},
@@ -543,8 +565,21 @@ impl CheckState {
 		key: String,
 		node: i64,
 		whose: String,
+		tree: bool,
 		span: ref Span,
 	) sync {
+		// Where the boxes live is known once every body is walked.
+		if tree {
+			if !self.facts.tree_calls.iter().any(fn(call) { call.node == node }) {
+				self.facts.tree_calls.push(CheckTreeCall {
+					key: key.clone(),
+					node: node,
+					whose: whose.clone(),
+					at: span.start as i64,
+				})
+			}
+			return
+		}
 		self.facts.owned_calls.insert(key.clone())
 		if self.facts.owned_args.insert(node) {
 			let said = self.facts.narrated.insert((
@@ -560,6 +595,7 @@ impl CheckState {
 		name: String,
 		key: String,
 		node: i64,
+		tree: bool,
 		span: ref Span,
 	) sync {
 		if !self.a_let_handed_to_itself(name) {
@@ -590,6 +626,7 @@ impl CheckState {
 			key: key.clone(),
 			plain: plain,
 			again: self.repeats.iter().any(fn(around) { around.frame > bound }),
+			tree: tree,
 		})
 	}
 
@@ -603,7 +640,7 @@ impl CheckState {
 						|| self.structs.contains_key(name)
 						|| self.enum_payloads.contains_key(name))
 				&& args.iter().all(fn(arg) { self.rebuilds_views_nothing(arg) })
-				&& !self.copy_holds_a_view(ty, 0),
+				&& !self.copy_holds_a_view(ty),
 			Ty::Tuple(parts) => parts.iter().all(fn(part) { self.rebuilds_views_nothing(part) }),
 			Ty::Nullable(inner) => self.rebuilds_views_nothing(inner),
 			else => false,
@@ -627,7 +664,15 @@ impl CheckState {
 		for call in calls {
 			let one = call.one.clone()
 			let mut used = RebuildUse { itself: false, at: -1 }
-			if !rebuilds_last_use(words, body, one.node, one.name, used) {
+			if self.facts.landed_reads.contains_key(one.node)
+				|| !rebuilds_last_use(words, body, one.node, one.name, used) {
+				continue
+			}
+			// A value that landed in a list, read beside the call, is a view of
+			// the list the call would take (ADR-views-v5 D37).
+			if self.flow.landed_reads.iter().any(fn(read) {
+				(self.reads_on_paths.get(read) ?? return false).at == used.at
+			}) {
 				continue
 			}
 			if self.facts.view_list_drops.values().any(fn(names) { names.contains(one.name) }) {
@@ -650,7 +695,7 @@ impl CheckState {
 				}
 			}
 			if !lent {
-				self.a_rebuilding_call_takes(call.key, one.node, one.name, one.span)
+				self.a_rebuilding_call_takes(call.key, one.node, one.name, call.tree, one.span)
 			}
 		}
 	}
@@ -765,7 +810,8 @@ impl EmitState {
 	/// **The parameter the owned version of `item` takes by value** (D36), ""
 	/// where none is written. A function another file of the package can call
 	/// has its own always written, since that file is lowered apart from this
-	/// one; any other only where a call here takes it.
+	/// one; any other only where a call here takes it, and so a tree's (#577),
+	/// which only the calls of its own file take.
 	fn emit_owned_version(ref self, world: ref EmitWorld, item: ref Item) -> String {
 		match item {
 			Item::Fn { name, receiver, generics, is_public, .. } => {
@@ -773,11 +819,13 @@ impl EmitState {
 				if receiver != null || !generics.is_empty() {
 					return ""
 				}
-				let shared = self.files_beside && (is_public || self.every_item_public)
+				let contract = self.own_contracts.functions.get(own) ?? return ""
+				let shared = self.files_beside
+					&& (is_public || self.every_item_public)
+					&& !rebuilds_a_tree(contract)
 				if !shared && !self.facts.owned_calls.contains(own) {
 					return ""
 				}
-				let contract = self.own_contracts.functions.get(own) ?? return ""
 				if self.seeded_calls.contains_key(own) || self.facts.settle_fns.contains_key(own) {
 					return ""
 				}
@@ -789,9 +837,10 @@ impl EmitState {
 
 	/// **The argument a call hands to the owned version**, by its node; `-1`
 	/// where the call takes the lent one.
-	fn emit_owned_argument(ref self, args: ref Vec[Expr]) -> i64 {
+	fn emit_owned_argument(ref self, walk: ref EmitWalk, args: ref Vec[Expr]) -> i64 {
 		for arg in args {
-			if self.facts.owned_args.contains(node_key(arg)) {
+			if self.facts.owned_args.contains(node_key(arg))
+				|| (walk.owned_tree && self.facts.tree_takes.contains_key(node_key(arg))) {
 				return node_key(arg)
 			}
 		}

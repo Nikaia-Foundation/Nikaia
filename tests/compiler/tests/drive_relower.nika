@@ -154,7 +154,11 @@ fn case_built(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kin
     // run` builds drive.nika with `CARGO`, else the `cargo` on PATH, whenever
     // its run bundle's record is stale (a `std` source changed, another
     // process rebuilt the bundle), and with the stub it ended without a word.
-    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", real_cargo()).run()
+    // Its own temp directory: after the ledgers the drive removes the
+    // sandboxes of dead runs from it and prints a line where one was.
+    let own = tmp.path().to_text() + "/drive-tmp"
+    sh(work, f"mkdir -p {own}")
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", real_cargo()).env("TMPDIR", own).run()
     let head = sh(work, "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     println(untimed(out.stdout.trim().replace(head, "SHA")))

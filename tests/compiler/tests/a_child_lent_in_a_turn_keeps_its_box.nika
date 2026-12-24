@@ -1,0 +1,57 @@
+// #4763 (ADR-246 D2, D3, ADR-327 D9): in a turn, a child lent to a call
+// (`deep(r)`) and then put back into the rebuilt node stays shut in its
+// placed box: the lend reads through it, nothing is boxed again. One rebuild
+// at depth 3 asks for the new leaf's two boxes and one per node on the
+// spine, the totals come out right, and the usage falls back after the turns.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), depth, build(depth - 1))
+}
+
+fn deep(t: Tree) -> i64 sync {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, _, r) => 1 + deep(l).max(deep(r)),
+	}
+}
+
+fn grow(t: Tree, k: i64) -> Tree sync {
+	match t {
+		Tree::Leaf => Tree::Node(Tree::Leaf, k, Tree::Leaf),
+		Tree::Node(l, x, r) => {
+			if deep(r) > 10 { return Tree::Leaf }
+			return Tree::Node(grow(l, k), x + deep(r), r)
+		},
+	}
+}
+
+fn size(t: ref Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, x, r) => x + size(l) + size(r),
+	}
+}
+
+fn main() throws {
+	let base = mem::usage()
+	let mut total = 0
+	let mut requests = 0
+	for k in 0..<3 {
+		let t = build(3)
+		let asked = mem::allocations()
+		let u = grow(t, k)
+		requests = mem::allocations() - asked
+		total = total + size(u)
+	}
+	let after = mem::usage()
+	println(f"total: {total}")
+	println(f"requests for one rebuild at depth 3: {requests}")
+	println(f"after the turns, the usage fell back: {after == base}")
+}

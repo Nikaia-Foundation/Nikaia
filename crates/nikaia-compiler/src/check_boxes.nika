@@ -377,8 +377,8 @@ impl CheckState {
 					for arm in arms {
 						if arm.guard == null
 							&& (shapes_is_null(arm.pattern) || shapes_is_otherwise(arm.pattern)) {
-								covered = true
-							}
+							covered = true
+						}
 					}
 					if !covered {
 						self.a_case_is_missing("null", span)
@@ -425,8 +425,8 @@ impl CheckState {
 			for arm in arms {
 				if arm.guard == null
 					&& (self.a_type_named_whole(world, arm.pattern) ?? "") == name {
-						return
-					}
+					return
+				}
 			}
 		}
 		if name == "bool" {
@@ -533,8 +533,8 @@ impl CheckState {
 		}
 		if parts.len() >= 2
 			&& (world.library.types.contains_key(written) || world.own.types.contains_key(written)) {
-				return written
-			}
+			return written
+		}
 		return null
 	}
 
@@ -691,13 +691,16 @@ impl CheckState {
 		}
 	}
 
-	/// **A name an arm bound out of a boxed part, and moves whole into one
-	/// boxed part it builds, keeps its box** (#4763): the arm does not open
-	/// it, and the part takes the box as it is, where it stands (ADR-327
-	/// D9: a box's place follows the value's moves). Only a name the arm
-	/// reads nowhere else, changes nowhere and binds by value: one read,
-	/// one move into a box, by the binding the move recorded
-	/// (`a_box_moved_in`).
+	/// **A name an arm bound out of a boxed part, and only moves whole,
+	/// into a boxed part it builds at least once, keeps its box** (#4763):
+	/// the arm does not open it; a boxed part it goes into takes the box as
+	/// it is, where it stands (ADR-327 D9: a box's place follows the
+	/// value's moves), and any other place it is handed to opens it there.
+	/// `ins` of a tree moves `l` into its own call on one branch and back
+	/// into the node on the other. Only a name the arm reads nowhere but
+	/// where it hands it over (`hands_over`, one move per path), changes
+	/// nowhere, binds by value, and hands to no copy; in an arm without a
+	/// lambda, task or loop, which could take it more than once.
 	fn boxes_passed_through[H: CheckHost](
 		ref mut self,
 		world: ref CheckWorld,
@@ -706,10 +709,13 @@ impl CheckState {
 		guard: ref Expr?,
 		body: ref Expr,
 	) sync {
+		if check_boxes_fenced(world, host, body) {
+			return
+		}
 		let at = id_of(body) as i64
 		let guarded = self.facts.guards_reading_boxes[at]?.clone() ?? collections::BTreeSet()
 		let lent = self.facts.lent_bindings[at]?.clone() ?? collections::BTreeSet()
-		for name in self.boxed_names(world, pattern) {
+		for name in self.boxes_bound_whole(world, pattern) {
 			if guarded.contains(name)
 				|| lent.contains(name)
 				|| self.facts.changed_bindings.contains((at, name.clone()))
@@ -732,21 +738,186 @@ impl CheckState {
 					kept.push(arg)
 				}
 			}
-			if kept.len() != 1 {
+			let mut handed: Vec[i64] = []
+			for (id, read) in self.facts.boxes_handed {
+				if id == local.id {
+					handed.push(read)
+				}
+			}
+			if kept.is_empty() || !self.boxes_handed_whole(kept, handed) {
 				continue
 			}
-			let mut reads = check_boxes_reads_deep(world, host, body, name)
+			// **A read the callee only lends stays a read** (#4763): it
+			// reads through the box where it stands, so the box stays shut.
+			let mut lends: Vec[i64] = []
+			for (id, read) in self.facts.boxes_lent {
+				if id == local.id && !handed.contains(read) {
+					lends.push(read)
+				}
+			}
+			// A guard that reads the name opens it as before: the guard
+			// already reads through its own `peek`.
 			if guard != null {
 				let g: ref Expr = guard ?? continue
-				reads += check_boxes_reads_deep(world, host, g, name)
+				if check_boxes_reads_deep(world, host, g, name) > 0 {
+					continue
+				}
 			}
-			if reads != 1 {
+			let reads = check_boxes_reads_deep(world, host, body, name)
+			if reads != (handed.len() + lends.len()) as i64 {
 				continue
 			}
 			self.facts.boxes_passed.insert((at, name.clone()))
-			self.facts.boxes_kept.insert(kept[0])
+			for read in handed {
+				if kept.contains(read) {
+					self.facts.boxes_kept.insert(read)
+				} else {
+					self.facts.boxes_opened_at.insert(read)
+				}
+			}
+			for read in lends {
+				self.facts.boxes_peeked_at.insert(read)
+			}
 		}
 	}
+
+	/// **A name lent whole to a call**, by its binding (#4763): one read
+	/// `boxes_passed_through` may leave reading through the box.
+	fn a_box_lent(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		match value {
+			Expr::Variable(symbol, _) => {
+				match self.binding(world.words.resolve(symbol).clone()) {
+					null => {},
+					one => {
+						self.facts.boxes_lent.insert((one.id, node_key(value)))
+					},
+				}
+			},
+			else => {},
+		}
+	}
+
+	/// Whether every move into a box is one of the name's hand-overs, and
+	/// none of them hands over a copy (`copy_at`, ADR-views-v5 D5).
+	fn boxes_handed_whole(ref self, kept: ref Vec[i64], handed: ref Vec[i64]) -> bool sync {
+		for one in kept {
+			if !handed.contains(one) {
+				return false
+			}
+		}
+		for taken in self.handed {
+			if taken.copy_at >= 0 && handed.contains(taken.copy_at) {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// The names a pattern binds **whole** to a boxed part or field (#4763):
+	/// `l` of `Tree::Node(l, x, r)`, `left` of `Tree::Node { left, .. }`,
+	/// `lx` of a node nested in a part, `Tree::Node(_, Tree::Node(c, lx, ..),
+	/// ..)`, as the emitter's `boxed_bindings` opens them; and of an `|`, a
+	/// name each alternative binds so.
+	fn boxes_bound_whole(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+	) -> Vec[String] sync {
+		let mut out: Vec[String] = []
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				for at in 0..<parts.len() {
+					match parts[at] {
+						MatchPattern::Path(one) => {
+							if one.len() == 1 && self.boxed_part(world, path, at) {
+								out.push(world.words.resolve(one.get(0) ?? continue).clone())
+							}
+						},
+						else => out.extend(self.boxes_bound_whole(world, parts[at])),
+					}
+				}
+			},
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					match field.pat {
+						MatchPattern::Path(one) => {
+							if one.len() == 1 && self.boxed_field(world, path, field.name) {
+								out.push(world.words.resolve(one.get(0) ?? continue).clone())
+							}
+						},
+						else => out.extend(self.boxes_bound_whole(world, field.pat)),
+					}
+				}
+			},
+			MatchPattern::Or(alternatives) => {
+				if alternatives.is_empty() {
+					return out
+				}
+				for name in self.boxes_bound_whole(world, alternatives[0]) {
+					if alternatives.iter().all fn(one) {
+						self.boxes_bound_whole(world, one).contains(name)
+					} {
+						out.push(name.clone())
+					}
+				}
+			},
+			else => {},
+		}
+		return out
+	}
+}
+
+/// **Whether an arm holds what may run a read more than once or apart**
+/// (#4763): a lambda, a task, a `select` or a loop.
+fn check_boxes_fenced[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+) -> bool sync {
+	match expr {
+		Expr::Closure { .. } => return true,
+		Expr::Async(..) => return true,
+		Expr::AsyncGroup(..) => return true,
+		Expr::Spawn { .. } => return true,
+		Expr::Select(..) => return true,
+		else => {},
+	}
+	for child in check_visit_children(expr) {
+		if check_boxes_fenced(world, host, child) {
+			return true
+		}
+	}
+	for block in check_visit_expr_blocks(expr) {
+		if check_boxes_fenced_block(world, host, block) {
+			return true
+		}
+	}
+	return false
+}
+
+fn check_boxes_fenced_block[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	block: ref Block,
+) -> bool sync {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::For { .. } => return true,
+			Stmt::While { .. } => return true,
+			else => {},
+		}
+		for root in emit_holes_stmt_roots(stmt.node) {
+			if check_boxes_fenced(world, host, root) {
+				return true
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if check_boxes_fenced_block(world, host, inner) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 /// **One plain type on both sides**: a named type without arguments, not
