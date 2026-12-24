@@ -432,6 +432,9 @@ Paths: `reflection`, `F::result`, `F::params`, `check_reflect_fn.nika`, `check_c
 * A function that walks a shape is copied per type: `check_function.nika` finds the walks, `check_core_pilot.nika` records the copies, `check_program.nika` checks them turn by turn, `emit_core_calls.nika` names the call. Test with `nikaia test --both-settings --project tests/compiler --filter reflect --filter walk`. (issue-4711)
 * Several bound type parameters are walked, in methods too, but not in a trait's method (#4903). `check_program_turns` walks one parameter's turn at a time, so a `comptime` over two nested walks gets a wrong value or none (#4900, #4901). (issue-4711)
 * A probe matrix for a walk names the shapes that hand a type on: the receiver, swapped arguments, a field's `.ty`, a trait's method, nested walks. (issue-4711)
+* A checker fact about code inside an unrolled loop is kept by node and turn (`turn_calls`, `turn_errors`; `check_turn_named`, in the emitter `turn_named`), never by node alone: the last turn's answer would hold for every turn. Probe with two functions of different result types and errors, one that can't fail, and a literal argument. (issue-4657)
+* Turns are made in `check_program.nika` and `check_core_pilot.nika`; `f.call` is checked in `check_core_method.nika` (`check_core_method_a_listed_call`) and written in `emit_core_calls.nika` (`emit_core_a_listed_call`). Tests: `--filter listed`, `--filter fields`, `--filter catch`. (issue-4657)
+* A generic function that walks `S::fields` can't be called from another package yet (#5012). (issue-4657)
 
 ### Grammar
 
