@@ -1,0 +1,27 @@
+== red: 
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia test of the changed tests, scripts and areas
+CHECK green
+
+exit 0, steps run: 3
+== red: --lib
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL GREEN nikaia test of the changed tests, scripts and areas
+CHECK green
+
+exit 0, steps run: 3
+== red: lowered_digest
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests
+LOCAL RED nikaia test of the changed tests, scripts and areas:  lowered_digest is red
+CHECK red
+nikaia test of the changed tests, scripts and areas
+lowered_digest is red
+
+exit 1, steps run: 3
+== red: build
+
+CHECK red
+cargo build --profile fast -p nikaia
+build is red
+
+exit 1, steps run: 1

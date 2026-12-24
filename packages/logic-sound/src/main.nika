@@ -372,14 +372,16 @@ test "the learn rule's claim holds on an accepted step" {
 }
 
 // x <= 2 and x >= 3: the clause not x <= 2 or not x >= 3.
+// Where a rule sorts by a key it runs a function handed in, of which nothing
+// is declared (ADR-288 D15): such a claim is computed first, then asserted.
 test "the farkas rule's claim holds on an accepted step" {
 	let bounds = logic::sv_check_test_bounds()
 	let got = sv_sound_test_bounds_got()
 	let assumed: Vec[u32]? = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
 	let lits = [logic::sv_check_test_neg(0), logic::sv_check_test_neg(1)]
 	for xs in [[0], [5]] {
-		let held = sv_sound_farkas(bounds.atoms, got, assumed, lits, [1, 1], 1, sv_sound_test_a(xs))
-		assert(held)
+		let holds = sv_sound_farkas(bounds.atoms, got, assumed, lits, [1, 1], 1, sv_sound_test_a(xs))
+		assert(holds)
 	}
 }
 
@@ -390,8 +392,8 @@ test "the farkas rule's claim holds on an accepted strict step" {
 	let assumed: Vec[u32]? = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
 	let lits = [logic::sv_check_test_neg(0), logic::sv_check_test_neg(1)]
 	for xs in [[0], [5]] {
-		let held = sv_sound_farkas(strict.atoms, got, assumed, lits, [1, 1], 2, sv_sound_test_a(xs))
-		assert(held)
+		let holds = sv_sound_farkas(strict.atoms, got, assumed, lits, [1, 1], 2, sv_sound_test_a(xs))
+		assert(holds)
 	}
 }
 
@@ -429,8 +431,8 @@ test "the combine rule's claim holds on an accepted step" {
 	for xs in [[5, 0, 2], [5, 9, 2]] {
 		let below = sv_sound_test_sum(logic::sv_check_test_le([1, 0, -2], -1))
 		let five = sv_sound_test_sum(parity.atoms[1])
-		let held = sv_sound_combine(parity.atoms, [below, five], [1, -1], sv_sound_test_a(xs))
-		assert(held)
+		let holds = sv_sound_combine(parity.atoms, [below, five], [1, -1], sv_sound_test_a(xs))
+		assert(holds)
 	}
 }
 
@@ -465,7 +467,7 @@ test "the clause bound rule's claim holds on an accepted step" {
 		sv_sound_test_sum(logic::sv_check_test_le([0, -1], 0)),
 	]
 	for xs in [[1, 0], [0, 3]] {
-		let held = sv_sound_clause_bound(
+		let holds = sv_sound_clause_bound(
 			ones,
 			either,
 			0,
@@ -475,7 +477,7 @@ test "the clause bound rule's claim holds on an accepted step" {
 			[1, 1],
 			sv_sound_test_a(xs),
 		)
-		assert(held)
+		assert(holds)
 	}
 }
 
