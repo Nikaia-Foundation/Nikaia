@@ -1,8 +1,8 @@
 // #4032 item 4: the compiler's Rust grammar and the Nikaia grammar that takes
 // its place (`crates/nikaia-compiler/src/parser_grammar.nika`) read every
 // `.nika` file of these tests and of the compiler's own crate to the same
-// tree, the nodes' spans with it, or refuse it both; the files where they
-// differ are listed. One difference is no difference to `nikaia grammars`,
+// tree, the nodes' spans and the comments with it, or refuse it both; the
+// files where they differ are listed. One difference is no difference to `nikaia grammars`,
 // which compares them: whitespace and comments a span has at its end in one
 // tree and not in the other.
 use std::env

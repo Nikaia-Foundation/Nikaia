@@ -19,13 +19,15 @@
 //   trivia before an element and never after one, so no trailing trivia is
 //   cut off afterwards.
 // * The grammar has no state (D3), so `WS` collects no comments: the comment
-//   list of ADR-337 D2 is to be a lexical scan of its own over `COMMENT`,
-//   `BLOCK_COMMENT` and the literals (so a `//` inside a string is text),
-//   each comment a `span`.
+//   list of ADR-337 D2 is a scan of its own (`ParserComments`) over the
+//   comments and the literals, so a `//` inside a string is text.
 // * What the Rust grammar noted in its state and refused once the parse was
 //   through, a rule refuses where it stands with `fail` (D18): `async` before
 //   a declaration, a `let` or a loop (`NK2115`), `limit:` on one task
-//   (`NK2112`), `mut` in a lambda's tuple pattern (`NK1307`).
+//   (`NK2112`), `mut` in a lambda's tuple pattern (`NK1307`). Such a `fail`
+//   says its code alone, at the byte the finding points at:
+//   `parse_findings_coded` holds the words. The cut before it makes it the
+//   refusal, whatever another reading of the text reached.
 // * An action cannot read a symbol's text, so a name built from parts takes
 //   them as text (`text(NAME)`) and interns the whole (D22).
 
@@ -88,10 +90,11 @@ grammar ParserGrammar {
 	rule WSE = multispace1 -> { }
 	rule WS = (WSE | COMMENT | BLOCK_COMMENT)* -> { }
 
-	// `//` and `////` to the line's end; `///` is a doc and not trivia.
-	rule COMMENT =
-		"////" until(line_ending) -> { }
-		| "//" not("/") until(line_ending) -> { }
+	// `//` and `////` to the line's end; `///` is a doc and not trivia. One
+	// `"//"` for both: a refusal leaves that expectation out
+	// (`parse_errors.nika`).
+	rule COMMENT = "//" not(THIRD_SLASH) until(line_ending) -> { }
+	rule THIRD_SLASH = "/" not("/") -> { }
 
 	// `/* … */`, and it nests (ADR-307 D1, D2): `BLOCK_INNER` tries the
 	// nested comment first, and the cut puts an unclosed one's error at
@@ -315,23 +318,34 @@ grammar ParserGrammar {
 	// A run of decimal digits with ADR-285 D1's separator in it; the
 	// separator is not in what comes back (D3). What a float counts in:
 	// `1_000.5` is a number and `1_000` beside `.5` is two.
-	rule DIGITS -> String = head:digit+ rest:DIGIT_GROUP* -> { f"{head}{rest.join("")}" }
+	rule DIGITS -> String = head:DIGIT_RUN rest:DIGIT_GROUP* -> { f"{head}{rest.join("")}" }
 
-	rule DIGIT_GROUP -> String = "_" d:digit+ -> { d.clone() }
+	rule DIGIT_GROUP -> String = "_" d:DIGIT_RUN -> { d }
+
+	// Said as "digits" where one is missing: `1e+z`.
+	rule DIGIT_RUN -> String = d:text(digit*) if(!d.is_empty(), "digits") -> { d.clone() }
 
 	// A float's exponent, written `e` (ADR-322).
 	rule EXPONENT -> String =
-		"e" "-" d:digit+ -> { f"e-{d}" }
-		| "e" "+" d:digit+ -> { f"e+{d}" }
-		| "e" d:digit+ -> { f"e{d}" }
+		"e" "-" d:DIGIT_RUN -> { f"e-{d}" }
+		| "e" "+" d:DIGIT_RUN -> { f"e+{d}" }
+		| "e" d:DIGIT_RUN -> { f"e{d}" }
 
 	// ---- numbers (Part I 2.2, ADR-285 D16, ADR-322) -----------------------
 
 	// A float, its text as written for the language below; `FLOAT_END`
 	// refuses `1.5E-4` and `1.5G` where they stand.
 	rule FLOAT -> String =
-		w:DIGITS "." f:DIGITS e:EXPONENT? FLOAT_END -> { f"{w}.{f}{e ?? ""}" }
-		| w:DIGITS e:EXPONENT FLOAT_END -> { f"{w}{e}" }
+		w:FLOAT_WHOLE rest:FLOAT_REST FLOAT_END -> { f"{w}{rest}" }
+
+	rule FLOAT_REST -> String =
+		"." f:DIGITS e:EXPONENT? -> { f".{f}{e ?? ""}" }
+		| e:EXPONENT -> { e }
+
+	// The digits a float begins with. Those of a number `NUMBER_AT` refuses
+	// (`99999999999999999999`) are none, so its refusal is what is said.
+	rule FLOAT_WHOLE -> String =
+		w:DIGITS p:peek(text(NUMBER_PREFIX)) if(pg_float_may_be(w, p), "digits") -> { w }
 
 	// What may not follow a float's digits (ADR-322): a scale, which stands
 	// on a whole number, and an exponent written `E`. Consumes nothing; the
@@ -401,10 +415,8 @@ grammar ParserGrammar {
 
 	// **`async` before a function's declaration is `NK2115`'s** (ADR-async-v7
 	// D5): whether a function pauses is inferred. The grammar has no state to
-	// note it in (D3), so it is refused here, in that code's words.
-	rule async_before_fn = KW_ASYNC peek(KW_FN) fail(
-		"`async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`."
-	) -> { }
+	// note it in (D3), so it is refused here, at the `async`.
+	rule async_before_fn = peek(KW_ASYNC KW_FN) => fail("NK2115: `async` before `fn`") -> { }
 
 	// **`sync` and `throws` stand after the result type** (ADR-140 D4), in
 	// the order ADR-277 D6 fixes for a function type: `sync` first. The
@@ -1638,36 +1650,37 @@ grammar ParserGrammar {
 
 	// **A statement begins a line** (Part I 3.1), or follows a `;`; only the
 	// first of a block may stand on the line of its `{`. The grammar has no
-	// state to look back at a `;` with (D3), so the question is asked where
-	// the statement before ends: `statement_end`.
-	rule stmt_list -> Vec[Spanned[Stmt]] = stmts:ended_stmt* -> { stmts }
-	rule ended_stmt -> Spanned[Stmt] = s:stmt statement_end(s.1) -> { s.0 }
+	// state to look back at a `;` with (D3), so the `;` is read in front of
+	// the statement after it, and `pg_stmts` gives it to the one it ends.
+	// What follows the last statement is then the block's `}` or refused.
+	rule stmt_list -> Vec[Spanned[Stmt]] =
+		first:stmt rest:next_stmt* last:semi_at? -> { pg_stmts(first, rest, last) }
+		| empty -> { [] }
 
-	// What may follow a statement: anything after its own `;`, else a new
-	// line or the block's end.
-	rule statement_end(semi: bool) =
-		if(semi) -> { }
-		| not(same_line) -> { }
-		| peek("}") -> { }
+	rule next_stmt -> (Span?, ((Stmt, Expr?), Span)) =
+		end:semi_at s:stmt -> { (end, s) }
+		| not(same_line) s:stmt -> { (null, s) }
 
-	// Each statement with whether a `;` ended it. A `break` and a `continue`
-	// stand last, measured (ADR-276 D8, D19): earlier they cost every
-	// assignment two failed keywords. A jump's condition (ADR-276) comes
+	rule semi_at -> Span = range:span(";") -> { pg_span(range) }
+
+	// Each statement with where it stands, up to its `;`. A `break` and a
+	// `continue` stand last, measured (ADR-276 D8, D19): earlier they cost
+	// every assignment two failed keywords. A jump's condition (ADR-276) comes
 	// beside it, for the `if` it is spans the `;` too.
-	rule stmt -> (Spanned[Stmt], bool) # "statement" =
-		async_before_stmt -> { (Spanned(Stmt::Break, Span::nowhere()), true) }
-		| range:span(s:comptime_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(s:let_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(s:immutable_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(j:return_stmt e:semi?) -> { (pg_jump(j, pg_span(range)), e != null) }
-		| range:span(j:throw_stmt e:semi?) -> { (pg_jump(j, pg_span(range)), e != null) }
-		| range:span(s:while_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(s:for_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(s:emit_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(s:assign_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(j:expr_stmt e:semi?) -> { (pg_jump(j, pg_span(range)), e != null) }
-		| range:span(s:break_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
-		| range:span(s:continue_stmt e:semi?) -> { (Spanned(s, pg_span(range)), e != null) }
+	rule stmt -> ((Stmt, Expr?), Span) # "statement" =
+		async_before_stmt -> { ((Stmt::Break, null), Span::nowhere()) }
+		| range:span(s:comptime_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(s:let_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(s:immutable_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(j:return_stmt) -> { (j, pg_span(range)) }
+		| range:span(j:throw_stmt) -> { (j, pg_span(range)) }
+		| range:span(s:while_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(s:for_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(s:emit_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(s:assign_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(j:expr_stmt) -> { (j, pg_span(range)) }
+		| range:span(s:break_stmt) -> { ((s, null), pg_span(range)) }
+		| range:span(s:continue_stmt) -> { ((s, null), pg_span(range)) }
 
 	// The bare `return if done` first, and only where no block follows the
 	// condition: `return if c { a } else { b }` returns an `if` (ADR-276 D2).
@@ -1951,19 +1964,30 @@ grammar ParserGrammar {
 
 	// `_` is a lambda's argument (ADR-291 D6), and so is a tuple pattern
 	// (ADR-358): its parameter is named `__nikaia_tuple` and the byte it
-	// starts at, and `lambda` takes it apart first in the body. A `mut` in it
-	// is `NK1307`'s (ADR-views-v5 D24), refused where the pattern ends.
+	// starts at, and `lambda` takes it apart first in the body.
 	rule closure_param -> (bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?) =
 		mutable:kw_mut? name:NAME ty:closure_param_type? -> { (mutable != null, name, null, ty) }
 		| UNDERSCORE ty:closure_param_type? -> { (false, intern("_"), null, ty) }
-		| range:span(pattern:tuple_pattern ty:closure_param_type?) -> {
-			let (names, shape, marks) = pattern
-			pg_no_mut_name(marks)
+		| range:span(peek("(") pattern:closure_pattern ty:closure_param_type?) -> {
+			let (names, shape, _) = pattern
 			let hidden = intern(f"__nikaia_tuple{range.start}")
 			(false, hidden, (flat_shape((names, shape)), pg_span(range)), ty)
 		}
 
 	rule closure_param_type -> Type = ":" ty:type_ref -> { ty }
+
+	// A `tuple_pattern` with no `mut` in it, which is `NK1307`'s (ADR-views-v5
+	// D24).
+	rule closure_pattern -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) =
+		n:let_name -> { ([n], [0], [false]) }
+		| "(" first:closure_pattern rest:closure_pattern_tail* ")" -> {
+			pg_tuple_names(first, rest)
+		}
+		| peek(KW_MUT let_name) => fail("NK1307: `mut` before one name") -> { ([], [], []) }
+
+	rule closure_pattern_tail -> (Vec[winnow_grammar::Symbol], Vec[i64], Vec[bool]) = "," p:closure_pattern -> {
+		p
+	}
 
 	rule closure_param_tail -> (bool, winnow_grammar::Symbol, ((Vec[winnow_grammar::Symbol], Vec[i64]), Span)?, Type?) = "," p:closure_param -> {
 		p
@@ -2595,12 +2619,12 @@ grammar ParserGrammar {
 
 	rule async_named_fn = KW_FN NAME -> { }
 
-	// `async` before a `let` or a loop is `NK2115`'s (ADR-async-v7 D5), said
-	// here in its words, as `async_before_fn` is.
+	// `async` before a `let` or a loop is `NK2115`'s (ADR-async-v7 D5), refused
+	// here as `async_before_fn` is.
 	rule async_before_stmt =
-		KW_ASYNC peek(KW_LET) fail("`async` stands before a `let`, but `async` is a prefix of an expression. Write it before the value: `let x = async f()`.") -> { }
-		| KW_ASYNC peek(KW_FOR) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.") -> { }
-		| KW_ASYNC peek(KW_WHILE) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.") -> { }
+		peek(KW_ASYNC KW_LET) => fail("NK2115: `async` before `let`") -> { }
+		| peek(KW_ASYNC KW_FOR) => fail("NK2115: `async` before `for`") -> { }
+		| peek(KW_ASYNC KW_WHILE) => fail("NK2115: `async` before `while`") -> { }
 
 	// The options up to the first one not built yet, which
 	// `async_unbuilt_option` names.
@@ -2648,12 +2672,13 @@ grammar ParserGrammar {
 	rule async_race_tail -> (i64, Expr) = "," o:async_race_option -> { o }
 
 	// **`limit:` on a form that starts one task** (`NK2112`, D15): read whole
-	// and refused where it ends.
-	rule async_one_task_limit -> Expr =
-		OPT_LIMIT ":" expr async_group_option_tail
-		* ")" not("{") e:async_one_task_body fail("`limit:` stands on a form that starts one task. Remove `limit:`, or write it on the `async { … }` around the tasks it should hold back.") -> {
-			e
-		}
+	// and refused where it begins.
+	rule async_one_task_limit -> Expr = peek(async_one_task_limited) => fail("NK2112: `limit:` on one task") -> {
+		Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
+	}
+
+	rule async_one_task_limited =
+		OPT_LIMIT ":" expr async_group_option_tail* ")" not("{") async_one_task_body -> { }
 
 	rule async_one_task_body -> Expr =
 		l:trailing_lambda -> { l }
@@ -2919,7 +2944,7 @@ grammar ParserGrammar {
 	rule PART_END =
 		"," -> { }
 		| "]" -> { }
-	rule typed_part -> Expr =
+	rule typed_part -> Expr # "expression" =
 		range:span(t:part_with_parts) -> {
 			pg_at(Expr::TypeArgument(t, node_id::NodeId::parsed()), range)
 		}
@@ -2982,7 +3007,7 @@ grammar ParserGrammar {
 
 	rule int_lit -> Expr = n:number_lit -> { pg_int(n) }
 
-	rule digits -> String = d:digit+ -> { d.clone() }
+	rule digits -> String = d:DIGIT_RUN -> { d }
 
 	// ---- the pieces the scan does not reach, one entry each, for the tests
 
@@ -3002,6 +3027,62 @@ grammar ParserGrammar {
 	entry rule fn_tail -> ((Type?, Vec[winnow_grammar::Symbol])?, (bool, Vec[winnow_grammar::Symbol], bool)) =
 		promise_before_the_arrow? r:result_with_from? p:promise_after_the_type eof -> { (r, p) }
 	entry rule fn_word = async_before_fn? KW_FN eof -> { }
+}
+
+// Every comment of a source the grammar above reads, a `///` line among them,
+// in order: what `nikaia fmt` puts back (ADR-337 D2). A literal is passed over
+// whole, so a `//` inside it is text; a hole of an `f"…"` is code, with
+// comments of its own; a `dsl … { … } eod` body is the other grammar's text. A
+// grammar of its own, since an entry skips its grammar's trivia first, and here
+// the trivia is what is read.
+grammar ParserComments {
+	rule WS = "" -> { }
+
+	entry rule comments -> Vec[Span] = found:piece* eof -> { pg_joined(found) }
+
+	rule piece -> Vec[Span] =
+		range:span("//" until(line_ending)) -> { [pg_span(range)] }
+		| range:span(block_comment) -> { [pg_span(range)] }
+		| "f\"" found:f_part* "\"" -> { pg_joined(found) }
+		| "\"" string_char* "\"" -> { [] }
+		| "'" char_char+ "'" -> { [] }
+		| "dsl" not(ident) (not("{") any)* "{" until("} eod") "} eod" -> { [] }
+		| ident -> { [] }
+		| any -> { [] }
+
+	// It nests (ADR-307 D1).
+	rule block_comment = "/*" block_inner* "*/" -> { }
+
+	rule block_inner =
+		block_comment -> { }
+		| not("*/") any -> { }
+
+	rule string_char =
+		"\\" any -> { }
+		| not("\"") any -> { }
+
+	rule char_char =
+		"\\" any -> { }
+		| not("'") not("\n") any -> { }
+
+	// `\u{…}` first: its braces are the escape's and no hole.
+	rule f_part -> Vec[Span] =
+		"\\u{" (not("}") any)* "}" -> { [] }
+		| "{{" -> { [] }
+		| "{" found:in_braces* f_fill? "}" -> { pg_joined(found) }
+		| string_char -> { [] }
+
+	rule in_braces -> Vec[Span] =
+		"{" found:in_braces* "}" -> { pg_joined(found) }
+		| not("}") not(f_fill) found:piece -> { found }
+
+	// A format whose fill character may be a quote: `{s:"^9}`.
+	rule f_fill = ":" (any) ("<" | ">" | "^") (not("}") not("\"") any)* peek("}") -> { }
+}
+
+// The spans of a source's comments, in order.
+fn pg_comments(source: String) -> Vec[Span] sync throws {
+	return ParserComments::comments(Bytes(source.bytes().collect()))
 }
 
 // A number the grammar refuses, in `parse_numbers.nika`'s words.
@@ -3036,6 +3117,22 @@ fn pg_number_consumed(n: ref Number) -> i64 sync {
 		Number::Not => -1,
 		Number::Refused { consumed, .. } => consumed,
 		Number::Taken { consumed, .. } => consumed,
+	}
+}
+
+// Whether `digits` in front of `rest` may be a float's: a number that is
+// refused is not, unless its `.` or its exponent follows.
+fn pg_float_may_be(digits: String, rest: String) -> bool sync {
+	if rest.starts_with(".") || rest.starts_with("e") {
+		return true
+	}
+	// 18 digits always fit.
+	if rest.is_empty() && digits.bytes.len() <= 18 {
+		return true
+	}
+	return match number_at(f"{digits}{rest}", false) {
+		Number::Refused { .. } => false,
+		else => true,
 	}
 }
 
@@ -3428,6 +3525,11 @@ struct PgOptions {
 	third: Expr?,
 }
 
+// Several lists of places as one, in order.
+fn pg_joined(lists: Vec[Vec[Span]]) -> Vec[Span] sync {
+	return lists.iter().flat_map(fn(l) { l.iter() }).map(fn(s) { s.clone() }).collect()
+}
+
 fn pg_span(range: text::Span) -> Span sync {
 	return Span { start: range.start, end: range.end }
 }
@@ -3774,6 +3876,29 @@ fn pg_impl_types(
 
 // A statement, and the `if` it is where a jump carries its condition
 // (ADR-276 D2).
+// A block's statements, each up to the `;` that ends it: the one in front of
+// the next statement, or `last`.
+fn pg_stmts(
+	first: ((Stmt, Expr?), Span),
+	rest: Vec[(Span?, ((Stmt, Expr?), Span))],
+	last: Span?,
+) -> Vec[Spanned[Stmt]] sync {
+	let mut stmts: Vec[Spanned[Stmt]] = []
+	let mut (jump, at) = first
+	for (end, (next, next_at)) in rest.drain() {
+		stmts.push(pg_jump(jump, pg_up_to(at, end)))
+		jump = next
+		at = next_at
+	}
+	stmts.push(pg_jump(jump, pg_up_to(at, last)))
+	return stmts
+}
+
+// `at`, up to the end of the `;` after it.
+fn pg_up_to(at: Span, semi: Span?) -> Span sync {
+	return Span { start: at.start, end: semi?.end ?? at.end }
+}
+
 fn pg_jump(jump: (Stmt, Expr?), span: Span) -> Spanned[Stmt] sync {
 	let (jump, cond) = jump
 	return Spanned(match cond {
@@ -3799,15 +3924,6 @@ fn pg_tuple_names(
 		marks.extend(m)
 	}
 	return (names, shape, marks)
-}
-
-// `mut` in front of one name of a lambda's tuple pattern (`NK1307`).
-fn pg_no_mut_name(marks: ref Vec[bool]) sync throws {
-	if marks.iter().any(fn(m) { m }) {
-		throw PgNumberRefused {
-			message: "`mut` in front of one name of a lambda's tuple parameter isn't supported yet. Take the tuple whole and bind its parts in the body: `fn(pair) { let (a, mut b) = pair; … }`."
-		}
-	}
 }
 
 fn pg_one_binary(head: Expr, tail: (BinaryOp, Expr, Span)?) -> Expr sync {

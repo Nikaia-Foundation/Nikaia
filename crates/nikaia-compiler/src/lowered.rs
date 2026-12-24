@@ -3947,7 +3947,7 @@ pub mod parse_errors {
 }
 pub mod parse_findings {
     #[allow(unused_imports)]
-    pub use super::{ParseFindingsRefusal, parse_findings_too_long, parse_findings_char_of, parse_findings_at, parse_findings_parse_error, parse_findings_failure, parse_findings_mut_name_in_a_tuple, parse_findings_misplaced_async, parse_findings_one_task_limit, parse_findings_refusal, parse_findings_types_refusal};
+    pub use super::{ParseFindingsRefusal, parse_findings_too_long, parse_findings_char_of, parse_findings_at, parse_findings_parse_error, parse_findings_failure, parse_findings_of, parse_findings_mut_name_in_a_tuple, parse_findings_misplaced_async, parse_findings_one_task_limit, parse_findings_refusal, parse_findings_types_refusal};
 }
 pub mod parse_notes {}
 pub mod parse_numbers {
@@ -3964,11 +3964,11 @@ pub mod parsed_view {
 }
 pub mod parser_compare {
     #[allow(unused_imports)]
-    pub use super::{parser_compare_files, parser_compare_piece};
+    pub use super::{ParserCompareRust, parser_compare_files, parser_compare_piece};
 }
 pub mod parser_grammar {
     #[allow(unused_imports)]
-    pub use super::{PgToken, PgKind, ParserGrammar, pg_render, pg_count, pg_head};
+    pub use super::{PgToken, PgKind, ParserGrammar, ParserComments, pg_render, pg_count, pg_head};
 }
 pub mod parser_leaves {
     #[allow(unused_imports)]
@@ -4288,4 +4288,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a956ffb44d94fc0f9bf2a7f86de15b9ce0529beb9ff9ca98084bfa731c55bdec";
+pub const LOWERED_DIGEST: &str = "91b5bce48c9479eca3316d705736e2ad3027558c735b4dd594c862dfe88320ca";

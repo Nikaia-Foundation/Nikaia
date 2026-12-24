@@ -1,8 +1,8 @@
 // The function-head rules of `crates/nikaia-compiler/src/parser_grammar.nika`
 // (#557 step 4): types, the receiver, generics, a parameter's `from`, what
 // follows the parameters (result, `from`, `sync`, `throws` and the old orders
-// refused with a sentence), and an `async` before `fn`, refused in NK2115's
-// words.
+// refused with a sentence), and an `async` before `fn`, refused with NK2115,
+// whose words `parse_findings.nika` adds.
 use std::env
 use std::fs
 use std::process

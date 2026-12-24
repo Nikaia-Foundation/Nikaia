@@ -689,11 +689,69 @@ fn failure_of(error: &ParseError, source: &str) -> nikaia_compiler::parse_errors
     }
 }
 
-/// The tree the grammar below reads, before any pass and with its words in
-/// `interner`, or nothing where it refuses the text: what
-/// `parser_compare.nika` holds the Nikaia grammar's tree equal to (#4032). It
+/// The refusal of a text the grammar below went through, or did not
+/// (`left` bytes stand after what it read), from what it noted on the way.
+fn refused_after(
+    seen: &Trivia,
+    input: &str,
+    left: usize,
+) -> Option<nikaia_compiler::findings::Finding> {
+    use nikaia_compiler::parse_findings as refusals;
+    // **`mut` in front of one name of a lambda's tuple pattern** (`NK1307`,
+    // ADR-views-v5 D24); a `let`'s and a `for`'s take it (section 6, #1133).
+    if let Some(at) = seen.mut_name {
+        return Some(refusals::parse_findings_mut_name_in_a_tuple(at as i64));
+    }
+    // **`async` before a `let`, a loop or a function's declaration**
+    // (`NK2115`, ADR-async-v7 D5).
+    if let Some((at, word)) = seen.misplaced_async {
+        return Some(refusals::parse_findings_misplaced_async(at as i64, word));
+    }
+    // **`limit:` on a form that starts one task** (`NK2112`, ADR-async-v7 D15).
+    if let Some(at) = seen.one_task_limit {
+        return Some(refusals::parse_findings_one_task_limit(at as i64));
+    }
+    // The generated entry point already refuses leftover input; this is a
+    // backstop so a partial parse can never be reported as a success.
+    (left > 0).then(|| {
+        refusals::parse_findings_at(
+            (input.len() - left) as i64,
+            String::new(),
+            "The parser stopped here, before the end of the file.".to_text(),
+            Vec::new(),
+            None,
+        )
+    })
+}
+
+/// The refusal of a parse that failed. **An unclosed `/* … */` is reported at
+/// its opening** and not at the end of the file, which is the one place a
+/// parse error's position is the reader's to be told rather than the parser's
+/// ([ADR-307](../../../../docs/specification/adr/adr-307.md) D2).
+fn refused_at(error: &ParseError, input: &str) -> nikaia_compiler::findings::Finding {
+    nikaia_compiler::parse_findings::parse_findings_failure(
+        &failure_of(error, input),
+        input,
+        &mut stops_at_char,
+    )
+}
+
+/// The comments a parse ran over, in order.
+fn comments_seen(seen: &Trivia) -> Vec<ast::Span> {
+    let spans = seen.core.starts.iter().zip(&seen.core.ends);
+    spans
+        .map(|(&start, &end)| ast::Span::from(start as usize..end as usize))
+        .collect()
+}
+
+/// What the grammar below makes of a text, before any pass and with its words
+/// in `interner`: the tree and its comments, or the refusal; what
+/// `parser_compare.nika` holds the Nikaia grammar equal to (#4032, #4783). It
 /// goes with this grammar (#557).
-pub fn tree_before_the_passes(input: &str, interner: &InternerContext) -> Option<ast::Program> {
+pub fn tree_before_the_passes(
+    input: &str,
+    interner: &InternerContext,
+) -> nikaia_compiler::parser_compare::ParserCompareRust {
     let mut stream = ParseInput::<Trivia> {
         state: ParseContext::<Trivia> {
             interner: interner.clone(),
@@ -701,13 +759,17 @@ pub fn tree_before_the_passes(input: &str, interner: &InternerContext) -> Option
         },
         input: LocatingSlice::new(input),
     };
-    let program = CompilerGrammar::parse_program()
-        .parse_next(&mut stream)
-        .ok()?;
+    let read = CompilerGrammar::parse_program().parse_next(&mut stream);
     let seen = &stream.state.user_state;
-    let refused_after =
-        seen.mut_name.is_some() || seen.misplaced_async.is_some() || seen.one_task_limit.is_some();
-    (stream.input.is_empty() && !refused_after).then_some(program)
+    let refusal = match &read {
+        Ok(_) => refused_after(seen, input, stream.input.len()),
+        Err(error) => Some(refused_at(error, input)),
+    };
+    nikaia_compiler::parser_compare::ParserCompareRust {
+        comments: comments_seen(seen),
+        program: read.ok().filter(|_| refusal.is_none()),
+        refusal,
+    }
 }
 
 pub fn parse_to_ast(input: &str) -> Result<Parsed> {
@@ -745,52 +807,8 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         .parse_next(&mut stream)
         // A refusal and not a failure of this compiler: the program is what is
         // wrong, so it leaves without a backtrace (`diagnostics::Refused`).
-        .map_err(|e| {
-            // **An unclosed `/* … */` is reported at its opening** and not at
-            // the end of the file, which is the one place a parse error's
-            // position is the reader's to be told rather than the parser's
-            // ([ADR-307](../../../../docs/specification/adr/adr-307.md) D2).
-            let finding = nikaia_compiler::parse_findings::parse_findings_failure(
-                &failure_of(&e, input),
-                input,
-                &mut stops_at_char,
-            );
-            refuse_parsing(finding, input)
-        })?;
-
-    // **`mut` in front of one name of a lambda's tuple pattern** (`NK1307`,
-    // ADR-views-v5 D24); a `let`'s and a `for`'s take it (section 6, #1133).
-    if let Some(at) = stream.state.user_state.mut_name {
-        let finding =
-            nikaia_compiler::parse_findings::parse_findings_mut_name_in_a_tuple(at as i64);
-        return Err(refuse_parsing(finding, input));
-    }
-
-    // **`async` before a `let`, a loop or a function's declaration**
-    // (`NK2115`, ADR-async-v7 D5).
-    if let Some((at, word)) = stream.state.user_state.misplaced_async {
-        let finding =
-            nikaia_compiler::parse_findings::parse_findings_misplaced_async(at as i64, word);
-        return Err(refuse_parsing(finding, input));
-    }
-
-    // **`limit:` on a form that starts one task** (`NK2112`, ADR-async-v7 D15).
-    if let Some(at) = stream.state.user_state.one_task_limit {
-        let finding = nikaia_compiler::parse_findings::parse_findings_one_task_limit(at as i64);
-        return Err(refuse_parsing(finding, input));
-    }
-
-    // The generated entry point already refuses leftover input; this is a
-    // backstop so a partial parse can never be reported as a success.
-    if !stream.input.is_empty() {
-        let at = input.len() - stream.input.len();
-        let finding = nikaia_compiler::parse_findings::parse_findings_at(
-            at as i64,
-            String::new(),
-            "The parser stopped here, before the end of the file.".to_text(),
-            Vec::new(),
-            None,
-        );
+        .map_err(|e| refuse_parsing(refused_at(&e, input), input))?;
+    if let Some(finding) = refused_after(&stream.state.user_state, input, stream.input.len()) {
         return Err(refuse_parsing(finding, input));
     }
 
@@ -816,13 +834,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         .enumerate()
         .filter_map(|(at, span)| Some((at as u32, span?)))
         .collect();
-    let core = &stream.state.user_state.core;
-    let comments = core
-        .starts
-        .iter()
-        .zip(&core.ends)
-        .map(|(&start, &end)| ast::Span::from(start as usize..end as usize))
-        .collect();
+    let comments = comments_seen(&stream.state.user_state);
     let aliases = nikaia_compiler::parsed_tree::aliases_of(&program.items, &interner);
     Ok(Parsed {
         program,

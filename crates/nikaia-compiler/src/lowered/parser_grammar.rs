@@ -76,9 +76,11 @@ grammar! {
             -> { }
 
         rule COMMENT =
-            "////" until(line_ending)
+            "//" not(THIRD_SLASH) until(line_ending)
             -> { }
-          | "//" not("/") until(line_ending)
+
+        rule THIRD_SLASH =
+            "/" not("/")
             -> { }
 
         rule BLOCK_COMMENT # "block comment" =
@@ -560,26 +562,38 @@ grammar! {
             -> { format!("{}", c) }
 
         rule DIGITS -> String =
-            head:digit+ rest:DIGIT_GROUP*
+            head:DIGIT_RUN rest:DIGIT_GROUP*
             -> { format!("{}{}", head, nikaia_std::block::Text::from(rest.join(""))) }
 
         rule DIGIT_GROUP -> String =
-            "_" d:digit+
+            "_" d:DIGIT_RUN
+            -> { d }
+
+        rule DIGIT_RUN -> String =
+            d:text(digit*) if(!d.is_empty(), "digits")
             -> { nikaia_std::block::Text::from(d.to_string()) }
 
         rule EXPONENT -> String =
-            "e" "-" d:digit+
+            "e" "-" d:DIGIT_RUN
             -> { format!("e-{}", d) }
-          | "e" "+" d:digit+
+          | "e" "+" d:DIGIT_RUN
             -> { format!("e+{}", d) }
-          | "e" d:digit+
+          | "e" d:DIGIT_RUN
             -> { format!("e{}", d) }
 
         rule FLOAT -> String =
-            w:DIGITS "." f:DIGITS e:EXPONENT? FLOAT_END
-            -> { format!("{}.{}{}", w, f, nikaia_std::index::or(e.as_deref(), || "")) }
-          | w:DIGITS e:EXPONENT FLOAT_END
-            -> { format!("{}{}", w, e) }
+            w:FLOAT_WHOLE rest:FLOAT_REST FLOAT_END
+            -> { format!("{}{}", w, rest) }
+
+        rule FLOAT_REST -> String =
+            "." f:DIGITS e:EXPONENT?
+            -> { format!(".{}{}", f, nikaia_std::index::or(e.as_deref(), || "")) }
+          | e:EXPONENT
+            -> { e }
+
+        rule FLOAT_WHOLE -> String =
+            w:DIGITS p:peek(text(NUMBER_PREFIX)) if(pg_float_may_be(&w, p), "digits")
+            -> { w }
 
         rule FLOAT_END =
             p:peek(text(NUMBER_PREFIX))
@@ -642,7 +656,7 @@ grammar! {
             -> { }
 
         rule async_before_fn =
-            KW_ASYNC peek(KW_FN) fail("`async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`.")
+            peek((KW_ASYNC KW_FN)) => fail("NK2115: `async` before `fn`")
             -> { }
 
         rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
@@ -1741,83 +1755,86 @@ grammar! {
             -> { }
 
         rule stmt_list -> Vec<Spanned<Stmt>> =
-            stmts:ended_stmt*
-            -> { stmts }
+            first:stmt rest:next_stmt* last:semi_at?
+            -> { pg_stmts(first, rest, (last).as_ref()) }
+          | empty
+            -> { vec![] }
 
-        rule ended_stmt -> Spanned<Stmt> =
-            s:stmt statement_end(semi = s.1)
-            -> { s.0 }
+        rule next_stmt -> (Option<Span>, ((Stmt, Option<Expr>), Span)) =
+            end:semi_at s:stmt
+            -> { (Some(end), s) }
+          | not(__nikaia_same_line) s:stmt
+            -> { (None, s) }
 
-        rule statement_end(semi: bool) =
-            if(semi)
-            -> { }
-          | not(__nikaia_same_line)
-            -> { }
-          | peek("}")
-            -> { }
+        rule semi_at -> Span =
+            (";") @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_span(range)
+            }
 
-        rule stmt -> (Spanned<Stmt>, bool) # "statement" =
+        rule stmt -> ((Stmt, Option<Expr>), Span) # "statement" =
             async_before_stmt
-            -> { (Spanned::new(Stmt::Break, Span::nowhere()), true) }
-          | (s:comptime_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+            -> { ((Stmt::Break, None), Span::nowhere()) }
+          | (s:comptime_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:let_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:let_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:immutable_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:immutable_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (j:return_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (j:return_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (pg_jump(j, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
             }
-          | (j:throw_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (j:throw_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (pg_jump(j, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
             }
-          | (s:while_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:while_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
             }
-          | (s:for_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:for_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:emit_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:emit_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:assign_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:assign_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (j:expr_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (j:expr_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (pg_jump(j, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
             }
-          | (s:break_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:break_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
             }
-          | (s:continue_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:continue_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
             }
 
         rule return_stmt -> (Stmt, Option<Expr>) =
@@ -2077,17 +2094,29 @@ grammar! {
             -> { (mutable.is_some(), name, None, ty) }
           | UNDERSCORE ty:closure_param_type?
             -> { (false, _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), None, ty) }
-          | (pattern:tuple_pattern) @ __nikaia_range_from (ty:closure_param_type?) @ __nikaia_range_to
-            -> { let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
-                let (names, shape, marks) = pattern;
-                pg_no_mut_name(&marks)?;
+          | (peek("(")) @ __nikaia_range_from pattern:closure_pattern (ty:closure_param_type?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (names, shape, _) = pattern;
                 let hidden = _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("__nikaia_tuple{}", range.start))));
                 (false, hidden, Some((flat_shape((names, shape)), pg_span(range))), ty)
-            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } } }
+            }
 
         rule closure_param_type -> Type =
             ":" ty:type_ref
             -> { ty }
+
+        rule closure_pattern -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            n:let_name
+            -> { (vec![n], vec![0], vec![false]) }
+          | "(" first:closure_pattern rest:closure_pattern_tail* ")"
+            -> { pg_tuple_names(first, rest) }
+          | peek((KW_MUT let_name)) => fail("NK1307: `mut` before one name")
+            -> { (vec![], vec![], vec![]) }
+
+        rule closure_pattern_tail -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            "," p:closure_pattern
+            -> { p }
 
         rule closure_param_tail -> (bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>) =
             "," p:closure_param
@@ -2930,11 +2959,11 @@ grammar! {
             -> { }
 
         rule async_before_stmt =
-            KW_ASYNC peek(KW_LET) fail("`async` stands before a `let`, but `async` is a prefix of an expression. Write it before the value: `let x = async f()`.")
+            peek((KW_ASYNC KW_LET)) => fail("NK2115: `async` before `let`")
             -> { }
-          | KW_ASYNC peek(KW_FOR) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.")
+          | peek((KW_ASYNC KW_FOR)) => fail("NK2115: `async` before `for`")
             -> { }
-          | KW_ASYNC peek(KW_WHILE) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.")
+          | peek((KW_ASYNC KW_WHILE)) => fail("NK2115: `async` before `while`")
             -> { }
 
         rule async_built_options =
@@ -3002,8 +3031,12 @@ grammar! {
             -> { o }
 
         rule async_one_task_limit -> Expr =
-            OPT_LIMIT ":" expr async_group_option_tail* ")" not("{") e:async_one_task_body fail("`limit:` stands on a form that starts one task. Remove `limit:`, or write it on the `async { … }` around the tasks it should hold back.")
-            -> { e }
+            peek(async_one_task_limited) => fail("NK2112: `limit:` on one task")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule async_one_task_limited =
+            OPT_LIMIT ":" expr async_group_option_tail* ")" not("{") async_one_task_body
+            -> { }
 
         rule async_one_task_body -> Expr =
             l:trailing_lambda
@@ -3292,7 +3325,7 @@ grammar! {
           | "]"
             -> { }
 
-        rule typed_part -> Expr =
+        rule typed_part -> Expr # "expression" =
             (t:part_with_parts) @ range
             -> {
                 let range = ::nikaia_std::text::Span::of(range); 
@@ -3369,8 +3402,8 @@ grammar! {
             -> { pg_int(n) }
 
         rule digits -> String =
-            d:digit+
-            -> { nikaia_std::block::Text::from(d.to_string()) }
+            d:DIGIT_RUN
+            -> { d }
 
         pub rule exponent -> String =
             e:EXPONENT eof
@@ -3505,9 +3538,11 @@ grammar! {
             -> { }
 
         rule COMMENT =
-            "////" until(line_ending)
+            "//" not(THIRD_SLASH) until(line_ending)
             -> { }
-          | "//" not("/") until(line_ending)
+
+        rule THIRD_SLASH =
+            "/" not("/")
             -> { }
 
         rule BLOCK_COMMENT # "block comment" =
@@ -3989,26 +4024,38 @@ grammar! {
             -> { format!("{}", c) }
 
         rule DIGITS -> String =
-            head:digit+ rest:DIGIT_GROUP*
+            head:DIGIT_RUN rest:DIGIT_GROUP*
             -> { format!("{}{}", head, nikaia_std::block::Text::from(rest.join(""))) }
 
         rule DIGIT_GROUP -> String =
-            "_" d:digit+
+            "_" d:DIGIT_RUN
+            -> { d }
+
+        rule DIGIT_RUN -> String =
+            d:text(digit*) if(!d.is_empty(), "digits")
             -> { nikaia_std::block::Text::from(d.to_string()) }
 
         rule EXPONENT -> String =
-            "e" "-" d:digit+
+            "e" "-" d:DIGIT_RUN
             -> { format!("e-{}", d) }
-          | "e" "+" d:digit+
+          | "e" "+" d:DIGIT_RUN
             -> { format!("e+{}", d) }
-          | "e" d:digit+
+          | "e" d:DIGIT_RUN
             -> { format!("e{}", d) }
 
         rule FLOAT -> String =
-            w:DIGITS "." f:DIGITS e:EXPONENT? FLOAT_END
-            -> { format!("{}.{}{}", w, f, nikaia_std::index::or(e.as_deref(), || "")) }
-          | w:DIGITS e:EXPONENT FLOAT_END
-            -> { format!("{}{}", w, e) }
+            w:FLOAT_WHOLE rest:FLOAT_REST FLOAT_END
+            -> { format!("{}{}", w, rest) }
+
+        rule FLOAT_REST -> String =
+            "." f:DIGITS e:EXPONENT?
+            -> { format!(".{}{}", f, nikaia_std::index::or(e.as_deref(), || "")) }
+          | e:EXPONENT
+            -> { e }
+
+        rule FLOAT_WHOLE -> String =
+            w:DIGITS p:peek(text(NUMBER_PREFIX)) if(pg_float_may_be(&w, p), "digits")
+            -> { w }
 
         rule FLOAT_END =
             p:peek(text(NUMBER_PREFIX))
@@ -4071,7 +4118,7 @@ grammar! {
             -> { }
 
         rule async_before_fn =
-            KW_ASYNC peek(KW_FN) fail("`async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`.")
+            peek((KW_ASYNC KW_FN)) => fail("NK2115: `async` before `fn`")
             -> { }
 
         rule promise_after_the_type -> (bool, Vec<winnow_grammar::Symbol>, bool) =
@@ -5170,83 +5217,86 @@ grammar! {
             -> { }
 
         rule stmt_list -> Vec<Spanned<Stmt>> =
-            stmts:ended_stmt*
-            -> { stmts }
+            first:stmt rest:next_stmt* last:semi_at?
+            -> { pg_stmts(first, rest, (last).as_ref()) }
+          | empty
+            -> { vec![] }
 
-        rule ended_stmt -> Spanned<Stmt> =
-            s:stmt statement_end(semi = s.1)
-            -> { s.0 }
+        rule next_stmt -> (Option<Span>, ((Stmt, Option<Expr>), Span)) =
+            end:semi_at s:stmt
+            -> { (Some(end), s) }
+          | not(__nikaia_same_line) s:stmt
+            -> { (None, s) }
 
-        rule statement_end(semi: bool) =
-            if(semi)
-            -> { }
-          | not(__nikaia_same_line)
-            -> { }
-          | peek("}")
-            -> { }
+        rule semi_at -> Span =
+            (";") @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                pg_span(range)
+            }
 
-        rule stmt -> (Spanned<Stmt>, bool) # "statement" =
+        rule stmt -> ((Stmt, Option<Expr>), Span) # "statement" =
             async_before_stmt
-            -> { (Spanned::new(Stmt::Break, Span::nowhere()), true) }
-          | (s:comptime_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+            -> { ((Stmt::Break, None), Span::nowhere()) }
+          | (s:comptime_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:let_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:let_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:immutable_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:immutable_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (j:return_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (j:return_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (pg_jump(j, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
             }
-          | (j:throw_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (j:throw_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (pg_jump(j, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
             }
-          | (s:while_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:while_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
             }
-          | (s:for_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:for_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:emit_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:emit_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (s:assign_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:assign_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                ((s, None), pg_span(range))
             }
-          | (j:expr_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (j:expr_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (pg_jump(j, pg_span(range)), e.is_some())
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                (j, pg_span(range))
             }
-          | (s:break_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:break_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
             }
-          | (s:continue_stmt) @ __nikaia_range_from (e:semi?) @ __nikaia_range_to
+          | (s:continue_stmt) @ range
             -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                (Spanned::new(s, pg_span(range)), e.is_some())
+                let range = ::nikaia_std::text::Span::of(range); 
+                ((s, None), pg_span(range))
             }
 
         rule return_stmt -> (Stmt, Option<Expr>) =
@@ -5506,17 +5556,29 @@ grammar! {
             -> { (mutable.is_some(), name, None, ty) }
           | UNDERSCORE ty:closure_param_type?
             -> { (false, _state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), None, ty) }
-          | (pattern:tuple_pattern) @ __nikaia_range_from (ty:closure_param_type?) @ __nikaia_range_to
-            -> { let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = {
-                let (names, shape, marks) = pattern;
-                pg_no_mut_name(&marks)?;
+          | (peek("(")) @ __nikaia_range_from pattern:closure_pattern (ty:closure_param_type?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let (names, shape, _) = pattern;
                 let hidden = _state.intern(::core::convert::AsRef::<str>::as_ref(&(format!("__nikaia_tuple{}", range.start))));
                 (false, hidden, Some((flat_shape((names, shape)), pg_span(range))), ty)
-            }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } } }
+            }
 
         rule closure_param_type -> Type =
             ":" ty:type_ref
             -> { ty }
+
+        rule closure_pattern -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            n:let_name
+            -> { (vec![n], vec![0], vec![false]) }
+          | "(" first:closure_pattern rest:closure_pattern_tail* ")"
+            -> { pg_tuple_names(first, rest) }
+          | peek((KW_MUT let_name)) => fail("NK1307: `mut` before one name")
+            -> { (vec![], vec![], vec![]) }
+
+        rule closure_pattern_tail -> (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<bool>) =
+            "," p:closure_pattern
+            -> { p }
 
         rule closure_param_tail -> (bool, winnow_grammar::Symbol, Option<((Vec<winnow_grammar::Symbol>, Vec<i64>), Span)>, Option<Type>) =
             "," p:closure_param
@@ -6359,11 +6421,11 @@ grammar! {
             -> { }
 
         rule async_before_stmt =
-            KW_ASYNC peek(KW_LET) fail("`async` stands before a `let`, but `async` is a prefix of an expression. Write it before the value: `let x = async f()`.")
+            peek((KW_ASYNC KW_LET)) => fail("NK2115: `async` before `let`")
             -> { }
-          | KW_ASYNC peek(KW_FOR) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.")
+          | peek((KW_ASYNC KW_FOR)) => fail("NK2115: `async` before `for`")
             -> { }
-          | KW_ASYNC peek(KW_WHILE) fail("`async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.")
+          | peek((KW_ASYNC KW_WHILE)) => fail("NK2115: `async` before `while`")
             -> { }
 
         rule async_built_options =
@@ -6431,8 +6493,12 @@ grammar! {
             -> { o }
 
         rule async_one_task_limit -> Expr =
-            OPT_LIMIT ":" expr async_group_option_tail* ")" not("{") e:async_one_task_body fail("`limit:` stands on a form that starts one task. Remove `limit:`, or write it on the `async { … }` around the tasks it should hold back.")
-            -> { e }
+            peek(async_one_task_limited) => fail("NK2112: `limit:` on one task")
+            -> { Expr::ListLit { items: vec![], id: node_id::NodeId::parsed() } }
+
+        rule async_one_task_limited =
+            OPT_LIMIT ":" expr async_group_option_tail* ")" not("{") async_one_task_body
+            -> { }
 
         rule async_one_task_body -> Expr =
             l:trailing_lambda
@@ -6721,7 +6787,7 @@ grammar! {
           | "]"
             -> { }
 
-        rule typed_part -> Expr =
+        rule typed_part -> Expr # "expression" =
             (t:part_with_parts) @ range
             -> {
                 let range = ::nikaia_std::text::Span::of(range); 
@@ -6798,8 +6864,8 @@ grammar! {
             -> { pg_int(n) }
 
         rule digits -> String =
-            d:digit+
-            -> { nikaia_std::block::Text::from(d.to_string()) }
+            d:DIGIT_RUN
+            -> { d }
 
         pub rule exponent -> String =
             e:EXPONENT eof
@@ -6879,6 +6945,183 @@ where
     Ok(())
 }
 
+grammar! {
+    grammar ParserComments {
+        collect nikaia_std::block::List;
+        use nikaia_std::block::names::{format, vec};
+
+        rule WS =
+            ""
+            -> { }
+
+        pub rule comments -> Vec<Span> =
+            found:piece* eof
+            -> { pg_joined(&found) }
+
+        rule piece -> Vec<Span> =
+            ("//" until(line_ending)) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | (block_comment) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | "f\"" found:f_part* "\""
+            -> { pg_joined(&found) }
+          | "\"" string_char* "\""
+            -> { vec![] }
+          | "'" char_char+ "'"
+            -> { vec![] }
+          | "dsl" not(ident) (not("{") any)* "{" until("} eod") "} eod"
+            -> { vec![] }
+          | ident
+            -> { vec![] }
+          | any
+            -> { vec![] }
+
+        rule block_comment =
+            "/*" block_inner* "*/"
+            -> { }
+
+        rule block_inner =
+            block_comment
+            -> { }
+          | not("*/") any
+            -> { }
+
+        rule string_char =
+            "\\" any
+            -> { }
+          | not("\"") any
+            -> { }
+
+        rule char_char =
+            "\\" any
+            -> { }
+          | not("'") not("\n") any
+            -> { }
+
+        rule f_part -> Vec<Span> =
+            "\\u{" (not("}") any)* "}"
+            -> { vec![] }
+          | "{{"
+            -> { vec![] }
+          | "{" found:in_braces* f_fill? "}"
+            -> { pg_joined(&found) }
+          | string_char
+            -> { vec![] }
+
+        rule in_braces -> Vec<Span> =
+            "{" found:in_braces* "}"
+            -> { pg_joined(&found) }
+          | not("}") not(f_fill) found:piece
+            -> { found }
+
+        rule f_fill =
+            ":" any ("<" | ">" | "^") (not("}") not("\"") any)* peek("}")
+            -> { }
+
+        rule __nikaia_span<T>(p: Rule<T>) -> ::nikaia_std::text::Span =
+          p @ at
+            -> { ::nikaia_std::text::Span::of(at) }
+    }
+}
+grammar! {
+    grammar ParserCommentsOverBytes {
+        input bytes;
+        collect nikaia_std::block::List;
+        use nikaia_std::block::names::{format, vec};
+
+        rule WS =
+            ""
+            -> { }
+
+        pub rule comments -> Vec<Span> =
+            found:piece* eof
+            -> { pg_joined(&found) }
+
+        rule piece -> Vec<Span> =
+            ("//" text(until(line_ending))) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | (block_comment) @ range
+            -> {
+                let range = ::nikaia_std::text::Span::of(range); 
+                vec![pg_span(range)]
+            }
+          | "f\"" found:f_part* "\""
+            -> { pg_joined(&found) }
+          | "\"" string_char* "\""
+            -> { vec![] }
+          | "'" char_char+ "'"
+            -> { vec![] }
+          | "dsl" not(ident) (not("{") any)* "{" until("} eod") "} eod"
+            -> { vec![] }
+          | ident
+            -> { vec![] }
+          | any
+            -> { vec![] }
+
+        rule block_comment =
+            "/*" block_inner* "*/"
+            -> { }
+
+        rule block_inner =
+            block_comment
+            -> { }
+          | not("*/") any
+            -> { }
+
+        rule string_char =
+            "\\" any
+            -> { }
+          | not("\"") any
+            -> { }
+
+        rule char_char =
+            "\\" any
+            -> { }
+          | not("'") not("\n") any
+            -> { }
+
+        rule f_part -> Vec<Span> =
+            "\\u{" (not("}") any)* "}"
+            -> { vec![] }
+          | "{{"
+            -> { vec![] }
+          | "{" found:in_braces* f_fill? "}"
+            -> { pg_joined(&found) }
+          | string_char
+            -> { vec![] }
+
+        rule in_braces -> Vec<Span> =
+            "{" found:in_braces* "}"
+            -> { pg_joined(&found) }
+          | not("}") not(f_fill) found:piece
+            -> { found }
+
+        rule f_fill =
+            ":" any ("<" | ">" | "^") (not("}") not("\"") any)* peek("}")
+            -> { }
+
+        rule __nikaia_span<T>(p: Rule<T>) -> ::nikaia_std::text::Span =
+          p @ at
+            -> { ::nikaia_std::text::Span::of(at) }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_comments(source: &str) -> Result<Vec<Span>, nikaia_std::error::Thrown<ParseError>> {
+    let __nikaia_value = nikaia_std::grammar::parse_bytes(&*Bytes(source.bytes().collect::<Vec<_>>()), ParserCommentsOverBytes::parse_comments())?;
+    Ok(__nikaia_value)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct PgNumberRefused {
     pub(crate) message: String,
@@ -6913,6 +7156,14 @@ pub(crate) fn pg_number_consumed(n: &Number) -> i64 {
         Number::Refused { consumed, .. } => { let consumed = *consumed; consumed },
         Number::Taken { consumed, .. } => { let consumed = *consumed; consumed },
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_float_may_be(digits: &str, rest: &str) -> bool {
+    if rest.starts_with('.') || rest.starts_with('e') { return true; }
+    if rest.is_empty() && digits.as_bytes().len() <= 18 { return true; }
+    !matches!(number_at(&format!("{}{}", digits, rest), false), Number::Refused { .. })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -7231,6 +7482,10 @@ pub(crate) struct PgOptions {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn pg_joined(lists: &[Vec<Span>]) -> Vec<Span> { lists.iter().flat_map(|l| { l.iter() }).map(|s| { s.clone() }).collect::<Vec<_>>() }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn pg_span(range: text::Span) -> Span { Span { start: range.start, end: range.end } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -7424,6 +7679,24 @@ pub(crate) fn pg_impl_types(first: (Type, Vec<GenericParam>), rest: Option<(Type
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn pg_stmts(first: ((Stmt, Option<Expr>), Span), rest: Vec<(Option<Span>, ((Stmt, Option<Expr>), Span))>, last: Option<&Span>) -> Vec<Spanned<Stmt>> {
+    let mut stmts: Vec<Spanned<Stmt>> = vec![];
+    #[allow(unused_mut)] let (mut jump, mut at) = first;
+    for (end, (next, next_at)) in rest.into_iter() {
+        stmts.push(pg_jump(jump, pg_up_to(&at, (end).as_ref())));
+        jump = next;
+        at = next_at;
+    }
+    stmts.push(pg_jump(jump, pg_up_to(&at, last)));
+    stmts
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pg_up_to(at: &Span, semi: Option<&Span>) -> Span { Span { start: at.start, end: nikaia_std::index::or(semi.as_ref().map(|__nikaia_it| __nikaia_it.end), || at.end.into()) } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn pg_jump(jump: (Stmt, Option<Expr>), span: Span) -> Spanned<Stmt> {
     let (jump, cond) = jump;
     Spanned::new(match cond {
@@ -7445,13 +7718,6 @@ pub(crate) fn pg_tuple_names(first: (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<
         marks.extend(m);
     }
     (names, shape, marks)
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn pg_no_mut_name(marks: &[bool]) -> Result<(), nikaia_std::error::Thrown<PgNumberRefused>> {
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match marks.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |m| { m }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Err(nikaia_std::error::throwing(PgNumberRefused { message: String::from("`mut` in front of one name of a lambda's tuple parameter isn't supported yet. Take the tuple whole and bind its parts in the body: `fn(pair) { let (a, mut b) = pair; … }`.") }, &"pg_no_mut_name")); }
-    Ok(())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -243,7 +243,7 @@ use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 /// What a function that calls a grammar's entry throws, by the bare name the
 /// lowering writes: a program's prelude brings it.
 #[allow(unused_imports)]
-use nikaia_std::grammar::ParseError;
+use nikaia_std::grammar::{Expected, ParseError};
 
 // --- ast.nika ---
 
