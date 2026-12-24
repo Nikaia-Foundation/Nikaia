@@ -52,7 +52,7 @@ file packages/logic/src/sv_ask.nika 214 42 sv_srcs_of 13
 file packages/logic/src/sv_check.nika 6221 11575 sv_rule_xor_gather 179
 file packages/logic/src/sv_cnf.nika 5100 9438 sv_cnf_test_show 320
 file packages/logic/src/sv_elim.nika 7922 60262 sv_eliminate 2405
-file packages/logic/src/sv_fast.nika 490 3984 sv_fast_interval 89
+file packages/logic/src/sv_fast.nika 490 6646 sv_fast_interval 89
 file packages/logic/src/sv_lemma.nika 296 214 sv_lemma_formula 111
 file packages/logic/src/sv_nl.nika 946 2880 sv_nl_candidates 202
 file packages/logic/src/sv_num.nika 1462 3349 sv_rat_cmp 71
