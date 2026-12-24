@@ -1,0 +1,83 @@
+== owed: started
+CHECK <issue 1> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: red <issue 1> lower-std tests
+marked: nothing
+== red: repaired first, then a new check
+CHECK <issue 1> red, no mark: lower-std tests
+CHECK <a repair> started: merged with develop, the short checks, docs/briefs/lane/check.log
+QA asked: The short checks (drive.nika -- --merge-check, warnings) of <issue 1>, this lane's work merged with develop, are red: lower-std tests
+exit 0, result: red <a repair> lower-std tests
+marked: nothing
+== red again: the second round
+CHECK <a repair> red, no mark: lower-std tests
+CHECK <a repair> started: merged with develop, the short checks, docs/briefs/lane/check.log
+QA asked: The short checks (drive.nika -- --merge-check, warnings) of <a repair>, this lane's work merged with develop, are red: lower-std tests
+exit 0, result: red <a repair> lower-std tests
+marked: nothing
+== red a third time
+CHECK <a repair> red, no mark: lower-std tests
+ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
+exit 2, result: red <a repair> lower-std tests
+marked: nothing
+== the driver started again, HEAD as it was
+CHECK <a repair> red, no mark: lower-std tests
+ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark is red after 2 QA rounds: lower-std tests (docs/briefs/lane/check.log)
+exit 2, result: red <a repair> lower-std tests
+marked: nothing
+== HEAD moved
+CHECK <a repair> red, no mark: lower-std tests
+CHECK <a repair> repaired by hand: HEAD moved
+CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <a repair by hand>
+marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== green: nothing left to do
+CHECK <a repair by hand> green: checked/lane
+exit 0, result: none
+marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== owed again
+CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: incomplete <merge of a repair by hand> no verdict of the short checks (exit 0)
+marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== incomplete: runs again
+CHECK <merge of a repair by hand> incomplete, no mark: no verdict of the short checks (exit 0)
+CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: incomplete <merge of a repair by hand> no verdict of the short checks (exit 0)
+marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== incomplete twice
+CHECK <merge of a repair by hand> incomplete, no mark: no verdict of the short checks (exit 0)
+ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0)
+ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: the check for the mark did not finish twice in a row: no verdict of the short checks (exit 0)
+exit 2, result: none
+marked: checked-at/lane <checked lane <a repair by hand> <base>> checked/lane <a repair by hand>
+== after the escalation
+CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of a repair by hand>
+marked: checked-at/lane <checked lane <merge of a repair by hand> <beside 1>> checked/lane <merge of a repair by hand>
+== green, the mark's push refused
+CHECK <merge of a repair by hand> green: checked/lane
+CHECK <a repair by hand> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: unmarked <merge of a repair by hand> refused: checked-at/lane (pre-receive hook declined), checked/lane (pre-receive hook declined)
+marked: checked-at/lane <checked lane <merge of a repair by hand> <beside 1>> checked/lane <merge of a repair by hand>
+== marked without a second run
+CHECK <merge of a repair by hand> green: checked/lane
+exit 0, result: none
+marked: checked-at/lane <checked lane <merge of a repair by hand> <beside 2>> checked/lane <merge of a repair by hand>
+== develop is red
+CHECK waits: develop red at <beside 3>
+exit 0, result: none
+marked: checked-at/lane <checked lane <merge of a repair by hand> <beside 2>> checked/lane <merge of a repair by hand>
+== no room beside a builder
+CHECK waits: 5000 MB of memory free, 8192 needed
+exit 0, result: none
+marked: checked-at/lane <checked lane <merge of a repair by hand> <beside 2>> checked/lane <merge of a repair by hand>
+== a conflict with develop
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: conflict <issue 2> merging develop conflicts in notes
+marked: checked-at/lane <checked lane <merge of a repair by hand> <beside 2>> checked/lane <merge of a repair by hand>
+== the conflict again: the lane goes on
+CHECK <issue 2> conflict, no mark: merging develop conflicts in notes
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: conflict <issue 2> merging develop conflicts in notes
+marked: checked-at/lane <checked lane <merge of a repair by hand> <beside 2>> checked/lane <merge of a repair by hand>

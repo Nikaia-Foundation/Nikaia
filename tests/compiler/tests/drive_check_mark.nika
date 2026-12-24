@@ -1,0 +1,142 @@
+// scripts/drive.nika --check DIR (#4838; owner, 2026-12-24): the short checks
+// of a lane's commits merged with develop, in a worktree of its own, and the
+// mark `checked/<lane>` for exactly the commit that was green, naming that
+// commit and the develop commit in it. They are owed while the lane has work
+// and its mark does not hold develop's head. No mark for a check that is red,
+// lost its last line, ran out of time or of its process, nor for a conflict
+// with develop; the mark before it stays. `cargo`, `gh` and the compiler are
+// stubs: `bin/gate` is what the short checks do.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// SAID with each commit of the repository WORK named by its subject.
+fn named(work: String, said: String) -> String throws {
+	let mut out = said.clone()
+	for line in sh(work, "git log --all --reflog --format='%H %s' | while read -r h s; do case $s in Merge*) s=\"merge of $(git log -1 --format=%s $h^1)\" ;; esac; echo \"$h $s\"; done").split("\n") {
+		let parts: Vec[String] = line.splitn(2, " ").collect()
+		if parts.len() == 2 {
+			out = out.replace(parts[0].clone(), f"<{parts[1]}>").replace(parts[0].bytes[0..<8].text(), f"<{parts[1]}>")
+		}
+	}
+	return out
+}
+
+struct Bench {
+	base: String,
+	work: String,
+	path: String,
+	cargo: String,
+}
+
+// One `--check` of the lane, then waits for the check it started; LIMIT is
+// the check's time in minutes.
+fn check(bench: ref Bench, title: String, gate: String, limit: String) throws {
+	let work = bench.work.clone()
+	println(f"== {title}")
+	sh(work, "rm -f docs/briefs/lane/check-*")
+	fs::write("bin/gate", fs::Root::Dir(work.clone()), gate)
+	let head = sh(work, "git rev-parse HEAD")
+	let out = process::command(
+		toolchain(),
+		["run", f"{root()}/scripts/drive.nika", "--", "--check", "docs/briefs/lane"],
+	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", "16000").env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", limit).run()
+	for line in out.stdout.split("\n") {
+		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
+	}
+	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done")
+	println(f"exit {out.code}, result: {named(work, sh(work, "cat docs/briefs/lane/check-result.txt 2> /dev/null || echo none"))}")
+	let left = sh(work, "pgrep -f \"$(pwd -P)/target/check-run/suite.sh\" | grep -vx $$ | wc -l")
+	if left != "0" { println(f"{left} processes of the check still run") }
+	let moved = if sh(work, "git rev-parse HEAD") == head { "stays" } else { "moved" }
+	println(f"the lane's HEAD {moved}, marked: {marks(work)}")
+}
+
+fn marks(work: String) -> String throws {
+	sh(work, "git fetch -q origin '+refs/heads/checked*:refs/remotes/origin/checked*'")
+	let said = sh(work, "git for-each-ref --format='%(refname:lstrip=3) %(objectname)' 'refs/remotes/origin/checked/*' 'refs/remotes/origin/checked-at/*' | tr '\\n' ' '")
+	return if said == "" { "nothing" } else { named(work, named(work, said)) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let base = tmp.path().to_text()
+	let work = f"{base}/work"
+	sh(base, "git init -q --bare origin.git; mkdir work")
+	sh(work, "mkdir -p bin target/ledger-target/fast crates scripts docs/briefs/lane")
+	let real = if toolchain().starts_with("/") { toolchain() } else { sh(".", f"realpath {toolchain()}") }
+	fs::write(
+		"work/bin/nikaia",
+		tmp,
+		f"#!/bin/sh\ncase \"$*\" in\n*--check-short*) pwd -P > {work}/bin/where; . {work}/bin/gate ;;\nlower-std*) exit 0 ;;\n*) exec '{real}' \"$@\" ;;\nesac\n",
+	)
+	fs::write(
+		"work/bin/cargo",
+		tmp,
+		f"#!/bin/sh\nt=${{CARGO_TARGET_DIR:-target}}/fast\nmkdir -p $t && cp {work}/bin/nikaia $t/nikaia\n",
+	)
+	fs::write("work/bin/gh", tmp, "#!/bin/sh\nexit 0\n")
+	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
+	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
+	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; mkdir lib; printf 'version = 1\\ntoolchain = \"rustc 1\"\\nsource = \"a\"\\n' > lib/nikaia.lock; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
+	sh(work, "git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop")
+	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
+	let bench = Bench {
+		base: base.clone(),
+		work: work.clone(),
+		path: sh(work, "echo $PATH"),
+		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
+	}
+	let green = "echo 'CHECK green'; exit 0\n"
+	let issue = "issue() { echo \"$1\" > \"issue$1\"; git add -A; git commit -q -m \"issue $1\" -m \"Fixes #$1\"; }"
+	// Develop moves by a commit beside the lane, so its mark is behind.
+	let beside = "cd ../other; echo x >> beside; git add -A; git commit -q -m \"beside $(git rev-list --count HEAD)\"; git push -q origin develop"
+	sh(work, "git clone -q ../origin.git ../other; cd ../other; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git checkout -q develop")
+	check(bench, "no work of its own", green, "5")
+	sh(work, beside)
+	sh(work, f"{issue}; issue 1")
+	check(bench, "work and no mark, green", green, "5")
+	println(f"in {sh(work, "cat bin/where").replace(sh(work, "pwd -P"), "<work>")}")
+	println(f"marked commit holds HEAD: {sh(work, "git merge-base --is-ancestor HEAD origin/checked/lane && echo yes || echo no")}, develop: {sh(work, "git merge-base --is-ancestor origin/develop origin/checked/lane && echo yes || echo no")}")
+	println(f"its message: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/lane"))}")
+	sh(work, f"{issue}; issue 2")
+	check(bench, "develop has not moved since the mark", green, "5")
+	sh(work, beside)
+	check(bench, "develop moved, red", "echo 'a.rs differs'; echo 'CHECK red'; echo 'lower-std tests'; exit 1\n", "5")
+	check(bench, "no verdict", "echo 'the build is done'; exit 0\n", "5")
+	check(bench, "green, but a red status", "echo 'CHECK green'; exit 1\n", "5")
+	check(bench, "out of disk", "echo 'x: No space left on device'; echo 'CHECK red'; echo tests; exit 1\n", "5")
+	check(bench, "out of time", "sleep 300\n", "0")
+	check(bench, "its process is killed", "kill -KILL $(cat ../check-run/group)\nsleep 5\n", "5")
+	check(bench, "the check changes a file", f"echo changed > notes; {green}", "5")
+	check(bench, "the check changes a lock's toolchain and source", f"sed -i 's/rustc 1/rustc 2/; s/\"a\"/\"b\"/' lib/nikaia.lock; {green}", "5")
+	// A claim whose process is gone.
+	sh(work, "mkdir target/check-run; echo \"$(git rev-parse HEAD) lane lane docs/briefs/lane\" > target/check-run/run; echo 999999999 > target/check-run/pid")
+	check(bench, "a claim whose process is gone", green, "5")
+	sh(work, beside)
+	check(bench, "the check changes a lock's toolchain only", f"sed -i 's/rustc 1/rustc 2/' lib/nikaia.lock; {green}", "5")
+	sh(work, beside)
+	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")
+	sh(base, "chmod +x origin.git/hooks/pre-receive")
+	check(bench, "green, the mark's push refused", green, "5")
+	sh(base, "rm origin.git/hooks/pre-receive")
+	sh(work, "cd ../other; echo theirs > notes; git commit -q -am 'their notes'; git push -q origin develop")
+	sh(work, f"{issue}; echo ours > notes; issue 3")
+	check(bench, "a conflict with develop", green, "5")
+}
