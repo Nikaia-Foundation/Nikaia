@@ -1,0 +1,1 @@
+tests/a_mut_callback_field_changes_the_index_it_is_handed.nika:20: the program stopped: index out of bounds: the len is 3 but the index is 1000000
