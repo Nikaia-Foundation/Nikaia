@@ -590,6 +590,11 @@ fn fmt_looseness(toks: ref Vec[FmtToken], k: i64) -> i64 sync {
 	if !operand || fmt_leads(before.text) {
 		return 0
 	}
+	// A `-` that ends its line is cut already: a cut after it leaves the same
+	// line and an empty one, for ever.
+	if t.text == "-" && k == fmt_last_code(toks) {
+		return 0
+	}
 	return match t.text {
 		"||" => 1
 		"&&" => 2
