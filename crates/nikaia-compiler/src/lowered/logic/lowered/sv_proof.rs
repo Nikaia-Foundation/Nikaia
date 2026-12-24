@@ -176,7 +176,7 @@ impl SvSteps {
     }
     pub(crate) fn got(&self, at: i64) -> (Vec<u32>, i64) {
         let n = *(&self.words[nikaia_std::index::at(at)]) as i64;
-        (nikaia_std::index::get(&self.words, nikaia_std::index::at(at + 1..at + 1 + n)).copy_owned(), at + 1 + n)
+        (nikaia_std::index::get(&self.words, nikaia_std::index::part(at + 1..at + 1 + n)).copy_owned(), at + 1 + n)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

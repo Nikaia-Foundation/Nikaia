@@ -154,7 +154,7 @@ fn a_slice_is_converted_where_the_range_is_computed() {
          }\n",
     );
     assert!(
-        rust.contains("nikaia_std::index::at(at..at + 3)")
+        rust.contains("nikaia_std::index::part(at..at + 3)")
             && rust.contains("nikaia_std::index::get(&xs, 1..=3)"),
         "the computed range converts and the written one does not: {rust}"
     );

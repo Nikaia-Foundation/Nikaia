@@ -300,7 +300,7 @@ impl SvReplay {
         while at < flat.len() as i64 {
             let end = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), *nikaia_std::proven::read(&flat, (at) as usize) as i64) };
             if end > flat.len() as i64 { return String::from("the clauses are cut short"); }
-            let clause = nikaia_std::index::get(&flat, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) }..end)).copy_owned();
+            let clause = nikaia_std::index::get(&flat, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(at, 1) }..end)).copy_owned();
             at = end;
             let mut sign: u32 = 2u32;
             let mut rest: Vec<u32> = vec![];

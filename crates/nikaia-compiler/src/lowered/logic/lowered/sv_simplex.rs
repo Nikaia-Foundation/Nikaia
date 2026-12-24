@@ -1748,8 +1748,8 @@ impl SvTh for SvSimplex {
         if level >= self.levels.len() as i64 { return; }
         let keep = *(&self.levels[nikaia_std::index::at(level)]);
         if *(&self.level_seen[nikaia_std::index::at(level)]) < self.seen_atoms { self.seen_atoms = *unsafe { nikaia_std::proven::read(&self.level_seen, (level) as usize) }; }
-        let rows = nikaia_std::index::get(&self.row_log, nikaia_std::index::at(*(&self.level_rows[nikaia_std::index::at(level)])..)).copy_owned();
-        let vars = nikaia_std::index::get(&self.var_log, nikaia_std::index::at(*(&self.level_vars[nikaia_std::index::at(level)])..)).copy_owned();
+        let rows = nikaia_std::index::get(&self.row_log, nikaia_std::index::part_from(*(&self.level_rows[nikaia_std::index::at(level)])..)).copy_owned();
+        let vars = nikaia_std::index::get(&self.var_log, nikaia_std::index::part_from(*(&self.level_vars[nikaia_std::index::at(level)])..)).copy_owned();
         self.row_log.truncate(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&self.level_rows, (level) as usize) }));
         self.var_log.truncate(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&self.level_vars, (level) as usize) }));
         self.level_seen.truncate(nikaia_std::count::of(level));
@@ -1894,7 +1894,7 @@ impl SvSimplex {
             if !self.gcd_unchanged(r) {
                 let got = self.row_gcd(r, book);
                 if got.is_some() {
-                    self.gcd_rows = nikaia_std::index::get(&marked, nikaia_std::index::at(at..)).copy_owned();
+                    self.gcd_rows = nikaia_std::index::get(&marked, nikaia_std::index::part_from(at..)).copy_owned();
                     return std::convert::identity(got);
                 }
                 { let __nikaia_stored = self.stamp; (self.gcd_at)[nikaia_std::index::at(r)] = __nikaia_stored; }
