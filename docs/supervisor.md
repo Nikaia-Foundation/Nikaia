@@ -789,7 +789,15 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   `DIR/tokens.txt`); `nikaia run scripts/status.nika -- DIR` (CI, batch and
   pending-bump line, read-only); `nikaia run scripts/release.nika --
   [--dry-run] [--loop M] DIR` raises the version once for the done reports'
-  `Changelog:` lines.
+  `Changelog:` lines. **Before a package's CI run** (owner, 2026-12-24: the
+  tested commit is the one that lands), `-- --prepare DIR` writes the same
+  release as the last commit on HEAD of the package's checkout, unpushed;
+  `DIR` is the reports' directory, below that checkout. The commit names its
+  reports (`Release-Report:` lines), so a second call raises nothing, and a
+  package taken back without that commit is prepared afresh. `released.txt` is
+  written only by `-- --landed DIR`, after the commit reached `develop`; it
+  commits and pushes nothing. The ledgers are not part of it: `--queue-merge`
+  has refreshed them before. Neither is called by the driver yet.
 * **Suite watch (owner, 2026-10-31; replaces the builders' gate of #852).**
   Builders and QA commit locally. The driver lands HEAD after every `block`
   builder runs (`docs/briefs/focus.txt`, else 2; `BLOCK <n> builder runs: the
