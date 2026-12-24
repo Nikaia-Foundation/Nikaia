@@ -423,10 +423,11 @@ pub struct Program {
     /// [ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D20): read by the
     /// emitter for one question, whether a call into one can fail. Empty
     /// outside a project and for a project that declares no crate.
-    pub described: crate::contracts::Ledger,
+    pub described: std::sync::Arc<crate::contracts::Ledger>,
     /// One ledger for the project (Part III, 13.5), with every module's entries
-    /// under the name a caller writes.
-    pub contracts: crate::contracts::Ledger,
+    /// under the name a caller writes. Counted, as `described` is: every
+    /// file of the program is lowered against the same one.
+    pub contracts: std::sync::Arc<crate::contracts::Ledger>,
     /// **Each dependency's ledger as that package itself wrote it**, before
     /// `absorb` qualified its keys and the types inside them.
     ///
@@ -799,8 +800,8 @@ impl Program {
         Ok(Program {
             units,
             entry_shown_as: None,
-            described: crate::contracts::Ledger::blank(),
-            contracts,
+            described: std::sync::Arc::new(crate::contracts::Ledger::blank()),
+            contracts: std::sync::Arc::new(contracts),
             as_its_own: parts.as_its_own,
             elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
             tests: Vec::new(),

@@ -373,7 +373,12 @@ type Out = nikaia_compiler::emit_out::EmitOut;
 
 pub fn emit_program(parsed: &Parsed, build: Build) -> Result<Lowered> {
     let trust = crate::contracts::trust::analyse(parsed, std_ledger());
-    Emitter::new(parsed, build, trust.provenance).program()
+    emit_alone(
+        parsed,
+        build,
+        trust.provenance,
+        &Reads::none().building_nowhere(),
+    )
 }
 
 /// The same, handed the ledger of `parsed` and its checked unit, both of
@@ -392,8 +397,8 @@ pub fn emit_program_inferred(
         &[],
         build,
         trust.provenance,
-        own,
-        &crate::contracts::Ledger::blank(),
+        &std::sync::Arc::new(own),
+        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
         &Reads::none().building_nowhere(),
         None,
         None,
@@ -416,7 +421,7 @@ pub fn emit_program_reading(parsed: &Parsed, build: Build, reads: &Reads) -> Res
     // this lowering infers records it from the same build-time directory.
     crate::comptime_run::defaults_compiled_in(reads.build_time_dir().place(), || {
         let trust = crate::contracts::trust::analyse(parsed, std_ledger());
-        Emitter::new_reading(parsed, build, trust.provenance, reads).program()
+        emit_alone(parsed, build, trust.provenance, reads)
     })
 }
 
@@ -429,7 +434,35 @@ pub fn emit_program_with_trust(
     build: Build,
     provenance: crate::contracts::Provenance,
 ) -> Result<Lowered> {
-    Emitter::new(parsed, build, provenance).program()
+    emit_alone(parsed, build, provenance, &Reads::none().building_nowhere())
+}
+
+/// One file against no other, its ledger inferred here.
+///
+/// A lowering handed no reads is one a run makes of its own sub-program, which
+/// computes nothing itself: a place there would run its option defaults again
+/// from inside that run (#2153), so its callers pass `building_nowhere`.
+fn emit_alone(
+    parsed: &Parsed,
+    build: Build,
+    provenance: crate::contracts::Provenance,
+    reads: &Reads,
+) -> Result<Lowered> {
+    let own = std::sync::Arc::new(crate::contracts::Ledger::infer(parsed));
+    Emitter::with_contracts(
+        parsed,
+        &[],
+        build,
+        provenance,
+        &own,
+        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+        reads,
+        None,
+        None,
+        None,
+        None,
+    )
+    .program()
 }
 
 /// The same, for a module that reads Rust it was handed described: a tool of
@@ -438,8 +471,8 @@ pub fn emit_program_with_trust(
 pub fn emit_std_against(
     parsed: &Parsed,
     beside: &[&Parsed],
-    own: &crate::contracts::Ledger,
-    described: &crate::contracts::Ledger,
+    own: &std::sync::Arc<crate::contracts::Ledger>,
+    described: &std::sync::Arc<crate::contracts::Ledger>,
 ) -> Result<Lowered> {
     // Named rather than defaulted: the default is the machine this runs on,
     // and the committed text must not depend on where it was lowered.
@@ -462,7 +495,7 @@ pub fn emit_std_against(
         beside,
         build,
         trust.provenance,
-        own.clone(),
+        own,
         described,
         &Reads::none(),
         None,
@@ -480,8 +513,8 @@ pub fn emit_std_against(
 pub fn emit_std_items_against_at(
     parsed: &Parsed,
     beside: &[&Parsed],
-    own: &crate::contracts::Ledger,
-    described: &crate::contracts::Ledger,
+    own: &std::sync::Arc<crate::contracts::Ledger>,
+    described: &std::sync::Arc<crate::contracts::Ledger>,
     build: Build,
     provenance: crate::contracts::Provenance,
     // **The facts of the check that already ran on this file**, when it ran
@@ -505,7 +538,7 @@ pub fn emit_std_items_against_at(
         beside,
         build,
         provenance,
-        own.clone(),
+        own,
         described,
         &Reads::none(),
         checked,
@@ -531,10 +564,10 @@ pub fn emit_module_body_at(
     beside: &[&Parsed],
     build: Build,
     provenance: crate::contracts::Provenance,
-    contracts: &crate::contracts::Ledger,
+    contracts: &std::sync::Arc<crate::contracts::Ledger>,
     // **The described crates' boundary** (ADR-rust-boundary-1 D20), for whether a call into
     // one can fail. Empty where the program declares none.
-    described: &crate::contracts::Ledger,
+    described: &std::sync::Arc<crate::contracts::Ledger>,
     entry: bool,
     // **And what it may read**, for the same reason one line up: the check the
     // emitter runs has to be the check that refused, or the two halves
@@ -557,7 +590,7 @@ pub fn emit_module_body_at(
         beside,
         build,
         provenance,
-        contracts.clone(),
+        contracts,
         described,
         reads,
         checked,
@@ -753,38 +786,7 @@ struct Emitter<'p> {
 pub const RUST_FLOOR: &str = "1.96";
 
 impl<'p> Emitter<'p> {
-    fn new(parsed: &'p Parsed, build: Build, provenance: crate::contracts::Provenance) -> Self {
-        // A lowering handed no reads is one a run makes of its own
-        // sub-program, which computes nothing itself: a place here would run
-        // its option defaults again from inside that run (#2153).
-        Self::new_reading(parsed, build, provenance, &Reads::none().building_nowhere())
-    }
-
-    /// The same, told what this build may read
-    /// ([ADR-310](../../docs/specification/adr/adr-310.md)).
-    fn new_reading(
-        parsed: &'p Parsed,
-        build: Build,
-        provenance: crate::contracts::Provenance,
-        reads: &Reads,
-    ) -> Self {
-        let own = crate::contracts::Ledger::infer(parsed);
-        Self::with_contracts(
-            parsed,
-            &[],
-            build,
-            provenance,
-            own,
-            &crate::contracts::Ledger::blank(),
-            reads,
-            None,
-            None,
-            None,
-            None,
-        )
-    }
-
-    /// The same, against contracts that already exist - a program's rather than
+    /// The lowering of a file against contracts that already exist - a program's rather than
     /// a file's. The state is put together in `tools/emit_contracts.nika`;
     /// what stays here is what only Rust reaches (the seeds, the check and the
     /// prover over the parsed file, the view changes).
@@ -794,10 +796,12 @@ impl<'p> Emitter<'p> {
         beside: &[&Parsed],
         build: Build,
         provenance: crate::contracts::Provenance,
-        own_contracts: crate::contracts::Ledger,
+        // Both ledgers are the caller's, and counted: a package's files share
+        // them, and the emitter's state holds no copy.
+        own_contracts: &std::sync::Arc<crate::contracts::Ledger>,
         // **The described crates' boundary** (ADR-rust-boundary-1 D20): whether a call into
         // one can fail, and what it keeps, which the propagation below asks.
-        described: &crate::contracts::Ledger,
+        described: &std::sync::Arc<crate::contracts::Ledger>,
         reads: &Reads,
         // The facts of a check already run as `propagation_against` would run
         // it (`emit_std_items_against_at`).
@@ -839,7 +843,7 @@ impl<'p> Emitter<'p> {
         };
         let own_methods = match own_methods {
             Some(given) => std::borrow::Cow::Borrowed(given),
-            None => std::borrow::Cow::Owned(nikaia_compiler::ty::method_index(&own_contracts)),
+            None => std::borrow::Cow::Owned(nikaia_compiler::ty::method_index(own_contracts)),
         };
         let made = nikaia_compiler::emit_contracts::emit_contracts_state(
             &host,
@@ -847,8 +851,8 @@ impl<'p> Emitter<'p> {
             &unit_views,
             &beside_views,
             &parsed.program,
-            own_contracts,
-            described,
+            std::sync::Arc::clone(own_contracts),
+            std::sync::Arc::clone(described),
             library,
             &own_methods,
             std_methods(),
@@ -1039,6 +1043,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         facts: &crate::check::CheckFacts,
         published: &crate::contracts::Ledger,
+        own: &crate::contracts::Ledger,
     ) -> nikaia_compiler::emit_contracts::EmitContractsProven {
         // **The ledger's proof of the unit, where it asked the same**
         // (ADR-prover-loops-v1 D16), else proved here.
@@ -1046,7 +1051,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
             self.parsed,
             self.beside,
             facts,
-            &[published, std_ledger()],
+            &[published, own, std_ledger()],
         );
         *self.nonnegative_locals.borrow_mut() = proven.nonnegative_locals;
         nikaia_compiler::emit_contracts::EmitContractsProven {
@@ -1167,15 +1172,16 @@ pub fn task_report(
     parsed: &Parsed,
     source: &str,
     build: Build,
-    contracts: &crate::contracts::Ledger,
+    contracts: &std::sync::Arc<crate::contracts::Ledger>,
 ) -> String {
+    let described = std::sync::Arc::new(crate::contracts::Ledger::blank());
     let emitter = Emitter::with_contracts(
         parsed,
         &[],
         build,
         crate::contracts::Provenance::Trusted,
-        contracts.clone(),
-        &crate::contracts::Ledger::blank(),
+        contracts,
+        &described,
         &Reads::none(),
         None,
         None,
