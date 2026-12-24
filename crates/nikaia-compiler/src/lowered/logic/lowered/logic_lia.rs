@@ -894,7 +894,7 @@ pub(crate) fn lg_now_drop(now: &mut LgNow, held: &[LgHeld], place: i64) {
 
 #[inline(always)]
 pub(crate) fn lg_now_with(now: &mut LgNow, rank: i64) -> Vec<i64> {
-    let mut having: Vec<i64> = Vec::with_capacity(nikaia_std::count::of((*(&now.occ[nikaia_std::index::at(rank)])).len() as i64));
+    let mut having: Vec<i64> = Vec::with_capacity(nikaia_std::count::of((*(&now.occ[(rank) as usize])).len() as i64));
     for place in (*unsafe { nikaia_std::proven::read(&now.occ, (rank) as usize) }).iter() {
         let place = *place;
         if *(&now.in_now[nikaia_std::index::at(place)]) { having.push(place); }
@@ -960,13 +960,13 @@ pub(crate) fn lg_contradictory_in(atoms: &[LgLin], places: &[i64], budget: &LgBu
     loop {
         let chosen = lg_fewest_made(&now.present, &quotients, &now.ups, &now.downs, &tried);
         if chosen < 0 { return lg_consistent(&held, &round_ranks, &round_places, &rank_names); }
-        if *(&now.ups[nikaia_std::index::at(chosen)]) == 0 || *(&now.downs[nikaia_std::index::at(chosen)]) == 0 {
+        if *unsafe { nikaia_std::proven::read(&now.ups, (chosen) as usize) } == 0 || *unsafe { nikaia_std::proven::read(&now.downs, (chosen) as usize) } == 0 {
             let having = lg_now_with(now, chosen);
             for place in having.iter() {
                 let place = *place;
                 lg_now_drop(now, &held, place);
             }
-            { let __nikaia_stored = vec![]; (now.occ)[nikaia_std::index::at(chosen)] = __nikaia_stored; }
+            { let __nikaia_stored = vec![]; unsafe { nikaia_std::proven::write(&mut now.occ, (chosen) as usize, __nikaia_stored) }; }
             round_ranks.push(chosen);
             round_places.push(having);
             continue;
@@ -982,7 +982,7 @@ pub(crate) fn lg_contradictory_in(atoms: &[LgLin], places: &[i64], budget: &LgBu
                     let place = *place;
                     lg_now_drop(now, &held, place);
                 }
-                { let __nikaia_stored = vec![]; (now.occ)[nikaia_std::index::at(trying)] = __nikaia_stored; }
+                { let __nikaia_stored = vec![]; unsafe { nikaia_std::proven::write(&mut now.occ, (trying) as usize, __nikaia_stored) }; }
                 round_ranks.push(trying);
                 round_places.push(having);
                 for rank in 0..tried.len() as i64 { { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut tried, (rank) as usize, __nikaia_stored) }; } }
@@ -998,7 +998,7 @@ pub(crate) fn lg_contradictory_in(atoms: &[LgLin], places: &[i64], budget: &LgBu
             }
             let overflowed = matches!(*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }, LgClosed::Unknown(LgUnknown::Overflow));
             if !overflowed { return (*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }).clone(); }
-            { let __nikaia_stored = true; (tried)[nikaia_std::index::at(trying)] = __nikaia_stored; }
+            { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut tried, (trying) as usize, __nikaia_stored) }; }
             let next = lg_fewest_made(&now.present, &quotients, &now.ups, &now.downs, &tried);
             if next < 0 { return (*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }).clone(); }
             steps.truncate(nikaia_std::count::of(mark));
@@ -1020,8 +1020,8 @@ pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], 
     let mut fewest_quotient: i64 = 0;
     let mut rank: i64 = 0;
     while ((rank) as usize) < quotients.len() {
-        if *(&present[(rank) as usize]) && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } {
-            let made = *(&ups[(rank) as usize]) * *(&downs[(rank) as usize]);
+        if *unsafe { nikaia_std::proven::read(&present, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } {
+            let made = *unsafe { nikaia_std::proven::read(&ups, (rank) as usize) } * *unsafe { nikaia_std::proven::read(&downs, (rank) as usize) };
             if *unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) } {
                 if quotient < 0 || made < fewest_quotient {
                     quotient = rank;
