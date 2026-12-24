@@ -78,6 +78,14 @@ pub struct VcAsk {
 	/// The values lent into a `ref` field of a struct literal, by their
 	/// nodes (`lent_fields`, ADR-views-v5 D5, #3019).
 	pub lent_fields: ref collections::BTreeSet[i64],
+	/// The arguments the lowering writes a `&` for, by their nodes
+	/// (`lent_args`, ADR-views-v5 D1), and the places lent at the end of a
+	/// branch (`lent_reads`, `vc_lent_args`): what such a place names is read
+	/// for the whole call (#4745).
+	pub lent_args: ref collections::BTreeSet[i64],
+	/// Those copied before the call lends the place they read `mut`
+	/// (`read_ahead`, ADR-294 D9.1, #4745): they read nothing under it.
+	pub read_ahead: ref collections::BTreeSet[i64],
 }
 
 struct VcView {
@@ -125,6 +133,10 @@ struct VcView {
 	/// Whether that pointer writes (`raw::address_mut`): handed to a call, it
 	/// lends its place `mut` for the call (D5).
 	writes: bool,
+	/// Whether the name is a reference to the place it views, so a part of it
+	/// (`e.s` of `let e = xs[0]`) lies in that place too. A struct that holds
+	/// views (`L { rest: t.trim(), n: 1 }`) is not: its `n` is its own (#4745).
+	reference: bool,
 }
 
 struct VcWalk {
@@ -188,6 +200,19 @@ struct VcCall {
 	/// root handed beside it is read under the `&mut`.
 	lent_args: Vec[Expr],
 	lent_at: Vec[i64],
+	/// The places its arguments hand by reference, itself or as the value of
+	/// a branch (#4745).
+	handed: Vec[VcHanded],
+}
+
+// A place an argument of a call hands by reference: the argument's position,
+// the place's root and path, and whether it is a whole variable at the end of
+// a branch, which counts only where it is a view and the callee lends it.
+struct VcHanded {
+	at: i64,
+	root: String,
+	path: String,
+	named: bool,
 }
 
 /// The refusals (`NK2305`) and the give-ups of one unit.
@@ -264,6 +289,15 @@ fn vc_coalesced(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 	ids.extend(facts.slot_fallbacks.keys())
 	ids.extend(facts.view_fallbacks.clone())
 	ids.extend(facts.map_read_views.clone())
+	return ids
+}
+
+/// **What a call is lent** (#4745): the arguments the lowering writes a `&`
+/// for, and the places it lends one by one where an argument's branches end
+/// (`lent_arms_view_and_new`).
+fn vc_lent_args(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
+	let mut ids = facts.lent_args.clone()
+	ids.extend(facts.lent_reads.clone())
 	return ids
 }
 
@@ -359,14 +393,113 @@ fn vc_rooted(expr: ref Expr, name: String, ask: ref VcAsk) -> bool {
 /// The place a read names, down its fields (`walk.state.summaries` for
 /// `walk.state.summaries[k]`): an element is read as part of its container.
 fn vc_path_of(expr: ref Expr, ask: ref VcAsk) -> String {
+	return vc_path_in(expr, ask.names)
+}
+
+/// The same, against the words alone.
+fn vc_path_in(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String sync {
 	return match expr {
-		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
-		Expr::Field { base, name, .. } => f"{vc_path_of(base, ask)}.{ask.names.resolve(name)}",
-		Expr::Index { base, .. } => vc_path_of(base, ask),
-		Expr::SafeField { base, .. } => vc_path_of(base, ask),
-		Expr::Unary { expr, .. } => vc_path_of(expr, ask),
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Field { base, name, .. } => f"{vc_path_in(base, words)}.{words.resolve(name)}",
+		Expr::Index { base, .. } => vc_path_in(base, words),
+		Expr::SafeField { base, .. } => vc_path_in(base, words),
+		Expr::Unary { expr, .. } => vc_path_in(expr, words),
 		else => "",
 	}
+}
+
+/// Whether two places are one, or one holds the other: `v` and `v.a`, not
+/// `v.a` and `v.b`.
+fn vc_paths_meet(a: String, b: String) -> bool sync {
+	return a == b || a.starts_with(f"{b}.") || b.starts_with(f"{a}.")
+}
+
+/// Whether an expression names a place: a variable, a field or an element.
+fn vc_is_a_place(expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		Expr::SafeField { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}
+
+/// **The places the argument `arg` hands by reference** (#4745), pushed to
+/// `out`: a place the lowering writes a `&` for, and one an `if`, a `match`
+/// or the right side of a `??` ends in. One copied before the call reads
+/// nothing during it.
+fn vc_handed(arg: ref Expr, at: i64, ask: ref VcAsk, mut out: Vec[VcHanded]) {
+	match arg {
+		Expr::If { .. } => {}
+		Expr::Match { .. } => {}
+		Expr::Coalesce { value, fallback, .. } => {
+			if vc_is_a_place(fallback)
+				&& (ask.coalesced.contains(id_of(arg) as i64)
+						|| ask.coalesced.contains(id_of(fallback) as i64)) {
+							vc_handed_place(fallback, at, false, ask, out)
+						}
+			return
+		}
+		else => {
+			if vc_is_a_place(arg)
+				&& ask.lent_args.contains(id_of(arg) as i64)
+				&& !ask.read_ahead.contains(id_of(arg) as i64) {
+				vc_handed_place(arg, at, false, ask, out)
+			}
+			return
+		}
+	}
+	// `if c.big { c.hits } else { 1 }`: the value of a branch that copies is
+	// a value the call made.
+	if ask.read_ahead.contains(id_of(arg) as i64) {
+		return
+	}
+	let whole = ask.lent_args.contains(id_of(arg) as i64)
+	for tail in untethered_tails(arg) {
+		if !vc_is_a_place(tail) {
+			continue
+		}
+		if whole || ask.lent_args.contains(id_of(tail) as i64) {
+			vc_handed_place(tail, at, false, ask, out)
+		} else if vc_variable(tail, ask) != null {
+			vc_handed_place(tail, at, true, ask, out)
+		}
+	}
+}
+
+fn vc_handed_place(
+	place: ref Expr,
+	at: i64,
+	named: bool,
+	ask: ref VcAsk,
+	mut out: Vec[VcHanded],
+) {
+	let root = root_of(ask.names, place) ?? return
+	out.push(VcHanded { at: at, root: root, path: vc_path_of(place, ask), named: named })
+}
+
+/// Whether a place handed by reference is, holds or lies in the place `path`
+/// of `root`: read off it, or a part of a name that is a view into it.
+fn vc_handed_reads(
+	handed: ref VcHanded,
+	root: String,
+	path: String,
+	views: ref Vec[VcView],
+) -> bool {
+	if handed.root == root {
+		return !handed.named && vc_paths_meet(handed.path, path)
+	}
+	let held = vc_last_named(views, handed.root)
+	return held >= 0
+		&& (handed.named || views[held].reference)
+		&& vc_reads_into(views[held], root, path)
+}
+
+/// The way out of a place handed beside its root lent `mut`: `.clone()` at
+/// the call is no way out for a type that copies (`NK1350`).
+fn vc_read_before(callee: String) -> String {
+	return f"Read what `{callee}` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that."
 }
 
 /// What a place under `root` may point into, and the parts of it read: `root`
@@ -552,9 +685,17 @@ fn vc_call_at(
 			if path != "" {
 				for j in 0..<args.len() {
 					let bound_ahead = made_in_the_call(args[j]) && !emit_arg_is_closure(args[j])
-					if !bound_ahead && vc_reads_path(args[j], path, ask, holes_of) {
+					if !bound_ahead
+						&& !ask.read_ahead.contains(id_of(args[j]) as i64)
+						&& vc_reads_path(args[j], path, ask, holes_of) {
 						receiver_read.push(j)
 					}
+				}
+			}
+			let mut handed: Vec[VcHanded] = []
+			for j in 0..<args.len() {
+				if !receiver_read.contains(j) {
+					vc_handed(args[j], j, ask, handed)
 				}
 			}
 			out.push(VcCall {
@@ -570,6 +711,7 @@ fn vc_call_at(
 				lent_mut: [],
 				lent_args: [],
 				lent_at: [],
+				handed: handed,
 			})
 		}
 		Expr::Call { func, args, .. } => {
@@ -603,6 +745,28 @@ fn vc_call_at(
 					}
 				}
 			}
+			let mut handed: Vec[VcHanded] = []
+			if lent_at.len() > 0 {
+				let named = callee?.clone() ?? ""
+				for j in 0..<args.len() {
+					vc_handed(args[j], j, ask, handed)
+					// A lambda borrows what it reads until the call is over,
+					// before the `&mut` or after it.
+					if !emit_arg_is_closure(args[j]) || !vc_fn_lends(named, j, ask) {
+						continue
+					}
+					for (root, path) in lent_mut {
+						if vc_reads_path(args[j], path, ask, holes_of) {
+							handed.push(VcHanded {
+								at: j,
+								root: root.clone(),
+								path: path.clone(),
+								named: false,
+							})
+						}
+					}
+				}
+			}
 			out.push(VcCall {
 				method: false,
 				callee: callee,
@@ -616,6 +780,7 @@ fn vc_call_at(
 				lent_args: if lent_at.len() > 0 { args.clone() } else { [] },
 				lent_mut: lent_mut,
 				lent_at: lent_at,
+				handed: handed,
 			})
 		}
 		else => {}
@@ -1055,6 +1220,29 @@ fn vc_receiver_lent(
 		})
 		return
 	}
+	// A branch that ends in the place, and a part of a view into it (#4745).
+	for handed in call.handed {
+		if !vc_handed_reads(handed, root, call.path, views)
+			|| !vc_method_lends(method, handed.at, ask, walk) {
+			continue
+		}
+		let labels: Vec[CheckLabel] = [vc_label(
+			at.clone(),
+			root,
+			f"`{method}` changes `{root}` and is handed a view into it",
+			true,
+		)]
+		walk.findings.push(Finding {
+			code: "NK2305",
+			span: at.clone(),
+			message: f"`{root}` is read here, but `{method}` changes it in the same call.",
+			notes: [f"`{method}` changes `{root}`, which it is called on, for the whole call, so no argument it borrows reads `{root}`."],
+			help: vc_read_before(method),
+			warning: false,
+			labels: labels,
+		})
+		return
+	}
 }
 
 /// **A view of a place lent `mut` is not handed beside it** (ADR-views-v5
@@ -1062,7 +1250,10 @@ fn vc_receiver_lent(
 /// lends `w` `mut` and a view into it at once, as `w.bump(e)` does. An
 /// argument the callee lends by reference that is such a view, a name bound
 /// to one or a read the call makes (`w.m.get(1) ?? ""`), is refused; one it
-/// takes by value, or a scalar, is read first.
+/// takes by value, or a scalar, is read first. **So is a place read off
+/// `w` itself** (#4745): `bump(w.name, w)`, a branch that ends in one, a part
+/// of a view into it, a lambda that reads it. One whose type copies is read
+/// before the call instead (`read_ahead`).
 fn vc_view_beside_mut(
 	call: ref VcCall,
 	at: ref Span,
@@ -1116,6 +1307,29 @@ fn vc_view_beside_mut(
 				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 				notes: [f"A `mut` parameter lends `{root}` for the whole call, so no argument it borrows is a view into `{root}`."],
 				help: f"Hand `{callee}` a copy of the view, with `.clone()`.",
+				warning: false,
+				labels: labels,
+			})
+			return
+		}
+		for handed in call.handed {
+			if handed.at == i
+				|| !vc_handed_reads(handed, root, path, views)
+				|| (handed.named && !vc_fn_lends(callee, handed.at, ask)) {
+				continue
+			}
+			let labels: Vec[CheckLabel] = [vc_label(
+				at.clone(),
+				root,
+				f"`{callee}` changes `{root}` and is handed a view into it",
+				true,
+			)]
+			walk.findings.push(Finding {
+				code: "NK2305",
+				span: at.clone(),
+				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
+				notes: [f"A `mut` parameter lends `{root}` for the whole call, so no argument it borrows is a view into `{root}`."],
+				help: vc_read_before(callee),
 				warning: false,
 				labels: labels,
 			})
@@ -1393,6 +1607,7 @@ fn vc_view_of(
 				pointer: false,
 				into_a_part: false,
 				writes: false,
+				reference: false,
 			}
 		}
 		// **A call into C is written inside `unsafe`** (ADR-c-boundary-v2 D3,
@@ -1422,7 +1637,9 @@ fn vc_view_of(
 			if ask.receiver_views.contains(id_of(receiver) as i64) {
 				return vc_field_view(at, name, receiver, outer, ask)
 			}
-			return vc_place_view(at, name, receiver, outer, ask)
+			let mut view = vc_place_view(at, name, receiver, outer, ask) ?? return null
+			view.reference = false
+			return view
 		}
 		// **A struct literal holds the views its fields are given** (#1478):
 		// `Line { text: s.trim(), at: n }` points into `s`. A field that
@@ -1444,6 +1661,7 @@ fn vc_view_of(
 				}
 				part.name = name.clone()
 				part.made = at.clone()
+				part.reference = false
 				match held {
 					null => {
 						held = part
@@ -1503,6 +1721,7 @@ fn vc_loop_view(iter: ref Expr, at: ref Span, ask: ref VcAsk) -> VcView? {
 		pointer: false,
 		into_a_part: false,
 		writes: false,
+		reference: false,
 	}
 }
 
@@ -1533,6 +1752,7 @@ fn vc_place_view(
 		pointer: false,
 		into_a_part: false,
 		writes: false,
+		reference: true,
 	}
 }
 
@@ -1748,6 +1968,7 @@ fn vc_kept_in_places(
 			pointer: false,
 			into_a_part: false,
 			writes: false,
+			reference: false,
 		})
 	}
 	return out
@@ -1983,6 +2204,7 @@ fn vc_stored_in(
 				pointer: false,
 				into_a_part: false,
 				writes: false,
+				reference: false,
 			})
 		}
 	}
@@ -2547,6 +2769,7 @@ fn vc_let(
 			pointer: false,
 			into_a_part: false,
 			writes: false,
+			reference: false,
 		})
 	}
 	// A move into a local (D3): the new name holds the same data, followed

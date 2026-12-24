@@ -1,0 +1,58 @@
+// A place whose type moves, handed by reference beside its root lent `mut`,
+// is refused by the checker (NK2305, ADR-views-v5 D11, #4745), not rustc's
+// NK1343: a field, an element, the whole value, a branch's end, a part of a
+// view into it, a lambda that reads it, at a function and at a method.
+
+struct Rule {
+	n: i64,
+	name: String,
+}
+
+struct Rules {
+	rules: Vec[Rule],
+	name: String,
+	hits: i64,
+}
+
+impl Rules {
+	fn take(mut self, r: String) {
+		self.hits += r.bytes.len()
+	}
+}
+
+fn use_rule(r: Rule, mut c: Rules) {
+	c.hits += r.n
+}
+
+fn use_text(t: String, mut c: Rules) {
+	c.hits += t.bytes.len()
+}
+
+fn use_whole(all: Rules, mut c: Rules) {
+	c.hits += all.hits
+}
+
+fn use_code(f: fn() -> i64, mut c: Rules) {
+	c.hits += f()
+}
+
+fn made(text: String) -> String {
+	let mut s = String()
+	s.push_str(text)
+	return s
+}
+
+fn main() throws {
+	let mut c = Rules { rules: [Rule { n: 3, name: made("a") }], name: made("b"), hits: 0 }
+	let long = c.hits == 0
+	use_rule(c.rules[0], c)
+	use_text(c.name, c)
+	use_whole(c, c)
+	use_text(if long { c.name } else { "x" }, c)
+	use_text(match c.hits { 0 => c.name, else => "x" }, c)
+	use_code(fn() { c.hits }, c)
+	c.take(if long { c.name } else { "x" })
+	let first = c.rules[0]
+	use_text(first.name, c)
+	println(c.hits)
+}
