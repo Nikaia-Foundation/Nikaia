@@ -1,0 +1,7 @@
+1. **Most cost:** almost nothing. Three tool calls in all: reading the brief, seeing in the prompt that #3689 was still open, and writing the report.
+2. **Looked up:** nothing. The prompt already listed the dependency's state (#3689: open) and the earlier commit that did the batching.
+3. **Checks:** none ran, and none were wasted. I ran no probe, because an open dependency ends the run before any probe.
+4. **One change:** the driver should not queue an issue whose own driver comments say it waits for an open `#N`. Here that was #3689, named twice in the comments, so the queueing itself was the waste. If the brief carried a top line such as "Dependency check: #3689 open → stop", the agent would need no turns at all.
+5. **Issue:** the *Done when* still names only the toml.nika and `lower-std` goal. It doesn't state that #3689 is now a dependency (`Needs #3689`); only the driver's comments say so. `broke I`-class (a dependency that should be stated in the issue body): the closest rule is the one on stating dependencies in `docs/issues.md`, but I didn't check its number, so I file it as `rules-gap: a dependency found by a run is added to the issue body as "Needs #N", not only in comments`.
+6. Fact: Core | An issue's last driver comment "waits for #N" with #N listed open under *State of the issues* means the run is blocked at once; write the report with `Needs: #N` and end.
+7. Fact: none
