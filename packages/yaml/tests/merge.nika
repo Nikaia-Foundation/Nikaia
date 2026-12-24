@@ -39,11 +39,11 @@ fn show(n: ref yaml::Node) -> String {
 fn merged(title: String, text: String) throws {
 	println(f"-- {title}")
 	let input = Bytes(text.bytes().collect())
-	let mut docs = yaml::load(input) catch {
+	let docs = yaml::load(input) catch {
 		println(f"load error {error.line}:{error.column}: {error.message}")
 		return
 	}
-	for d in docs.drain() {
+	for d in docs {
 		let m = yaml::merge(d, input) catch {
 			println(f"error {error.line}:{error.column}: {error.message}")
 			return

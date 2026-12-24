@@ -1,4 +1,3 @@
-// Known defect: a `for` at a list's last use lends where a method, an associated function or a variant keeps the element (#3810)
 // A `for` over a list nothing reads later takes the elements (ADR-views-v5
 // D34) also where the body hands one to an associated function (`Slot::of`),
 // a method of the program's own type (`shelf.add`), a trait's method or an

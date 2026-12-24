@@ -1,4 +1,3 @@
-// Known defect: a `for` at a list's last use lends where a package's function keeps the element (#3810)
 // A `for` over a list nothing reads later takes the elements (ADR-views-v5
 // D34) also where the body hands one to another package's function that keeps
 // it, by its path (`lib::enrol`), through an alias, or to a method of that

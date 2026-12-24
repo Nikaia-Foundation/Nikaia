@@ -4417,8 +4417,10 @@ fn check_core_stmt_a_whole_list_owned(
 
 /// **Whether the body hands one of the loop's names on whole to something
 /// that keeps it** (ADR-views-v5 D34, #3692): `a_walked_name_handed_whole`,
-/// with the parameters each callee of the body keeps as inferred.
+/// with the parameters each callee of the body keeps as inferred: a function
+/// of this package or another, a type's own, a method or a variant (#3810).
 fn check_core_stmt_a_name_handed_whole(
+	state: ref CheckState,
 	world: ref CheckWorld,
 	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
@@ -4426,19 +4428,103 @@ fn check_core_stmt_a_name_handed_whole(
 	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	for expr in visited_in_block(body) {
 		match expr {
-			Expr::Call { func, .. } => match func {
-				Expr::Variable(callee, _) => {
-					let name = world.words.resolve(callee).clone()
-					if !kept.contains_key(name) {
-						kept.insert(name.clone(), check_function_kept_params(world, name))
-					}
-				},
-				else => {},
+			Expr::Call { func, args, .. } => {
+				if args.is_empty() {
+					continue
+				}
+				let written = match func {
+					Expr::Variable(callee, _) => world.words.resolve(callee).clone(),
+					Expr::Path(segments, _) => written_path(world.words, segments),
+					else => continue,
+				}
+				if !kept.contains_key(written) {
+					let positions = check_core_stmt_kept_by(state, world, written)
+					kept.insert(written, positions)
+				}
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = world.words.resolve(method)
+				if args.is_empty() || puts_its_argument(name) {
+					continue
+				}
+				let on = walked_receiver(world.words, receiver)
+				let key = f"{on}.{name}"
+				if !kept.contains_key(key) {
+					let positions = check_core_stmt_kept_by_method(state, world, on, name)
+					kept.insert(key, positions)
+				}
 			},
 			else => {},
 		}
 	}
 	return a_walked_name_handed_whole(world.words, kept, bindings, body)
+}
+
+/// The positions a call by the name `written` keeps: a function's by its
+/// contract, a variant's every part that holds a value of its own (#3810).
+fn check_core_stmt_kept_by(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	written: String,
+) -> Vec[i64] sync {
+	let key = if written.contains("::") { world.here.unaliased(written) } else { written }
+	if world.own.functions.contains_key(key) {
+		return check_function_kept_params(world, key)
+	}
+	let parts = state.variant_parts.get(key) ?? return []
+	let mut out: Vec[i64] = []
+	for (at, part) in parts.iter().enumerate() {
+		if !part.is_a_view() {
+			out.push(at as i64)
+		}
+	}
+	return out
+}
+
+/// The positions a method called `name` on the name `on` keeps, the receiver
+/// not counted: the method of the type `on` is bound at, else what every
+/// method of that name keeps (#3810).
+fn check_core_stmt_kept_by_method(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: String,
+	name: String,
+) -> Vec[i64] sync {
+	match state.binding(on) {
+		null => {},
+		found => match found.ty {
+			Ty::Named { name: of, .. } => {
+				let key = f"{check_core_places_base(of)}::{name}"
+				if world.own.functions.contains_key(key) {
+					return check_core_stmt_kept_after_self(world, key)
+				}
+			},
+			else => {},
+		},
+	}
+	let mut out: Vec[i64]? = null
+	for key in method_keys(world.own_methods, name) {
+		if !(world.own.functions.get(key)?.signature?.takes_a_receiver() ?? false) {
+			continue
+		}
+		let positions = check_core_stmt_kept_after_self(world, key)
+		out = match out {
+			null => positions,
+			before => kept_by_both(before, positions),
+		}
+	}
+	return out ?? []
+}
+
+/// The positions the method `key` keeps, counted as its call writes them.
+fn check_core_stmt_kept_after_self(world: ref CheckWorld, key: String) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	for at in check_function_kept_params(world, key) {
+		if at > 0 {
+			out.push(at - 1)
+		}
+	}
+	return out
 }
 
 /// Whether a list holds text: `Vec[String]` and its kin (#3769).
@@ -5019,7 +5105,7 @@ fn check_core_stmt_for[H: CheckHost](
 					last,
 				) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
 			} else if !check_core_stmt_viewed_after(state, last)
-				&& check_core_stmt_a_name_handed_whole(world, bindings, body) {
+				&& check_core_stmt_a_name_handed_whole(state, world, bindings, body) {
 					// A name filled from the list before and read after keeps
 					// it lent (`es` holding `n.raw` of an earlier walk, #3811),
 					// unless its type holds no view (#4364).

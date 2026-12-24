@@ -3507,9 +3507,60 @@ fn check_last_walks_expr(
 	}
 }
 
+/// The ledger key of a function of the file: `f`, or `Shelf::add` for one of
+/// `Shelf`'s, whose name is `owner`; `null` where it has no name.
+fn keeping_key(
+	words: ref winnow_grammar::InternerContext,
+	owner: String,
+	node: ref Item,
+) -> String? {
+	return match node {
+		Item::Fn { name, .. } => {
+			let named = name ?? return null
+			if owner.is_empty() {
+				words.resolve(named).clone()
+			} else {
+				f"{owner}::{words.resolve(named)}"
+			}
+		},
+		else => null,
+	}
+}
+
+/// **What a method keeps where only its name is known** (`.add`, #3810): the
+/// positions every method of that name in the file keeps, since the words
+/// written do not say which type the receiver is.
+fn kept_by_method_names(
+	methods: ref Vec[String],
+	mut kept: collections::BTreeMap[String, Vec[i64]],
+) {
+	let mut named: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	for key in methods {
+		let name = f".{after_last_path(key)}"
+		let positions = kept.get(key)?.clone() ?? []
+		let shared = match named.get(name) {
+			null => positions,
+			before => kept_by_both(before, positions),
+		}
+		named.insert(name, shared)
+	}
+	kept.extend(named)
+}
+
+/// The positions in both lists.
+fn kept_by_both(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	for at in a {
+		if b.contains(at) {
+			out.push(at)
+		}
+	}
+	return out
+}
+
 /// **The parameters each function of the file writes `keep`**
-/// (ADR-views-v5 D2, D34, #3769), by the function's name: each parameter's
-/// name where it is written `keep`, `""` where it is not. Both the tier pass
+/// (ADR-views-v5 D2, D34, #3769), by its ledger key (`f`, `Shelf::add`): each
+/// parameter's name where it is written `keep`, `""` where it is not. Both the tier pass
 /// and the checker read a `for` over text by what is written, so they
 /// decide alike whether it takes its elements.
 pub fn written_keeps_of(
@@ -3519,21 +3570,35 @@ pub fn written_keeps_of(
 	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for item in items {
 		match item.node {
-			Item::Fn { name, receiver, args, .. } => {
-				let named = name ?? continue
-				if receiver != null {
-					continue
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					written_keeps_add(words, words.resolve(target.name), method.node, out)
 				}
-				let mut params: Vec[String] = []
-				for arg in args {
-					params.push(if arg.keep { words.resolve(arg.name).clone() } else { "" })
-				}
-				out.insert(words.resolve(named).clone(), params)
 			},
-			else => {},
+			else => written_keeps_add(words, "", item.node, out),
 		}
 	}
 	return out
+}
+
+/// `written_keeps_of` for one function, one of `owner`'s where it is not empty.
+fn written_keeps_add(
+	words: ref winnow_grammar::InternerContext,
+	owner: String,
+	node: ref Item,
+	mut out: collections::BTreeMap[String, Vec[String]],
+) {
+	let key = keeping_key(words, owner, node) ?? return
+	match node {
+		Item::Fn { args, .. } => {
+			let mut params: Vec[String] = []
+			for arg in args {
+				params.push(if arg.keep { words.resolve(arg.name).clone() } else { "" })
+			}
+			out.insert(key, params)
+		},
+		else => {},
+	}
 }
 
 /// **Whether a `for` over a list of text takes its elements** (ADR-views-v5
@@ -3585,66 +3650,105 @@ pub fn kept_params_of(
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeMap[String, Vec[i64]] {
 	let mut kept: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut called: Vec[String] = []
 	for item in items {
 		match item.node {
-			Item::Fn { name, receiver, args, .. } => {
-				let named = name ?? continue
-				if receiver != null {
-					continue
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					kept_params_written(words, words.resolve(target.name), method.node, kept, called)
 				}
-				let mut at: Vec[i64] = []
-				for (position, arg) in args.iter().enumerate() {
-					if arg.keep {
-						at.push(position as i64)
-					}
-				}
-				kept.insert(words.resolve(named).clone(), at)
 			},
-			else => {},
+			else => kept_params_written(words, "", item.node, kept, called),
 		}
 	}
+	kept_by_method_names(called, kept)
 	let mut changed = true
 	while changed {
 		changed = false
 		for item in items {
 			match item.node {
-				Item::Fn { name, receiver, args, body, .. } => {
-					let named = name ?? continue
-					if receiver != null {
-						continue
-					}
-					let callee = words.resolve(named).clone()
-					let mut found: Vec[i64] = []
-					for (position, arg) in args.iter().enumerate() {
-						let at = position as i64
-						if arg.mutable
-							|| arg.ty.is_view
-							|| (kept.get(callee)?.contains(at) ?? true) {
-								continue
-							}
-						if a_name_handed_on(words, kept, [arg.name], body, false) {
-							found.push(at)
+				Item::Impl { target, methods, .. } => {
+					for method in methods {
+						if kept_params_found(words, words.resolve(target.name), method.node, kept) {
+							changed = true
 						}
-					}
-					if !found.is_empty() {
-						let mut now = kept.get(callee)?.clone() ?? []
-						for at in found {
-							now.push(at)
-						}
-						kept.insert(callee, now)
-						changed = true
 					}
 				},
-				else => {},
+				else => if kept_params_found(words, "", item.node, kept) {
+					changed = true
+				},
 			}
+		}
+		if changed {
+			kept_by_method_names(called, kept)
 		}
 	}
 	return kept
 }
 
+/// The parameters one function writes `keep`, into `kept`, and its key into
+/// `called` where it is called on a receiver.
+fn kept_params_written(
+	words: ref winnow_grammar::InternerContext,
+	owner: String,
+	node: ref Item,
+	mut kept: collections::BTreeMap[String, Vec[i64]],
+	mut called: Vec[String],
+) {
+	let key = keeping_key(words, owner, node) ?? return
+	match node {
+		Item::Fn { receiver, args, .. } => {
+			let mut at: Vec[i64] = []
+			for (position, arg) in args.iter().enumerate() {
+				if arg.keep {
+					at.push(position as i64)
+				}
+			}
+			if receiver != null {
+				called.push(key.clone())
+			}
+			kept.insert(key, at)
+		},
+		else => {},
+	}
+}
+
+/// One round of `kept_params_of` for one function: whether its body keeps a
+/// parameter `kept` did not name yet.
+fn kept_params_found(
+	words: ref winnow_grammar::InternerContext,
+	owner: String,
+	node: ref Item,
+	mut kept: collections::BTreeMap[String, Vec[i64]],
+) -> bool {
+	let key = keeping_key(words, owner, node) ?? return false
+	let mut now = kept.get(key)?.clone() ?? return false
+	let before = now.len()
+	match node {
+		Item::Fn { args, body, .. } => {
+			for (position, arg) in args.iter().enumerate() {
+				let at = position as i64
+				if arg.mutable || arg.ty.is_view || now.contains(at) {
+					continue
+				}
+				if a_name_handed_on(words, kept, [arg.name], body, false) {
+					now.push(at)
+				}
+			}
+		},
+		else => {},
+	}
+	if now.len() == before {
+		return false
+	}
+	kept.insert(key, now)
+	return true
+}
+
 /// **Whether the body hands one of the loop's names on whole to something
 /// that keeps it** (ADR-views-v5 D34, #3692): a parameter the callee keeps
-/// (`kept`, the positions by callee), a method that puts its argument
+/// (`kept`, the positions by callee as it is written: `f`, `lib::f`,
+/// `Node::Leaf`, `.add` or `shelf.add`), a method that puts its argument
 /// (`push`), a field's or an item's value, or a value assigned or returned.
 /// A field of a name handed on so counts as the name (`roots.push(d.root)`,
 /// #3811): the loop takes the element and gives away that part of it. A body
@@ -3678,18 +3782,28 @@ fn a_name_handed_on(
 	}
 	for expr in visited_in_block(body) {
 		let handed = match expr {
-			Expr::Call { func, args, .. } => match func {
-				Expr::Variable(callee, _) => {
-					let positions = kept.get(words.resolve(callee))?.clone() ?? []
-					args.iter().enumerate().any(fn(pair) {
-						positions.contains(pair.0 as i64)
-							&& walked_one_of(words, pair.1, names, returns)
-					})
-				},
-				else => false,
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(word, _) => words.resolve(word).clone(),
+					// Another package's function, a type's own, or a variant
+					// (`lib::enrol(p)`, `Slot::of(p)`, `Node::Leaf(p)`, #3810).
+					Expr::Path(segments, _) => written_path(words, segments),
+					else => continue,
+				}
+				kept_one_of(words, kept.get(callee), args, names, returns)
 			},
-			Expr::MethodCall { method, args, .. } => puts_its_argument(words.resolve(method))
-				&& args.iter().any(fn(arg) { walked_one_of(words, arg, names, returns) }),
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = words.resolve(method)
+				if puts_its_argument(name) {
+					args.iter().any(fn(arg) { walked_one_of(words, arg, names, returns) })
+				} else {
+					// The receiver's own method where the caller knows its
+					// type, else what every method of the name keeps.
+					let own = f"{walked_receiver(words, receiver)}.{name}"
+					let key = if kept.contains_key(own) { own } else { f".{name}" }
+					kept_one_of(words, kept.get(key), args, names, returns)
+				}
+			},
 			Expr::ListLit { items, .. } => items.iter().any(fn(item) {
 				walked_one_of(words, item, names, returns)
 			}),
@@ -3709,6 +3823,29 @@ fn a_name_handed_on(
 		}
 	}
 	return walked_assigns_a_name(words, body, names, returns)
+}
+
+/// Whether an argument at one of the positions a callee keeps is one of
+/// `names`, as `walked_one_of` reads it.
+fn kept_one_of(
+	words: ref winnow_grammar::InternerContext,
+	positions: ref Vec[i64]?,
+	args: ref Vec[Expr],
+	names: ref collections::BTreeSet[String],
+	fields: bool,
+) -> bool {
+	let kept = positions ?? return false
+	return args.iter().enumerate().any(fn(pair) {
+		kept.contains(pair.0 as i64) && walked_one_of(words, pair.1, names, fields)
+	})
+}
+
+/// The name a method is called on, empty where the receiver is no name.
+fn walked_receiver(words: ref winnow_grammar::InternerContext, receiver: ref Expr) -> String {
+	return match receiver {
+		Expr::Variable(word, _) => words.resolve(word).clone(),
+		else => "",
+	}
 }
 
 /// Whether `expr` is one of `names`, or with `fields` a field of one of
