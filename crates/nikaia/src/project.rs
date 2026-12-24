@@ -3778,6 +3778,14 @@ impl Project {
         packages_of(&self.manifest, &self.root, true)
     }
 
+    /// The same packages, read again without the note about an ignored
+    /// `[build]`: the build's own read says it, and a second read (the test
+    /// list, the translation of the backend's messages, `--explain`) would
+    /// say it once more per pass.
+    pub fn packages_quiet(&self) -> Result<Vec<modules::Dependency>> {
+        packages_of(&self.manifest, &self.root, false)
+    }
+
     /// Every package of this build, the entry first - see [`members_of`].
     pub fn members(&self) -> Result<Vec<Member>> {
         members_of(&self.manifest, &self.root)
@@ -4114,13 +4122,15 @@ impl Project {
                     let gathered = match self.settings.words.tests {
                         true => modules::Gathered::for_tests_open(
                             &self.entry(),
-                            &self.packages()?,
+                            &self.packages_quiet()?,
                             true,
                             &open,
                         )?,
-                        false => {
-                            modules::Gathered::with_open(&self.entry(), &self.packages()?, &open)?
-                        }
+                        false => modules::Gathered::with_open(
+                            &self.entry(),
+                            &self.packages_quiet()?,
+                            &open,
+                        )?,
                     };
                     let sources = gathered.sources().into_iter().map(String::from).collect();
                     (map, sources, gathered.paths())
@@ -4136,10 +4146,12 @@ impl Project {
                     let mut program = match self.settings.words.tests {
                         true => modules::Program::read_for_tests(
                             &self.entry(),
-                            &self.packages()?,
+                            &self.packages_quiet()?,
                             true,
                         )?,
-                        false => modules::Program::read_with(&self.entry(), &self.packages()?)?,
+                        false => {
+                            modules::Program::read_with(&self.entry(), &self.packages_quiet()?)?
+                        }
                     };
                     // **The same reads the build lowered under** (ADR-310,
                     // ADR-grammar-build-time-v1): this lowering has to be the
@@ -4177,7 +4189,7 @@ impl Project {
         // describes are where a ledger the lowering believed can disagree with
         // the code below it.
         let boundaries: Vec<diagnostics::Boundary> = self
-            .packages()?
+            .packages_quiet()?
             .into_iter()
             .map(|package| diagnostics::Boundary {
                 word: package.name,
@@ -5190,7 +5202,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         }
         let project = self.project;
         self.held((|| {
-            let program = modules::Program::read_with(&project.entry(), &project.packages()?)?;
+            let program =
+                modules::Program::read_with(&project.entry(), &project.packages_quiet()?)?;
             let reads = reads_for(&Layout::resolve(&project.entry()), self.allowlist)?;
             explain(&program, &project.settings, self.want, &reads)
         })())
