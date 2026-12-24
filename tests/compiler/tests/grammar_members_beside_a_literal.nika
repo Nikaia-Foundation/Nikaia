@@ -1,0 +1,30 @@
+// `members[S]` gives each field text of its own, so a field only literals reach
+// elsewhere holds text of its own too (ADR-text-representation-v2 D13, #4619):
+// it was a view of static text, and rustc refused the grammar (NK1343).
+struct D { a: String, t: Vec[String], o: String?, }
+grammar J {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Value[T] eof -> { v }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Value[T] -> T = match T::kind {
+		Text => "\"" s:text(Ch*) "\"" -> { s }
+		Maybe(A) => v:Value[A] -> { v }
+		List(A) => "[" vs:list(Value[A], ",") "]" -> {
+			let mut o: T = T()
+			for v in vs { o.push(v.clone()) }
+			o
+		}
+		Struct(_) => "{" m:members[T](Key, Value[_], ",") "}" -> { m }
+	}
+}
+fn back(x: D) -> D throws {
+	let text = f"{{\"a\":\"{x.a}\",\"t\":[\"q\"],\"o\":\"z\"}}"
+	let d: D = J::read[D](text)
+	return d
+}
+fn main() throws {
+	let e = D { a: "x", t: ["p"], o: "lit" }
+	let d = back(e)
+	println(f"{d.a} {d.t[0]} {d.o ?? "-"}")
+}

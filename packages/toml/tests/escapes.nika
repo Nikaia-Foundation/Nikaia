@@ -1,0 +1,37 @@
+use toml
+
+// Text in double quotes holds TOML 1.0's escapes, in a value and in a key;
+// text in single quotes holds none. An escape TOML does not have, and a
+// `\u` that names no character, are refused where they stand (#4619).
+
+struct Doc {
+	a: String,
+	b: String?,
+}
+
+fn show(text: String) throws {
+	let doc = toml::read[Doc](text) catch {
+		for line in f"{error}".split("\n").take(1) {
+			println(f"error: {line}")
+		}
+		return
+	}
+	println(f"<{doc.a}> <{doc.b ?? "-"}>")
+}
+
+fn main() throws {
+	show("a = \"plain\"\n")
+	show("a = \"q\\\"q\"\n")
+	show("a = \"b\\\\b\"\n")
+	show("a = \"n\\nn\"\n")
+	show("a = \"t\\tt\"\n")
+	show("a = \"\\u0041\\u00e9\\u20AC\\U0001F600\"\nb = 'no \\n here'\n")
+	show("\"\\u0061\" = \"by an escaped key\"\n")
+	let ends = toml::read[Doc]("a = \"r\\rb\\bf\\f\"\n")
+	println(f"{ends.a == "r\rb\u{8}f\u{c}"}")
+	show("a = \"\\x41\"\n")
+	show("a = \"\\uD800\"\n")
+	show("a = \"\\U00110000\"\n")
+	show("a = \"\\u12\"\n")
+	show("a = \"open\n")
+}

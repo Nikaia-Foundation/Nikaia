@@ -1027,7 +1027,7 @@ pub(crate) fn bounding_relations_of<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
         let k = *k;
         let path = match bounding_found_path(value, found, k, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) || path_within(&path, name) || path_within(name, &path) { continue; }
-        let len = bounding_length_named(walk, &path, false);
+        let len = bounding_length_named(walk, &path, found.sized.contains(&k));
         if found.under.contains(&k) {
             let one = walk.arena.int(1);
             out.push((false, walk.arena.sub(len, one)));
@@ -1037,7 +1037,7 @@ pub(crate) fn bounding_relations_of<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
         let k = *k;
         let path = match bounding_found_path(value, found, k, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) || path_within(&path, name) || path_within(name, &path) { continue; }
-        let len = bounding_length_named(walk, &path, false);
+        let len = bounding_length_named(walk, &path, found.sized.contains(&k));
         let c = walk.arena.int(found.scale);
         let top = walk.arena.mul(c, len);
         let one = walk.arena.int(1);
@@ -4517,14 +4517,14 @@ pub(crate) fn bounding_found_axioms<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
         let k = *k;
         let path = match bounding_found_path(value, found, k, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) { continue; }
-        let len = bounding_length_named(walk, &path, false);
+        let len = bounding_length_named(walk, &path, found.sized.contains(&k));
         holds.push(if found.under.contains(&k) { walk.arena.lt(result, len) } else { walk.arena.le(result, len) });
     }
     holds.reserve(found.scaled.iter().size_hint().0); for k in found.scaled.iter() {
         let k = *k;
         let path = match bounding_found_path(value, found, k, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) { continue; }
-        let len = bounding_length_named(walk, &path, false);
+        let len = bounding_length_named(walk, &path, found.sized.contains(&k));
         let c = walk.arena.int(found.scale);
         let top = walk.arena.mul(c, len);
         holds.push(walk.arena.lt(result, top));
@@ -6084,14 +6084,14 @@ pub(crate) fn bounding_name_call<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
         let k = *k;
         let path = match bounding_found_path(side, found, k, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) { continue; }
-        let len = bounding_length_named(walk, &path, false);
+        let len = bounding_length_named(walk, &path, found.sized.contains(&k));
         held.push_in(if found.under.contains(&k) { walk.arena.lt(n, len) } else { walk.arena.le(n, len) }, nikaia_std::block::place::Block);
     }
     held.reserve_in(found.scaled.iter().size_hint().0, nikaia_std::block::place::Block); for k in found.scaled.iter() {
         let k = *k;
         let path = match bounding_found_path(side, found, k, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) { continue; }
-        let len = bounding_length_named(walk, &path, false);
+        let len = bounding_length_named(walk, &path, found.sized.contains(&k));
         let c = walk.arena.int(found.scale);
         let top = walk.arena.mul(c, len);
         held.push_in(walk.arena.lt(n, top), nikaia_std::block::place::Block);
@@ -12012,10 +12012,9 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                     context.questions.extend(proven.questions.iter().cloned());
                     let returned = proven.returned.is_some();
                     let mut sized_seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
-                    for k in nikaia_std::index::or(match proven.returned.as_ref() {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                        None => None,
-                    }, || collections::BTreeSet::new().into()) { if k >= 0 && k < walk.return_params.len() as i64 && walk.axioms.contains_key(nikaia_std::index::as_text(&(length_of(unsafe { nikaia_std::proven::read(&walk.return_params, (k) as usize) })))) { sized_seen.insert(k); } }
+                    bounding_sized_among(&walk, &walk.return_params, &mut sized_seen);
+                    bounding_sized_among(&walk, &walk.return_lens, &mut sized_seen);
+                    bounding_sized_among(&walk, &walk.return_scaled_lens, &mut sized_seen);
                     let mut range_each: Option<Range> = None;
                     if returned { range_each = bounding_returned_range(&walk); }
                     let related = !walk.return_lost && !seek_block(body, &Seek::Unvisited(walk.return_seen.copy_owned()), words);
@@ -12084,6 +12083,10 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                     within = last.within.copy_owned();
                     scaled = last.scaled.copy_owned();
                     under = bounding_kept(&wanted.under, &last.under);
+                    for k in last.sized.iter() {
+                        let k = *k;
+                        if within.contains(&k) || scaled.contains(&k) { sized.insert(k); }
+                    }
                 }
                 if range.is_some() && !wanted.pending {
                     let found_range = nikaia_std::index::or(range, || Range::open());
@@ -12691,6 +12694,8 @@ pub(crate) fn bounding_returns_found<__S0: nikaia_std::hash::Seed>(walk: &Bounds
     }
     Some(out)
 }
+
+pub(crate) fn bounding_sized_among<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, lists: &[String], sized: &mut collections::BTreeSet<i64>) { for k in 0..lists.len() as i64 { if walk.axioms.contains_key(nikaia_std::index::as_text(&(length_of(unsafe { nikaia_std::proven::read(&lists, (k) as usize) })))) { sized.insert(k); } } }
 
 pub(crate) fn bounding_returned_below<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, value: &Expr, each: bool, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, bool> {
     let mut out: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
