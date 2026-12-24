@@ -560,6 +560,7 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
     let mut copy = rule.clone();
     copy.name = name;
     copy.generics = vec![];
+    copy.copied_for = grammar_types_held(bound, words, &work);
     if rule.ret_type.is_some() {
         let written: Type = match match rule.ret_type.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -586,6 +587,23 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
     copy.alts = again.alts;
     work.again.extend(again.pairs);
     copy
+}
+
+#[inline(always)]
+pub(crate) fn grammar_types_held(bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext, work: &GrammarTypesWork) -> Vec<Type> {
+    let mut held: Vec<Type> = vec![];
+    held.reserve(bound.iter().size_hint().0); for (_, ty) in bound.iter() { held.push(ty.clone()); }
+    let mut opened: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut at: i64 = 0;
+    while at < held.len() as i64 {
+        let ty = (*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone();
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        held.extend(ty.generics);
+        let name = words.resolve(ty.name);
+        let found = match work.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if opened.insert(nikaia_std::block::Text::from(name.to_string())) { held.reserve(found.fields.iter().size_hint().0); for field in found.fields.iter() { held.push(field.ty.clone()); } }
+    }
+    held
 }
 
 #[allow(clippy::too_many_arguments)]

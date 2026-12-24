@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1807] — 2026-12-24
+
+**Checked conversions from `f64`, room ahead for a set, and quieter grammar copies (#749, #729, #3020, #4671, #2621)**
+- `f64` has `checked_i32`, `checked_i64`, `checked_u8`, `checked_u32` and `checked_u64`: the value rounded toward zero, or `null` where the type does not hold it or it is not a number. A conversion after `?.` (`n?.checked_i32()`, `n?.truncating_u8()`, `n?.nanos()`) compiles.
+- Room ahead for a set: `collections::HashSet(capacity: n)` asks for memory once for the first n elements, and an option a std collection does not take is no longer answered with a brace literal it does not have.
+- A `.clone()` in a grammar rule that takes types no longer warns NK1350 for a copy whose value is a number, when the value's type is one the rule takes: another copy, for text, needs it.
+
+## [0.0.1806] — 2026-12-24
+
+**`check --bounds` asks the prover less**
+- `nikaia check --bounds` is about 5 % faster on a cold cache, with the same report: a question the cheap tier left open is not solved again in the same build, and the congruences of a list's reads are built only where a search splits
+
 ## [0.0.1805] — 2026-12-24
 
 **Tuples with a text literal meet tuples with built text, and a copy across a package boundary is warned about (#4883, #4884, #4861)**

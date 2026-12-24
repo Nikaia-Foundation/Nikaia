@@ -176,6 +176,17 @@ mod fixed_lowered {
 pub use fixed_lowered::*;
 
 #[allow(unsafe_code)]
+mod float_checked_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/float_checked.rs");
+}
+#[allow(unused_imports)]
+pub use float_checked_lowered::*;
+
+#[allow(unsafe_code)]
 mod grammar_ascii_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -464,6 +475,10 @@ pub mod fixed {
     #[allow(unused_imports)]
     pub use super::{fnv, displace};
 }
+pub mod float_checked {
+    #[allow(unused_imports)]
+    pub use super::{float_checked_i32, float_checked_i64, float_checked_u8, float_checked_u32, float_checked_u64};
+}
 pub mod grammar_ascii {
     #[allow(unused_imports)]
     pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
@@ -601,4 +616,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6e08ba7972ac056e70a22bf761802b0f64ed7451ee395c640af694b209e507b3";
+pub const LOWERED_DIGEST: &str = "73b80a7f2c1c7c2799f4475b3b7c3d2450728e076049a24c132dd0a95a466e58";
