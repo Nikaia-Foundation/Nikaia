@@ -1,0 +1,188 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 25908
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop red/next; a lane: origin/red/next, whatever the colour of CI, and origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>
+would run: a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/5021/comments -F body=@<Brief queued: issue-5021, the brief, the footer>; write /home/user/Nikaia/docs/briefs/walk/issue-5021.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/5021/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/walk/issue-5021.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/walk/issue-5021.md --dir docs/briefs/walk
+would run: append <date> issue-5021 <seconds from /home/user/Nikaia/docs/briefs/walk/issue-5021.md.posted to its run.json, else duration_ms> to docs/briefs/walk/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-5021>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #5021
+would run: append /home/user/Nikaia/docs/briefs/walk/issue-5021.md to docs/briefs/walk/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the driver 25908 has ended: started again
+STARTED 26723
+STOP-HOOK watch 2026-12-24T13:31:11Z: emptied in /root, written 1252 s ago, container up 1299 s
+STOP-HOOK start 2026-12-24T13:31:11Z: already empty in /root
+BACKUP 09b97ab0 and docs/briefs/walk pushed to drive-backup/walk
+DROPPED #5022 waits for #5021
+DROPPED #5023 waits for #5021
+SKIPPED #5022 waits for #5021
+SKIPPED #5023 waits for #5021
+QUEUED-FLAG +#5021
+CHECK 09b97ab0 started: merged with develop, the short checks, docs/briefs/walk/check.log
+BINS 09b97ab0c3e0 made
+builder done 7e3e6d23 report /home/user/Nikaia/docs/briefs/walk/issue-5021.md.report.md cost 4.621584200000001 turns 73
+FOUND issue-5021: Found: The lambda of `async fn() { … }` has no span of its own in the parser's table (`Parsed::expr_spans`), so `nikaia check --walk` falls...
+FILED #5038 issue-5021
+BACKUP 7e3e6d23 and docs/briefs/walk pushed to drive-backup/walk
+BACKUP 7e3e6d23 and docs/briefs/walk pushed to drive-backup/walk
+SKIPPED #5036 waits for #5023
+QUEUED #5038 walk
+QUEUED-FLAG +#5038
+CHECK 09b97ab0 green: checked/walk
+BINS 7e3e6d2376d6 made
+builder done 89d3ef38 report /home/user/Nikaia/docs/briefs/walk/issue-5038.md.report.md cost 0.9833712000000001 turns 3
+BACKUP 89d3ef38 and docs/briefs/walk pushed to drive-backup/walk
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1218 MB, 44760 MB free: target/debug, target/nikaia-example-tests, 4 stale sandboxes, target/nikaia-project-tests: 431 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1404 MB, 46113 MB free: target/ledger-target/fast/incremental 1566 MB, 0 stale sandboxes
+MERGE 89d3ef38 short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (3 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (3 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (7 s)
+LOCAL tests lowered_digest_names_its_set check_walk the_lambda_after_async_has_its_own_place
+LOCAL GREEN nikaia test of the changed tests, scripts and areas (5 s)
+LOCAL tests of it (all but 7 heavy)
+LOCAL GREEN cargo test --test it (351 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (26 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (11 s)
+LOCAL unproved checks
+LOCAL packages/logic-sound
+LOCAL perfgate brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL tests of the other workspace crates
+LOCAL clippy
+LOCAL ledgers --check (the work gate's log)
+LOCAL GREEN cargo test --workspace --exclude nikaia (40 s)
+LOCAL GREEN nikaia test --project packages/logic-sound (374 s)
+LOCAL GREEN cargo clippy --all-targets (436 s)
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (487 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (2 s)
+CLEANUP after the perf gate freed 7 MB, 39079 MB free: target/release/incremental 7 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (489 s)
+LOCAL RED nikaia run scripts/unproved.nika -- --check (505 s)
+  crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+  crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+  crates/nikaia-compiler/src: grew: index 980 (ledger 978), overflow 999 (ledger 998)
+    check_steps.nika index 2 (ledger 0), overflow 1 (ledger 0)
+    each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+LOCAL warnings (8 .nika files)
+SUITE 89d3ef38 red in the short checks, not pushed
+BACKUP 89d3ef38 and docs/briefs/walk pushed to drive-backup/walk
+QUEUED-FLAG +#5042
+SUITE 89d3ef38 red short-checks
+BINS 89d3ef38b87d made
+no issue for qa-task
+qa done c2ef7bdc report /home/user/Nikaia/docs/briefs/walk/qa/qa-task.md.report.md cost 0.25239609999999996 turns 13
+CLEANUP after the ledgers freed 1257 MB, 38712 MB free: target/ledger-target/fast/incremental 1410 MB, 0 stale sandboxes
+MERGE c2ef7bdc short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (3 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (2 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (5 s)
+LOCAL tests lowered_digest_names_its_set check_walk the_lambda_after_async_has_its_own_place
+LOCAL GREEN nikaia test of the changed tests, scripts and areas (4 s)
+LOCAL tests of it (all but 7 heavy)
+WATCH the driver 26723 runs: watched
+LOCAL GREEN cargo test --test it (198 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (27 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (8 s)
+LOCAL unproved checks
+LOCAL packages/logic-sound
+LOCAL perfgate brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL tests of the other workspace crates
+LOCAL clippy
+LOCAL ledgers --check (the work gate's log)
+LOCAL GREEN cargo test --workspace --exclude nikaia (2 s)
+LOCAL GREEN cargo clippy --all-targets (2 s)
+CLEANUP after the perf gate freed -1 MB, 37365 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (101 s)
+LOCAL GREEN nikaia test --project packages/logic-sound (140 s)
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check (275 s)
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (295 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (0 s)
+LOCAL warnings (9 .nika files)
+KNOWN timing 8 s
+SUITE c2ef7bdc short checks green, develop green at db97a4f6: pushed
+QUEUED c2ef7bdc on queue/walk, 3 reports
+RELEASE ROWS none
+SUITE c2ef7bdc queued for the integration
+BACKUP c2ef7bdc and docs/briefs/walk pushed to drive-backup/walk
+BINS c2ef7bdc1999 made
+builder done bf59441f report /home/user/Nikaia/docs/briefs/walk/issue-5042.md.report.md cost 1.3394865999999999 turns 5
+BACKUP bf59441f and docs/briefs/walk pushed to drive-backup/walk
+BACKUP bf59441f and docs/briefs/walk pushed to drive-backup/walk
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 3282 MB, 43837 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 2.0 GiB in entries, limit 2.0 GiB, 936 removed
+CLEANUP after the ledgers freed 1257 MB, 43632 MB free: target/ledger-target/fast/incremental 1411 MB, 0 stale sandboxes
+MERGE bf59441f short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (3 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (1 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (7 s)
+LOCAL tests lowered_digest_names_its_set check_walk the_inner_nodes_of_a_cast_chain_have_their_own_place the_inner_nodes_of_an_operator_chain_have_their_own_place the_lambda_after_async_has_its_own_place
+LOCAL GREEN nikaia test of the changed tests, scripts and areas (5 s)
+LOCAL tests of it (all but 7 heavy)
+LOCAL GREEN cargo test --test it (238 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (26 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (8 s)
+LOCAL unproved checks
+LOCAL packages/logic-sound
+LOCAL perfgate brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL tests of the other workspace crates
+LOCAL clippy
+LOCAL ledgers --check (the work gate's log)
+LOCAL GREEN cargo test --workspace --exclude nikaia (3 s)
+LOCAL GREEN nikaia test --project packages/logic-sound (349 s)
+LOCAL GREEN cargo clippy --all-targets (417 s)
+CLEANUP after the perf gate freed 0 MB, 36662 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (438 s)
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (455 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (2 s)
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check (473 s)
+LOCAL warnings (13 .nika files)
+KNOWN timing 12 s
+SUITE bf59441f short checks green, develop green at db97a4f6: pushed
+QUEUED bf59441f on queue/walk, 6 reports
+RELEASE ROWS none
+SUITE bf59441f queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 8b283cd5b5)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 8b283cd5b5)
+WATCH the driver 26723 has ended: started again
+STARTED 945
+STOP-HOOK start 2026-12-24T16:43:45Z: already empty in /root
+RESUME bf59441f from drive-backup/walk: 0 commits, 0 lane files
+BACKUP bf59441f and docs/briefs/walk pushed to drive-backup/walk
+QUEUED-FLAG +#5023
+QUEUED-FLAG +#5022
+BINS bf59441f969d made
+builder done 423e3990 report /home/user/Nikaia/docs/briefs/walk/issue-5023.md.report.md cost 3.9036174000000003 turns 7
+FOUND issue-5023: Found: ADR-check-walk-v1 D7 says "two walks of one worker never overlap" and that the walks of a file and their order do not differ from ru...
+FILED #5084 issue-5023

@@ -1,0 +1,5 @@
+/home/user/Nikaia/docs/briefs/walk/issue-5021.md 9180324 73 8895001 238523 46700
+/home/user/Nikaia/docs/briefs/walk/issue-5038.md 271649 3 264429 5870 1344
+/home/user/Nikaia/docs/briefs/walk/qa/qa-task.md 524602 13 480621 39214 4743
+/home/user/Nikaia/docs/briefs/walk/issue-5042.md 484215 5 473507 8325 2373
+/home/user/Nikaia/docs/briefs/walk/issue-5023.md 1569789 7 1544936 19686 5153
