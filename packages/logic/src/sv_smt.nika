@@ -1493,7 +1493,7 @@ fn sv_real_value(
 			sv_int(x.num.checked_div(d) ?? return null)
 		},
 		SolverTerm::Read(_, _) => {
-			let held = values[f"read#{id}"] ?? return null
+			let held = values[lg_read_name(id)] ?? return null
 			held.clone()
 		},
 		else => null,
