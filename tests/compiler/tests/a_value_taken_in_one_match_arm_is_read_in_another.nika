@@ -1,0 +1,47 @@
+// A value handed over as one arm of a `match` may be read in another arm of
+// it (ADR-collections-v4 D41): no run reaches both, as with an `if`. It was
+// refused as used again (NK2105) where the arms stood in one statement.
+use std::collections
+
+fn both(a: Vec[i64], b: Vec[i64]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for x in a {
+		if b.contains(x) {
+			out.push(x)
+		}
+	}
+	return out
+}
+
+fn picked(n: i64) -> Vec[i64] {
+	let list: Vec[i64] = [n, 1]
+	return match n {
+		2 => list,
+		else => both(list, [1]),
+	}
+}
+
+fn main() throws {
+	// Under a `let`.
+	let named: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let positions: Vec[i64] = [5, 1]
+	let shared = match named.get("a") {
+		null => positions,
+		before => both(before, positions),
+	}
+	println(shared.len())
+
+	// Under an assignment, in a loop.
+	let mut out: Vec[i64]? = null
+	for k in 1..3 {
+		let given: Vec[i64] = [k, 1]
+		out = match out {
+			null => given,
+			before => both(before, given),
+		}
+	}
+	println((out ?? []).len())
+
+	// Under a `return`.
+	println(picked(2).len() + picked(3).len())
+}

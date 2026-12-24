@@ -538,7 +538,9 @@ impl CheckState {
 				&& read.binding == taken.binding
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
-				&& (read.at >= taken.at || (read.at == taken.from && read.seq > taken.seq)) {
+				&& (read.at >= taken.at || (read.at == taken.from
+					&& read.seq > taken.seq
+					&& !self.read_in_another_arm(read, taken))) {
 					if best < 0 {
 						best = at
 					} else {
@@ -563,6 +565,19 @@ impl CheckState {
 				}
 		}
 		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone() }
+	}
+
+	/// **Whether `read` stands in another arm than the value that was taken**
+	/// (ADR-collections-v4 D41): `match n { 2 => q, else => both(q) }` hands
+	/// `q` over where the whole `match` is, outside its arms, but the read it
+	/// hands over stands in one of them.
+	fn read_in_another_arm(ref self, read: ref CheckRead, taken: ref CheckTaken) -> bool sync {
+		return self.reads_on_paths.iter().any(fn(own) {
+			own.seq == taken.seq
+				&& own.binding == taken.binding
+				&& own.at == taken.from
+				&& choices_apart(own.choices, read.choices)
+		})
 	}
 
 	/// Whether a name is only **lent** to this body: a `let` over a place or a
