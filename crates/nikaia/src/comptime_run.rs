@@ -198,6 +198,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
             &crate::assets::Reads::none().building_nowhere(),
             None,
             BTreeMap::new(),
+            None,
         )
         .map_err(|error| *self.refused.borrow_mut() = Some(refusal_of(&error, at)))
         .ok()?;

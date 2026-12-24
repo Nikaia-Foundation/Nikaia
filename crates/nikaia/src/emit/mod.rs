@@ -548,6 +548,9 @@ pub fn emit_module_body_at(
     // as `Dir(".")` instead: what the check let through under
     // `raw-sinks = "warn"`.
     raw_path_checks: std::collections::BTreeMap<i64, i64>,
+    // The map seeds of `parsed` and `beside`, where they were read once for
+    // the program; `None` reads them here.
+    seeds: Option<seeds::Seeds>,
 ) -> Result<Lowered> {
     let mut emitter = Emitter::with_contracts(
         parsed,
@@ -559,7 +562,7 @@ pub fn emit_module_body_at(
         reads,
         checked,
         None,
-        None,
+        seeds,
         None,
     )
     .for_entry(entry);
@@ -576,11 +579,15 @@ pub fn barrier_names(
     units: &[&Parsed],
     described: &crate::contracts::Ledger,
 ) -> std::collections::BTreeSet<String> {
+    seeds_of(units, described).barrier_names()
+}
+
+/// The map seeds of `units`, with the functions of the described crates.
+pub fn seeds_of(units: &[&Parsed], described: &crate::contracts::Ledger) -> seeds::Seeds {
     seeds::Seeds::read_with(
         units,
         &nikaia_compiler::emit_tables::emit_tables_described_maps(described),
     )
-    .barrier_names()
 }
 
 /// What a program's preamble has to say, over all of its files
@@ -808,10 +815,7 @@ impl<'p> Emitter<'p> {
             if !all.iter().any(|p| std::ptr::eq(*p, parsed)) {
                 all.push(parsed);
             }
-            seeds::Seeds::read_with(
-                &all,
-                &nikaia_compiler::emit_tables::emit_tables_described_maps(described),
-            )
+            self::seeds_of(&all, described)
         });
         // The check's keep plans, where it made them as this does (#727).
         let mut checked = checked;
