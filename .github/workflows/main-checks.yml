@@ -15,8 +15,8 @@
 #   `gh workflow run main-checks.yml --ref main`.
 # * **What**: `suite.yml` for x86-64 with `checks` set; the workspace
 #   is built as on every push, and the Rust tests under `crates/nikaia/tests`
-#   keep the settings they name. The suite saves caches on `develop` only,
-#   so this run leaves them alone.
+#   keep the settings they name. The suite saves caches on `ci/integrator`
+#   and `stage` only, so this run leaves them alone.
 # * **Never in front of anything**: not a required check, started by neither
 #   a push nor `promote`. A failure is looked at by hand: a stop that names a
 #   proof is a defect of the prover (ADR-proof-kani-v1 D8).
