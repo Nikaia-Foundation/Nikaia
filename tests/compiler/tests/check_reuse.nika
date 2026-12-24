@@ -1,0 +1,115 @@
+// #4762: `nikaia check --reuse FILE` lists, by line, each place that builds a
+// value on its own memory: `reused`, with the value whose memory it takes, or
+// `new`, with the line or the reason that stops it, and counts both (Part III
+// 14.1, ADR-views-v5 D38). The program holds one function of each kind:
+// `once` hands its tree over, `twice` reads it again, `longer` builds one node
+// more, `wide` makes larger elements, `handed` has only a parameter to give.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write(
+		"a.nika",
+		tmp,
+		"
+			enum Tree {
+				Leaf,
+				Node(Tree, i64, Tree),
+			}
+
+			fn build(depth: i64) -> Tree {
+				if depth == 0 {
+					return Tree::Leaf
+				}
+				return Tree::Node(build(depth - 1), depth, build(depth - 1))
+			}
+
+			fn inc(t: Tree) -> Tree {
+				return match t {
+					Tree::Leaf => Tree::Leaf,
+					Tree::Node(l, v, r) => Tree::Node(inc(l), v + 1, inc(r)),
+				}
+			}
+
+			fn longer(t: Tree) -> Tree {
+				return match t {
+					Tree::Leaf => Tree::Node(Tree::Leaf, 0, Tree::Leaf),
+					Tree::Node(l, v, r) => Tree::Node(longer(l), v + 1, longer(r)),
+				}
+			}
+
+			fn total(t: Tree) -> i64 {
+				return match t {
+					Tree::Leaf => 0,
+					Tree::Node(l, v, r) => total(l) + v + total(r),
+				}
+			}
+
+			fn once() -> i64 {
+				let t = build(4)
+				let u = inc(t)
+				return total(u)
+			}
+
+			fn twice() -> i64 {
+				let t = build(4)
+				let u = inc(t)
+				return total(t) + total(u)
+			}
+
+			fn more() -> i64 {
+				let t = build(4)
+				let u = longer(t)
+				return total(u)
+			}
+
+			fn numbers(n: i64) -> Vec[i64] {
+				let mut out: Vec[i64] = []
+				for i in 0..<n {
+					out.push(i)
+				}
+				return out
+			}
+
+			fn doubled(xs: Vec[i64]) -> Vec[i64] {
+				let mut out: Vec[i64] = []
+				for x in xs {
+					out.push(x * 2)
+				}
+				return out
+			}
+
+			fn wide(xs: Vec[i32]) -> Vec[i64] {
+				return xs.iter().map(fn(x) { x as i64 }).collect()
+			}
+
+			fn handed(xs: Vec[i64]) -> i64 {
+				return doubled(xs).len()
+			}
+
+			fn main() throws {
+				let xs = numbers(5)
+				let ys = doubled(xs)
+				let zs = doubled(ys)
+				let small: Vec[i32] = [1, 2]
+				let big = wide(small)
+				println(f\"{once()} {twice()} {more()}\")
+				println(f\"{xs.len()} {zs.len()} {big.len()} {handed(big)}\")
+			}
+		",
+	)
+	let out = process::command(nikaia, ["check", "--reuse", "a.nika"]).dir(tmp.path().to_text()).run()
+	print(out.stdout)
+	print(out.stderr.replace(tmp.path().to_text(), "TMP"))
+}

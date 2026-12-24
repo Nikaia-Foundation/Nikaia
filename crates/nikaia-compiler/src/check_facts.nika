@@ -338,6 +338,11 @@ pub struct CheckFacts {
 	pub tree_takes: collections::BTreeMap[i64, String],
 	/// The parts such an arm builds into a box it holds, and which box.
 	pub tree_slots: collections::BTreeMap[i64, i64],
+	/// **What `--reuse` says of each call that could hand its value over**
+	/// (D38, #4762), by the argument's node. No code is written from it.
+	pub reuse_notes: collections::BTreeMap[i64, CheckReuseNote],
+	/// Why an arm of an owned version makes a new box, by the arm's body.
+	pub reuse_arms: collections::BTreeMap[i64, String],
 	/// **Each give and each reuse, narrated** (ADR-text-representation-v2 D35, #2514):
 	/// the first byte of the site and its line, `rest takes the buffer of
 	/// line` or `replace works in the buffer of x`, which `--tethers` prints
@@ -1764,6 +1769,8 @@ impl CheckFacts {
 			tree_arms: collections::BTreeMap(),
 			tree_takes: collections::BTreeMap(),
 			tree_slots: collections::BTreeMap(),
+			reuse_notes: collections::BTreeMap(),
+			reuse_arms: collections::BTreeMap(),
 			narrated: collections::BTreeSet(),
 			hasher_adds: collections::BTreeSet(),
 			receiver_views: collections::BTreeSet(),

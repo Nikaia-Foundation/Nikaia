@@ -90,6 +90,14 @@ pub fn rebuilds_parameter(contract: &FnContract) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn rebuilds_no_parameter(contract: &FnContract, key: &str) -> String {
+    let rebuilt = nikaia_std::index::or(contract.rebuilds.first(), || "");
+    if rebuilds_a_tree(contract) && nikaia_std::list::contains(&contract.keeps, &rebuilt) { return format!("`{}` puts a part of `{}` into its result as it is", key, rebuilt); }
+    format!("`{}` has no version that works in what it is handed", key)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn rebuilds_shape(words: &winnow_grammar::InternerContext, body: &Block) -> Option<String> {
     let count = body.stmts.len() as i64;
@@ -323,12 +331,21 @@ impl CheckState {
         if self.reading_only || contract.rebuilds.is_empty() { return; }
         let parameter = rebuilds_parameter(contract);
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-        if parameter == "" || (given.len() as i64) != found.len() as i64 || (given.len() as i64) != signature.params.len() as i64 { return; }
-        let at = copy_run_param_at(signature, &parameter);
-        if at < 0 || at >= found.len() as i64 || at >= signature.params.len() as i64 || !rebuilds_handed_fits(unsafe { nikaia_std::proven::read(&found, (at) as usize) }, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1) { return; }
-        let list = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.clone();
-        if self.copy_holds_a_view(&list) || self.cleanup_of(world, &list).is_some() { return; }
+        if (given.len() as i64) != found.len() as i64 || (given.len() as i64) != signature.params.len() as i64 { return; }
+        let at = copy_run_param_at(signature, unsafe { nikaia_std::proven::read(&contract.rebuilds, (0) as usize) });
+        if at < 0 || at >= found.len() as i64 { return; }
         let node = id_of(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) as i64;
+        self.a_rebuilding_call_noted(world, key, contract, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1, span);
+        if parameter == "" || !rebuilds_handed_fits(unsafe { nikaia_std::proven::read(&found, (at) as usize) }, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1) { return; }
+        let list = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.clone();
+        if self.copy_holds_a_view(&list) {
+            self.a_rebuilding_call_left(node, "it holds views", -1);
+            return;
+        }
+        if self.cleanup_of(world, &list).is_some() {
+            self.a_rebuilding_call_left(node, "its values have a cleanup", -1);
+            return;
+        }
         let tree = rebuilds_a_tree(contract);
         match unsafe { nikaia_std::proven::read(&given, (at) as usize) } {
             Expr::Variable(symbol, _) => {
@@ -353,8 +370,56 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_rebuilding_call_noted(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, given: &Expr, taken: &Ty, span: &Span) {
+        let node = id_of(given) as i64;
+        if self.facts.reuse_notes.contains_key(&node) { return; }
+        let whose = match given {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; format!("`{}`", world.words.resolve(symbol)) },
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); format!("what `{}` made", copy_run_function_key(world.words, func)) },
+            _ => String::from("the value made for it"),
+        };
+        let why = if !contract.sync_claim.is_sync() { format!("`{}` may pause", key) } else if !rebuilds_a_tree(contract) && (!contract.fails_with.is_empty() || !contract.throws_from.is_empty()) { format!("`{}` may fail", key) } else if rebuilds_parameter(contract) == "" { rebuilds_no_parameter(contract, key) } else {
+            match given {
+                Expr::Variable(_, _) => format!("{} is lent", whose),
+                Expr::Call { .. } => format!("{} is lent", whose),
+                _ => String::from("only a name, a call's result or a list made here is handed over"),
+            }
+        };
+        let made = match &contract.signature {
+            None => 0,
+            Some(signature) => rebuilds_scalar_width((signature.result).as_ref()),
+        };
+        let old = rebuilds_scalar_width(Some(taken));
+        let alike = match &contract.signature {
+            None => false,
+            Some(signature) => match &signature.result {
+                None => false,
+                Some(result) => result == taken,
+            },
+        };
+        self.facts.reuse_notes.insert(node, CheckReuseNote { at: span.start as i64, key: nikaia_std::block::Text::from(key.to_string()), whose, why, read: -1, larger: old > 0 && made > old, r#unsized: !rebuilds_a_tree(contract) && !alike && (old == 0 || made == 0) });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_rebuilding_call_left(&mut self, node: i64, why: &str, read: i64) {
+        let note = match nikaia_std::index::get_mut(&mut self.facts.reuse_notes, &node) { Some(__nikaia_value) => __nikaia_value, None => return };
+        note.why = nikaia_std::block::Text::from(why.to_string());
+        note.read = read;
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_rebuilding_call_shown(&self, node: i64, whose: &str) -> String {
+        match self.facts.reuse_notes.get(&node) {
+            None => nikaia_std::block::Text::from(whose.to_string()),
+            Some(note) => nikaia_std::block::Text::from(note.whose.to_string()),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_rebuilding_call_takes(&mut self, key: &str, node: i64, whose: &str, tree: bool, span: &Span) {
         if tree {
+            let shown = self.a_rebuilding_call_shown(node, whose);
+            self.a_rebuilding_call_left(node, &format!("{} does not live as long as what `{}` makes in this file", shown, key), -1);
             if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.tree_calls.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |call| { call.node == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.facts.tree_calls.push(CheckTreeCall { key: nikaia_std::block::Text::from(key.to_string()), node, whose: nikaia_std::block::Text::from(whose.to_string()), at: span.start as i64 }); }
             return;
         }
@@ -364,7 +429,18 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_rebuilt_name_seen(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, key: &str, node: i64, tree: bool, span: &Span) {
-        if !self.a_let_handed_to_itself(name) { return; }
+        if !self.a_let_handed_to_itself(name) {
+            let parameter = match self.binding(name) {
+                None => false,
+                Some(ref local) => match local.without_mut {
+                    None => local.changing,
+                    Some(ref kept) => kept.kind == CheckKind::Parameter,
+                },
+            };
+            let why = if parameter { format!("`{}` is a parameter, the caller still has its value", name) } else { format!("`{}` is lent, or not a list or tree this function owns alone", name) };
+            self.a_rebuilding_call_left(node, &why, -1);
+            return;
+        }
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };
         let bound = self.frame_of(name);
         let mut plain: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -386,26 +462,66 @@ impl CheckState {
     pub(crate) fn rebuilding_calls_said(&mut self, words: &winnow_grammar::InternerContext, body: &Block) {
         let calls = self.flow.rebuild_calls.copy_owned();
         self.flow.rebuild_calls = vec![];
-        if self.flow.starts_async { return; }
+        if self.flow.starts_async {
+            for call in calls.iter() { self.a_rebuilding_call_left(call.one.node, "the function starts a task", -1); }
+            return;
+        }
         for call in calls.iter() {
             let one = call.one.clone();
-            let mut used = RebuildUse { itself: false, at: -1 };
-            if self.facts.landed_reads.contains_key(&one.node) || !rebuilds_last_use(words, body, one.node, &one.name, &mut used) { continue; }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.landed_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |read| { match self.reads_on_paths.get(nikaia_std::count::of(read)) { Some(__nikaia_value) => __nikaia_value, None => return false }.at == used.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_drops.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
-            if !used.itself && (call.again || self.a_clone_read_after(&one)) { continue; }
+            let mut used = RebuildUse { itself: false, at: -1, why: String::from(""), read: -1 };
+            if self.facts.landed_reads.contains_key(&one.node) {
+                self.a_rebuilding_call_left(one.node, &format!("`{}` landed in a list", one.name), -1);
+                continue;
+            }
+            if !rebuilds_last_use(words, body, one.node, &one.name, &mut used) {
+                self.a_rebuilding_call_left(one.node, &used.why, used.read);
+                continue;
+            }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.landed_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |read| { match self.reads_on_paths.get(nikaia_std::count::of(read)) { Some(__nikaia_value) => __nikaia_value, None => return false }.at == used.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                self.a_rebuilding_call_left(one.node, "the call reads a value landed in a list", -1);
+                continue;
+            }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_drops.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                self.a_rebuilding_call_left(one.node, &format!("a list of views reads `{}`", one.name), -1);
+                continue;
+            }
+            if !used.itself && (call.again || self.a_clone_read_after(&one)) {
+                self.a_rebuilding_call_left(one.node, &if call.again { format!("a loop around the call reads `{}` again", one.name) } else { format!("`{}` may be read again after the call", one.name) }, -1);
+                continue;
+            }
             let mut lent = false;
             for loan in self.flow.clone_loans.iter() { if loan.1 == one.binding && self.a_view_read_after(&loan.0, &one) { lent = true; } }
             for viewer in a_list_viewed_after(words, body, used.at, &one.name) { if viewer != one.name && !call.plain.contains(nikaia_std::index::as_text(&viewer)) { lent = true; } }
-            if !lent { self.a_rebuilding_call_takes(&call.key, one.node, &one.name, call.tree, &one.span); }
+            if lent {
+                self.a_rebuilding_call_left(one.node, &format!("a view of `{}` is read after the call", one.name), -1);
+                continue;
+            }
+            self.a_rebuilding_call_takes(&call.key, one.node, &one.name, call.tree, &one.span);
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RebuildUse {
     pub(crate) itself: bool,
     pub(crate) at: i64,
+    pub(crate) why: String,
+    pub(crate) read: i64,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn rebuilds_scalar_width(ty: Option<&Ty>) -> i64 {
+    let list = match ty { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    match list {
+        Ty::Named { name, args, .. } => if name == "Vec" && args.len() == 1 {
+            match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                Ty::Named { name: element, .. } => copies_scalar_bytes(element),
+                _ => 0,
+            }
+        } else { 0 },
+        _ => 0,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -423,7 +539,12 @@ pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: 
                 if !rebuilds_last_use(words, inner, node, name, used) { return false; }
             }
         }
-        if within { if rebuilds_around_views(words, stmt, &seen, name) { return false; } } else {
+        if within {
+            if rebuilds_around_views(words, stmt, &seen, name) {
+                used.why = format!("a `match`, `for` or lambda around the call views `{}`", name);
+                return false;
+            }
+        } else {
             used.at = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start as i64;
             used.itself = match stmt {
                 Stmt::Assign { target, op, value } => op.is_none() && copy_run_variable(words, target) == name && match value {
@@ -433,10 +554,20 @@ pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: 
                 _ => false,
             };
             let wanted: i64 = if used.itself { 2 } else { 1 };
-            if rebuilds_mentions_in(words, &seen, name) != wanted { return false; }
+            if rebuilds_mentions_in(words, &seen, name) != wanted {
+                used.why = format!("`{}` is read again", name);
+                used.read = used.at;
+                return false;
+            }
         }
         if used.itself { return true; }
-        for later in unsafe { nikaia_std::proven::add::<i64>(at, 1) }..count { if rebuilds_names(words, &unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, name) { return false; } }
+        for later in unsafe { nikaia_std::proven::add::<i64>(at, 1) }..count {
+            if rebuilds_names(words, &unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, name) {
+                used.why = format!("`{}` is read again", name);
+                used.read = unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.span.start as i64;
+                return false;
+            }
+        }
         return true;
     }
     false

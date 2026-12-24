@@ -582,6 +582,66 @@ Each test runs at the `user-pool` its runtime configuration names (13.3b). `nika
 
 **`--terminates`** ([ADR-termination-v1](adr/adr-termination-v1.md)), on `nikaia build`, `check` and `lower` and on `lower-std`, lists every loop and every recursion by line and whether it ends: **ends**, with the measure that shows it and what found it; **meant to run forever**, for a `while true`, whether or not a `break` or a `return` leaves it; or **unknown**, with the loop or the cycle of calls and the names it changes; and counts each. A loop is a `while` or a `for`; a recursion is a call that can come back to its function, directly or through functions whose bodies the compiler reads. A **measure** is a whole-number term over the names the loop or the recursion changes, or a tuple of such terms compared from the left: it is never below a bound where a turn or a call begins, and every turn, every way back to the loop's head and every recursive call makes it smaller. Nobody writes one: the compiler searches it as it searches an invariant (14.2, under the build's counted budget, with a proposer's candidates where `nikaia prove --propose` runs one), and uses it only when both queries are proved with their certificates; it is kept in `nikaia.proofs` with what found it. A `for` over a range, or over a collection its body does not change, ends without a search. A call inside a loop or a recursion is taken to return; whether it does is asked where the callee is written. No answer refuses the build or warns: the build is the same with or without the flag.
 
+**`--reuse`** ([ADR-views-v5](adr/adr-views-v5.md) D38), on `nikaia build`, `check` and `lower`, lists by line and function each place that builds a list or a tree and says whether it works in the memory of the value it consumes: **reused**, with that value, or **new**, with what stops it - the value is read again and on which line, it is a parameter or lent, the elements made are larger than the ones consumed, no box or list is handed in - and counts both. The program
+
+```nika
+enum Tree {
+    Leaf,
+    Node(Tree, i64, Tree),
+}
+
+fn build(depth: i64) -> Tree {
+    if depth == 0 {
+        return Tree::Leaf
+    }
+    return Tree::Node(build(depth - 1), depth, build(depth - 1))
+}
+
+fn inc(t: Tree) -> Tree {
+    return match t {
+        Tree::Leaf => Tree::Leaf,
+        Tree::Node(l, v, r) => Tree::Node(inc(l), v + 1, inc(r)),
+    }
+}
+
+fn total(t: Tree) -> i64 {
+    return match t {
+        Tree::Leaf => 0,
+        Tree::Node(l, v, r) => total(l) + v + total(r),
+    }
+}
+
+fn once() -> i64 {
+    let t = build(4)
+    let u = inc(t)
+    return total(u)
+}
+
+fn twice() -> i64 {
+    let t = build(4)
+    let u = inc(t)
+    return total(t) + total(u)
+}
+
+fn main() throws {
+    println(f"{once()} {twice()}")
+}
+```
+
+gives
+
+```text
+tree.nika:10: in build, new: a box for `Tree`, no `Tree` is handed in
+tree.nika:10: in build, new: a box for `Tree`, no `Tree` is handed in
+tree.nika:16: in inc, reused: the box of `l`
+tree.nika:16: in inc, reused: the box of `r`
+tree.nika:29: in once, reused: `inc` works in the memory of `t`
+tree.nika:35: in twice, new: `inc` makes a new result, `t` is read again at line 36
+3 reused, 3 new
+```
+
+A function that rebuilds its parameter has two versions (ADR-views-v5 D36), so what its body can reuse is said in the body and which version runs is said at each call: both nodes of `inc` can go into the old boxes, `once` calls that version and `twice` the other one. The places are the two shapes D36 names; a list literal, a map, a text and a box of another kind are not listed. Each file is reported on its own: a call from another file is said in that file, at the call. No answer refuses the build or warns, and the build is the same with or without the flag.
+
 ### 14.2. Assertions: a contract the compiler proves where it can
 
 `assert(cond)` and `assert(cond; message: "…")` claim that `cond` holds whenever the line is reached. `assert` is a prelude function the compiler knows, not a statement: it needs no `use` and costs no reserved word, and a program that declares its own `fn assert` calls its own.

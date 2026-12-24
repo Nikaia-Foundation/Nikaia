@@ -1,7 +1,7 @@
 # ADR-views-v5: A Parameter That Keeps Its Argument Says `keep`, `ref` Leaves the Language, a Result's Source Is Inferred or Written `from`, a `let mut` or `for mut` View of a Place Writes Through and Gives Back What It Takes, and a `for` Over a Local List at Its Last Use Takes the Elements
 
 **Status:** Accepted
-**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); December 23, 2026 (D36 added, owner, #4760; D37 added, the owner's idea, #4773); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
+**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); December 23, 2026 (D36 added, owner, #4760; D37 added, the owner's idea, #4773; D38 added, owner, #4762); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
 **Answers:** whether a signature says that a parameter keeps its argument, and
 with which word; how a view is written once that is said; how a result that
 points into a parameter is written (#1213, which absorbed #1211); how a program
@@ -825,8 +825,8 @@ Weighed against it: making the parameter owned by the shape of the body alone
 would refuse callers that read the argument again, or copy for them; and
 letting `keep` ask for it would give the word a second meaning, "consumed"
 beside "stored" (D2), so an unneeded `keep` stays the warning it is. A
-promise that a function reuses in place, checked by the compiler, is asked on
-its own (#4762).
+promise that a function reuses in place, checked by the compiler, was asked on
+its own and decided against (D38).
 
 ### D37 — A value pushed onto a list is read where it landed.
 
@@ -880,6 +880,30 @@ Weighed against it: a list of references to values still in use makes the
 list's type depend on what is pushed into it (#4769), and a copy is never
 inserted (D2). Changing the element through the name was refused because
 `p.age = 40` would then change `team` with nothing on the line that says so.
+
+### D38 — A report says where a function reuses the memory of what it consumes; the language gets no mark for it.
+
+D35 and D36 reuse memory without a word in the program, so a change that ends
+a reuse shows nowhere. `--reuse` on `nikaia build`, `check` and `lower` says
+it (Part III 14.1): each place that builds a list or a tree, by line and
+function, *reused* with the value whose memory it takes or *new* with the line
+or the reason that stops it, and the count of both.
+
+```text
+tree.nika:29: in once, reused: `inc` works in the memory of `t`
+tree.nika:35: in twice, new: `inc` makes a new result, `t` is read again at line 36
+```
+
+It writes down what the check decided and decides nothing itself. Nothing is
+refused or warned about, no check runs in the program, and the build is the
+same with and without it.
+
+Weighed against it (#4762): a mark such as Koka's `fip`, by which a function
+promises to work in place and the compiler refuses or warns where it does not.
+It would be a word every reader learns for a property that only costs time,
+and callers could come to depend on it, where D36 keeps it out of the
+signature on purpose. A check at run time would cost on every call and say
+nothing while the program is built.
 
 ## 5. Consequences
 

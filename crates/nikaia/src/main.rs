@@ -245,6 +245,15 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub constructs: bool,
 
+    /// Report where a function that builds a list or a tree works in the
+    /// memory of the value it consumes, and where it makes a new one: the
+    /// line and the reason, then the count of both
+    /// ([ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md) D38).
+    ///
+    /// Like `--asserts`, it explains a decision rather than changing one.
+    #[arg(long, global = true)]
+    pub reuse: bool,
+
     /// Print the streams, `stdout` and `stderr`, that tasks write whole lines
     /// of in any order: `nikaia test` compares the lines of each as a
     /// multiset ([ADR-races-v1](../../../docs/specification/adr/adr-races-v1.md) D8).
@@ -702,6 +711,7 @@ fn explanations(args: &Cli) -> project::Explain {
         bounds: args.bounds,
         order_free: args.order_free,
         constructs: args.constructs,
+        reuse: args.reuse,
         races: races_asked(args),
     }
 }
@@ -1077,6 +1087,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         bounds: args.bounds,
         order_free: args.order_free,
         constructs: args.constructs,
+        reuse: args.reuse,
         races: races_asked(args),
     }
 }

@@ -1,0 +1,463 @@
+// crates/nikaia-compiler/src/reuse_report.nika
+//
+// **`--reuse`** (ADR-views-v5 D38, #4762): where a function that builds a list
+// or a tree works in the memory of the value it consumes, and why where it does
+// not. One line per place, then the count of both:
+//
+//     p.nika:6: in inc, reused: the box of `l`
+//     p.nika:14: in main, new: `inc` makes a new result, `t` is read again at line 15
+//     1 reused, 1 new
+//
+// The facts are the build's own: what the check decided (`reuse_notes`,
+// `owned_args`) and what the emitter writes from it (`tree_slots`,
+// `boxes_kept`, `reuse_arms`). Nothing here decides anything.
+//
+// **Three kinds of place**: a call of a function that could work in what it is
+// handed; a value written into a box, an `enum`'s or a `struct`'s part of its
+// own type; and a list a function makes for its result, where no call says it.
+
+use std::collections
+
+/// One line of the report, and the line of the source it is about.
+struct ReuseLine {
+	line: i64,
+	reused: bool,
+	text: String,
+}
+
+/// The report so far, and where each line of the source starts.
+struct ReuseWalk {
+	path: String,
+	starts: Vec[i64],
+	lines: Vec[ReuseLine],
+}
+
+impl ReuseWalk {
+	/// The 1-based line the byte `at` stands on.
+	fn line(ref self, at: i64) -> i64 {
+		return self.starts.iter().filter(fn(start) { start <= at }).count()
+	}
+
+	fn said(ref mut self, at: i64, owner: String, reused: bool, what: String) {
+		let line = self.line(at)
+		let kind = if reused { "reused" } else { "new" }
+		self.lines.push(ReuseLine {
+			line: line,
+			reused: reused,
+			text: f"{self.path}:{line}: in {owner}, {kind}: {what}\n",
+		})
+	}
+}
+
+/// A function's body, with what the report asks of the function around it.
+struct ReuseBody {
+	owner: String,
+	/// The key of its contract, "" where no owned version can exist.
+	key: String,
+	/// Why none can: it is a method, say.
+	never: String,
+}
+
+/// **The report** over one file.
+pub fn reuse_report(
+	view: ref ParsedView,
+	ledger: ref Ledger,
+	facts: ref CheckFacts,
+	source: String,
+	path: String,
+) -> String {
+	let mut starts: Vec[i64] = [0]
+	let mut at = 0
+	for b in source.bytes() {
+		at = at.wrapping_add(1)
+		if b == 10 {
+			starts.push(at)
+		}
+	}
+	let mut walk = ReuseWalk { path: path, starts: starts, lines: [] }
+	for item in view.items {
+		reuse_item(walk, view, ledger, facts, item, "")
+	}
+	if walk.lines.is_empty() {
+		return "no function here builds a list or a tree that could use memory again.\n"
+	}
+	walk.lines.sort_by_key(fn(one) { one.line })
+	let mut out: String = ""
+	for one in walk.lines {
+		out.push_str(one.text)
+	}
+	let reused = walk.lines.iter().filter(fn(one) { one.reused }).count()
+	let fresh = walk.lines.iter().filter(fn(one) { !one.reused }).count()
+	out.push_str(f"{reused} reused, {fresh} new\n")
+	return out
+}
+
+fn reuse_item(
+	mut walk: ReuseWalk,
+	view: ref ParsedView,
+	ledger: ref Ledger,
+	facts: ref CheckFacts,
+	item: ref Spanned[Item],
+	of: String,
+) {
+	let start = item.span.start as i64
+	match item.node {
+		Item::Fn { name, generics, config, spread, args, ret_type, body, .. } => {
+			let named = match name {
+				null => "new",
+				name => view.text(name),
+			}
+			let owner = if of == "" { named.clone() } else { f"{of}::{named}" }
+			let never = if of != "" {
+				"a method has no version that works in what it is handed"
+			} else if !generics.is_empty() {
+				"a generic function has no version that works in what it is handed"
+			} else if !config.is_empty() || spread != null {
+				"a function with options has no version that works in what it is handed"
+			} else {
+				""
+			}
+			let key = if never == "" { named.clone() } else { "" }
+			let around = ReuseBody { owner: owner, key: key, never: never }
+			reuse_body(walk, view, ledger, facts, around, args, body, start)
+			reuse_list(walk, view, ledger, facts, around, args, ret_type, body)
+		},
+		Item::Impl { target, methods, .. } => {
+			for method in methods {
+				reuse_item(walk, view, ledger, facts, method, view.text(target.name))
+			}
+		},
+		Item::Test { body, .. } => {
+			let around = ReuseBody { owner: "a test", key: "", never: "a test consumes nothing" }
+			reuse_body(walk, view, ledger, facts, around, [], body, start)
+		},
+		Item::Bench { body, .. } => {
+			let around = ReuseBody {
+				owner: "a benchmark",
+				key: "",
+				never: "a benchmark consumes nothing",
+			}
+			reuse_body(walk, view, ledger, facts, around, [], body, start)
+		},
+		else => {},
+	}
+}
+
+/// The calls and the boxes of one body, in the order a walk meets them.
+fn reuse_body(
+	mut walk: ReuseWalk,
+	view: ref ParsedView,
+	ledger: ref Ledger,
+	facts: ref CheckFacts,
+	around: ref ReuseBody,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	start: i64,
+) {
+	let arms = reuse_arms_of(body)
+	for expr in visited_in_block(body) {
+		reuse_call(walk, view, facts, around, arms, expr)
+		match expr {
+			Expr::Call { func, args: given, .. } => {
+				let tree = match func {
+					Expr::Path(segments, _) => view.text(segments.first() ?? continue),
+					else => continue,
+				}
+				for at in rebuild_own_parts(view, tree, func) {
+					let part = given.get(at) ?? continue
+					reuse_box(walk, view, ledger, facts, around, args, arms, tree, part, start)
+				}
+			},
+			Expr::StructLit { name, fields, .. } => {
+				let tree = view.text(name)
+				let own = reuse_own_fields(view, tree)
+				for field in fields {
+					let value = field.value ?? continue
+					let none = match value {
+						Expr::LitNull(_) => true,
+						else => false,
+					}
+					if own.contains(view.text(field.name)) && !none {
+						reuse_box(walk, view, ledger, facts, around, args, arms, tree, value, start)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// The fields of the struct `named` that are the struct itself, boxed.
+fn reuse_own_fields(view: ref ParsedView, named: String) -> collections::BTreeSet[String] {
+	let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in view.items {
+		match item.node {
+			Item::Struct { name, fields, .. } => {
+				if view.text(name) != named {
+					continue
+				}
+				for field in fields {
+					if view.text(field.ty.name) == named && !field.ty.is_view && !field.ty.is_tuple {
+						own.insert(view.text(field.name))
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return own
+}
+
+/// A call whose argument `expr` it could work in.
+fn reuse_call(
+	mut walk: ReuseWalk,
+	view: ref ParsedView,
+	facts: ref CheckFacts,
+	around: ref ReuseBody,
+	arms: ref Vec[ref MatchArm],
+	expr: ref Expr,
+) {
+	let node = node_key(expr)
+	let note = facts.reuse_notes.get(node) ?? return
+	// A part of the tree the function takes apart: its box says it.
+	if facts.tree_takes.contains_key(node) || reuse_a_part(view, arms, expr) {
+		return
+	}
+	if !facts.owned_args.contains(node) {
+		let read = if note.read >= 0 { f" at line {walk.line(note.read)}" } else { "" }
+		walk.said(
+			note.at,
+			around.owner,
+			false,
+			f"`{note.key}` makes a new result, {note.why}{read}",
+		)
+		return
+	}
+	if note.larger {
+		walk.said(
+			note.at,
+			around.owner,
+			false,
+			f"`{note.key}` makes a new result, its elements are larger than those of {note.whose}",
+		)
+		return
+	}
+	let sized = if note.unsized { ", where an element is not larger" } else { "" }
+	walk.said(
+		note.at,
+		around.owner,
+		true,
+		f"`{note.key}` works in the memory of {note.whose}{sized}",
+	)
+}
+
+/// Whether `expr` is a name an arm binds to a part of what it takes apart.
+fn reuse_a_part(view: ref ParsedView, arms: ref Vec[ref MatchArm], expr: ref Expr) -> bool {
+	let named = copy_run_variable(view.words, expr)
+	if named == "" {
+		return false
+	}
+	for arm in arms {
+		let parts = match arm.pattern {
+			MatchPattern::Tuple { parts, .. } => parts,
+			else => continue,
+		}
+		for part in parts {
+			match part {
+				MatchPattern::Path(one) => if one.len() == 1 && view.text(one[0]) == named {
+					return true
+				},
+				else => {},
+			}
+		}
+	}
+	return false
+}
+
+/// A value written into a box of the type `tree`.
+fn reuse_box(
+	mut walk: ReuseWalk,
+	view: ref ParsedView,
+	ledger: ref Ledger,
+	facts: ref CheckFacts,
+	around: ref ReuseBody,
+	args: ref Vec[FnArg],
+	arms: ref Vec[ref MatchArm],
+	tree: String,
+	value: ref Expr,
+	start: i64,
+) {
+	let node = node_key(value)
+	let span = parsed_span_of(view.spans, id_of(value))
+	let at = match span {
+		null => start,
+		span => span.start as i64,
+	}
+	if facts.boxes_kept.contains(node) {
+		let whose = copy_run_variable(view.words, value)
+		let what = if whose == "" { "the box it was in" } else { f"the box of `{whose}`" }
+		walk.said(at, around.owner, true, what)
+		return
+	}
+	for arm in arms {
+		if !visited_in_expr(arm.body).iter().any(fn(one) { node_key(one) == node }) {
+			continue
+		}
+		let slot = facts.tree_slots.get(node) ?? -1
+		if slot >= 0 {
+			walk.said(at, around.owner, true, reuse_part_named(view, arm, slot))
+			return
+		}
+		let why = facts.reuse_arms.get(node_key(arm.body)) ?? ""
+		if why != "" {
+			walk.said(at, around.owner, false, f"a box for `{tree}`, {why}")
+			return
+		}
+	}
+	let why = reuse_never(view, ledger, facts, around, args, tree)
+	walk.said(at, around.owner, false, f"a box for `{tree}`, {why}")
+}
+
+/// Which box the part `slot` of the arm's pattern is.
+fn reuse_part_named(view: ref ParsedView, arm: ref MatchArm, slot: i64) -> String {
+	let unnamed = f"the box of part {slot.wrapping_add(1)} of the pattern"
+	let parts = match arm.pattern {
+		MatchPattern::Tuple { parts, .. } => parts,
+		else => return unnamed,
+	}
+	let part = parts.get(slot) ?? return unnamed
+	match part {
+		MatchPattern::Path(one) => {
+			if one.len() == 1 {
+				return f"the box of `{view.text(one.first() ?? return unnamed)}`"
+			}
+		},
+		else => {},
+	}
+	return unnamed
+}
+
+/// Why nothing of the function works in the boxes of a `tree` it is handed.
+fn reuse_never(
+	view: ref ParsedView,
+	ledger: ref Ledger,
+	facts: ref CheckFacts,
+	around: ref ReuseBody,
+	args: ref Vec[FnArg],
+	tree: String,
+) -> String {
+	let mut handed: String = ""
+	for arg in args {
+		if handed == "" && view.text(arg.ty.name) == tree {
+			handed = view.text(arg.name)
+		}
+	}
+	if handed == "" {
+		return f"no `{tree}` is handed in"
+	}
+	if around.never != "" {
+		return around.never.clone()
+	}
+	let contract = ledger.functions.get(around.key) ?? return "the function has no contract"
+	if contract.rebuilds.is_empty() || !rebuilds_a_tree(contract) {
+		return "only an enum taken apart by one `match` is rebuilt in its own boxes"
+	}
+	if !contract.sync_claim.is_sync() {
+		return "the function may pause"
+	}
+	if rebuilds_parameter(contract) == "" {
+		return if contract.keeps.contains(contract.rebuilds[0]) {
+			f"a part of `{handed}` goes into the result as it is"
+		} else {
+			f"`{handed}` is not only read here"
+		}
+	}
+	if !facts.owned_calls.contains(around.key) {
+		return f"no call in this file hands `{handed}` over"
+	}
+	return "the arm takes no box apart"
+}
+
+/// The arms of the one `match` a body is.
+fn reuse_arms_of(body: ref Block) -> Vec[ref MatchArm] {
+	let mut out: Vec[ref MatchArm] = []
+	if body.stmts.len() != 1 {
+		return out
+	}
+	let value = match body.stmts[0].node {
+		Stmt::Return(value) => value ?? return out,
+		Stmt::Expr(value) => value,
+		else => return out,
+	}
+	match value {
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				out.push(arm)
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// **The list a function makes for its result**, where no call of the file
+/// says whether it works in the one it is handed.
+fn reuse_list(
+	mut walk: ReuseWalk,
+	view: ref ParsedView,
+	ledger: ref Ledger,
+	facts: ref CheckFacts,
+	around: ref ReuseBody,
+	args: ref Vec[FnArg],
+	ret_type: ref Type?,
+	body: ref Block,
+) {
+	let result = ret_type ?? return
+	if view.text(result.name) != "Vec" || body.stmts.is_empty() {
+		return
+	}
+	let last = body.stmts[body.stmts.len() - 1]
+	let back = copy_run_handed_back(last.node) ?? return
+	let mut at = -1
+	let named = copy_run_variable(view.words, back)
+	if named == "" {
+		match back {
+			Expr::MethodCall { method, .. } => if view.text(method) == "collect" {
+				at = last.span.start as i64
+			},
+			else => {},
+		}
+	} else {
+		for stmt in body.stmts {
+			if copy_run_empty_list(view.words, stmt.node) == named {
+				at = stmt.span.start as i64
+			}
+		}
+	}
+	if at < 0 {
+		return
+	}
+	let mut list: String = ""
+	for arg in args {
+		if list == "" && view.text(arg.ty.name) == "Vec" {
+			list = view.text(arg.name)
+		}
+	}
+	let mut why = if list == "" {
+		"no list is handed in"
+	} else if around.never != "" {
+		around.never.clone()
+	} else {
+		f"the body is not one walk over `{list}` that makes one element for each"
+	}
+	match ledger.functions.get(around.key) {
+		null => {},
+		contract => if !contract.rebuilds.is_empty() {
+			if facts.reuse_notes.values().any(fn(note) { note.key == around.key }) {
+				return
+			}
+			why = f"no call in this file hands `{contract.rebuilds[0]}` over"
+		},
+	}
+	walk.said(at, around.owner, false, f"a list, {why}")
+}

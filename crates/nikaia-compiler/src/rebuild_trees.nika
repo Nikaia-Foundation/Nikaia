@@ -161,6 +161,21 @@ pub struct CheckTreeCall {
 	pub at: i64,
 }
 
+/// **A call whose callee rebuilds what it is handed**, for `--reuse` (#4762):
+/// the callee, what the value is called, why the call lends it, the byte of
+/// the statement that reads it again (-1 for none), and whether the new
+/// list's elements are larger. Handed over, its node is in `owned_args`.
+pub struct CheckReuseNote {
+	pub at: i64,
+	pub key: String,
+	pub whose: String,
+	pub why: String,
+	pub read: i64,
+	pub larger: bool,
+	/// Whether the check does not know the sizes of the two elements.
+	pub unsized: bool,
+}
+
 /// **Where each function of this file leaves its result's boxes** (ADR-327):
 /// `levels` is 0 outside, 1 in the task's block, 2 in a loop's turn; `whole`
 /// and `in_block` are the functions whose result goes without its walk.
@@ -212,9 +227,24 @@ fn rebuild_trees_placed(
 	let mut reached: Vec[String] = []
 	for call in calls {
 		if rebuild_tree_at(state, world, places, call.key) < 0 {
+			let why = if places.levels.contains_key(call.key) {
+				match world.own.functions.get(call.key) {
+					null => f"`{call.key}` has no version that works in what it is handed",
+					contract => rebuilds_no_parameter(contract, call.key),
+				}
+			} else {
+				f"`{call.key}` is not a function of this file"
+			}
+			state.a_rebuilding_call_left(call.node, why, -1)
 			continue
 		}
-		let made = rebuild_handed_over(state, world, places, call) ?? continue
+		let mut why: Vec[String] = []
+		let made = rebuild_handed_over(state, world, places, call, why) ?? {
+			if !why.is_empty() {
+				state.a_rebuilding_call_left(call.node, why[0], -1)
+			}
+			continue
+		}
 		handed.insert(made)
 		state.facts.owned_calls.insert(call.key.clone())
 		state.facts.owned_args.insert(call.node)
@@ -262,6 +292,7 @@ fn rebuild_handed_over(
 	world: ref CheckWorld,
 	places: ref RebuildPlaces,
 	call: ref CheckTreeCall,
+	mut why: Vec[String],
 ) -> i64? sync {
 	for item in world.here.items {
 		match item.node {
@@ -271,7 +302,7 @@ fn rebuild_handed_over(
 					f"{world.words.resolve(arg.name)}"
 				}).collect()
 				if rebuild_holds(visited_in_block(body), call.node) {
-					return rebuild_handed_in(state, world, places, call, owner, params, body)
+					return rebuild_handed_in(state, world, places, call, owner, params, body, why)
 				}
 			},
 			Item::Impl { methods, .. } => {
@@ -290,6 +321,7 @@ fn rebuild_handed_over(
 									"",
 									params,
 									body,
+									why,
 								)
 							}
 						},
@@ -299,12 +331,12 @@ fn rebuild_handed_over(
 			},
 			Item::Test { body, .. } => {
 				if rebuild_holds(visited_in_block(body), call.node) {
-					return rebuild_handed_in(state, world, places, call, "", [], body)
+					return rebuild_handed_in(state, world, places, call, "", [], body, why)
 				}
 			},
 			Item::Bench { body, .. } => {
 				if rebuild_holds(visited_in_block(body), call.node) {
-					return rebuild_handed_in(state, world, places, call, "", [], body)
+					return rebuild_handed_in(state, world, places, call, "", [], body, why)
 				}
 			},
 			else => {},
@@ -325,7 +357,9 @@ fn rebuild_handed_in(
 	owner: String,
 	params: ref Vec[String],
 	body: ref Block,
+	mut why: Vec[String],
 ) -> i64? sync {
+	let shown = state.a_rebuilding_call_shown(call.node, call.whose)
 	for expr in visited_in_block(body) {
 		if node_key(expr) != call.node {
 			continue
@@ -336,7 +370,10 @@ fn rebuild_handed_in(
 				world,
 				body,
 				f"{world.words.resolve(name)}",
-			) ?? return null,
+			) ?? {
+				why.push(f"{shown} is not bound by one `let` without `mut`")
+				return null
+			},
 			else => expr,
 		}
 		// A function's name bound again names no function of this file.
@@ -345,6 +382,7 @@ fn rebuild_handed_in(
 				Expr::Call { func, .. } => {
 					let named = check_core_returned_callee(world, func) ?? continue
 					if params.contains(named) || rebinds(body, named, world.words) {
+						why.push(f"`{named}` is bound again here")
 						return null
 					}
 				},
@@ -352,6 +390,7 @@ fn rebuild_handed_in(
 			}
 		}
 		if params.contains(call.key) || rebinds(body, call.key, world.words) {
+			why.push(f"`{call.key}` is bound again here")
 			return null
 		}
 		let lives = rebuild_level(state, world, places, made, owner)
@@ -371,6 +410,7 @@ fn rebuild_handed_in(
 						true,
 						places.whole,
 					)) {
+						why.push(f"what `{call.key}` makes is freed in one go, {shown} may hold a part from elsewhere")
 						return null
 					}
 		if places.in_block.contains(call.key)
@@ -385,6 +425,7 @@ fn rebuild_handed_in(
 						false,
 						places.in_block,
 					)) {
+						why.push(f"what `{call.key}` makes is freed in one go, {shown} may hold a part from elsewhere")
 						return null
 					}
 		return node_key(made)
@@ -541,20 +582,24 @@ fn rebuild_plan_arm(
 	if arm.guard != null
 		|| state.facts.set_positions.contains_key(body)
 		|| state.facts.set_alternatives.contains_key(body) {
+		state.facts.reuse_arms.insert(body, "the arm has a guard or an alternative")
 		return
 	}
 	let exprs = visited_in_expr(arm.body)
 	let blocks = rebuild_blocks(exprs)
 	if !rebuild_runs_once(exprs, blocks) {
+		state.facts.reuse_arms.insert(body, "the arm holds a loop, a lambda or a task")
 		return
 	}
 	let bound = pattern_names(world, arm.pattern)
 	if rebuild_binds_again(world, exprs, blocks, bound) {
+		state.facts.reuse_arms.insert(body, "the arm binds a part's name again")
 		return
 	}
 	// The boxes nothing but the arm's own calls look into.
 	let mut parts: Vec[RebuildPart] = []
 	let mut takes: Vec[(i64, i64, String)] = []
+	let mut kept = ""
 	match arm.pattern {
 		MatchPattern::Tuple { path, parts: written } => {
 			// The emitter binds each part by its own name, or by none.
@@ -565,11 +610,13 @@ fn rebuild_plan_arm(
 					|| (!boxes.contains(at)
 							&& !binds_a_part(part)
 							&& !pattern_names(world, part).is_empty()) {
+								state.facts.reuse_arms.insert(body, "a pattern inside the arm's takes a part apart")
 								return
 							}
 			}
 			for at in boxes {
 				if at >= written.len() {
+					state.facts.reuse_arms.insert(body, "the arm takes no box apart")
 					return
 				}
 				let part = written[at]
@@ -592,6 +639,7 @@ fn rebuild_plan_arm(
 					continue
 				}
 				if !rebuild_only_lent(state, world, exprs, name) {
+					kept = f"`{name}` is used whole in the arm"
 					continue
 				}
 				parts.push(RebuildPart { at: at, name: name.clone() })
@@ -602,8 +650,22 @@ fn rebuild_plan_arm(
 				}
 			}
 		},
-		else => return,
+		else => {
+			state.facts.reuse_arms.insert(body, "the arm takes no box apart")
+			return
+		},
 	}
+	// What a box the plan leaves out is made anew for.
+	state.facts.reuse_arms.insert(
+		body,
+		if kept != "" {
+			kept
+		} else if parts.is_empty() {
+			"the arm takes no box apart"
+		} else {
+			"the arm has no box left to build it in"
+		},
+	)
 	let mut slots: Vec[(i64, i64)] = []
 	for exit in rebuild_exits(arm.body, exprs, blocks) {
 		rebuild_fill(world, tree, exit, parts, takes, slots)
