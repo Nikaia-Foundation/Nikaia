@@ -1451,7 +1451,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let outer_list_params = state.flow.open_list_params.copy_owned();
     state.flow.open_list_params = state.open_list_walk_params(world, contract, receiver, args);
     state.open_walk_copied_params(contract, args, items);
-    let pairs: Vec<i64> = state.open_pairs_of(receiver);
+    let pairs: Vec<i64> = state.open_pairs_of(world, receiver);
     let outer_pair_params = state.flow.open_pair_params.copy_owned();
     state.flow.open_pair_params = state.open_pair_walk_params(world, contract, args, &pairs);
     let outer_lent = state.flow.lent_params.copy_owned();

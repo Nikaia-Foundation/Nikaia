@@ -264,7 +264,7 @@ impl CheckState {
 				if args.len() != 0 || types.len() != 0 || world.words.resolve(method) != "collect" {
 					return null
 				}
-				let walked = self.flow.open_walks[id_of(receiver) as i64] ?? return null
+				let walked = self.flow.open_walks[self.walk_node(world, receiver)] ?? return null
 				self.open_root(walked)
 			},
 			else => null,
@@ -365,12 +365,12 @@ impl CheckState {
 			// value is the `if`'s.
 			Expr::If { .. } => {
 				for tail in number_branches(expr) ?? [] {
-					out.extend(self.open_numbers_in(world, tail))
+					out.extend(self.open_numbers_at_an_end(world, tail))
 				}
 			},
 			Expr::Match { .. } => {
 				for tail in number_branches(expr) ?? [] {
-					out.extend(self.open_numbers_in(world, tail))
+					out.extend(self.open_numbers_at_an_end(world, tail))
 				}
 			},
 			// **And a task's value its body's** (Part I 8.2, #3080).
@@ -1003,8 +1003,10 @@ fn open_walk_held(ty: ref Ty) -> Ty? sync {
 		Ty::Seq { item, .. } => {
 			return item.clone()
 		},
-		Ty::Named { args, .. } => {
-			if args.len() == 1 {
+		// An array's second argument is its length: a slice's walk is one of
+		// its items as the list's it views is (#4237).
+		Ty::Named { name, args, .. } => {
+			if args.len() == 1 || (name == "Array" && args.len() == 2) {
 				return args[0].clone()
 			}
 		},
@@ -1123,10 +1125,58 @@ fn open_walk_item_params(
 /// typed as the item, and out as a walk of the item or of a lambda's value.
 /// Every number type copies, so such an item is taken as one that copies.
 impl CheckState {
+	/// **The call that makes the walk an expression is** (#4237): the one a
+	/// `let` bound where the expression is a name, else the expression.
+	fn walk_node(ref self, world: ref CheckWorld, walk: ref Expr) -> i64 sync {
+		let node = id_of(walk) as i64
+		return match walk {
+			Expr::Variable(name, _) => {
+				let local = self.binding(world.words.resolve(name)) ?? return node
+				self.flow.walk_lets[local.id] ?? node
+			},
+			else => node,
+		}
+	}
+
+	/// **The walk of open numbers a `let`'s value is** (#4237), by the call
+	/// that makes it, or -1. Every end of a choice is one walk, so their
+	/// numbers are one number (D1).
+	fn walk_held(ref mut self, world: ref CheckWorld, value: ref Expr) -> i64 sync {
+		if self.flow.open_numbers.is_empty() {
+			return -1
+		}
+		let mut held: i64 = -1
+		let mut firsts: Vec[i64] = []
+		let mut seconds: Vec[i64] = []
+		for leaf in number_branches_of_value(value) ?? [] {
+			let node = self.walk_node(world, leaf)
+			let number = self.flow.open_walks[node] ?? self.flow.open_slice_walks[node]
+			let pair = self.flow.open_pair_walks[node]?.clone() ?? []
+			if number != null {
+				firsts.push(number ?? 0)
+			} else if pair.len() == 2 {
+				if pair[0] >= 0 {
+					firsts.push(pair[0])
+				}
+				if pair[1] >= 0 {
+					seconds.push(pair[1])
+				}
+			} else {
+				return -1
+			}
+			if held < 0 {
+				held = node
+			}
+		}
+		self.open_numbers_joined(firsts)
+		self.open_numbers_joined(seconds)
+		return held
+	}
+
 	/// The open number a receiver's items are: a list written in number
 	/// literals, or a walk of one.
 	fn open_items_of(ref self, world: ref CheckWorld, receiver: ref Expr) -> i64? sync {
-		let walked = self.flow.open_walks[id_of(receiver) as i64]
+		let walked = self.flow.open_walks[self.walk_node(world, receiver)]
 		if walked != null {
 			return self.open_root(walked ?? 0)
 		}
@@ -1318,7 +1368,7 @@ impl CheckState {
 		args: ref Vec[Expr],
 	) -> collections::BTreeMap[String, i64] sync {
 		let mut out: collections::BTreeMap[String, i64] = collections::BTreeMap()
-		let walked = self.flow.open_slice_walks[id_of(receiver) as i64] ?? return out
+		let walked = self.flow.open_slice_walks[self.walk_node(world, receiver)] ?? return out
 		let number = self.open_root(walked)
 		let signature = contract.signature ?? return out
 		let held = open_walk_variable(signature) ?? return out
@@ -1400,9 +1450,15 @@ impl CheckState {
 		if self.flow.walk_pair.len() > 0 || self.flow.walk_open != null {
 			return
 		}
-		let number: i64 = items ?? return
 		let signature = contract.signature ?? return
 		let result: Ty = signature.result?.clone() ?? return
+		if items == null {
+			// **A walk of slices, mapped to a number** (#4237): `windows(2)`'s
+			// `map(fn(w) { w[0] })` walks the lambda's number.
+			self.open_walk_of_a_value(signature, result, args)
+			return
+		}
+		let number: i64 = items ?? return
 		// **The item itself** (#931): `sum` and `product` hand back a `T`,
 		// the same open number the items are.
 		let item_held = open_walk_variable(signature) ?? ""
@@ -1418,18 +1474,30 @@ impl CheckState {
 			return
 		}
 		let name = open_walk_named(made) ?? return
-		let view = open_walk_a_view(made)
 		let held = open_walk_variable(signature) ?? return
 		if held == name {
-			self.open_walk_found(number, view)
+			self.open_walk_found(number, open_walk_a_view(made))
 			return
 		}
+		self.open_walk_of_a_value(signature, result, args)
+	}
+
+	/// **A walk of what a lambda comes to**, where the signature hands back
+	/// that value and it is an open number.
+	fn open_walk_of_a_value(
+		ref mut self,
+		signature: ref Signature,
+		result: ref Ty,
+		args: ref Vec[Expr],
+	) sync {
+		let made: Ty = open_walk_made(result) ?? return
+		let name = open_walk_named(made) ?? return
+		let view = open_walk_a_view(made)
 		let arguments = call_arguments(signature)
 		let mut at = 0
 		for arg in args {
 			if at < arguments.len() as i64 && open_walk_hands_back(arguments[at].1, name) {
-				let names = open_walk_item_params(world, arg, arguments[at].1, held)
-				let value = self.open_lambda_value(world, arg, names, number)
+				let value = self.open_lambda_value(arg)
 				if value != null {
 					self.open_walk_found(value ?? 0, view)
 					return
@@ -1500,8 +1568,7 @@ impl CheckState {
 		let mut at = 0
 		for arg in args {
 			if at < arguments.len() as i64 && open_walk_hands_back(arguments[at].1, name) {
-				let names = open_walk_item_params(world, arg, arguments[at].1, held)
-				let value = self.open_pair_lambda_value(world, arg, names, pairs)
+				let value = self.open_lambda_value(arg)
 				if value != null {
 					self.open_walk_found(value ?? 0, false)
 					return
@@ -1514,9 +1581,9 @@ impl CheckState {
 	/// The pairs of open numbers a receiver's items are: a walk of them
 	/// (`open_pair_walks`), each part's entry of `open_numbers`, `-1` for a
 	/// part that is none.
-	fn open_pairs_of(ref self, receiver: ref Expr) -> Vec[i64] sync {
+	fn open_pairs_of(ref self, world: ref CheckWorld, receiver: ref Expr) -> Vec[i64] sync {
 		let mut out: Vec[i64] = []
-		for part in self.flow.open_pair_walks[id_of(receiver) as i64]?.clone() ?? [] {
+		for part in self.flow.open_pair_walks[self.walk_node(world, receiver)]?.clone() ?? [] {
 			if part >= 0 {
 				out.push(self.open_root(part))
 			} else {
@@ -1555,78 +1622,46 @@ impl CheckState {
 		return out
 	}
 
-	/// **A lambda's value over a pair** is an open number where its last
-	/// expression is made of the pair's parts, its parameters bound as the
-	/// walk binds them.
-	fn open_pair_lambda_value(
-		ref mut self,
-		world: ref CheckWorld,
-		lambda: ref Expr,
-		names: ref Vec[String],
-		pairs: ref Vec[i64],
-	) -> i64? sync {
-		let mut frame: Vec[CheckLocal] = []
-		let mut ids: Vec[i64] = []
-		for name in names {
-			let local = CheckLocal::free(name.clone(), Ty::Unknown, self.a_new_binding())
-			self.flow.open_parts.insert(local.id, pairs.clone())
-			ids.push(local.id)
-			frame.push(local)
-		}
-		self.scope.push(frame)
-		let mut found: i64? = null
-		match lambda {
-			Expr::Closure { body, .. } => {
-				for tail in block_tail(body) {
-					let numbers = self.open_numbers_in(world, tail)
-					if numbers.len() > 0 {
-						found = self.open_root(numbers[0])
-					}
-				}
-			},
-			else => {},
-		}
-		self.scope.pop()
-		for id in ids {
-			let removed = self.flow.open_parts.remove(id)
-		}
-		return found
-	}
-
 	fn open_walk_found(ref mut self, number: i64, view: bool) sync {
 		self.flow.walk_open = self.open_root(number)
 		self.flow.walk_view = view
 	}
 
-	/// **A lambda's value is an open number** where its last expression is
-	/// made of one, its parameters bound as the walk binds them.
-	fn open_lambda_value(
-		ref mut self,
-		world: ref CheckWorld,
-		lambda: ref Expr,
-		names: ref Vec[String],
-		number: i64,
-	) -> i64? sync {
-		let mut frame: Vec[CheckLocal] = []
-		for name in names {
-			let mut local = CheckLocal::free(name.clone(), Ty::Unknown, -1)
-			local.open_number = number
-			frame.push(local)
+	/// The open numbers a choice's branch comes to: read as it stands, or, where
+	/// it names what the branch itself bound, as the branch's block left it
+	/// (`open_tails`).
+	fn open_numbers_at_an_end(ref self, world: ref CheckWorld, tail: ref Expr) -> Vec[i64] sync {
+		let left = self.flow.open_tails[id_of(tail) as i64]
+		if left != null {
+			return [self.open_root(left ?? 0)]
 		}
-		self.scope.push(frame)
-		let mut found: i64? = null
-		match lambda {
+		return self.open_numbers_in(world, tail)
+	}
+
+	/// **What a block comes to is an open number** where its last expression
+	/// is made of one (#4237), read before the block's names go.
+	fn a_block_comes_to(ref mut self, world: ref CheckWorld, tail: ref Expr) sync {
+		if self.flow.open_numbers.is_empty() {
+			return
+		}
+		let numbers = self.open_numbers_in(world, tail)
+		if numbers.len() > 0 {
+			self.flow.open_tails.insert(id_of(tail) as i64, numbers[0])
+		}
+	}
+
+	/// **A lambda's value is an open number** where its body comes to one.
+	fn open_lambda_value(ref self, lambda: ref Expr) -> i64? sync {
+		return match lambda {
 			Expr::Closure { body, .. } => {
-				for tail in block_tail(body) {
-					let numbers = self.open_numbers_in(world, tail)
-					if numbers.len() > 0 {
-						found = self.open_root(numbers[0])
-					}
+				let tail = block_tail(body)
+				if tail.len() == 0 {
+					return null
 				}
+				let number = self.flow.open_tails[id_of(tail[0]) as i64] ?? return null
+				self.open_root(number)
 			},
-			else => {},
+			else => null,
 		}
-		self.scope.pop()
-		return found
 	}
 }

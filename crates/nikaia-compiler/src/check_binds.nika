@@ -116,6 +116,19 @@ impl CheckState {
 		if self.scope.len() > 0 {
 			frame = self.scope.len() - 1
 		}
+		// **A part that is a walk of open numbers is held by its name**
+		// (#4237), as a `let` of one name holds it.
+		let mut walks: Vec[i64] = []
+		if shape.len() == 0 {
+			match value {
+				Expr::Tuple(values, _) => {
+					for part in values {
+						walks.push(self.walk_held(world, part))
+					}
+				},
+				else => {},
+			}
+		}
 		for index in 0..<names.len() {
 			let bound = world.words.resolve(names[index]).clone()
 			self.nameable(bound, span, "a `let`")
@@ -133,6 +146,10 @@ impl CheckState {
 				ty = ty.as_a_view()
 			}
 			let id = self.a_new_binding()
+			let walk: i64 = walks.get(index) ?? -1
+			if walk >= 0 {
+				self.flow.walk_lets.insert(id, walk)
+			}
 			let mut local = CheckLocal::free(bound.clone(), ty, id)
 			let changeable = mutable && (mut_names.len() == 0 || mut_names[index])
 			local.written_mut = changeable

@@ -2763,6 +2763,10 @@ fn check_core_stmt_let[H: CheckHost](
 	if ty == null && state.an_open_hull_bound(world, bound, value) {
 		let marked = state.flow.open_hulls.insert(id)
 	}
+	let walk = state.walk_held(world, value)
+	if walk >= 0 {
+		state.flow.walk_lets.insert(id, walk)
+	}
 	if element_at != null {
 		state.flow.open_elements.insert(id, element_at ?? 0)
 		if element_levels > 1 {
@@ -5289,7 +5293,7 @@ fn check_core_stmt_for[H: CheckHost](
 	}
 	// **A walk of slices of such a list binds each slice as a list of its
 	// number** (ADR-285 D34): `for w in xs.windows(2) { for x in w { .. } }`.
-	let sliced: i64? = state.flow.open_slice_walks[id_of(iter) as i64]
+	let sliced: i64? = state.flow.open_slice_walks[state.walk_node(world, iter)]
 	if bindings.len() == 1 && frame.len() > 0 && sliced != null
 		&& open_slice_of_numbers(frame[0].ty.unseen()) {
 		state.flow.open_elements.insert(frame[0].id, state.open_root(sliced ?? 0))
@@ -6470,7 +6474,10 @@ fn check_core_block[H: CheckHost](
 	// on as `return r` does.
 	if count > 0 {
 		match block.stmts[count - 1].node {
-			Stmt::Expr(value) => state.a_held_cleanup_returned(world, value),
+			Stmt::Expr(value) => {
+				state.a_held_cleanup_returned(world, value)
+				state.a_block_comes_to(world, value)
+			},
 			else => {},
 		}
 	}

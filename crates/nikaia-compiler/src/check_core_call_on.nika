@@ -2556,7 +2556,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.open_list_params = state.open_list_walk_params(world, contract, receiver, args)
 	state.open_walk_copied_params(contract, args, items)
 	// **And a walk of pairs of them hands its lambda the pair** (#2942).
-	let pairs: Vec[i64] = state.open_pairs_of(receiver)
+	let pairs: Vec[i64] = state.open_pairs_of(world, receiver)
 	let outer_pair_params = state.flow.open_pair_params.clone()
 	state.flow.open_pair_params = state.open_pair_walk_params(world, contract, args, pairs)
 	// **And a lambda handed a lent item is lent it** (#626).
