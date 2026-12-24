@@ -1660,6 +1660,19 @@ places = true
 touches = []
 signature = "(ref mut self, keep block: Vec[u32], level: i64, levels: i64, mut zero: Vec[i64], mut removed: Vec[i64], mut poisoned: Vec[i64]) -> Vec[u32]"
 
+[fn."logic::SvSat::shrink_marks"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, point: u32, met: Vec[i64], own: i64, mut removed: Vec[i64]) -> Vec[u32]"
+
+[fn."logic::SvSat::shrink_reason"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, c: i64, level: i64, levels: i64, mut met: Vec[i64], mut zero: Vec[i64], mut removed: Vec[i64], mut poisoned: Vec[i64]) -> i64"
+
 [fn."logic::SvSat::solve"]
 pub = true
 sync = true
@@ -11467,7 +11480,7 @@ hashes = true
 
 [type."logic::SvCnfRun"]
 pub = true
-fields = ["pub answer: String", "pub why: String", "pub model: Vec[bool]", "query: logic::SvQuery", "steps: logic::SvSteps"]
+fields = ["pub answer: String", "pub why: String", "pub model: Vec[bool]", "pub conflicts: i64", "pub rounds: i64", "pub eliminated: i64", "query: logic::SvQuery", "steps: logic::SvSteps"]
 compares = true
 equates = true
 hashes = true
