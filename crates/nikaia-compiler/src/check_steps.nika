@@ -5,6 +5,7 @@
 // JSON document that shows it. The recorder is `CheckFacts::walk`, off unless
 // asked for (D5); `check_core_expr` enters and leaves a step, and so does the
 // one place that types an expression without it (a run lambda's `async`).
+// `CheckWalks` holds every walk of one command, whichever worker made it.
 
 use std::collections
 
@@ -109,20 +110,121 @@ fn check_steps_function(mut state: CheckState) -> i64 sync {
 	return state.facts.walk.functions.len() as i64 - 1
 }
 
-/// **The document's entry for one file** (D1, D2): its path, its functions
-/// and the walk of the check itself, one step per line.
-fn check_steps_file(path: String, source: String, walk: ref CheckSteps) -> String {
-	let mut functions = ""
-	for (name, rule) in walk.functions {
-		let separator = if functions.is_empty() { "" } else { ", " }
-		let action = match rule {
-			null => "",
-			of => f", \"rule\": {project_check_json(of)}",
-		}
-		functions.push_str(f"{separator}{{\"name\": {project_check_json(name)}{action}}}")
+/// **One pass of the checker over a file** (D2, D7), as it is kept once it
+/// ended.
+pub struct CheckWalk {
+	/// The file it went over, by the number its caller names the file with
+	/// (`unit_number` of the lowering's host).
+	pub unit: i64,
+	/// What it was made for: `ledger`, `instantiations`, `propagation` or
+	/// `check`.
+	pub made_for: String,
+	/// Who made it, from 0: the thread the command runs on, then its workers.
+	pub worker: i64,
+	/// Where it began and ended in the command's one count.
+	pub began: i64,
+	pub ended: i64,
+	/// The steps it made, those of a walk that ended early too.
+	pub made: CheckSteps,
+}
+
+/// **Every walk of one command**, and the count its walks begin and end by:
+/// an order, no time (D7).
+pub struct CheckWalks {
+	pub count: i64,
+	/// In the order they ended.
+	pub walks: Vec[CheckWalk],
+}
+
+impl CheckWalks {
+	/// A command that has made no walk yet.
+	pub fn none() -> CheckWalks {
+		return CheckWalks { count: 0, walks: [] }
 	}
+
+	/// **A walk begins, or ends**: its number in the count.
+	pub fn counted(mut self) -> i64 {
+		let now = self.count
+		self.count = now.saturating_add(1)
+		return now
+	}
+
+	/// **A walk ends** and is kept.
+	pub fn ended(
+		mut self,
+		unit: i64,
+		made_for: String,
+		worker: i64,
+		began: i64,
+		made: CheckSteps,
+	) {
+		let ended = self.counted()
+		self.walks.push(CheckWalk {
+			unit: unit,
+			made_for: made_for,
+			worker: worker,
+			began: began,
+			ended: ended,
+			made: made,
+		})
+	}
+}
+
+/// **The document's entry for one file** (D1, D2): its path, its functions
+/// and every walk made over it, in the order they began, one step per line;
+/// `null` where none was.
+fn check_steps_file(path: String, source: String, unit: i64, all: ref CheckWalks) -> String? {
+	let mut order: Vec[(i64, i64)] = []
+	for (at, walk) in all.walks.iter().enumerate() {
+		if walk.unit == unit {
+			order.push((walk.began, at as i64))
+		}
+	}
+	if order.is_empty() {
+		return null
+	}
+	order.sort()
+	// The walks share the file's list of functions, so a step names its own
+	// by the place it has there.
+	let mut known: collections::BTreeMap[(String, String?), i64] = collections::BTreeMap()
+	let mut functions = ""
+	let mut walks = ""
 	let starts = constructs_line_starts(source)
-	let mut steps = ""
+	for (_, at) in order {
+		let walk = all.walks[at]
+		let mut places: Vec[i64] = []
+		for (name, rule) in walk.made.functions {
+			let key = (name.clone(), rule?.clone())
+			let next = known.len() as i64
+			let place = known.get(key)?.clone() ?? next
+			if place == next {
+				known.insert(key, place)
+				let separator = if functions.is_empty() { "" } else { ", " }
+				let action = match rule {
+					null => "",
+					of => f", \"rule\": {project_check_json(of)}",
+				}
+				functions.push_str(f"{separator}{{\"name\": {project_check_json(name)}{action}}}")
+			}
+			places.push(place)
+		}
+		let separator = if walks.is_empty() { "" } else { ",\n" }
+		walks.push_str(f"{separator}{{\"for\": {project_check_json(walk.made_for)}, \"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n")
+		check_steps_lines(walks, source, starts, places, walk.made)
+		walks.push_str("\n]}")
+	}
+	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{walks}]}}"
+}
+
+/// The steps of one walk, one per line, added to `out`; `places` holds where
+/// each function of the walk stands in the file's list.
+fn check_steps_lines(
+	mut out: String,
+	source: String,
+	starts: ref Vec[i64],
+	places: ref Vec[i64],
+	walk: ref CheckSteps,
+) {
 	for (at, step) in walk.steps.iter().enumerate() {
 		let separator = if at == 0 { "" } else { ",\n" }
 		let start = step.span.start as i64
@@ -132,10 +234,13 @@ fn check_steps_file(path: String, source: String, walk: ref CheckSteps) -> Strin
 		let node = if step.node < 2147483648 { f"{step.node}" } else { "null" }
 		let line = constructs_line_at(starts, start)
 		let code = project_check_json(fix_cut(source, start, end) ?? "")
-		let function = check_steps_number(step.function)
-		steps.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, \"code\": {code}, \"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": []}}")
+		let function = if step.function < 0 {
+			"null"
+		} else {
+			check_steps_number(places.get(step.function)?.clone() ?? -1)
+		}
+		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, \"code\": {code}, \"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": []}}")
 	}
-	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{{\"for\": \"check\", \"steps\": [\n{steps}\n]}}]}}"
 }
 
 /// `n`, or `null` where it is -1.

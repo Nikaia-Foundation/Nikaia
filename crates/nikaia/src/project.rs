@@ -1090,7 +1090,9 @@ pub fn lower_explaining(
         &open,
         false,
         want,
-        |host, in_project| match project_lower::project_lower_reading(host, in_project) {
+        |host, in_project| match crate::proofs::with_walks(want.walk, || {
+            project_lower::project_lower_reading(host, in_project)
+        }) {
             Ok(out) => {
                 host.bound(&out.rust)?;
                 Ok((
@@ -1431,7 +1433,6 @@ fn with_lower_host<R>(
         ahead: RefCell::new(BTreeMap::new()),
         ahead_own: RefCell::new(BTreeMap::new()),
         explained: RefCell::new(BTreeMap::new()),
-        walks: Default::default(),
         published: RefCell::new(BTreeMap::new()),
         proofs: RefCell::new(None),
         pending: RefCell::new(None),
@@ -1498,8 +1499,6 @@ struct LowerHost<'a> {
     /// What `--bounds` checked of each own unit (#727), by its place: the
     /// unit's check where it asked what the build asks.
     explained: RefCell<BTreeMap<usize, check::Checked>>,
-    /// The steps each unit's check recorded, by its place (ADR-check-walk-v1).
-    walks: Walks,
     published: RefCell<BTreeMap<String, crate::prove::Published>>,
     /// The book as the lowering left it, in a project.
     proofs: RefCell<Option<crate::proofs::Book>>,
@@ -1507,9 +1506,6 @@ struct LowerHost<'a> {
     pending: RefCell<Option<PendingRecord>>,
     failed: RefCell<Option<anyhow::Error>>,
 }
-
-/// Each unit's recorded walk, by its place: the checks run on every core.
-pub type Walks = std::sync::Mutex<BTreeMap<usize, nikaia_compiler::check_steps::CheckSteps>>;
 
 /// An own unit checked ahead, by its place: what its check gave, what it
 /// said, and its facts (#3112).
@@ -1960,8 +1956,11 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // The book the check reads, open while the report asks the prover:
         // its answers are the ones the lowering then takes.
         let book = self.book.borrow_mut().take().unwrap_or_default();
-        let (said, book) = crate::proofs::with_book(book, || {
-            explain_keeping(&self.program(), self.settings, self.want, self.reads)
+        // Its walks are the report's own, not the check's (ADR-check-walk-v1 D2).
+        let (said, book) = crate::proofs::without_walks(|| {
+            crate::proofs::with_book(book, || {
+                explain_keeping(&self.program(), self.settings, self.want, self.reads)
+            })
         });
         *self.book.borrow_mut() = Some(book);
         *self.explained.borrow_mut() = self.held(said)?;
@@ -2270,7 +2269,6 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
-            walks: self.want.walk.then_some(&self.walks),
         };
         let lsp = diagnostics::is_collecting();
         let keep = checking.facts_reusable && unit.package.is_none();
@@ -2381,7 +2379,6 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
-            walks: self.want.walk.then_some(&self.walks),
         };
         let program = &*program;
         // **The package's own units**, on every core with the build's book
@@ -2532,11 +2529,12 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         self.want.walk
     }
 
-    fn unit_walk(&self, at: i64) -> Option<nikaia_compiler::check_steps::CheckSteps> {
-        self.walks
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(&(at as usize))
+    fn walks(&self) -> nikaia_compiler::check_steps::CheckWalks {
+        crate::proofs::walks_taken()
+    }
+
+    fn unit_number(&self, at: i64) -> i64 {
+        crate::proofs::walk_unit(&self.program().units[at as usize].parsed)
     }
 
     fn check_close(&self, refused: &[String]) -> HostResult<()> {
@@ -2851,8 +2849,6 @@ pub struct Around<'a> {
     /// them** (#2685, #3110), for an own unit checked against
     /// `checking.promised`; `None` where each check works it out itself.
     pub package: Option<&'a check::PackageFacts>,
-    /// Where the check's steps go, where `check --walk` asked for them.
-    pub walks: Option<&'a Walks>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2884,7 +2880,6 @@ pub fn check(
         reads,
         tested,
         package: package_facts,
-        walks,
     } = around;
     let host = CheckHost {
         parsed,
@@ -2901,8 +2896,7 @@ pub fn check(
         tested,
         package_facts,
         // A check made without its steps is made again (ADR-check-walk-v1 D1).
-        before: std::cell::RefCell::new(before.filter(|_| walks.is_none())),
-        steps: walks.is_some(),
+        before: std::cell::RefCell::new(before.filter(|_| !crate::proofs::walks_asked())),
         facts: std::cell::RefCell::new(None),
         violations: std::cell::RefCell::new(Vec::new()),
     };
@@ -2919,19 +2913,7 @@ pub fn check(
         building_a_library,
         memory_only.as_deref(),
     );
-    let mut facts = host.facts.into_inner();
-    if let (Some(walks), Some(facts)) = (walks, &mut facts)
-        && let Some(at) = beside.iter().position(|unit| std::ptr::eq(*unit, parsed))
-    {
-        let walk = std::mem::replace(
-            &mut facts.walk,
-            nikaia_compiler::check_steps::CheckSteps::off(),
-        );
-        walks
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(at, walk);
-    }
+    let facts = host.facts.into_inner();
     if let (Some(out), Some(facts)) = (facts_out, facts) {
         *out = Some(facts);
     }
@@ -2961,8 +2943,6 @@ struct CheckHost<'a> {
     package_facts: Option<&'a check::PackageFacts>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
-    /// Whether the check records its steps (ADR-check-walk-v1).
-    steps: bool,
     /// The walk's facts, for the caller's `facts_out`.
     facts: std::cell::RefCell<Option<check::CheckFacts>>,
     /// What `sync::check` found, named by index on the Nikaia side.
@@ -2982,7 +2962,6 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 self.newly,
                 self.reads,
                 self.package_facts,
-                self.steps,
             )
         });
         *self.facts.borrow_mut() = Some(checked.facts);

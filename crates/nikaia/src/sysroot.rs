@@ -724,7 +724,6 @@ fn check_tools_file(
         &crate::check::Newly::default(),
         &crate::assets::Reads::none(),
         package,
-        false,
     );
     checked.findings = nikaia_compiler::project_check::project_check_adjusted(
         std::mem::take(&mut checked.findings),
@@ -1620,12 +1619,16 @@ pub(crate) fn in_parallel_deep<T: Send>(
                     mine.push((*at, work(*at)));
                 }
             };
+            let take = &take;
             std::thread::scope(|scope| {
-                let workers: Vec<_> = (0..threads)
-                    .map(|_| {
+                let workers: Vec<_> = (1..=threads)
+                    .map(|worker| {
                         std::thread::Builder::new()
                             .stack_size(STACK)
-                            .spawn_scoped(scope, take)
+                            .spawn_scoped(scope, move || {
+                                crate::proofs::as_worker(worker as i64);
+                                take()
+                            })
                             .expect("a thread to lower on")
                     })
                     .collect();

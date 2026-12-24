@@ -13,12 +13,30 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
+/// The document without what differs from run to run (D7): who made a walk,
+/// and where it began and ended in the command's count.
+fn without_numbers(document: String) -> String {
+	let mut out = ""
+	for line in document.lines() {
+		let numbers = line.find("\"worker\": ")
+		let steps = line.find("\"steps\": [")
+		if numbers != null && steps != null {
+			out.push_str(line.before(numbers.start))
+			out.push_str(line.after(steps.start))
+		} else {
+			out.push_str(line)
+		}
+		out.push_str("\n")
+	}
+	return out
+}
+
 /// The walk of `entry`: the exit status, the document, and what the run said
 /// on standard error.
 fn walked(tmp: String, nikaia: String, entry: String) throws {
 	let out = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).run()
 	println(f"== {entry}: exit {out.code}")
-	print(out.stdout)
+	print(without_numbers(out.stdout))
 	print(out.stderr.replace(tmp, "TMP"))
 }
 
@@ -45,7 +63,7 @@ fn main() throws {
 	// The report `--bounds` checks the file first; the walk is made again.
 	let both = process::command(nikaia, ["check", "--walk", "--bounds", "a.nika"]).dir(tmp).run()
 	let alone = process::command(nikaia, ["check", "--walk", "a.nika"]).dir(tmp).run()
-	println(f"beside --bounds the same document: {both.stdout.ends_with(alone.stdout)}")
+	println(f"beside --bounds the same document: {without_numbers(both.stdout).ends_with(without_numbers(alone.stdout))}")
 
 	// A type error: its walk is printed, the finding on standard error.
 	fs::write("wrong.nika", scratch, "fn main() {\n\tlet x: String = 1 + 2\n}\n")

@@ -15,6 +15,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use nikaia_compiler::check_steps::{CheckSteps, CheckWalks};
 use nikaia_compiler::logic::prover_arena::TermArena;
 use nikaia_compiler::proofs_answers::{self as answers, ProofsBook, ProofsThread};
 use nikaia_std::rt::exec::block_on;
@@ -124,6 +125,82 @@ pub fn shown(place: &(Option<String>, Option<i64>, Option<String>), root: &Path)
 thread_local! {
     static THREAD: RefCell<ProofsThread> = RefCell::new(answers::proofs_thread());
     static UNITS: RefCell<std::sync::Arc<Vec<Unit>>> = RefCell::new(std::sync::Arc::default());
+    static WALKS: RefCell<Option<Walks>> = const { RefCell::new(None) };
+    static WORKER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// **The checker's walks of one command** (ADR-check-walk-v1), one record
+/// for all its workers: what stands in it is Nikaia's (`check_steps.nika`).
+type Walks = std::sync::Arc<std::sync::Mutex<CheckWalks>>;
+
+/// `run` with every walk recorded where `asked`, and none otherwise.
+pub fn with_walks<R>(asked: bool, run: impl FnOnce() -> R) -> R {
+    let walks = asked.then(|| std::sync::Arc::new(std::sync::Mutex::new(CheckWalks::none())));
+    with_held_walks(walks, run)
+}
+
+/// `run` with the walks it makes left out of the record.
+pub fn without_walks<R>(run: impl FnOnce() -> R) -> R {
+    with_held_walks(None, run)
+}
+
+fn with_held_walks<R>(walks: Option<Walks>, run: impl FnOnce() -> R) -> R {
+    let outer = WALKS.with(|held| held.replace(walks));
+    let out = run();
+    WALKS.with(|held| held.replace(outer));
+    out
+}
+
+/// What `ask` answers of this thread's record, where walks are recorded.
+fn of_walks<R>(ask: impl FnOnce(&mut CheckWalks) -> R) -> Option<R> {
+    WALKS.with(|held| {
+        held.borrow().as_ref().map(|walks| {
+            ask(&mut walks
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()))
+        })
+    })
+}
+
+/// Whether walks are recorded here.
+pub fn walks_asked() -> bool {
+    WALKS.with(|held| held.borrow().is_some())
+}
+
+/// The walks recorded so far, taken out of the record.
+pub fn walks_taken() -> CheckWalks {
+    of_walks(|walks| std::mem::replace(walks, CheckWalks::none())).unwrap_or_else(CheckWalks::none)
+}
+
+/// A walk begins: its place in the command's count, `None` where none is
+/// recorded.
+pub(crate) fn walk_begins() -> Option<i64> {
+    of_walks(CheckWalks::counted)
+}
+
+/// The walk of `parsed` that began at `began` ends, its steps taken from
+/// `made`.
+pub(crate) fn walk_ends(
+    parsed: &crate::parser::Parsed,
+    made_for: &str,
+    began: i64,
+    made: &mut CheckSteps,
+) {
+    let made = std::mem::replace(made, CheckSteps::off());
+    let worker = WORKER.with(|worker| worker.get());
+    of_walks(|walks| walks.ended(walk_unit(parsed), made_for.to_text(), worker, began, made));
+}
+
+/// The number a walk names its file by: where the program holds it, which
+/// does not move while a command runs.
+pub(crate) fn walk_unit(parsed: &crate::parser::Parsed) -> i64 {
+    std::ptr::from_ref(parsed) as usize as i64
+}
+
+/// This thread is worker `number` of the pass it was started for; the thread
+/// that starts the workers, and one that runs alone in its place, is 0.
+pub(crate) fn as_worker(number: i64) {
+    WORKER.with(|worker| worker.set(number));
 }
 
 /// A file of the package [`with_units`] names, with its text and that
@@ -263,10 +340,12 @@ pub fn with_book<R>(book: Book, run: impl FnOnce() -> R) -> (R, Book) {
 /// book, and the walk this thread is in keeps its trail. A `comptime`'s
 /// sub-program is proved so: it is walked only where its value is not in
 /// the user cache, so what it asked in the build's book made the book
-/// depend on the cache, not only on the sources.
+/// depend on the cache, not only on the sources. The checker's walks of it
+/// are left out of `check --walk` for the same reason: they go over the
+/// sub-program, not over a file.
 pub fn apart<R>(run: impl FnOnce() -> R) -> R {
     let outer = THREAD.with(|t| std::mem::replace(&mut *t.borrow_mut(), answers::proofs_thread()));
-    let out = run();
+    let out = without_walks(run);
     THREAD.with(|t| *t.borrow_mut() = outer);
     out
 }
@@ -305,13 +384,14 @@ pub fn in_parallel_deep<T: Send>(
             .map(answers::proofs_book_for_worker)
     });
     let units = UNITS.with(|held| held.borrow().clone());
+    let walks = WALKS.with(|held| held.borrow().clone());
     let carried = crate::comptime_run::carried();
     // At one thread the work runs here, and counts here already.
     let here = std::thread::current().id();
     let done = crate::sysroot::in_parallel_deep(order, threads, deep, |at| {
         let before = crate::prove::thread_counts();
         let (result, part) = carried.within(|| {
-            with_held_units(units.clone(), || match &shared {
+            let run = || match &shared {
                 Some(shared) => {
                     // The copy shares the shelf `shared` reads beneath it,
                     // and starts empty itself (#4173).
@@ -321,7 +401,8 @@ pub fn in_parallel_deep<T: Send>(
                     (result, Some(part))
                 }
                 None => (work(at), None),
-            })
+            };
+            with_held_walks(walks.clone(), || with_held_units(units.clone(), run))
         });
         let after = crate::prove::thread_counts();
         let counted = match std::thread::current().id() == here {
