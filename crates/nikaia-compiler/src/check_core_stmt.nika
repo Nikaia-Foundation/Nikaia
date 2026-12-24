@@ -2078,7 +2078,11 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	// **A `let` over a place is a view of it** (ADR-views-v5 D5).
 	// **Moved out of its owner, it is no view** (#665): the name owns what it holds.
+	// **So does a `let mut` over a cut of bytes** (ADR-320 D11, ADR-373 D1,
+	// #4744): it keeps the cut, which is a `Bytes` of its own below, as every
+	// value assigned to the name later is.
 	if !moved_out
+		&& !(mutable && state.facts.kept_text_bytes.contains(node_key(value)))
 		&& check_core_stmt_a_place(state, value)
 		&& state.takes_away(world, found)
 		&& !state.facts.text_bytes.contains(node_key(value)) {
