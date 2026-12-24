@@ -715,7 +715,7 @@ pub(crate) fn proofs_cheap(t: &mut ProofsThread, normal: &logic::LgNormal, key: 
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if book.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     if book.beneath.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.beneath.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-    logic::sv_count("book.cheap.solved");
+    if env::var(logic::SV_ASK_COUNT).is_some() { logic::sv_count(&format!("book.cheap.solved {}", key)); }
     let found = proofs_solved(normal, true);
     if (book.cheap.len() as i64) >= PROOFS_ANSWERED { book.cheap.clear(); }
     book.cheap.insert(nikaia_std::block::Text::from(key.to_string()), proofs_kept(&found.asked, (found.entry).as_ref()));
