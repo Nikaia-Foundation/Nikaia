@@ -1995,6 +1995,60 @@ pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_hops(node: &Expr, hops: &mut Vec<i64>) -> bool {
+    hops.push(id_of(node) as i64);
+    match node {
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_safe_call_hops(base, hops) },
+        Expr::Variable { .. } => true,
+        Expr::Field { .. } => true,
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_an_element(node: &Expr) -> bool {
+    match node {
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_safe_call_an_element(base) },
+        _ => an_element_beneath(node),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_in_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, inner: &Ty, receiver: &Expr, name: &str, span: &Span) {
+    let mut hops: Vec<i64> = vec![];
+    if !check_core_safe_call_hops(receiver, &mut hops) { return; }
+    check_core_method_changes(state, world, &inner.owned(), receiver, name, span);
+    let element = check_core_safe_call_an_element(receiver);
+    for hop in hops.iter() {
+        let hop = *hop;
+        state.facts.changed_reaches.insert(hop);
+        if element { state.facts.changed_elements.insert(hop); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_views(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, inner: &Ty, receiver: &Expr, name: &str) {
+    let text = match inner {
+        Ty::Named { name: owner, args, .. } => args.is_empty() && (owner == "String" || owner == "str"),
+        _ => false,
+    };
+    if text && views_what_it_is_called_on(name) {
+        state.facts.receiver_views.insert(id_of(expr) as i64);
+        let a_field = matches!(receiver, Expr::Field { .. });
+        if a_field && inner.is_a_view() { state.facts.receiver_views.insert(id_of(receiver) as i64); }
+    }
+    let callee: String = nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &callee)) { state.facts.receiver_views.insert(id_of(expr) as i64); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_safe_call_type_keys(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, inner: &Ty, name: &str) -> bool {
     for key in ledger_candidates(world.own, world.own_methods, name) { if check_core_safe_call_of_type(inner, &key) { return true; } }
     for key in ledger_candidates(world.library, world.library_methods, name) { if check_core_safe_call_of_type(inner, &key) { return true; } }

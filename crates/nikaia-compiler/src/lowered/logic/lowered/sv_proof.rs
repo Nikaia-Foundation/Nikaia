@@ -523,7 +523,7 @@ impl SvLog {
         if (self.steps.words.len() as i64) >= keep { self.hand_over(); }
     }
     pub(crate) fn hand_over(&mut self) {
-        match self.stream.as_mut() {
+        match self.stream {
             Some(__nikaia_it) => Some(__nikaia_it.take(&self.steps)),
             None => None,
         };
