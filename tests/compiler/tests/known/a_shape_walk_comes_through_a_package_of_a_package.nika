@@ -1,0 +1,90 @@
+// Known defect: A generic function that walks a type is not found when it comes through a package of a package (#5085)
+
+// The program names `mid` alone. What `mid::through` walks with is a function
+// of `walks`, a package only `mid` names: the copy the program holds reaches
+// it, and the program's own code does not until its manifest names it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command(
+		"mkdir",
+		["-p", f"{at}/base/src", f"{at}/lib/src", f"{at}/mid/src", f"{at}/app/src"],
+	).run()
+	fs::write("base/nikaia.toml", tmp, "[package]\nname = \"base\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"base/src/base.nika",
+		tmp,
+		"pub fn count[S: Struct](_s: ref S) -> i64 {\n\tlet mut n = 0\n\tfor _f in S::fields { n += 1 }\n\treturn n\n}\n",
+	)
+	fs::write(
+		"lib/nikaia.toml",
+		tmp,
+		"[package]\nname = \"walks\"\nversion = \"0.1.0\"\n\n[dependencies]\nbase = { path = \"../base\" }\n",
+	)
+	fs::write(
+		"lib/src/walks.nika",
+		tmp,
+		"use base\n\npub struct Mark { pub n: i64, }\n\npub fn mark(n: i64) -> Mark { return Mark { n: n } }\n\npub fn wrap(s: String) -> String { return f\"<{s}>\" }\n\npub fn names[S: Struct](_s: ref S) -> String {\n\tlet mut out = \"\"\n\tfor f in S::fields { out.push_str(f.name) }\n\treturn out\n}\n\npub fn counted[S: Struct](s: ref S) -> i64 { return base::count(s) }\n",
+	)
+	fs::write(
+		"mid/nikaia.toml",
+		tmp,
+		"[package]\nname = \"mid\"\nversion = \"0.1.0\"\n\n[dependencies]\nwalks = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"mid/src/mid.nika",
+		tmp,
+		"use walks\n\npub fn through[S: Struct](s: ref S) -> String { return f\"({walks::names(s)})\" }\n\npub fn deep[S: Struct](s: ref S) -> i64 { return walks::counted(s) }\n\npub fn marked[S: Struct](_s: ref S) -> String {\n\tlet mut out = \"\"\n\tfor f in S::fields { out.push_str(walks::wrap(f.name)) }\n\tlet m = walks::Mark { n: 3 }\n\treturn f\"{out}{m.n}{walks::mark(4).n}\"\n}\n",
+	)
+	fs::write(
+		"mid/src/aliased.nika",
+		tmp,
+		"use walks as w\n\npub fn aliased[S: Struct](s: ref S) -> String {\n\tlet m = w::Mark { n: 5 }\n\treturn f\"{w::wrap(w::names(s))}{m.n}\"\n}\n",
+	)
+	let alone = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nmid = { path = \"../mid\" }\n"
+	fs::write("app/nikaia.toml", tmp, alone)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use mid\n\nstruct Books { shelf: String, count: i64, }\n\nfn main() throws {\n\tlet books = Books { shelf: \"n\", count: 1 }\n\tprintln(mid::through(books))\n\tprintln(f\"{mid::deep(books)}\")\n\tprintln(mid::marked(books))\n\tprintln(mid::aliased(books))\n}\n\ntest \"a test block calls it\" {\n\tlet word = mid::through(Books { shelf: \"n\", count: 1 })\n\tassert(word == \"(shelfcount)\")\n}\n",
+	)
+	said(tmp, "run")
+	said(tmp, "test")
+
+	// The program's manifest names it, under a word of its own.
+	fs::write("app/nikaia.toml", tmp, f"{alone}other = {{ path = \"../lib\" }}\n")
+	said(tmp, "run")
+
+	// Another package of the program's bears its name.
+	fs::write("app/nikaia.toml", tmp, f"{alone}walks = {{ path = \"../base\" }}\n")
+	said(tmp, "run")
+
+	// The program's own code names it: its manifest has to.
+	fs::write("app/nikaia.toml", tmp, alone)
+	fs::write("app/src/own.nika", tmp, "pub fn own() -> String { return walks::wrap(\"a\") }\n")
+	said(tmp, "run")
+	fs::write(
+		"app/src/own.nika",
+		tmp,
+		"use walks\n\npub fn own() -> String { return walks::wrap(\"a\") }\n",
+	)
+	said(tmp, "run")
+}
