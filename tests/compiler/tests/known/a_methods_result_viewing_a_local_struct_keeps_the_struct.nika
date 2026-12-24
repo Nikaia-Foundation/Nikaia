@@ -1,0 +1,92 @@
+// Known defect: A method that hands back a field of a local struct as `String` is lowered as a view of the local (#3829)
+//
+// What a method's result views is its receiver, so the struct it is called on
+// lives in the caller's keep, as an argument of a function does (ADR-tether-v1
+// D24, ADR-views-v5 D9): bound to a name, made in the call, pushed into a list
+// that outlives the turn, or read after the statement.
+struct V {
+	s: String,
+	n: i64,
+}
+
+impl V {
+	fn into_s(self) -> String {
+		return self.s
+	}
+
+	fn cut(self) -> String {
+		return self.s.trim()
+	}
+
+	fn maybe(self) -> String? {
+		if self.n > 0 {
+			return self.s
+		}
+		return null
+	}
+}
+
+fn make(t: String) -> V {
+	let mut b = String()
+	b.push_str(t)
+	return V { s: b, n: 1 }
+}
+
+fn named(t: String) -> String {
+	let v = V { s: t, n: 1 }
+	return v.into_s()
+}
+
+fn literal(t: String) -> String {
+	return V { s: t, n: 1 }.into_s()
+}
+
+fn called(t: String) -> String {
+	return make(t).cut()
+}
+
+fn bound(t: String) -> String {
+	let v = make(t)
+	let x = v.cut()
+	return x
+}
+
+fn changed(t: String) -> String {
+	let mut v = V { s: t, n: 1 }
+	v.s.push_str("d")
+	return v.into_s()
+}
+
+fn optional(t: String) -> String {
+	let v = make(t)
+	return v.maybe() ?? "none"
+}
+
+fn listed(t: String) -> String {
+	let mut xs: Vec[String] = []
+	for i in 0..<2 {
+		let v = make(t)
+		xs.push(v.cut())
+		xs.push(make(t).into_s())
+	}
+	return xs.join("-")
+}
+
+fn read_later(t: String) -> i64 {
+	let x = make(t).cut()
+	let y = x.trim()
+	return y.bytes.len()
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("abc ")
+	println(f"[{named(s.clone())}]")
+	println(f"[{literal(s.clone())}]")
+	println(f"[{called(s)}]")
+	println(f"[{bound(s)}]")
+	println(f"[{changed(s.clone())}]")
+	println(f"[{optional(s)}]")
+	println(f"[{listed(s)}]")
+	println(read_later(s))
+}
