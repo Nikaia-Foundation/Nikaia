@@ -89,7 +89,10 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if ungrown > 0 {
 		refused.push(f"{ungrown} growth{project_check_plural(ungrown)} of a list in C's memory its declaration doesn't allow")
 	}
-	let crossings = project_check_count(findings, "NK25").saturating_sub(lost).saturating_sub(ungrown) -
+	let crossings = project_check_count(
+		findings,
+		"NK25",
+	).saturating_sub(lost).saturating_sub(ungrown) -
 		reaching -
 		undescribed -
 		stale -

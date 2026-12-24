@@ -547,6 +547,7 @@ pub(crate) fn fmt_looseness(toks: &[FmtToken], k: i64) -> i64 {
     let before = unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) };
     let operand = before.kind == FmtKind::Text || before.kind == FmtKind::Close || before.kind == FmtKind::Word;
     if !operand || fmt_leads(&before.text) { return 0; }
+    if t.text == "-" && k == fmt_last_code(toks) { return 0; }
     match &*t.text {
         "||" => 1,
         "&&" => 2,
