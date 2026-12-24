@@ -1,0 +1,57 @@
+error[NK2605]: `MATCHES` can't be computed while the program is built, because it can fail with `regex::Error`.
+   --> tests/a_build_time_value_that_can_fail_is_refused.nika:20:1
+    |
+ 20 | comptime MATCHES: bool = regex::dynamic("a+").is_match("caab")
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
+    = help: Handle the failure in the value, `… catch { … }`, or write `let MATCHES = …` to compute it while the program runs.
+error[NK2605]: `NESTED` can't be computed while the program is built, because it can fail with `TooBig`.
+   --> tests/a_build_time_value_that_can_fail_is_refused.nika:21:1
+    |
+ 21 | comptime NESTED: i64 = small(small(3)) + 1
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
+    = help: Handle the failure in the value, `… catch { … }`, or write `let NESTED = …` to compute it while the program runs.
+error[NK2605]: `MAPPED` can't be computed while the program is built, because it can fail.
+   --> tests/a_build_time_value_that_can_fail_is_refused.nika:22:1
+    |
+ 22 | comptime MAPPED: Vec[i64] = [1, 2].iter().map(fn(x) { small(x) }).collect()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
+    = help: Handle the failure in the value, `… catch { … }`, or write `let MAPPED = …` to compute it while the program runs.
+error[NK2605]: `AGAIN` can't be computed while the program is built, because it can fail with `TooBig`.
+   --> tests/a_build_time_value_that_can_fail_is_refused.nika:23:1
+    |
+ 23 | comptime AGAIN: i64 = small(9) catch { throw error }
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
+    = help: Handle the failure in the value, `… catch { … }`, or write `let AGAIN = …` to compute it while the program runs.
+error[NK2605]: The default of `most` can't be computed while the program is built, because it can fail with `TooBig`.
+   --> tests/a_build_time_value_that_can_fail_is_refused.nika:29:14
+    |
+ 29 | 	most: i64 = small(3),
+    |              ^^^^^^^^
+    |
+    = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
+    = help: Handle the failure in the default: `… catch { … }`.
+error[NK2605]: The default of `most` can't be computed while the program is built, because it can fail with `TooBig`.
+   --> tests/a_build_time_value_that_can_fail_is_refused.nika:32:32
+    |
+ 32 | fn limited(x: i64; most: i64 = small(3)) -> i64 throws { small(x) + most }
+    |                                ^^^^^^^^
+    |
+    = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
+    = help: Handle the failure in the default: `… catch { … }`.
+error[NK2605]: `INSIDE` can't be computed while the program is built, because it can fail with `TooBig`.
+   --> tests/a_build_time_value_that_can_fail_is_refused.nika:35:2
+    |
+ 35 | 	comptime INSIDE: i64 = small(3)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it.
+    = help: Handle the failure in the value, `… catch { … }`, or write `let INSIDE = …` to compute it while the program runs.
+7 places that can fail without saying so
