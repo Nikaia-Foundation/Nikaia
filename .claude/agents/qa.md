@@ -12,7 +12,8 @@ you too where this file says nothing else.
 
 * **Start from the driver's input**: `qa-input.txt` in the driver's directory
   (named in your task) holds the red steps, the tail of `suite.log`, the
-  unpushed commits (`git log origin/develop..HEAD`) and the paths of the briefs
+  lane's unpushed commits (`git log HEAD ^origin/develop ^origin/red/next`; the
+  other lanes' merged ones are not among them) and the paths of the briefs
   and reports behind them. Read the failing lines first, then only the brief
   and report of the commit that touched the failing area.
 * **Fix forward, never back out a builder's work by hand.** Find the cause,
