@@ -2253,7 +2253,7 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 	let out = process::command(
 		"sh",
 		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips + " 2>&1"],
-	).run()
+	).env("NIKAIA_CACHE_LIMIT", "4G").run()
 	said = out.stdout + out.stderr
 	drive_judged(reds, "cargo test --test it", out.ok, said, drive_tail(said, 60), began)
 	began = drive_now()
