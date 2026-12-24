@@ -726,6 +726,11 @@ pub struct CheckFacts {
 	/// there. An empty map points at the static group whatever its place
 	/// (ADR-pointers-v1 D18); its growing calls are in `grown_in_block`.
 	pub placed_maps: collections::BTreeSet[i64],
+	/// **The sites that rebuild a name in place** (`t = Tree::Node(t, …)`,
+	/// #4778), of `placed_in_block`, by the same keys: the start of the loop
+	/// whose turn the name ends with, -1 where it is the block's, and the
+	/// starts of the loops between the name's `let` and the site.
+	pub rebuilt_sites: collections::BTreeMap[i64, (i64, Vec[i64])],
 	/// **The loops whose turn takes a mark of the region** (ADR-327 D18),
 	/// by the loop's start: a turn-local site stands in the body, or a call
 	/// of a turn-local function. The emitter opens the body with a
@@ -1829,6 +1834,7 @@ impl CheckFacts {
 			grown_in_turn: collections::BTreeSet(),
 			grown_outside: collections::BTreeSet(),
 			placed_maps: collections::BTreeSet(),
+			rebuilt_sites: collections::BTreeMap(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
 			given_back_early: collections::BTreeMap(),
