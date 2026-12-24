@@ -1,0 +1,1 @@
+red e9266fdfffad11824cc13a705731060d556fe775 nikaia run scripts/unproved.nika -- --check
