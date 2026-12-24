@@ -80,7 +80,7 @@ fn main() throws {
 	let outer = tree(1)
 	let mut pushed: Vec[Tree] = []
 	let mut last = Tree::Leaf
-	for i in 0..2 {
+	for i in 0..<3 {
 		pushed.push({
 			let outer = tree(i)
 			outer

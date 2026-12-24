@@ -44,7 +44,7 @@ fn in_a_loop() -> i64 {
 	let n = tree(1)
 	let mut all: Vec[Tree] = []
 	let mut total = 0
-	for i in 0..2 {
+	for i in 0..<3 {
 		all.push(n)
 		let mut n = 5
 		n = i

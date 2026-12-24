@@ -147,7 +147,7 @@ fn main() throws {
 		Seen::One(p) => { println(p.text) }
 	}
 	println(sum(joined([Tree::Leaf(1)])))
-	for which in 0..7 {
+	for which in 0..<8 {
 		show(copied([Point { x: 1, y: 2 }], [7], [Kind::B], which))
 	}
 	let slot = copied_field([Point { x: 1, y: 2 }], [7])

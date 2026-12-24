@@ -64,7 +64,7 @@ fn main() throws {
 	println(f"{sum(pair.0)} {sum(n)}")
 
 	let mut all: Vec[Tree] = []
-	for i in 0..2 {
+	for i in 0..<3 {
 		all.push(n)
 		if i > 0 {
 			let mut n = 0
