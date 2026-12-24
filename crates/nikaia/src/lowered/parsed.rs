@@ -68,7 +68,7 @@ impl Parsed {
     // this was written - see `contracts::sync`.
     pub fn walk_read(&self, words: u32) -> String {
         match self {
-            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, package_root: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, comments: _, dumped_source: _ } => {
+            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, copied_from: library, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, package_root: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, comments: _, dumped_source: _, typed_rules: _ } => {
                 let mut said: String = String::from("");
                 match read {
                     compiler::Program { items, set_aside } => {
@@ -78,7 +78,10 @@ impl Parsed {
                     },
                 }
                 said.push_str(&compiler::walker_words(names, words));
-                said.push_str(&walk_read_hash(&format!("{:?}{:?}{:?}{}{:?}{:?}{:?}{:?}{:?}{:?}", called, tiers, views, nikaia_std::index::or(match part_of {
+                said.push_str(&walk_read_hash(&format!("{:?}{:?}{:?}{}{}{:?}{:?}{:?}{:?}{:?}{:?}", called, tiers, views, nikaia_std::index::or(match part_of {
+                    Some(__nikaia_it) => Some(__nikaia_it.quoted()),
+                    None => None,
+                }, || "none".into()), nikaia_std::index::or(match library {
                     Some(__nikaia_it) => Some(__nikaia_it.quoted()),
                     None => None,
                 }, || "none".into()), wraps, arms, pushes, lets, spans, weighed)));
