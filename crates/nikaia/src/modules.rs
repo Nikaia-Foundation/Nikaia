@@ -267,13 +267,33 @@ impl Parsing {
                     .collect()
             })
             .collect();
+        // The program's own files name none of the packages read only for
+        // the copies it holds (#5085).
+        let unnamed: Vec<Vec<bool>> = ranges
+            .iter()
+            .map(|of| {
+                let own = units[of.start].package.is_none();
+                let beneath = |name: &String| {
+                    let mut all = dependencies.iter();
+                    all.any(|dependency| dependency.beneath && dependency.name == *name)
+                };
+                ranges
+                    .iter()
+                    .map(|range| own && units[range.start].package.as_ref().is_some_and(beneath))
+                    .collect()
+            })
+            .collect();
         let mut packages = Vec::new();
         let mut left = units.as_mut_slice();
-        for (range, called) in ranges.iter().zip(called) {
+        for (range, (called, unnamed)) in ranges.iter().zip(called.into_iter().zip(unnamed)) {
             let (these, rest) = left.split_at_mut(range.len());
             left = rest;
             let files = these.iter_mut().map(|unit| &mut unit.parsed).collect();
-            packages.push(parser::PackageFiles { files, called });
+            packages.push(parser::PackageFiles {
+                files,
+                called,
+                unnamed,
+            });
         }
         let completed = parser::complete_packages(&mut packages);
         drop(packages);
@@ -332,13 +352,17 @@ fn beneath_of(units: &[Unit]) -> BTreeMap<String, bool> {
 }
 
 /// What the package of `unit` calls the package the build calls `package`:
-/// its own word for it where it has one, `None` for itself.
+/// its own word for it where it has one, `None` for itself and for a package
+/// whose word in the build is this package's word for another one.
 fn called_by(unit: &Unit, package: &String) -> Option<String> {
     if unit.package.as_ref() == Some(package) {
         return None;
     }
-    let renamed = unit.renames.iter().find(|(_, is)| *is == package);
-    Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
+    match unit.renames.iter().find(|(_, is)| *is == package) {
+        Some((word, _)) => Some(word.clone()),
+        None if unit.renames.contains_key(package) => None,
+        None => Some(package.clone()),
+    }
 }
 
 /// **Whether the package at `root` offers what is copied where it is called**:
@@ -487,6 +511,10 @@ pub struct Program {
     /// D2): no unit of theirs is read, their ledger is in `contracts`, and
     /// their names are packages' all the same.
     pub elsewhere: BTreeSet<String>,
+    /// **The packages read only for the copies this program holds** (#5085):
+    /// reached through another package, and named by no file of its own
+    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21).
+    pub beneath: BTreeSet<String>,
     /// **The program's `test` blocks**, in the order `nikaia test` numbers
     /// them ([ADR-269](../../../docs/specification/adr/adr-269.md) D1). Empty
     /// in every build but a test build, which is the only one that keeps them.
@@ -839,6 +867,11 @@ impl Program {
             contracts: std::sync::Arc::new(contracts),
             as_its_own: parts.as_its_own,
             elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
+            beneath: dependencies
+                .iter()
+                .filter(|dependency| dependency.beneath)
+                .map(|dependency| dependency.name.clone())
+                .collect(),
             tests: Vec::new(),
             paused_by_code: parts.paused_by_code,
             pauses: parts.pauses,

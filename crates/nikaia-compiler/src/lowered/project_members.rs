@@ -122,6 +122,7 @@ pub struct ProjectMembersManifest {
 pub trait ProjectMembersHost {
     fn manifest_at(&self, path: &std::path::Path) -> Option<ProjectMembersManifest>;
     fn shipped(&self) -> fs::Path;
+    fn offers_copies(&self, root: &std::path::Path) -> bool;
 }
 
 pub(crate) fn project_members_official() -> Vec<(&'static str, &'static str)> { vec![("db", "0.1.0"), ("json", "0.1.0")] }
@@ -204,6 +205,7 @@ pub struct ProjectMembersDependency {
     pub reachable: collections::BTreeSet<String>,
     pub renames: collections::BTreeMap<String, String>,
     pub lowered: Option<String>,
+    pub beneath: bool,
 }
 
 pub async fn project_members_packages_of<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
@@ -216,7 +218,13 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
     let located = project_members_located(manifest, root, fetched, host).await?;
     let mut seen: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default(); #[allow(clippy::redundant_locals)] let located = located;
     let mut here: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default(); #[allow(clippy::redundant_locals)] let located = located;
-    for (name, path) in located.iter() { here.insert(project_members_canonical(&nikaia_std::fs::path::join(&(root), &path)), nikaia_std::block::Text::from(name.to_string())); }
+    let mut named: Vec<fs::Path> = vec![];
+    for (name, path) in located.iter() {
+        let at = project_members_canonical(&nikaia_std::fs::path::join(&(root), &path));
+        if project_members_lowered_crate(manifest, &name).is_none() { named.push(nikaia_std::fs::path::clone(&(at))); }
+        here.insert(at, nikaia_std::block::Text::from(name.to_string()));
+    }
+    let beneath = project_members_beneath(manifest, &named, &mut here, fetched, host).await?;
     for (name, path) in located.iter() {
         let root = project_members_canonical(&nikaia_std::fs::path::join(&(root), &path));
         let first = seen.get(&root);
@@ -227,14 +235,64 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
         seen.insert_in(nikaia_std::fs::path::clone(&(root)), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
         let dependency = match host.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_packages_in").into()) };
         if announce && dependency.has_build { nikaia_std::io::eprintln(format_args!("note: `{}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.", nikaia_std::text::escape_control(&format!("{}", name))))?; }
-        let mut reachable: collections::BTreeSet<String> = dependency.keys.iter().chain(dependency.foreign.iter()).map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
-        reachable.extend(project_members_taken_in(&dependency, &root, host).await.iter().map(|pair| { nikaia_std::block::Text::from(pair.0.to_string()) }));
-        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(name.to_string()), renames: project_members_renames_in(&dependency, &root, &here, fetched, host).await?, root, reachable, lowered: project_members_lowered_crate(manifest, &name) });
+        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(name.to_string()), renames: project_members_renames_in(&dependency, &root, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, &root, host).await, root, lowered: project_members_lowered_crate(manifest, &name), beneath: false });
+    }
+    out.extend(beneath);
+    Ok(out)
+}
+
+pub(crate) async fn project_members_reachable<H: ProjectMembersHost>(dependency: &ProjectMembersManifest, root: &std::path::Path, host: &H) -> collections::BTreeSet<String> {
+    let mut reachable: collections::BTreeSet<String> = dependency.keys.iter().chain(dependency.foreign.iter()).map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
+    reachable.extend(project_members_taken_in(dependency, root, host).await.iter().map(|pair| { nikaia_std::block::Text::from(pair.0.to_string()) }));
+    reachable
+}
+
+pub(crate) async fn project_members_beneath<H: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(manifest: &ProjectMembersManifest, named: &[fs::Path], here: &mut collections::HashMap<fs::Path, String, __S0>, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<Vec<ProjectMembersDependency>, nikaia_std::error::Thrown<ProjectMembersRefusal>> {
+    let mut taken: collections::BTreeSet<String> = manifest.foreign.iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
+    taken.extend(here.values().map(|word| { nikaia_std::block::Text::from(word.to_string()) }));
+    let mut found: Vec<fs::Path> = vec![];
+    let mut crates: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for at in named.iter() { project_members_beneath_of(at, here, &mut taken, &mut found, &mut crates, fetched, host).await?; }
+    let mut out: Vec<ProjectMembersDependency> = vec![];
+    out.reserve(found.iter().size_hint().0); for at in found.iter() {
+        let dependency = match host.manifest_at(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_beneath")) };
+        let word = match here.get(at) { Some(__nikaia_value) => __nikaia_value, None => continue }; #[allow(clippy::redundant_locals)] let dependency = dependency;
+        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(word.to_string()), renames: project_members_renames_in(&dependency, at, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, at, host).await, root: nikaia_std::fs::path::clone(&(at)), lowered: match crates.get(nikaia_std::index::as_text(&word)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, beneath: true });
     }
     Ok(out)
 }
 
-#[inline(always)]
+pub(crate) async fn project_members_beneath_of<H: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(root: &std::path::Path, here: &mut collections::HashMap<fs::Path, String, __S0>, taken: &mut collections::BTreeSet<String>, found: &mut Vec<fs::Path>, crates: &mut collections::BTreeMap<String, String>, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<(), nikaia_std::error::Thrown<ProjectMembersRefusal>> {
+    let read = match host.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_beneath_of")) };
+    let theirs = project_members_located(&read, root, fetched, host).await?;
+    if theirs.is_empty() || !host.offers_copies(root) { return Ok(()); }
+    for (key, path) in theirs.iter() {
+        let at = project_members_canonical(&nikaia_std::fs::path::join(&(root), &path));
+        if here.contains_key(&at) { continue; }
+        let package = match host.manifest_at(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_beneath_of")) };
+        let mut word: String = nikaia_std::index::or(match package.name.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || nikaia_std::block::Text::from(key.to_string()).into());
+        if taken.contains(nikaia_std::index::as_text(&word)) {
+            let parent = nikaia_std::index::or(here.get(root), || "");
+            word = format!("{}_{}", parent, key);
+        }
+        while taken.contains(nikaia_std::index::as_text(&word)) { word.push('_'); }
+        taken.insert(nikaia_std::block::Text::from(word.to_string()));
+        here.insert(nikaia_std::fs::path::clone(&(at)), nikaia_std::block::Text::from(word.to_string()));
+        found.push(nikaia_std::fs::path::clone(&(at)));
+        match project_members_lowered_crate(&read, &key) {
+            None => { std::boxed::Box::pin(project_members_beneath_of(&at, here, taken, found, crates, fetched, host)).await?; },
+            Some(lowered) => { crates.insert(word, lowered); },
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn project_members_lowered_crate(manifest: &ProjectMembersManifest, name: &str) -> Option<String> {
     for (key, lowered) in manifest.lowered.iter() { if key == name { return Some(nikaia_std::block::Text::from(lowered.to_string())); } }
     None

@@ -2497,10 +2497,10 @@ impl EmitState {
         };
         let slots = emit_slots_of(&self.own_contracts, &callee);
         let slot = match slots.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        if slot >= args.len() as i64 { return Ok(false); }
+        if slot < 0 || slot >= args.len() as i64 { return Ok(false); }
         let mut copy: String = nikaia_std::index::or(self.copy_called(&walk, node_key(func)), || "".into());
         if copy == "" {
-            let on: String = match (&args[nikaia_std::index::at(slot)]) {
+            let on: String = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
                 Expr::Variable(name, _) => { let name = *name; self.type_named(world, &walk, &emit_text(world, name)) },
                 Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::index::or(self.reflected_field_type(world, &walk, base, name, "ty"), || "".into()) },
                 Expr::Path(segments, _) if segments.len() == 2 => self.type_asked(world, &walk, segments),

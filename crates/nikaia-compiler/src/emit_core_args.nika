@@ -5239,7 +5239,7 @@ impl EmitState {
 		}
 		let slots = emit_slots_of(self.own_contracts, callee)
 		let slot = slots.first() ?? return false
-		if slot >= args.len() as i64 {
+		if slot < 0 || slot >= args.len() as i64 {
 			return false
 		}
 		let mut copy: String = self.copy_called(walk, node_key(func)) ?? ""
