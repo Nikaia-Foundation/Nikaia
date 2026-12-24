@@ -1,13 +1,22 @@
 exit 0
 "start": 39, "end": 54, "line": 3, "code": "a as i32 as i64"
 "start": 39, "end": 47, "line": 3, "code": "a as i32"
+"start": 39, "end": 54, "line": 3, "code": "a as i32 as i64"
+"start": 39, "end": 47, "line": 3, "code": "a as i32"
 exit 0
+"start": 39, "end": 61, "line": 3, "code": "a as i32 as u32 as i64"
+"start": 39, "end": 54, "line": 3, "code": "a as i32 as u32"
+"start": 39, "end": 47, "line": 3, "code": "a as i32"
 "start": 39, "end": 61, "line": 3, "code": "a as i32 as u32 as i64"
 "start": 39, "end": 54, "line": 3, "code": "a as i32 as u32"
 "start": 39, "end": 47, "line": 3, "code": "a as i32"
 exit 0
 "start": 39, "end": 65, "line": 3, "code": "a as i32 // first\n\t\tas i64"
 "start": 39, "end": 47, "line": 3, "code": "a as i32"
+"start": 39, "end": 65, "line": 3, "code": "a as i32 // first\n\t\tas i64"
+"start": 39, "end": 47, "line": 3, "code": "a as i32"
 exit 0
+"start": 42, "end": 57, "line": 3, "code": "a as i32 as i64"
+"start": 42, "end": 50, "line": 3, "code": "a as i32"
 "start": 42, "end": 57, "line": 3, "code": "a as i32 as i64"
 "start": 42, "end": 50, "line": 3, "code": "a as i32"
