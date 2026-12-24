@@ -36,7 +36,8 @@ pub comptime PROOFS_LONG_DIR: ref String = "nikaia.proofs.d"
 pub comptime PROOFS_LONG: i64 = 4096
 
 /// How many answers a thread without a book holds by their normal form
-/// (#1590): a key and an answer each (no proof), some megabytes in all.
+/// (#1590), and a worker's book of the cheap tier's (#3399): a key and an
+/// answer each (no proof), some megabytes in all.
 pub comptime PROOFS_ANSWERED: i64 = 65536
 
 /// How many normal forms a thread holds by the written question (#3030):
@@ -139,6 +140,22 @@ pub struct ProofsBook {
 	/// whose walks keep their traces, and the package's next build adopts
 	/// those walks with their questions read as not proved.
 	pub held: collections::BTreeSet[String]?,
+	/// **What the cheap tier came to, by the normal form's key** (ADR-prover-graph-v1
+	/// D7, #3399), a question it leaves open among them: an answer depends on
+	/// its question alone, so the workers of the next parallel pass read it
+	/// on their shelf instead of solving it again. Never written to the file.
+	/// Of a worker, only what is not on its shelf.
+	pub cheap: collections::BTreeMap[String, ProofsSearch],
+	/// **The key of each question a walk asked, by the SHA-256 of its text**
+	/// (#3399): two questions written alike have one normal form, so one
+	/// asked again, by this worker or in an earlier pass, is answered by
+	/// what its key came to, not normalised again. Held as `cheap` is.
+	pub named: collections::BTreeMap[String, String],
+	/// **Each entry this build checked, by its key** (D20): it holds of the
+	/// normal form its key names, so the same entry is not checked again.
+	/// One that refutes is left out: its values are read back by the names
+	/// of the question asked.
+	pub judged: collections::BTreeMap[String, ProofsSearch],
 }
 
 /// **The answers a worker's book reads beneath its own** (#4173).
@@ -146,6 +163,9 @@ pub struct ProofsShelf {
 	pub entries: collections::BTreeMap[String, ProofsEntry],
 	pub invariants: collections::BTreeMap[String, String],
 	pub traces: collections::BTreeSet[String],
+	pub cheap: collections::BTreeMap[String, ProofsSearch],
+	pub named: collections::BTreeMap[String, String],
+	pub judged: collections::BTreeMap[String, ProofsSearch],
 }
 
 /// A shelf with nothing on it.
@@ -154,6 +174,9 @@ fn proofs_shelf_empty() -> ProofsShelf {
 		entries: collections::BTreeMap(),
 		invariants: collections::BTreeMap(),
 		traces: collections::BTreeSet(),
+		cheap: collections::BTreeMap(),
+		named: collections::BTreeMap(),
+		judged: collections::BTreeMap(),
 	}
 }
 
@@ -227,6 +250,9 @@ pub fn proofs_book_empty() -> ProofsBook {
 		beneath: Shared(proofs_shelf_empty()),
 		dropped: collections::BTreeSet(),
 		held: null,
+		cheap: collections::BTreeMap(),
+		named: collections::BTreeMap(),
+		judged: collections::BTreeMap(),
 	}
 }
 
@@ -842,16 +868,116 @@ fn proofs_ask_as(
 		logic::sv_count("book.unrecorded")
 		return ProofsAsked::Unknown
 	}
+	let mut digest = String()
+	if normal == null && walk && t.book != null {
+		digest = hash::sha256_base85n(written.bytes().collect())
+		let again = proofs_named_again(t, written, digest)
+		if again != null {
+			logic::sv_count("book.named")
+			return again ?? ProofsAsked::Unknown
+		}
+	}
 	if normal == null {
 		logic::sv_count("book.normalised")
 	}
 	let held = normal ?? proofs_normal(arena, facts, goal)
+	if !digest.is_empty() {
+		proofs_named_keep(t, digest, held.key)
+	}
 	let asked = proofs_ask_normal(t, written, held.normal, held.key, walk, search)
 	if t.normals.len() >= PROOFS_NORMALS {
 		t.normals.clear()
 	}
 	t.normals.insert(written, held)
 	return asked
+}
+
+/// The key of the question whose text has the digest `digest`, kept
+/// (`ProofsBook.named`).
+fn proofs_named_keep(mut t: ProofsThread, digest: String, key: String) {
+	let mut book = t.book ?? return
+	if book.beneath.named.contains_key(digest) {
+		return
+	}
+	if book.named.len() >= PROOFS_ANSWERED {
+		book.named.clear()
+	}
+	book.named.insert(digest.clone(), key.clone())
+}
+
+/// **A walk's question whose text was asked before** (#3399), by the digest
+/// of its text (`ProofsBook.named`): what the book's entry for its key came
+/// to where that entry was checked, or what the cheap tier decided where
+/// the book holds none, marked in the trail as [`proofs_ask_normal`] marks
+/// it. A walk asks only whether a question is proved, so one the cheap tier
+/// refutes is not proved, without its model. Null, with nothing done, where
+/// neither is known, and where the question is open: its search needs the
+/// normal form.
+fn proofs_named_again(mut t: ProofsThread, written: String, digest: String) -> ProofsAsked? {
+	let mut key = String()
+	let mut entry: ProofsEntry? = null
+	let mut asked = ProofsAsked::Unknown
+	let mut decided = false
+	{
+		let book = t.book ?? return null
+		key = if book.named.contains_key(digest) {
+			(book.named.get(digest) ?? return null).clone()
+		} else {
+			(book.beneath.named.get(digest) ?? return null).clone()
+		}
+		entry = proofs_book_entry(book, key)
+		if entry == null {
+			let cheap = if book.cheap.contains_key(key) {
+				book.cheap.get(key) ?? return null
+			} else {
+				book.beneath.cheap.get(key) ?? return null
+			}
+			match cheap.asked {
+				ProofsAsked::Proved => { asked = ProofsAsked::Proved },
+				ProofsAsked::Refuted(_) => {},
+				else => return null,
+			}
+			decided = true
+		} else {
+			let judged = if book.judged.contains_key(key) {
+				book.judged.get(key) ?? return null
+			} else {
+				book.beneath.judged.get(key) ?? return null
+			}
+			let checked = judged.entry ?? return null
+			if checked != entry {
+				return null
+			}
+			asked = judged.asked.clone()
+		}
+	}
+	if decided {
+		t.trail.remove(written)
+		return asked
+	}
+	let held = entry ?? return null
+	t.trail.insert(written.clone(), key.clone())
+	t.known.insert(written.clone(), ProofsKnown { key: key, entry: held, asked: asked.clone() })
+	return asked
+}
+
+/// An entry checked for the normal form `key` names, kept
+/// (`ProofsBook.judged`).
+fn proofs_judged_keep(
+	mut t: ProofsThread,
+	key: String,
+	asked: ref ProofsAsked,
+	entry: ref ProofsEntry,
+) {
+	match asked {
+		ProofsAsked::Proved | ProofsAsked::Unknown => {}
+		else => return,
+	}
+	let mut book = t.book ?? return
+	book.judged.insert(
+		key.clone(),
+		ProofsSearch { asked: asked.clone(), entry: entry.clone() },
+	)
 }
 
 /// **A question asked unsearched that the book still holds no entry for**
@@ -967,6 +1093,7 @@ fn proofs_ask_normal(
 			)
 			proofs_dump(normal, asked)
 			proofs_remember(t, key, asked, recorded)
+			proofs_judged_keep(t, key, asked, held)
 			return asked
 		}
 	}
@@ -1051,28 +1178,41 @@ fn proofs_searched(
 /// **The cheap tier's answer to a question the book holds no entry for**,
 /// asked before any search (ADR-prover-graph-v1 D6): Fourier-Motzkin and the
 /// fast paths run whether a book is open or not, only the engine's search is
-/// gated by the book. Its decision is kept on this thread, not written into
-/// the book, which a walk reads only; none where it does not decide. It is
-/// kept apart from what a search found (`cheap ` before the key), so the
-/// answer depends on the question alone (D7), never on what this thread
-/// searched before.
+/// gated by the book. What it comes to is kept beside the book's entries,
+/// not among them (`ProofsBook.cheap`), so the answer depends on the question
+/// alone (D7), never on what this thread searched before; none where it does
+/// not decide, kept as well.
 fn proofs_cheap(
 	mut t: ProofsThread,
 	normal: ref logic::LgNormal,
 	key: String,
 ) -> ProofsAsked? {
-	let apart = f"cheap {key}"
-	let again = proofs_answered(t, normal, apart)
-	if again != null {
-		return again
+	let mut book = t.book ?? return null
+	if book.cheap.contains_key(key) {
+		return proofs_cheap_again(normal, book.cheap.get(key) ?? return null)
 	}
+	if book.beneath.cheap.contains_key(key) {
+		return proofs_cheap_again(normal, book.beneath.cheap.get(key) ?? return null)
+	}
+	logic::sv_count(f"book.cheap.solved {key}")
 	let found = proofs_solved(normal, true)
-	match found.asked {
-		ProofsAsked::Unknown => return null
-		else => {}
+	if book.cheap.len() >= PROOFS_ANSWERED {
+		book.cheap.clear()
 	}
-	proofs_remember(t, apart, found.asked, found.entry)
-	return found.asked
+	book.cheap.insert(key.clone(), proofs_kept(found.asked, found.entry))
+	return match found.asked {
+		ProofsAsked::Unknown => null,
+		else => found.asked.clone(),
+	}
+}
+
+/// A kept answer of the cheap tier for `normal`: none where it left the
+/// question open.
+fn proofs_cheap_again(normal: ref logic::LgNormal, held: ref ProofsSearch) -> ProofsAsked? {
+	return match held.asked {
+		ProofsAsked::Unknown => null,
+		else => proofs_again(normal, held),
+	}
 }
 
 /// **What this thread found of the normal form `key`**, for `normal`
@@ -1098,11 +1238,16 @@ fn proofs_remember(
 	if t.answered.len() >= PROOFS_ANSWERED {
 		t.answered.clear()
 	}
+	t.answered.insert(key.clone(), proofs_kept(asked, entry))
+}
+
+/// An answer as it is kept: of an entry only values that refute it.
+fn proofs_kept(asked: ref ProofsAsked, entry: ref ProofsEntry?) -> ProofsSearch {
 	let kept = match asked {
 		ProofsAsked::Refuted(_) => entry?.clone(),
 		else => null,
 	}
-	t.answered.insert(key.clone(), ProofsSearch { asked: asked.clone(), entry: kept })
+	return ProofsSearch { asked: asked.clone(), entry: kept }
 }
 
 /// **What a search of the same normal form came to, for `normal`** (#1590):
@@ -1798,6 +1943,18 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 			traces.insert(trace.clone())
 		}
 	}
+	let mut cheap = book.beneath.cheap.clone()
+	for (key, answer) in book.cheap.iter() {
+		cheap.insert(key.clone(), answer.clone())
+	}
+	let mut named = book.beneath.named.clone()
+	for (digest, key) in book.named.iter() {
+		named.insert(digest.clone(), key.clone())
+	}
+	let mut judged = book.beneath.judged.clone()
+	for (key, answer) in book.judged.iter() {
+		judged.insert(key.clone(), answer.clone())
+	}
 	return ProofsBook {
 		entries: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
@@ -1811,9 +1968,19 @@ pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
 		traced: collections::BTreeSet(),
 		search_unproved: book.search_unproved,
 		missed: collections::BTreeSet(),
-		beneath: Shared(ProofsShelf { entries: entries, invariants: invariants, traces: traces }),
+		beneath: Shared(ProofsShelf {
+			entries: entries,
+			invariants: invariants,
+			traces: traces,
+			cheap: cheap,
+			named: named,
+			judged: judged,
+		}),
 		dropped: collections::BTreeSet(),
 		held: null,
+		cheap: collections::BTreeMap(),
+		named: collections::BTreeMap(),
+		judged: collections::BTreeMap(),
 	}
 }
 
@@ -1885,6 +2052,15 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	}
 	for trace in part.traced.iter() {
 		into.traced.insert(trace.clone())
+	}
+	for (key, answer) in part.cheap.iter() {
+		into.cheap.insert(key.clone(), answer.clone())
+	}
+	for (digest, key) in part.named.iter() {
+		into.named.insert(digest.clone(), key.clone())
+	}
+	for (key, answer) in part.judged.iter() {
+		into.judged.insert(key.clone(), answer.clone())
 	}
 }
 

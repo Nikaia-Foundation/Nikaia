@@ -1,0 +1,95 @@
+// #3399, ADR-prover-graph-v1 D6, D7: what the cheap tier comes to depends on
+// the question alone, so a build that walks a body in several passes (the
+// returns found, the fields' rules, the proof) solves each question once and
+// hands its answer to the next pass, whichever thread asks it. Before, each
+// pass's worker started with nothing and solved it again: 40 % of the
+// instructions of `packages/logic`'s bounds proofs. `NIKAIA_BOUNDS_COUNT`
+// writes a line `book.cheap.solved KEY` for each question solved; two
+// workers of one pass may each solve one, so the package has one file.
+use std::collections
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+comptime PROGRAM: ref String = "struct Ring {
+	items: Vec[i64],
+	at: i64,
+}
+
+impl Ring {
+	fn next(ref mut self) -> i64 {
+		if self.at + 1 < self.items.len() {
+			self.at += 1
+		} else {
+			self.at = 0
+		}
+		return self.at
+	}
+
+	fn sum(ref self) -> i64 {
+		let mut out = 0
+		for k in 0..<self.items.len() {
+			if k + 1 < self.items.len() {
+				out = out.wrapping_add(self.items[k + 1])
+			}
+		}
+		return out
+	}
+}
+
+fn place(xs: ref Vec[i64], want: i64) -> i64 {
+	let mut lo = 0
+	let mut hi = xs.len()
+	while lo < hi {
+		let mid = lo + (hi - lo) / 2
+		if xs[mid] < want {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
+fn main() throws {
+	let mut ring = Ring { items: [3, 5, 8], at: 0 }
+	println(ring.next())
+	println(ring.sum())
+	println(place(ring.items, 5))
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [
+		("RUST_BACKTRACE", "0"),
+		("NIKAIA_FRESH_WALKS", "1"),
+		("NIKAIA_BOUNDS_COUNT", "1"),
+		("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text()),
+	]
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"once\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, PROGRAM)
+	let built = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env).run()
+	println(f"built: {built.code}")
+	let mut solved: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut again = 0
+	for line in built.stderr.lines() {
+		let key = line.strip_prefix("nikaia-count book.cheap.solved ") ?? continue
+		if !solved.insert(key.clone()) {
+			again += 1
+		}
+	}
+	println(f"questions the cheap tier solved: {if solved.len() > 0 { "some" } else { "none" }}, solved again: {again}")
+}
