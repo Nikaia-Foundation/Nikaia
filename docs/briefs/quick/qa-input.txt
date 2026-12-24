@@ -1,0 +1,57 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/quick/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: overflow 1007 (ledger 1005)
+  view_changes.nika overflow 2 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+2e096221a8 A part that copies is read before its root is lent mut, one that moves is NK2305
+605ada1a93 A cut by a counter nothing typed takes a method
+eeeb94597a A let mut over a cut of bytes owns the Bytes it keeps
+0e56861c9a An extend with a whole Bytes copies its bytes, into a list and into a set
+f95f06a897 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+91bce85500 A lambda a `let` binds writes its parameters as the `fn` type it is handed to does
+2667e63d8f Pin that fmt keeps a repetition bound whole; D35 covers the arms of an `if`
+088e103d84 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2bf9e1d8ae Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a6a4ba7886 `cloned()` over a lent list of `T?` hands owned values
+ee1aca1789 `collect()` of plain items builds the `C[T]` a declared `C[T]?` names
+8c0610f444 test: plain items collected into a declared `C[T]?`, as a known defect
+9eef7d2f47 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c099260d89 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a17591d16d ledgers: regenerate for the tree under test
+584b0b93ed Re-lower the quick lane on red/next
+df8e5e0c20 Test: drive_cleanup prints drive.nika's error output when it exits 101
+01a88429c2 A literal chosen by `if` for a `String?` is pinned by a test; NK2302's help is a plain `if` again
+8a18965c49 Re-lower the quick lane on red/next; the tests expect the full paths of AsRef and Sized
+9fb630d123 A refusal with no position is shown as its message, not a panic
+c340865a71 ADR-collections-v4 D35: plain items collected into a `C[T]?` build the `C[T]`
+ff64ee49da A value with a part taken out is not bound again
+53c37cfb89 `x = xs.iter().collect()` builds the set, map or text its place holds
+f8b627d4a0 The unrolling report is merged in Nikaia, and a test pins BTreeMap.extend's later value
+5b9a6b9f27 Guards for the unproved overflow and index checks the tuple, list and view changes added
+5487485cdc The codegen-units manifest test moves into manifest.nika
+8d37d3af92 A list of tuples with a null part holds that part as a T?
+f58eb4187f A local list of views handed to a call that only reads it is not kept
+70b2ee8400 Test: the Rust-names test loops with 0..<3, the exclusive range spelling
+d127dbe771 Test: a par_fold grammar that writes same_line runs over text and Bytes, in pieces and whole, with and without a words: table
+4b0ab59e45 Emitter: Rust's own names are written by their full path, so a program's Fn, AsRef, Full, HashMap or Iterator is its type
+585d64f501 Text looks up an fs::Path key in a map, a set and a list, and a path is a key of an ordered set (ADR-319 D2, D9)
+9e2436f1f7 A collection refuses text inside a tuple or a list where its element holds an fs::Path, and a path where it holds text (NK1102)
+86fcc38ea5 A ?? over an open number takes a block that leaves, or another open number, as its fallback
+9b60b71956 A get past a jump over a list of untyped literals hands back the element, compared or bound
+a34fc4128d std: scalar::is_ascii_alphabetic and is_ascii_alphanumeric; the symbol prefix's check moves into Nikaia
+
+Briefs and reports of this batch (docs/briefs/quick/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/quick/issue-4744.md
+/home/user/Nikaia/docs/briefs/quick/issue-4744.md.report.md
+/home/user/Nikaia/docs/briefs/quick/issue-4745.md
+/home/user/Nikaia/docs/briefs/quick/issue-4745.md.report.md
