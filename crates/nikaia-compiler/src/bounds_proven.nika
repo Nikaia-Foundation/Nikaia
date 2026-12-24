@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "35.0"
+pub comptime WALK_VERSION: ref String = "35.1"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -97,6 +97,16 @@ pub fn bounds_walks_read(afresh: bool, kani: bool, locked: bool, unproved: bool)
 		return true
 	}
 	return !locked && !bounds_walks_set("CI") && !bounds_walks_set(WORK_LOG)
+}
+
+/// **Whether `lower-std` may take a walk kept under its own walker** (D19 as
+/// amended on 2026-12-23, `walker_digest.nika`, #4715): not where any other
+/// run walks afresh, `CI` and the counted runs among them.
+pub fn bounds_walks_own(kani: bool, locked: bool, unproved: bool) -> bool {
+	if kani || locked || unproved || bounds_walks_set("CI") || bounds_walks_set(WORK_LOG) {
+		return false
+	}
+	return !bounds_walks_set("NIKAIA_FRESH_WALKS") && !bounds_walks_set("NIKAIA_PROVER_COUNTS")
 }
 
 /// **Whether a kept walk's record must agree with the open book** (D19):

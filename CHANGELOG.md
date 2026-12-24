@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1803] — 2026-12-24
+
+**lower-std keeps every file's walk under its walker's digest (#4715)**
+- `nikaia lower-std` keeps each file's bounds walk under a digest of the walker that made it, so a repeated pass with an unchanged walker takes every walk instead of making it again (ADR-prover-loops-v1 D19); with the lowering cache bypassed 197 s instead of 517 s
+
 ## [0.0.1802] — 2026-12-24
 
 **Builders' changes (#4534, #4601, #4651, #4758, #3846, #4719, #4717, #4718, #4600, #4685, #4686, #4714, #4720, #4721, #947, #3120, #4702, #2623, #1172, #4703, #3835, #4084, #4376, #1119, #4736, #4597, #1116, #4313, #3836, #4626, #924, #4689, #1173, #1222, #4687, #3674, #4375, #4620, #4377, #4618, #4693, #4617, #3583, #4637, #4638, #4639, #4640)**
