@@ -457,7 +457,9 @@ impl CheckState {
 		}
 		let root = self.rooted_at(world, element) ?? return null
 		// A lent list's element is `NK1131`'s already (#738), but for a `??`.
-		if !to_a_fallback && (root == "self" || self.lent_here(root)) {
+		if !to_a_fallback
+			&& self.ended_binding_read(element) == null
+			&& (root == "self" || self.lent_here(root)) {
 			return null
 		}
 		let element_read = f"{list}[{at}]"

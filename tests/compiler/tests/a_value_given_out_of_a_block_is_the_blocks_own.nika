@@ -1,0 +1,105 @@
+// #4806: what a block, an `if` or a `match` arm gives out is read before its
+// names end. A name of its own is not the outer variable of the same name,
+// whatever takes the value: the outer one is neither handed over nor missing
+// a part, and may be read, taken again in a loop, or be `immutable`.
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn sum(t: Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => { return 0 }
+		Tree::Node(l, v, r) => { return sum(l) + v + sum(r) }
+	}
+}
+
+fn tree(v: i64) -> Tree sync {
+	return Tree::Node(Tree::Leaf, v, Tree::Leaf)
+}
+
+struct Held {
+	t: Tree,
+	k: i64,
+}
+
+struct Lists {
+	t: Vec[i64],
+}
+
+fn chosen(n: i64) -> Tree sync {
+	return Tree::Node(if n > 1 {
+		let n = tree(5)
+		n
+	} else {
+		let n = Tree::Leaf
+		n
+	}, n, Tree::Leaf)
+}
+
+fn matched(n: i64, some: bool) -> Tree sync {
+	let t = if some { Tree::Node(tree(9), 1, Tree::Leaf) } else { Tree::Leaf }
+	return Tree::Node(match t {
+		Tree::Node(n, _, _) => n,
+		Tree::Leaf => {
+			let n = tree(6)
+			n
+		},
+	}, n, Tree::Leaf)
+}
+
+// The part is the inner `n`'s, so the caller's `n` stays whole.
+fn part_of_its_own(mut n: Lists) -> (Vec[i64], i64) {
+	return ({
+		let n = Lists { t: [1, 2, 3] }
+		n.t
+	}, n.t.len())
+}
+
+fn main() throws {
+	let n = 3
+	let (a, b) = ({
+		let n = tree(4)
+		n
+	}, n)
+	println(f"tuple {sum(a)} {b}")
+
+	let list = [{
+		let n = tree(7)
+		n
+	}, tree(n)]
+	println(f"list {sum(list[0])} {sum(list[1])} {n}")
+
+	println(f"if {sum(chosen(2))} {sum(chosen(1))}")
+	println(f"match {sum(matched(2, true))} {sum(matched(2, false))}")
+
+	let held = Held { t: {
+		let n = tree(8)
+		n
+	}, k: n }
+	println(f"struct {sum(held.t)} {held.k}")
+
+	let outer = tree(1)
+	let mut pushed: Vec[Tree] = []
+	let mut last = Tree::Leaf
+	for i in 0..2 {
+		pushed.push({
+			let outer = tree(i)
+			outer
+		})
+		last = {
+			let outer = tree(i + 10)
+			outer
+		}
+	}
+	println(f"loop {sum(pushed[1])} {sum(last)} {sum(outer)}")
+
+	immutable fixed = tree(2)
+	let pair = ({
+		let fixed = tree(12)
+		fixed
+	}, sum(fixed))
+	println(f"immutable {sum(pair.0)} {pair.1}")
+
+	let mut lists = Lists { t: [1, 2] }
+	let got = part_of_its_own(lists)
+	println(f"part {got.0.len()} {got.1} {lists.t.len()}")
+}
