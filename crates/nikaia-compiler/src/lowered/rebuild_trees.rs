@@ -674,7 +674,8 @@ pub(crate) fn rebuild_fill(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
         }
     }
     let whole = visited_in_expr(exit); #[allow(unused_mut, clippy::redundant_locals)] let mut open = open;
-    for slot in open {
+    for slot in open.iter() {
+        let slot = *slot;
         if filled.contains(&node_key(slot)) { continue; }
         let within = visited_in_expr(slot);
         slots.reserve(parts.iter().size_hint().0); for part in parts.iter() {

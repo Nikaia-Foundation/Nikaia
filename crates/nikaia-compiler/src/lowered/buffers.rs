@@ -2007,7 +2007,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
                 }
             }
             if names.len() == 1 {
-                let held = struct_made(value, ask, &mut *unaliased, &walk);
+                let held = nikaia_std::index::or_maybe(struct_made(value, ask, &mut *unaliased, &walk), || structs_listed(value, (ty).as_ref(), ask, &mut *unaliased, &walk));
                 if held.is_some() {
                     let no_callee: String = String::from("");
                     let id = (at, no_callee);
@@ -2307,8 +2307,25 @@ pub(crate) fn struct_answered_by(named: &str, ask: &BufferAsk<'_, '_, '_, '_, '_
         _ => return None,
     };
     let found = match *nikaia_std::index::get(&ask.own.types, &name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, &name) { Some(__nikaia_value) => __nikaia_value, None => return None } };
-    for field in found.fields.iter() { if text_of_a_field(&field.ty).is_some() { return Some(name); } }
+    if owns_text_inside(found, ask, 4) { return Some(name); }
     None
+}
+
+pub(crate) fn owns_text_inside(held: &TypeContract, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, depth: i64) -> bool {
+    for field in held.fields.iter() {
+        if text_of_a_field(&field.ty).is_some() { return true; }
+        if depth == 0 { continue; }
+        match &field.ty {
+            Ty::Named { name, args, view } => {
+                let view = *view;
+                if view || !args.is_empty() { continue; }
+                let inner = match *nikaia_std::index::get(&ask.own.types, name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+                if owns_text_inside(inner, ask, unsafe { nikaia_std::proven::sub::<i64>(depth, 1) }) { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn std_chain_type(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String) -> Option<String> {
@@ -2357,6 +2374,25 @@ pub(crate) fn struct_made(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, 
     }
 }
 
+pub(crate) fn structs_listed(value: &Expr, ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Option<String> {
+    let items = match value {
+        Expr::ListLit { items, .. } => items,
+        _ => return None,
+    };
+    if !items.is_empty() {
+        let item = match struct_made(unsafe { nikaia_std::proven::read(&items, (0) as usize) }, ask, &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(format!("Vec[{}]", item));
+    }
+    let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if declared.is_view || declared.is_nullable || declared.generics.len() != 1 || ask.names.resolve(declared.name) != "Vec" { return None; }
+    let element = unsafe { nikaia_std::proven::read(&declared.generics, (0) as usize) };
+    if element.is_view || element.is_nullable || element.is_tuple || !element.generics.is_empty() { return None; }
+    let item = ask.names.resolve(element.name);
+    let found = match *nikaia_std::index::get(&ask.own.types, item) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if a_struct_of_views(&Ty::Named { name: nikaia_std::block::Text::from(item.to_string()), args: vec![], view: false }, ask) || !owns_text_inside(found, ask, 4) { return None; }
+    Some(format!("Vec[{}]", item))
+}
+
 pub(crate) fn struct_made_here(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
     let name = match value {
         Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
@@ -2365,7 +2401,7 @@ pub(crate) fn struct_made_here(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_,
     let result = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false };
     if a_struct_of_views(&result, ask) { return None; }
     let found = match *nikaia_std::index::get(&ask.own.types, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for field in found.fields.iter() { if text_of_a_field(&field.ty).is_some() { return Some(name); } }
+    if owns_text_inside(found, ask, 4) { return Some(name); }
     None
 }
 
@@ -3403,8 +3439,21 @@ pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         let owner = receiver_written_type(receiver, ask, &walk);
         keeping_method_key(ask.own, ask.own_methods, (walk.target).as_deref(), on_self, &method, (owner).as_deref())
     };
-    if keeping.is_some() { add_all(&call_source(nikaia_std::index::or(keeping.as_deref(), || ""), walk), &mut out); }
-    if !on_std && args.len() > 1 { stored_method_arguments(receiver, &method, args, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
+    if keeping.is_some() {
+        let source = call_source(&nikaia_std::index::or(match keeping.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()), walk);
+        match *nikaia_std::index::get(&ask.own.functions, &(nikaia_std::index::or(match keeping.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()))) {
+            Some(contract) => { flow_into_kept(contract, &source, Some(receiver), args, ask, walk); },
+            None => { },
+        }
+        add_all(&source, &mut out);
+    }
+    if !on_std && !args.is_empty() { stored_method_arguments(receiver, &method, args, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
     if hands_back_its_own(&method) || method == "clone" && (clones_text(receiver, ask, &walk) || answers_text(receiver, ask, &mut &mut *unaliased)) || keeping.is_none() && !on_std && owned_by_every_method(ask.own, ask.own_methods, &method) {
         for arg in args.iter() { origins_of(arg, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
         origins_of(receiver, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
@@ -3485,7 +3534,7 @@ pub(crate) fn stored_method_arguments(receiver: &Expr, method: &str, args: &[Exp
     }
     for key in keys.iter() {
         let contract = match *nikaia_std::index::get(&ask.own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        stored_arguments(contract, method, 1, args, &each, ask, &mut &mut *unaliased, walk);
+        stored_arguments(contract, method, Some(receiver), args, &each, ask, &mut &mut *unaliased, walk);
     }
 }
 
@@ -3675,16 +3724,24 @@ pub(crate) fn borrowed_positions(named: &str, ask: &BufferAsk<'_, '_, '_, '_, '_
     out
 }
 
+pub(crate) fn flow_into_kept(contract: &FnContract, source: &collections::BTreeSet<(i64, String)>, receiver: Option<&Expr>, args: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut BufferWalk) {
+    let first: i64 = if receiver.is_none() { 0 } else { 1 };
+    for held in contract.views.iter() {
+        if held.state != State::Tethered || held.position == RESULT_POSITION { continue; }
+        let at = parameter_index(contract, &held.position);
+        if at < 0 || unsafe { nikaia_std::proven::sub::<i64>(at, first) } >= args.len() as i64 { continue; }
+        let filled = if at < first { root_of(ask.names, match receiver { Some(__nikaia_value) => __nikaia_value, None => continue }) } else { root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(at, first)) as usize) }) };
+        flow_into(&match match filled.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue }, &source.copy_owned(), walk);
+    }
+}
+
 pub(crate) fn answered_by(contract: &FnContract, named: &str, args: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<(i64, String)>, walk: &mut BufferWalk) -> bool {
     if takes_a_keep(contract) {
         let source = call_source(named, walk);
-        for held in contract.views.iter() {
-            if held.state != State::Tethered || held.position == RESULT_POSITION { continue; }
-            let at = parameter_index(contract, &held.position);
-            if at < 0 || at >= args.len() as i64 { continue; }
-            let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            flow_into(&root, &source.copy_owned(), walk);
-        }
+        flow_into_kept(contract, &source, None, args, ask, walk);
         for held in contract.views.iter() {
             if held.position == RESULT_POSITION && held.state == State::Tethered {
                 add_all(&source, out);
@@ -3717,7 +3774,7 @@ pub(crate) fn holds_a_struct_of_views(ty: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn made_arguments(contract: &FnContract, named: &str, args: &[Expr], each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, out: &mut collections::BTreeSet<(i64, String)>, walk: &mut BufferWalk) {
-    stored_arguments(contract, named, 0, args, each, ask, &mut *unaliased, walk);
+    stored_arguments(contract, named, None, args, each, ask, &mut *unaliased, walk);
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     let views = a_result_of_views(result, ask);
@@ -3749,28 +3806,36 @@ pub(crate) fn a_grammar_entry_input(contract: &FnContract) -> bool {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn stored_arguments(contract: &FnContract, named: &str, first: i64, args: &[Expr], each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
+pub(crate) fn stored_arguments(contract: &FnContract, named: &str, receiver: Option<&Expr>, args: &[Expr], each: &[collections::BTreeSet<(i64, String)>], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
     let copying: Vec<&Ledger> = vec![ask.own, ask.library];
+    let first: i64 = if receiver.is_none() { 0 } else { 1 };
     for entry in contract.stores.iter() {
         let parts = entry.split(':').collect::<Vec<_>>();
         if parts.len() != 2 { continue; }
         let held = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
         let given = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
-        if first < 0 || held < first || given < first { continue; }
+        if held < 0 || given < first { continue; }
         let place = unsafe { nikaia_std::proven::sub::<i64>(held, first) };
         let k = unsafe { nikaia_std::proven::sub::<i64>(given, first) };
         if place == k || place >= args.len() as i64 || k >= args.len() as i64 { continue; }
+        let filled = if place < 0 { root_of(ask.names, match receiver { Some(__nikaia_value) => __nikaia_value, None => continue }) } else { root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) };
         let lent = if first == 0 { lends_in(contract, k, &copying) } else { lends_in_own(contract, given, &copying) };
         if !lent { continue; }
         if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) {
             if k < each.len() as i64 {
-                let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let root = match match filled.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 flow_into(&root, &(*unsafe { nikaia_std::proven::read(&each, (k) as usize) }).copy_owned(), walk);
             }
             continue;
         }
         if buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
-        let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (place) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let root = match match filled.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
         let id = (walk.statement, format!("{}#{}", named, k));
         if !walk.sources.contains_key(&id) {
             let source = Source::Argument { at: walk.statement, callee: nikaia_std::block::Text::from(named.to_string()), index: k, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };

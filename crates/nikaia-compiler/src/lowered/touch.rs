@@ -609,9 +609,9 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
     }
     if check_visit_has_holes(expr) {
         let holes = holes_of(expr);
-        for hole in holes {
-            for inner in check_visit_preorder(&hole) { door_at(inner, names, &mut &mut *holes_of, doors); }
-            for block in check_visit_expr_blocks(&hole) { doors_in_block(block, names, &mut &mut *holes_of, doors); }
+        for hole in holes.iter() {
+            for inner in check_visit_preorder(hole) { door_at(inner, names, &mut &mut *holes_of, doors); }
+            for block in check_visit_expr_blocks(hole) { doors_in_block(block, names, &mut &mut *holes_of, doors); }
         }
     }
 }

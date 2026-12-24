@@ -76,6 +76,15 @@ pub struct KeepsBody {
 	/// only where the struct leaves. The ledger's walk keeps it at the
 	/// literal: there the column also says the Rust takes the value whole.
 	pub literals_lend: bool,
+	/// **The declared type of each `mut` parameter**, its arguments with it:
+	/// what a list or a map of views is given is viewed there, not kept
+	/// (ADR-views-v5 D32, `keeps_lent_into_views_held`, #3891).
+	pub filled: collections::BTreeMap[String, Ty],
+	/// **What is a view only because no more than literals flow there**
+	/// (ADR-text-representation-v2 D29): the parameters, and the fields of the
+	/// file's structs as `Log.lines`. Written `String`, each owns by its
+	/// declaration, so what is stored there is kept (ADR-views-v5 D2).
+	pub lasting: collections::BTreeSet[String],
 	/// **The file the body is in**, for the types of the variant parts an
 	/// arm binds (#3716): handing on one that copies takes nothing.
 	pub view: ref ParsedView,
@@ -264,6 +273,10 @@ fn keeps_without(context: ref KeepsBody, hidden: collections::BTreeSet[String]) 
 			!hidden.contains(name)
 		}).cloned().collect(),
 		literals_lend: context.literals_lend,
+		filled: context.filled.iter().filter(fn(each) { !hidden.contains(each.0) }).map(fn(each) {
+			(each.0.clone(), each.1.clone())
+		}).collect(),
+		lasting: context.lasting.clone(),
 		view: context.view,
 	}
 }
@@ -707,51 +720,159 @@ fn keeps_a_list_of_views(ty: ref Type?, interner: ref winnow_grammar::InternerCo
 		&& interner.resolve(declared.name) == "Vec"
 }
 
-// **A parameter pushed into a local list of views is lent there**
+// **What a list or a map of views is given is lent there**
 // (ADR-text-representation-v2 D2, ADR-views-v5 D2, #3283): `v.push(s)` into
 // `let mut v: Vec[ref String]` puts the view `s` is into the list, as
 // `let t: Vec[ref String] = [s]` does (`keeps_lent_into_declared`); the
-// list's views end with it.
-fn keeps_lent_into_a_list_of_views(
+// list's views end with it. **So does a `mut` parameter's, or a field's of
+// one** (ADR-views-v5 D32, #3891): a view of another parameter stored there
+// leaves that parameter lent, the caller's for as long as the list lives. A
+// field of a parameter is a view of it as the parameter itself is, and so is
+// what a `let` bound to one. **A struct literal pushed into a `mut`
+// parameter's list lends into its view fields**: `out.push(Event { value:
+// n.raw })`.
+fn keeps_lent_into_views_held(
 	receiver: ref Expr,
 	method: String,
 	at: i64,
 	arg: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
 	walk: ref KeepsWalk,
 ) -> bool {
-	let list = match receiver {
-		Expr::Variable(ident, _) => interner.resolve(ident),
+	let local_list = match receiver {
+		Expr::Variable(ident, _) => walk.view_lists.contains(interner.resolve(ident)),
+		else => false,
+	}
+	if local_list {
+		return ((method == "push" && at == 0) || (method == "insert" && at == 1))
+			&& keeps_only_views_lendable(arg, interner, context, own, library, walk)
+	}
+	let slot = match keeps_filled_type(receiver, interner, context, own, library, walk) {
+		Ty::Named { name, args, .. } => keeps_slot_taken_at(name, args, method, at)
+			?? return false,
 		else => return false,
 	}
-	if !walk.view_lists.contains(list) {
-		return false
-	}
-	if !((method == "push" && at == 0) || (method == "insert" && at == 1)) {
-		return false
+	if slot.is_a_view() {
+		return keeps_only_views_lendable(arg, interner, context, own, library, walk)
 	}
 	return match arg {
-		Expr::Variable(ident, _) => {
-			let name = interner.resolve(ident)
-			name != "self" && keeps_lendable(name, context)
+		Expr::StructLit { name, fields, .. } => {
+			let of = interner.resolve(name)
+			fields.iter().all(fn(field) {
+				let shorthand = Expr::Variable(field.name, fresh_id())
+				let value = match field.value {
+					null => ref shorthand,
+					given => given,
+				}
+				if keeps_a_view_field(of, interner.resolve(field.name), own) {
+					keeps_only_views_lendable(value, interner, context, own, library, walk)
+				} else {
+					keeps_handed(value, interner, context, own, library, walk).is_empty()
+				}
+			})
 		},
 		else => false,
 	}
+}
+
+// Whether what `value` is a part or a view of may stay lent where it is stored
+// as a view: parameters other than the receiver. A cut of a `Bytes` is counted
+// on its owner instead (ADR-373 D4).
+fn keeps_only_views_lendable(
+	value: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	walk: ref KeepsWalk,
+) -> bool {
+	return kept_cut_of_bytes(value, interner, context) == null
+		&& keeps_handed(value, interner, context, own, library, walk).iter().all(fn(name) {
+			keeps_lendable(name, context) && !context.lasting.contains(name)
+		})
+}
+
+// The type of a `mut` parameter, or of the field a method is called on.
+fn keeps_filled_type(
+	receiver: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	walk: ref KeepsWalk,
+) -> Ty {
+	return match receiver {
+		Expr::Variable(ident, _) => {
+			let name = interner.resolve(ident)
+			if context.lasting.contains(name) {
+				return Ty::Unknown
+			}
+			context.filled[name]?.clone() ?? Ty::Unknown
+		},
+		Expr::Field { base, name, .. } => {
+			match keeps_place_type(base, interner, context, own, library, walk.parts) {
+				Ty::Named { name: of, .. } => if context.lasting.contains(
+					f"{of}.{interner.resolve(name)}",
+				) {
+					return Ty::Unknown
+				},
+				else => {},
+			}
+			keeps_place_type(receiver, interner, context, own, library, walk.parts)
+		},
+		else => Ty::Unknown,
+	}
+}
+
+// The type `method` of the collection `name[args]` stores its argument `at` as:
+// the item of a `Vec`, the key or the value of a map, the item of a set.
+fn keeps_slot_taken_at(name: String, args: ref Vec[Ty], method: String, at: i64) -> Ty? {
+	let slot = match type_last_segment(name) {
+		"Vec" => if (method == "push" && at == 0) || (method == "insert" && at == 1) { 0 } else {
+			return null
+		},
+		"HashMap" | "BTreeMap" | "HashSet" | "BTreeSet" => if method == "insert" { at } else {
+			return null
+		},
+		else => return null,
+	}
+	return args.get(slot)?.clone()
 }
 
 // **A local list of views is a `Vec`** (#4476): `context.types` knows the
 // parameters' types only, so without this `out.push(s)` of
 // `let mut out: Vec[ref String]` had every method named `push` of the
 // package as a candidate, and the list could not lend `s`
-// (`keeps_lent_into_a_list_of_views`).
+// (`keeps_lent_into_views_held`). **A field's list or map is one too**
+// (#3891), by its declared type.
 fn keeps_list_of_views_owner(
 	receiver: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
 	walk: ref KeepsWalk,
 ) -> String? {
 	return match receiver {
 		Expr::Variable(ident, _) if walk.view_lists.contains(interner.resolve(ident)) => "Vec",
+		Expr::Field { .. } => match keeps_place_type(
+			receiver,
+			interner,
+			context,
+			own,
+			library,
+			walk.parts,
+		) {
+			Ty::Named { name, args, .. } => if args.iter().any(fn(one) { one.is_a_view() }) {
+				name.clone()
+			} else {
+				null
+			},
+			else => null,
+		},
 		else => null,
 	}
 }
@@ -2301,7 +2422,7 @@ fn keep_method_arguments(
 		return
 	}
 	let owner = keeps_owner_of(receiver, method, interner, context, own, library)
-		?? keeps_list_of_views_owner(receiver, interner, walk)
+		?? keeps_list_of_views_owner(receiver, interner, context, own, library, walk)
 	let ours = candidate_keys(own, context.own_methods, method, owner, args.len())
 	for k in 0..<args.len() {
 		// **A cut handed to `extend` is copied, not kept** (#3072): its
@@ -2315,13 +2436,15 @@ fn keep_method_arguments(
 			continue
 		}
 		if ours.len() == 0
-			&& keeps_lent_into_a_list_of_views(
+			&& keeps_lent_into_views_held(
 				receiver,
 				method,
 				k,
 				args[k],
 				interner,
 				context,
+				own,
+				library,
 				walk,
 			) {
 				continue
@@ -5472,6 +5595,10 @@ fn keeps_uses_walked(
 					view.text(a.name)
 				}).collect(),
 				literals_lend: literals_lend,
+				lasting: keeps_lasting(view, args),
+				filled: args.iter().filter(fn(a) { a.mutable }).map(fn(a) {
+					(view.text(a.name), written_ty(view.words, view.aliases, a.ty))
+				}).collect(),
 				view: view,
 			}
 			let uses = uses_in(body, view.words, holes_of, context, ledger, library)
@@ -5525,6 +5652,30 @@ fn keeps_uses_walked(
 			return null
 		},
 	}
+}
+
+/// The parameters `args` and the fields of the file's structs whose text, or
+/// whose items' text, is a view because only literals flow there
+/// (`KeepsBody::lasting`).
+fn keeps_lasting(view: ref ParsedView, args: ref Vec[FnArg]) -> collections::BTreeSet[String] {
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		if keeps_a_lasting_type(arg.ty) {
+			found.insert(view.text(arg.name))
+		}
+	}
+	for held in fields_held(view.words, view.items) {
+		for (field, ty) in held.fields {
+			if keeps_a_lasting_type(ty) {
+				found.insert(f"{view.text(held.name)}.{field}")
+			}
+		}
+	}
+	return found
+}
+
+fn keeps_a_lasting_type(ty: ref Type) -> bool {
+	return ty.lasting || ty.generics.iter().any(fn(each) { keeps_a_lasting_type(each) })
 }
 
 /// Whether a declared result is a number, a `bool` or a `char`, alone or

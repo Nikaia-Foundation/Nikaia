@@ -3486,6 +3486,7 @@ fn let_statement(
 			// struct moved or a field of another type taken is no view of it.
 			if names.len() == 1 {
 				let held = struct_made(value, ask, unaliased, walk)
+					?? structs_listed(value, ty, ask, unaliased, walk)
 				if held != null {
 					let no_callee: String = ""
 					let id = (at, no_callee)
@@ -3977,12 +3978,37 @@ fn struct_answered_by(named: String, ask: ref BufferAsk) -> String? {
 		else => return null,
 	}
 	let found = ask.own.types[name] ?? ask.library.types[name] ?? return null
-	for field in found.fields {
-		if text_of_a_field(field.ty) != null {
-			return name
-		}
+	if owns_text_inside(found, ask, 4) {
+		return name
 	}
 	return null
+}
+
+// Whether a struct holds text of its own, in a field or in a struct a field
+// holds (#3891): `Deep { arm: Arm { name } }` owns the text `deep.arm.name`
+// is a view of. `depth` structs deep, so a recursive type ends.
+fn owns_text_inside(held: ref TypeContract, ask: ref BufferAsk, depth: i64) -> bool {
+	for field in held.fields {
+		if text_of_a_field(field.ty) != null {
+			return true
+		}
+		if depth == 0 {
+			continue
+		}
+		match field.ty {
+			Ty::Named { name, args, view } => {
+				if view || !args.is_empty() {
+					continue
+				}
+				let inner = ask.own.types[name] ?? ask.library.types[name] ?? continue
+				if owns_text_inside(inner, ask, depth - 1) {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 // The type a call of `std`, or a chain of `std` methods on one, hands back,
@@ -4046,6 +4072,45 @@ fn struct_made(
 	}
 }
 
+// **A list this frame makes of structs that hold text of their own** (#3891):
+// `let xs = [arm("x")]`, or `[]` declared `Vec[Arm]`, owns their text as one
+// such struct does, so what is filled with views of it keeps the list. Named
+// by its type, `Vec[Arm]`.
+fn structs_listed(
+	value: ref Expr,
+	ty: ref Type?,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	let items = match value {
+		Expr::ListLit { items, .. } => items,
+		else => return null,
+	}
+	if !items.is_empty() {
+		let item = struct_made(items[0], ask, unaliased, walk) ?? return null
+		return f"Vec[{item}]"
+	}
+	let declared = ty ?? return null
+	if declared.is_view
+		|| declared.is_nullable
+		|| declared.generics.len() != 1
+		|| ask.names.resolve(declared.name) != "Vec" {
+		return null
+	}
+	let element = declared.generics[0]
+	if element.is_view || element.is_nullable || element.is_tuple || !element.generics.is_empty() {
+		return null
+	}
+	let item = ask.names.resolve(element.name)
+	let found = ask.own.types[item] ?? return null
+	if a_struct_of_views(Ty::Named { name: item.clone(), args: [], view: false }, ask)
+		|| !owns_text_inside(found, ask, 4) {
+		return null
+	}
+	return f"Vec[{item}]"
+}
+
 // **A struct literal of the program's own that holds text of its own**
 // (ADR-views-v5 D9, D32, #2815): `N { raw: make() }` of a struct that holds
 // no view owns its text as one a call hands back does (`struct_made_by`).
@@ -4059,10 +4124,8 @@ fn struct_made_here(value: ref Expr, ask: ref BufferAsk) -> String? {
 		return null
 	}
 	let found = ask.own.types[name] ?? return null
-	for field in found.fields {
-		if text_of_a_field(field.ty) != null {
-			return name
-		}
+	if owns_text_inside(found, ask, 4) {
+		return name
 	}
 	return null
 }
@@ -5680,9 +5743,14 @@ fn method_origins(
 		keeping_method_key(ask.own, ask.own_methods, walk.target, on_self, method, owner)
 	}
 	if keeping != null {
-		add_all(call_source(keeping ?? "", walk), out)
+		let source = call_source(keeping?.clone() ?? "", walk)
+		match ask.own.functions[keeping?.clone() ?? ""] {
+			contract => flow_into_kept(contract, source, receiver, args, ask, walk),
+			null => {},
+		}
+		add_all(source, out)
 	}
-	if !on_std && args.len() > 1 {
+	if !on_std && args.len() > 0 {
 		stored_method_arguments(receiver, method, args, ask, holes_of, unaliased, walk)
 	}
 	// **A result that holds no view is the call's own** (#460), as a
@@ -5811,7 +5879,7 @@ fn stored_method_arguments(
 	}
 	for key in keys {
 		let contract = ask.own.functions[key] ?? continue
-		stored_arguments(contract, method, 1, args, each, ask, unaliased, walk)
+		stored_arguments(contract, method, receiver, args, each, ask, unaliased, walk)
 	}
 }
 
@@ -6094,6 +6162,32 @@ fn borrowed_positions(named: String, ask: ref BufferAsk) -> collections::BTreeSe
 	return out
 }
 
+// A callee's keep flows into what the callee keeps views of it in: an argument,
+// or a method's `receiver`, the contract's first parameter (#3891).
+fn flow_into_kept(
+	contract: ref FnContract,
+	source: ref collections::BTreeSet[(i64, String)],
+	receiver: ref Expr?,
+	args: ref Vec[Expr],
+	ask: ref BufferAsk,
+	mut walk: BufferWalk,
+) {
+	let first = if receiver == null { 0 } else { 1 }
+	for held in contract.views {
+		if held.state != State::Tethered || held.position == RESULT_POSITION {
+			continue
+		}
+		let at = parameter_index(contract, held.position)
+		if at < 0 || at - first >= args.len() {
+			continue
+		}
+		let filled = if at < first { root_of(ask.names, receiver ?? continue) } else {
+			root_of(ask.names, args[at - first])
+		}
+		flow_into(filled?.clone() ?? continue, source.clone(), walk)
+	}
+}
+
 // What a described callee answers: a source where it takes a keep, flowing
 // into the arguments it keeps into and out through a tethered result - and
 // whether its result is its own, holding no view.
@@ -6107,17 +6201,7 @@ fn answered_by(
 ) -> bool {
 	if takes_a_keep(contract) {
 		let source = call_source(named, walk)
-		for held in contract.views {
-			if held.state != State::Tethered || held.position == RESULT_POSITION {
-				continue
-			}
-			let at = parameter_index(contract, held.position)
-			if at < 0 || at >= args.len() {
-				continue
-			}
-			let root = root_of(ask.names, args[at]) ?? continue
-			flow_into(root, source.clone(), walk)
-		}
+		flow_into_kept(contract, source, null, args, ask, walk)
 		for held in contract.views {
 			if held.position == RESULT_POSITION && held.state == State::Tethered {
 				add_all(source, out)
@@ -6178,7 +6262,7 @@ fn made_arguments(
 	mut out: collections::BTreeSet[(i64, String)],
 	mut walk: BufferWalk,
 ) {
-	stored_arguments(contract, named, 0, args, each, ask, unaliased, walk)
+	stored_arguments(contract, named, null, args, each, ask, unaliased, walk)
 	let signature = contract.signature ?? return
 	let result = signature.result ?? return
 	// **A text result that may borrow** (`EitherText`, #3394) borrows a
@@ -6242,12 +6326,13 @@ fn a_grammar_entry_input(contract: ref FnContract) -> bool {
 // D32, #2815): `let s = make()` after `let mut out = []`, then `put(s, out)`,
 // puts `s`'s buffer in the frame's keep, as `out.push(first(s))` does (D9).
 //
-// The arguments start at the contract's parameter `first`: 1 for a method,
-// whose receiver stands before them.
+// A method's `receiver` is the contract's first parameter, before the
+// arguments, and a place too (#3891): `b.add(a)` that stores a view of `a` in
+// `b` keeps `a`'s buffer as long as `b`.
 fn stored_arguments(
 	contract: ref FnContract,
 	named: String,
-	first: i64,
+	receiver: ref Expr?,
 	args: ref Vec[Expr],
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
@@ -6255,6 +6340,7 @@ fn stored_arguments(
 	mut walk: BufferWalk,
 ) {
 	let copying: Vec[ref Ledger] = [ask.own, ask.library]
+	let first = if receiver == null { 0 } else { 1 }
 	for entry in contract.stores {
 		let parts = entry.split(":").collect()
 		if parts.len() != 2 {
@@ -6262,7 +6348,7 @@ fn stored_arguments(
 		}
 		let held = parameter_index(contract, parts[0])
 		let given = parameter_index(contract, parts[1])
-		if first < 0 || held < first || given < first {
+		if held < 0 || given < first {
 			continue
 		}
 		let place = held - first
@@ -6270,6 +6356,9 @@ fn stored_arguments(
 		// A value storing its own views (`v:v`) puts no other buffer in it.
 		if place == k || place >= args.len() || k >= args.len() {
 			continue
+		}
+		let filled = if place < 0 { root_of(ask.names, receiver ?? continue) } else {
+			root_of(ask.names, args[place])
 		}
 		let lent = if first == 0 {
 			lends_in(contract, k, copying)
@@ -6281,7 +6370,7 @@ fn stored_arguments(
 		}
 		if !makes_a_source(args[k]) {
 			if k < each.len() {
-				let root = root_of(ask.names, args[place]) ?? continue
+				let root = filled?.clone() ?? continue
 				flow_into(root, each[k].clone(), walk)
 			}
 			continue
@@ -6289,7 +6378,7 @@ fn stored_arguments(
 		if buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
-		let root = root_of(ask.names, args[place]) ?? continue
+		let root = filled?.clone() ?? continue
 		let id = (walk.statement, f"{named}#{k}")
 		if !walk.sources.contains_key(id) {
 			let source = Source::Argument {
