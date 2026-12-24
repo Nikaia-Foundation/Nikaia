@@ -132,6 +132,17 @@ mod cli_lowered {
 pub use cli_lowered::*;
 
 #[allow(unsafe_code)]
+mod deep_stack_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/deep_stack.rs");
+}
+#[allow(unused_imports)]
+pub use deep_stack_lowered::*;
+
+#[allow(unsafe_code)]
 mod env_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -452,6 +463,10 @@ pub mod cli {
     #[allow(unused_imports)]
     pub use super::{an};
 }
+pub mod deep_stack {
+    #[allow(unused_imports)]
+    pub use super::{stack_limit, stack_given, stack_reached, stack_kept};
+}
 pub mod error {
     #[allow(unused_imports)]
     pub use super::{indented, long_head, trace_note};
@@ -548,6 +563,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(abort_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(byte_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(deep_stack_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(env_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(file_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(grammar_ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -601,4 +617,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b5e5655ff51e6a287c50657e9320bf0c8e972e66899d204a6486f68f6fde4a73";
+pub const LOWERED_DIGEST: &str = "b6b3df43cd1a9704ccd37fd4ff2f3e5b783b0d882fbfc2299f397df9d5fe138d";

@@ -2378,6 +2378,7 @@ fn with_held<T>(step: impl FnOnce(&mut Held) -> T) -> T {
 /// [`byte_lines`] views it any more.
 async fn refill() -> Result<(), IoError> {
     out_point();
+    crate::rt::stack::rest();
     let (into, from, turn) = with_held(Held::next_buffer);
     match crate::rt::io::stdin_at(into, from, CHUNK).await {
         Err(e) => {

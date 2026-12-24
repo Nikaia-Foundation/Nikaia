@@ -2772,7 +2772,11 @@ fn one_user_thread() -> bool {
 #[cfg(not(kani))]
 #[inline(always)]
 fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
-    crate::par::user_pool().spawn(job)
+    crate::par::user_pool().spawn(move || {
+        job();
+        // rayon says nothing when a worker goes to sleep, so after each task.
+        crate::rt::stack::rest()
+    })
 }
 
 /// **Run on the harness's thread under `cfg(kani)`** (ADR-proof-kani-v1 D4

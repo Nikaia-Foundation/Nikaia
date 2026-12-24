@@ -1,0 +1,89 @@
+// crates/nikaia-std/src/runtime/deep_stack.nika
+//
+// **How large a stack a recursion gets, and when its memory goes back**
+// (ADR-recursion-depth-v1 D6): the sizes asked for, and the depths that are
+// worth giving back. `src/rt/stack.rs` keeps the platform calls: how much
+// memory the machine has, the limit of the first thread's stack, starting a
+// thread with a stack of a size, and the giving back
+// (`crates/unsafe/stack-return`).
+
+/// **How far the first thread's stack may grow**: to the machine's `memory`, a
+/// number and not *unlimited*, so that a recursion without an end ends. `hard`
+/// is what the system allows this process, and `now` what it has; `null` where
+/// that is as much already.
+pub fn stack_limit(memory: i64, now: i64, hard: i64) -> i64? sync {
+	let size = memory.min(hard)
+	return if size > now { size } else { null }
+}
+
+/// **The stack of a thread that runs the program's functions**: the machine's
+/// `memory`, since no stack can use more. `given` asks the system for one of a
+/// size and hands it back. `null` where none larger than `today` is given: the
+/// thread then has the one it always has.
+///
+/// The system refuses the machine's memory where something limits this
+/// process (`ulimit -v`, a system set to promise no more memory than it has).
+/// What a stack is given there the heap does not get. So the largest size that
+/// is given is looked for, by halves, and half of that is shared by the
+/// `threads` that may ask.
+pub fn stack_given(
+	memory: i64,
+	today: i64,
+	threads: fn() -> i64 sync,
+	given: fn(i64) -> bool sync,
+) -> i64? sync {
+	if memory <= today {
+		return null
+	}
+	if given(memory) {
+		return memory
+	}
+	let mut size = memory / 2
+	while size > today && !given(size) {
+		size /= 2
+	}
+	let share = size / 2 / threads().max(1)
+	return if share > today { share } else { null }
+}
+
+/// **How deep a thread's stack was before its memory is given back**, in
+/// bytes below where it waits. A turn that stays above keeps its pages, so it
+/// never pays for getting them again; less than this is left with a waiting
+/// thread than the stack of a worker has without a recursion.
+pub fn stack_reached() -> i64 sync {
+	return 1048576
+}
+
+/// What a thread keeps of its stack when it gives the rest back.
+pub fn stack_kept() -> i64 sync {
+	return 65536
+}
+
+test "the first thread's stack grows to the memory, or to what is allowed" {
+	assert((stack_limit(1000, 8, 5000) ?? 0) == 1000)
+	assert((stack_limit(1000, 8, 100) ?? 0) == 100)
+	assert(stack_limit(1000, 5000, 5000) == null)
+	// The memory is not known.
+	assert(stack_limit(0, 8, 5000) == null)
+}
+
+test "a thread has the machine's memory where it is given" {
+	let size = stack_given(1000, 10, fn() { 4 }, fn(size) { size > 0 })
+	assert((size ?? 0) == 1000)
+}
+
+test "where it is refused, half of the largest given is shared" {
+	// 500 is refused, 250 is given: half of it for two threads.
+	let size = stack_given(1000, 10, fn() { 2 }, fn(size) { size <= 300 })
+	assert((size ?? 0) == 62)
+}
+
+test "nothing larger than today's stack is none of its own" {
+	let small = stack_given(8, 8, fn() { 1 }, fn(size) { size > 0 })
+	assert(small == null)
+	let refused = stack_given(1000, 10, fn() { 1 }, fn(size) { size < 0 })
+	assert(refused == null)
+	// The share of each is no more than it has today.
+	let shared = stack_given(1000, 10, fn() { 20 }, fn(size) { size <= 300 })
+	assert(shared == null)
+}

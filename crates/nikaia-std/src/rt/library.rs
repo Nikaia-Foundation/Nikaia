@@ -48,43 +48,53 @@ fn start(first: Job) {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
     let (handed, waits): (Sender<Job>, Receiver<Job>) = channel();
-    std::thread::Builder::new()
-        .name("nikaia-library".to_string())
-        .spawn(move || {
-            first();
-            // About to wait for the next call (ADR-output-buffering-v1 D3.1).
-            crate::io::out_point();
-            loop {
-                idle()
-                    .lock()
-                    .unwrap_or_else(|held| held.into_inner())
-                    .push((number, handed.clone()));
-                match waits.recv_timeout(IDLE) {
-                    Ok(job) => {
-                        job();
-                        crate::io::out_point();
-                    }
-                    Err(RecvTimeoutError::Timeout) => {
-                        let mut list = idle().lock().unwrap_or_else(|held| held.into_inner());
-                        match list.iter().position(|(listed, _)| *listed == number) {
-                            // Nobody took it: it ends, listed nowhere.
-                            Some(at) => {
-                                list.remove(at);
-                                return;
-                            }
-                            // Taken while it gave up: a call is on its way.
-                            None => {
-                                drop(list);
-                                if let Ok(job) = waits.recv() {
-                                    job();
-                                    crate::io::out_point();
-                                }
+    let work = move || {
+        first();
+        // About to wait for the next call (ADR-output-buffering-v1 D3.1).
+        crate::io::out_point();
+        loop {
+            idle()
+                .lock()
+                .unwrap_or_else(|held| held.into_inner())
+                .push((number, handed.clone()));
+            crate::rt::stack::rest();
+            match waits.recv_timeout(IDLE) {
+                Ok(job) => {
+                    job();
+                    crate::io::out_point();
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    let mut list = idle().lock().unwrap_or_else(|held| held.into_inner());
+                    match list.iter().position(|(listed, _)| *listed == number) {
+                        // Nobody took it: it ends, listed nowhere.
+                        Some(at) => {
+                            list.remove(at);
+                            return;
+                        }
+                        // Taken while it gave up: a call is on its way.
+                        None => {
+                            drop(list);
+                            if let Ok(job) = waits.recv() {
+                                job();
+                                crate::io::out_point();
                             }
                         }
                     }
-                    Err(RecvTimeoutError::Disconnected) => return,
                 }
+                Err(RecvTimeoutError::Disconnected) => return,
             }
-        })
-        .expect("a library thread starts");
+        }
+    };
+    // A refused thread drops what it was to run, so the work waits outside.
+    let work = std::sync::Arc::new(Mutex::new(Some(work)));
+    crate::rt::stack::spawn("nikaia-library", || {
+        let work = work.clone();
+        move || {
+            let work = work.lock().unwrap_or_else(|held| held.into_inner()).take();
+            if let Some(work) = work {
+                work();
+            }
+        }
+    })
+    .expect("a library thread starts");
 }

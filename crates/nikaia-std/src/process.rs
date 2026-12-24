@@ -390,7 +390,10 @@ fn started(
     let started = Instant::now();
     // Before a child starts (ADR-output-buffering-v1 D3.4).
     crate::io::out_point();
+    // This thread waits for it.
+    crate::rt::stack::rest();
     let mut command = OsCommand::new(program);
+    crate::rt::stack::for_child(&mut command);
     if let Some(environment) = environment {
         command.env_clear().envs(environment);
     }
@@ -1404,7 +1407,10 @@ pub fn command_spawn(
     let started = Instant::now();
     // Before a child starts (ADR-output-buffering-v1 D3.4).
     crate::io::out_point();
+    // This thread waits for it.
+    crate::rt::stack::rest();
     let mut command = OsCommand::new(found);
+    crate::rt::stack::for_child(&mut command);
     if let Some(environment) = environment {
         command.env_clear().envs(environment);
     }
