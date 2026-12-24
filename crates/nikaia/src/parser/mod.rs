@@ -15,7 +15,8 @@ pub use nikaia_compiler::parse_errors::RESERVED_WORDS;
 /// a head and its tails - is `tools/tree_build.nika`'s (ADR-294, #125).
 pub use nikaia_compiler::tree_build::{
     Postfix, bracket_arguments, counted_pattern, delimited_pattern, flat_shape, fold_binary,
-    fold_postfix, grouped, guarded, lambda, marked_names, params_of, split_mut, unpacked,
+    fold_casts, fold_postfix, grouped, guarded, lambda, marked_names, params_of, split_mut,
+    unpacked,
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
@@ -3922,16 +3923,11 @@ grammar! {
         rule cast_expr -> Expr @=
             e:cast_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule cast_expr_bare -> Expr =
-            head:unary_expr casts:cast_tail* -> {
-                casts.into_iter().fold(head, |expr, ty| Expr::Cast {
-                    expr: nikaia_std::block::Boxed::new(expr),
-                    ty,
-                    id: NodeId::parsed(),
-                })
-            }
+        rule cast_expr_bare -> Expr @=
+            head:unary_expr casts:cast_tail* -> { fold_casts(head, _state.user().cut(_span).start, casts) }
 
-        rule cast_tail -> Type = KW_AS ty:type_ref -> { ty }
+        rule cast_tail -> (Type, u32) @=
+            KW_AS ty:type_ref -> { (ty, _state.user().cut(_span).end) }
 
         rule mul_op -> BinaryOp =
             "*" -> { BinaryOp::Mul }
@@ -4542,14 +4538,8 @@ grammar! {
         rule head_cast -> Expr @=
             e:head_cast_bare -> { ast::spanned(e, _state.user().cut(_span)) }
 
-        rule head_cast_bare -> Expr =
-            head:head_unary casts:cast_tail* -> {
-                casts.into_iter().fold(head, |expr, ty| Expr::Cast {
-                    expr: nikaia_std::block::Boxed::new(expr),
-                    ty,
-                    id: NodeId::parsed(),
-                })
-            }
+        rule head_cast_bare -> Expr @=
+            head:head_unary casts:cast_tail* -> { fold_casts(head, _state.user().cut(_span).start, casts) }
 
         rule head_unary -> Expr @=
             e:head_unary_bare -> { ast::spanned(e, _state.user().cut(_span)) }

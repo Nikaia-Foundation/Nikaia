@@ -87,6 +87,12 @@ pub fn fold_binary(head: Expr, start: u32, tail: Vec<(BinaryOp, Expr, Span, u32)
     lhs
 }
 
+pub fn fold_casts(head: Expr, start: u32, tail: Vec<(Type, u32)>) -> Expr {
+    let mut value = head;
+    for (ty, end) in tail.into_iter() { value = Expr::Cast { expr: nikaia_std::block::Boxed::new(value), ty, id: node_id::NodeId::parsed().at(start, end) }; }
+    value
+}
+
 pub fn grouped(e: Expr) -> Expr {
     match e {
         Expr::Binary { op, lhs, rhs, span, id, .. } => {

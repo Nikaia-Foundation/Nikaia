@@ -194,6 +194,17 @@ pub fn fold_binary(head: Expr, start: u32, tail: Vec[(BinaryOp, Expr, Span, u32)
 	return lhs
 }
 
+/// Left-associative too: `a as i32 as i64` is `(a as i32) as i64`. Each step
+/// is a type and the byte it ends at, and each node spans from the chain's
+/// `start` to there (#5042).
+pub fn fold_casts(head: Expr, start: u32, tail: Vec[(Type, u32)]) -> Expr {
+	let mut value = head
+	for (ty, end) in tail.drain() {
+		value = Expr::Cast { expr: value, ty: ty, id: node_id::NodeId::parsed().at(start, end) }
+	}
+	return value
+}
+
 /// A parenthesised expression, which is the expression - with a bit operation
 /// marked as written inside them (ADR-285 D4): that is the one place the tree
 /// has to remember a parenthesis.
