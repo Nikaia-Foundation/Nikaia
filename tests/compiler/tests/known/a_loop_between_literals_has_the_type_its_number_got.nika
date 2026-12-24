@@ -1,0 +1,73 @@
+// Known defect: `v.get(i) ?? continue` with `i` from a `for` over literal ends is an internal error (#4988)
+// A `for` between two literals binds a number of its own (ADR-285 D1, D3), and
+// the range is written with the type its uses decided (D4): a position handed
+// to `get`, an index whose list's length nothing says, below zero or beside a
+// later `let` of the same name (#4991). One no use asks about is an `i32`.
+fn lengths(l: ref Vec[Vec[i64]]) throws {
+	for s in 0..<2 {
+		println(l[s].len())
+		let s = l[s].len()
+		println(s)
+	}
+	for s in -1..<2 {
+		if s >= 0 {
+			println(l[s].len())
+		}
+	}
+}
+
+fn started(l: ref Vec[String]) throws {
+	for s in 0..1 {
+		let s = l[s]
+		println(s.starts_with("a"))
+	}
+}
+
+fn below(l: ref Vec[String]) throws {
+	for i in -2..-1 {
+		if i < 0 {
+			continue
+		}
+		let v = l.get(i) ?? continue
+		println(v.starts_with("a"))
+	}
+	println("none")
+}
+
+fn small(n: i32) -> i32 {
+	return n + 1
+}
+
+fn main() throws {
+	let l = [f"a{1}", f"b{2}"]
+	for i in 0..<2 {
+		let v = l.get(i) ?? continue
+		println(v.starts_with("a"))
+	}
+	let lists = [[1, 2], [3]]
+	for i in 0..1 {
+		let v = lists.get(i) ?? continue
+		println(v.len())
+	}
+	for i in 1 - 1..<2 * 1 {
+		for j in 0..<2 {
+			let row = lists.get(i) ?? continue
+			let n = row.get(j) ?? continue
+			println(n)
+		}
+	}
+	lengths([[1, 2], [3]])
+	started([f"a{1}", f"b{2}"])
+	below([f"a{1}"])
+	for i in 0..<2 {
+		println(small(i))
+	}
+	let mut bytes: Vec[u8] = []
+	for i in 254..255 {
+		bytes.push(i)
+	}
+	println(bytes.iter().join(", "))
+	for i in 0..<2 {
+		println(i)
+	}
+}
