@@ -21,7 +21,8 @@ pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         line_no += 1;
         let line = nikaia_std::block::Text::from(nikaia_std::block::Text::from(raw.replace("\t", " ")).trim().to_string());
-        if line.is_empty() || line.starts_with('c') || line.starts_with('%') { continue; }
+        if line.starts_with('%') { break; }
+        if line.is_empty() || line.starts_with('c') { continue; }
         if line.starts_with('p') {
             let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for f in line.split(' ') { if !f.is_empty() { fields.push_in(nikaia_std::block::Text::from(f.to_string()), nikaia_std::block::place::Block); } }
@@ -103,7 +104,7 @@ pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64,
     if stats {
         let a = s.stats;
         let g = s.gauss.stats;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.mode_switches, a.stable_restarts, a.rephases, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64, a.learned, a.learned_lits, a.minimized)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}, shrinkable literals {}, shrunken literals {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.mode_switches, a.stable_restarts, a.rephases, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64, a.learned, a.learned_lits, a.minimized, a.shrinkable, a.shrunk)));
         if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; symmetry breaks {}", a.breaks))); }
         if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; bva definitions {}, clauses replaced {}, clauses added {}", a.defined, a.replaced, a.added))); }
         if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", g.switched_off, s.xor_dense_components(), g.checks, g.hits))); }

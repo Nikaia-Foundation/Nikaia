@@ -1,0 +1,102 @@
+// packages/logic/competition/src/main.nika
+//
+// **The solver as a competition runs it.** The file's ending says which:
+//
+//     nikaia_solver FILE.cnf [DIR [drat|veripb|veripb-sym]]
+//                                   the SAT Competition's `run.sh`
+//     nikaia_solver FILE.smt2       SMT-COMP's Single Query Track
+//
+// * On a CNF it prints the solution line and, where satisfiable, the value
+//   lines, and exits with 10 (satisfiable), 20 (unsatisfiable) or 0. The
+//   proof of a refutation is in `DIR/proof.out`; without `DIR` none is
+//   written. It is on the disk before the answer is printed. `veripb`, the
+//   default, says every step of the search; `veripb-sym` breaks symmetries
+//   too; `drat` leaves the search the clausal rules alone.
+// * On an SMT-LIB script it prints `sat`, `unsat` or `unknown`.
+//
+// Neither has a clock of its own: the competition ends a run at its limit.
+
+use logic
+use std::cli
+use std::fs
+use std::process
+
+/// More conflicts than any run reaches.
+comptime BUDGET: i64 = 1000000000000
+
+/// The work the search for symmetries may take (`sv_sym_breaks`).
+comptime SYMMETRY: i64 = 100000000
+
+/// Writes the proof of `run` to `path`, DRAT or VeriPB; the step it cannot
+/// say, else empty.
+fn write_proof(run: ref logic::SvCnfRun, path: String, drat: bool) -> String throws {
+	let mut out = fs::create(path, fs::Root::Anywhere)
+	if drat {
+		let mut proof = logic::sv_drat()
+		while true {
+			let part = proof.next(run) ?? break
+			out.write(part)
+		}
+		out.flush()
+		return proof.refused
+	}
+	let mut proof = logic::sv_veripb()
+	while true {
+		let part = proof.next(run) ?? break
+		out.write(part)
+	}
+	out.flush()
+	return proof.refused
+}
+
+/// The CNF's run; the exit code.
+fn solve_cnf(path: String, dir: String, form: String) -> i64 throws {
+	let drat = form == "drat"
+	let sym = if form == "veripb-sym" { SYMMETRY } else { 0 }
+	let source = fs::read_to_string(path, fs::Root::Anywhere)
+	let run = logic::sv_cnf_run(source, BUDGET, !drat, sym)
+	if run.answer == "unknown" {
+		println(f"c {run.why}")
+	}
+	if run.answer == "unsat" && dir != "" {
+		let refused = write_proof(run, f"{dir}/proof.out", drat)
+		if refused != "" {
+			println(f"c no proof: the log holds a step {refused}")
+			println("s UNKNOWN")
+			return 0
+		}
+	}
+	println(logic::sv_solution_line(run))
+	for line in logic::sv_value_lines(run) {
+		println(line)
+	}
+	if run.answer == "sat" {
+		return 10
+	}
+	return if run.answer == "unsat" { 20 } else { 0 }
+}
+
+/// The entry: see the head of the file.
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() {
+		args.push(a)
+	}
+	if args.len() < 2 || args.len() > 4 {
+		eprintln("usage: nikaia_solver FILE.cnf [DIR [drat|veripb|veripb-sym]] | FILE.smt2")
+		process::exit(2)
+	}
+	let path = args[1].clone()
+	if path.ends_with(".smt2") {
+		println(logic::sv_smtcomp_answer(fs::read_to_string(path, fs::Root::Anywhere)))
+		return
+	}
+	let dir = if args.len() > 2 { args[2].clone() } else { "" }
+	let form = if args.len() > 3 { args[3].clone() } else { "veripb" }
+	if form != "drat" && form != "veripb" && form != "veripb-sym" {
+		eprintln(f"no proof format `{form}`")
+		process::exit(2)
+	}
+	let code = solve_cnf(path, dir, form)
+	process::exit(code)
+}

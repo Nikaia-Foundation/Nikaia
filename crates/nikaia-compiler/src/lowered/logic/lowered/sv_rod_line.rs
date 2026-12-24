@@ -72,6 +72,15 @@ pub(crate) fn sv_line(source: &str, engine: &str) -> String { sv_line_stats(sour
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn sv_smtcomp_answer(source: &str) -> String {
+    let line = sv_line_stats(source, "new:cases=1000000000", false);
+    if line.starts_with("proved ") { return String::from("unsat"); }
+    if line.starts_with("refuted ") { return String::from("sat"); }
+    String::from("unknown")
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
     if sv_engine_name(engine) == "xor" { return sv_xor_line(source, sv_engine_settings(engine), stats); }
     if engine == "class" { return sv_class_line(source); }
@@ -197,8 +206,8 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_14874 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_14874) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let __keep_15425 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_15425) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = nl.run.clone();
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }
