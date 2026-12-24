@@ -15,11 +15,18 @@
 #   `gh workflow run main-checks.yml --ref main`.
 # * **What**: `suite.yml` for x86-64 with `checks` set; the workspace
 #   is built as on every push, and the Rust tests under `crates/nikaia/tests`
-#   keep the settings they name. The suite saves caches on `develop` only,
-#   so this run leaves them alone.
+#   keep the settings they name. The suite saves caches on `ci/integrator`
+#   and `stage` only, so this run leaves them alone.
 # * **Never in front of anything**: not a required check, started by neither
 #   a push nor `promote`. A failure is looked at by hand: a stop that names a
 #   proof is a defect of the prover (ADR-proof-kani-v1 D8).
+# * **A few jobs at a time** (owner, 2026-12-24): the account runs about 20
+#   jobs at once, for all branches. Uncapped, this run took up to 25 of them
+#   for its suite and then 16 for Kani, for 4.5 hours in the middle of the
+#   working day (run 51032302491; GitHub starts the 03:17 schedule between
+#   09:00 and 11:00 UTC), while the packages on `ci/integrator` and `stage`
+#   queued. Now at most 2 test shards beside 2 certificate parts, then 3
+#   Kani shards. Nothing is left out; it only takes longer.
 #
 # * **Kani** (ADR-proof-kani-v1 D7, second leg, #2727): the job `kani`, after
 #   the suite, runs `cargo kani` over every program's emitted crate.
@@ -80,6 +87,7 @@ jobs:
       arch: x64
       runner: ubuntu-latest
       checks: "proven-bounds-checks:keep,proven-overflow-checks:keep"
+      shards_at_once: 2
 
   # **Kani on the emitted crates** (ADR-proof-kani-v1 D7, second leg, #2727):
   # each program of `tests/compiler`, lowered in Kani mode, goes through
@@ -102,6 +110,9 @@ jobs:
       actions: read
     strategy:
       fail-fast: false
+      # 34 machine hours on 2026-12-22: about 12 hours at three, done before
+      # the next day's run.
+      max-parallel: 3
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
