@@ -1,0 +1,131 @@
+// No `NK1350` at a copy a function hands back where its deletion would refuse
+// the program or change what it does (#4980): each function is one reason.
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+struct Holder {
+	node: Node,
+}
+
+trait Lookup {
+	fn looked_up(ref self, node: Node) -> Node
+}
+
+struct Plain {
+	tag: i64,
+}
+
+impl Lookup for Plain {
+	fn looked_up(ref self, node: Node) -> Node {
+		return node.clone()
+	}
+}
+
+// One way out builds a new value.
+fn or_new(node: Node) -> Node {
+	if node.size == 0 {
+		return Node { name: "new", size: 1 }
+	}
+	return node.clone()
+}
+
+// The caller stores the result in a list.
+fn stored(node: Node) -> Node {
+	return node.clone()
+}
+
+// The caller stores it under another name.
+fn stored_later(node: Node) -> Node {
+	return node.clone()
+}
+
+// The caller stores a part of it.
+fn stored_part(node: Node) -> Node {
+	return node.clone()
+}
+
+// The caller changes it.
+fn changed(node: Node) -> Node {
+	return node.clone()
+}
+
+// The caller hands it back.
+fn handed_on(node: Node) -> Node {
+	return node.clone()
+}
+
+fn hands_on(node: Node) -> Node {
+	let made = handed_on(node)
+	return made
+}
+
+// The caller changes the argument while the result lives.
+fn outlives(node: Node) -> Node {
+	return node.clone()
+}
+
+// The function changes its parameter.
+fn first_changes(mut node: Node) -> Node {
+	node.size = 9
+	return node.clone()
+}
+
+// The function is handed on as a value.
+fn as_a_value(node: Node) -> Node {
+	return node.clone()
+}
+
+fn applied(node: Node, by: fn(Node) -> Node) -> i64 {
+	return by(node).size
+}
+
+// The caller builds a struct with it.
+fn built_in(node: Node) -> Node {
+	return node.clone()
+}
+
+// The caller changes the argument beside the read, in one text.
+fn beside(node: Node) -> Node {
+	return node.clone()
+}
+
+// The same beside a comparison.
+fn compared_beside(node: Node) -> Node {
+	return node.clone()
+}
+
+fn renamed(mut node: Node) -> String {
+	node.name = "z"
+	return "b"
+}
+
+fn main() throws {
+	let mut node = Node { name: "n", size: 2 }
+	let mut kept: Vec[Node] = []
+	let mut names: Vec[String] = []
+	println(or_new(node).name)
+	kept.push(stored(node))
+	let once = stored_later(node)
+	let twice = once
+	kept.push(twice)
+	let part = stored_part(node)
+	names.push(part.name)
+	let mut own = changed(node)
+	own.size = 7
+	println(own.size + node.size)
+	println(hands_on(node).name)
+	let before = outlives(node)
+	node.size = 3
+	println(before.size)
+	println(first_changes(node).size)
+	println(applied(node, as_a_value))
+	let holder = Holder { node: built_in(node) }
+	println(holder.node.size)
+	println(Plain { tag: 1 }.looked_up(node).size)
+	println(f"{beside(node).name} {renamed(node)}")
+	println(compared_beside(node).name == renamed(node))
+	println(kept.len() + names.len())
+}

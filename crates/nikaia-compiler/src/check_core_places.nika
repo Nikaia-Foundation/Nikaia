@@ -376,8 +376,8 @@ fn check_core_field_walked[H: CheckHost](
 		&& !safe
 		&& check_core_method_text_receiver(unviewed_type(on))
 		&& (field == "bytes" || field == "scalars" || field == "graphemes") {
-			state.a_pending_coalesce_is_lent(base)
-		}
+		state.a_pending_coalesce_is_lent(base)
+	}
 	// **A field of a call's owned result is moved out, not lent** (#1191).
 	let owned_result = match on {
 		Ty::Named { view, .. } => !view,
@@ -785,9 +785,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		let v: ref Expr = value ?? return true
 		if a_text_literal_expr(v)
 			&& check_arguments_a_bound_wants_string(state, world, f"{name} {{}}", var ?? "") {
-				state.facts.owned_texts.insert(id_of(v) as i64)
-				binding = string_ty()
-			}
+			state.facts.owned_texts.insert(id_of(v) as i64)
+			binding = string_ty()
+		}
 	}
 	bind(want, binding, bound)
 	// **A shorthand over a lambda an untyped `let` bound keeps it** before
@@ -878,8 +878,8 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		if state.facts.lent_fields.contains(id_of(v) as i64)
 			&& check_core_places_a_local_lent(state, world, v)
 			&& check_core_places_viewed_as(found, want) {
-				found = want.clone()
-			}
+			found = want.clone()
+		}
 		// **An element or a field read off a place is a view of it**
 		// (ADR-views-v5 D5, #1274), as under a `let` that declares a view:
 		// `W { own: xs[0] }` is `W { own: ref xs[0] }`. A `ref T?` field
@@ -891,8 +891,8 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		if plain
 			&& state.facts.lent_fields.contains(id_of(v) as i64)
 			&& check_core_stmt_element_view(state, world, v, found, want) == 1 {
-				found = want.clone()
-			}
+			found = want.clone()
+		}
 		// **A `T?` of its own read off a place into a `ref T?` field is lent
 		// inside its option** (Part I 2.3, ADR-views-v5 D5, #4290), as a `T`
 		// is into a `ref T` field: `V { p: o.p }` is `V { p: o.p.as_deref() }`.
@@ -1505,8 +1505,8 @@ fn check_core_places_text_cut(
 					if world.words.resolve(method) == "len"
 						&& args.len() == 0
 						&& written_expression(world.words, receiver) == shown {
-							cut = f"{written_expression(world.words, start)}.."
-						}
+						cut = f"{written_expression(world.words, start)}.."
+					}
 				},
 				else => {},
 			}
@@ -1648,8 +1648,8 @@ fn check_pos_text_of(
 				|| key == "str::end"
 				|| key == "str::find"
 				|| key == "str::rfind" {
-					return check_pos_text_placed(state, world, receiver)
-				}
+				return check_pos_text_placed(state, world, receiver)
+			}
 			// **A regex match, and the groups of one, are of the text
 			// searched** (ADR-regex-v2 D3, #673): a group's positions are the
 			// captures', which are its argument's.
@@ -1737,8 +1737,8 @@ fn check_pos_text_of(
 			if check_core_places_leaves(fallback)
 				|| state.exits(world, fallback)
 				|| check_pos_none(fallback) {
-					return found
-				}
+				return found
+			}
 			let other: CheckPosText = check_pos_text_of(state, world, fallback) ?? return null
 			return check_pos_texts_either(found, other)
 		},
@@ -1887,18 +1887,18 @@ fn check_pos_used_with(
 				|| called == "after"
 				|| called == "between"
 				|| called == "split_at" {
-					for arg in args {
-						if check_pos_of_parameter(words, position, arg) {
-							return text
-						}
+				for arg in args {
+					if check_pos_of_parameter(words, position, arg) {
+						return text
 					}
 				}
+			}
 			if called == "find" || called == "rfind" {
 				for option in config {
 					if words.resolve(option.name) == "from"
 						&& check_pos_of_parameter(words, position, option.value) {
-							return text
-						}
+						return text
+					}
 				}
 			}
 			return null
@@ -2406,18 +2406,18 @@ fn check_pos_call(
 		|| key == "str::after"
 		|| key == "str::between"
 		|| key == "str::split_at" {
-			// **A cut at positions of its own text is the slice alone** (D8,
-			// #2523): every one followed there, the text unchanged since (D9).
-			let mut proven = args.len() > 0
-			for arg in args {
-				if !check_pos_in_text(state, world, receiver, arg, "cut", span) {
-					proven = false
-				}
-			}
-			if proven {
-				state.facts.pos_cuts.insert(id_of(expr) as i64)
+		// **A cut at positions of its own text is the slice alone** (D8,
+		// #2523): every one followed there, the text unchanged since (D9).
+		let mut proven = args.len() > 0
+		for arg in args {
+			if !check_pos_in_text(state, world, receiver, arg, "cut", span) {
+				proven = false
 			}
 		}
+		if proven {
+			state.facts.pos_cuts.insert(id_of(expr) as i64)
+		}
+	}
 	// **A cursor goes only to a position of its text** (D6).
 	if key == "text::Cursor::go" && args.len() == 1 {
 		check_pos_gone(state, world, receiver, args[0], span)
@@ -2721,6 +2721,7 @@ fn check_core_index[H: CheckHost](
 	let writing = state.flow.writing_index
 	state.flow.writing_index = false
 	let first = check_core_expr(state, world, host, base, span)
+	state.a_handed_back_index(first, check_core_places_a_range(index))
 	let said = state.flow.unknown_said
 	let key = check_core_expr(state, world, host, index, span)
 	// **An open number in the brackets is no reason the read has no type**

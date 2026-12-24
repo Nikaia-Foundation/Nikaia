@@ -3449,7 +3449,10 @@ pub mod check_core_places {
     #[allow(unused_imports)]
     pub use super::{check_pos_sources};
 }
-pub mod check_core_stmt {}
+pub mod check_core_stmt {
+    #[allow(unused_imports)]
+    pub use super::{check_core_returned_beside};
+}
 pub mod check_core_wide {}
 pub mod check_crossings {
     #[allow(unused_imports)]
@@ -3485,7 +3488,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckHandBacks, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -4126,7 +4129,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_plain_enums, copied_hand_back, copies_handed_back, own_calls_handed_back};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4273,4 +4276,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "20626739d22fc7f143e4ba0ca9282d712ade0a9383d951953de8a45136d04ea0";
+pub const LOWERED_DIGEST: &str = "3e006ad9bdd270cc8484f19319154e014cc9c5ef96aaffb52f587a9a288f28ff";

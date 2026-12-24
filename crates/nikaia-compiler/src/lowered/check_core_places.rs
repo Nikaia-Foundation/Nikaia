@@ -1637,6 +1637,7 @@ pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &Che
     let writing = state.flow.writing_index;
     state.flow.writing_index = false;
     let first = check_core_expr(state, world, host, base, span);
+    state.a_handed_back_index(&first, check_core_places_a_range(index));
     let said = state.flow.unknown_said;
     let key = check_core_expr(state, world, host, index, span);
     if state.number_shaped(world, index) { state.flow.unknown_said = said; }

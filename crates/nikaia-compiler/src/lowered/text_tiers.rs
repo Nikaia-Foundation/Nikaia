@@ -8581,7 +8581,7 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
                 return;
             }
             let own: Option<String> = if free { hb_own_name((name).as_ref(), body, &args, words) } else { None };
-            let roots = match hb_roots_of_fn((own).as_deref(), body, &args, hb_plain_self((receiver).as_ref()), words, views) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let roots = match hb_roots_of_fn((own).as_deref(), body, &args, hb_plain_self((receiver).as_ref()), words, views, false) { Some(__nikaia_value) => __nikaia_value, None => return };
             if roots.is_empty() { return; }
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
@@ -8989,7 +8989,7 @@ pub(crate) fn hands_back_a_piece_of_self(item: &Item, words: &winnow_grammar::In
             let t = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
             if !hb_type_may_be_a_view(t, words, plain) { return false; }
             let none: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
-            let roots = match hb_roots(body, args, true, words, &none) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let roots = match hb_roots(body, args, true, words, &none, false) { Some(__nikaia_value) => __nikaia_value, None => return false };
             return roots.contains("self");
         },
         _ => { },
@@ -9051,7 +9051,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_477715 = nikaia_std::tether::Keep::new();
+    let __keep_477733 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -9086,12 +9086,13 @@ pub(crate) fn hb_type_may_be_a_view(t: &Type, words: &winnow_grammar::InternerCo
     !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match refused.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { ::core::convert::AsRef::<str>::as_ref(&(word)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn hb_roots(body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, views: &collections::BTreeMap<String, Vec<i64>>) -> Option<collections::BTreeSet<String>> {
+pub(crate) fn hb_roots(body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, views: &collections::BTreeMap<String, Vec<i64>>, peel: bool) -> Option<collections::BTreeSet<String>> {
     let ways = hb_ways_out(body);
     if ways.is_empty() { return None; }
     let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for way in ways.iter() {
-        let way = *way;
+    for written in ways.iter() {
+        let written = *written;
+        let way = if peel { hb_uncloned(written, words) } else { written };
         if hb_a_null(way) { continue; }
         if hb_place_root(way, words).is_some() {
             roots.insert(match hb_root(way, body, args, plain_self, words) { Some(__nikaia_value) => __nikaia_value, None => return None });
@@ -9107,12 +9108,12 @@ pub(crate) fn hb_roots(body: &Block, args: &[FnArg], plain_self: bool, words: &w
 }
 
 #[inline(always)]
-pub(crate) fn hb_roots_of_fn(own: Option<&str>, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, views: &mut collections::BTreeMap<String, Vec<i64>>) -> Option<collections::BTreeSet<String>> {
-    let key = match own { Some(__nikaia_value) => __nikaia_value, None => return hb_roots(body, args, plain_self, words, &views) };
+pub(crate) fn hb_roots_of_fn(own: Option<&str>, body: &Block, args: &[FnArg], plain_self: bool, words: &winnow_grammar::InternerContext, views: &mut collections::BTreeMap<String, Vec<i64>>, peel: bool) -> Option<collections::BTreeSet<String>> {
+    let key = match own { Some(__nikaia_value) => __nikaia_value, None => return hb_roots(body, args, plain_self, words, &views, peel) };
     let mut known: i64 = 0;
     views.insert(nikaia_std::block::Text::from(key.to_string()), vec![]);
     loop {
-        let roots = hb_roots(body, args, plain_self, words, &views);
+        let roots = hb_roots(body, args, plain_self, words, &views, peel);
         views.remove(nikaia_std::index::as_text(&key));
         let found = match roots { Some(__nikaia_value) => __nikaia_value, None => return None };
         if (found.len() as i64) == known { return Some(found); }
@@ -9423,7 +9424,7 @@ pub(crate) fn hb_private_structs(items: &[Spanned<Item>], words: &winnow_grammar
     out
 }
 
-pub(crate) fn hb_plain_enums(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+pub fn hb_plain_enums(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut plain: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in items.iter() {
         match &item.node {
@@ -9435,5 +9436,77 @@ pub(crate) fn hb_plain_enums(items: &[Spanned<Item>], words: &winnow_grammar::In
         }
     }
     plain
+}
+
+pub(crate) fn hb_uncloned<'r>(written: &'r Expr, words: &winnow_grammar::InternerContext) -> &'r Expr {
+    match written {
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; if args.is_empty() && words.resolve(method) == "clone" { receiver } else { written } },
+        _ => written,
+    }
+}
+
+pub fn copied_hand_back(item: &Item, plain: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Option<(String, i64, String)> {
+    let own = match hb_fn_name(item, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match item {
+        Item::Fn { generics, receiver, args, ret_type, body, is_public, can_throw, is_extern, ret_from, .. } => {
+            let can_throw = *can_throw; let is_extern = *is_extern; let is_public = *is_public;
+            if is_public || can_throw || is_extern || receiver.is_some() { return None; }
+            if !generics.is_empty() || !ret_from.is_empty() { return None; }
+            if !hb_nullable_may_be_a_view((ret_type).as_ref(), words, plain) && !hb_result_may_be_a_view((ret_type).as_ref(), words, plain) { return None; }
+            if copies_handed_back(body, words).is_empty() { return None; }
+            let mut views: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+            let roots = match hb_roots_of_fn(Some(&nikaia_std::block::Text::from(own.to_string())), body, args, false, words, &mut views, true) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if roots.len() != 1 { return None; }
+            for inner in visited_in_block(body) {
+                match inner {
+                    Expr::Index { base, .. } => {
+                        let base = nikaia_std::boxed::open(base);
+                        let root = match hb_place_root(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+                    },
+                    _ => { },
+                }
+            }
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+                if !roots.contains(nikaia_std::index::as_text(&(words.resolve(arg.name)))) { continue; }
+                if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_view || arg.ty.is_mut { return None; }
+                return Some((own, at as i64, nikaia_std::block::Text::from(words.resolve(arg.name).to_string())));
+            } } } }
+            None
+        },
+        _ => None,
+    }
+}
+
+pub fn copies_handed_back<'r>(body: &'r Block, words: &winnow_grammar::InternerContext) -> Vec<&'r Expr> {
+    let mut found: Vec<&Expr> = vec![];
+    for way in hb_ways_out(body) {
+        match way {
+            Expr::MethodCall { method, args, .. } => {
+                let method = *method;
+                if args.is_empty() && words.resolve(method) == "clone" { found.push(way); }
+            },
+            _ => { },
+        }
+    }
+    found
+}
+
+pub fn own_calls_handed_back(own: &str, body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<i64> {
+    let mut found: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for way in hb_ways_out(body) {
+        match way {
+            Expr::Call { func, id, .. } => { let func = nikaia_std::boxed::open(func); let id = *id; match func {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    if words.resolve(name) == own { found.insert(id.get() as i64); }
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
+    }
+    found
 }
 

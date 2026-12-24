@@ -1780,7 +1780,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if declared_option && names.len() == 1 && shape.is_empty() { state.flow.declared_options.insert(local.id); }
     state.a_let_made_here(world, id, value, &local.ty);
-    if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() { state.a_let_of_a_place_clone(world, id, &local.name, value, &local.ty, span); }
+    if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() {
+        state.a_let_of_a_place_clone(world, id, &local.name, value, &local.ty, span);
+        state.a_let_of_a_handed_copy(world, id, &local.name, value, &local.ty, span);
+    }
     if !named_lent && !state.facts.lent_lets.contains(&(span.start as i64)) { state.a_lent_let_rebound(&local.name); }
     state.bind_local(local);
     if mutable && state.facts.mut_view_reads.contains_key(&(id_of(value) as i64)) { state.flow.mut_view_bindings.insert(id); }
@@ -6309,7 +6312,7 @@ pub(crate) fn check_core_returned_leaves(world: &CheckWorld<'_, '_, '_, '_, '_, 
     for named in read.iter() { if candidates.contains(nikaia_std::index::as_text(&named)) { calls.push((nikaia_std::block::Text::from(named.to_string()), format!("!{}", owner))); } }
 }
 
-pub(crate) fn check_core_returned_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub fn check_core_returned_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     match world.package {
         None => check_core_returned_counted(world, &check_core_names_read(&world.beside, world.here_at >= 0), candidates),
         Some(given) => check_core_returned_counted(world, &given.names_read, candidates),

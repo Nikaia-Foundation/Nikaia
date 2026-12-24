@@ -131,6 +131,7 @@ fn check_program_program[H: CheckHost](
 	// declaration says, so with the declarations too.
 	check_literals_parameter_words(state, world)
 	check_handed_c_owned(state, world)
+	state.copies_handed_back_found(world)
 	for item in world.here.items {
 		match item.node {
 			// Walked by `item_constants` above, in a frame that stays.
@@ -145,7 +146,9 @@ fn check_program_program[H: CheckHost](
 				state.an_entry_point(world, item.node, item.span, false)
 				// **`main`'s parameters are the command line** (ADR-cli-v1 D2).
 				state.main_parameters(world, item.node, item.span)
+				state.a_hand_back_entered(world, item.node)
 				check_function_function(state, world, host, item.node, item.span, null, false)
+				state.flow.hand_backs.inside = ""
 			},
 			Item::Struct { fields, .. } => {
 				for field in fields {
@@ -209,6 +212,7 @@ fn check_program_program[H: CheckHost](
 	state.code_parameters_that_change(check_program_trait_methods(world))
 	// **Tasks may not wait on each other in a circle** (ADR-wait-order-v1).
 	wait_order_check(state, world)
+	state.copies_handed_back_said(world)
 }
 
 /// **Each trait method an `impl` of this file writes, by the trait method it

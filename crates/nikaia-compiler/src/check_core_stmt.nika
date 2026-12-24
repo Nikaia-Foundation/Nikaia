@@ -3114,6 +3114,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A `let` over a clone of a field or an element** (`NK1350`, #1988).
 	if !mutable && ty == null && names.len() == 1 && shape.len() == 0 {
 		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)
+		state.a_let_of_a_handed_copy(world, id, local.name, value, local.ty, span)
 	}
 	// **A name bound again is the new `let`'s**: lent only where this one is.
 	if !named_lent && !state.facts.lent_lets.contains(span.start as i64) {
@@ -11004,7 +11005,7 @@ fn check_core_returned_leaves(
 /// walk does not tell, so the answer stays on the safe side. The package's
 /// files are read once for all its file checks (`CheckPackage::names_read`,
 /// #2685); this file's own names are taken off where it is among them.
-fn check_core_returned_beside(
+pub fn check_core_returned_beside(
 	world: ref CheckWorld,
 	candidates: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {

@@ -13818,6 +13818,7 @@ fn hb_fn(
 				hb_plain_self(receiver),
 				words,
 				views,
+				false,
 			) ?? return
 			// Every way out is `null`: the result points into nothing.
 			if roots.is_empty() {
@@ -14517,7 +14518,7 @@ fn hands_back_a_piece_of_self(
 				return false
 			}
 			let none: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
-			let roots = hb_roots(body, args, true, words, none) ?? return false
+			let roots = hb_roots(body, args, true, words, none, false) ?? return false
 			return roots.contains("self")
 		},
 		else => {},
@@ -14724,13 +14725,15 @@ fn hb_roots(
 	plain_self: bool,
 	words: ref winnow_grammar::InternerContext,
 	views: ref collections::BTreeMap[String, Vec[i64]],
+	peel: bool,
 ) -> collections::BTreeSet[String]? {
 	let ways = hb_ways_out(body)
 	if ways.is_empty() {
 		return null
 	}
 	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
-	for way in ways {
+	for written in ways {
+		let way = if peel { hb_uncloned(written, words) } else { written }
 		// A `null` handed back points into nothing (#1486).
 		if hb_a_null(way) {
 			continue
@@ -14762,12 +14765,13 @@ fn hb_roots_of_fn(
 	plain_self: bool,
 	words: ref winnow_grammar::InternerContext,
 	mut views: collections::BTreeMap[String, Vec[i64]],
+	peel: bool,
 ) -> collections::BTreeSet[String]? {
-	let key = own ?? return hb_roots(body, args, plain_self, words, views)
+	let key = own ?? return hb_roots(body, args, plain_self, words, views, peel)
 	let mut known = 0
 	views.insert(key.clone(), [])
 	while true {
-		let roots = hb_roots(body, args, plain_self, words, views)
+		let roots = hb_roots(body, args, plain_self, words, views, peel)
 		views.remove(key)
 		let found = roots ?? return null
 		if found.len() == known {
@@ -15300,7 +15304,7 @@ fn hb_private_structs(
 }
 
 /// The enums whose variants hold nothing: copied at a read, never a view.
-fn hb_plain_enums(
+pub fn hb_plain_enums(
 	items: ref Vec[Spanned[Item]],
 	words: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeSet[String] {
@@ -15316,4 +15320,101 @@ fn hb_plain_enums(
 		}
 	}
 	return plain
+}
+
+/// What `written` copies, where it is a `.clone()`; `written` itself elsewhere.
+fn hb_uncloned(written: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr {
+	return match written {
+		Expr::MethodCall { receiver, method, args, .. } =>
+			if args.is_empty() && words.resolve(method) == "clone" { receiver } else { written },
+		else => written,
+	}
+}
+
+/// **A private function that hands back a copy of one parameter, or of parts of
+/// it, and nothing else** (`NK1350`, #4980): its name, the parameter's
+/// position and the parameter's name. Without the copies its result is a view of that argument
+/// (ADR-views-v5 D12); whether its callers only read is theirs to say.
+pub fn copied_hand_back(
+	item: ref Item,
+	plain: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> (String, i64, String)? {
+	let own = hb_fn_name(item, words) ?? return null
+	return match item {
+		Item::Fn { generics, receiver, args, ret_type, body, is_public, can_throw, is_extern, ret_from, .. } => {
+			if is_public || can_throw || is_extern || receiver != null { return null }
+			if generics.len() > 0 || ret_from.len() > 0 { return null }
+			if !hb_nullable_may_be_a_view(ret_type, words, plain)
+				&& !hb_result_may_be_a_view(ret_type, words, plain) {
+				return null
+			}
+			if copies_handed_back(body, words).is_empty() { return null }
+			let mut views: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+			let roots = hb_roots_of_fn(own.clone(), body, args, false, words, views, true)
+				?? return null
+			if roots.len() != 1 { return null }
+			// **An index is judged where its base is a part of a parameter**:
+			// an element of a bound list is refused as a view (#4191).
+			for inner in visited_in_block(body) {
+				match inner {
+					Expr::Index { base, .. } => {
+						let root = hb_place_root(base, words) ?? return null
+						if !args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+							return null
+						}
+					},
+					else => {},
+				}
+			}
+			for (at, arg) in args.iter().enumerate() {
+				if !roots.contains(words.resolve(arg.name)) { continue }
+				if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_view || arg.ty.is_mut {
+					return null
+				}
+				return (own, at as i64, words.resolve(arg.name).clone())
+			}
+			null
+		},
+		else => null,
+	}
+}
+
+/// The `.clone()`s among the ways out of `body`.
+pub fn copies_handed_back(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[ref Expr] {
+	let mut found: Vec[ref Expr] = []
+	for way in hb_ways_out(body) {
+		match way {
+			Expr::MethodCall { method, args, .. } => {
+				if args.is_empty() && words.resolve(method) == "clone" { found.push(way) }
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+/// The calls of `own` among its own ways out, by their nodes: each hands back
+/// what the function does.
+pub fn own_calls_handed_back(
+	own: String,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[i64] {
+	let mut found: collections::BTreeSet[i64] = collections::BTreeSet()
+	for way in hb_ways_out(body) {
+		match way {
+			Expr::Call { func, id, .. } => match func {
+				Expr::Variable(name, _) => {
+					if words.resolve(name) == own { found.insert(id.get() as i64) }
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return found
 }

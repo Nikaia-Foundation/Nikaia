@@ -1,0 +1,62 @@
+// `NK1350` at the copy a function hands back of its parameter, or of a part
+// of it, where every caller only reads it (#4980, ADR-views-v5 D12).
+
+struct Node {
+	name: String,
+	size: i64,
+}
+
+struct Tree {
+	node: Node,
+	children: Vec[Tree],
+}
+
+fn unless_empty(node: Node) -> Node? {
+	if node.size == 0 {
+		return null
+	}
+	return node.clone()
+}
+
+fn element(nodes: Vec[Node], at: i64) -> Node {
+	return nodes[at].clone()
+}
+
+fn looked_up(tree: Tree, name: String) -> Node? {
+	if tree.node.name == name {
+		return tree.node.clone()
+	}
+	if tree.children.len() > 0 && tree.children[0].node.name == name {
+		return tree.children[0].node.clone()
+	}
+	return null
+}
+
+fn deep(tree: Tree, depth: i64) -> Node {
+	if depth == 0 || tree.children.len() == 0 {
+		return tree.node.clone()
+	}
+	return deep(tree.children[0], depth - 1)
+}
+
+fn compared(node: Node) -> Node {
+	return node.clone()
+}
+
+fn main() throws {
+	let node = Node { name: "n2", size: 2 }
+	for _ in 0..<2 {
+		println(unless_empty(node)?.name ?? "none")
+	}
+	let nodes = [Node { name: "a", size: 1 }, Node { name: "b", size: 2 }]
+	println(element(nodes, 1).name)
+	let read = element(nodes, 0)
+	println(read.size)
+	let tree = Tree {
+		node: Node { name: "root", size: 1 },
+		children: [Tree { node: Node { name: "leaf", size: 5 }, children: [] }],
+	}
+	println(looked_up(tree, "leaf")?.size ?? 0)
+	println(deep(tree, 3).name)
+	println(compared(node).name == node.name && compared(node).size > 1)
+}

@@ -1,0 +1,35 @@
+// `nikaia fix` deletes the copies a function hands back of its parameter where
+// every caller only reads the result, all of a function's together, and the
+// program then checks with no `NK1350` and prints what it did (#4980).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Node {\n    name: String,\n    size: i64,\n}\n\nstruct Tree {\n    node: Node,\n    children: Vec[Tree],\n}\n\nfn unless_empty(node: Node) -> Node? {\n    if node.size == 0 {\n        return null\n    }\n    return node.clone()\n}\n\nfn larger(one: Node, other: Node) -> Node {\n    if one.size > other.size {\n        return one.clone()\n    }\n    return other.clone()\n}\n\nfn deep(tree: Tree, depth: i64) -> Node {\n    if depth == 0 || tree.children.len() == 0 {\n        return tree.node.clone()\n    }\n    if tree.children.len() == 1 {\n        return tree.children[0].node.clone()\n    }\n    return deep(tree.children[1], depth - 1)\n}\n\nfn kept(node: Node) -> Node {\n    return node.clone()\n}\n\nfn main() throws {\n    let node = Node { name: \"n2\", size: 2 }\n    let small = Node { name: \"n1\", size: 1 }\n    for _ in 0..<2 {\n        println(unless_empty(node)?.name ?? \"none\")\n    }\n    println(larger(small, node).name)\n    let mut nodes: Vec[Node] = []\n    nodes.push(kept(node))\n    println(nodes.len())\n    let leaf = Tree { node: small, children: [] }\n    let tree = Tree { node, children: [leaf] }\n    println(deep(tree, 2).name)\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

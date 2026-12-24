@@ -77,6 +77,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
     check_attributes_all(state, world, host);
     check_literals_parameter_words(state, world);
     check_handed_c_owned(state, world);
+    state.copies_handed_back_found(world);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Comptime { .. } => { },
@@ -89,7 +90,9 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             Item::Fn { .. } => {
                 state.an_entry_point(world, &item.node, &item.span, false);
                 state.main_parameters(world, &item.node, &item.span);
+                state.a_hand_back_entered(world, &item.node);
                 check_function_function(state, world, host, &item.node, &item.span, None, false);
+                state.flow.hand_backs.inside = String::from("");
             },
             Item::Struct { fields, .. } => {
                 for field in fields.iter() { check_defaults_a_field_default(state, world, host, field); }
@@ -131,6 +134,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
     }
     state.code_parameters_that_change(&check_program_trait_methods(world));
     wait_order_check(state, world);
+    state.copies_handed_back_said(world);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

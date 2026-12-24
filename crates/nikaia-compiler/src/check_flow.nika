@@ -708,6 +708,9 @@ pub struct CheckFlow {
 	/// **The `let`s bound to a clone of a field or an element** (`NK1350`,
 	/// #1988), asked where the body ends.
 	pub place_clones: Vec[CheckPlaceClone],
+	/// **The copies functions hand back of a parameter** (`NK1350`, #4980),
+	/// for the whole file: a caller may stand after the function it calls.
+	pub hand_backs: CheckHandBacks,
 	/// **Each name a change reached**, with how many reads the walk had
 	/// recorded when it did and how many loops and lambdas stood around it: a
 	/// change of a place clone's root between the `let` and its last read,
@@ -762,6 +765,25 @@ pub struct CheckLanesPending {
 	pub lane_read: i64,
 }
 
+/// **What is known of the functions that hand back a copy of a parameter**
+/// (`NK1350`, #4980), gathered while the file's bodies are walked and judged
+/// where the last of them ends (`copies_handed_back_said`).
+pub struct CheckHandBacks {
+	/// Each such function: the position of the parameter it copies.
+	pub candidates: collections::BTreeMap[String, i64],
+	/// Those whose own body needs the copy: it takes the parameter apart, or
+	/// reads it by a key or a range (#4177).
+	pub refused: collections::BTreeSet[String],
+	/// The calls, by node, bound to a `let` that is only read.
+	pub read_only: collections::BTreeSet[i64],
+	/// The calls whose `let` was found to need its value.
+	pub taken: collections::BTreeSet[i64],
+	/// The candidate being walked, `""` in any other function, and the name
+	/// of the parameter it hands back.
+	pub inside: String,
+	pub parameter: String,
+}
+
 /// **A `let` bound to a clone of a field or an element** (`NK1350`, #1988):
 /// `let lo = self.lower[v].clone()`. The copy is needless where the name is
 /// only read and nothing changes the place's root while it is in use.
@@ -786,6 +808,9 @@ pub struct CheckPlaceClone {
 	/// Handed back, or read inside a loop or a lambda the `let` stands
 	/// outside of.
 	pub escaped: bool,
+	/// The call the `let` binds, by its node, where the copy is made by the
+	/// function called and not by the `let` (#4980); -1 elsewhere.
+	pub site: i64,
 	pub span: Span,
 	pub edit: CheckEdit?,
 }
@@ -995,6 +1020,14 @@ impl CheckFlow {
 			last_walks: collections::BTreeMap(),
 			clone_owners: collections::BTreeSet(),
 			place_clones: [],
+			hand_backs: CheckHandBacks {
+				candidates: collections::BTreeMap(),
+				refused: collections::BTreeSet(),
+				read_only: collections::BTreeSet(),
+				taken: collections::BTreeSet(),
+				inside: "",
+				parameter: "",
+			},
 			changes_seen: [],
 			changes_bound: [],
 			lanes_kept: collections::BTreeSet(),
