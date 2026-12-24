@@ -2463,7 +2463,7 @@ impl EmitState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
             _ => return Ok(false),
         };
-        let slot = emit_slot_of(world, &callee);
+        let slot = self.slot_of(world, &callee);
         if slot < 0 || slot >= args.len() as i64 { return Ok(false); }
         let mut copy: String = nikaia_std::index::or(match self.facts.unrolled_calls.get(&node_key(func)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2505,7 +2505,7 @@ impl EmitState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
             _ => return Ok(false),
         };
-        let slot = emit_field_slot_of(world, &callee);
+        let slot = self.field_slot_of(world, &callee);
         if slot < 0 || slot >= args.len() as i64 { return Ok(false); }
         let binding: String = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
@@ -2545,7 +2545,7 @@ impl EmitState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
             _ => return Ok(false),
         };
-        if !emit_generic_fn(world, &callee) { return Ok(false); }
+        if !emit_generic_fn(world, &callee) && !self.facts.filled_beside.contains(&node_key(base)) { return Ok(false); }
         let written: String = nikaia_std::index::or(match self.facts.unrolled_calls.get(&node_key(base)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

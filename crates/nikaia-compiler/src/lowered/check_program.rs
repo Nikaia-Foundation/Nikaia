@@ -174,14 +174,123 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
                 let name = *name;
                 let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let spelled = world.here.text(written);
-                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) { mine.insert(spelled); }
+                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) || check_core_takes_a_field(world, &spelled) { mine.insert(spelled); }
             },
             _ => { },
         }
     }
     if mine.is_empty() { return; }
-    for (key, fields) in host.instantiations_beside(&state.modules, &mine) { state.facts.unrolled.entry(key).or_insert(fields); }
+    let through = check_program_calls_between(&state, world);
+    let mut asked = mine.copy_owned();
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for call in through.iter() {
+            if asked.contains(nikaia_std::index::as_text(&call.callee)) && !asked.contains(nikaia_std::index::as_text(&call.caller)) {
+                asked.insert(nikaia_std::block::Text::from(call.caller.to_string()));
+                grew = true;
+            }
+        }
+    }
+    #[allow(unused_mut)] let mut pending: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (key, _) in state.facts.unrolled.iter() { if asked.contains(nikaia_std::index::as_text(&key.0)) { pending.push_in(key.clone(), nikaia_std::block::place::Block); } }
+    for (key, fields) in host.instantiations_beside(&state.modules, &asked) {
+        pending.push_in(key.clone(), nikaia_std::block::place::Block);
+        if mine.contains(nikaia_std::index::as_text(&key.0)) {
+            check_program_record(state, world, &key.1);
+            state.facts.unrolled.entry(key).or_insert(fields);
+        }
+    }
+    let mut seen: collections::BTreeSet<(String, String)> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut pending = pending;
+    while !pending.is_empty() {
+        let (name, on) = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        if !seen.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()))) { continue; }
+        for call in through.iter() {
+            if call.caller != name || !asked.contains(nikaia_std::index::as_text(&call.callee)) { continue; }
+            check_program_record(state, world, &on);
+            let reached: Vec<String> = if call.held { check_program_reached(&state, &on) } else { vec![nikaia_std::block::Text::from(on.to_string())] };
+            pending.reserve_in(reached.iter().size_hint().0, nikaia_std::block::place::Block); for given in reached.iter() {
+                pending.push_in((nikaia_std::block::Text::from(call.callee.to_string()), nikaia_std::block::Text::from(given.to_string())), nikaia_std::block::place::Block);
+                if !mine.contains(nikaia_std::index::as_text(&call.callee)) { continue; }
+                if check_core_takes_a_field(world, &call.callee) { check_core_field_copies_on(state, world, &call.callee, given); } else {
+                    let key: (String, String) = (nikaia_std::block::Text::from(call.callee.to_string()), nikaia_std::block::Text::from(given.to_string()));
+                    if !state.facts.unrolled.contains_key(&key) {
+                        let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, given), || vec![].into());
+                        state.facts.unrolled.insert(key, fields);
+                    }
+                }
+            }
+        }
+    }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct CheckCopyCall {
+    pub(crate) caller: String,
+    pub(crate) callee: String,
+    pub(crate) held: bool,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_program_calls_between(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<CheckCopyCall> {
+    let mut out: Vec<CheckCopyCall> = vec![];
+    for file in world.beside.iter() {
+        for item in file.items.iter() {
+            match &item.node {
+                Item::Fn { name, args: own, body, .. } => {
+                    let name = *name;
+                    let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let caller = nikaia_std::block::Text::from(file.text(written).to_string());
+                    let walked: String = nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&caller)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || "".into());
+                    if walked == "" && !check_core_takes_a_field(world, &caller) { continue; }
+                    let mut typed: collections::BTreeSet<String> = collections::BTreeSet::new();
+                    if walked != "" {
+                        typed.insert(nikaia_std::block::Text::from(walked.to_string()));
+                        for arg in own.iter() { if arg.ty.generics.is_empty() && file.text(arg.ty.name) == walked { typed.insert(nikaia_std::block::Text::from(file.text(arg.name).to_string())); } }
+                    }
+                    for expr in visited_in_block(body) {
+                        match expr {
+                            Expr::Call { func, args, .. } => {
+                                let func = nikaia_std::boxed::open(func);
+                                let callee: String = match func {
+                                    Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
+                                    _ => continue,
+                                };
+                                let mut handed = check_core_takes_a_field(world, &callee);
+                                let mut held = false;
+                                if !handed {
+                                    if !state.walks_fields.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
+                                    for arg in args.iter() {
+                                        match arg {
+                                            Expr::Variable(symbol, _) => {
+                                                let symbol = *symbol;
+                                                if typed.contains(nikaia_std::index::as_text(&(file.text(symbol)))) { handed = true; }
+                                            },
+                                            _ => { },
+                                        }
+                                    }
+                                    held = check_program_holds(state, world, file, &callee, args);
+                                }
+                                if handed || held { out.push(CheckCopyCall { caller: nikaia_std::block::Text::from(caller.to_string()), callee, held }); }
+                            },
+                            _ => { },
+                        }
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_program_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &str) { check_reflect_record(state, world, &check_reflect_plain(&parse(on))); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -463,17 +572,8 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
                                 Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.here.text(symbol).to_string()) },
                                 _ => continue,
                             };
-                            let slot = check_core_slot_index(world, &callee);
-                            if slot < 0 || slot >= args.len() as i64 || nikaia_std::list::contains(&out, &callee) || !check_program_declares(world, &callee) { continue; }
-                            let held = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
-                                Expr::Variable(symbol, _) => {
-                                    let symbol = *symbol;
-                                    let ty = world.here.text(symbol);
-                                    !(state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || check_reflect_named_kind(state, &ty, &vec![]) != "Opaque")
-                                },
-                                Expr::Field { .. } => true,
-                                _ => false,
-                            };
+                            if nikaia_std::list::contains(&out, &callee) || !check_program_declares(world, &callee) { continue; }
+                            let held = check_program_holds(state, world, &world.here, &callee, args);
                             if held { out.push(callee); }
                         },
                         _ => { },
@@ -484,6 +584,22 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
         }
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, args: &[Expr]) -> bool {
+    let slot = check_core_slot_index(world, callee);
+    if slot < 0 || slot >= args.len() as i64 { return false; }
+    match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
+        Expr::Variable(symbol, _) => {
+            let symbol = *symbol;
+            let ty = file.text(symbol);
+            !(state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || state.shape_of(file, world, &ty).is_some() || check_reflect_named_kind(state, &ty, &vec![]) != "Opaque")
+        },
+        Expr::Field { .. } => true,
+        _ => false,
+    }
 }
 
 #[inline(always)]

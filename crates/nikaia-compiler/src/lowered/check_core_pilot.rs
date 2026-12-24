@@ -682,18 +682,29 @@ pub(crate) fn check_core_field_copies(state: &mut CheckState, world: &CheckWorld
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let signature: Signature = match match contract.signature.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let mut takes = false;
-    for param in signature.params.iter() { if check_reflect_a_field(&param.1) { takes = true; } }
-    if !takes { return; }
+    if !check_core_field_among(&contract) { return; }
     let turn: CheckUnrolling = match match state.flow.unrolling.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    for on in check_program_reached(&state, &turn.on) {
+    check_core_field_copies_on(state, world, name, &turn.on);
+}
+
+pub(crate) fn check_core_field_among(contract: &FnContract) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for param in signature.params.iter() { if check_reflect_a_field(&param.1) { return true; } }
+    false
+}
+
+pub(crate) fn check_core_takes_a_field(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    check_core_field_among(contract)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_field_copies_on(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, given: &str) {
+    for on in check_program_reached(&state, given) {
         let beside = !on.contains("::") && world.own.types.contains_key(nikaia_std::index::as_text(&on)) && !state.enums.contains_key(nikaia_std::index::as_text(&on));
         if !state.structs.contains_key(nikaia_std::index::as_text(&on)) && !beside { continue; }
         let fields: Vec<FieldContract> = match state.shape_of(&world.here, world, &on) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -740,10 +751,11 @@ pub(crate) fn check_reflect_field_kind(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) {
     let written = check_reflect_written(ty);
     if written == "" || state.facts.type_parts.contains_key(nikaia_std::index::as_text(&written)) { return; }
-    let kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&written)) {
+    let mut kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&written)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || check_reflect_kind(&state, ty).into());
+    if kind == "Opaque" && state.shape_of(&world.here, world, &written).is_some() { kind = String::from("Struct"); }
     let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); parts.push_in(inner.clone(), nikaia_std::block::place::Block); },

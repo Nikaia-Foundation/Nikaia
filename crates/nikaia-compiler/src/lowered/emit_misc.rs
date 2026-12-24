@@ -166,6 +166,28 @@ pub(crate) fn emit_field_type(contract: Option<&FieldContract>) -> Ty {
 }
 
 impl EmitState {
+    pub(crate) fn slot_of(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
+        let here = emit_slot_of(world, name);
+        if here >= 0 { return here; }
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
+            if param.0 == "" { return at as i64; }
+        } } } }
+        -1
+    }
+    pub(crate) fn field_slot_of(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
+        let here = emit_field_slot_of(world, name);
+        if here >= 0 { return here; }
+        let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
+            if check_reflect_a_field(&param.1) { return at as i64; }
+        } } } }
+        -1
+    }
     pub(crate) fn method_pauses(&self, on: i64) -> bool { self.facts.pausing_methods.contains(&on) }
     pub(crate) fn method_can_fail(&self, on: i64) -> bool { self.facts.fallible_methods.contains(&on) }
     pub(crate) fn emit_call_fails(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {

@@ -1267,6 +1267,10 @@ pub struct CheckFacts {
 	/// #1498): `id[i64](3)` is lowered as `id(3)`, by the callee's node, so a
 	/// lent type variable is the view its argument is.
 	pub plain_bracket_calls: collections::BTreeSet[i64],
+	/// **The calls `f[T](…)` of a generic function another file of the package
+	/// declares** (Part I 9.1, #4690), by the callee's node: brackets, not an
+	/// index, which the emitter tells for a function of its own file.
+	pub filled_beside: collections::BTreeSet[i64],
 	pub compared_numbers: collections::BTreeSet[(i64, String)],
 	/// **Text ordered against text** (#733), and a lambda's lent item
 	/// compared with text (#688), by the operator's span: both sides are
@@ -1990,6 +1994,7 @@ impl CheckFacts {
 			lent_text_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),
 			plain_bracket_calls: collections::BTreeSet(),
+			filled_beside: collections::BTreeSet(),
 			compared_numbers: collections::BTreeSet(),
 			ordered_texts: collections::BTreeSet(),
 			text_equalities: collections::BTreeSet(),

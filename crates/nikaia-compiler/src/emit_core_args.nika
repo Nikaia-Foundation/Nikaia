@@ -5250,7 +5250,7 @@ impl EmitState {
 			Expr::Variable(name, _) => emit_text(world, name).clone(),
 			else => return false,
 		}
-		let slot = emit_slot_of(world, callee)
+		let slot = self.slot_of(world, callee)
 		if slot < 0 || slot >= args.len() as i64 {
 			return false
 		}
@@ -5324,7 +5324,7 @@ impl EmitState {
 			Expr::Variable(name, _) => emit_text(world, name).clone(),
 			else => return false,
 		}
-		let slot = emit_field_slot_of(world, callee)
+		let slot = self.field_slot_of(world, callee)
 		if slot < 0 || slot >= args.len() as i64 {
 			return false
 		}
@@ -5374,7 +5374,7 @@ impl EmitState {
 			Expr::Variable(name, _) => emit_text(world, name).clone(),
 			else => return false,
 		}
-		if !emit_generic_fn(world, callee) {
+		if !emit_generic_fn(world, callee) && !self.facts.filled_beside.contains(node_key(base)) {
 			return false
 		}
 		let written: String = self.facts.unrolled_calls.get(node_key(base))?.clone() ?? ""
