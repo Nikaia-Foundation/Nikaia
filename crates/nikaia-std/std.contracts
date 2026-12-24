@@ -7950,6 +7950,7 @@ signature = "(ref self, span: time::Duration) -> time::HostInstant"
 pub = true
 panics = true
 sync = true
+touches = []
 locks = "?"
 signature = "(ref self, span: time::Duration) -> time::HostInstant"
 
