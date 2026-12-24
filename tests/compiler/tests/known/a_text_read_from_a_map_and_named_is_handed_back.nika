@@ -1,0 +1,13 @@
+// Known defect: A text read from a map with `??` and given a name is an internal compiler error when the function returns it (NK1343) (#5118)
+use std::collections
+
+fn found(names: ref collections::BTreeMap[i64, String]) -> String? {
+	let key = names[1] ?? return null
+	return key
+}
+
+fn main() throws {
+	let mut names: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	names.insert(1, f"a{1}")
+	println(found(names) ?? "none")
+}
