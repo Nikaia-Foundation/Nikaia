@@ -1,4 +1,6 @@
 first: ran (exit 0)
+with a new dependency: ran (exit 0)
+the new dependency is optimized: true
 second ran the old runtime: false
 second failed: true
 second names the edit: true
