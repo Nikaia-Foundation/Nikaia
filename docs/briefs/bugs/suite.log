@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+        ],
+        help: Some(
+            "Assign `e` (or the part) before the function is left and move the call out from between, or build the value by value with `fn f(e: T) -> T`.",
+        ),
+        labels: [
+            CheckLabel {
+                span: Span {
+                    start: 382,
+                    end: 416,
+                },
+                word: "rebuilt",
+                text: "can fail while the part is out",
+                main: true,
+            },
+            CheckLabel {
+                span: Span {
+                    start: 382,
+                    end: 416,
+                },
+                word: "b",
+                text: "taken out of `e` here",
+                main: false,
+            },
+        ],
+        edit: None,
+    },
+    CheckFinding {
+        severity: Error,
+        span: Span {
+            start: 393,
+            end: 403,
+        },
+        code: "NK1106",
+        message: "`E::Add` holds an `E` of its own, but you're giving it a view of an `E`.",
+        notes: [],
+        help: Some(
+            "Write `.clone()` to turn this view into a value of its own.",
+        ),
+        labels: [],
+        edit: None,
+    },
+]
+  left: ["NK2108", "NK1106"]
+ right: ["NK2108"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (8042) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_value_taken_in_one_match_arm_is_read_in_another.nika:36: for k in 1..3 {
+
+
+failures:
+    mut_parameter_parts::a_failing_call_inside_the_value_that_is_assigned_back_is_between
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2781 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 372.59s
+
+error: test failed, to rerun pass `-p nikaia --test it`
