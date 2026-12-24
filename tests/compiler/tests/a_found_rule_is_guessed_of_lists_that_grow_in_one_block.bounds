@@ -1,0 +1,5 @@
+bounds in tests/a_found_rule_is_guessed_of_lists_that_grow_in_one_block.nika: 4 indexes, 3 proved; 0 operations, 0 proved
+    28  self.big[i]   proved
+    28  self.size[i]  proved
+    55  self.big[i]   checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+    55  self.size[i]  proved

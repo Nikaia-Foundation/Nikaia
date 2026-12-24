@@ -1,0 +1,11 @@
+bounds in tests/a_remainder_a_loop_keeps_may_be_below_zero.nika: 0 indexes, 0 proved; 9 operations, 9 proved
+     7  (c + 1) % P * 48271 % P  proved
+     7  (c + 1) % P * 48271      proved
+     7  (c + 1) % P              proved
+     7  c + 1                    proved
+    13  (h + mix(i)) % P         proved
+    13  h + mix(i)               proved
+    16  (h - 2 * mix(i)) % P     proved
+    16  h - 2 * mix(i)           proved
+    16  2 * mix(i)               proved
+  derived  mix: 0 <= c, c < 1152921504606846976, proved at the calls on lines 13, 16
