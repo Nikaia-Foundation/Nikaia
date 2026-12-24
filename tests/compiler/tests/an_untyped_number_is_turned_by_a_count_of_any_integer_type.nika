@@ -1,0 +1,21 @@
+// An untyped number is turned and shifted by a count of any integer type,
+// as a typed one is (Part I 7.1, #4126): the count was handed on as it was
+// written, and rustc refused the call (NK1343).
+fn main() throws {
+	let small: u8 = 5
+	let long: u64 = 5
+	let back = -1
+	let a = 3
+	println(a.rotate_left(small))
+	let b = 3
+	println(b.wrapping_shl(long))
+	let c = 96
+	println(c.wrapping_shr(small))
+	let d = 4
+	println(d.rotate_left(-1))
+	println((3 + 5).rotate_right(back + 2))
+	// The uses still decide the number's type: a `u8` turns in 8 bits.
+	let e = 129
+	let turned: u8 = e.rotate_left(long)
+	println(turned)
+}

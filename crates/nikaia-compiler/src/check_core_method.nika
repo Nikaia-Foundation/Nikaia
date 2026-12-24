@@ -1189,7 +1189,11 @@ fn check_core_method_called[H: CheckHost](
 	// `i.max(0)`, is a whole number the bounds walk bounds by the two once
 	// the uses decide its type, as `k.max(0)` of an `i64` parameter is.
 	let picked = (name == "min" || name == "max") && args.len() == 1
-	if std_type == "" && (wide || picked) {
+	// **So does a rotation or a wrapping shift** (#4126): its count is of any
+	// integer type (Part I 7.1), and the emitter makes it the `u32` below.
+	let counted = args.len() == 1
+		&& ["rotate_left", "rotate_right", "wrapping_shl", "wrapping_shr"].contains(name)
+	if std_type == "" && (wide || picked || counted) {
 		let numbers = state.open_numbers_in(world, receiver)
 		if numbers.len() > 0 {
 			state.flow.open_wides.insert(id_of(expr) as i64, numbers[0])

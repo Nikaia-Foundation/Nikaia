@@ -737,7 +737,8 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     let std_type = check_core_method_ledger_type(&on, bytes);
     let wide = name == "widening_mul" && args.len() == 1 || name == "narrowing_div_rem" && args.len() == 2;
     let picked = (name == "min" || name == "max") && args.len() == 1;
-    if std_type == "" && (wide || picked) {
+    let counted = args.len() == 1 && nikaia_std::list::contains(&vec!["rotate_left", "rotate_right", "wrapping_shl", "wrapping_shr"], &name);
+    if std_type == "" && (wide || picked || counted) {
         let numbers = state.open_numbers_in(world, receiver);
         if !numbers.is_empty() { state.flow.open_wides.insert(id_of(expr) as i64, *unsafe { nikaia_std::proven::read(&numbers, (0) as usize) }); }
     }
