@@ -1,0 +1,288 @@
+// The rows of a flat list (ADR-369 D4, #4803): `start[k]` and `size[k]` say
+// where a row lies in `lits`, and the prover finds that it lies inside, so
+// reading it needs no check. Each type fills or changes its rows another way.
+
+// The items first, the row after.
+struct Before {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Before {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		let at = self.lits.len()
+		for l in row {
+			self.lits.push(l)
+		}
+		self.start.push(at)
+		self.size.push(row.len())
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A loop that counts by hand.
+struct Loop {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Loop {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		let at = self.lits.len()
+		let mut i = 0
+		while i < row.len() {
+			self.lits.push(row[i])
+			i += 1
+		}
+		self.size.push(row.len())
+		self.start.push(at)
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A row made shorter.
+struct Shrink {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Shrink {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn drop_last(ref mut self, k: i64) {
+		if k >= 0 && k < self.size.len() && self.size[k] > 0 {
+			self.size[k] = self.size[k] - 1
+		}
+	}
+	fn drop_one(ref mut self, k: i64) {
+		if k >= 0 && k < self.size.len() && self.size[k] > 0 {
+			self.size[k] -= 1
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A row without an item, whose start is none.
+struct Unplaced {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Unplaced {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		if row.len() == 1 {
+			self.start.push(-1)
+			self.size.push(0)
+			return
+		}
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// Every list emptied.
+struct Clear {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Clear {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn clear(ref mut self) {
+		self.lits.clear()
+		self.start.clear()
+		self.size.clear()
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// Many rows in one loop.
+struct All {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl All {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn all(ref mut self, rows: ref Vec[Vec[i64]]) {
+		for row in rows {
+			self.start.push(self.lits.len())
+			self.size.push(row.len())
+			for l in row {
+				self.lits.push(l)
+			}
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// The rows copied into new lists, the fields set to them.
+struct Compact {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Compact {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn gc(ref mut self, gone: ref Vec[bool]) {
+		let mut start: Vec[i64] = []
+		let mut size: Vec[i64] = []
+		let mut lits: Vec[i64] = []
+		for k in 0..<self.start.len() {
+			if k < gone.len() && gone[k] {
+				continue
+			}
+			let from = self.start[k]
+			start.push(lits.len())
+			for j in 0..<self.size[k] {
+				lits.push(self.lits[from + j])
+			}
+			size.push(self.size[k])
+		}
+		self.start = start
+		self.size = size
+		self.lits = lits
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+fn main() throws {
+	let mut before = Before { start: [], size: [], lits: [] }
+	before.add([1, 2])
+	before.add([3])
+	println(f"{before.sum(0)} {before.sum(1)}")
+	let mut looped = Loop { start: [], size: [], lits: [] }
+	looped.add([1, 2])
+	looped.add([3])
+	println(f"{looped.sum(0)} {looped.sum(1)}")
+	let mut shrink = Shrink { start: [], size: [], lits: [] }
+	shrink.add([1, 2])
+	shrink.add([3])
+	shrink.drop_last(0)
+	shrink.drop_one(1)
+	println(f"{shrink.sum(0)} {shrink.sum(1)}")
+	let mut unplaced = Unplaced { start: [], size: [], lits: [] }
+	unplaced.add([1, 2])
+	unplaced.add([3])
+	println(f"{unplaced.sum(0)} {unplaced.sum(1)}")
+	let mut clear = Clear { start: [], size: [], lits: [] }
+	clear.add([1, 2])
+	clear.add([3])
+	clear.clear()
+	clear.add([4])
+	println(f"{clear.sum(0)} {clear.sum(1)}")
+	let mut many = All { start: [], size: [], lits: [] }
+	many.add([1, 2])
+	many.add([3])
+	many.all([[5], [6, 7]])
+	println(f"{many.sum(0)} {many.sum(1)}")
+	let mut compact = Compact { start: [], size: [], lits: [] }
+	compact.add([1, 2])
+	compact.add([3])
+	compact.gc([true])
+	println(f"{compact.sum(0)} {compact.sum(1)}")
+}
