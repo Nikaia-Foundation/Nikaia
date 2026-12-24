@@ -355,7 +355,7 @@ impl EmitState {
 		field: String,
 	) -> FieldContract? {
 		// **A parameter of a function handed in** (ADR-function-reflection-v1 D1).
-		if check_fn_is_key(owner) {
+		if check_functions_is_key(owner) {
 			for candidate in self.facts.type_fields.get(owner)?.clone() ?? [] {
 				if candidate.name == field {
 					return candidate

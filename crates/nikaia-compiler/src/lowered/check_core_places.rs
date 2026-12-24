@@ -126,18 +126,33 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
         state.a_reflected_variant_has_two_members(field, span);
         return Ty::Unknown;
     }
+    if ty == "$Function" {
+        if field == "name" { return check_core_places_str_view(); }
+        if field == "doc" {
+            state.facts.reflected_docs.insert(id_of(expr) as i64);
+            return check_core_places_str_view();
+        }
+        if field == "params" { return Ty::Named { name: String::from("Vec"), args: vec![Ty::Named { name: String::from("meta::Field"), args: vec![], view: false }], view: false }; }
+        if field == "result" {
+            state.a_result_type_as_a_value(span);
+            return Ty::Unknown;
+        }
+        if field.starts_with("result::") { return check_reflect_field_type(state, expr, &check_core_base_named(world, expr), nikaia_std::index::or(field.strip_prefix("result::"), || ""), span); }
+        state.a_listed_function_has_no_member(field, span);
+        return Ty::Unknown;
+    }
     if ty == "meta::Field" {
         if field == "name" { return check_core_places_str_view(); }
         if field == "doc" {
             state.facts.reflected_docs.insert(id_of(expr) as i64);
             return check_core_places_str_view();
         }
-        if field == "default" { return check_core_places_unrolled_default((check_core_turn_of(&state, &check_core_local_named(world, expr))).as_ref()); }
+        if field == "default" { return check_core_places_unrolled_default((check_core_turn_of(&state, &check_core_base_named(world, expr))).as_ref()); }
         if field == "ty" {
             state.a_field_type_as_a_value(span);
             return Ty::Unknown;
         }
-        if field.starts_with("ty::") { return check_reflect_field_type(state, expr, &check_core_local_named(world, expr), nikaia_std::index::or(field.strip_prefix("ty::"), || ""), span); }
+        if field.starts_with("ty::") { return check_reflect_field_type(state, expr, &check_core_base_named(world, expr), nikaia_std::index::or(field.strip_prefix("ty::"), || ""), span); }
         if field.contains("::") {
             state.a_path_after_a_value(field, span);
             return Ty::Unknown;
@@ -202,7 +217,7 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     }
     if field.contains("::") && !safe {
         let reflected = match on {
-            Ty::Named { name: ref held, .. } => held == "meta::Field",
+            Ty::Named { name: ref held, .. } => held == "meta::Field" || held == "$Function",
             _ => false,
         };
         if !reflected {

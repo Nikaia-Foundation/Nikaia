@@ -1035,7 +1035,24 @@ fn check_core_a_method_copy[H: CheckHost](
 /// by the walk of another parameter than the turn's.
 fn check_core_turn_of(state: ref CheckState, named: String) -> CheckUnrolling? {
 	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return null
-	let bound: String = state.flow.turn_bindings.get(named)?.clone() ?? return turn
+	let listed = turn.walks.ends_with("::functions")
+	let bound: String = state.flow.turn_bindings.get(named)?.clone() ?? ""
+	if bound == "" {
+		return if listed { null } else { turn }
+	}
+	// **A parameter of the function the turn is at**
+	// (ADR-function-reflection-v1 D2): the turns that stand at one hold it.
+	if bound == "$params" {
+		if !listed {
+			return null
+		}
+		return CheckUnrolling {
+			walks: bound,
+			on: check_functions_params(turn.on, turn.field.name),
+			field: turn.inner?.clone() ?? return null,
+			inner: null,
+		}
+	}
 	if bound != turn.walks {
 		return null
 	}
@@ -1050,11 +1067,34 @@ fn check_core_local_named(world: ref CheckWorld, expr: ref Expr) -> String {
 	}
 }
 
+/// The name `expr` reads a member of, `p` of `p.default`; `""` where it is none.
+fn check_core_base_named(world: ref CheckWorld, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Field { base, .. } => check_core_local_named(world, base),
+		else => "",
+	}
+}
+
 /// **The parameter the head of a `for` walks**, `T` of `T::fields` and of
 /// `s::fields` in an arm `Struct(s)` of a `match` on `T::kind`; `""` where it
 /// walks none, or the function walks one parameter, whose every turn is its.
 fn check_core_walk_headed(state: ref CheckState, world: ref CheckWorld, iter: ref Expr) -> String {
-	let names = check_walk_names(state.walks_fields.get(state.current?.clone() ?? "")?.clone() ?? "")
+	let current: String = state.current?.clone() ?? ""
+	let names = check_walk_names(state.walks_fields.get(current)?.clone() ?? "")
+	// **A listed function and its parameters are their own turns'**
+	// (ADR-function-reflection-v1 D2), whatever else the function walks.
+	match iter {
+		Expr::Path(segments, _) if segments.len() == 2
+			&& world.words.resolve(segments[1]) == "functions" => {
+			let ty = world.words.resolve(segments[0])
+			return if names.contains(ty) { f"{ty}::functions" } else { "" }
+		},
+		Expr::Field { base, name, .. } if world.words.resolve(name) == "params" => {
+			let held: Ty = state.lookup(check_core_local_named(world, base)) ?? Ty::Unknown
+			return if check_functions_is_listed(held) { "$params" } else { "" }
+		},
+		else => {},
+	}
 	if names.len() < 2 {
 		return ""
 	}
@@ -1092,6 +1132,82 @@ fn check_core_slots(world: ref CheckWorld, name: String) -> Vec[i64] sync {
 	return out
 }
 
+/// **What the type parameter of a call stands for in its result**: the type
+/// the call names, and in a turn the one its binding holds, `p.ty`.
+fn check_core_type_argument_here(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	callee: String,
+	span: ref Span,
+) -> Ty sync {
+	let named = check_core_type_argument(state, world, arg, callee, span)
+	if !named.is_unknown() || !check_core_a_held_type(world, arg) {
+		return named
+	}
+	return match arg {
+		Expr::Field { base, .. } => {
+			let turn = check_core_turn_of(state, check_core_local_named(world, base))
+				?? return named
+			check_reflect_plain(turn.field.ty)
+		},
+		else => named,
+	}
+}
+
+/// Whether `arg` may be the type a loop's binding holds, `p.ty` or `f.result`.
+fn check_core_a_held_type(world: ref CheckWorld, arg: ref Expr) -> bool {
+	return match arg {
+		Expr::Field { name, .. } => {
+			let member = world.words.resolve(name)
+			member == "ty" || member == "result"
+		},
+		else => false,
+	}
+}
+
+/// **A call typed by a type its loop's binding holds**, `read(p.ty)` or
+/// `read[p.ty]()`: what it hands back is known in each turn, not in the body
+/// as written.
+fn check_core_typed_by_its_turn(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool sync {
+	let (func, args) = match expr {
+		Expr::Call { func, args, .. } => (func, args),
+		else => return false,
+	}
+	let mut types: Vec[Expr] = []
+	match func {
+		Expr::Index { index, .. } => match index {
+			Expr::Tuple(parts, _) => types.extend(parts.clone()),
+			else => types.push(index.clone()),
+		},
+		Expr::Variable(name, _) => {
+			for slot in check_core_slots(world, world.words.resolve(name)) {
+				if slot < args.len() as i64 {
+					types.push(args[slot].clone())
+				}
+			}
+		},
+		else => return false,
+	}
+	return types.iter().any(fn(one) {
+		check_core_a_held_type(world, one) && check_core_no_turn(state, world, one)
+	})
+}
+
+/// Whether the binding `held` reads a member of stands at nothing here.
+fn check_core_no_turn(state: ref CheckState, world: ref CheckWorld, held: ref Expr) -> bool {
+	return match held {
+		Expr::Field { base, .. } => {
+			check_core_turn_of(state, check_core_local_named(world, base)) == null
+		},
+		else => false,
+	}
+}
+
 /// **The type a call writes where the parameter list holds one** (ADR-type-kinds-v1
 /// D1): a type's name is that type; a type parameter, a type a `match` arm
 /// binds and a reflected field's `.ty` are `Ty::Unknown`, decided per copy.
@@ -1120,13 +1236,18 @@ fn check_core_type_argument(
 			}
 		},
 		Expr::Field { base, name, .. } => {
-			if world.words.resolve(name) == "ty" {
+			let member = world.words.resolve(name)
+			if member == "ty" || member == "result" {
 				match base {
 					Expr::Variable(held, _) => {
 						let ty: Ty = state.lookup(world.words.resolve(held)) ?? Ty::Unknown
+						// `f.result` of a listed function (ADR-function-reflection-v1 D2).
+						if member == "result" && check_functions_is_listed(ty) {
+							return Ty::Unknown
+						}
 						match ty {
 							Ty::Named { name: written, .. } => {
-								if written == "meta::Field" {
+								if written == "meta::Field" && member == "ty" {
 									return Ty::Unknown
 								}
 							},
@@ -1582,17 +1703,22 @@ fn check_core_field_copies(
 	if !takes {
 		return
 	}
-	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return
-	// Another parameter's field is its own turn's (#4711).
+	let mut turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return
+	// Another parameter's field is its own turn's (#4711), and a listed
+	// function's parameter stands in a turn of its own.
 	for arg in args {
-		if check_core_comptime_a_field_local(state, world, arg)
-			&& check_core_turn_of(state, check_core_local_named(world, arg)) == null {
-			return
+		if check_core_comptime_a_field_local(state, world, arg) {
+			turn = check_core_turn_of(state, check_core_local_named(world, arg)) ?? return
 		}
 	}
-	for on in check_program_reached(state, turn.on) {
+	let (types, _) = check_program_reached(state, turn.on)
+	let mut reached = types.clone()
+	if check_functions_is_params(turn.on) {
+		reached.push(turn.on.clone())
+	}
+	for on in reached {
 		let mut fields: Vec[FieldContract] = []
-		if check_fn_is_key(on) {
+		if check_functions_is_key(on) {
 			fields = state.facts.type_fields.get(on)?.clone() ?? continue
 		} else if state.structs.contains_key(on) {
 			fields = state.shape_of(world.here, world, on) ?? continue
@@ -1638,15 +1764,16 @@ fn check_reflect_field_kind(
 ) -> bool sync {
 	return match side {
 		Expr::Field { base, name, .. } => {
-			if world.words.resolve(name) != member {
+			let written = world.words.resolve(name)
+			let of_a_result = written == check_functions_member(member)
+			if written != member && !of_a_result {
 				return false
 			}
 			match base {
 				Expr::Variable(held, _) => {
 					let ty: Ty = state.lookup(world.words.resolve(held)) ?? return false
-					match ty {
-						Ty::Named { name: written, .. } => written == "meta::Field",
-						else => false,
+					if of_a_result { check_functions_is_listed(ty) } else {
+						check_reflect_a_field(ty)
 					}
 				},
 				else => false,

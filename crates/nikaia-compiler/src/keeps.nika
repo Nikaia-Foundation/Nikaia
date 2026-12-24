@@ -3140,6 +3140,8 @@ fn resolved_callee(
 	let written = match func {
 		Expr::Variable(ident, _) => interner.resolve(ident).clone(),
 		Expr::Path(segments, _) => written_path(interner, segments),
+		// `f[T](…)` calls `f`, its type parameters filled (ADR-type-kinds-v1 D9).
+		Expr::Index { base, .. } => return resolved_callee(base, interner, own, library),
 		else => return null,
 	}
 	if own.functions.contains_key(written) || library.functions.contains_key(written) {

@@ -69,7 +69,7 @@ impl EmitState {
             let nullable = Ty::Nullable(nikaia_std::block::Boxed::placed(contract.ty.clone()));
             return held_literal(&contract.default, &nullable);
         }
-        format!("None::<{}>", plain_rust_spelling(&contract.ty))
+        format!("None::<{}>", self.copy_type_spelled(&contract.ty))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

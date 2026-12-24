@@ -81,8 +81,9 @@ impl CheckState {
     pub(crate) fn a_shape_that_is_not_reachable_yet(&mut self, ty: &str, member: &str, span: &Span) {
         let mut bound: &'static str = "Struct";
         if member == "variants" { bound = "Enum"; }
-        let mut note: String = format!("A type's fields and variants are reached through a bound, not by the type's name: `fn describe[T: {}](value: T)`, and then `T::{}` inside it.", bound, member);
-        if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { note = format!("A type's fields and variants are reached through a bound: `{}::{}` needs `[{}: {}]`.", ty, member, ty, bound); }
+        let what = if member == "functions" { "A struct's functions" } else { "A type's fields and variants" };
+        let mut note: String = format!("{} are reached through a bound, not by the type's name: `fn describe[T: {}](value: T)`, and then `T::{}` inside it.", what, bound, member);
+        if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { note = format!("{} are reached through a bound: `{}::{}` needs `[{}: {}]`.", what, ty, member, ty, bound); }
         self.findings.push(check_refusal("NK1171", span, format!("You can't reach `{}::{}` directly: it's reached through a type parameter bound by `{}`.", ty, member, bound), vec![note], Some(format!("Write `fn describe[T: {}](value: T)`, and use `T::{}` inside it.", bound, member))));
     }
     pub(crate) fn bound_by_shapes_alone(&self, ty: &str) -> bool {
@@ -138,6 +139,12 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_reflected_parameter_has_no_value(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A parameter from `F::params` has no `{}`.", member), vec![String::from("A parameter from `F::params` has `.name`, its name as text, `.ty`, its type, `.default`, its default as a `T?`, and `.attribute(X)` and `.attributes(X)`, what its attributes say. It holds no value until the function is called.")], Some(String::from("Use `.name`, `.ty::kind`, `.ty::name`, `.default`, `.attribute(X)` or `.attributes(X)`.")))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_listed_function_has_no_member(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A function from `S::functions` has no `{}`.", member), vec![String::from("A function from `S::functions` has `.name`, its name as text, `.doc`, its documentation, `.params`, its parameters after `self`, `.result`, the type it returns, and `.attribute(X)` and `.attributes(X)`, what its attributes say.")], Some(String::from("Use `.name`, `.doc`, `.params`, `.result::kind`, `.result::name`, `.attribute(X)` or `.attributes(X)`.")))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_result_type_as_a_value(&mut self, span: &Span) { self.findings.push(check_refusal("NK1230", span, String::from("`.result` of a function from `S::functions` is a type, not a value."), vec![String::from("It is the type the function returns, and a type is asked what it is with `::`.")], Some(String::from("Ask it: `f.result::kind` or `f.result::name`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_field_type_as_a_value(&mut self, span: &Span) { self.findings.push(check_refusal("NK1230", span, String::from("`.ty` of a field from `T::fields` is a type, not a value."), vec![String::from("A reflected field's `.ty` is the field's type, and a type is asked what it is with `::`.")], Some(String::from("Ask it: `field.ty::kind`, `field.ty::name`, or `field.ty::fields` where it is a struct.")))); }

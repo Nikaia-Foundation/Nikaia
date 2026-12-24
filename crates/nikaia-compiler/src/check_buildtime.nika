@@ -233,9 +233,12 @@ impl CheckState {
 		if member == "variants" {
 			bound = "Enum"
 		}
-		let mut note: String = f"A type's fields and variants are reached through a bound, not by the type's name: `fn describe[T: {bound}](value: T)`, and then `T::{member}` inside it."
+		let what = if member == "functions" { "A struct's functions" } else {
+			"A type's fields and variants"
+		}
+		let mut note: String = f"{what} are reached through a bound, not by the type's name: `fn describe[T: {bound}](value: T)`, and then `T::{member}` inside it."
 		if self.type_parameters.contains_key(ty) {
-			note = f"A type's fields and variants are reached through a bound: `{ty}::{member}` needs `[{ty}: {bound}]`."
+			note = f"{what} are reached through a bound: `{ty}::{member}` needs `[{ty}: {bound}]`."
 		}
 		self.findings.push(check_refusal(
 			"NK1171",
@@ -414,6 +417,29 @@ impl CheckState {
 			f"A parameter from `F::params` has no `{member}`.",
 			["A parameter from `F::params` has `.name`, its name as text, `.ty`, its type, `.default`, its default as a `T?`, and `.attribute(X)` and `.attributes(X)`, what its attributes say. It holds no value until the function is called."],
 			"Use `.name`, `.ty::kind`, `.ty::name`, `.default`, `.attribute(X)` or `.attributes(X)`.",
+		))
+	}
+
+	/// `NK1180`: a member a function from `S::functions` does not have
+	/// (ADR-function-reflection-v1 D2).
+	fn a_listed_function_has_no_member(ref mut self, member: String, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1180",
+			span,
+			f"A function from `S::functions` has no `{member}`.",
+			["A function from `S::functions` has `.name`, its name as text, `.doc`, its documentation, `.params`, its parameters after `self`, `.result`, the type it returns, and `.attribute(X)` and `.attributes(X)`, what its attributes say."],
+			"Use `.name`, `.doc`, `.params`, `.result::kind`, `.result::name`, `.attribute(X)` or `.attributes(X)`.",
+		))
+	}
+
+	/// `NK1230`: a listed function's `.result` where a value belongs.
+	fn a_result_type_as_a_value(ref mut self, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1230",
+			span,
+			"`.result` of a function from `S::functions` is a type, not a value.",
+			["It is the type the function returns, and a type is asked what it is with `::`."],
+			"Ask it: `f.result::kind` or `f.result::name`.",
 		))
 	}
 

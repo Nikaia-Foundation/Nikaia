@@ -106,6 +106,9 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
                 attributes.push(format!("{}: {}", parameter, qualified_default(text, &prefix, &declared)));
             }
             entry.parameter_attributes = attributes;
+            let mut own: Vec<String> = vec![];
+            own.reserve(contract.attributes.iter().size_hint().0); for attribute in contract.attributes.iter() { own.push(qualified_default(attribute, &prefix, &declared)); }
+            entry.attributes = own;
         }
         ledger.functions.insert(key_under(name, &prefix, qualified), entry);
     }

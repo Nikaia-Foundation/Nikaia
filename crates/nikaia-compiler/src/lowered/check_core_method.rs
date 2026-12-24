@@ -1527,6 +1527,16 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         }
         return check_core_method_named("bool");
     }
+    if type_name == "$Function" {
+        if name == "attribute" || name == "attributes" {
+            let read: String = match check_attributes_an_attribute_read(state, world, args, span) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+            return check_core_method_attribute(&name, &read);
+        }
+        for a in args.iter() { check_core_expr(state, world, host, a, span); }
+        if witness >= 0 { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
+        state.a_listed_function_has_no_member(&format!("{}(…)", name), span);
+        return Ty::Unknown;
+    }
     if type_name == "meta::Field" {
         if name == "attribute" || name == "attributes" {
             let read: String = match check_attributes_an_attribute_read(state, world, args, span) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
@@ -1535,7 +1545,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
         if witness >= 0 { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
         let turn: Option<CheckUnrolling> = check_core_turn_of(&state, &check_core_local_named(world, receiver));
-        let of_a_function = check_fn_is_key(&nikaia_std::index::or(match turn.as_ref().map(|__nikaia_it| __nikaia_it.on.as_str()) {
+        let of_a_function = check_functions_is_key(&nikaia_std::index::or(match turn.as_ref().map(|__nikaia_it| __nikaia_it.on.as_str()) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || "".into()));

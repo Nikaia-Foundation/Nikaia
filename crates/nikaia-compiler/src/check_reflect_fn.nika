@@ -57,6 +57,133 @@ fn check_fn_is_key(on: String) -> bool {
 	return on.starts_with("fn ") || on.starts_with("fn(")
 }
 
+/// The key of the parameters of `on`'s function `name`, as `S::functions`
+/// lists it (ADR-function-reflection-v1 D2).
+fn check_functions_params(on: String, name: String) -> String {
+	return f"{on}::{name}()"
+}
+
+/// Whether `on` is the list `S::functions` of a struct.
+fn check_functions_is_list(on: String) -> bool {
+	return on.ends_with("::functions")
+}
+
+/// Whether `on` is the key of a listed function's parameters.
+fn check_functions_is_params(on: String) -> bool {
+	return on.ends_with("()") && !check_fn_is_key(on) && on != "()"
+}
+
+/// Whether what `on` names is no type but a list of functions or parameters,
+/// which only the reflection facts hold.
+fn check_functions_is_key(on: String) -> bool {
+	return check_fn_is_key(on) || check_functions_is_list(on) || check_functions_is_params(on)
+}
+
+/// Whether `ty` is a function from `S::functions`.
+fn check_functions_is_listed(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => name == "$Function",
+		else => false,
+	}
+}
+
+/// How a listed function writes what a field's `.ty` answers: `ty::kind` is
+/// `result::kind`.
+fn check_functions_member(member: String) -> String {
+	if member == "ty" {
+		return "result"
+	}
+	return f"result::{member.strip_prefix("ty::") ?? member}"
+}
+
+/// The type parameters whose functions the body of `name` lists.
+fn check_functions_listed(state: ref CheckState, name: String) -> Vec[String] {
+	return check_walk_names(state.walks_fields.get(f"$functions {name}")?.clone() ?? "")
+}
+
+/// What the reflection facts need of `S::functions` for the copy of `name`
+/// made for `on`: the list for each type parameter the body lists.
+fn check_functions_record_for(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	on: String,
+) sync {
+	let listing = check_functions_listed(state, name)
+	if listing.len() == 0 {
+		return
+	}
+	for (parameter, one) in check_walk_pairs(state.walks_fields.get(name)?.clone() ?? "T", on) {
+		if listing.contains(parameter) {
+			check_functions_record(state, world, one)
+		}
+	}
+}
+
+/// **The functions of the struct `on`, in the reflection facts**
+/// (ADR-function-reflection-v1 D2): each as a field whose type is its result,
+/// and its parameters after `self` under a key of their own.
+fn check_functions_record(mut state: CheckState, world: ref CheckWorld, on: String) sync {
+	let key = f"{on}::functions"
+	if state.facts.type_fields.contains_key(key) {
+		return
+	}
+	let contract: TypeContract? = world.own.types.get(on)?.clone()
+		?? world.library.types.get(on)?.clone()
+	let mut listed: Vec[FieldContract] = []
+	for name in contract?.functions?.clone() ?? [] {
+		let function: FnContract = ledger_function(world, f"{on}::{name}")?.clone() ?? continue
+		let signature: Signature = function.signature?.clone() ?? continue
+		let mut params: Vec[FieldContract] = []
+		let mut at = 0
+		for param in signature.params {
+			if at > 0 {
+				params.push(check_fn_parameter_of(function, param.0, param.1))
+			}
+			at += 1
+		}
+		for option in signature.config {
+			params.push(check_fn_parameter(option.name, option.ty, option.default))
+		}
+		for param in params {
+			check_reflect_record(state, world, check_reflect_plain(param.ty))
+		}
+		state.facts.type_fields.insert(check_functions_params(on, name), params)
+		let result = check_reflect_plain(signature.result?.clone() ?? Ty::Tuple([]))
+		check_reflect_record(state, world, result)
+		let mut one = check_fn_parameter(name, result, "")
+		one.attributes = function.attributes.clone()
+		listed.push(one)
+	}
+	state.facts.type_fields.insert(key, listed)
+}
+
+/// **The turns over the functions of `on`**: the body once per function, and
+/// once per parameter of it, so a finding names both.
+fn check_functions_turns(
+	state: ref CheckState,
+	walker: String,
+	on: String,
+) -> Vec[CheckUnrolling] {
+	let mut out: Vec[CheckUnrolling] = []
+	for function in state.facts.type_fields.get(f"{on}::functions")?.clone() ?? [] {
+		let turn = CheckUnrolling {
+			walks: f"{walker}::functions",
+			on: on.clone(),
+			field: function.clone(),
+			inner: null,
+		}
+		out.push(turn.clone())
+		for param in state.facts.type_fields.get(check_functions_params(on, function.name))?.clone()
+			?? [] {
+			let mut at = turn.clone()
+			at.inner = param.clone()
+			out.push(at)
+		}
+	}
+	return out
+}
+
 /// Whether a key's result holds text that points into no parameter, so into
 /// the program itself.
 fn check_fn_is_lasting(read: ref CheckFnKey) -> bool {
@@ -497,6 +624,19 @@ fn check_fn_parameter(name: String, ty: ref Ty, default: String) -> FieldContrac
 	}
 }
 
+/// The parameter `name` of the function `contract` is of, with what its
+/// attributes came to.
+fn check_fn_parameter_of(contract: ref FnContract, name: String, ty: ref Ty) -> FieldContract {
+	let mut field = check_fn_parameter(name, ty, "")
+	for attribute in contract.parameter_attributes {
+		let said = attribute.strip_prefix(f"{name}: ")
+		if said != null {
+			field.attributes.push((said ?? "").clone())
+		}
+	}
+	return field
+}
+
 /// A function named where a function is asked for.
 fn check_fn_given_named(name: String, contract: ref FnContract) -> CheckFnGiven {
 	let signature = contract.signature ?? return check_fn_no_function()
@@ -512,14 +652,7 @@ fn check_fn_given_named(name: String, contract: ref FnContract) -> CheckFnGiven 
 		}
 		let kept = if contract.keeps.contains(param.0) { "keep " } else { "" }
 		written.push(f"{kept}{param.0}: {spelled}")
-		let mut field = check_fn_parameter(param.0, param.1, "")
-		for attribute in contract.parameter_attributes {
-			let said = attribute.strip_prefix(f"{param.0}: ")
-			if said != null {
-				field.attributes.push((said ?? "").clone())
-			}
-		}
-		fields.push(field)
+		fields.push(check_fn_parameter_of(contract, param.0, param.1))
 	}
 	for option in signature.config {
 		fields.push(check_fn_parameter(option.name, option.ty, option.default))

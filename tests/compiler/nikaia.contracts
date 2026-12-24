@@ -718,6 +718,7 @@ fields = ["pub names: Vec[String]"]
 compares = true
 equates = true
 hashes = true
+functions = ["resolve"]
 
 [type."FieldsWorld"]
 pub = true
@@ -755,6 +756,7 @@ fields = ["pub tag: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["list_beside_made"]
 
 [type."MethodBeside"]
 pub = true
@@ -763,6 +765,7 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["plus", "said"]
 
 [type."MutLentColumns"]
 pub = true
@@ -770,6 +773,7 @@ fields = ["pub vars: MutLentVars"]
 compares = true
 equates = true
 hashes = true
+functions = ["diff"]
 
 [type."MutLentVars"]
 pub = true
@@ -777,6 +781,7 @@ fields = ["pub names: Vec[String]"]
 compares = true
 equates = true
 hashes = true
+functions = ["column"]
 
 [type."NamedLikeHolder"]
 pub = true
@@ -800,6 +805,7 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["named_like_frame_of", "named_like_twice"]
 
 [type."Nest"]
 pub = true
@@ -808,6 +814,7 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["open", "close"]
 
 [type."OptionBeside"]
 pub = true
@@ -815,6 +822,7 @@ fields = ["pub name: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["counted"]
 
 [type."PackageTraitHolder"]
 pub = true
@@ -901,6 +909,7 @@ fields = ["pub words: Vec[String]", "pub pos: i64"]
 compares = true
 equates = true
 hashes = true
+functions = ["peek", "next", "ident"]
 
 [type."ViewsBesideGrammar"]
 pub = true

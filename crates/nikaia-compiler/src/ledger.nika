@@ -561,6 +561,8 @@ fn function_key(
 		entry.at_once = entries(value, n)
 	} else if key == "parameter_attributes" {
 		entry.parameter_attributes = entries(value, n)
+	} else if key == "attributes" {
+		entry.attributes = entries(value, n)
 	} else if key == "par_iter" {
 		entry.par_iter = entries(value, n)
 	} else if key == "os_text" {
@@ -708,6 +710,8 @@ fn type_key(mut entry: TypeContract, key: String, value: ref String, n: i64) thr
 		entry.hashes = value.trim() == "true"
 	} else if key == "operators" {
 		entry.operators = entries(value, n)
+	} else if key == "functions" {
+		entry.functions = entries(value, n)
 	} else if key == "copies" {
 		entry.copies = value.trim() == "true"
 	} else if key == "tethered" {

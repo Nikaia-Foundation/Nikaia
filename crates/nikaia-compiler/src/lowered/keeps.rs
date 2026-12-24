@@ -1452,6 +1452,7 @@ pub(crate) fn resolved_callee(func: &Expr, interner: &winnow_grammar::InternerCo
     let written = match func {
         Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(interner.resolve(ident).to_string()) },
         Expr::Path(segments, _) => written_path(interner, segments),
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return resolved_callee(base, interner, own, library) },
         _ => return None,
     };
     if own.functions.contains_key(nikaia_std::index::as_text(&written)) || library.functions.contains_key(nikaia_std::index::as_text(&written)) { return Some(written); }

@@ -269,6 +269,38 @@ fn check_core_places_a_named_field(
 		state.a_reflected_variant_has_two_members(field, span)
 		return Ty::Unknown
 	}
+	// **A function from `S::functions`** (ADR-function-reflection-v1 D2).
+	if ty == "$Function" {
+		if field == "name" {
+			return check_core_places_str_view()
+		}
+		if field == "doc" {
+			state.facts.reflected_docs.insert(id_of(expr) as i64)
+			return check_core_places_str_view()
+		}
+		if field == "params" {
+			return Ty::Named {
+				name: "Vec",
+				args: [Ty::Named { name: "meta::Field", args: [], view: false }],
+				view: false,
+			}
+		}
+		if field == "result" {
+			state.a_result_type_as_a_value(span)
+			return Ty::Unknown
+		}
+		if field.starts_with("result::") {
+			return check_reflect_field_type(
+				state,
+				expr,
+				check_core_base_named(world, expr),
+				field.strip_prefix("result::") ?? "",
+				span,
+			)
+		}
+		state.a_listed_function_has_no_member(field, span)
+		return Ty::Unknown
+	}
 	if ty == "meta::Field" {
 		if field == "name" {
 			return check_core_places_str_view()
@@ -282,7 +314,7 @@ fn check_core_places_a_named_field(
 		// **`field.default`, its default as a `T?`** (ADR-331 D5).
 		if field == "default" {
 			return check_core_places_unrolled_default(
-				check_core_turn_of(state, check_core_local_named(world, expr)),
+				check_core_turn_of(state, check_core_base_named(world, expr)),
 			)
 		}
 		// **`field.ty` is the field's type** (ADR-type-kinds-v1 D5): asked with `::`,
@@ -295,7 +327,7 @@ fn check_core_places_a_named_field(
 			return check_reflect_field_type(
 				state,
 				expr,
-				check_core_local_named(world, expr),
+				check_core_base_named(world, expr),
 				field.strip_prefix("ty::") ?? "",
 				span,
 			)
@@ -405,7 +437,7 @@ fn check_core_field_walked[H: CheckHost](
 	// field's `.ty` is one.
 	if field.contains("::") && !safe {
 		let reflected = match on {
-			Ty::Named { name: held, .. } => held == "meta::Field",
+			Ty::Named { name: held, .. } => held == "meta::Field" || held == "$Function",
 			else => false,
 		}
 		if !reflected {

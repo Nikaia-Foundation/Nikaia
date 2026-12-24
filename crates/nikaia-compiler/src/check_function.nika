@@ -39,9 +39,12 @@ fn check_function_walks_the_fields_of(
 					let ty = here.text(segments[0])
 					let member = here.text(segments[1])
 					if ty == parameter
-						&& (member == shape || member == "attribute" || member == "attributes") {
-						return true
-					}
+						&& (member == shape
+								|| member == "attribute"
+								|| member == "attributes"
+								|| member == "functions" && shape == "fields") {
+									return true
+								}
 				}
 			},
 			else => {},
@@ -284,6 +287,35 @@ fn check_function_bound_walks(
 	return false
 }
 
+/// **The parameters of `walked` whose functions the body lists**
+/// (ADR-function-reflection-v1 D2), kept under `$functions key`: a copy is
+/// walked once per function only where its body writes `S::functions`.
+fn check_function_keep_functions(
+	here: ref ParsedView,
+	mut walks: collections::BTreeMap[String, String],
+	key: String,
+	body: ref Block,
+	walked: ref collections::BTreeSet[String],
+) {
+	let mut names: Vec[String] = []
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Path(segments, _) => {
+				if segments.len() == 2 && here.text(segments[1]) == "functions" {
+					let ty = here.text(segments[0])
+					if walked.contains(ty) && !names.contains(ty) {
+						names.push(ty.clone())
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	if names.len() > 0 {
+		walks.insert(f"$functions {key}", names.join(", "))
+	}
+}
+
 /// **The walk of `key`, kept**: the parameters it walks in the order
 /// `declared` has them, joined by `, `, and under `$at key` the place in the
 /// parameter list that decides each, `-1` where none does by its name alone.
@@ -369,6 +401,7 @@ fn check_function_field_walks(
 					walked,
 					check_function_taken(file, args),
 				)
+				check_function_keep_functions(file, walks, file.text(called), body, walked)
 			},
 			else => {},
 		}
@@ -2574,6 +2607,7 @@ fn check_function_methods_through(
 								continue
 							}
 							check_function_keep_walk(walks, key.clone(), names, walked, taken)
+							check_function_keep_functions(file, walks, key.clone(), body, walked)
 							let mut slots: Vec[String] = []
 							for parameter in names {
 								if !walked.contains(parameter) {

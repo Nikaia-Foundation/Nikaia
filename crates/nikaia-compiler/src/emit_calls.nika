@@ -23,6 +23,11 @@ fn call_written_name(words: ref winnow_grammar::InternerContext, func: ref Expr)
 			}
 			return parts.join("::")
 		},
+		// **`f[T](…)` calls `f`** (ADR-type-kinds-v1 D9): what `f` does, its
+		// failure and its pause, is what the call does.
+		Expr::Index { base, .. } => {
+			return call_written_name(words, base)
+		},
 		else => {},
 	}
 	return null

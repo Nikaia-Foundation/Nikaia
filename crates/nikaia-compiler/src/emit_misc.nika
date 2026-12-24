@@ -600,7 +600,13 @@ impl EmitState {
 		wanted: String,
 	) -> String? {
 		if walk.reflected(world, base, member, wanted) == null {
-			return null
+			// `f.result` of a listed function is asked as a field's `.ty` is
+			// (ADR-function-reflection-v1 D2).
+			let owner: String = walk.reflected_owner(world, base) ?? ""
+			if !check_functions_is_list(owner)
+				|| walk.reflected(world, base, member, check_functions_member(wanted)) == null {
+				return null
+			}
 		}
 		return match base {
 			Expr::Variable(name, _) => walk.field_types.get(emit_text(world, name))?.clone(),
@@ -628,14 +634,13 @@ impl EmitState {
 		iter: ref Expr,
 	) -> String {
 		return match iter {
-			Expr::Field { base, name: member, .. } => self.reflected_field_type(
-				world,
-				walk,
-				base,
-				member,
-				"ty::fields",
-			)
+			Expr::Field { base, name: member, .. } => self.listed_params(world, walk, base, member)
+				?? self.reflected_field_type(world, walk, base, member, "ty::fields")
 				?? "",
+			// **`S::functions`** (ADR-function-reflection-v1 D2).
+			Expr::Path(segments, _) if segments.len() == 2
+				&& world.words.resolve(segments[1])
+				== "functions" => f"{walk.specialised_for(world.words.resolve(segments[0])) ?? on.clone()}::functions",
 			Expr::Path(segments, _) if segments.len() > 0 => walk.type_names
 				.get(world.words.resolve(segments[0]))
 				?.clone()
@@ -643,6 +648,21 @@ impl EmitState {
 				?? on.clone(),
 			else => on.clone(),
 		}
+	}
+
+	/// The key of the parameters `f.params` names, for the listed function `f`
+	/// this turn stands at (ADR-function-reflection-v1 D2).
+	fn listed_params(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		base: ref Expr,
+		member: winnow_grammar::Symbol,
+	) -> String? {
+		let function = walk.reflected(world, base, member, "params") ?? return null
+		let owner: String = walk.reflected_owner(world, base) ?? return null
+		let on = owner.strip_suffix("::functions") ?? return null
+		return check_functions_params(on, function)
 	}
 
 	/// The fields a `for` over `T::fields` or `T::variants` walks, where the
@@ -657,6 +677,10 @@ impl EmitState {
 		match iter {
 			// **`field.ty::fields`, the fields of a field's type** (ADR-type-kinds-v1 D5).
 			Expr::Field { base, name: member, .. } => {
+				let listed = self.listed_params(world, walk, base, member)
+				if listed != null {
+					return self.facts.type_fields.get(listed ?? "")?.clone()
+				}
 				let ty = self.reflected_field_type(world, walk, base, member, "ty::fields")
 					?? return null
 				return self.facts.type_fields.get(ty)?.clone()
@@ -667,6 +691,10 @@ impl EmitState {
 				}
 				let parameter = world.words.resolve(segments[0])
 				let member = world.words.resolve(segments[1])
+				if member == "functions" {
+					let owner = self.unrolled_owner(world, walk, on, iter)
+					return self.facts.type_fields.get(owner)?.clone()
+				}
 				if member != "fields" && member != "variants" && member != "params" {
 					return null
 				}

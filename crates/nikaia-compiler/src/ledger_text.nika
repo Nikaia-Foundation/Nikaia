@@ -303,6 +303,14 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 		}
 		out.push_str(f"parameter_attributes = [{quoted_all(said)}]\n")
 	}
+	// **What its own attributes came to** (D2), read through `S::functions`.
+	if contract.attributes.len() > 0 {
+		let mut said: Vec[String] = []
+		for text in contract.attributes {
+			said.push(ledger_escaped(text))
+		}
+		out.push_str(f"attributes = [{quoted_all(said)}]\n")
+	}
 	// **How each `par_iter` call runs** (ADR-async-v7 D32): what the next
 	// build warns against (`NK2119`) where a call that ran in pieces pauses.
 	if contract.par_iter.len() > 0 {
@@ -519,6 +527,11 @@ fn type_text(contract: ref TypeContract) -> String {
 	}
 	if contract.operators.len() > 0 {
 		out.push_str(f"operators = [{quoted_all(contract.operators)}]\n")
+	}
+	// **What `S::functions` lists** (ADR-function-reflection-v1 D2): the
+	// entries stand by their names, and this is the order of declaration.
+	if contract.functions.len() > 0 {
+		out.push_str(f"functions = [{quoted_all(contract.functions)}]\n")
 	}
 	if contract.iterates_fallibly {
 		out.push_str("iterates = \"throws\"\n")

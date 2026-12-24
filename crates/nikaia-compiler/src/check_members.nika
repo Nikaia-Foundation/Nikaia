@@ -326,7 +326,7 @@ impl CheckState {
 		// **A type parameter is a type this compiler has not read either**, so
 		// it fails open - except for the name a reader of Part II 10.3 writes.
 		if self.type_parameters.contains_key(ty) {
-			if member == "fields" || member == "variants" {
+			if member == "fields" || member == "variants" || member == "functions" {
 				self.a_shape_that_is_not_reachable_yet(ty, member, span)
 			} else if (member == "params" || member == "result")
 				&& self.bound_by_shapes_alone(ty) {
@@ -346,7 +346,7 @@ impl CheckState {
 			return
 		}
 		// **`T::fields` is specified and unbuilt** (ADR-304).
-		if member == "fields" || member == "variants" {
+		if member == "fields" || member == "variants" || member == "functions" {
 			self.a_shape_that_is_not_reachable_yet(ty, member, span)
 			return
 		}

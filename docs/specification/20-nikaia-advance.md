@@ -371,6 +371,15 @@ program is built, walked as `T::fields` is. A reflected parameter answers
 `.name`, `.ty`, `.default` and `.attribute(X)` / `.attributes(X)`, as a field
 does, and `F::result` is the result type.
 
+**A struct answers its functions** ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D2). Under
+`[S: Struct]`, `S::functions` is a list known while the program is built, walked
+as `S::fields` is: the `pub` functions with `self` in the struct's own `impl`
+blocks, in declaration order. A function that is not `pub`, one without `self`
+and one of a trait's `impl` are not in it. A listed function answers `.name`,
+`.doc`, `.params`, its parameters after `self`, each as one of `F::params`,
+`.result`, a type, asked as `f.result::kind`, and `.attribute(X)` /
+`.attributes(X)`.
+
 A view of an `A`, a `Shared[A]` and a `SharedMut[A]` have the kind of `A`. How a value is
 reached is `T::access`, a `meta::Access`: `Owned`, `Ref`, `Shared` or
 `SharedMut`. `A?` is a kind, `Maybe(A)`.
@@ -422,10 +431,11 @@ An attribute is read as a member, with its type as the argument:
 `field.attribute(json::Name)` is a `json::Name?`, and `T::attribute(X)` and a
 reflected variant's `.attribute(X)` read a type's and a variant's.
 `.attributes(X)` reads a repeatable one as a list, in written order. A
-parameter's are read the same way, from `F::params`. A function's, a trait's and
-an `impl`'s attributes are checked and carried, and nothing reads them yet. A
-type's attributes, a parameter's, and the defaults of both are in the ledger, so
-a dependency's types and functions are read as the package's own.
+parameter's are read the same way, from `F::params`, and a function's from
+`S::functions`. A trait's and an `impl`'s attributes are checked and carried, and
+nothing reads them yet. A type's attributes, a function's and a parameter's, and
+the defaults of fields and parameters are in the ledger, so a dependency's types
+and functions are read as the package's own.
 
 **What cannot be read is printed.** `--comptime` (on `nikaia build` and `nikaia lower`) prints what was
 unrolled, once for the program, for the types actually used, as `--overlaps`,

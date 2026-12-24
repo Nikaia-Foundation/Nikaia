@@ -2167,6 +2167,9 @@ pub struct FnContract {
 	/// D1, ADR-331 D6, `parameter_attributes = [...]`): `id: lib::Name { ... }`,
 	/// the parameter in front, in written order. Empty where none carries one.
 	pub parameter_attributes: Vec[String],
+	/// **What its own attributes came to** (ADR-function-reflection-v1 D2,
+	/// ADR-331 D6, `attributes = [...]`), as a field's are.
+	pub attributes: Vec[String],
 	/// For each entry of `requires` and then of `ensures`, the `assert` it was
 	/// computed from, as written (ADR-269 D18).
 	pub from: Vec[String],
@@ -2205,6 +2208,7 @@ impl FnContract {
 			stores: [],
 			by_value: [],
 			parameter_attributes: [],
+			attributes: [],
 			keeps: [],
 			copies_whole: [],
 			copies_run: [],
@@ -2292,6 +2296,10 @@ pub struct TypeContract {
 	/// Absent means it has none (`NK1191`), as a `struct` of the program's
 	/// own has none.
 	pub operators: Vec[String],
+	/// **The functions `S::functions` lists** (ADR-function-reflection-v1 D2),
+	/// by their names in the order they are declared: each `pub` one with
+	/// `self` in an `impl` of the struct's own.
+	pub functions: Vec[String],
 }
 
 impl TypeContract {
@@ -2316,6 +2324,7 @@ impl TypeContract {
 			attributes: [],
 			rules: [],
 			operators: [],
+			functions: [],
 		}
 	}
 }

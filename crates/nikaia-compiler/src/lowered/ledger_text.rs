@@ -190,6 +190,11 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
         said.reserve(contract.parameter_attributes.iter().size_hint().0); for text in contract.parameter_attributes.iter() { said.push(ledger_escaped(text)); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("parameter_attributes = [{}]\n", quoted_all(&said))); };
     }
+    if !contract.attributes.is_empty() {
+        let mut said: Vec<String> = vec![];
+        said.reserve(contract.attributes.iter().size_hint().0); for text in contract.attributes.iter() { said.push(ledger_escaped(text)); }
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("attributes = [{}]\n", quoted_all(&said))); };
+    }
     if !contract.par_iter.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("par_iter = [{}]\n", quoted_all(&contract.par_iter))); }; }
     if !contract.os_text.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("os_text = [{}]\n", quoted_all(&contract.os_text))); }; }
     if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
@@ -304,6 +309,7 @@ pub(crate) fn type_text(contract: &TypeContract) -> String {
     if contract.hashes { out.push_str("hashes = true\n"); }
     if contract.copies { out.push_str("copies = true\n"); }
     if !contract.operators.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("operators = [{}]\n", quoted_all(&contract.operators))); }; }
+    if !contract.functions.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("functions = [{}]\n", quoted_all(&contract.functions))); }; }
     if contract.iterates_fallibly { out.push_str("iterates = \"throws\"\n"); }
     if !contract.touches.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("touches = [{}]\n", quoted_all(&contract.touches))); }; }
     if !contract.tethered.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("tethered = [{}]\n", quoted_all(&contract.tethered))); }; }

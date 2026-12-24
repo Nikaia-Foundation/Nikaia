@@ -1,0 +1,23 @@
+Shop:
+- search -> i64, a number [The products whose title holds `text`.]
+  at /search
+  tag public
+  tag slow
+  one
+  text: String, a text, header none
+  limit: i64?, perhaps a number, header X-Limit
+  page: i64, a number, header none
+    has a default
+- add -> (), another, () [Adds one product.]
+  one
+  product: Product, the struct Product, header none
+    id: i64
+    title: String
+  near: (i64, i64), another, (i64, i64), header none
+- all -> Vec[Product], a list of Product []
+  many of Product
+  field stock: Vec[Product]
+  field visits: i64
+Empty:
+  field id: i64
+6 2 shop 0

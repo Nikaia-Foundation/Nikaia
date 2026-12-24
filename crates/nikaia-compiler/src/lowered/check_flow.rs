@@ -53,6 +53,7 @@ pub struct CheckUnrolling {
     pub walks: String,
     pub on: String,
     pub field: FieldContract,
+    pub inner: Option<FieldContract>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

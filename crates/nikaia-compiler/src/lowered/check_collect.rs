@@ -86,6 +86,20 @@ impl CheckState {
                 let name = *name;
                 if item.doc.is_some() { self.facts.docs.insert(file.text(name), nikaia_std::block::Text::from(nikaia_std::index::or(item.doc.as_deref(), || "").to_string())); }
             },
+            Item::Impl { trait_name, target, methods, .. } if { let trait_name = *trait_name; trait_name.is_none() } => {
+                let owner = format!("{}::functions", file.text(target.name));
+                for method in methods.iter() {
+                    let doc = match method.doc.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    match &method.node {
+                        Item::Fn { name, .. } => {
+                            let name = *name;
+                            let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            self.facts.docs.insert(format!("{}.{}", owner, file.text(named)), nikaia_std::block::Text::from(doc.to_string()));
+                        },
+                        _ => { },
+                    }
+                }
+            },
             _ => { },
         }
     }

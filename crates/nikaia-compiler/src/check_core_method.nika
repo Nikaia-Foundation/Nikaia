@@ -2682,6 +2682,22 @@ fn check_core_method_walked[H: CheckHost](
 		}
 		return check_core_method_named("bool")
 	}
+	// **A listed function's attributes** (ADR-function-reflection-v1 D2).
+	if type_name == "$Function" {
+		if name == "attribute" || name == "attributes" {
+			let read: String = check_attributes_an_attribute_read(state, world, args, span)
+				?? return Ty::Unknown
+			return check_core_method_attribute(name, read)
+		}
+		for a in args {
+			check_core_expr(state, world, host, a, span)
+		}
+		if witness >= 0 {
+			check_core_expr(state, world, host, config[witness].value, span)
+		}
+		state.a_listed_function_has_no_member(f"{name}(…)", span)
+		return Ty::Unknown
+	}
 	// **`field.of(value)`, the one method a reflected field has** (ADR-304
 	// D2): the field's type on this unrolling, `?` on the generic walk.
 	if type_name == "meta::Field" {
@@ -2701,7 +2717,7 @@ fn check_core_method_walked[H: CheckHost](
 			state,
 			check_core_local_named(world, receiver),
 		)
-		let of_a_function = check_fn_is_key(turn?.on?.clone() ?? "")
+		let of_a_function = check_functions_is_key(turn?.on?.clone() ?? "")
 		if of_a_function {
 			state.a_reflected_parameter_has_no_value(f"{name}(…)", span)
 			return Ty::Unknown

@@ -787,6 +787,10 @@ pub(crate) fn check_core_expr_shape_element(state: &CheckState, ty: &str, member
     let bounds = match state.type_parameters.get(nikaia_std::index::as_text(&ty)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     for bound in bounds.iter() {
         if bound == "Struct" && member == "fields" { return String::from("meta::Field"); }
+        if bound == "Struct" && member == "functions" && nikaia_std::list::contains(&check_functions_listed(state, &nikaia_std::index::or(match state.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into())), &ty) { return String::from("$Function"); }
         if bound == "Enum" && member == "variants" { return String::from("$Variant"); }
         if bound == "Fn" && member == "params" { return String::from("meta::Field"); }
     }

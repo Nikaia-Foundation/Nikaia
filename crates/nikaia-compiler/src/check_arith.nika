@@ -876,6 +876,7 @@ impl CheckState {
 			|| self.through_a_package_unread(world.here, world, expr)
 			|| self.refused_where_it_is_lowered(world, expr)
 			|| check_fn_is_open_call(self, world, expr)
+			|| check_core_typed_by_its_turn(self, world, expr)
 		// A member of a value that has no known type is unknown because of
 		// that value, whose own refusal (or reason not to) was said.
 		let of_an_unknown = self.a_member_of_an_unknown(world, expr)

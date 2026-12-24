@@ -1283,6 +1283,12 @@ fn check_core_expr_shape_element(
 		if bound == "Struct" && member == "fields" {
 			return "meta::Field"
 		}
+		// Only of a type a copy is made for: the type an arm binds lists none.
+		if bound == "Struct"
+			&& member == "functions"
+			&& check_functions_listed(state, state.current?.clone() ?? "").contains(ty) {
+			return "$Function"
+		}
 		if bound == "Enum" && member == "variants" {
 			return "$Variant"
 		}

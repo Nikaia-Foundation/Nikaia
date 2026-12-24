@@ -35,6 +35,111 @@ pub(crate) fn check_fn_read(on: &str) -> Option<CheckFnKey> {
 
 pub(crate) fn check_fn_is_key(on: &str) -> bool { on.starts_with("fn ") || on.starts_with("fn(") }
 
+pub(crate) fn check_functions_params(on: &str, name: &str) -> String { format!("{}::{}()", on, name) }
+
+pub(crate) fn check_functions_is_list(on: &str) -> bool { on.ends_with("::functions") }
+
+pub(crate) fn check_functions_is_params(on: &str) -> bool { on.ends_with("()") && !check_fn_is_key(on) && on != "()" }
+
+pub(crate) fn check_functions_is_key(on: &str) -> bool { check_fn_is_key(on) || check_functions_is_list(on) || check_functions_is_params(on) }
+
+pub(crate) fn check_functions_is_listed(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, .. } => name == "$Function",
+        _ => false,
+    }
+}
+
+pub(crate) fn check_functions_member(member: &str) -> String {
+    if member == "ty" { return String::from("result"); }
+    format!("result::{}", nikaia_std::index::or(member.strip_prefix("ty::"), || std::convert::AsRef::<str>::as_ref(member)))
+}
+
+pub(crate) fn check_functions_listed(state: &CheckState, name: &str) -> Vec<String> {
+    check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$functions {}", name)))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into()))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_functions_record_for(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, on: &str) {
+    let listing = check_functions_listed(&state, name);
+    if listing.is_empty() { return; }
+    for (parameter, one) in check_walk_pairs(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&name)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "T".into()), on) { if nikaia_std::list::contains(&listing, &parameter) { check_functions_record(state, world, &one); } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_functions_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &str) {
+    let __keep_frame = nikaia_std::tether::Keep::new();
+    let key = format!("{}::functions", on);
+    if state.facts.type_fields.contains_key(nikaia_std::index::as_text(&key)) { return; }
+    let contract: Option<TypeContract> = nikaia_std::index::or_maybe(match world.own.types.get(nikaia_std::index::as_text(&on)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || match world.library.types.get(nikaia_std::index::as_text(&on)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    });
+    let mut listed: Vec<FieldContract> = vec![];
+    for name in nikaia_std::index::or(match contract.as_ref().map(|__nikaia_it| &__nikaia_it.functions) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || vec![].into()) {
+        let function: FnContract = match match ledger_function(world, (&__keep_frame).put(format!("{}::{}", on, name))) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let signature: Signature = match match function.signature.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut params: Vec<FieldContract> = vec![];
+        let mut at = 0;
+        for param in signature.params.iter() {
+            if at > 0 { params.push(check_fn_parameter_of(&function, &param.0, &param.1)); }
+            at += 1;
+        }
+        params.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { params.push(check_fn_parameter(&option.name, &option.ty, &option.default)); }
+        for param in params.iter() { check_reflect_record(state, world, &check_reflect_plain(&param.ty)); }
+        state.facts.type_fields.insert(check_functions_params(on, &name), params);
+        let result = check_reflect_plain(&nikaia_std::index::or(match signature.result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Tuple(vec![])));
+        check_reflect_record(state, world, &result);
+        let mut one = check_fn_parameter(&name, &result, "");
+        one.attributes = function.attributes.copy_owned();
+        listed.push(one);
+    }
+    state.facts.type_fields.insert(key, listed);
+}
+
+pub(crate) fn check_functions_turns(state: &CheckState, walker: &str, on: &str) -> Vec<CheckUnrolling> {
+    let mut out: Vec<CheckUnrolling> = vec![];
+    for function in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&(format!("{}::functions", on)))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into()) {
+        let turn = CheckUnrolling { walks: format!("{}::functions", walker), on: nikaia_std::block::Text::from(on.to_string()), field: function.clone(), inner: None };
+        out.push(turn.clone());
+        for param in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&(check_functions_params(on, &function.name)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) {
+            let mut at = turn.clone();
+            at.inner = Some(param.clone());
+            out.push(at);
+        }
+    }
+    out
+}
+
 pub(crate) fn check_fn_is_lasting(read: &CheckFnKey) -> bool { read.tail.starts_with(" -> lasting ") }
 
 pub(crate) fn check_fn_type_text(on: &str) -> String {
@@ -326,6 +431,16 @@ pub(crate) fn check_fn_untold(what: &str) -> CheckFnGiven { CheckFnGiven { key: 
 
 pub(crate) fn check_fn_parameter(name: &str, ty: &Ty, default: &str) -> FieldContract { FieldContract { name: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), public: true, default: nikaia_std::block::Text::from(default.to_string()), attributes: vec![] } }
 
+#[inline(always)]
+pub(crate) fn check_fn_parameter_of(contract: &FnContract, name: &str, ty: &Ty) -> FieldContract {
+    let mut field = check_fn_parameter(name, ty, "");
+    for attribute in contract.parameter_attributes.iter() {
+        let said = attribute.strip_prefix(&*format!("{}: ", name));
+        if said.is_some() { field.attributes.push(nikaia_std::block::Text::from(nikaia_std::index::or(said, || "").to_string())); }
+    }
+    field
+}
+
 pub(crate) fn check_fn_given_named(name: &str, contract: &FnContract) -> CheckFnGiven {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return check_fn_no_function() };
     #[allow(unused_mut)] let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -336,12 +451,7 @@ pub(crate) fn check_fn_given_named(name: &str, contract: &FnContract) -> CheckFn
         if nikaia_std::list::contains(&signature.mutable, &param.0) && !spelled.starts_with("mut ") { spelled = format!("mut {}", spelled); }
         let kept = if nikaia_std::list::contains(&contract.keeps, &param.0) { "keep " } else { "" };
         written.push_in(format!("{}{}: {}", kept, param.0, spelled), nikaia_std::block::place::Block);
-        let mut field = check_fn_parameter(&param.0, &param.1, "");
-        for attribute in contract.parameter_attributes.iter() {
-            let said = attribute.strip_prefix(&*format!("{}: ", param.0));
-            if said.is_some() { field.attributes.push(nikaia_std::block::Text::from(nikaia_std::index::or(said, || "").to_string())); }
-        }
-        fields.push(field);
+        fields.push(check_fn_parameter_of(contract, &param.0, &param.1));
     }
     fields.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { fields.push(check_fn_parameter(&option.name, &option.ty, &option.default)); }
     let can_fail = !contract.fails_with.is_empty();

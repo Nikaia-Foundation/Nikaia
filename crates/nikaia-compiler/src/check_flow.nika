@@ -109,6 +109,9 @@ pub struct CheckUnrolling {
 	pub walks: String,
 	pub on: String,
 	pub field: FieldContract,
+	/// The parameter of that function a turn over `S::functions` stands at
+	/// (ADR-function-reflection-v1 D2); `null` in every other turn.
+	pub inner: FieldContract?,
 }
 
 /// **The copy of a function with `comptime` parameters a walk is in**

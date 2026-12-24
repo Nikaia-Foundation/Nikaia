@@ -114,7 +114,7 @@ impl EmitState {
 			let nullable = Ty::Nullable(contract.ty.clone())
 			return held_literal(contract.default, nullable)
 		}
-		return f"None::<{plain_rust_spelling(contract.ty)}>"
+		return f"None::<{self.copy_type_spelled(contract.ty)}>"
 	}
 
 	/// **A value into a field both kinds of text flow into** (ADR-text-representation-v2 D14),
