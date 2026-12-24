@@ -776,7 +776,7 @@ pub(crate) fn sv_real_value(arena: &TermArena, id: i64, values: &collections::BT
             Some(sv_int(match x.num.checked_div(d) { Some(__nikaia_value) => __nikaia_value, None => return None }))
         },
         SolverTerm::Read(_, _) => {
-            let held = match *nikaia_std::index::get(&values, &(format!("read#{}", id))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let held = match *nikaia_std::index::get(&values, &(lg_read_name(id))) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(held.clone())
         },
         _ => None,

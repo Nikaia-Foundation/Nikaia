@@ -2066,7 +2066,11 @@ impl CheckState {
 			return
 		}
 		let at = check_span_at(world, expr, span)
+		// **Not of a value whose type the grammar rule takes** (#4671,
+		// ADR-grammar-typed-read-v2 D1): one `.clone()` stands in every copy
+		// of the rule, and where the type is `String` the copy needs it.
 		if self.a_clone_that_copies(world, copy)
+			&& !clone_type_names_any(copy, self.flow.copied_for)
 			&& !self.a_copy_through_a_loan(world, receiver, copy) {
 				let what: String = dotted_path(world, receiver) ?? "the value"
 				self.a_needless_clone(
@@ -3120,6 +3124,36 @@ fn clone_of_the_unknown(ty: ref Ty) -> bool {
 		Ty::Named { args, .. } => args.iter().any(fn(arg) { clone_of_the_unknown(arg) }),
 		Ty::Nullable(inner) => clone_of_the_unknown(inner),
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { clone_of_the_unknown(part) }),
+		else => false,
+	}
+}
+
+/// The name of a type and of each type it is made of, into `names`.
+fn clone_type_names(ty: ref Ty, mut names: collections::BTreeSet[String]) {
+	match ty {
+		Ty::Named { name, args, .. } => {
+			names.insert(name.clone())
+			for arg in args {
+				clone_type_names(arg, names)
+			}
+		},
+		Ty::Nullable(inner) => clone_type_names(inner, names),
+		Ty::Tuple(parts) => {
+			for part in parts {
+				clone_type_names(part, names)
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether a type, or one it is made of, is among `names`.
+fn clone_type_names_any(ty: ref Ty, names: ref collections::BTreeSet[String]) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => names.contains(name)
+			|| args.iter().any(fn(arg) { clone_type_names_any(arg, names) }),
+		Ty::Nullable(inner) => clone_type_names_any(inner, names),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { clone_type_names_any(part, names) }),
 		else => false,
 	}
 }
