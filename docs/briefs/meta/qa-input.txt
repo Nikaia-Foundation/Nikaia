@@ -1,0 +1,97 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/meta/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+....................................................................................... 2296/2829
+....................................................................................... 2383/2829
+....................................................................................... 2470/2829
+....................................................................................... 2557/2829
+....................................................................................... 2644/2829
+....................................................................................... 2731/2829
+.............................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+.......................................... 2818/2829
+...........
+failures:
+
+---- attributes::a_computed_argument_is_read_as_its_value stdout ----
+
+thread 'attributes::a_computed_argument_is_read_as_its_value' (14028) panicked at crates/nikaia/tests/it/attributes.rs:156:5:
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:24:11
+    |
+ 24 | fn joined(a: ref String, b: ref String) -> String {
+    |           ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:24:26
+    |
+ 24 | fn joined(a: ref String, b: ref String) -> String {
+    |                          ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning: Unused variable: `value`.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:33:1
+    |
+ 33 | fn wire[T: Struct](value: T) throws {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: If this is intentional, prefix it with an underscore.
+warning: Constant `PREFIX` is never used.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:22:1
+    |
+ 22 | comptime PREFIX = "created"
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+warning: Function `joined` is never used.
+   --> /home/user/Nikaia/target/fast/nikaia-scratch/13046-18f42ead19cf1d64/attributes-computed-51/main.nika:24:1
+    |
+ 24 | fn joined(a: ref String, b: ref String) -> String {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+/home/user/Nikaia/target/nikaia-project-tests/run/main-4841e0a606d840f7/target/nikaia/fast/slots/bd1f8e536c87b73d/main: symbol lookup error: /home/user/Nikaia/target/nikaia-project-tests/run/main-4841e0a606d840f7/target/nikaia/fast/slots/bd1f8e536c87b73d/main: undefined symbol: _RNvNtCsb1tPEpH5e2s_10nikaia_std2io16print_bytes_full
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    attributes::a_computed_argument_is_read_as_its_value
+
+test result: FAILED. 2816 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 664.65s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+b29ff1f9f2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6664c3b5ca `inner[T]()` in a walk over `T: Struct` calls the copy of `inner` for the caller's type
+6f08412190 A function over a reflected field is written by the file that declares it, whichever file's loop calls it (#4690)
+a21b637319 The known defect of a field function in another file of the package (#4690)
+28f5034a02 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a9ef95e7b8 Merge develop 80b39601d9 into the meta lane
+3f728d97b8 Merge develop 0.0.1804 into the meta lane
+bca5bb7a9f Merge develop into the meta lane
+21e1762301 A copy a call hands back is the value where the value is wanted
+011b84a904 Known defect: a copy a call hands back is refused as a view where the value is wanted
+0307b727db A function with an option, used as a value, takes the option's default
+dc827bf532 A default is checked against the type of its option or field
+5be9b577d7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c4cbb357f7 meta::here and meta::package add no unproved check to the compiler
+361d919bd0 std.contracts: time::HostInstant::minus touches nothing
+b90177b510 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+40a9189034 A build-time run may call a function that may panic
+b23f2b4b05 A bracket call of a function that walks T::fields hands on its failure and its pause
+e825391c67 The issue's program names its line and file, tested as a package
+fc94d0b49c meta::here() and meta::package() say where a line stands (Part of #4753)
+abf7300afb Merge develop into the meta lane (WALK_VERSION 16.7)
+
+Briefs and reports of this batch (docs/briefs/meta/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/meta/issue-4817.md
+/home/user/Nikaia/docs/briefs/meta/issue-4817.md.report.md
+/home/user/Nikaia/docs/briefs/meta/issue-4690.md
+/home/user/Nikaia/docs/briefs/meta/issue-4690.md.report.md
