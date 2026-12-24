@@ -64,8 +64,14 @@
 // each build stops before Cargo's (`NIKAIA_UNBUILT`, project_drive.nika), so
 // what only `rustc` refuses is not found here but by the next `--check`. A
 // merge of the driver takes it (scripts/drive.nika).
+// Both build the first directory alone, for the `std` all share, and then two
+// at once (ledgers_build_all): a build alone keeps little more than half of a
+// four-core runner busy. Directories joined by a path
+// dependency are built one after another, in sorted order, since a build
+// writes the ledgers of its dependency too. The verdicts are printed when all
+// builds have ended, in the directories' order, each with its own output.
 // `--check` and `--refresh` say on standard error how many seconds each
-// directory's build took (#2804).
+// directory's build took (#2804), when it ends.
 // `--list` prints each directory and the command it is built with. NIKAIA is
 // the compiler, a path below the working directory (ADR-raw-sinks-1 D14,
 // D18); without `--exe`, the `nikaia` that runs this script
@@ -114,8 +120,7 @@ fn ledgers_flags(dir: String) -> Vec[String] {
 	return []
 }
 
-// The ledger directories of the copy at TMP, sorted, so `examples/http` is
-// built after `examples/hello-http`, which writes the dependency's ledger too.
+// The ledger directories of the copy at TMP, sorted.
 fn ledgers_dirs(tmp: String) -> Vec[String] throws {
 	let found = process::command(
 		"sh",
@@ -190,6 +195,106 @@ fn ledgers_took(dir: String, began: time::Instant) throws {
 	eprintln(f"{dir}: built in {ms / 1000} s")
 }
 
+// How many directories are built at once. Measured on four cores: with
+// four, the builds take longer than with two, and more processor time.
+fn ledgers_at_once() -> i64 { return 2 }
+
+// What the build of a directory gave: its output, and whether it succeeded.
+struct LedgersBuilt {
+	dir: String,
+	out: String,
+	ok: bool,
+}
+
+// PATH as DIR's manifest writes it, from the root of the copy: `..` and `.`
+// are resolved in the text, since a root takes no name with `..` in it.
+fn ledgers_from_root(dir: String, path: String) -> String sync {
+	let mut parts: Vec[String] = []
+	for part in f"{dir}/{path}".split("/") {
+		if part == ".." { parts.pop() } else if part != "." && part != "" { parts.push(part.clone()) }
+	}
+	return parts.join("/")
+}
+
+// The directories the manifest of COPY/DIR names as a `path`, from the root of
+// the copy.
+fn ledgers_paths(copy: ref fs::Root, dir: String) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for line in fs::read_to_string(f"{dir}/nikaia.toml", copy).split("\n") {
+		if line.trim().starts_with("#") { continue }
+		for part in line.split("path").skip(1) {
+			let value = part.trim()
+			if !value.starts_with("=") { continue }
+			let named = value.split("\"").nth(1) ?? continue
+			out.push(ledgers_from_root(dir, named))
+		}
+	}
+	return out
+}
+
+// DIRS in chains: two directories joined by a path dependency, also through a
+// third, are in one chain, in the order of DIRS, so `examples/http` is built
+// after `examples/hello-http`, which writes its ledger too. The longest chain
+// comes first, since it is the one no second build shortens.
+fn ledgers_chains(copy: ref fs::Root, dirs: ref Vec[String]) -> Vec[Vec[String]] throws {
+	let mut group: Vec[i64] = []
+	for i in 0..<dirs.len() { group.push(i) }
+	for i in 0..<dirs.len() {
+		for path in ledgers_paths(copy, dirs[i]) {
+			for j in 0..<dirs.len() {
+				if dirs[j] != path { continue }
+				let from = group[j]
+				let to = group[i]
+				for k in 0..<group.len() { if group[k] == from { group[k] = to } }
+			}
+		}
+	}
+	let mut chains: Vec[Vec[String]] = []
+	for g in 0..<dirs.len() {
+		let mut chain: Vec[String] = []
+		for i in 0..<dirs.len() { if group[i] == g { chain.push(dirs[i].clone()) } }
+		if !chain.is_empty() { chains.push(chain) }
+	}
+	chains.sort_by_key fn(c) { -c.len() }
+	return chains
+}
+
+// Builds the one directory DIR of the copy at TMP and says how long it took.
+fn ledgers_build_one(nikaia: String, tmp: String, dir: String, locked: bool, unbuilt: bool) -> LedgersBuilt throws {
+	let began = time::now()
+	let (said, ok) = ledgers_build(nikaia, tmp, dir.clone(), ledgers_command(dir, locked), unbuilt)
+	ledgers_took(dir, began)
+	return LedgersBuilt { dir: dir, out: said, ok: ok }
+}
+
+// Builds DIRS of COPY with NIKAIA, ledgers_at_once() at once, and gives what
+// each build gave, sorted by directory. No program is compiled when UNBUILT.
+// The first is built alone: it compiles `std` into the shared cache, which two
+// builds that start together would each do for themselves.
+fn ledgers_build_all(
+	nikaia: String,
+	copy: ref fs::Root,
+	dirs: ref Vec[String],
+	locked: bool,
+	unbuilt: bool,
+) -> Vec[LedgersBuilt] throws {
+	let tmp = copy.path().to_text()
+	let mut chains = ledgers_chains(copy, dirs)
+	let mut built: Vec[LedgersBuilt] = []
+	if dirs.len() > ledgers_at_once() {
+		let first = chains[0].remove(0)
+		built.push(ledgers_build_one(nikaia, tmp, first, locked, unbuilt))
+	}
+	let ran: Vec[Vec[LedgersBuilt]] = chains.par_iter(limit: ledgers_at_once()).map fn(chain) {
+		let mut out: Vec[LedgersBuilt] = []
+		for dir in chain { out.push(ledgers_build_one(nikaia, tmp, dir.clone(), locked, unbuilt)) }
+		return out
+	}.collect()
+	for chain in ran { for b in chain { built.push(b.clone()) } }
+	built.sort_by_key fn(b) { b.dir.clone() }
+	return built
+}
+
 fn ledgers_head(body: String, n: i64) -> String {
 	let mut out: Vec[String] = []
 	for line in body.split("\n") {
@@ -200,20 +305,11 @@ fn ledgers_head(body: String, n: i64) -> String {
 }
 
 fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
-	let tmp = copy.path().to_text()
 	let mut green = true
-	let dirs = ledgers_dirs(tmp)
+	let dirs = ledgers_dirs(copy.path().to_text())
 	for dir in dirs { ledgers_keep_lock(copy, dir) }
-	for dir in dirs {
-		let began = time::now()
-		let (out, ok) = ledgers_build(
-			nikaia,
-			tmp,
-			dir.clone(),
-			ledgers_command(dir, true),
-			false,
-		)
-		ledgers_took(dir, began)
+	for built in ledgers_build_all(nikaia, copy, dirs, true, false) {
+		let (dir, out, ok) = (built.dir, built.out, built.ok)
 		let (lock_current, lock_diff) = ledgers_lock_current(copy, dir)
 		if ok && lock_current {
 			println(f"{dir}: ledger current")
@@ -239,23 +335,14 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root, unbuilt: bool) -> bool th
 	let tmp = copy.path().to_text()
 	let here = fs::Root::Dir(".")
 	let mut green = true
-	for dir in ledgers_dirs(tmp) {
-		let began = time::now()
-		let (out, ok) = ledgers_build(
-			nikaia,
-			tmp,
-			dir.clone(),
-			ledgers_command(dir, false),
-			unbuilt,
-		)
-		ledgers_took(dir, began)
-		if !ok {
-			green = false
-			println(f"failed {dir}")
-			println(ledgers_head(out, 40))
-		}
+	let dirs = ledgers_dirs(tmp)
+	for built in ledgers_build_all(nikaia, copy, dirs, false, unbuilt) {
+		if built.ok { continue }
+		green = false
+		println(f"failed {built.dir}")
+		println(ledgers_head(built.out, 40))
 	}
-	for dir in ledgers_dirs(tmp) {
+	for dir in dirs {
 		for name in ledgers_names() {
 			let path = f"{dir}/{name}"
 			let built = f"{tmp}/{path}"
