@@ -3547,6 +3547,43 @@ fn choice_ends_of(block: ref Block, mut out: Vec[ref Expr]) {
 	}
 }
 
+/// Whether each value a block ends with is made there: no name but one the
+/// block's own `let` binds to such a value, and no field or element.
+fn ends_in_made_text(block: ref Block, ask: ref TierAsk) -> bool {
+	if a_jumping_block(block) {
+		return false
+	}
+	let mut ends: Vec[ref Expr] = []
+	choice_ends_of(block, ends)
+	for end in ends {
+		let made = match end {
+			Expr::Variable(name, _) => {
+				let bound = hb_let_value(block, ask.names.resolve(name), ask.names)
+					?? return false
+				let mut values: Vec[ref Expr] = []
+				choice_ends(bound, values)
+				values.iter().all(fn(value) { !a_place(value) })
+			}
+			else => !a_place(end),
+		}
+		if !made {
+			return false
+		}
+	}
+	return ends.len() > 0
+}
+
+/// Whether a value is a name, a field or an element, read and not made.
+fn a_place(value: ref Expr) -> bool {
+	return match value {
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		Expr::SafeField { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}
+
 /// The `let` that bound the name `value` is to a text literal, or -1.
 fn literal_let_at(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> i64 {
 	let name = literal_let_named(value, ask) ?? return -1
@@ -8696,9 +8733,18 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		// text in either keeps text of its own (ADR-text-representation-v2 D29, #2220).
 		Expr::TryCatch { expr: guarded, handler, .. } => {
 			let first = tier_expr(guarded, ask, walk)
-			let out = kinds_joined(first, tier_block(handler, ask, walk))
+			let second = tier_block(handler, ask, walk)
+			let out = kinds_joined(first, second)
 			kept_beside_text(expr, out, ask, walk)
-			out
+			// **A guarded view beside a handler whose value is only text of
+			// its own is copied** (ADR-text-representation-v2 D4, #2353): the
+			// `catch` hands back a `String` either way, so its position is
+			// owned, not mixed (#4746). A parameter's name is lent, a view.
+			let copied = only_own_text(second)
+				&& !first.lasting
+				&& !first.still
+				&& ends_in_made_text(handler, ask)
+			if copied { owned_kinds() } else { out }
 		}
 		Expr::Try(inner, _) => tier_expr(inner, ask, walk),
 		Expr::Async(inner, _, _, _, _) => tier_expr(inner, ask, walk),
