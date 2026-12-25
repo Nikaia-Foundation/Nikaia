@@ -146,23 +146,223 @@ impl CheckState {
 			Expr::Field { name, .. } => world.words.resolve(name).clone(),
 			else => return null,
 		}
-		let held: String = match expr {
-			Expr::Field { base, .. } => match base {
-				Expr::Variable(name, _) => world.words.resolve(name).clone(),
-				else => return null,
-			},
+		let parts: Vec[i64] = match expr {
+			Expr::Field { base, .. } => self.open_tuple_of(world, base),
 			else => return null,
 		}
-		let local = self.binding(held) ?? return null
-		let parts = self.flow.open_parts[local.id] ?? return null
 		let mut i = 0
 		for at in parts {
-			if f"{i}" == field && at >= 0 {
+			if f"{i}" == field && an_open_part(at) {
 				return at
 			}
 			i += 1
 		}
 		return null
+	}
+
+	/// **The open numbers a tuple's parts are** (#4950), `-1` for a part that
+	/// is none and `[]` for a tuple of none: a name bound to a tuple written
+	/// in numbers, and an element of a list of them.
+	fn open_tuple_of(ref self, world: ref CheckWorld, expr: ref Expr) -> Vec[i64] sync {
+		return match expr {
+			Expr::Variable(name, _) => {
+				let local = self.binding(world.words.resolve(name)) ?? return []
+				self.open_part_roots(self.flow.open_parts[local.id]?.clone() ?? [])
+			},
+			Expr::Index { base, index, .. } => if open_numbers_a_slice(index) { [] } else {
+				self.open_tuples_of(world, base)
+			},
+			else => [],
+		}
+	}
+
+	/// **The open numbers the parts of a list's tuples are** (#4950): a name
+	/// bound to a list of tuples written in numbers, a copy of one, and a
+	/// list collected from a walk of such tuples.
+	fn open_tuples_of(ref self, world: ref CheckWorld, expr: ref Expr) -> Vec[i64] sync {
+		return match expr {
+			Expr::Variable(name, _) => {
+				let local = self.binding(world.words.resolve(name)) ?? return []
+				self.open_part_roots(self.flow.open_tuple_lists[local.id]?.clone() ?? [])
+			},
+			Expr::MethodCall { receiver, method, types, args, .. } => {
+				if args.len() != 0 || types.len() != 0 {
+					return []
+				}
+				let word = world.words.resolve(method)
+				if word == "clone" {
+					return self.open_tuples_of(world, receiver)
+				}
+				if word != "collect" {
+					return []
+				}
+				let walked = self.walk_node(world, receiver)
+				self.open_part_roots(self.flow.open_pair_walks[walked]?.clone() ?? [])
+			},
+			else => [],
+		}
+	}
+
+	/// Each part's number as it is joined now (`open_root`).
+	fn open_part_roots(ref self, parts: ref Vec[i64]) -> Vec[i64] sync {
+		return parts.iter().map(fn(part) {
+			if an_open_part(part) { self.open_root(part) } else { -1 }
+		}).collect()
+	}
+
+	/// **A list literal of tuples has one open number for each part that is a
+	/// number in every tuple** (ADR-285 D34, #4950). The literals carry its
+	/// type (`open_literal_lists`): a list's type is not written part by part.
+	fn open_tuples_written(
+		ref mut self,
+		world: ref CheckWorld,
+		items: ref Vec[Expr],
+		name: String,
+		span: ref Span,
+	) -> Vec[i64] sync {
+		let mut out: Vec[i64] = []
+		let first = items.first() ?? return out
+		let width = self.open_tuple_width(world, first)
+		if width == 0 || !items.iter().all(fn(item) {
+			self.open_tuple_width(world, item) == width
+		}) {
+			return out
+		}
+		for i in 0..<width {
+			let mut numbers = true
+			for item in items {
+				numbers = numbers && match item {
+					Expr::Tuple(parts, _) => self.number_shaped(world, parts.get(i) ?? return []),
+					else => an_open_part(self.open_tuple_of(world, item).get(i) ?? -1),
+				}
+			}
+			let mut number: i64 = -1
+			if numbers {
+				for item in items {
+					match item {
+						Expr::Tuple(parts, _) => {
+							let part = parts.get(i) ?? continue
+							if an_open_part(number) {
+								self.open_number_given(world, number, part, span)
+							} else {
+								number = self.literals_placed(world, part, span)
+								self.open_number_named(number, f"{name}[…].{i}")
+							}
+						},
+						else => {
+							let held = self.open_tuple_of(world, item).get(i) ?? continue
+							if an_open_part(number) {
+								self.open_numbers_joined([number, held])
+							} else {
+								number = held
+							}
+						},
+					}
+				}
+			}
+			out.push(number)
+		}
+		return if out.iter().any(fn(part) { an_open_part(part) }) { out } else { [] }
+	}
+
+	/// How many parts a tuple has whose numbers may be open: one written out,
+	/// or a name or an element bound to such a tuple; 0 for any other value.
+	fn open_tuple_width(ref self, world: ref CheckWorld, item: ref Expr) -> i64 sync {
+		return match item {
+			Expr::Tuple(parts, _) => parts.len(),
+			else => self.open_tuple_of(world, item).len(),
+		}
+	}
+
+	fn open_number_named(ref mut self, number: i64, name: String) sync {
+		let mut entry = self.flow.open_numbers.get(number) ?? return
+		entry.name = name
+	}
+
+	/// **A tuple put where a tuple of open numbers is held** (ADR-285 D3,
+	/// #4950): a part of a known type asks the number for it, and a part
+	/// written in numbers is given to it.
+	fn open_tuple_given(
+		ref mut self,
+		world: ref CheckWorld,
+		numbers: ref Vec[i64],
+		value: ref Expr,
+		found: ref Ty,
+		span: ref Span,
+	) sync {
+		let types: Vec[Ty] = match found.unseen() {
+			Ty::Tuple(parts) => parts.clone(),
+			else => return,
+		}
+		let held = self.open_tuple_of(world, value)
+		for i in 0..<numbers.len() {
+			let number = numbers.get(i) ?? continue
+			if !an_open_part(number) {
+				continue
+			}
+			let given = types.get(i) ?? continue
+			let ty = integer_named(value_of_a_copy(given.unseen()))
+			let from: i64 = held.get(i) ?? -1
+			if ty != null {
+				self.add_ask(self.open_root(number), ty ?? "", span, true)
+			} else if an_open_part(from) {
+				self.open_numbers_joined([number, from])
+			} else {
+				match value {
+					Expr::Tuple(parts, _) => {
+						let part = parts.get(i) ?? continue
+						if self.number_shaped(world, part) {
+							self.open_number_given(world, number, part, span)
+						}
+					},
+					else => {},
+				}
+			}
+		}
+	}
+
+	/// **A tuple put where its type is said asks each part for its own**
+	/// (ADR-285 D2, #4950), and so does a list of tuples.
+	fn open_tuple_asked(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		copy: ref Ty,
+		at: ref Span,
+		beside: bool,
+	) -> bool sync {
+		let mut numbers: Vec[i64] = []
+		let wants: Vec[Ty] = match copy {
+			Ty::Tuple(parts) => {
+				match value {
+					Expr::Tuple(values, _) => {
+						for (part, want) in values.iter().zip(parts.iter()) {
+							self.number_asked(world, part, want, at, beside)
+						}
+						return true
+					},
+					else => numbers = self.open_tuple_of(world, value),
+				}
+				parts.clone()
+			},
+			else => {
+				let inner = number_list_inner(copy, 1) ?? return false
+				match inner {
+					Ty::Tuple(parts) => {
+						numbers = self.open_tuples_of(world, value)
+						parts.clone()
+					},
+					else => return false,
+				}
+			},
+		}
+		for (number, want) in numbers.iter().zip(wants.iter()) {
+			let ty = integer_named(value_of_a_copy(want.unseen())) ?? continue
+			if an_open_part(number) {
+				self.add_ask(number, ty, at, beside)
+			}
+		}
+		return numbers.len() > 0
 	}
 
 	fn open_element_of(ref self, world: ref CheckWorld, expr: ref Expr) -> i64? sync {
@@ -584,6 +784,13 @@ fn open_numbers_a_slice(index: ref Expr) -> bool sync {
 	}
 }
 
+/// Whether a tuple's part is an open number: its entry of `open_numbers`, `-1`
+/// where it is none. The entry of literals no `let` binds is below that
+/// (`literals_placed`).
+fn an_open_part(part: i64) -> bool sync {
+	return part != -1
+}
+
 /// The type a list type holds `levels` lists further in: `Vec[Vec[u8]]` one
 /// level in is `Vec[u8]` (#938).
 fn number_list_inner(ty: ref Ty, levels: i64) -> Ty? sync {
@@ -596,6 +803,10 @@ fn number_list_inner(ty: ref Ty, levels: i64) -> Ty? sync {
 				return number_list_inner(args[0], levels - 1)
 			}
 			return null
+		},
+		// A `ref Array[T]` parameter is a run of `T`s (#4950).
+		Ty::Pointed { item, slice, .. } => {
+			return if slice { number_list_inner(item, levels - 1) } else { null }
 		},
 		else => {
 			return null
@@ -655,6 +866,7 @@ fn number_list_element(ty: ref Ty) -> String? sync {
 			}
 			return null
 		},
+		Ty::Pointed { item, slice, .. } => return if slice { integer_named(item) } else { null },
 		else => {
 			return null
 		},
@@ -755,6 +967,9 @@ impl CheckState {
 				return true
 			},
 			else => {},
+		}
+		if self.open_tuple_asked(world, value, copy, at, beside) {
+			return true
 		}
 		// **And a list collected from a walk the walk's number** (D34).
 		let collected = self.open_collected(world, value)
@@ -1178,30 +1393,34 @@ impl CheckState {
 			return -1
 		}
 		let mut held: i64 = -1
-		let mut firsts: Vec[i64] = []
-		let mut seconds: Vec[i64] = []
+		let mut first: Vec[i64] = []
+		let mut same: Vec[Vec[i64]] = []
 		for leaf in number_branches_of_value(value) ?? [] {
 			let node = self.walk_node(world, leaf)
 			let number = self.flow.open_walks[node] ?? self.flow.open_slice_walks[node]
-			let pair = self.flow.open_pair_walks[node]?.clone() ?? []
+			let mut parts = self.flow.open_pair_walks[node]?.clone() ?? []
 			if number != null {
-				firsts.push(number ?? 0)
-			} else if pair.len() == 2 {
-				if pair[0] >= 0 {
-					firsts.push(pair[0])
-				}
-				if pair[1] >= 0 {
-					seconds.push(pair[1])
-				}
-			} else {
+				parts = [number ?? 0]
+			}
+			if parts.len() == 0 {
 				return -1
 			}
 			if held < 0 {
 				held = node
+				first = parts
+			} else if parts.len() != first.len() {
+				return -1
+			} else {
+				for (a, b) in first.iter().zip(parts.iter()) {
+					if an_open_part(a) && an_open_part(b) {
+						same.push([a, b])
+					}
+				}
 			}
 		}
-		self.open_numbers_joined(firsts)
-		self.open_numbers_joined(seconds)
+		for both in same {
+			self.open_numbers_joined(both)
+		}
 		return held
 	}
 
@@ -1234,7 +1453,7 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		let node = id_of(receiver) as i64
-		if self.flow.open_walks.contains_key(node) {
+		if self.flow.open_walks.contains_key(node) || self.flow.open_pair_walks.contains_key(node) {
 			return
 		}
 		match receiver {
@@ -1298,6 +1517,11 @@ impl CheckState {
 					}
 				}
 				if !all_numbers {
+					// **So is a list of tuples of them** (#4950).
+					let tuples = self.open_tuples_written(world, items, "[…]", span)
+					if tuples.len() > 0 {
+						self.flow.open_pair_walks.insert(node, tuples)
+					}
 					return
 				}
 				let at = -node - 1
@@ -1535,6 +1759,11 @@ impl CheckState {
 					self.open_walk_found(value ?? 0, view)
 					return
 				}
+				let parts = self.open_lambda_parts(world, arg)
+				if parts.len() > 0 {
+					self.flow.walk_pair = parts
+					return
+				}
 			}
 			at += 1
 		}
@@ -1581,7 +1810,7 @@ impl CheckState {
 					}
 					out.push(number)
 				}
-				if out[0] >= 0 || out[1] >= 0 {
+				if out.iter().any(fn(part) { an_open_part(part) }) {
 					self.flow.walk_pair = out
 				}
 				return
@@ -1591,39 +1820,22 @@ impl CheckState {
 		if pairs.len() == 0 {
 			return
 		}
+		// A lambda's value is `open_walk_of_a_value`'s.
 		let name = open_walk_named(made) ?? return
 		if name == held {
-			if !open_walk_a_view(made) {
-				self.flow.walk_pair = pairs.clone()
-			}
-			return
-		}
-		let mut at = 0
-		for arg in args {
-			if at < arguments.len() as i64 && open_walk_hands_back(arguments[at].1, name) {
-				let value = self.open_lambda_value(world, arg)
-				if value != null {
-					self.open_walk_found(value ?? 0, false)
-					return
-				}
-			}
-			at += 1
+			self.flow.walk_pair = pairs.clone()
 		}
 	}
 
-	/// The pairs of open numbers a receiver's items are: a walk of them
-	/// (`open_pair_walks`), each part's entry of `open_numbers`, `-1` for a
-	/// part that is none.
+	/// The tuples of open numbers a receiver's items are: a walk of them
+	/// (`open_pair_walks`) or a list of them (#4950), each part's entry of
+	/// `open_numbers`, `-1` for a part that is none.
 	fn open_pairs_of(ref self, world: ref CheckWorld, receiver: ref Expr) -> Vec[i64] sync {
-		let mut out: Vec[i64] = []
-		for part in self.flow.open_pair_walks[self.walk_node(world, receiver)]?.clone() ?? [] {
-			if part >= 0 {
-				out.push(self.open_root(part))
-			} else {
-				out.push(-1)
-			}
+		let walked = self.flow.open_pair_walks[self.walk_node(world, receiver)]?.clone() ?? []
+		if walked.len() > 0 {
+			return self.open_part_roots(walked)
 		}
-		return out
+		return self.open_tuples_of(world, receiver)
 	}
 
 	/// **A lambda handed the pairs is handed the open numbers**: each of its
@@ -1677,6 +1889,16 @@ impl CheckState {
 		if self.flow.open_numbers.is_empty() {
 			return
 		}
+		// **Each part of a tuple is one** (#4950).
+		match tail {
+			Expr::Tuple(parts, _) => {
+				for part in parts {
+					self.a_block_comes_to(world, part)
+				}
+				return
+			},
+			else => {},
+		}
 		let numbers = self.open_numbers_in(world, tail)
 		if numbers.len() > 0 {
 			self.flow.open_tails.insert(id_of(tail) as i64, numbers[0])
@@ -1698,23 +1920,59 @@ impl CheckState {
 				if tail.len() == 0 {
 					return null
 				}
-				let node = id_of(tail[0]) as i64
-				let number = self.flow.open_tails[node]
-				if number != null {
-					return self.open_root(number ?? 0)
-				}
-				// The names the body bound are gone here: a value made of any
-				// name is none of its literals only.
-				if !self.number_shaped(world, tail[0])
-					|| self.open_numbers_in(world, tail[0]).len() > 0 {
-					return null
-				}
 				let last = body.stmts.last() ?? return null
-				let at = self.literals_placed(world, tail[0], last.span)
-				self.flow.open_tails.insert(node, at)
-				at
+				self.open_tail_value(world, tail[0], last.span)
 			},
 			else => null,
 		}
+	}
+
+	/// **A lambda whose value is a tuple hands on each part's number**
+	/// (#4950): `map(fn(x) { (x, 1) })` walks tuples of them.
+	fn open_lambda_parts(
+		ref mut self,
+		world: ref CheckWorld,
+		lambda: ref Expr,
+	) -> Vec[i64] sync {
+		let mut out: Vec[i64] = []
+		match lambda {
+			Expr::Closure { body, .. } => {
+				let last = body.stmts.last() ?? return out
+				for tail in block_tail(body) {
+					match tail {
+						Expr::Tuple(parts, _) => {
+							for part in parts {
+								out.push(self.open_tail_value(world, part, last.span) ?? -1)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		return if out.iter().any(fn(part) { an_open_part(part) }) { out } else { [] }
+	}
+
+	/// The open number a lambda's value, or a part of it, is.
+	fn open_tail_value(
+		ref mut self,
+		world: ref CheckWorld,
+		tail: ref Expr,
+		span: ref Span,
+	) -> i64? sync {
+		let node = id_of(tail) as i64
+		let number = self.flow.open_tails[node]
+		if number != null {
+			return self.open_root(number ?? 0)
+		}
+		// The names the body bound are gone here: a value made of any
+		// name is none of its literals only.
+		if !self.number_shaped(world, tail) || self.open_numbers_in(world, tail).len() > 0 {
+			return null
+		}
+		let at = self.literals_placed(world, tail, span)
+		self.flow.open_tails.insert(node, at)
+		return at
 	}
 }

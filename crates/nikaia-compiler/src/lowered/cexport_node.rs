@@ -353,10 +353,10 @@ impl CxNode {
         let upper = nikaia_std::block::Text::from(prefix.to_uppercase());
         let status_names: [&str; 7] = ["ARGUMENT", "TOO_SMALL", "NOT_RUNNING", "PANICKED", "REENTRANT", "CLEANUP", "CANCELLED"];
         #[allow(unused_mut)] let mut statuses: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        let mut number = 0;
+        let mut number: i64 = 0;
         statuses.reserve_in(status_names.iter().size_hint().0, nikaia_std::block::place::Block); for name in status_names.iter() {
             let name = *name;
-            number -= 1;
+            number = unsafe { nikaia_std::proven::sub::<i64>(number, 1) };
             statuses.push_in((number, format!("{}_E_{}", upper, name)), nikaia_std::block::place::Block);
         }
         let mut errnos: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut statuses = statuses;

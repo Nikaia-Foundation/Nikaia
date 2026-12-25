@@ -867,6 +867,10 @@ impl EmitState {
                     let local = self.emit_stmt_local(&emit_text(world, each));
                     out.push(&format!(" let {} = nikaia_std::num::value({});", local, local));
                 }
+                if self.facts.read_tuple_parts.contains(&(at, emit_text(world, each))) {
+                    let local = self.emit_stmt_local(&emit_text(world, each));
+                    out.push(&format!(" let {} = *{};", local, local));
+                }
             }
             return Ok(());
         }

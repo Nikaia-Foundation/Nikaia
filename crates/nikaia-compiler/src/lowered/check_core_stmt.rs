@@ -1550,7 +1550,14 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                 }
                 if !any { part_opens = vec![]; }
             },
-            _ => { },
+            _ => { part_opens = state.open_tuple_of(world, value); },
+        }
+    }
+    let mut tuple_opens: Vec<i64> = vec![];
+    if ty.is_none() && names.len() == 1 && shape.is_empty() {
+        match value {
+            Expr::ListLit { items, .. } => { tuple_opens = state.open_tuples_written(world, items, &name, span); },
+            _ => { tuple_opens = state.open_tuples_of(world, value); },
         }
     }
     let mut pending: Option<i64> = None;
@@ -1628,6 +1635,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if followed.is_some() { state.flow.followed.insert(id, match followed { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() }); }
     if !part_opens.is_empty() { state.flow.open_parts.insert(id, part_opens); }
+    if !tuple_opens.is_empty() { state.flow.open_tuple_lists.insert(id, tuple_opens); }
     if !field_opens.is_empty() { state.flow.open_fields.insert(id, field_opens); }
     if ty.is_none() && state.an_open_hull_bound(world, &bound, value) { let marked = state.flow.open_hulls.insert(id); }
     let walk = state.walk_held(world, value);
@@ -2025,9 +2033,20 @@ pub(crate) fn check_core_stmt_open_target(state: &CheckState, world: &CheckWorld
             let at: i64 = match state.open_element_of(world, target) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(state.open_root(at));
         },
+        Expr::Field { .. } => {
+            let at: i64 = match state.open_part_of(world, target) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return Some(state.open_root(at));
+        },
         _ => { },
     }
     None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_open_tuple_assigned(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, found: &Ty, span: &Span) {
+    let parts = state.open_tuple_of(world, target);
+    if !parts.is_empty() { state.open_tuple_given(world, &parts, value, found, span); } else { state.number_asked(world, target, found, span, true); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2137,7 +2156,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     }
     if !check_core_stmt_a_shift(op) {
         let open = check_core_stmt_open_target(&state, world, target);
-        if open.is_some() { if integer_named(&value_of_a_copy(&found.unseen())).is_some() { state.number_asked(world, target, &found, span, true); } else if state.number_shaped(world, value) { state.open_number_given(world, nikaia_std::index::or(open, || 0), value, span); } }
+        if open.is_some() { if integer_named(&value_of_a_copy(&found.unseen())).is_some() { state.number_asked(world, target, &found, span, true); } else if state.number_shaped(world, value) { state.open_number_given(world, nikaia_std::index::or(open, || 0), value, span); } } else if op.is_none() { check_core_stmt_open_tuple_assigned(state, world, target, value, &found, span); }
         let mut asked: Ty = into.clone();
         if op.is_some() {
             let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
@@ -2378,13 +2397,13 @@ pub(crate) fn check_core_stmt_unwritable_element(state: &CheckState, world: &Che
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_lent_walk_parts(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr, names: i64, shape: &[i64]) -> Vec<bool> {
     if !shape.is_empty() { return vec![]; }
-    if names == 1 { return vec![check_core_stmt_a_lending_walk(state, iter)]; }
+    if names == 1 { return vec![check_core_stmt_a_lending_walk(state, world, iter)]; }
     if names != 2 { return vec![]; }
     match iter {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let called = format!("{}", world.words.resolve(method));
-            if called == "enumerate" && args.is_empty() { vec![false, check_core_stmt_a_lending_walk(state, receiver)] } else if called == "zip" && args.len() == 1 { vec![check_core_stmt_a_lending_walk(state, receiver), check_core_stmt_a_lending_walk(state, unsafe { nikaia_std::proven::read(&args, (0) as usize) })] } else { vec![] }
+            if called == "enumerate" && args.is_empty() { vec![false, check_core_stmt_a_lending_walk(state, world, receiver)] } else if called == "zip" && args.len() == 1 { vec![check_core_stmt_a_lending_walk(state, world, receiver), check_core_stmt_a_lending_walk(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) })] } else { vec![] }
         },
         _ => vec![],
     }
@@ -2392,7 +2411,10 @@ pub(crate) fn check_core_stmt_lent_walk_parts(state: &CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_a_lending_walk(state: &CheckState, walk: &Expr) -> bool { !is_a_place(walk) && state.flow.lent_walks.contains(&(id_of(walk) as i64)) }
+pub(crate) fn check_core_stmt_a_lending_walk(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &Expr) -> bool {
+    let node = state.walk_node(world, walk);
+    (!is_a_place(walk) || node != id_of(walk) as i64) && state.flow.lent_walks.contains(&node)
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -2839,7 +2861,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     }
     let streams = check_core_a_stream_walk(world, iter);
     let lent_parts = check_core_stmt_lent_walk_parts(&state, world, iter, bindings.len() as i64, shape);
-    let parts_of_a_lent_item = bindings.len() > 1 && shape.is_empty() && lent_parts.is_empty() && check_core_stmt_a_lending_walk(&state, iter);
+    let parts_of_a_lent_item = bindings.len() > 1 && shape.is_empty() && lent_parts.is_empty() && check_core_stmt_a_lending_walk(&state, world, iter);
     let mut frame: Vec<CheckLocal> = vec![];
     let mut at: i64 = 0;
     frame.reserve(bindings.iter().size_hint().0); for b in bindings.iter() {
@@ -2940,6 +2962,25 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                 }
             },
             _ => { },
+        }
+    }
+    if shape.is_empty() {
+        let mut tuples = state.open_pairs_of(world, iter);
+        match iter {
+            Expr::ListLit { items, .. } => { tuples = state.open_tuples_written(world, items, "[…]", span); },
+            _ => { },
+        }
+        if bindings.len() == 1 && frame.len() == 1 && !tuples.is_empty() { if a_tuple(&unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.unseen()) { state.flow.open_parts.insert(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id, tuples); } } else if (tuples.len() as i64) == frame.len() as i64 {
+            for part in 0..tuples.len() as i64 {
+                let number: i64 = match tuples.get(nikaia_std::count::of(part)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let local = match frame.get_mut(nikaia_std::count::of(part)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if !an_open_part(number) || !local.ty.is_open() { continue; }
+                local.open_number = Some(number);
+                if (lent || parts_of_a_lent_item) && !mut_view && local.name != "_" {
+                    state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(local.name.to_string())));
+                    local.lent = false;
+                }
+            }
         }
     }
     if bindings.len() == 2 && frame.len() == 2 {

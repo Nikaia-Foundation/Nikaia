@@ -239,6 +239,13 @@ pub(crate) fn a_number_asked_for_two_types(name: &str, element: bool, first: &st
         message = format!("You're using `{}` as {} `{}` and here as {} `{}`.", name, an_or_a(first), first, an_or_a(second), second);
         help = format!("Declare its type, `let {}: {} = …`, and convert with `as` where the other one is needed.", name, first);
     }
+    let part = nikaia_std::index::or(name.split('.').last(), || "");
+    if part != name && part.as_bytes().iter().copied().all(|b| { b >= b'0' && b <= b'9' }) {
+        let tuple = nikaia_std::index::or(name.strip_suffix(&*format!(".{}", part)), || std::convert::AsRef::<str>::as_ref(name));
+        let holder = nikaia_std::index::or(tuple.strip_suffix("[…]"), || std::convert::AsRef::<str>::as_ref(tuple));
+        let place = if holder == "" { String::from("the list") } else { format!("`{}`", holder) };
+        help = format!("Declare the type of {} with `{}` for part {} of its tuple, and convert with `as` where the other one is needed.", place, first, part);
+    }
     let notes: Vec<String> = vec![String::from("A number takes its type from how it's used, and these uses want two different types.")];
     check_refusal("NK1200", at, message, notes, Some(help))
 }

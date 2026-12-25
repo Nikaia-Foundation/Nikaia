@@ -263,7 +263,7 @@ pub fn sv_alg_miter(circuit: &SvCircuit, xs: &[u32], ys: &[u32], left: &[u32], r
     entry.reserve_in(c.gates.iter().size_hint().0, nikaia_std::block::place::Block); for _ in c.gates.iter() { entry.push_in(-1, nikaia_std::block::place::Block); }
     let mut ids: Vec<u32> = vec![];
     let mut ks: Vec<bigint::BigInt> = vec![];
-    for (side, used) in [(1, used_left), (-1, used_right)] {
+    for (side, used) in [(1i64, used_left), (-1i64, used_right)] {
         for (gi, q) in used.iter() {
             let gi = *gi;
             if gi >= own { return sv_alg_unknown(dimacs, String::from("a cofactor of a miter gate")); }

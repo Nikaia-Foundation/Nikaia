@@ -1,0 +1,9 @@
+error[NK1200]: You're using `ps[…].0` as an `i64` and here as a `u8`.
+  --> tests/a_part_of_a_tuple_in_a_list_is_asked_for_two_types.nika:6:2
+   |
+ 6 | 	let b: u8 = ps[0].0
+   |  ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A number takes its type from how it's used, and these uses want two different types.
+   = help: Declare the type of `ps` with `i64` for part 0 of its tuple, and convert with `as` where the other one is needed.
+1 type error

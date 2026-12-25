@@ -129,16 +129,30 @@ impl CheckState {
 				else => {},
 			}
 		}
+		// **A part of a tuple written in numbers is that part's open number**
+		// (ADR-285 D1, D34, #4950), as `p.0` of the tuple is.
+		let mut opens: Vec[i64] = []
+		if shape.len() == 0 {
+			opens = self.open_tuple_of(world, value)
+		}
 		for index in 0..<names.len() {
 			let bound = world.words.resolve(names[index]).clone()
 			self.nameable(bound, span, "a `let`")
-			self.a_tuple_part_is_lent(lent, bound, parts[index], at, frame)
+			let number: i64 = if parts[index].is_open() { opens.get(index) ?? -1 } else { -1 }
+			if an_open_part(number) {
+				self.lent_lets.remove((bound.clone(), frame))
+				if lent && bound != "_" {
+					self.facts.read_tuple_parts.insert((at, bound.clone()))
+				}
+			} else {
+				self.a_tuple_part_is_lent(lent, bound, parts[index], at, frame)
+			}
 			// **A number read out of its view is the number** (ADR-182 D1),
 			// as a loop's copied binding is: `num::value` below.
 			let mut ty = parts[index].clone()
 			if self.facts.copied_tuple_parts.contains((at, bound.clone())) {
 				ty = ty.owned()
-			} else if lent && bound != "_" && !a_copy_by_value(ty) {
+			} else if lent && bound != "_" && !a_copy_by_value(ty) && !an_open_part(number) {
 				// **A part of a lent tuple that does not copy is a view of it**
 				// (ADR-text-representation-v2 D2, #2987), as `let b = pair.1`
 				// is: a keeper that wants it owned is `NK1102`, not a rustc
@@ -153,6 +167,9 @@ impl CheckState {
 			let mut local = CheckLocal::free(bound.clone(), ty, id)
 			let changeable = mutable && (mut_names.len() == 0 || mut_names[index])
 			local.written_mut = changeable
+			if an_open_part(number) {
+				local.open_number = number
+			}
 			// **The empty list D2 asks about** (ADR-135, #3295): its first use
 			// gives it an element type.
 			if index == empty_name {
@@ -298,7 +315,7 @@ impl CheckState {
 		let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 		let signature = contract.signature ?? return out
 		let held = open_walk_variable(signature) ?? return out
-		let lends = self.flow.lent_walks.contains(id_of(receiver) as i64)
+		let lends = self.flow.lent_walks.contains(self.walk_node(world, receiver))
 			|| binds_hands_a_view(entry)
 		let arguments = call_arguments(signature)
 		let mut at = 0
@@ -318,7 +335,12 @@ impl CheckState {
 	/// **Whether the walk a call hands back lends its items** (#626): a walk
 	/// of views of the receiver's item, or of the item itself where the
 	/// receiver's walk lends it.
-	fn a_walk_that_lends(ref self, contract: ref FnContract, receiver: ref Expr) -> bool sync {
+	fn a_walk_that_lends(
+		ref self,
+		world: ref CheckWorld,
+		contract: ref FnContract,
+		receiver: ref Expr,
+	) -> bool sync {
 		let signature = contract.signature ?? return false
 		let result: Ty = signature.result?.clone() ?? return false
 		let made: Ty = open_walk_made(result) ?? return false
@@ -333,7 +355,8 @@ impl CheckState {
 		if name != held {
 			return false
 		}
-		return open_walk_a_view(made) || self.flow.lent_walks.contains(id_of(receiver) as i64)
+		return open_walk_a_view(made)
+			|| self.flow.lent_walks.contains(self.walk_node(world, receiver))
 	}
 
 	/// A tuple read out of a lent name is lent, and so is the one a lent

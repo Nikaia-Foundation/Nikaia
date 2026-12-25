@@ -901,6 +901,10 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
     }
     let open = check_core_call_on_open(&state, &pushed_name);
     let one_pushed = entry == "push" && found.len() == 1 && args.len() == 1;
+    if one_pushed {
+        let tuples = state.open_tuples_of(world, receiver);
+        state.open_tuple_given(world, &tuples, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span);
+    }
     if open < 0 && one_pushed && (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() && state.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && check_core_call_on_empty_list(&state, &pushed_name) {
         let local = match state.binding(&pushed_name) { Some(__nikaia_value) => __nikaia_value, None => return };
         let id = local.id;
@@ -1490,7 +1494,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }
     }
     let set_retain = key == "collections::HashSet::retain" || key == "collections::BTreeSet::retain";
-    if (key == "Vec::retain" || set_retain) && args.len() == 1 && expected.len() == 1 && check_core_call_on_item_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 1) { { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; } }
+    if (key == "Vec::retain" || set_retain) && args.len() == 1 && expected.len() == 1 && check_core_call_on_item_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 1) {
+        { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
+        check_core_call_on_not_lent(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+    }
     let map_retain = key == "collections::HashMap::retain" || key == "collections::BTreeMap::retain";
     if map_retain && args.len() == 1 && expected.len() == 1 {
         let parts: Vec<Ty> = match on {
@@ -1521,6 +1528,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if compared { handed = 2; }
     if (keyed || compared) && args.len() == 1 && expected.len() == 1 && check_core_call_on_item_copies(on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, handed) {
         { let __nikaia_stored = check_core_call_on_unviewed_fn(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (0) as usize, __nikaia_stored) }; }
+        check_core_call_on_not_lent(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
         for index in 0..handed { state.facts.copied_item_params.insert((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, index)); }
     }
     let door = key == "SharedMut::access" || key == "Locked::access" || key == "SharedMut::wait_until" || key == "Locked::wait_until";
@@ -1624,11 +1632,12 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.open_pair_params = outer_pair_params;
     state.flow.lent_params = outer_lent;
     state.open_walk_result(world, contract, args, items, &pairs);
-    state.flow.walk_lent = state.a_walk_that_lends(contract, receiver);
+    state.flow.walk_lent = state.a_walk_that_lends(world, contract, receiver);
     state.in_parallel = outer_parallel;
     state.pausing_walk = outer_pausing;
     if (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") && args.len() == 1 { check_core_call_on_key_read(state, world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     check_core_call_on_pushed(state, world, receiver, entry, args, &found, span);
+    if key == "Vec::extend" && found.len() == 1 { state.number_asked(world, receiver, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span, true); }
     check_core_call_on_listed_texts(state, world, receiver, entry, &found);
     check_core_call_on_sent(state, world, receiver, &key, args, &found);
     expected = check_core_call_on_now_expected(&state, world, receiver, entry, expected);
@@ -2221,6 +2230,20 @@ pub(crate) fn check_core_call_on_item_copies(on: &Ty, arg: &Expr, handed: i64) -
         _ => false,
     };
     one && !item.is_open() && !item.is_a_view() && !moves(&item)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_not_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, lambda: &Expr) {
+    match lambda {
+        Expr::Closure { params, .. } => {
+            for param in params.iter() {
+                let param = *param;
+                state.flow.lent_params.remove(nikaia_std::index::as_text(&(world.words.resolve(param))));
+            }
+        },
+        _ => { },
+    }
 }
 
 pub(crate) fn check_core_call_on_door_copies(on: &Ty, arg: &Expr, open_hull: bool) -> bool {

@@ -1035,11 +1035,11 @@ pub(crate) async fn project_tests_times_read(file: &std::path::Path) -> collecti
 pub async fn project_tests_order(programs: &[ProgramTest], file: &std::path::Path) -> Vec<i64> {
     let times = project_tests_times_read(file).await;
     let mut keyed: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut k = 0;
+    let mut k: i64 = 0;
     keyed.reserve_in(programs.iter().size_hint().0, nikaia_std::block::place::Block); for program in programs.iter() {
         let ms = nikaia_std::index::or(times.get(nikaia_std::index::as_text(&program.name)), || -1);
         keyed.push_in((if ms < 0 { i64::MIN } else { unsafe { nikaia_std::proven::neg::<i64>(ms) } }, k), nikaia_std::block::place::Block);
-        k += 1;
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     keyed.sort();
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match keyed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { pair.1 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })

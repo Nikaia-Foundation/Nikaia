@@ -410,6 +410,10 @@ pub struct CheckFacts {
 	/// `stored_handle_fields` and `task_handles` likewise.
 	pub moved_handles: collections::BTreeSet[i64],
 	pub copied_tuple_parts: collections::BTreeSet[(i64, String)],
+	/// **A part of a lent tuple that is an open number** (#4950), by the
+	/// `let` and the name: read out with `*`, as a loop's binding is, since
+	/// `num::value` hides the number's type from the inference below.
+	pub read_tuple_parts: collections::BTreeSet[(i64, String)],
 	pub std_lengths: collections::BTreeSet[i64],
 	pub sized_lengths: collections::BTreeSet[i64],
 	/// **The field reads of a whole-number type**, by node (ADR-prover-walk-v1 D3):
@@ -1814,6 +1818,7 @@ impl CheckFacts {
 			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
+			read_tuple_parts: collections::BTreeSet(),
 			std_lengths: collections::BTreeSet(),
 			sized_lengths: collections::BTreeSet(),
 			whole_fields: collections::BTreeSet(),

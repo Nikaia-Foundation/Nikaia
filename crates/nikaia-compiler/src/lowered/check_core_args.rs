@@ -913,7 +913,9 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             let kind: String = nikaia_std::block::Text::from(nikaia_std::index::or(element_kind(item, &first), || "a value".into()).to_string());
             state.a_list_whose_elements_disagree(&kind, &first.shown(), "a value", &found, span);
         }
+        agreed = check_core_args_known_parts(&agreed, &found);
     }
+    if a_tuple(&agreed) && !said { for item in items.iter() { state.number_asked(world, item, &agreed, span, true); } }
     if !said {
         let mut float: Option<Ty> = None;
         let mut an_integer = false;
@@ -1096,6 +1098,21 @@ pub(crate) fn check_core_args_tuple_texts(state: &mut CheckState, parts: &[Expr]
         p = unsafe { nikaia_std::proven::add::<i64>(p, 1) };
     }
     Ty::Tuple(out)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_known_parts(agreed: &Ty, found: &Ty) -> Ty {
+    let held: Vec<Ty> = match agreed {
+        Ty::Tuple(parts) => parts.copy_owned(),
+        _ => return agreed.clone(),
+    };
+    let given: Vec<Ty> = match found {
+        Ty::Tuple(parts) => parts.copy_owned(),
+        _ => return agreed.clone(),
+    };
+    if (held.len() as i64) != given.len() as i64 { return agreed.clone(); }
+    Ty::Tuple(held.iter().zip(given.iter()).map(|row| { if row.0.is_open() && integer_named(row.1).is_some() { row.1.clone() } else { row.0.clone() } }).collect::<Vec<_>>())
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

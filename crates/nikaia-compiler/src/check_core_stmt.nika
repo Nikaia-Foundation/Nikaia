@@ -2612,7 +2612,19 @@ fn check_core_stmt_let[H: CheckHost](
 					part_opens = []
 				}
 			},
-			else => {},
+			// **And so has a tuple read out of another name** (#4950).
+			else => part_opens = state.open_tuple_of(world, value),
+		}
+	}
+	// **A list of tuples written in numbers has one for each part of its
+	// tuples** (ADR-285 D34, #4950), as a list of numbers has for its items.
+	let mut tuple_opens: Vec[i64] = []
+	if ty == null && names.len() == 1 && shape.len() == 0 {
+		match value {
+			Expr::ListLit { items, .. } => {
+				tuple_opens = state.open_tuples_written(world, items, name, span)
+			},
+			else => tuple_opens = state.open_tuples_of(world, value),
 		}
 	}
 	// **An empty list has no element type, and D2 says where one comes
@@ -2764,6 +2776,9 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if part_opens.len() > 0 {
 		state.flow.open_parts.insert(id, part_opens)
+	}
+	if tuple_opens.len() > 0 {
+		state.flow.open_tuple_lists.insert(id, tuple_opens)
 	}
 	if field_opens.len() > 0 {
 		state.flow.open_fields.insert(id, field_opens)
@@ -3580,9 +3595,32 @@ fn check_core_stmt_open_target(
 			let at: i64 = state.open_element_of(world, target) ?? return null
 			return state.open_root(at)
 		},
+		Expr::Field { .. } => {
+			let at: i64 = state.open_part_of(world, target) ?? return null
+			return state.open_root(at)
+		},
 		else => {},
 	}
 	return null
+}
+
+/// **A list or a tuple of open numbers is given what is assigned to it**
+/// (ADR-285 D3, #4950): `ps[0] = (x, 4)` asks each part for `x`'s type or
+/// gives it a literal, and `xs = [x]` asks the items of `xs`.
+fn check_core_stmt_open_tuple_assigned(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	value: ref Expr,
+	found: ref Ty,
+	span: ref Span,
+) sync {
+	let parts = state.open_tuple_of(world, target)
+	if parts.len() > 0 {
+		state.open_tuple_given(world, parts, value, found, span)
+	} else {
+		state.number_asked(world, target, found, span, true)
+	}
 }
 
 /// Whether the target is a name that holds shared mutable state.
@@ -3794,6 +3832,8 @@ fn check_core_stmt_assign[H: CheckHost](
 			} else if state.number_shaped(world, value) {
 				state.open_number_given(world, open ?? 0, value, span)
 			}
+		} else if op == null {
+			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}
 		// **`span *= 4000000000` asks its literal for the ledger's `u32`**
 		// (#3644), as `span * 4000000000` does.
@@ -4277,7 +4317,7 @@ fn check_core_stmt_lent_walk_parts(
 		return []
 	}
 	if names == 1 {
-		return [check_core_stmt_a_lending_walk(state, iter)]
+		return [check_core_stmt_a_lending_walk(state, world, iter)]
 	}
 	if names != 2 {
 		return []
@@ -4286,11 +4326,11 @@ fn check_core_stmt_lent_walk_parts(
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let called = f"{world.words.resolve(method)}"
 			if called == "enumerate" && args.len() == 0 {
-				[false, check_core_stmt_a_lending_walk(state, receiver)]
+				[false, check_core_stmt_a_lending_walk(state, world, receiver)]
 			} else if called == "zip" && args.len() == 1 {
 				[
-					check_core_stmt_a_lending_walk(state, receiver),
-					check_core_stmt_a_lending_walk(state, args[0]),
+					check_core_stmt_a_lending_walk(state, world, receiver),
+					check_core_stmt_a_lending_walk(state, world, args[0]),
 				]
 			} else {
 				[]
@@ -4301,8 +4341,14 @@ fn check_core_stmt_lent_walk_parts(
 }
 
 /// Whether an expression is a walk that lends its items (`lent_walks`).
-fn check_core_stmt_a_lending_walk(state: ref CheckState, walk: ref Expr) -> bool sync {
-	return !is_a_place(walk) && state.flow.lent_walks.contains(id_of(walk) as i64)
+fn check_core_stmt_a_lending_walk(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	walk: ref Expr,
+) -> bool sync {
+	// A name bound to a walk of open numbers lends as the walk does (#4237).
+	let node = state.walk_node(world, walk)
+	return (!is_a_place(walk) || node != id_of(walk) as i64) && state.flow.lent_walks.contains(node)
 }
 
 /// Whether a chain of calls starts with `iter()`: what it hands are views.
@@ -5135,7 +5181,7 @@ fn check_core_stmt_for[H: CheckHost](
 	let parts_of_a_lent_item = bindings.len() > 1
 		&& shape.len() == 0
 		&& lent_parts.len() == 0
-		&& check_core_stmt_a_lending_walk(state, iter)
+		&& check_core_stmt_a_lending_walk(state, world, iter)
 	let mut frame: Vec[CheckLocal] = []
 	let mut at = 0
 	for b in bindings {
@@ -5375,6 +5421,36 @@ fn check_core_stmt_for[H: CheckHost](
 				}
 			},
 			else => {},
+		}
+	}
+	// **A walk over tuples written in numbers binds each part's open number**
+	// (ADR-285 D34, #4950), or, under one name, the tuple of them.
+	if shape.len() == 0 {
+		let mut tuples = state.open_pairs_of(world, iter)
+		match iter {
+			Expr::ListLit { items, .. } => {
+				tuples = state.open_tuples_written(world, items, "[…]", span)
+			},
+			else => {},
+		}
+		if bindings.len() == 1 && frame.len() == 1 && tuples.len() > 0 {
+			if a_tuple(frame[0].ty.unseen()) {
+				state.flow.open_parts.insert(frame[0].id, tuples)
+			}
+		} else if tuples.len() == frame.len() {
+			for part in 0..<tuples.len() {
+				let number: i64 = tuples.get(part) ?? continue
+				let mut local = frame.get(part) ?? continue
+				if !an_open_part(number) || !local.ty.is_open() {
+					continue
+				}
+				local.open_number = number
+				if (lent || parts_of_a_lent_item) && !mut_view && local.name != "_" {
+					state.facts.copied_loop_bindings
+						.insert((id_of(iter) as i64, local.name.clone()))
+					local.lent = false
+				}
+			}
 		}
 	}
 	// **A walk over a map written in numbers binds its open key and value**

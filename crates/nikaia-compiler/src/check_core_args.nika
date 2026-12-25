@@ -1671,6 +1671,14 @@ fn check_core_list_literal[H: CheckHost](
 			let kind: String = (element_kind(item, first) ?? "a value").clone()
 			state.a_list_whose_elements_disagree(kind, first.shown(), "a value", found, span)
 		}
+		agreed = check_core_args_known_parts(agreed, found)
+	}
+	// **A part one tuple types asks the numbers at that place in the others**
+	// (ADR-285 D1, #4950), as `[n, x]` asks `n` for the type of `x`.
+	if a_tuple(agreed) && !said {
+		for item in items {
+			state.number_asked(world, item, agreed, span, true)
+		}
 	}
 	// **An integer beside a float** (Part I 2.4, #703): `[1.5, 2]`. A number
 	// takes its type among the integer types.
@@ -1951,6 +1959,25 @@ fn check_core_args_tuple_texts(
 		p += 1
 	}
 	return Ty::Tuple(out)
+}
+
+/// The tuple two rows of a list agree on: a part the first leaves open is of
+/// the type the other gives it (#4950), `[(1, 2), (x, 4)]` holds `x`'s.
+fn check_core_args_known_parts(agreed: ref Ty, found: ref Ty) -> Ty sync {
+	let held: Vec[Ty] = match agreed {
+		Ty::Tuple(parts) => parts.clone(),
+		else => return agreed.clone(),
+	}
+	let given: Vec[Ty] = match found {
+		Ty::Tuple(parts) => parts.clone(),
+		else => return agreed.clone(),
+	}
+	if held.len() != given.len() {
+		return agreed.clone()
+	}
+	return Ty::Tuple(held.iter().zip(given.iter()).map(fn(row) {
+		if row.0.is_open() && integer_named(row.1) != null { row.1.clone() } else { row.0.clone() }
+	}).collect())
 }
 
 /// **An option a grammar's `par_fold` names after its `;`** (ADR-372 D6, Part

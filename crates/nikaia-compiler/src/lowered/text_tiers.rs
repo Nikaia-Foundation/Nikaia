@@ -6399,7 +6399,7 @@ pub(crate) fn a_stream_read(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
 
 pub(crate) fn tier_units(program: &Program) -> Vec<(i64, i64)> {
     let mut units: Vec<(i64, i64)> = vec![];
-    let mut at = 0;
+    let mut at: i64 = 0;
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { methods, .. } => {
@@ -6411,7 +6411,7 @@ pub(crate) fn tier_units(program: &Program) -> Vec<(i64, i64)> {
             },
             _ => { units.push((at, -1)); },
         }
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     units
 }
@@ -7864,19 +7864,19 @@ pub(crate) fn tw_mark_payload(fields: &mut VariantFields, at: i64, path: &[i64],
 pub fn tier_write(program: &mut Program, words: &winnow_grammar::InternerContext, decided: &TextTiers, text: Option<Type>) -> TierWritten {
     let tiers = tw_tiers(decided);
     let mut rule_keys: collections::BTreeMap<String, (i64, i64)> = collections::BTreeMap::new();
-    let mut i = 0;
+    let mut i: i64 = 0;
     for item in program.items.iter() {
         match &item.node {
             Item::Grammar(def) => {
-                let mut j = 0;
+                let mut j: i64 = 0;
                 for rule in def.rules.iter() {
                     rule_keys.insert(format!("{}::{}", words.resolve(def.name), words.resolve(rule.name)), (i, j));
-                    j += 1;
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 }
             },
             _ => { },
         }
-        i += 1;
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     let mut marks: Vec<(i64, Vec<i64>, Tier)> = vec![];
     for (key, tier) in tiers.iter() {

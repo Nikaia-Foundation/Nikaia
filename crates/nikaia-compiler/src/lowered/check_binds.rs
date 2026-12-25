@@ -67,18 +67,25 @@ impl CheckState {
                 _ => { },
             }
         }
+        let mut opens: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if shape.is_empty() { opens = self.open_tuple_of(world, value); }
         for index in 0..names.len() as i64 {
             let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
             self.nameable(&bound, span, "a `let`");
-            self.a_tuple_part_is_lent(lent, &bound, (&parts[(index) as usize]), at, frame);
+            let number: i64 = if (*(&parts[(index) as usize])).is_open() { nikaia_std::index::or(opens.get(nikaia_std::count::of(index)).copied(), || -1) } else { -1 };
+            if an_open_part(number) {
+                self.lent_lets.remove(&(nikaia_std::block::Text::from(bound.to_string()), frame));
+                if lent && bound != "_" { self.facts.read_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); }
+            } else { self.a_tuple_part_is_lent(lent, &bound, unsafe { nikaia_std::proven::read(&parts, (index) as usize) }, at, frame); }
             let mut ty = (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).clone();
-            if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) { ty = ty.as_a_view(); }
+            if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) && !an_open_part(number) { ty = ty.as_a_view(); }
             let id = self.a_new_binding();
             let walk: i64 = nikaia_std::index::or(walks.get(nikaia_std::count::of(index)).copied(), || -1);
             if walk >= 0 { self.flow.walk_lets.insert(id, walk); }
             let mut local = CheckLocal::free(nikaia_std::block::Text::from(bound.to_string()), ty, id);
             let changeable = mutable && (mut_names.is_empty() || *(&mut_names[(index) as usize]));
             local.written_mut = changeable;
+            if an_open_part(number) { local.open_number = Some(number); }
             if index == empty_name { local.empty_list = Some(at); }
             if !changeable && shape.is_empty() && check_reference_nullable(&local.ty) && self.leaves_hand_on_lent_names(world, value, index) { local.lent = true; }
             if !changeable { local.without_mut = Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Let, over: String::from("") }); }
@@ -146,7 +153,7 @@ impl CheckState {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let lends = self.flow.lent_walks.contains(&(id_of(receiver) as i64)) || binds_hands_a_view(entry);
+        let lends = self.flow.lent_walks.contains(&self.walk_node(world, receiver)) || binds_hands_a_view(entry);
         let arguments = call_arguments(signature);
         let mut at: i64 = 0;
         for arg in args.iter() {
@@ -157,7 +164,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_walk_that_lends(&self, contract: &FnContract, receiver: &Expr) -> bool {
+    pub(crate) fn a_walk_that_lends(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: &Expr) -> bool {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let result: Ty = match match signature.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -168,7 +175,7 @@ impl CheckState {
         if open_walk_variable(signature).is_none() { return open_walk_a_view(&made) && binds_a_receiver_parameter(signature, &name); }
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if name != held { return false; }
-        open_walk_a_view(&made) || self.flow.lent_walks.contains(&(id_of(receiver) as i64))
+        open_walk_a_view(&made) || self.flow.lent_walks.contains(&self.walk_node(world, receiver))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

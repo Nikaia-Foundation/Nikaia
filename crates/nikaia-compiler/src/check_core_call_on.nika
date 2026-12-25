@@ -1550,6 +1550,12 @@ fn check_core_call_on_pushed(
 	}
 	let open = check_core_call_on_open(state, pushed_name)
 	let one_pushed = entry == "push" && found.len() == 1 && args.len() == 1
+	// **A tuple pushed onto a list of them gives each part its number**
+	// (ADR-285 D3, #4950), and a list put on its end asks its items' types.
+	if one_pushed {
+		let tuples = state.open_tuples_of(world, receiver)
+		state.open_tuple_given(world, tuples, args[0], found[0], span)
+	}
 	if open < 0
 		&& one_pushed
 		&& found[0].is_open()
@@ -2631,6 +2637,7 @@ fn check_core_call_on_described[H: CheckHost](
 		&& expected.len() == 1
 		&& check_core_call_on_item_copies(on, args[0], 1) {
 		expected[0] = check_core_call_on_unviewed_fn(expected[0])
+		check_core_call_on_not_lent(state, world, args[0])
 	}
 	// **A map's `retain` hands its lambda the key and the value** (#2111),
 	// `&K` and `&mut V` below: one that copies is taken out by the pattern
@@ -2684,6 +2691,7 @@ fn check_core_call_on_described[H: CheckHost](
 		&& expected.len() == 1
 		&& check_core_call_on_item_copies(on, args[0], handed) {
 		expected[0] = check_core_call_on_unviewed_fn(expected[0])
+		check_core_call_on_not_lent(state, world, args[0])
 		for index in 0..<handed {
 			state.facts.copied_item_params.insert((id_of(args[0]) as i64, index))
 		}
@@ -2874,7 +2882,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.open_pair_params = outer_pair_params
 	state.flow.lent_params = outer_lent
 	state.open_walk_result(world, contract, args, items, pairs)
-	state.flow.walk_lent = state.a_walk_that_lends(contract, receiver)
+	state.flow.walk_lent = state.a_walk_that_lends(world, contract, receiver)
 	state.in_parallel = outer_parallel
 	state.pausing_walk = outer_pausing
 	// **A key looked up is a use of a map's open keys** (ADR-285 D43).
@@ -2883,6 +2891,11 @@ fn check_core_call_on_described[H: CheckHost](
 		check_core_call_on_key_read(state, world, receiver, args[0], span)
 	}
 	check_core_call_on_pushed(state, world, receiver, entry, args, found, span)
+	// **A list put on the end of one asks its numbers for the type** (ADR-285
+	// D2), as a `push` of one item does.
+	if key == "Vec::extend" && found.len() == 1 {
+		state.number_asked(world, receiver, found[0], span, true)
+	}
 	check_core_call_on_listed_texts(state, world, receiver, entry, found)
 	check_core_call_on_sent(state, world, receiver, key, args, found)
 	expected = check_core_call_on_now_expected(state, world, receiver, entry, expected)
@@ -4005,6 +4018,23 @@ fn check_core_call_on_item_copies(on: ref Ty, arg: ref Expr, handed: i64) -> boo
 		else => false,
 	}
 	return one && !item.is_open() && !item.is_a_view() && !moves(item)
+}
+
+/// **An item copied out by the lambda's pattern is not lent to it** (#4950):
+/// a tuple taken apart there binds the values, not views of them.
+fn check_core_call_on_not_lent(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	lambda: ref Expr,
+) sync {
+	match lambda {
+		Expr::Closure { params, .. } => {
+			for param in params {
+				state.flow.lent_params.remove(world.words.resolve(param))
+			}
+		},
+		else => {},
+	}
 }
 
 /// Whether an `access` door's block is handed one parameter over content

@@ -1,0 +1,57 @@
+// A part of a tuple written in number literals is one open number wherever the
+// tuple goes: through a list, a walk, a pattern (ADR-285 D1, D34, #4950).
+fn first(ps: ref Array[(i64, u8)]) -> i64 { ps[0].0 }
+
+fn count(xs: ref Array[i64]) -> i64 { xs.len() }
+
+fn main() throws {
+	let ps = [(1, 2), (3, 4)]
+	// The tuple under one name, taken apart in the body, and in a filter.
+	println(f"{ps.iter().map(fn(p) { p.0 * p.1 }).sum()}")
+	println(f"{ps.iter().map(fn(p) { let (a, b) = p; a * b }).sum()}")
+	println(f"{ps.iter().filter(fn((a, _)) { a > 1 }).map(fn((a, b)) { a * b }).sum()}")
+	let s: i64 = ps.iter().map(fn((a, b)) { a * b }).sum()
+	println(f"{s}")
+	// A walk bound to a name lends its tuples as the walk does.
+	let walk = ps.iter()
+	println(f"{walk.map(fn((a, b)) { if a > 1 { a * b } else { b } }).sum()}")
+	// Three parts, a text among them, and a list walked in place.
+	let named = [(1, "x", 2), (3, "y", 4)]
+	println(f"{named.iter().map(fn((a, _, c)) { a * c }).sum()}")
+	println(f"{[(1, 2), (3, 4)].iter().map(fn((a, b)) { a * b }).sum()}")
+	// Pairs a walk makes.
+	let xs = [1, 2]
+	let ys = [3, 4]
+	println(f"{xs.iter().zip(ys.iter()).map(fn((a, b)) { a * b }).sum()}")
+	println(f"{xs.iter().map(fn(x) { (x, 1) }).map(fn((a, b)) { a * b }).sum()}")
+	let zipped = xs.iter().zip(ys.iter()).collect()
+	println(f"{zipped.iter().map(fn(p) { p.0 * p.1 }).sum()}")
+	// The uses decide: a `for`, a total, a parameter, a collected list.
+	let us = [(1, 2), (3, 4)]
+	let mut total: u64 = 0
+	for (a, b) in us { total += a.pow(2) * b }
+	us.iter().for_each(fn((a, b)) { total += a * b })
+	println(f"{total}")
+	let given = [(1, 2), (3, 4)]
+	println(f"{first(given)} {given.iter().map(fn((a, _)) { a }).sum()}")
+	println(f"{count(ys)} {ys.iter().sum()}")
+	let v: Vec[u64] = us.iter().map(fn((a, b)) { a * b }).collect()
+	println(f"{v[1]}")
+	// A literal past an `i32`, and a typed value in one tuple.
+	let big = [(3000000000, 2), (3, 4)]
+	println(f"{big.iter().map(fn((a, b)) { a * b }).sum()}")
+	let x: i64 = 3
+	let mixed = [(1, 2), (x, 4)]
+	println(f"{mixed.iter().map(fn((a, b)) { a * b }).sum()}")
+	// What is put in later is given to the same numbers.
+	let mut grown = [(1, 2)]
+	grown.push((x, 4))
+	grown.sort_by_key(fn((a, b)) { b - a * 2 })
+	grown[1].1 = 3000000000
+	grown[0] = (x, 5)
+	let (a, b) = grown[1]
+	println(f"{a + b} {grown.iter().map(fn((a, b)) { a * b }).sum()}")
+	let mut flat = [1, 2]
+	flat.extend([x])
+	println(f"{flat.iter().sum()}")
+}

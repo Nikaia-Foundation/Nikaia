@@ -322,6 +322,15 @@ fn a_number_asked_for_two_types(
 		message = f"You're using `{name}` as {an_or_a(first)} `{first}` and here as {an_or_a(second)} `{second}`."
 		help = f"Declare its type, `let {name}: {first} = …`, and convert with `as` where the other one is needed."
 	}
+	// **A tuple's part has no `let` of its own** (#4950): the type goes on the
+	// tuple's, or on that of the list that holds it.
+	let part = name.split(".").last() ?? ""
+	if part != name && part.bytes.iter().all(fn(b) { b >= '0' && b <= '9' }) {
+		let tuple = name.strip_suffix(f".{part}") ?? name
+		let holder = tuple.strip_suffix("[…]") ?? tuple
+		let place = if holder == "" { "the list" } else { f"`{holder}`" }
+		help = f"Declare the type of {place} with `{first}` for part {part} of its tuple, and convert with `as` where the other one is needed."
+	}
 	let notes: Vec[String] = ["A number takes its type from how it's used, and these uses want two different types."]
 	return check_refusal("NK1200", at, message, notes, help)
 }

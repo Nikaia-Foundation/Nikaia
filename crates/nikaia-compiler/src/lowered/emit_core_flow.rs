@@ -272,10 +272,10 @@ impl EmitState {
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
         } else if pattern && names.len() == 1 { out.push(&format!("|&{}| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if takes_out {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            let mut at = 0;
+            let mut at: i64 = 0;
             for name in names.iter() {
                 if self.facts.copied_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&{}", name), nikaia_std::block::place::Block); } else if self.facts.copied_mut_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&mut {}", name), nikaia_std::block::place::Block); } else { written.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
         } else if self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1 { out.push("|__nikaia_slot| "); } else {
