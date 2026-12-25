@@ -768,9 +768,9 @@ fn infer_package_with<'a>(
         checked: RefCell::new(Vec::new()),
         resolved: RefCell::new(BTreeMap::new()),
         stored: RefCell::new(BTreeMap::new()),
+        summaries: RefCell::new(panics::KeptSummaries::default()),
         noted: RefCell::new(None),
         column: RefCell::new(None),
-        kept: RefCell::new(BTreeMap::new()),
         parallel,
         told,
         spent: RefCell::new(
@@ -822,11 +822,10 @@ struct InferHost<'a> {
     checked: RefCell<Vec<crate::check::Checked>>,
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
     stored: RefCell<BTreeMap<String, crate::check::StoredCode>>,
+    /// What `requires` proved of each unit, for `panics`.
+    summaries: RefCell<panics::KeptSummaries>,
     noted: RefCell<Option<nikaia_compiler::modules::ModulesNoted>>,
     column: RefCell<Option<nikaia_compiler::keeps::KeepsColumn>>,
-    /// What each unit's last `requires` proof left for `panics`, by the
-    /// unit's place (#5018).
-    kept: RefCell<BTreeMap<usize, nikaia_compiler::prove_run::ProveKept>>,
     /// Whether `check_units` checks the units on every core (#1277).
     parallel: bool,
     /// Whether each pass's end and time go to stderr (`lower-std`'s run).
@@ -1096,7 +1095,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
                 self.library,
                 &self.resolved.borrow(),
                 &self.checked.borrow(),
-                &self.kept.take(),
+                &self.summaries.borrow(),
             )
         });
     }
@@ -1121,17 +1120,25 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
                 })
             };
             let order: Vec<usize> = ats.iter().map(|at| *at as usize).collect();
-            let proved: Vec<_> = match self.parallel {
+            let proved: Vec<crate::prove::Proved> = match self.parallel {
                 true => crate::proofs::in_parallel(&order, None, prove),
-                false => order.iter().map(|at| prove(*at)).collect(),
+                false => order.iter().copied().map(prove).collect(),
             };
-            let mut kept = self.kept.borrow_mut();
-            let mut found = Vec::with_capacity(proved.len());
-            for (at, (unit, left)) in order.into_iter().zip(proved) {
-                kept.insert(at, left);
-                found.push(unit);
-            }
-            found
+            let read = std::sync::Arc::new(ledger.clone());
+            let mut kept = self.summaries.borrow_mut();
+            order
+                .into_iter()
+                .zip(proved)
+                .map(|(at, proved)| {
+                    let facts = checked.get(at).map(|c| &c.facts);
+                    let (asked, summaries) = (proved.asked.clone(), proved.summaries);
+                    kept.keep(at, facts, &read, asked, summaries, units[at]);
+                    nikaia_compiler::ledger_items::UnitPreconditions {
+                        published: proved.published,
+                        asked: proved.asked,
+                    }
+                })
+                .collect()
         })
     }
 

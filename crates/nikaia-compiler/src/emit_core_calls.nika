@@ -4875,6 +4875,7 @@ impl EmitState {
 	/// failure; with `within:` a deadline that ran out first throws
 	/// `task::TimedOut` (`par::ended`). `false`, and nothing written, for any
 	/// other call.
+	@inline(never)
 	fn emit_walk_race[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -5382,6 +5383,7 @@ impl EmitState {
 	/// step it was written for would. A lambda that pauses or fails, a
 	/// function value handed as a step, and a `count` with no step go the
 	/// general walk. `true` where it is written.
+	@inline(never)
 	fn emit_list_chain[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,

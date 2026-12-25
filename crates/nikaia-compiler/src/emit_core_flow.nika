@@ -1311,13 +1311,15 @@ impl EmitState {
 		// rustc refuses it inside the closure; under a `catch` its jump to
 		// the handler's label is refused there too. A fallback that goes into
 		// a slot (below) is in a `match` already. **And one whose fallback
-		// pauses** (#4582): its `.await` is refused inside the closure.
+		// pauses** (#4582): its `.await` is refused inside the closure. **And
+		// one that may leave before it comes to a value** (`jumps_within`).
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
 		let fails = !slotted
 			&& (self.branch_can_fail(world, node_key(node), fallback)
-					|| self.task_pauses(world, fallback))
+					|| self.task_pauses(world, fallback)
+					|| jumps_within(fallback))
 		if jumps_at_the_end(fallback)
 			|| emit_flow_never_returns(world, self.facts, fallback)
 			|| fails {

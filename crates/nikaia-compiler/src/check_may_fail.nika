@@ -35,6 +35,7 @@ impl CheckState {
 			return
 		}
 		self.facts.fatal_passing.insert(at, passing.clone())
+		self.a_failure_leaves()
 		if self.flow.guarded != null {
 			let held: CheckGuarded? = self.flow.guarded?.clone()
 			let mut outer = held ?? CheckGuarded::nothing()
@@ -61,6 +62,16 @@ impl CheckState {
 }
 
 impl CheckState {
+	/// **The expression being walked can fail**: where no `catch` takes it,
+	/// the failure leaves the function there (`CheckFacts.failure_leaves`).
+	fn a_failure_leaves(ref mut self) sync {
+		if self.flow.caught {
+			return
+		}
+		self.flow.failures = self.flow.failures.saturating_add(1)
+		self.facts.failure_leaves.insert(self.flow.expression)
+	}
+
 	/// **A raw sink checked where it runs** (ADR-raw-sinks-1 D7, #2524): under
 	/// `raw-sinks = "warn"`, `html::Raw(...)` or `db::raw(...)` with a part that
 	/// is not a literal can throw the sink's error, so a `catch` around it has
@@ -72,7 +83,7 @@ impl CheckState {
 		func: ref Expr,
 		args: ref Vec[Expr],
 	) sync {
-		if !world.raw_sinks_warn || self.flow.guarded == null {
+		if !world.raw_sinks_warn {
 			return
 		}
 		let (error, given) = raw_sink_error(func, args.len(), world.words) ?? return
@@ -81,6 +92,10 @@ impl CheckState {
 			parted = parted || check_raw_sink_has_a_part(host, args[k])
 		}
 		if !parted {
+			return
+		}
+		self.a_failure_leaves()
+		if self.flow.guarded == null {
 			return
 		}
 		let held: CheckGuarded? = self.flow.guarded?.clone()
@@ -135,6 +150,7 @@ impl CheckState {
 		if contract.fails_with.len() > 0 {
 			let word = type_last_segment(key)
 			self.a_way_out("fails", word, span)
+			self.a_failure_leaves()
 		}
 		// **Before the early return**, because the guard's question is asked
 		// of exactly the calls this one declines to report: inside a `catch`,

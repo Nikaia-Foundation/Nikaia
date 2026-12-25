@@ -36,56 +36,6 @@ pub struct ProveWalked {
     pub summaries: collections::BTreeMap<String, Ensured>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ProveKept {
-    pub claims: collections::BTreeSet<(i64, i64)>,
-    pub comptimes: ProveComptimes,
-    pub requires: collections::BTreeMap<String, Vec<String>>,
-    pub summaries: collections::BTreeMap<String, Ensured>,
-}
-
-pub fn prove_kept(claims: collections::BTreeSet<(i64, i64)>, comptimes: &ProveComptimes, spelled: &collections::BTreeSet<String>, asked: &collections::BTreeSet<String>, summaries: collections::BTreeMap<String, Ensured>, own: &Ledger) -> ProveKept { ProveKept { claims, comptimes: prove_asked_with(comptimes, spelled), requires: prove_requires_read(&asked.iter().cloned().collect::<Vec<_>>(), own), summaries } }
-
-pub fn prove_still_holds(kept: &ProveKept, claims: &collections::BTreeSet<(i64, i64)>, comptimes: &ProveComptimes, spelled: &collections::BTreeSet<String>, own: &Ledger) -> bool { kept.claims == *claims && kept.comptimes == prove_asked_with(comptimes, spelled) && kept.requires == prove_requires_read(&kept.requires.keys().cloned().collect::<Vec<_>>(), own) }
-
-pub(crate) fn prove_asked_with(comptimes: &ProveComptimes, spelled: &collections::BTreeSet<String>) -> ProveComptimes {
-    let callees: collections::BTreeSet<String> = comptimes.method_callees.values().cloned().collect();
-    let owners: collections::BTreeSet<String> = comptimes.field_owners.values().cloned().collect();
-    let whole = &comptimes.outside;
-    let mut asked = ProverOutside::nothing();
-    for (key, source) in whole.results.iter() { if prove_can_name(key, &callees, spelled) { asked.results.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(source.to_string())); } }
-    for (key, source) in whole.fields.iter() {
-        let dot = match nikaia_std::text::rfind(&key, &".") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if owners.contains(nikaia_std::index::as_text(&({ let __nikaia_at = (dot.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }))) && spelled.contains(nikaia_std::index::as_text(&({ let __nikaia_at = (dot.end).byte(); unsafe { nikaia_std::proven::text_from(&key, __nikaia_at) } }))) { asked.fields.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(source.to_string())); }
-    }
-    for (key, led) in whole.leads.iter() { if prove_can_name(key, &callees, spelled) { asked.leads.insert(nikaia_std::block::Text::from(key.to_string()), led.copy_owned()); } }
-    for (key, start) in whole.starts.iter() {
-        let start = *start;
-        if prove_can_name(key, &callees, spelled) { asked.starts.insert(nikaia_std::block::Text::from(key.to_string()), start); }
-    }
-    asked.returning = prove_named_of(&whole.returning, &callees, spelled);
-    asked.valued = prove_named_of(&whole.valued, &callees, spelled);
-    asked.operand_valued = prove_named_of(&whole.operand_valued, &callees, spelled);
-    asked.unstarted = prove_named_of(&whole.unstarted, &callees, spelled);
-    asked.empties = prove_named_of(&whole.empties, &callees, spelled);
-    let mut out = comptimes.clone();
-    out.outside = asked;
-    out
-}
-
-pub(crate) fn prove_named_of(keys: &collections::BTreeSet<String>, callees: &collections::BTreeSet<String>, spelled: &collections::BTreeSet<String>) -> collections::BTreeSet<String> { keys.iter().filter(move |&key| { prove_can_name(key, callees, spelled) }).cloned().collect() }
-
-pub(crate) fn prove_can_name(key: &str, callees: &collections::BTreeSet<String>, spelled: &collections::BTreeSet<String>) -> bool { callees.contains(nikaia_std::index::as_text(&key)) || key.split("::").all(|part| { spelled.contains(nikaia_std::index::as_text(&part)) }) }
-
-pub(crate) fn prove_requires_read(keys: &[String], own: &Ledger) -> collections::BTreeMap<String, Vec<String>> {
-    let mut read: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for key in keys.iter() {
-        let contract = match own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        read.insert(nikaia_std::block::Text::from(key.to_string()), contract.requires.copy_owned());
-    }
-    read
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn prove_comptimes_of(program: &Program, words: &winnow_grammar::InternerContext, values: &collections::BTreeMap<i64, (String, String)>, whole_lets: &collections::BTreeMap<i64, String>, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, outside: &ProverOutside, zero_divisors: &collections::BTreeSet<i64>, arithmetic: &collections::BTreeMap<i64, String>, divisions: &collections::BTreeMap<i64, String>, unfit_numbers: &collections::BTreeSet<i64>, map_indices: &collections::BTreeSet<i64>) -> ProveComptimes {
     let mut found = ProveComptimes { by_name: collections::BTreeMap::new(), at: collections::BTreeMap::new(), whole_lets: whole_lets.copy_owned(), method_callees: method_callees.copy_owned(), field_owners: field_owners.copy_owned(), outside: outside.clone(), zero_divisors: zero_divisors.copy_owned(), arithmetic: arithmetic.copy_owned(), divisions: divisions.copy_owned(), unfit_numbers: unfit_numbers.copy_owned(), map_indices: map_indices.copy_owned() };
@@ -206,8 +156,8 @@ pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerCo
 }
 
 pub(crate) fn prove_left_open(walk: &ProverWalk) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple19650| {
-        let (_, how) = __nikaia_tuple19650;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple14746| {
+        let (_, how) = __nikaia_tuple14746;
         matches!(how, ClaimHeld::AtRunTime(_))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
