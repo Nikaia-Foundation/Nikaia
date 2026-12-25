@@ -46,6 +46,8 @@ pub struct OutsideIndex {
     pub stated: bool,
     pub within: String,
     pub site: i64,
+    pub base: i64,
+    pub by_ranges: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

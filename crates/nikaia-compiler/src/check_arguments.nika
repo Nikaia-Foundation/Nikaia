@@ -1340,6 +1340,12 @@ fn check_arguments[H: CheckHost](
 			notes.push(f"Parameter {differs} differs in `mut`: `fn(S)` and `fn(mut S)` are different types, and the code a `fn(mut S)` stands for changes that argument in place.")
 			help = f"Declare parameter {differs} the way `{want.shown()}` says, with or without `mut`."
 		}
+		// **Which code parameter differs in `keep`** (ADR-views-v5 D2, #2428).
+		let kept_code: i64 = check_arguments_keep_differs(found_here, want)
+		if kept_code > 0 {
+			notes.push(f"Parameter {kept_code} differs in `keep`: the function keeps the code it is handed there, and a function type's plain parameter is lent (ADR-views-v5 D2).")
+			help = f"Write `keep` before parameter {kept_code} of the declaration's type, or hand a function that does not keep it."
+		}
 		let mut at_span = span.clone()
 		if given_here != null {
 			let value = given_here ?? continue
@@ -1391,6 +1397,32 @@ fn check_arguments_plain_option(ty: ref Ty) -> bool sync {
 
 /// The first parameter, counted from 1, at which two function types differ
 /// only in `mut` (#1134); 0 where they do not.
+/// **The code parameter a function keeps where the type lends it**
+/// (ADR-views-v5 D2, #2428), counted from 1; 0 where none differs so.
+fn check_arguments_keep_differs(found: ref Ty, want: ref Ty) -> i64 sync {
+	let (had, had_keeps) = match found {
+		Ty::Fn { params, spelled, .. } => (params.clone(), spelled.keeps.clone()),
+		else => return 0,
+	}
+	let (wanted, wanted_keeps) = match want {
+		Ty::Fn { params, spelled, .. } => (params.clone(), spelled.keeps.clone()),
+		else => return 0,
+	}
+	if had.len() != wanted.len()
+		|| had_keeps.len() != had.len()
+		|| wanted_keeps.len() != wanted.len() {
+		return 0
+	}
+	let mut at = 0
+	for one in wanted {
+		if had_keeps[at] && !wanted_keeps[at] && a_code_part(one) {
+			return at + 1
+		}
+		at += 1
+	}
+	return 0
+}
+
 fn check_arguments_mut_differs(found: ref Ty, want: ref Ty) -> i64 sync {
 	let had: Vec[Ty] = match found {
 		Ty::Fn { params, .. } => params.clone(),
