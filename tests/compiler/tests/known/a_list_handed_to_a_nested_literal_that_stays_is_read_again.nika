@@ -1,0 +1,102 @@
+// Known defect: A list parameter moved into a nested literal or a variant that stays in the function is read as kept (#3919)
+//
+// ADR-views-v5 D5: "A struct literal, a variant's value, a tuple or a list
+// built in a function takes a local or a parameter as a call argument does: it
+// lends it while the value stays in the function, and building it is not
+// keeping." That holds at any depth, so none of these functions keeps `text`,
+// and `main` reads `t` again after each call.
+struct R {
+	t: Vec[i64],
+	pos: i64,
+}
+
+struct Outer {
+	r: R,
+}
+
+struct Pair {
+	p: (Vec[i64], i64),
+}
+
+enum Kind {
+	Given(Vec[i64]),
+	Named { v: Vec[i64] },
+	Nothing,
+}
+
+fn flat(text: Vec[i64]) -> i64 {
+	let r = R { t: text, pos: 0 }
+	return r.pos
+}
+
+fn struct_in_struct(text: Vec[i64]) -> i64 {
+	let o = Outer { r: R { t: text, pos: 5 } }
+	return o.r.t.len() + o.r.pos
+}
+
+fn struct_in_list(text: Vec[i64]) -> i64 {
+	let l = [R { t: text, pos: 0 }]
+	return l.len()
+}
+
+fn struct_in_tuple(text: Vec[i64]) -> i64 {
+	let l = (R { t: text, pos: 0 }, 8)
+	return l.1
+}
+
+fn list_in_list(text: Vec[i64]) -> i64 {
+	let l = [[text]]
+	return l.len()
+}
+
+fn tuple_in_struct(text: Vec[i64]) -> i64 {
+	let q = Pair { p: (text, 9) }
+	return q.p.1
+}
+
+fn by_a_second_name(text: Vec[i64]) -> i64 {
+	let r = R { t: text, pos: 0 }
+	let o = Outer { r: r }
+	return o.r.t.len()
+}
+
+fn variant(text: Vec[i64], pick: i64) -> i64 {
+	let k = if pick == 0 { Kind::Nothing } else { Kind::Given(text) }
+	return match k {
+		Kind::Given(v) => v.len(),
+		Kind::Named { v } => v.len() + 100,
+		Kind::Nothing => 0,
+	}
+}
+
+fn named_variant(text: Vec[i64]) -> i64 {
+	let k = Kind::Named { v: text }
+	return match k {
+		Kind::Named { v } => v.len(),
+		else => 0,
+	}
+}
+
+fn number_out_of_it(text: Vec[i64], mut all: Vec[i64]) {
+	let r = R { t: text, pos: 6 }
+	all.push(r.pos)
+}
+
+fn main() throws {
+	let mut t: Vec[i64] = []
+	t.push(3)
+	t.push(4)
+	println(flat(t))
+	println(struct_in_struct(t))
+	println(struct_in_list(t))
+	println(struct_in_tuple(t))
+	println(list_in_list(t))
+	println(tuple_in_struct(t))
+	println(by_a_second_name(t))
+	println(variant(t, 1))
+	println(named_variant(t))
+	let mut all: Vec[i64] = []
+	number_out_of_it(t, all)
+	println(all[0])
+	println(t.len())
+}
