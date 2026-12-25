@@ -258,7 +258,7 @@ reaches = ["readiness"]
 signature = "(mut connection: net::Connection, response: http::Response, closing: bool)"
 
 [fn."main"]
-throws = ["supervisor::Escalated", "supervisor::Handed"]
+throws = ["io::IoError", "supervisor::Escalated", "supervisor::Handed"]
 locks = true
 panics = true
 reaches = ["readiness", "tasks", "timers"]
