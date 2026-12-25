@@ -143,7 +143,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         }
         if !over_bytes && !over_text && !over_stream && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, grammar_a_stream_entry_named(world, key), span)); }
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
-        let stream_bytes = over_stream && !text_format && cut > key.start() && grammar_position_of(world, { let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }) == "";
+        let stream_bytes = over_stream && !text_format && cut > key.start();
         if (over_bytes || stream_bytes) && cut > key.start() {
             state.facts.bytes_entries.insert(id_of(arg) as i64);
             let named = nikaia_std::block::Text::from({ let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
@@ -181,7 +181,7 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         state.flow.guarded = Some(guarded);
     }
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-    nikaia_std::index::or(signature.result, || Ty::Unknown)
+    nikaia_std::index::or(signature.result, || Ty::Tuple(vec![]))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -740,10 +740,11 @@ pub(crate) fn check_reflect_field_kind(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) {
     let written = check_reflect_written(ty);
     if written == "" || state.facts.type_parts.contains_key(nikaia_std::index::as_text(&written)) { return; }
-    let kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&written)) {
+    let mut kind: String = nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&written)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || check_reflect_kind(&state, ty).into());
+    if kind == "Opaque" && state.shape_of(&world.here, world, &written).is_some() { kind = String::from("Struct"); }
     let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); parts.push_in(inner.clone(), nikaia_std::block::place::Block); },

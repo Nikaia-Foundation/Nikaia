@@ -38,7 +38,7 @@ pub(crate) fn sv_fast_bound(book: &SvBook, l: u32) -> Option<SvFastBound> {
     }
     let sign: i64 = if l % 2u32 == 0u32 { 1 } else { -1 };
     let shift: i64 = if l % 2u32 == 0u32 { 0 } else { 1 };
-    let mut b = SvFastBound { width, col0: 0, k0: 0, col1: 0, k1: 0, constant: match sv_mul_add(sign, unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.constant, shift, 1) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    let mut b = SvFastBound { width, col0: 0u32, k0: 0, col1: 0u32, k1: 0, constant: match sv_mul_add(sign, unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.constant, shift, 1) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     if width > 0 {
         b.col0 = *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.cols[0]);
         b.k0 = match sv_mul_add(sign, *(&unsafe { nikaia_std::proven::read(&book.atoms, (at) as usize) }.row.ks[0]), 0, 0) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -305,8 +305,8 @@ pub(crate) fn sv_fast_test_smt(status: &str, names: &[String], body: &str) -> St
 }
 
 pub(crate) fn sv_fast_test_wide() -> String {
-    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
-    let mut body: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    let mut names: Vec<String> = vec![];
+    let mut body: String = String::from("");
     for i in 1..12 { names.push(format!("x{}", i)); }
     for i in 1..11 { body = nikaia_std::block::Text::from(nikaia_std::concat::plus(body, format!("(assert (< x{} x{}))\n", i, i + 1))); }
     sv_fast_test_smt("unsat", &names, &(nikaia_std::block::Text::from(nikaia_std::concat::plus(body, "(assert (< x11 (+ x1 10)))\n"))))

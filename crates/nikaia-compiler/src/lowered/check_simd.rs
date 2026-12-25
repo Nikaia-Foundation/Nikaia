@@ -343,7 +343,7 @@ impl CheckState {
             let count = check_simd_literal(rhs);
             if count < 0 || width > 0 && count >= width {
                 let written = if *op == BinaryOp::Shl { "<<" } else { ">>" };
-                self.findings.push(check_refusal("NK1299", at, format!("A lane shift `{}` takes a constant count below the lane's {} bits.", written, width), vec![nikaia_std::block::Text::from(format!("Every lane of a `{}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).", shown).to_string())], Some(nikaia_std::block::Text::from(format!("Write the count as a literal from 0 to {}, or choose between shifted values with `simd::select`.", width - 1).to_string()))));
+                self.findings.push(check_refusal("NK1299", at, format!("A lane shift `{}` takes a constant count below the lane's {} bits.", written, width), vec![nikaia_std::block::Text::from(format!("Every lane of a `{}` is shifted by the same count, and a vector shifts by an immediate (ADR-377 D3).", shown).to_string())], Some(nikaia_std::block::Text::from(format!("Write the count as a literal from 0 to {}, or choose between shifted values with `simd::select`.", unsafe { nikaia_std::proven::sub::<i64>(width, 1) }).to_string()))));
             }
             return Some(left.clone());
         }

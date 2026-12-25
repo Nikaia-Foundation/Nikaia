@@ -45,9 +45,21 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 }
 
 pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
-    let mut st = NodeNumbersState { next: 0, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
+    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
     let numbered = numbers_alts(alts, &mut st);
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeNumbersItemAgain {
+    pub item: Item,
+    pub pairs: Vec<(u32, u32)>,
+}
+
+pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
+    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
+    let numbered = numbers_item(item, &mut st);
+    NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
 }
 
 pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node_id::NodeId {

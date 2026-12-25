@@ -1,0 +1,39 @@
+// An untyped `let mut why = ""` that a later statement gives text made in the
+// frame owns its text from the start, so a result that holds a view of it
+// takes it from the keep, as with `let mut why: String = ""`.
+struct Verdict {
+	kind: String,
+	note: String,
+}
+
+fn verdict(kind: String, note: String) -> Verdict { return Verdict { kind, note } }
+
+fn assigned(text: String) -> Verdict {
+	let mut why = ""
+	why = f"{text}!"
+	return verdict("open", why)
+}
+
+fn last_line(text: String) -> Verdict {
+	let mut why = ""
+	for raw in text.lines() {
+		why = f"{raw}."
+	}
+	return verdict("open", why)
+}
+
+fn sometimes(text: String) -> Verdict {
+	let mut why = ""
+	if text == "x" {
+		why = f"{text}!"
+	}
+	return verdict("open", if why == "" { "unknown" } else { why })
+}
+
+fn main() throws {
+	println(assigned("a").note)
+	println(last_line("b\nc\n").note)
+	println(f"[{last_line("").note}]")
+	println(sometimes("x").note)
+	println(sometimes("y").note)
+}

@@ -93,9 +93,13 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             },
             Item::Struct { fields, .. } => {
                 for field in fields.iter() { check_defaults_a_field_default(state, world, host, field); }
+                state.names_declared_once(world, &item.node);
                 state.an_extern_struct(world, &item.node, &item.span);
             },
-            Item::Enum { .. } => { state.an_extern_enum(world, &item.node, &item.span); },
+            Item::Enum { .. } => {
+                state.names_declared_once(world, &item.node);
+                state.an_extern_enum(world, &item.node, &item.span);
+            },
             Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() { state.an_entry_point(world, &method.node, &method.span, trait_name.is_some()); }
@@ -179,7 +183,10 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
         }
     }
     if mine.is_empty() { return; }
-    for (key, fields) in host.instantiations_beside(&state.modules, &mine) { state.facts.unrolled.entry(key).or_insert(fields); }
+    for (key, fields) in host.instantiations_beside(&state.modules, &mine) {
+        check_core_instantiate(state, world, &key.0, -1, &parse(&key.1), false);
+        state.facts.unrolled.entry(key).or_insert(fields);
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -179,6 +179,7 @@ pub(crate) fn bounds_returns_met(old: &BoundsReturns, new: &BoundsReturns) -> Bo
     bounds_set_join(&mut out.within, &old.within);
     bounds_set_join(&mut out.under, &old.under);
     bounds_set_join(&mut out.at_most, &old.at_most);
+    bounds_set_join(&mut out.ties, &old.ties);
     bounds_set_join(&mut out.listed, &old.listed);
     bounds_set_join(&mut out.filled, &old.filled);
     bounds_set_join(&mut out.alike, &old.alike);

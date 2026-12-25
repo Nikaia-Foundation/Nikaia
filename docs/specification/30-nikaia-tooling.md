@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1809 (Draft)
-**Date:** 2026-12-24
+**Version:** 0.0.1820 (Draft)
+**Date:** 2026-12-25
 
 ---
 
@@ -642,6 +642,8 @@ tree.nika:35: in twice, new: `inc` makes a new result, `t` is read again at line
 
 A function that rebuilds its parameter has two versions (ADR-views-v5 D36), so what its body can reuse is said in the body and which version runs is said at each call: both nodes of `inc` can go into the old boxes, `once` calls that version and `twice` the other one. The places are the two shapes D36 names; a list literal, a map, a text and a box of another kind are not listed. Each file is reported on its own: a call from another file is said in that file, at the call. No answer refuses the build or warns, and the build is the same with or without the flag.
 
+**`--walk`** ([ADR-check-walk-v1](adr/adr-check-walk-v1.md)) on `nikaia check` prints the checker's way through the program as one JSON document: per file its functions and every walk the checker made over it, and per walk each visit to an expression in the order it was entered, with the visit it was entered from, the place, the kind of expression and the type that came out. An expression visited twice stands there twice. `calc` lists what was worked out at the visit: two types compared and whether they fit, a type variable filled in, an operator's operands and result, the common type of branches, a field read, the values put into a text. A place is named by its file and its `node`, the number the parser gave it, counted from 0 in each file and the same in every run on the same source. Findings and the exit status are those of a check without the switch.
+
 ### 14.2. Assertions: a contract the compiler proves where it can
 
 `assert(cond)` and `assert(cond; message: "…")` claim that `cond` holds whenever the line is reached. `assert` is a prelude function the compiler knows, not a statement: it needs no `use` and costs no reserved word, and a program that declares its own `fn assert` calls its own.
@@ -918,7 +920,7 @@ In an `extern` declaration a `raw::Pointer[T]` is C's `const T *` and a `raw::Po
 **Providing a library to C, and to everything that speaks it.**
 A `pub extern fn greet(name: ref String) -> String { … }` with a body is an **entry point**. A build
 with `artifact = "c-library"` in `[build]` makes a shared and a static library of the package and
-generates `<package>.h` from the ledger. The caller owns the memory, and a call never surprises.
+generates `<package>.h` from the ledger. One call runs the function once, and what it hands over is the caller's.
 
 * every entry point returns a status (`0` is `<PACKAGE>_OK`, seven negative codes are the
   boundary's own, `1` to `99 999` are `std`'s errors, and the library's own error variants are
@@ -941,9 +943,12 @@ generates `<package>.h` from the ledger. The caller owns the memory, and a call 
   | `Overtaken` | `1400` |
 
   `<package>_last_error` renders the failure with its site and its `secondary` list, per thread;
-* a text or byte result is written into the **caller's buffer** (`out, cap, written`; `NULL` asks
-  the size; too small is a status with the size that would do), and the caller may supply the
-  **allocator** for everything the library holds across calls:
+* a text or byte result is **handed over** (`uint8_t** out, size_t* len`), and the caller frees it
+  with `<package>_bytes_free(at, len)`; a `Vec` of an `extern` struct or `extern enum` `T` with
+  `<package>_<T>_list_free(at, len)`. An empty result is not `NULL`, an absent `T?` is, and with any
+  status but `OK` there is nothing to free. A generated binding copies and frees by itself
+  ([ADR-284](adr/adr-284.md) D37, D38). The caller may supply the
+  **allocator** for everything the library holds across calls or hands over:
   `<package>_set_allocator(alloc, free, ctx)`, where `alloc(size, align, ctx)` hands out a block
   and `free(at, size, align, ctx)` takes it back. It holds where it is called before `init` and
   before any other call; after them, or with a `NULL` function, it is `E_ARGUMENT`;
@@ -959,7 +964,7 @@ generates `<package>.h` from the ledger. The caller owns the memory, and a call 
   refuses an ABI change nobody committed;
 * a **`pub extern struct`** has C's layout and crosses **by value** — numbers, `bool`, `scalar`,
   payload-free enums, other such structs and an `Array[T, N]` of any of them as fields, every field `pub`, anything else `NK1145`
-  with the handle named as the shape; a `Vec` of them is an array in and the caller's buffer out;
+  with the handle named as the shape; a `Vec` of them is an array in and handed over out;
 * a **`pub extern enum`** is a **tagged union** by value, as `#[repr(C)]` lays it out: a `tag` and
   a union with a struct per variant that has fields, each a C value (`NK1145` otherwise), a field
   without a name `_0`, `_1`, …; it crosses as an `extern` struct does, and a `tag` naming no
@@ -1223,19 +1228,16 @@ with no line splitting, in place of the console. A module that never prints
 does not import `env.nikaia_write`. Standard input stays refused (`NK1404`):
 a library takes its input as arguments.
 
-A pausing entry point that hands back a `String`, bytes or a list of structs
-cannot be asked again with more room, since the call has run. Its `_async`
-form takes no `out, cap, written`, but two slots `int32_t *at, int32_t *len`
-the `.js` allocates before the call and keeps until `done`. When the call
-returns, the module allocates the result with the allocator behind
+An entry point that hands back a `String`, bytes or a list of structs takes
+two slots `int32_t *at, int32_t *len`, which the `.js` allocates before the
+call and, for a pausing one, keeps until `done`. When the function returns, the module allocates the result with the allocator behind
 `<prefix>_alloc`, writes its offset into `at` and its length (bytes, or
-structs for a list, D16) into `len`, and then calls `done`. In `done` the
-`.js` copies the result out (`string`, `Uint8Array` or an array of the
+structs for a list, D16) into `len`. The
+`.js` then, in `done` for a pausing one, copies the result out (`string`, `Uint8Array` or an array of the
 struct's objects) and frees it with `<prefix>_free`. A failed or cancelled
-call writes nothing, so nothing is freed. The Promise of such a function
-resolves to `string`, `Uint8Array` or `Rec[]`. A `sync` entry point, and every
-native form, keeps the caller's buffer (D6) ([ADR-284](adr/adr-284.md) D16,
-D23, D24, #4337).
+call writes nothing, so nothing is freed. The call gives, or its Promise
+resolves to, `string`, `Uint8Array` or `Rec[]`
+([ADR-284](adr/adr-284.md) D16, D23, D24, D37, #4337).
 
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code
@@ -2365,7 +2367,7 @@ fn query_data() throws {
 
 ### 17.3. Official Packages
 
-`json`, `toml`, `csv`, `html`, `http1` and `db` are **official packages**: maintained with the toolchain and shipped with it, each with a version of its own, and published as every package is (`nikaia_json`, 13.3). `std` lists them with the version this toolchain ships. A `use` of one that neither `[dependencies]` nor a directory of the project names takes it in at that version and records it in `nikaia.lock`; a `[dependencies]` entry names another version. `json`, `toml` and `csv` each read a text into values and write values into a text. A program carries only what it calls, whether it is in `std` or in a package.
+`json`, `toml`, `csv`, `html`, `http1`, `gzip` and `db` are **official packages**: maintained with the toolchain and shipped with it, each with a version of its own, and published as every package is (`nikaia_json`, 13.3). `std` lists them with the version this toolchain ships. A `use` of one that neither `[dependencies]` nor a directory of the project names takes it in at that version and records it in `nikaia.lock`; a `[dependencies]` entry names another version. `json`, `toml` and `csv` each read a text into values and write values into a text. A program carries only what it calls, whether it is in `std` or in a package.
 
 An official package's source is `packages/<name>/` in the toolchain's repository, with a version of its own.
 
@@ -2380,6 +2382,25 @@ let c = json::read[Contact](text; schema: SCHEMA)
 ```
 
 A `schema:` is a JSON Schema read while the program is built; `T` is checked against it by the same rules and a mismatch is `NK1251`.
+
+**`gzip`.** `gzip::decompress(bytes)` takes a whole gzip stream (RFC 1952) and gives its text; a `gzip::Decoder()` takes it in chunks and gives it in pieces of at most 64 KiB. A stream is one member or several, so a bgzip file (`.vcf.gz`) is read whole; zero bytes may stand after the last member. `feed(chunk)` takes the next chunk, which may end anywhere; `piece()` gives the next piece, or `null` where the decoder needs another chunk; `end()` throws where the stream is cut off. The CRC-32 and the size of each member are checked, and a damaged stream throws `gzip::Error`: what is wrong (`fault`) and at which byte of the input (`offset`), after the text before it has been given. Every function is `sync` and touches no file, so the package builds for `wasm32-unknown`. It does not compress.
+
+```nika
+use gzip
+use std::io
+
+fn main() throws {
+    let mut decoder = gzip::Decoder()
+    for chunk in io::bytes() {
+        decoder.feed(chunk)
+        while true {
+            let piece = decoder.piece() ?? break
+            print(piece)
+        }
+    }
+    decoder.end()
+}
+```
 
 ---
 
@@ -2721,7 +2742,9 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1312` | a field `members[S]`'s `name:` leaves unread that has no default and is not a `T?`. |
 | `NK1313` | an index, an overflow or a division the compiler does not prove, in a package built at `unproved-checks = "error"`; the walk's reason is a note, and the help writes the guard where the value arrives, after which the check is proved ([ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5). |
 | `NK1314` | a call to `process::shell`: `std` runs no shell, and the help writes the command with `process::command` ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D9). |
+| `NK1315` | one field declared twice, in a struct or in an enum variant's braces; the message is at the second, the declaration's twin of `NK1172`. |
 | `NK1316` | an index a rule over a `pub` field of a `pub` type would prove, in a library, where another package may write the field; a warning at `unproved-checks = "warn"`, an error at `"error"`. The message names the field, a note the guard where the value arrives, and the help the three ways out: the guard, a handling of the case, or the field narrowed from `pub` ([ADR-prover-found-facts-v1](adr/adr-prover-found-facts-v1.md) D3, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5). |
+| `NK1317` | one variant declared twice in an enum; the message is at the second. |
 | `NK1320` | `meta::Field`, a reflected field's type, standing anywhere but as a parameter's type (Part II 10.3). |
 | `NK1330` | a call of a grammar's entry without `words:` whose result can hold a `winnow_grammar::Symbol`, in a field, an element, a variant, a tuple or behind `?`, at any depth, where its grammar interns (reaches `ident` or `intern(p)`): the symbols would point into a table nobody can reach after the call. The label is at the call; the help writes `words: table` with a table made by `winnow_grammar::InternerContext()`. An entry that interns only on the way, its result holding no symbol, is called without it ([ADR-grammar-input-v1](adr/adr-grammar-input-v1.md) D11). |
 | `NK1331` | an `immutable` binding whose value can change: its type reaches a `SharedMut`, a `Locked`, a channel end or another handle to storage changeable through another owner (the message names the path to the first such part), an item-level initializer that can throw (the help writes a `catch` or a `T?`), or a cycle among item-level `immutable`s (the message names it) ([ADR-389](adr/adr-389.md), Part I, 2.1). |
@@ -2829,7 +2852,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK2302` | a body keeps a parameter not marked `keep` (Part I, 6.5): it stores the parameter, or a part of it, into something that outlives the call, gives it to a task, or hands it to a callee whose parameter keeps it. Keeping is inferred over the call graph and fails closed: a use the inference cannot resolve counts as keeping. The help adds `keep` ([ADR-views-v5](adr/adr-views-v5.md) D2). The same code refuses an `impl` method that marks a parameter, or `self`, otherwise than its trait's method: the trait's signature fixes the mark. *Transition rule*, removed by the migration (#1213): until `keep` is written everywhere, an unmarked kept parameter is refused only in a file that writes `keep` at least once. A result that points into several parameters is not refused (Part I, 6.6). |
 | `NK2303` | is **not a refusal**: a view of a buffer a body made, or of anything it owns, may be handed out of it, and the buffer lives in the anchor of whatever holds its views; a local that is no text or bytes (a list, a struct) handed back as a view, bare or in a `ref` field of the struct returned, moves whole into the caller's keep ([ADR-tether-v1](adr/adr-tether-v1.md) D23); so does an argument made in a call whose result is a view of it. |
 | `NK2304` | what the tether cannot lower: one buffer handed both to a task and out of the function, which has no one owner; and a container of **structs** holding views that drops entries inside a loop, where the container is not a list or a view in the struct is not text (a list of structs of text views is held, one handle per buffer). In that last case a call on the subject is treated as keeping what it is given, which narrows the signature rather than refusing. The same code refuses an element of a list the function made handed back as text, bare, through a `let` or in a field, where the list is not declared with its type, not a list literal of text made there and not a list a call of a function or of a method its name alone finds handed back (`let xs = m.words(a)` where two types declare `words`, then `return xs[0]`): out of those the list moves into the caller's keep and the element is a view of it ([ADR-tether-v1](adr/adr-tether-v1.md) D23); the help names a copy with `.clone()` and declaring the list's type. |
-| `NK2305` | data changed in place while a view that may point into it is still used (Part I, 6.6): a method that changes the value, or an assignment to a part of it, between the call that made the view and a later use of the view. Reported at the change. The list a `for` walks is lent to its body (Part I 3.3): any change of it inside the loop (a method that changes it, an assignment to a part of it or to the whole) is this code, its label on the `for` head saying *`v` is lent to this loop*; reading it stays allowed. A view is also a name bound to an element or a field read off a place, or to a `??` whose answer is a view of its left side (`m[k] ?? return`, `f.result ?? return` with `f` a view), and it may point into the variable the place starts from and into whatever that variable views. A change to a field the view does not read, one that neither holds the place read nor lies inside it, is not reported. The same code refuses handing that data to a callee that takes it as its own (a parameter not lowered as a view, because the body keeps or changes it; `push` on a list too), reported at the call; its label says *`take` keeps `y` and may change or discard it*, and its help adds handing over a copy, `take(y.clone())` ([ADR-views-v5](adr/adr-views-v5.md) D9). The same code refuses a call of a method that changes a value and is handed, by reference, a place read off that value or a view into it (`self.use_it(self.f)`, or `f` bound by `match self.funs.get(k) { f => self.use_it(f) }`), reported at the call: the value is lent `mut` for the whole call ([ADR-views-v5](adr/adr-views-v5.md) D11), and the help hands a copy, `self.f.clone()`; a scalar, or a value the call makes (`self.bump(self.f.xs.len())`), is read before the call and is not this code. The same code refuses moving that data into a field, an element or a variant's value that must hold text of its own, because the program changes it in place or hands it to a callee that keeps it, in any function, reported at the move ([ADR-views-v5](adr/adr-views-v5.md) D9): a label says *`Cursor.input` must hold text of its own* and a second marks the place that makes it so (*`c.input.push_str(..)` in `advance` changes it in place*), and the help names handing over a copy (`Cursor { input: text.clone(), .. }`) and building the value first and taking the view from its field. Where no view of the moved text is still used, the move is not this code (`NK1106`, `NK2105` keep their cases). The message speaks of data, never of how long anything lives: the headline names the variable and the view, a label marks the call that made the view and the later use, a note names the callee's way out that may hand back that argument, and the help names the two ways out, using the view before the change and taking a copy of it with `.clone()` before the change. Assigning the variable a new value, leaving its scope, moving it into another variable or into a struct, variant's value, tuple or list the function builds, or passing it to a parameter lowered as a view is not a change in place and is not reported: the old buffer moves into the anchor of what holds the view, and a variable or place it moved into is held to the same rule. A write through a `raw::PointerMut[T]` into a place is such a change in place (15.1). |
+| `NK2305` | data changed in place while a view that may point into it is still used (Part I, 6.6): a method that changes the value, or an assignment to a part of it, between the call that made the view and a later use of the view. Reported at the change. The list a `for` walks is lent to its body (Part I 3.3): any change of it inside the loop (a method that changes it, an assignment to a part of it or to the whole) is this code, its label on the `for` head saying *`v` is lent to this loop*; reading it stays allowed. A view is also a name bound to an element or a field read off a place, or to a `??` whose answer is a view of its left side (`m[k] ?? return`, `f.result ?? return` with `f` a view), and it may point into the variable the place starts from and into whatever that variable views. A change to a field the view does not read, one that neither holds the place read nor lies inside it, is not reported. The same code refuses handing that data to a callee that takes it as its own (a parameter not lowered as a view, because the body keeps or changes it; `push` on a list too), reported at the call; its label says *`take` keeps `y` and may change or discard it*, and its help adds handing over a copy, `take(y.clone())` ([ADR-views-v5](adr/adr-views-v5.md) D9). The same code refuses a call of a method that changes a value and is handed, by reference, a place read off that value or a view into it (`self.use_it(self.f)`, or `f` bound by `match self.funs.get(k) { f => self.use_it(f) }`), reported at the call: the value is lent `mut` for the whole call ([ADR-views-v5](adr/adr-views-v5.md) D11), and the help hands a copy, `self.f.clone()`; so is a call of a function that lends one argument `mut` and is handed another read off it (`rename(c.name, c)`), a branch that ends in such a place, or a lambda that reads it. A value that copies by itself (`use_rule(c.rules[0], c)` with a `Rule` of numbers; [ADR-294](adr/adr-294.md) D9.1), or a value the call makes (`self.bump(self.f.xs.len())`), is read before the call and is not this code; written after the `mut` argument, `use_rule(c, c.rules[0])`, a place is read under the loan and is. The same code refuses moving that data into a field, an element or a variant's value that must hold text of its own, because the program changes it in place or hands it to a callee that keeps it, in any function, reported at the move ([ADR-views-v5](adr/adr-views-v5.md) D9): a label says *`Cursor.input` must hold text of its own* and a second marks the place that makes it so (*`c.input.push_str(..)` in `advance` changes it in place*), and the help names handing over a copy (`Cursor { input: text.clone(), .. }`) and building the value first and taking the view from its field. Where no view of the moved text is still used, the move is not this code (`NK1106`, `NK2105` keep their cases). The message speaks of data, never of how long anything lives: the headline names the variable and the view, a label marks the call that made the view and the later use, a note names the callee's way out that may hand back that argument, and the help names the two ways out, using the view before the change and taking a copy of it with `.clone()` before the change. Assigning the variable a new value, leaving its scope, moving it into another variable or into a struct, variant's value, tuple or list the function builds, or passing it to a parameter lowered as a view is not a change in place and is not reported: the old buffer moves into the anchor of what holds the view, and a variable or place it moved into is held to the same rule. A write through a `raw::PointerMut[T]` into a place is such a change in place (15.1). |
 | `NK2306` | a raw pointer into a place used after the place was moved or changed other than through it, or after the place ended (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D4): a move the program wrote or one the compiler inserted, a buffer moved into the anchor of what holds its views; the headline names the place and the pointer, a label marks the line that took the pointer, a second the line that moved or changed the place, and for an inserted move a note names the view that made it necessary; the help names taking the pointer again after the move. |
 | `NK2307` | a raw pointer into a place that would outlive the place's scope: returned, kept, given to a task, handed to an `extern` declaration's `raw::Pointer` parameter or converted to an integer (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D6); the message names the place and where the pointer would outlive it, and the help names `raw::alloc` for memory that must outlive it. |
 | `NK2308` | a view of a stream buffer kept in a place that grows across turns of the loop that reads the stream: a list or a map of views (`push`, `insert` and the other methods that keep what they are given), an element of one, a `mut` parameter of the caller, a task, a channel whose receiver is the task that sends on it or waits for the stream it is fed from ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md) D2); a name or a field of one declared outside the loop is counted instead, and `--tethers` names, per loop, the places counted and the pool's size, their number and two more (D3); the message names the place that grows, and the help names the three ways out: copy what is kept (`.clone()`), keep only what is needed and process the rest in the body, or hand the items to a task over a bounded channel. |

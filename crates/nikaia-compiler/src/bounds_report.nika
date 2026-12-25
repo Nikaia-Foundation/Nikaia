@@ -90,6 +90,9 @@ struct BoundsReportWalk {
 	at: Span,
 	/// What the reasons ask of the whole function ([`site_index`], #3768).
 	index: SiteIndex,
+	/// Where each line of the source starts: a site's line is searched here,
+	/// not counted from the top of the file.
+	starts: Vec[i64],
 }
 
 /// The gate `gates` names for the function `name`; a function it does not
@@ -254,6 +257,7 @@ fn bounds_report_sites(
 		gate: bounds_report_no_function(),
 		at: Span { start: 0, end: 0 },
 		index: site_index_empty(),
+		starts: emit_needs_line_starts(source),
 	}
 	let none: Vec[FnArg] = []
 	for item in program.items {
@@ -376,6 +380,10 @@ fn bounds_report_outside(facts: ref BoundsReportFacts, source: String) -> Vec[St
 				// leaves it unstated.
 				verdict = "checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"
 			}
+		} else if found.proved && found.by_ranges {
+			// **The bounds walk proved the index** (ADR-prover-refusals-v1 D3, D7, #3629):
+			// by ranges, where the prover cannot state its bound or leaves it open.
+			verdict = "proved by the bounds walk's ranges"
 		} else if found.proved {
 			verdict = "proved"
 			if found.guard_at >= 0 {
@@ -398,6 +406,11 @@ pub fn bounds_report_derived(derived: ref Vec[String], source: String) -> Vec[St
 	for row in derived {
 		let parts: Vec[String] = row.split("\t").collect()
 		if parts.len() != 3 && parts.len() != 4 {
+			continue
+		}
+		// What a callee is found to hand back rests on no caller.
+		if parts.len() == 3 && parts[2] == "found" {
+			out.push(f"{parts[0]}: {parts[1]}")
 			continue
 		}
 		let mut lines: Vec[String] = []
@@ -681,7 +694,7 @@ fn bounds_report_stmt(
 					)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: bounds_report_line(source, at),
+					line: emit_needs_line_at(walk.starts, at),
 					text: f"{written_expression(words, target)} {bounds_report_symbol(which)}= {written_expression(words, value)}",
 					index: false,
 					proved: proved,
@@ -779,7 +792,7 @@ fn bounds_report_site(
 					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: bounds_report_line(source, walk.at.start as i64),
+					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
 					proved: proved,
@@ -813,7 +826,7 @@ fn bounds_report_site(
 					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: bounds_report_line(source, walk.at.start as i64),
+					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
 					proved: proved,
@@ -857,7 +870,7 @@ fn bounds_report_site(
 					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: bounds_report_line(source, walk.at.start as i64),
+					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
 					proved: proved,
@@ -888,7 +901,7 @@ fn bounds_report_site(
 					)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: bounds_report_line(source, at),
+					line: emit_needs_line_at(walk.starts, at),
 					text: written_expression(words, expr),
 					index: false,
 					proved: proved,
@@ -912,7 +925,7 @@ fn bounds_report_site(
 				}
 				let negated = written_expression(words, operand)
 				walk.sites.push(BoundsReportSite {
-					line: bounds_report_line(source, walk.at.start as i64),
+					line: emit_needs_line_at(walk.starts, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: false,
 					proved: proved,

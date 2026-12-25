@@ -638,12 +638,12 @@ impl EmitState {
             _ => return Ok(false),
         };
         if rebuilds_pushed(world.words, &unsafe { nikaia_std::proven::read(&body.stmts, (last) as usize) }.node, &named).is_none() { return Ok(false); }
-        #[allow(unused_mut)] let mut each: Vec<String> = vec![];
+        let mut each: Vec<String> = vec![];
         each.reserve(bindings.iter().size_hint().0); for one in bindings.iter() {
             let one = *one;
             each.push(self.emit_stmt_local(&emit_text(world, one)));
         }
-        let copied = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key); #[allow(unused_mut, clippy::redundant_locals)] let mut each = each;
+        let copied = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key);
         out.push(&format!("{} = {}__nikaia_rebuilt({}, |__nikaia_owned| ", self.emit_stmt_local(&named), emit_owned_open(), self.emit_stmt_local(&list)));
         let outer = walk.owned_push;
         walk.owned_push = node_key(&result);

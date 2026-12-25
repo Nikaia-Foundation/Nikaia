@@ -488,7 +488,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         let to = format!("stored in `{}.{}`", name, field);
         if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) { state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
-            state.hands_over(world, v, &given, &to, span);
+            if *given == a_string_type() && either_field(&world.here, name, field) && state.a_place_of_a_lent_parameter(world, v) { state.facts.lent_reads.insert(node_key(v)); } else { state.hands_over(world, v, &given, &to, span); }
             state.a_box_moved_in(world, name, -1, field, v, &given, &want);
         }
     }
@@ -506,6 +506,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     let mut found: Ty = given.clone();
     if value.is_some() {
         let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.constant_fits(world, v, Some(&want), &check_span_at(world, v, span));
         found = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &found, &want, v, span), || found.into());
     }
     let mut owns_it = match found {
@@ -558,6 +559,10 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     }
     if state.lends_where_a_function_type_reads(world, value, &found, &want) { found = want.clone(); }
     let keeper = format!("`{}` keeps its `{}` after this line", name, field);
+    if value.is_some() {
+        let read: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.a_map_read_kept(world, &found, &want, read, span);
+    }
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return true };

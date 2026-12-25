@@ -697,7 +697,8 @@ impl CheckState {
     pub(crate) fn a_sequence_is_taken(&mut self, name: &str, ty: &Ty, span: &Span) {
         if self.reading_only || !a_sequence_that_is_used_up(ty) { return; }
         if nikaia_std::index::or(self.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false) {
-            self.a_lent_sequence_is_taken(&format!("`{}`", name), "the list this loop walks", "that list", ty, span);
+            let holder: String = if self.got_past_a_jump.contains(nikaia_std::index::as_text(&name)) { String::from("the list it was read from") } else { String::from("the list this loop walks") };
+            self.a_lent_sequence_is_taken(&format!("`{}`", name), &holder, "that list", ty, span);
             return;
         }
         let taken = self.taken(nikaia_std::block::Text::from(name.to_string()), ty.clone(), self.read_seq, "", span);
@@ -1706,7 +1707,7 @@ pub(crate) fn a_list_only_pushed_to(words: &winnow_grammar::InternerContext, stm
     pushed > 0 && mentions == pushed
 }
 
-pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0, end: 0 }, node: -1, made: false, viewed: false, viewers: vec![] } }
+pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0u32, end: 0u32 }, node: -1, made: false, viewed: false, viewers: vec![] } }
 
 pub(crate) fn check_last_walks_block(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     let mut open: Vec<CheckWalkOpen> = vec![];

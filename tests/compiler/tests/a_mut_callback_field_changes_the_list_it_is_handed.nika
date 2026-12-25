@@ -1,0 +1,20 @@
+// A list handed to a function field that takes it `mut` may be shorter after
+// the call (#4775): the read past it is checked, and the program stops.
+struct Step {
+	run: fn(mut Vec[i64]) -> i64 sync,
+}
+
+fn empty(mut xs: Vec[i64]) sync {
+	xs.clear()
+}
+
+fn main() throws {
+	let s = Step { run: fn(xs) {
+		empty(xs)
+		return 1
+	} }
+	let mut v = [10, 20, 30]
+	let got = s.run(v)
+	println(f"{got} {v.len()}")
+	println(f"{v[2]}")
+}

@@ -1,5 +1,6 @@
 exit 0
 exported 2, valid 0, invalid 0, not exported 1 (by form: a certificate the script does not check 1)
+cc named: true
 aa.alethe written: true
 bb.alethe written: true
 cc.alethe written: false

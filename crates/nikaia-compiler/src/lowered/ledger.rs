@@ -669,8 +669,8 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
     let said = slice(&c, unsafe { nikaia_std::proven::add::<i64>(space, 1) }, c.len() as i64);
     let access = said.trim();
     let mut write = false;
-    let how: String = if access == "line" || access == "add" || access == "max" || access == "min" || access == "insert" { nikaia_std::block::Text::from(access.to_string()) } else { String::from("") };
-    if access == "write" || !how.is_empty() { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
+    let mut how: String = if access == "line" || access == "add" || access == "max" || access == "min" || access == "insert" { nikaia_std::block::Text::from(access.to_string()) } else { String::from("") };
+    if access == "wait" { how = String::from("wait"); } else if access == "write" || !how.is_empty() { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `wait`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
     let before = slice(&c, 0, space);
     let resource = before.trim();
     let r: Vec<scalar> = nikaia_std::list::scalars(resource.chars());
@@ -880,6 +880,8 @@ grammar! {
             -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true, reads: false } }
           | n:raw_ident COLON t:TYPE
             -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false, reads: false } }
+          | COLON t:TYPE
+            -> { Piece::Named { name: "", ty: t, mutable: false, kept: false, known: false, reads: false } }
           | t:TYPE
             -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -1145,7 +1147,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     let mut config: Vec<ConfigContract> = vec![];
     config.reserve(parts.settings.iter().size_hint().0); for setting in parts.settings.iter() { config.push(ConfigContract { name: nikaia_std::block::Text::from(setting.name.to_string()), ty: typed(setting.ty, &variables), default: nikaia_std::block::Text::from(setting.default.to_string()) }); }
     let mut result: Option<Ty> = None;
-    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced; #[allow(unused_mut, clippy::redundant_locals)] let mut known = known;
+    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced; #[allow(unused_mut, clippy::redundant_locals)] let mut known = known;
     if parts.result.is_some() {
         let result_text = from_as_pointed(nikaia_std::index::or(parts.result, || ""));
         result = Some(typed(&result_text, &variables));
@@ -1406,6 +1408,7 @@ pub(crate) fn receiver(written: &str, key: &str, mutates: bool) -> String {
 #[inline(always)]
 pub(crate) fn is_named(part: &str) -> bool {
     let mut rest = trimmed(part);
+    if rest.starts_with(": ") { return true; }
     while rest.starts_with("mut ") || rest.starts_with("ref ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;

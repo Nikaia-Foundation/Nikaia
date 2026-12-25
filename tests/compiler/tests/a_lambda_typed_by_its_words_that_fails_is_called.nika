@@ -1,0 +1,41 @@
+// Known defect: A lambda typed only by its written parameter types whose body fails miscompiles when called (#3761)
+enum Odd { Found }
+
+impl Error for Odd {
+	fn message(self) -> String {
+		return "odd"
+	}
+}
+
+enum Big { Found }
+
+impl Error for Big {
+	fn message(self) -> String {
+		return "big"
+	}
+}
+
+fn half(a: i64) -> i64 throws {
+	if a % 2 != 0 {
+		throw Odd::Found
+	}
+	return a / 2
+}
+
+fn small(a: i64) -> i64 throws {
+	if a > 100 {
+		throw Big::Found
+	}
+	return a
+}
+
+fn main() throws {
+	let h = fn(a: i64) { half(a) }
+	println(h(4))
+	let n = h(3) catch { -1 }
+	println(n)
+	let both = fn(a: i64) { small(a) + half(a) }
+	println(both(6))
+	let m = both(200) catch { -2 }
+	println(m)
+}

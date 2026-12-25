@@ -1,0 +1,49 @@
+bounds in tests/a_rule_over_elements_survives_a_list_assigned_whole.nika: 33 indexes, 25 proved; 15 operations, 14 proved
+    22  self.pending[self.pending.len() - 1]  proved
+    22  self.pending.len() - 1                proved
+    23  self.pending.len() - 1                proved
+    24  self.start[k]                         proved
+    47  self.pending[self.pending.len() - 1]  proved
+    47  self.pending.len() - 1                proved
+    48  self.pending.len() - 1                proved
+    49  self.start[k]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    71  self.pending[self.pending.len() - 1]  proved
+    71  self.pending.len() - 1                proved
+    72  self.pending.len() - 1                proved
+    73  self.start[k]                         proved
+    79  self.start[k]                         proved
+    84  self.start[k]                         proved
+    88  number[k]                             proved
+    89  number[k]                             proved
+   112  self.pending[self.pending.len() - 1]  proved
+   112  self.pending.len() - 1                proved
+   113  self.pending.len() - 1                proved
+   114  self.start[k]                         proved
+   120  self.start[k]                         proved
+   125  self.start[k]                         proved
+   130  number[k]                             proved
+   131  number[k]                             proved
+   153  self.pending[self.pending.len() - 1]  proved
+   153  self.pending.len() - 1                proved
+   154  self.pending.len() - 1                proved
+   155  self.start[k]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   161  self.start[k]                         proved
+   166  self.start[k]                         proved
+   170  number[k]                             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   194  self.pending[self.pending.len() - 1]  proved
+   194  self.pending.len() - 1                proved
+   195  self.start[k]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   218  self.pending[self.pending.len() - 1]  proved
+   218  self.pending.len() - 1                proved
+   219  self.start[k]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   242  self.start[self.pending[0]]           proved
+   242  self.pending[0]                       proved
+   244  self.pending[0]                       proved
+   245  self.start[k]                         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   247  before + after                        checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   266  start[n]                              proved
+   285  xs.len() - 1                          proved
+   286  start[n]                              checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   299  number[number.len() - 1]              proved
+   299  number.len() - 1                      proved
+   301  start[n]                              checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)

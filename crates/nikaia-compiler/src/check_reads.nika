@@ -163,9 +163,45 @@ impl CheckState {
 				}
 				return
 			}
+			// **So does a read with `null` behind its `??`** (#4586): `m[k] ??
+			// null` is the read itself, a view of what the map keeps. Its type
+			// beside `null` stays the left side's view (#1340), so the read is
+			// judged as the `T?` it is kept as.
+			Expr::Coalesce { value: read, fallback, .. } => {
+				match fallback {
+					Expr::LitNull(_) => self.a_map_read_kept(world, want, want, read, span),
+					else => {},
+				}
+				return
+			}
 			else => {}
 		}
 		let node = id_of(value) as i64
+		// **A list's `first()` or `last()` is read as its `get` is** (#1731,
+		// #4563): a view of what the list keeps, so a value that copies is
+		// copied out where a `T?` of its own is wanted, and one that does not
+		// is refused. A plain copy is in `copied_walks` and never here.
+		if self.flow.list_ends.contains(node) {
+			let inner = match want {
+				Ty::Nullable(inner) => inner.clone(),
+				else => return,
+			}
+			if a_view_or_views(inner) || inner.is_unknown() {
+				return
+			}
+			if self.copied(world, inner) || !self.takes_away(world, inner) {
+				let added = self.facts.copied_reads.insert(node)
+				return
+			}
+			self.findings.push(check_refusal(
+				"NK1102",
+				span,
+				f"This keeps a `{want.shown()}` of its own, and a list's `first` or `last` is a view of what the list keeps.",
+				["Nikaia never makes a copy behind your back, so the copy is written where it happens."],
+				"Write `?.clone()` after the read: `xs.first()?.clone()`.",
+			))
+			return
+		}
 		// **A word by its kind is copied by its read already** (#1460).
 		if !self.flow.map_read_sites.contains(node) || self.facts.copied_walks.contains(node) {
 			return
@@ -570,10 +606,22 @@ impl CheckState {
 		args: ref Vec[Expr],
 		found: ref Vec[Ty],
 	) sync {
-		if !is_a_lookup(key) || !world.library.functions.contains_key(key) {
+		let halving = key == "Vec::binary_search"
+		if !(halving || is_a_lookup(key)) || !world.library.functions.contains_key(key) {
 			return
 		}
 		if args.len() != 1 || found.len() != 1 {
+			return
+		}
+		// **A list of runs searched for a run that is a reference below**
+		// (#3776): the list's own search takes `&T`, the run as it is held.
+		if (halving || key.ends_with("::contains"))
+			&& check_reads_list_of_runs(on)
+			&& self.a_key_read_as_it_is(world, found[0], args[0]) {
+			self.facts.runs_in_lists.insert(node_key(args[0]))
+			return
+		}
+		if halving {
 			return
 		}
 		let given = args[0]
@@ -610,6 +658,21 @@ impl CheckState {
 			|| self.facts.bytes_cuts.contains(id_of(given) as i64) {
 				return
 			}
+		// **So are a text's `.bytes`, a name a `let` bound to them, and a
+		// parameter the function is lent** (#3776), as in the brackets
+		// (`a_key_read_as_it_is`). A list's `contains` wants `&T` itself.
+		// The arms of a choice of them, lent one by one as places by the
+		// walk of the arguments, go in as the views they are too.
+		let a_choice = self.a_text_bytes_choice(world, given)
+		if a_choice {
+			for leaf in self.value_leaves(world, given) {
+				self.facts.lent_reads.remove(node_key(leaf))
+			}
+		}
+		let a_run = a_choice || self.a_text_bytes_view(world, given)
+		if !a_list && (a_run || (moves(ty) && self.a_lent_parameter(world, given))) {
+			return
+		}
 		// **A name that is a view below whatever its type says** - a `let`
 		// bound to a map read beside a jump - is a reference already (#125);
 		// not one that copied its value. So is one `get` handed back past a
@@ -828,6 +891,26 @@ impl CheckState {
 		} else {
 			self.facts.narrowing_casts.insert(at, FactNarrowing::Integer)
 		}
+	}
+}
+
+/// Whether `on` is a list, an array or a slice whose items are runs, `Bytes`
+/// or lists (#3776).
+fn check_reads_list_of_runs(on: ref Ty) -> bool {
+	let item: Ty = match on {
+		Ty::Named { name, args, .. } => {
+			if (name == "Vec" || name == ARRAY) && args.len() == 1 { args[0].clone() } else {
+				return false
+			}
+		},
+		Ty::Pointed { item, slice, .. } => {
+			if slice { item.clone() } else { return check_reads_list_of_runs(item) }
+		},
+		else => return false,
+	}
+	return match item {
+		Ty::Named { name, .. } => name == "Bytes" || name == "Vec",
+		else => false,
 	}
 }
 

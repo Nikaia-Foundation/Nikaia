@@ -628,7 +628,11 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
+        Expr::Throw(inner, _) => {
+            let inner = nikaia_std::boxed::open(inner);
+            hand_over(inner, interner, &mut &mut *holes_of, context, own, library, walk);
+            keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk);
+        },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
@@ -975,6 +979,7 @@ pub(crate) fn takes_its_receiver_whole(contract: &FnContract) -> bool {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn keep_method_arguments(receiver: &Expr, args: &[Expr], method: &str, interner: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
+    if keeps_reflected_of(receiver, method, args.len() as i64, interner, context) { return; }
     let code = keeps_code_field(receiver, method, interner, context);
     if code.is_some() {
         let params: Vec<Ty> = nikaia_std::index::or(code, || vec![].into());
@@ -1444,7 +1449,25 @@ pub(crate) fn part_of_a_parameter(expr: &Expr, interner: &winnow_grammar::Intern
             if a_field_that_copies(&parameter, interner.resolve(name), context, own, library) { return None; }
             return not_self(parameter);
         },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let read = keeps_reflected_of(receiver, interner.resolve(method), args.len() as i64, interner, context);
+            if args.len() != 1 || !read { return None; }
+            return not_self(match part_of_a_parameter(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, interner, context, own, library) { Some(__nikaia_value) => __nikaia_value, None => return None });
+        },
         _ => { return parameter_named(expr, interner, context); },
+    }
+}
+
+pub(crate) fn keeps_reflected_of(receiver: &Expr, method: &str, given: i64, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>) -> bool {
+    if method != "of" || given != 1 || !method_keys_of(context.own_methods, "of", None).is_empty() { return false; }
+    match receiver {
+        Expr::Variable(ident, _) => {
+            let ident = *ident;
+            let name = interner.resolve(ident);
+            !context.every_parameter.contains(nikaia_std::index::as_text(&name)) || nikaia_std::index::or(context.types.get(nikaia_std::index::as_text(&name)), || "") == "meta::Field"
+        },
+        _ => false,
     }
 }
 

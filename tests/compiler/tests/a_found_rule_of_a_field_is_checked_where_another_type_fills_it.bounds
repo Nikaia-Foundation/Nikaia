@@ -1,0 +1,18 @@
+bounds in tests/a_found_rule_of_a_field_is_checked_where_another_type_fills_it.nika: 17 indexes, 10 proved; 0 operations, 0 proved
+    27  self.held.vals[self.held.at[i]]  proved
+    27  self.held.at[i]                  proved
+    51  self.held.vals[self.held.at[i]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    51  self.held.at[i]                  proved
+    79  self.held.vals[self.held.at[i]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    79  self.held.at[i]                  proved
+   101  self.held.at[0]                  proved
+   108  self.held.vals[self.held.at[i]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   108  self.held.at[i]                  proved
+   137  self.held.vals[self.held.at[i]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   137  self.held.at[i]                  proved
+   165  self.held.vals[self.held.at[i]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   165  self.held.at[i]                  proved
+   193  self.held.vals[self.held.at[i]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   193  self.held.at[i]                  proved
+   223  self.held.vals[self.held.at[i]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   223  self.held.at[i]                  proved

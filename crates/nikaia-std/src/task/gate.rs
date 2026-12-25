@@ -18,7 +18,7 @@ use crate::rt::sync::Mutex;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 use std::time::Duration;
 
 use super::{Admission, Decision, Load};
@@ -73,7 +73,7 @@ pub async fn admission_first(mut strategy: Box<dyn Admission + Send>) {
         let mut load = load_of(0, 1);
         load.elapsed = now.saturating_duration_since(since);
         since = now;
-        let decision = strategy.decide(load);
+        let decision = decided(load, |load| strategy.decide(load));
         if decision.start > 0 {
             crate::block::budget_running(decision.budget);
             return std::task::Poll::Ready(());
@@ -96,20 +96,117 @@ fn ask_again(cx: &std::task::Context<'_>, at: Option<Moment>) {
 }
 
 /// The load a strategy is shown: `running` and `waiting` tasks of its form,
-/// the descriptors and the memory.
+/// the descriptors and the memory, as admission keeps them ([`kept`]).
 pub(crate) fn load_of(running: i64, waiting: i64) -> Load {
+    let machine = kept();
     Load {
         running,
         waiting,
-        descriptors_in_use: descriptors_in_use(),
-        descriptors_allowed: descriptors_allowed(),
-        memory_reported: memory_reported(),
+        descriptors_in_use: machine.descriptors_in_use,
+        descriptors_allowed: machine.descriptors_allowed,
+        memory_reported: machine.memory_reported,
         memory_held: i64::try_from(crate::block::held()).unwrap_or(i64::MAX),
         ended: 0,
         elapsed: Duration::ZERO,
         shortest: Duration::ZERO,
         started: 0,
         halted_first: 0,
+    }
+}
+
+/// **The figures of the machine a strategy reads**: the descriptors in use
+/// and allowed and the memory the system reports.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Machine {
+    descriptors_in_use: i64,
+    descriptors_allowed: i64,
+    memory_reported: i64,
+}
+
+/// **Asks between two reads of the machine** (#3520): each read costs the
+/// system calls of `/proc` and `/sys`, about 40k instructions, which a
+/// start paid every time; read once per this many asks, and before a
+/// refusal ([`fresh_for_refusal`]), a start costs a few hundred.
+const READ_EVERY: u32 = 1024;
+
+/// The figures last read ([`read_machine`]), and the asks since that read:
+/// `0` before the first, `1` right after one.
+static KEPT_IN_USE: AtomicI64 = AtomicI64::new(0);
+static KEPT_ALLOWED: AtomicI64 = AtomicI64::new(0);
+static KEPT_MEMORY: AtomicI64 = AtomicI64::new(0);
+static KEPT_ASKS: AtomicU32 = AtomicU32::new(0);
+
+/// **The machine as admission keeps it** (#3520): read at the first ask and
+/// once per [`READ_EVERY`] asks after; between reads, the figures of the last
+/// one. Two threads that ask at once may both read; the figures stay the
+/// machine's either way.
+fn kept() -> Machine {
+    let asks = KEPT_ASKS.fetch_add(1, Ordering::Relaxed);
+    if asks == 0 || asks >= READ_EVERY {
+        return read_machine();
+    }
+    Machine {
+        descriptors_in_use: KEPT_IN_USE.load(Ordering::Relaxed),
+        descriptors_allowed: KEPT_ALLOWED.load(Ordering::Relaxed),
+        memory_reported: KEPT_MEMORY.load(Ordering::Relaxed),
+    }
+}
+
+/// The machine read now, and kept for the asks that follow.
+fn read_machine() -> Machine {
+    let machine = Machine {
+        descriptors_in_use: descriptors_in_use(),
+        descriptors_allowed: descriptors_allowed(),
+        memory_reported: memory_reported(),
+    };
+    KEPT_IN_USE.store(machine.descriptors_in_use, Ordering::Relaxed);
+    KEPT_ALLOWED.store(machine.descriptors_allowed, Ordering::Relaxed);
+    KEPT_MEMORY.store(machine.memory_reported, Ordering::Relaxed);
+    KEPT_ASKS.store(1, Ordering::Relaxed);
+    machine
+}
+
+/// **A refusal is made on a fresh read** (#3520): where a decision on `load`,
+/// shown the kept figures, started none, the machine is read again; where
+/// its figures differ from the kept ones, the load to ask again on, else
+/// `None` and the refusal stands. A load read at this very ask is fresh
+/// already. The task counts of the load went to the first ask, so the second
+/// is shown none of them (the time since the first is all but none).
+fn fresh_for_refusal(load: &Load) -> Option<Load> {
+    if KEPT_ASKS.load(Ordering::Relaxed) <= 1 {
+        return None;
+    }
+    let machine = read_machine();
+    let shown = Machine {
+        descriptors_in_use: load.descriptors_in_use,
+        descriptors_allowed: load.descriptors_allowed,
+        memory_reported: load.memory_reported,
+    };
+    if machine == shown {
+        return None;
+    }
+    Some(Load {
+        descriptors_in_use: machine.descriptors_in_use,
+        descriptors_allowed: machine.descriptors_allowed,
+        memory_reported: machine.memory_reported,
+        ended: 0,
+        elapsed: Duration::ZERO,
+        shortest: Duration::ZERO,
+        started: 0,
+        halted_first: 0,
+        ..*load
+    })
+}
+
+/// **A strategy's decision, a refusal made on a fresh read** (#3520).
+fn decided(load: Load, mut decide: impl FnMut(Load) -> Decision) -> Decision {
+    let decision = decide(load);
+    if decision.start > 0 {
+        return decision;
+    }
+    match fresh_for_refusal(&load) {
+        Some(fresh) => decide(fresh),
+        None => decision,
     }
 }
 
@@ -583,7 +680,7 @@ fn room_in(
     state: &mut GateState,
     limit: usize,
     waiting: i64,
-    decide: impl FnOnce(Load) -> Decision,
+    decide: impl FnMut(Load) -> Decision,
 ) -> bool {
     state.withheld = false;
     if state.running >= limit {
@@ -604,7 +701,7 @@ fn room_in(
             state.withheld = true;
             return false;
         }
-        let decision = decide(state.load(waiting));
+        let decision = decided(state.load(waiting), decide);
         state.again_at = None;
         if decision.start <= 0 {
             state.again_at = decision
@@ -1406,7 +1503,7 @@ impl Waiting<'_> {
             }
         }
         due.append(&mut line.io.borrow_mut());
-        due.sort_unstable();
+        sort_due(&mut due);
         due.dedup();
         for id in due {
             match self.member(id) {
@@ -1571,4 +1668,26 @@ pub(crate) fn memory_reported() -> i64 {
 
 fn held<T>(mutex: &crate::rt::sync::Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// **The due ids in ascending order**, before `dedup` in `pump_due`.
+#[cfg(not(kani))]
+fn sort_due(due: &mut [u64]) {
+    due.sort_unstable();
+}
+
+/// **The due ids in ascending order, by a plain insertion sort under
+/// `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 11 item 2, a platform arm per
+/// ADR-platform-layer-v1): `sort_unstable`'s smallsort, quicksort and heapsort
+/// paths cost CBMC the verdict (#4560). Equal `u64`s need no stability, so the
+/// order is the same; the loop is unwound to the run's bound (D5).
+#[cfg(kani)]
+fn sort_due(due: &mut [u64]) {
+    for i in 1..due.len() {
+        let mut j = i;
+        while j > 0 && due[j - 1] > due[j] {
+            due.swap(j - 1, j);
+            j -= 1;
+        }
+    }
 }

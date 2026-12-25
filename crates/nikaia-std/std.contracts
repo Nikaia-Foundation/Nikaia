@@ -4162,6 +4162,15 @@ sync = true
 touches = []
 signature = "[T](mut self: ref collections::HashSet[T])"
 
+# Keep the values the function says yes to and drop the rest, in place, as
+# `Vec::retain` does (#4739).
+[fn."collections::HashSet::retain"]
+pub = true
+panics = false
+sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+signature = "[T](mut self: ref collections::HashSet[T], f: fn(ref T) -> bool)"
+
 # How many values the set holds.
 [fn."collections::HashSet::len"]
 pub = true
@@ -4235,6 +4244,15 @@ panics = false
 sync = true
 touches = []
 signature = "[T](mut self: ref collections::BTreeSet[T])"
+
+# Keep the values the function says yes to and drop the rest, in place, as
+# `Vec::retain` does (#4739). The values are handed over in order.
+[fn."collections::BTreeSet::retain"]
+pub = true
+panics = false
+sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
+signature = "[T](mut self: ref collections::BTreeSet[T], f: fn(ref T) -> bool)"
 
 # Whether the set holds this value.
 [fn."collections::BTreeSet::contains"]
@@ -7199,10 +7217,8 @@ fields = ["pub what: String", "pub bytes: Bytes", "pub offset: i64", "pub line: 
 # No module in front, which is `Overtaken`'s shape: a program never writes a
 # path to it, because it arrives in a `catch`.
 #
-# It carries the message and nothing else (D2). What the backend renders is a
-# whole diagnostic - the headline, the line with a caret, what else was possible
-# - and it is what a program already printed. Fields a program could *read* are
-# a second question and nobody has asked it.
+# Printed, it is the backend's whole diagnostic; its calls answer the parts
+# (ADR-grammar-actions-v1 D5).
 # What a parse fails with.
 #
 # A `dsl` entry rule hands this back where its input is not the shape the
@@ -7213,6 +7229,67 @@ fields = ["pub what: String", "pub bytes: Bytes", "pub offset: i64", "pub line: 
 [type."ParseError"]
 pub = true
 crosses = true
+
+# The byte where the parse stopped, from the start of the whole input, over a
+# stream too.
+[fn."ParseError::offset"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref ParseError) -> i64"
+
+# What could have stood there.
+[fn."ParseError::expected"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref ParseError) -> Vec[Expected]"
+
+# What could have continued what was already read: an optional part, one more
+# repetition.
+[fn."ParseError::also"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref ParseError) -> Vec[Expected]"
+
+# What stood there; `null` at the end of the input.
+[fn."ParseError::found"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref ParseError) -> String?"
+
+# The text of the `fail` that ended the parse, or why the input is no text;
+# `null` where something expected was missing.
+[fn."ParseError::reason"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref ParseError) -> String?"
+
+# The rendered message: `Error`'s `message` (Part I 7.1).
+[fn."ParseError::message"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref ParseError) -> String"
+
+# What could have stood where a parse stopped. `Literal(")")` is a sign or a
+# word that must stand in the text exactly so, safe to compare with;
+# `Rule("number")` is a name - a rule's, a built-in element's, a label's - for
+# display.
+[type."Expected"]
+pub = true
+crosses = true
+compares = true
+variants = ["Literal(String)", "Rule(String)"]
 
 # Standard input, one line at a time.
 #

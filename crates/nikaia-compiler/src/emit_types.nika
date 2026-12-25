@@ -397,6 +397,21 @@ impl EmitState {
 		return emit_type_contract(self.own_contracts, world.library, owner)
 	}
 
+	/// **The hidden fields of `owner`'s parameters no field names** (#3723),
+	/// as a literal fills them: `__nikaia_phantom0: ::core::marker::PhantomData`.
+	pub fn phantom_inits(ref self, owner: String) -> Vec[String] {
+		let mut out: Vec[String] = []
+		match self.phantoms.get(owner) {
+			null => {},
+			hidden => {
+				for (field, _) in hidden {
+					out.push(f"{field}: ::core::marker::PhantomData")
+				}
+			},
+		}
+		return out
+	}
+
 	/// The fields of `owner` that have a default: the name, the default as it
 	/// is written, and the type.
 	pub fn field_defaults(

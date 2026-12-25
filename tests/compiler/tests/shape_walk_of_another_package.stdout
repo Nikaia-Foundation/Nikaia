@@ -1,0 +1,15 @@
+path=p2 
+(name='x', n=3, d=(path='p2'))
+[(name='x', n=3, d=(path='p2'))]
+x
+exit 0
+error[NK1110]: You can't use `mark` from here: it's private to `lib`.
+  --> TMP/app/src/main.nika:4:2
+   |
+ 4 | 	println(lib::mark())
+   |  ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Everything is private to its package unless it's declared `pub`.
+   = help: Write `pub fn mark` in `lib`, or use something it makes public.
+1 type error
+exit 1
