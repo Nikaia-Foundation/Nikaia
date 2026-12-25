@@ -725,7 +725,6 @@ pub fn class_of(written: &str) -> Option<Class> {
 }
 
 pub fn variant_of(written: &str) -> VariantContract {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let whole = written.trim();
     let c: Vec<scalar> = nikaia_std::list::scalars(whole.chars());
     let paren = find(&c, 0, '(');
@@ -751,7 +750,7 @@ pub fn variant_of(written: &str) -> VariantContract {
             let p: Vec<scalar> = nikaia_std::list::scalars(part.chars());
             let colon = find(&p, 0, ':');
             if colon >= 0 {
-                let field = __keep_frame.put(slice(&p, 0, colon));
+                let field = slice(&p, 0, colon);
                 holds.push(FieldContract { name: nikaia_std::block::Text::from(field.trim().to_string()), ty: parse(&slice(&p, unsafe { nikaia_std::proven::add::<i64>(colon, 1) }, p.len() as i64)), public: true, default: String::from(""), attributes: vec![] });
             }
         }

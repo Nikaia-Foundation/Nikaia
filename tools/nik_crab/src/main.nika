@@ -1,0 +1,325 @@
+// The crab's country on the home page (#5280): what Rust's own tools say about
+// the Rust text of a program, in the shape `website/assets/nik/journey.js`
+// reads.
+//
+//     nikaia run --project tools/nik_crab -- --nika S --name NAME --rust R --tree T --mir M --order O --plan FN --out FILE
+//
+// S is the program and NAME the text the page names it by. R is what
+// `nikaia lower` writes for it, T what `rust-analyzer parse < R` prints about R
+// (its syntax tree), M what `rustc --emit=mir` writes for R, and O the steps of
+// rustc over R, one `<step> <function path>` a line, in the order in which they
+// were done. `example/json.order` says how it is made. FN is the function
+// whose plan is shown; M needs no other. `example/` holds all of it for
+// `examples/json` but T, which is long and which the command above writes.
+//
+// FILE gets
+//   `nika`   the lines of S;
+//   `rust`   the lines of R that belong to the program, each with the line of
+//            S it was written for: the table `sites` at the end of R says so;
+//   `items`  what stands at the outermost level of R, in its order: `from`, a
+//            place in `rust`, and for each line how deep the tree goes there;
+//   `steps`  O as pairs of a place in `kinds` and one in `rust`, where the
+//            function begins, or its rule in the grammar. A step of something
+//            R does not write down, such as a derived `clone`, is left out and
+//            counted;
+//   `plan`   the basic blocks of FN and the ways between them, without those
+//            that only a panic takes.
+use json
+use std::cli
+use std::fs
+use std::process
+use std::text
+
+struct Item {
+	word: String,
+	name: String,
+	// The lines of R it covers, and where they stand in `rust`.
+	first: i64,
+	last: i64,
+	from: i64,
+	deep: Vec[i64],
+}
+
+struct Plan {
+	blocks: Vec[i64],
+	links: Vec[(i64, i64)],
+}
+
+fn here() -> fs::Root {
+	return fs::Root::Dir(".")
+}
+
+fn fail(said: String) throws {
+	eprintln(f"nik-crab: {said}")
+	process::exit(2)
+}
+
+// The value of `--name` in `words`.
+fn needed(words: Vec[String], name: String) -> String throws {
+	let mut i = 0
+	while i + 1 < words.len() {
+		if words[i] == name { return words[i + 1].clone() }
+		i += 1
+	}
+	fail(f"{name} is needed")
+	return String()
+}
+
+fn quoted(s: String) -> String {
+	let v = json::Value::Str(s.clone())
+	return json::to_string(v)
+}
+
+fn lines_of(s: String) -> Vec[String] {
+	return s.split("\n").collect()
+}
+
+// A line as the page shows it: a long one is cut, for a small screen.
+fn shown(line: String) -> String {
+	if line.scalars.count() as i64 <= 72 { return line.clone() }
+	let head: String = line.scalars.take(71).collect()
+	return f"{head}…"
+}
+
+// The line, from 0, in which the byte `at` stands, by where each line begins.
+fn line_at(begins: Vec[i64], at: i64) -> i64 {
+	let mut low = 0
+	let mut high = begins.len()
+	while high - low > 1 {
+		let middle = (low + high) / 2
+		if begins[middle] <= at { low = middle } else { high = middle }
+	}
+	return low
+}
+
+// The page's word for what stands at the outermost level; none for what
+// carries no code of the program.
+fn word_of(kind: String) -> String {
+	return match kind {
+		"FN" => "fn"
+		"ENUM" => "enum"
+		"STRUCT" => "struct"
+		"IMPL" => "impl"
+		"MACRO_CALL" => "grammar"
+		else => String()
+	}
+}
+
+// The text of a word in the tree: `IDENT@574..578 "Json"`.
+fn text_in(line: String) -> String {
+	let (_, said) = line.split_once("\"") ?? return String()
+	return (said.strip_suffix("\"") ?? said).clone()
+}
+
+// What the tree says about the outermost items of `rust`.
+fn items_of(tree: String, begins: Vec[i64], rust: Vec[String]) -> Vec[Item] {
+	let mut out: Vec[Item] = []
+	let mut within = false
+	let mut from = 0
+	for line in lines_of(tree) {
+		let body = line.trim_start()
+		let deep = (line.bytes.len() - body.bytes.len()) / 2
+		let (kind, rest) = body.split_once("@") ?? continue
+		let (place, _) = rest.split_once(" ") ?? (rest, "")
+		let (start, end) = place.split_once("..") ?? continue
+		let at = line_at(begins, text::parse_i64(start) ?? 0)
+		if deep == 1 {
+			let word = word_of(kind)
+			within = word != ""
+			if !within { continue }
+			let last = line_at(begins, (text::parse_i64(end) ?? 1) - 1)
+			let mut depths: Vec[i64] = []
+			for _ in at..<(last + 1) { depths.push(0) }
+			let long = depths.len()
+			out.push(Item { word, name: String(), first: at, last, from, deep: depths })
+			from += long
+			continue
+		}
+		if !within || kind == "WHITESPACE" { continue }
+		let n = out.len() - 1
+		if kind == "IDENT" && out[n].name.is_empty() && out[n].word != "impl" {
+			let said = text_in(body)
+			// `#[derive(…)]` stands deeper, and `grammar! { grammar Json_`
+			// says its own name last.
+			if deep == 3 && said != "grammar" { out[n].name = said }
+		}
+		let k = at - out[n].first
+		if deep > out[n].deep[k] { out[n].deep[k] = deep }
+	}
+	// An `impl` is named by what it says up to its brace.
+	for i in 0..<out.len() {
+		if out[i].word != "impl" { continue }
+		for k in out[i].first..<(out[i].last + 1) {
+			let said = rust[k].strip_prefix("impl<") ?? continue
+			let (_, after) = said.split_once("> ") ?? continue
+			let (head, _) = after.split_once(" {") ?? (after, "")
+			out[i].name = head.clone()
+			break
+		}
+	}
+	return out
+}
+
+// For each line of R the line of S it was written for: `    (14, 0, 20),` says
+// that line 14 comes from line 20. A line without one belongs to the last one.
+fn sources_of(rust: Vec[String]) -> Vec[i64] {
+	let mut from: Vec[i64] = []
+	for _ in rust { from.push(0) }
+	let mut table = false
+	for line in rust {
+		if line == "sites: &[" { table = true }
+		if !table { continue }
+		if line == "]," { break }
+		let said = line.trim().strip_prefix("(") ?? continue
+		let (first, rest) = said.split_once(", ") ?? continue
+		let (_, second) = rest.split_once(", ") ?? continue
+		let (number, _) = second.split_once(")") ?? continue
+		let at = text::parse_i64(first) ?? 0
+		if at > 0 && at <= from.len() { from[at - 1] = text::parse_i64(number) ?? 0 }
+	}
+	let mut last = 0
+	for i in 0..<from.len() {
+		if from[i] == 0 { from[i] = last }
+		last = from[i]
+	}
+	return from
+}
+
+// The number behind `bb` at the start of `s`, else -1.
+fn block_in(s: String) -> i64 {
+	let rest = s.strip_prefix("bb") ?? return -1
+	let digits: String = rest.scalars.take_while(fn(c) { c >= '0' && c <= '9' }).collect()
+	return text::parse_i64(digits) ?? -1
+}
+
+// The basic blocks of the function `name` in what rustc wrote.
+fn plan_of(mir: String, name: String) -> Plan {
+	let mut plan = Plan { blocks: [], links: [] }
+	let mut found: Vec[(i64, i64)] = []
+	let mut within = false
+	let mut at = -1
+	for line in lines_of(mir) {
+		if line.starts_with(f"fn {name}(") {
+			within = true
+			continue
+		}
+		if !within { continue }
+		if line == "}" { break }
+		if line.starts_with("    bb") {
+			at = -1
+			if line.contains("(cleanup)") { continue }
+			at = block_in(line.trim())
+			plan.blocks.push(at)
+			continue
+		}
+		if at < 0 { continue }
+		let (_, ways) = line.rsplit_once(" -> ") ?? continue
+		for way in ways.split(", ") {
+			let (label, goal) = way.rsplit_once(": ") ?? ("", way)
+			if label.contains("unwind") { continue }
+			let to = block_in(goal)
+			if to >= 0 { found.push((at, to)) }
+		}
+	}
+	for (a, b) in found {
+		if plan.blocks.contains(b) { plan.links.push((a, b)) }
+	}
+	return plan
+}
+
+// Where in `rust` the function of a step begins, else -1. rustc counts the
+// `impl`s of a file in their order, the written ones first.
+fn place_of(items: Vec[Item], rust: Vec[String], path: String) -> i64 {
+	let (head, own) = path.split_once("::") ?? (path, "")
+	let mut impls = 0
+	for item in items {
+		if item.word == "fn" && item.name == head && own == "" { return item.from }
+		if item.word == "grammar" && item.name == head {
+			// `rule value` becomes `parse_value` and `parse_value_inner`.
+			let rule = own.strip_prefix("parse_") ?? return item.from
+			let name = rule.strip_suffix("_inner") ?? rule
+			for k in item.first..<(item.last + 1) {
+				if rust[k].contains(f"rule {name} ") { return item.from + k - item.first }
+			}
+		}
+		if item.word == "impl" {
+			let number = if impls == 0 { f"{{{{impl}}}}" } else { f"{{{{impl}}}}[{impls}]" }
+			impls += 1
+			if head != number { continue }
+			for k in item.first..<(item.last + 1) {
+				if rust[k].contains(f"fn {own}(") { return item.from + k - item.first }
+			}
+		}
+	}
+	return -1
+}
+
+fn numbers(list: Vec[i64]) -> String {
+	let mut said: Vec[String] = []
+	for n in list { said.push(f"{n}") }
+	return f"[{said.join(",")}]"
+}
+
+fn main() throws {
+	let mut words: Vec[String] = []
+	for word in cli::args() { words.push(word) }
+	let source = fs::read_to_string(needed(words, "--nika"), here())
+	let rust = lines_of(fs::read_to_string(needed(words, "--rust"), here()))
+	let mut begins: Vec[i64] = []
+	let mut far = 0
+	for line in rust {
+		begins.push(far)
+		far += line.bytes.len() + 1
+	}
+
+	let items = items_of(fs::read_to_string(needed(words, "--tree"), here()), begins, rust)
+	if items.len() == 0 { fail("the tree holds no item") }
+	let from = sources_of(rust)
+	let mut said: Vec[String] = []
+	let mut parts: Vec[String] = []
+	for item in items {
+		parts.push(f"{{\"word\":{quoted(item.word)},\"name\":{quoted(item.name)},\"from\":{item.from},\"deep\":{numbers(item.deep)}}}")
+		for k in item.first..<(item.last + 1) {
+			if k < 0 || k >= from.len() || k >= rust.len() {
+				fail("the tree is not that of the Rust text")
+			}
+			said.push(f"[{from[k]},{quoted(shown(rust[k]))}]")
+		}
+	}
+
+	let mut kinds: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut steps: Vec[String] = []
+	let mut none = 0
+	for line in lines_of(fs::read_to_string(needed(words, "--order"), here())) {
+		if line.starts_with("#") { continue }
+		let (kind, path) = line.split_once(" ") ?? continue
+		let place = place_of(items, rust, path)
+		if place < 0 {
+			none += 1
+			continue
+		}
+		if !kinds.contains(kind) {
+			kinds.push(kind.clone())
+			names.push(quoted(kind))
+		}
+		let mut k = 0
+		while kinds[k] != kind { k += 1 }
+		steps.push(f"[{k},{place}]")
+	}
+
+	let name = needed(words, "--plan")
+	let plan = plan_of(fs::read_to_string(needed(words, "--mir"), here()), name)
+	if plan.blocks.len() == 0 { fail(f"no plan of {name}") }
+	let mut links: Vec[String] = []
+	for (a, b) in plan.links { links.push(f"[{a},{b}]") }
+
+	let mut lines: Vec[String] = []
+	for line in lines_of(source.trim_end()) { lines.push(quoted(shown(line))) }
+	fs::write(
+		needed(words, "--out"),
+		here(),
+		f"{{\"source\":{quoted(needed(words, "--name"))},\n\"nika\":[\n{lines.join(",\n")}\n],\n\"rust\":[\n{said.join(",\n")}\n],\n\"items\":[\n{parts.join(",\n")}\n],\n\"kinds\":[{names.join(",")}],\n\"steps\":[{steps.join(",")}],\n\"plan\":{{\"fn\":{quoted(name)},\"blocks\":{numbers(plan.blocks)},\"links\":[{links.join(",")}]}}\n}}\n",
+	)
+	println(f"{items.len()} items, {said.len()} lines, {steps.len()} steps ({none} elsewhere), {plan.blocks.len()} blocks, {plan.links.len()} links")
+}

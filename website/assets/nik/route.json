@@ -1,10 +1,11 @@
 {"source":"examples/json/src/main.nika",
+"walks":["ledger","ledger","check"],
 "functions":[
-{"word":"fn","name":"show"},
-{"word":"fn","name":"unescape"},
-{"word":"fn","name":"longest"},
-{"word":"fn","name":"main"},
-{"word":"grammar","name":"Json_"}
+{"word":"fn","name":"show","fails":true,"pauses":false,"borrows":true},
+{"word":"fn","name":"unescape","fails":false,"pauses":false,"borrows":true},
+{"word":"fn","name":"longest","fails":false,"pauses":false,"borrows":true},
+{"word":"fn","name":"main","fails":true,"pauses":true,"borrows":false},
+{"word":"grammar","name":"Json_","fails":true,"pauses":false,"borrows":false}
 ],
 "nodes":[
 {"id":56,"up":null,"fn":0,"rule":null,"kind":"method call","line":111,"code":"\"  \".repeat(indent)","type":"String","leaf":false,"calc":[{"is":"compare","found":"i64","expected":"i64","fits":true}]},

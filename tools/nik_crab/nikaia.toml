@@ -1,0 +1,14 @@
+# The crab's country on the home page (#5280): joins the Rust text that
+# `nikaia lower` writes with what Rust's own tools say about it into the data
+# that `website/assets/nik/journey.js` reads. A project because it takes in the
+# package `json`.
+[package]
+name = "nik_crab"
+version = "0.1.0"
+
+[dependencies]
+json = { path = "../../packages/json" }
+
+# The files it reads and writes are the ones named on its command line.
+[allow]
+untrusted-paths-read = ["args"]
