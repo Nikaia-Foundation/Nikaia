@@ -56,11 +56,6 @@ const KNOWN: &[(&str, &str)] = &[
         "6d50da730c46510d",
         "undeclared_type: `http::Response` of a package the file does not have",
     ),
-    // Open issues.
-    (
-        "d6592dcf2be31ee6",
-        "#730 item 5: `Shared(Vec())` whose first use is a read (E0282)",
-    ),
 ];
 
 /// How many programs share one `rustc`.
