@@ -38,6 +38,19 @@ impl CheckState {
 		}
 	}
 
+	/// **A name that keeps a value with something to end is not unused**
+	/// (ADR-291 D26): `at` is where the lowering binds it (`kept_to_end`).
+	fn a_name_kept_to_its_end(
+		ref mut self,
+		world: ref CheckWorld,
+		at: i64,
+		local: ref CheckLocal,
+	) sync {
+		if local.name != "_" && !local.lent && self.has_an_end(world, local.ty) {
+			self.facts.kept_to_end.insert((at, local.name.clone()))
+		}
+	}
+
 	/// Bind a name, with the constant it stands for where there is one (ADR-285
 	/// D29). Only a `let` ever passes anything but `None`.
 	fn bind_with(ref mut self, name: String, ty: Ty, constant: Integer?) sync {
@@ -190,6 +203,7 @@ impl CheckState {
 					over: "",
 				}
 			}
+			self.a_name_kept_to_its_end(world, at, local)
 			self.bind_local(local)
 			// **A text among the parts that is a view** is `&String` or
 			// `&&str` below, so a comparison reads it as `str` (#688).

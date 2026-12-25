@@ -1,0 +1,52 @@
+// A package's ledger proves each unit for its `requires` and hands that
+// proof's result summaries to `panics` rather than proving the unit again
+// (ADR-359 D14, #5018). This package is checked again between the two: a
+// unit catches an error of a bare `throws`, and that check knows
+// `typed_in`'s result comes from outside, which no call in `sums.nika` can
+// name. So `sums.nika` is proved once for the ledger and once by the check,
+// and each proof asks the loop's claim in two passes: 4, where a second
+// proof for the ledger makes it 6.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"once\"\n")
+	let src = tmp.join("src")
+	process::command("mkdir", ["-p", src.path().to_text()]).run()
+	fs::write(
+		"sums.nika",
+		src,
+		"pub fn twenty() -> i64 {\n\tlet mut total = 0\n\tfor i in 0..<10 {\n\t\ttotal = total + 2\n\t}\n\tassert(total == 20)\n\treturn total\n}\n",
+	)
+	fs::write(
+		"main.nika",
+		src,
+		"use std::io\n\nstruct Failed {\n\toffset: i64,\n}\n\nimpl Error for Failed {\n\tfn message(ref self) -> String {\n\t\treturn \"failed\"\n\t}\n}\n\nfn typed_in() -> String throws {\n\treturn io::read_to_string()\n}\n\nfn first(xs: ref Vec[i64]) -> i64 throws {\n\tif xs.len() == 0 {\n\t\tthrow Failed { offset: 0 }\n\t}\n\treturn xs[0]\n}\n\nfn main() throws {\n\tlet at = first([1, 2]) catch { error.offset }\n\tlet text = typed_in()\n\tprintln(f\"{twenty() + at} {text}\")\n}\n",
+	)
+	let out = process::command(nikaia, ["check", "src/main.nika"]).dir(tmp.path().to_text()).env(
+		"NIKAIA_PROVER_COUNTS",
+		"1",
+	).env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
+	println(f"exit {out.code}")
+	for line in out.stderr.lines() {
+		if line.contains("NK") {
+			println(line)
+		}
+		if line.starts_with("prover: ") {
+			for part in line.split(", ") {
+				if part.contains("asked through a loop") {
+					println(part)
+				}
+			}
+		}
+	}
+}

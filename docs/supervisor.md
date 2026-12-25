@@ -1165,6 +1165,10 @@ own driver run:
   `nik`: the mascot's landscape on the home page (`website/assets/nik/`,
   `website/assets/js/nik.js`) and the data it is drawn from, which comes from
   `nikaia check --tree` and `--walk`. No version raise (`--no-bump`).
+* **Tree lane, `docs/briefs/tree/`** (owner, 2026-12-24): the issues labelled
+  `tree`: `nikaia check --tree` of ADR-check-tree-v1, a program's syntax tree as
+  JSON, for the website's landscape and other tools. It raises no version
+  (`--no-bump`).
 * **Walk lane, `docs/briefs/walk/`** (owner, 2026-12-24): the issues
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
   way through a program as JSON, for the website's landscape. It raises no

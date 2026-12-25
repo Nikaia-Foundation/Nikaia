@@ -200,6 +200,7 @@ fn count_line(b: Bytes, mut s: Stats) {
 }
 
 fn main(stats: bool = false) throws {
+    let _ = stats   // added in the Nikaia repository: the one mode there is (NK1430)
     let mut s = Stats { samples: 0, records: 0, no_alts: 0, snps: 0, mnps: 0, indels: 0, others: 0, multi: 0, multi_snp: 0 }
     for line in io::byte_lines(line_cap: LINE_CAP) {
         count_line(line.bytes, s)

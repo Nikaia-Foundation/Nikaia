@@ -321,7 +321,8 @@ pub(crate) fn keep_context(parsed: &Parsed, beside: Option<&compiler::KeepContex
 pub(crate) fn keep_given_up(parsed: &Parsed, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> collections::BTreeMap<i64, String> {
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let no_positions: collections::BTreeMap<i64, Vec<(String, compiler::Expr)>> = collections::BTreeMap::new();
-    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, lent_args: &none, read_ahead: &none };
+    let not_handed: collections::BTreeMap<i64, compiler::HandedAs> = collections::BTreeMap::new();
+    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, lent_args: &none, read_ahead: &none, handed_as: &not_handed };
     compiler::vc_analyse(&asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }).give_ups.kept
 }
 
@@ -332,6 +333,7 @@ pub(crate) fn keep_plans_on(parsed: &Parsed, context: &compiler::KeepContext, gi
 
 pub fn tether_makes_a_buffer(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Buffer {
     let asked = compiler::Asked { names: &parsed.interner, own, library };
+    if compiler::a_mixed_call(expr, &asked, &mut |name| { parsed.unaliased(name) }) { return compiler::Buffer::None; }
     compiler::makes_a_buffer(expr, &asked, &mut |name| { parsed.unaliased(name) })
 }
 

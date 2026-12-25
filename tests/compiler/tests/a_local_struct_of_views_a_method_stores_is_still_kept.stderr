@@ -1,0 +1,40 @@
+error[NK2302]: `into_a_list` keeps `names` after this call, but `names: ref Vec[String]` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_a_method_stores_is_still_kept.nika:31:2
+    |
+ 31 | 	let walk = Walk { names: names, seen: [] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Walk.names`.
+    = note: `Walk.names` is a `ref Vec[String]`, so it points into some data, but `names: ref Vec[String]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { names: ref Vec[String] }
+           …
+           fn into_a_list(…, held: Held) { … held.names … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `into_a_holder` keeps `names` after this call, but `names: ref Vec[String]` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_a_method_stores_is_still_kept.nika:37:2
+    |
+ 37 | 	let walk = Walk { names: names, seen: [] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Walk.names`.
+    = note: `Walk.names` is a `ref Vec[String]`, so it points into some data, but `names: ref Vec[String]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { names: ref Vec[String] }
+           …
+           fn into_a_holder(…, held: Held) { … held.names … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `a_literal` keeps `names` after this call, but `names: ref Vec[String]` doesn't say whose data it points into.
+   --> tests/a_local_struct_of_views_a_method_stores_is_still_kept.nika:42:2
+    |
+ 42 | 	holder.take(Walk { names: names, seen: [] })
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Walk.names`.
+    = note: `Walk.names` is a `ref Vec[String]`, so it points into some data, but `names: ref Vec[String]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { names: ref Vec[String] }
+           …
+           fn a_literal(…, held: Held) { … held.names … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+3 views kept past the call that was given it

@@ -92,8 +92,8 @@ fn check_crossings_path(
 		// that goes on.
 		if flow == CheckCrossingsPath::Taken
 			&& check_crossings_leaves_after(stmts, at + 1, in_loop) {
-				return CheckCrossingsPath::Gone
-			}
+			return CheckCrossingsPath::Gone
+		}
 		if flow != CheckCrossingsPath::Falls {
 			return flow
 		}
@@ -325,6 +325,9 @@ fn check_crossings_step(
 		return timed_out ?? CheckCrossingsPath::Left
 	}
 	match stmt {
+		// **`let _ = h` reads the handle and takes nothing** (ADR-291 D7).
+		Stmt::Let { names, shape, value, .. } if check_core_stmt_ignores(world, names, shape)
+			&& check_crossings_is_name(world, name, value) => return CheckCrossingsPath::Falls,
 		Stmt::Return(value) => return check_crossings_returned(world, name, value),
 		Stmt::Break | Stmt::Continue if !in_loop => return CheckCrossingsPath::Left,
 		Stmt::Expr(e) => return check_crossings_expr_path(world, name, e, in_loop),
@@ -1088,8 +1091,8 @@ fn check_crossings_a_call_that_hands_its_number_back(
 	for k in at {
 		if !state.number_shaped(world, args[k])
 			&& !state.a_member_of_an_open_argument(world, args[k]) {
-				return
-			}
+			return
+		}
 	}
 	state.flow.open_calls.insert(id_of(args[0]) as i64, at)
 }

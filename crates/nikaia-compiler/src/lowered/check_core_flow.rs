@@ -1382,7 +1382,11 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     if lent_parts { owned_text = check_core_flow_owned_texts(state, world, &arm.pattern, typed, &arm.body); }
     let mut frame = check_core_flow_frame(state, world, &arm.pattern, id_of(&arm.body) as i64, &parts, lent_parts, &owned_text);
     check_core_flow_open_names(state, world, &arm.pattern, value, &mut frame);
-    for local in frame.iter() { state.declared_binding(local.id, span, &local.name); }
+    let made = !check_core_stmt_a_read_place(value);
+    for local in frame.iter() {
+        state.declared_binding(local.id, span, &local.name);
+        if made { state.a_name_kept_to_its_end(world, id_of(&arm.body) as i64, local); }
+    }
     if typed.is_a_view() || through_the_reference {
         for local in frame.iter() {
             let an_option = matches!(local.ty, Ty::Nullable(_));

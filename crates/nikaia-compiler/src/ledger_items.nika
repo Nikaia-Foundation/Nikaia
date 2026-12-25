@@ -297,17 +297,21 @@ fn declared_grammar(
 		}
 		// **An `@stream` entry hands its items over one at a time**
 		// (ADR-grammar-typed-read-v2 D7): its call is a sequence of the item type, walked
-		// once, each step of which may fail as the parse does.
+		// once, each step of which may fail as the parse does. The walk is a
+		// Rust `Iterator`, which fails no other way than by an item that is a
+		// `Result` (`failing_items`); `step_throws` says so in the ledger, so
+		// another package reads it too (`ledger_step_errors`).
 		if rule.stream && result != null {
 			let item = result ?? Ty::Unknown
+			contract.step_throws = ["ParseError"]
 			result = Ty::Seq {
 				item: item,
 				is_sync: true,
 				pauses: false,
-				fails: unnamed_failure(),
+				fails: ["ParseError"],
 				resumes: [],
 				parallel: false,
-				shape: Shape::none(),
+				shape: Shape::none() with { failing_items: true },
 			}
 		}
 		// **The values the entry takes**, after its input (ADR-grammar-syntax-v1 D12).
@@ -890,6 +894,10 @@ fn declare_items(
 		for key in entries {
 			let mut contract = ledger.functions.remove(key) ?? continue
 			contract.fails_with = [grammar_error_qualified()]
+			if contract.step_throws.len() > 0 {
+				contract.step_throws = [grammar_error_qualified()]
+				ledger_step_errors(contract)
+			}
 			ledger.functions.insert(key.clone(), contract)
 		}
 	}
@@ -909,6 +917,34 @@ pub fn grammar_error_qualified() -> String {
 /// Whether `name` is the error a grammar's entry fails with, by either name.
 pub fn a_grammar_error(name: String) -> bool {
 	return name == grammar_error_short() || name == grammar_error_qualified()
+}
+
+/// **Whether `contract` is a grammar's entry rule**: it fails with the parse
+/// error alone and takes `input` first, whose type is the parser's to say and
+/// so written `?`. A function of the program that hands its own parameter
+/// named `input` to a grammar fails with the same error, but declares that
+/// parameter's type, and is called as any other function (#5072).
+pub fn a_grammar_entry(contract: ref FnContract) -> bool {
+	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	if signature.params.len() == 0 || signature.params[0].0 != "input" {
+		return false
+	}
+	return match signature.params[0].1 {
+		Ty::Unknown => true,
+		else => false,
+	}
+}
+
+/// Whether `contract` is a `@stream` entry's: its call hands back a walk.
+pub fn a_stream_entry(contract: ref FnContract) -> bool {
+	if !a_grammar_entry(contract) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	return a_sequence_type(signature.result ?? return false)
 }
 
 /// **The keys of the functions `units` declare**, which only the item loop

@@ -57,6 +57,39 @@ pub(crate) fn emit_renamed_lifetime(text: &str, from: &str, to: &str) -> String 
     out
 }
 
+pub(crate) fn emit_changed_over_one(spelled: &str, named: &str) -> String {
+    if !spelled.contains("'_, '_") || spelled.contains("impl ") || spelled.contains("dyn ") { return nikaia_std::block::Text::from(spelled.to_string()); }
+    nikaia_std::block::Text::from(spelled.replace("'_", named))
+}
+
+pub(crate) fn emit_changed_param(spelled: &str, over: &mut Vec<String>) -> String {
+    let named = format!("'w{}", over.len() as i64);
+    let shared = emit_changed_over_one(spelled, &named);
+    if shared.contains(&*named) { over.push(named); }
+    shared
+}
+
+pub(crate) fn emit_code_over_one(params: &[String]) -> (Vec<String>, String) {
+    #[allow(unused_mut)] let mut written: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+    let inside = nikaia_std::block::Text::from(params.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    let mut next = 0;
+    for param in params.iter() {
+        while inside.contains(&*format!("'c{}", next)) { next += 1; }
+        let named = format!("'c{}", next);
+        if param.starts_with("&mut ") {
+            let shared = emit_changed_over_one(param, &named);
+            if shared.contains(&*named) {
+                names.push_in(named, nikaia_std::block::place::Block);
+                next += 1;
+            }
+            written.push(shared);
+        } else { written.push(nikaia_std::block::Text::from(param.to_string())); }
+    }
+    let quantifier = if names.is_empty() { String::from("") } else { format!("for<{}> ", nikaia_std::block::Text::from(names.join(", "))) }; #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+    (written, quantifier)
+}
+
 #[inline(always)]
 pub(crate) fn emit_fn_only_in_tests(words: &winnow_grammar::InternerContext, attributes: &[Attribute]) -> bool {
     let mark = modules_test_only_mark();
@@ -604,6 +637,7 @@ impl EmitState {
                 let on_a_cycle = code_on_a_cycle(&self.code_cycle_graph, &self.own_contracts, &key);
                 walk.dyn_code = on_a_cycle;
                 #[allow(unused_mut)] let mut either_first: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open;
+                let mut changed_over: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
                 let mut k: i64 = 0;
                 for each in args.iter() {
                     if emit_text(world, each.ty.name) == "meta::Field" {
@@ -705,7 +739,10 @@ impl EmitState {
                         }
                         either_first.push(format!("let {} = {}.{}();", local, local, into));
                         params.push(format!("{}: impl nikaia_std::either_text::{}<Either = nikaia_std::either_text::EitherText<'e>>", local, by));
-                    } else { params.push(format!("{}: {}{}", local, reference, spelled)); }
+                    } else {
+                        if reference == "&mut " && !has_declared_by { spelled = emit_changed_param(&spelled, &mut changed_over); }
+                        params.push(format!("{}: {}{}", local, reference, spelled));
+                    }
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
                 let mut j: i64 = 0;
@@ -729,7 +766,7 @@ impl EmitState {
                     None => { },
                 }
                 if has_kept { params.push(format!("__keep: {}nikaia_std::tether::Keep", kept_lt.reference())); }
-                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
+                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
                 let mut projected_bounds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
                     if has_dsl { declared.push(String::from("NikaiaDsl")); }
@@ -754,10 +791,14 @@ impl EmitState {
                     if has_dsl { declared.push(String::from("NikaiaDsl")); }
                     declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 }
-                if has_kept && emit_is_kept(&kept_lt) { declared.insert(0, String::from("'k")); }
+                if has_kept && emit_is_kept(&kept_lt) {
+                    let both = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match stores.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { self.tethered_position(&key, &pair.first) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                    declared.insert(0, if both { String::from("'k: 'a") } else { String::from("'k") });
+                }
                 if emit_is_elided(&lifetimes) && (!input_empty || !inner_views.is_empty() || !stores.is_empty()) { declared.insert(0, String::from("'a")); }
                 if lifted_whole && !nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'a")); }
                 if shared && source_stored && nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'r: 'a")); } else if shared { declared.insert(0, String::from("'r")); }
+                for named in changed_over.iter() { declared.insert(0, nikaia_std::block::Text::from(named.to_string())); }
                 if !either_first.is_empty() { declared.insert(0, String::from("'e")); }
                 walk.either_prelude = either_first;
                 let mut returned: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
@@ -1027,7 +1068,11 @@ impl EmitState {
                     let named = nikaia_std::block::Text::from(nikaia_std::index::or(each.split(": ").next(), || "").to_string());
                     let mut bare = nikaia_std::block::Text::from(named.to_string());
                     if named.starts_with("mut ") { bare = nikaia_std::block::Text::from(nikaia_std::index::or(named.strip_prefix("mut "), || "").to_string()); }
-                    if copy && host.block_mentions(body, &bare) { signed.push(format!("#[allow(unused_variables)] {}", each)); } else { signed.push(nikaia_std::block::Text::from(each.to_string())); }
+                    let said = !has_owner && own_name == "main" && self.facts.unread_of_main.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(match bare.strip_prefix("r#") {
+                        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                        None => None,
+                    }, || nikaia_std::block::Text::from(bare.to_string()).into()))));
+                    if said || copy && host.block_mentions(body, &bare) { signed.push(format!("#[allow(unused_variables)] {}", each)); } else { signed.push(nikaia_std::block::Text::from(each.to_string())); }
                 }
                 if here_twin {
                     let mut forwarded: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

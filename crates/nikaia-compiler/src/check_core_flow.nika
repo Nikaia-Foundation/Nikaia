@@ -370,8 +370,8 @@ fn check_core_flow_part_meets(
 					check_core_flow_number_open(state, world, typed, part.tail, span)
 				}
 			} else {
-			meets = false
-		}
+				meets = false
+			}
 	}
 	if meets {
 		return typed
@@ -2249,8 +2249,12 @@ fn check_core_flow_arm[H: CheckHost](
 		owned_text,
 	)
 	check_core_flow_open_names(state, world, arm.pattern, value, frame)
+	let made = !check_core_stmt_a_read_place(value)
 	for local in frame {
 		state.declared_binding(local.id, span, local.name)
+		if made {
+			state.a_name_kept_to_its_end(world, id_of(arm.body) as i64, local)
+		}
 	}
 	// **A `T?` bound out of a view is a reference to the option** (#898),
 	// unless the arm copies it out.

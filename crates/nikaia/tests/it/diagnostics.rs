@@ -214,7 +214,7 @@ fn a_trait_bound_error_from_cargo_is_placed_in_the_nika_file() {
         r#"{"reason":"build-finished","success":false}"#,
     );
 
-    let translated = diagnostics::translate_units(&json, &lowered.map, &[GOOD]);
+    let translated = diagnostics::translate_units(&json, &lowered.map, &[GOOD], None);
     assert_eq!(
         translated.len(),
         1,
@@ -251,9 +251,9 @@ fn a_trait_bound_error_from_cargo_is_placed_in_the_nika_file() {
 /// attribute cannot be written in this language at all, and Rust's tooling is not
 /// the reader's, whose file is `nikaia.toml`.
 ///
-/// The two kept notes were checked against the compiler rather than assumed:
-/// `let _unused = 5` is accepted, so that remedy works here, and the range
-/// sentence is plainly about the program.
+/// The kept note, the range sentence, is plainly about the program. The
+/// underscore in front of an unused name is not advice here: `_name` is a name
+/// like any other (ADR-291 D26).
 ///
 /// **One of them stopped being kept.** *"consider using the type `u32`"* was
 /// kept on the same ground - it compiles - and
@@ -285,12 +285,16 @@ fn a_note_about_rust_rather_than_the_program_is_dropped() {
         // names, and `u32` is deliberately not on it. The answer here is `i64`,
         // or a use that widens the literal.
         ("consider using the type `u32` instead", false),
-        // Kept: both of these are remedies that work in Nikaia.
+        // Kept: it is about the program.
         (
             "the literal `3000000000` does not fit into the type `i32` whose range is `-2147483648..=2147483647`",
             true,
         ),
-        ("if this is intentional, prefix it with an underscore", true),
+        // Dropped: `_name` is a name like any other (ADR-291 D26).
+        (
+            "if this is intentional, prefix it with an underscore",
+            false,
+        ),
     ];
 
     let notes: String = children

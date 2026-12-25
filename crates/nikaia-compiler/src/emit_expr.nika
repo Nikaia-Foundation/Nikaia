@@ -1972,8 +1972,11 @@ impl EmitState {
 		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every
 		// mention of it is dereferenced; a postfix base puts it in
 		// parentheses, and nothing else needs them (#970).
+		// **Handed on to a `mut` parameter it goes as the address it is**
+		// (ADR-views-v5 D3, #4964): `grow(t)`, never `grow(*t)`.
 		if scope.changed.contains(name) {
-			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
+			let read = self.emit_expr_read_name(world, name, node)
+			out.push(if self.facts.relent_args.contains(at) { read } else { f"*{read}" })
 			return
 		}
 		// **So is a `let mut` view, where it is written or is a number**
