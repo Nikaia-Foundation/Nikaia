@@ -1940,6 +1940,21 @@ impl EmitState {
 			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
 			return
 		}
+		// **A part an arm bound where it is, taken out to be given back**
+		// (ADR-views-v5 D20, #5075): the `&mut` of it is lent on.
+		let taken: String? = if flow.in_a_place {
+			null
+		} else {
+			self.facts.taken_parts.get(at)?.clone()
+		}
+		if taken != null {
+			let written = self.emit_expr_read_name(world, name, node)
+			let stand_in = taken ?? ""
+			out.push(if stand_in == "" { f"std::mem::take(&mut *{written})" } else {
+				f"std::mem::replace(&mut *{written}, {stand_in})"
+			})
+			return
+		}
 		// **So is a `let mut` view, where it is written or is a number**
 		// (#976); lent on to a `mut` parameter it is `&mut *c` already.
 		// A postfix base puts it in parentheses.

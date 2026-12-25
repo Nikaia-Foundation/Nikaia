@@ -436,7 +436,21 @@ pub(crate) fn item_variant_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, 
 }
 
 impl CheckState {
+    #[inline(always)]
     pub(crate) fn a_placeholder(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &Ty) -> Option<String> {
+        match subject {
+            Ty::Nullable(_) => { return Some(String::from("None")); },
+            Ty::Tuple(parts) => {
+                let mut held: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                held.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
+                    let one = match self.a_stand_in(world, part) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    held.push_in(if one == "" { String::from("Default::default()") } else { one }, nikaia_std::block::place::Block);
+                }
+                let joined = nikaia_std::block::Text::from(held.join(", "));
+                return Some(format!("({})", joined));
+            },
+            _ => { },
+        }
         let name = match item_plain_name(subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let declared = item_enum_placeholder_in(&world.here, &name);
         if declared.is_some() { return Some(match declared { Some(__nikaia_value) => __nikaia_value, None => return None }); }

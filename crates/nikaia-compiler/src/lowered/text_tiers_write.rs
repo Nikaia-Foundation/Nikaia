@@ -297,35 +297,35 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             *expr = Expr::LitInt { value, negative, id };
         },
         Expr::Match { .. } => {
-            let Expr::Match { value, arms, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
+            #[allow(irrefutable_let_patterns)] let Expr::Match { value, arms, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
             *expr = Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id };
         },
         Expr::Range { .. } => {
-            let Expr::Range { start, end, inclusive, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            #[allow(irrefutable_let_patterns)] let Expr::Range { start, end, inclusive, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             *expr = Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, id };
         },
         Expr::Tuple(_, _) => {
-            let Expr::Tuple(items, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::Tuple(items, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Tuple(items, id);
         },
         Expr::ListLit { .. } => {
-            let Expr::ListLit { items, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::ListLit { items, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::ListLit { items, id };
         },
         Expr::ListRepeat { .. } => {
-            let Expr::ListRepeat { value, count, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
+            #[allow(irrefutable_let_patterns)] let Expr::ListRepeat { value, count, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             *expr = Expr::ListRepeat { value: nikaia_std::block::Boxed::new(value), count: nikaia_std::block::Boxed::new(count), id };
         },
         Expr::LitStr { .. } => {
-            let Expr::LitStr { text, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::LitStr { text, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::LitStr { text, id };
         },
         Expr::LitInterpolated { .. } => {
-            let Expr::LitInterpolated { parts, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::LitInterpolated { parts, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::LitInterpolated { parts, id };
         },
         Expr::LitChar(_, _) => {
-            let Expr::LitChar(text, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::LitChar(text, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::LitChar(text, id);
         },
         Expr::LitBool(value, _) => {
@@ -338,121 +338,121 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             *expr = Expr::Variable(name, id);
         },
         Expr::Block(_, _) => {
-            let Expr::Block(block, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::Block(block, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Block(block, id);
         },
         Expr::Select(_, _, _, _, _, _) => {
-            let Expr::Select(arms, _, a, b, c, d) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
+            #[allow(irrefutable_let_patterns)] let Expr::Select(arms, _, a, b, c, d) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
             *expr = Expr::Select(arms, id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c), d);
         },
         Expr::If { .. } => {
-            let Expr::If { cond, then_branch, else_branch, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let cond = nikaia_std::boxed::open(cond);
+            #[allow(irrefutable_let_patterns)] let Expr::If { cond, then_branch, else_branch, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let cond = nikaia_std::boxed::open(cond);
             *expr = Expr::If { cond: nikaia_std::block::Boxed::new(cond), then_branch, else_branch, id };
         },
         Expr::Call { .. } => {
-            let Expr::Call { func, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
+            #[allow(irrefutable_let_patterns)] let Expr::Call { func, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
             *expr = Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id };
         },
         Expr::Spawn { .. } => {
-            let Expr::Spawn { body, written_async, child, deferred, within, admission, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
+            #[allow(irrefutable_let_patterns)] let Expr::Spawn { body, written_async, child, deferred, within, admission, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
             *expr = Expr::Spawn { body: nikaia_std::block::Boxed::new(body), written_async, child, deferred, within: nikaia_std::block::Boxed::new(within), admission: nikaia_std::block::Boxed::new(admission), id };
         },
         Expr::Async(_, _, _, _, _) => {
-            let Expr::Async(inner, _, a, b, c) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner); let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
+            #[allow(irrefutable_let_patterns)] let Expr::Async(inner, _, a, b, c) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner); let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
             *expr = Expr::Async(nikaia_std::block::Boxed::new(inner), id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c));
         },
         Expr::AsyncGroup(_, _, _, _, _) => {
-            let Expr::AsyncGroup(block, _, a, b, c) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
+            #[allow(irrefutable_let_patterns)] let Expr::AsyncGroup(block, _, a, b, c) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
             *expr = Expr::AsyncGroup(block, id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c));
         },
         Expr::Dsl { .. } => {
-            let Expr::Dsl { target, package, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::Dsl { target, package, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Dsl { target, package, context, content, id };
         },
         Expr::Path(_, _) => {
-            let Expr::Path(path, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::Path(path, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Path(path, id);
         },
         Expr::MethodCall { .. } => {
-            let Expr::MethodCall { receiver, method, types, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
+            #[allow(irrefutable_let_patterns)] let Expr::MethodCall { receiver, method, types, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
             *expr = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver), method, types, args, config, id };
         },
         Expr::Field { .. } => {
-            let Expr::Field { base, name, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
+            #[allow(irrefutable_let_patterns)] let Expr::Field { base, name, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
             *expr = Expr::Field { base: nikaia_std::block::Boxed::new(base), name, id };
         },
         Expr::StructLit { .. } => {
-            let Expr::StructLit { name, fields, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::StructLit { name, fields, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::StructLit { name, fields, id };
         },
         Expr::With { .. } => {
-            let Expr::With { base, fields, at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
+            #[allow(irrefutable_let_patterns)] let Expr::With { base, fields, at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
             *expr = Expr::With { base: nikaia_std::block::Boxed::new(base), fields, at, id };
         },
         Expr::Closure { .. } => {
-            let Expr::Closure { params, types, mutable, body, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::Closure { params, types, mutable, body, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Closure { params, types, mutable, body, id };
         },
         Expr::Unary { expr: _, .. } => {
-            let Expr::Unary { op, expr: inner, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
+            #[allow(irrefutable_let_patterns)] let Expr::Unary { op, expr: inner, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::Unary { op, expr: nikaia_std::block::Boxed::new(inner), id };
         },
         Expr::Binary { .. } => {
-            let Expr::Binary { op, lhs, rhs, span, grouped, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            #[allow(irrefutable_let_patterns)] let Expr::Binary { op, lhs, rhs, span, grouped, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             *expr = Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span, grouped, id };
         },
         Expr::SafeField { .. } => {
-            let Expr::SafeField { base, name, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
+            #[allow(irrefutable_let_patterns)] let Expr::SafeField { base, name, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
             *expr = Expr::SafeField { base: nikaia_std::block::Boxed::new(base), name, id };
         },
         Expr::SafeMethod { .. } => {
-            let Expr::SafeMethod { receiver, method, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
+            #[allow(irrefutable_let_patterns)] let Expr::SafeMethod { receiver, method, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
             *expr = Expr::SafeMethod { receiver: nikaia_std::block::Boxed::new(receiver), method, args, config, id };
         },
         Expr::Try(_, _) => {
-            let Expr::Try(inner, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
+            #[allow(irrefutable_let_patterns)] let Expr::Try(inner, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::Try(nikaia_std::block::Boxed::new(inner), id);
         },
         Expr::Throw(_, _) => {
-            let Expr::Throw(inner, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
+            #[allow(irrefutable_let_patterns)] let Expr::Throw(inner, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::Throw(nikaia_std::block::Boxed::new(inner), id);
         },
         Expr::Return(_, _) => {
-            let Expr::Return(value, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
+            #[allow(irrefutable_let_patterns)] let Expr::Return(value, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
             *expr = Expr::Return(nikaia_std::block::Boxed::new(value), id);
         },
         Expr::Break(_) => { *expr = Expr::Break(id); },
         Expr::Continue(_) => { *expr = Expr::Continue(id); },
         Expr::LitFloat(_, _) => {
-            let Expr::LitFloat(text, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::LitFloat(text, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::LitFloat(text, id);
         },
         Expr::Index { .. } => {
-            let Expr::Index { base, index, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            #[allow(irrefutable_let_patterns)] let Expr::Index { base, index, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             *expr = Expr::Index { base: nikaia_std::block::Boxed::new(base), index: nikaia_std::block::Boxed::new(index), id };
         },
         Expr::TypeArgument(_, _) => {
-            let Expr::TypeArgument(ty, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::TypeArgument(ty, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::TypeArgument(ty, id);
         },
         Expr::Cast { expr: _, .. } => {
-            let Expr::Cast { expr: inner, ty, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
+            #[allow(irrefutable_let_patterns)] let Expr::Cast { expr: inner, ty, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::Cast { expr: nikaia_std::block::Boxed::new(inner), ty, id };
         },
         Expr::Coalesce { .. } => {
-            let Expr::Coalesce { value, fallback, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            #[allow(irrefutable_let_patterns)] let Expr::Coalesce { value, fallback, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             *expr = Expr::Coalesce { value: nikaia_std::block::Boxed::new(value), fallback: nikaia_std::block::Boxed::new(fallback), id };
         },
         Expr::Asm { .. } => {
-            let Expr::Asm { bindings, code, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::Asm { bindings, code, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Asm { bindings, code, id };
         },
         Expr::Unsafe(_, _) => {
-            let Expr::Unsafe(block, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Expr::Unsafe(block, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Unsafe(block, id);
         },
         Expr::TryCatch { expr: _, .. } => {
-            let Expr::TryCatch { expr: inner, handler, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
+            #[allow(irrefutable_let_patterns)] let Expr::TryCatch { expr: inner, handler, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::TryCatch { expr: nikaia_std::block::Boxed::new(inner), handler, id };
         },
     }

@@ -599,7 +599,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             check_core_returns(state, world, host, (value).as_ref(), span, true);
-            state.a_way_out("return", "", span);
+            state.a_return_out(world, (value).as_ref(), span);
             Ty::Never
         },
         Expr::Break(_) => check_core_expr_jump(state, "break", span),

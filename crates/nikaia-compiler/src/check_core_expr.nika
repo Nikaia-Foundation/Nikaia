@@ -951,7 +951,7 @@ fn check_core_value_of[H: CheckHost](
 		// (ADR-276 D20): each asks exactly what its statement form asks.
 		Expr::Return(value, _) => {
 			check_core_returns(state, world, host, value, span, true)
-			state.a_way_out("return", "", span)
+			state.a_return_out(world, value, span)
 			// Its value is never there (Part I 7.1, ADR-276 D20).
 			Ty::Never
 		},

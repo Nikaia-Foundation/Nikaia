@@ -2107,6 +2107,11 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         };
         if state.a_text_slot_name(world, target) { into = Ty::Named { name: nikaia_std::block::Text::from(TEXT.to_string()), args: vec![], view: false }; } else if !of_text { into = unviewed_type(&into); }
     }
+    let part = state.a_part_bound_in_place(target);
+    if part >= 0 {
+        state.facts.view_derefs.insert(node_key(target));
+        state.flow.parts_assigned.push((node_key(target), part));
+    }
     check_narrow_written_through(state, target);
     if check_core_stmt_a_map_index(&state, target) {
         let slot: Ty = match into {
@@ -3111,7 +3116,7 @@ pub(crate) fn check_core_stmt_return<H: CheckHost>(state: &mut CheckState, world
         state.place_clones_handed_back(world, returned);
         state.a_held_cleanup_returned(world, returned);
     }
-    state.a_way_out("return", "", span);
+    state.a_return_out(world, value, span);
     Ty::Unknown
 }
 

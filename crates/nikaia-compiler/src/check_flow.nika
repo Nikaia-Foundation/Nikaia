@@ -597,6 +597,13 @@ pub struct CheckFlow {
 	/// a new value** (#4969): each is taken out of the place, as one handed
 	/// to a keeper is.
 	pub parts_given_out: Vec[CheckTaken],
+	/// **The parts assigned where they are** (#5075): the target's node and
+	/// the part's id. In an arm that takes the parts out they are values.
+	pub parts_assigned: Vec[(i64, i64)],
+	/// The part of an outer arm's place each part of a nested arm is of.
+	pub part_within: collections::BTreeMap[i64, i64],
+	/// The place each of those parts is of, and the binding of its first name.
+	pub part_subjects: collections::BTreeMap[i64, (String, i64)],
 	/// The bindings a `let` bound to an element of a list this body made,
 	/// read whole (`let e = xs[0]`), by their ids (#1368).
 	pub made_elements: collections::BTreeSet[i64],
@@ -986,6 +993,9 @@ impl CheckFlow {
 			in_place_parts: collections::BTreeSet(),
 			returned_leaves: collections::BTreeSet(),
 			parts_given_out: [],
+			parts_assigned: [],
+			part_within: collections::BTreeMap(),
+			part_subjects: collections::BTreeMap(),
 			made_elements: collections::BTreeSet(),
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),

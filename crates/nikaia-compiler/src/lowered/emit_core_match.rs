@@ -1030,27 +1030,56 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 self.emit_owned_arm(world, walk, out, host, value, arm, depth.wrapping_add(1), flow, scope)?;
                 continue;
             }
-            if arm.guard.is_none() && self.facts.taking_arms.contains_key(&key) {
+            if self.facts.taking_arms.contains_key(&key) && (arm.guard.is_none() || !self.looks_inside_a_box(world, &arm.pattern)) {
                 let stand_in = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.taking_arms.get(&key), || "").to_string());
                 let boxed = self.looks_inside_a_box(world, &arm.pattern);
                 let inner = depth + 1;
+                let some = nullish && !shapes_is_null(&arm.pattern) && !shapes_is_otherwise(&arm.pattern);
+                if some { out.push("Some("); }
                 let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, boxed, inner, flow, scope)?;
+                if some { out.push(")"); }
                 for at in 0..nests {
                     out.push(&if at == 0 { String::from(" if ") } else { String::from(" && ") });
                     out.push(&format!("matches!(nikaia_std::boxed::peek(&__nikaia_box{}), ", at));
                     self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, inner, flow, scope)?;
                     out.push(")");
                 }
-                out.push(" => ");
                 let mut place = EmitOut::empty();
                 self.emit_expr(world, walk, &mut place, host, value, depth, flow, scope)?;
+                if arm.guard.is_some() {
+                    let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                    let seen = if emit_match_is_variable(value) && !place.buf.starts_with('*') { format!("*{}", place.buf) } else { nikaia_std::block::Text::from(place.buf.to_string()) };
+                    out.push(&format!(" if match &{} {{ #[allow(unused_variables)] ", seen));
+                    out.push(&if some { String::from("Some(") } else { String::from("") });
+                    self.emit_core_arm_pattern_written(world, walk, out, host, arm, false, -1, false, inner, flow, scope)?;
+                    out.push(&if some { String::from(") => { ") } else { String::from(" => { ") });
+                    for name in self.emit_holes_names_read(world, host, guard) {
+                        if self.facts.taking_guard_copies.contains(&(key, nikaia_std::block::Text::from(name.to_string()))) {
+                            let escaped = escaped_name(&name);
+                            out.push(&format!("let {} = *{}; ", escaped, escaped));
+                        }
+                    }
+                    self.emit_core_guard_written(world, walk, out, host, &arm.pattern, guard, inner, flow, scope)?;
+                    out.push(" }, #[allow(unreachable_patterns)] _ => false }");
+                }
+                out.push(" => ");
                 let mut place_text = nikaia_std::block::Text::from(place.buf.to_string());
                 if !emit_match_is_variable(value) || place.buf.starts_with('*') { place_text = format!("&mut {}", place.buf); }
                 let mut bound = EmitOut::empty();
                 self.emit_core_arm_pattern_written(world, walk, &mut bound, host, arm, false, -1, boxed, depth + 1, flow, scope)?;
                 let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
                 if emit_match_alternatives(&arm.pattern) { taken = format!("({})", taken); }
-                let lead = format!("let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", taken, place_text, stand_in);
+                let mut allow = String::from("#[allow(irrefutable_let_patterns)] ");
+                if some {
+                    taken = format!("Some({})", taken);
+                    allow = String::from("");
+                }
+                if arm.guard.is_some() {
+                    let read = self.emit_holes_names_read(world, host, &arm.body);
+                    let asked = self.emit_holes_names_read(world, host, match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }); #[allow(clippy::redundant_locals)] let read = read;
+                    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match asked.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { !nikaia_std::list::contains(&read, &name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { allow = format!("{}#[allow(unused_variables)] ", allow); }
+                }
+                let lead = format!("{}let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", allow, taken, place_text, stand_in);
                 self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, nests, &arm.body, depth + 1, flow, scope, &lead)?;
                 out.push(",\n");
                 continue;

@@ -268,7 +268,7 @@ pub(crate) fn ov_rewrite(expr: &mut Expr, words: &winnow_grammar::InternerContex
         Some(head) => {
             match expr {
                 Expr::Call { id: _, .. } => {
-                    let Expr::Call { args, config, id: at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+                    #[allow(irrefutable_let_patterns)] let Expr::Call { args, config, id: at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
                     *expr = Expr::Call { func: nikaia_std::block::Boxed::new(head), args, config, id: at };
                 },
                 _ => { },
@@ -281,7 +281,7 @@ pub(crate) fn ov_rewrite(expr: &mut Expr, words: &winnow_grammar::InternerContex
         Some(long) => {
             match expr {
                 Expr::StructLit { id: _, .. } => {
-                    let Expr::StructLit { fields, id: at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+                    #[allow(irrefutable_let_patterns)] let Expr::StructLit { fields, id: at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
                     *expr = Expr::StructLit { name: long, fields, id: at };
                 },
                 _ => { },

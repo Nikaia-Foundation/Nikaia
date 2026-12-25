@@ -179,6 +179,9 @@ pub struct CheckTaken {
 	/// **The argument handed over a copy where it is read again**, by its
 	/// node (`held_whole`, ADR-views-v5 D5, #3940); `-1` for any other.
 	pub copy_at: i64,
+	/// The name or the field that was read there, by its node; `-1` where it
+	/// is not known (#5075).
+	pub node: i64,
 }
 
 /// **One read**: of what, in which statement, on which path, in which order.
@@ -226,6 +229,9 @@ pub struct CheckPartOut {
 	/// it hands one on; -1 where the hand-over took it.
 	pub from: i64,
 	pub choices: Vec[(i64, i64)],
+	/// **Only the whole gives it back** (#5075): the arm works on the value
+	/// taken out of the place, so a part assigned there never reaches it.
+	pub whole: bool,
 }
 
 /// **An assignment**, where it stands: what gives a part back.

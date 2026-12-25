@@ -722,7 +722,17 @@ impl CheckState {
 		let at = check_span_at(world, named, span)
 		let mut taken = self.taken(path, ty.clone(), self.read_seq, to, at)
 		taken.binding = id
+		taken.node = node_key(named)
 		self.flow.parts_given_out.push(taken)
+	}
+
+	/// The part of a place an arm bound where it is that `value` names, by its
+	/// id; -1 for anything else.
+	fn a_part_bound_in_place(ref self, value: ref Expr) -> i64 sync {
+		return match value {
+			Expr::Variable(_, _) => self.part_read(value) ?? -1,
+			else => -1,
+		}
 	}
 
 	/// The part of a place `value` reads, whole or a field of it, by its id.
@@ -770,7 +780,17 @@ impl CheckState {
 				self.a_part_given_out(world, leaf, held, "handed back to the caller", span)
 			}
 		}
-		let around = self.binding_id_around(a_root_segment(subject))
+		// The place, and each an outer arm bound it out of (#5075): a part of
+		// a part goes with the outermost place too.
+		let mut places: Vec[(String, i64)] = [(
+			subject.clone(),
+			self.binding_id_around(a_root_segment(subject)) ?? -1,
+		)]
+		let mut of = within
+		while of >= 0 {
+			places.push(self.flow.part_subjects.get(of)?.clone() ?? break)
+			of = self.flow.part_within.get(of) ?? -1
+		}
 		let mut late: Vec[CheckTaken] = []
 		for local in frame {
 			if !self.flow.in_place_parts.contains(local.id) || !self.takes_away(
@@ -782,7 +802,16 @@ impl CheckState {
 			let mut at = gives_from
 			while at < self.gives.len() as i64 {
 				let give = self.gives[at]
-				if give.binding == around && a_path_revives(give.path, subject) {
+				let mut given = ""
+				for (place, binding) in places {
+					if given == "" && (give.binding ?? -2) == binding && a_path_revives(
+						give.path,
+						place,
+					) {
+						given = place
+					}
+				}
+				if given != "" {
 					let mut read_at = reads_from
 					while read_at < self.reads_on_paths.len() as i64 {
 						let read = self.reads_on_paths[read_at]
@@ -797,9 +826,10 @@ impl CheckState {
 								seq: read.seq,
 								choices: read.choices.clone(),
 								until: null,
-								to: f"read after `{subject}` was assigned",
+								to: f"read after `{given}` was assigned",
 								binding: local.id,
 								copy_at: -1,
+								node: -1,
 							})
 						}
 						read_at += 1
@@ -827,6 +857,7 @@ impl CheckState {
 			let mut taken = inner ?? continue
 			taken.path = subject.clone()
 			taken.binding = within
+			taken.node = -1
 			self.flow.parts_given_out.push(taken)
 		}
 	}
@@ -853,7 +884,9 @@ impl CheckState {
 		body: ref Expr,
 		subject: ref Ty,
 		parts: ref collections::BTreeMap[String, Ty],
+		boxed: ref Vec[String],
 		handed_from: i64,
+		gives_from: i64,
 		from: i64,
 		until: i64?,
 	) sync {
@@ -876,6 +909,17 @@ impl CheckState {
 			}
 		}
 		let subject_binding = self.binding_id_around(a_root_segment(path))
+		if self.parts_given_back_in_place(
+			world,
+			path,
+			subject_binding,
+			found,
+			boxed,
+			handed_from,
+			gives_from,
+		) {
+			return
+		}
 		let mut any = false
 		for (part, binding) in found {
 			let mut at = handed_from
@@ -904,16 +948,33 @@ impl CheckState {
 				ends: -1,
 				from: from,
 				choices: self.branch.clone(),
+				whole: true,
 			})
 		}
 		if !any {
 			return
 		}
+		// **They are values here** (#5075), those of a nested arm over one of
+		// them too: a part assigned is no `&mut` written through.
+		for (target, part) in self.flow.parts_assigned {
+			let mut of = part
+			while of >= 0 {
+				if found.iter().any(fn(one) { one.1 == of }) {
+					self.facts.view_derefs.remove(target)
+				}
+				of = self.flow.part_within.get(of) ?? -1
+			}
+		}
 		let node = id_of(body) as i64
-		// The guard and a pattern that looks inside a box keep the arm as it
+		// A guard over a pattern that looks inside a box keeps the arm as it
 		// was: both are read before the arm opens anything.
 		let placeholder = self.a_placeholder(world, subject) ?? return
 		self.facts.taking_arms.insert(node, placeholder)
+		for local in frame {
+			if self.copied(world, local.ty) {
+				self.facts.taking_guard_copies.insert((node, local.name.clone()))
+			}
+		}
 		// The parts are values here, not references: nothing to copy out.
 		// So are the parts of a `match` over one of them, nested in the arm.
 		let mut nested: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -931,6 +992,88 @@ impl CheckState {
 			}
 		}
 		self.facts.copied_bindings = kept
+	}
+
+	/// **An arm that assigns a part it takes gives it back where it is** (Part I
+	/// 6.5, ADR-views-v5 D18, D20, #5075): the arm keeps the parts in place, each
+	/// hand-over takes its part out and leaves the empty value or a stand-in,
+	/// and the assignment writes through. `false`, and nothing done, where no
+	/// part is assigned, one is read after the whole got a new value, or
+	/// one has no stand-in or stands in a box: that arm works on the whole
+	/// value taken out.
+	fn parts_given_back_in_place(
+		ref mut self,
+		world: ref CheckWorld,
+		subject: String,
+		subject_binding: i64?,
+		found: ref Vec[(String, i64)],
+		boxed: ref Vec[String],
+		handed_from: i64,
+		gives_from: i64,
+	) -> bool sync {
+		let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()
+		for (name, id) in found {
+			if boxed.contains(name) {
+				return false
+			}
+			ids.insert(id)
+		}
+		let mut assigned = false
+		let mut at = gives_from
+		while at >= 0 && at < self.gives.len() as i64 {
+			if ids.contains(self.gives[at].binding ?? -1) {
+				assigned = true
+			}
+			at += 1
+		}
+		if !assigned {
+			return false
+		}
+		// Each taking, with its place among the hand-overs and its stand-in.
+		let mut takes: Vec[(CheckTaken, i64, String)] = []
+		at = handed_from
+		while at >= 0 && at < self.handed.len() as i64 {
+			let one = self.handed[at].clone()
+			if ids.contains(one.binding ?? -1) {
+				if one.node < 0 {
+					return false
+				}
+				let stand_in = self.a_stand_in(world, one.ty.unseen()) ?? return false
+				takes.push((one, at, stand_in))
+			}
+			at += 1
+		}
+		for one in self.flow.parts_given_out {
+			if !ids.contains(one.binding ?? -1) || takes.iter().any(fn(held) {
+				held.0.node == one.node
+			}) {
+				continue
+			}
+			if one.node < 0 {
+				return false
+			}
+			let stand_in = self.a_stand_in(world, one.ty.unseen()) ?? return false
+			takes.push((one.clone(), -1, stand_in))
+		}
+		for (taken, handed, stand_in) in takes {
+			self.facts.taken_parts.insert(taken.node, stand_in.clone())
+			self.parts_out.push(CheckPartOut {
+				subject: subject.clone(),
+				part: taken.path.clone(),
+				binding: taken.binding ?? -1,
+				subject_binding: subject_binding,
+				handed: handed,
+				given_out: if handed < 0 { taken.clone() } else { null },
+				until: null,
+				view: "",
+				frame: -1,
+				ends: -1,
+				from: -1,
+				choices: [],
+				whole: false,
+			})
+		}
+		return true
 	}
 
 	/// **A cast's width** (ADR-233): a cast that always fits is a widening,

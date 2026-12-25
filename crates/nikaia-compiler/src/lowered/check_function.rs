@@ -1305,6 +1305,9 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.needless_clones_said();
     state.reads_on_paths.clear();
     state.flow.parts_given_out.clear();
+    state.flow.parts_assigned.clear();
+    state.flow.part_within.clear();
+    state.flow.part_subjects.clear();
     state.flow.in_place_parts.clear();
     state.flow.returned_leaves.clear();
     state.flow.read_index.clear();

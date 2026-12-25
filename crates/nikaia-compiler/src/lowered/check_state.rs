@@ -76,6 +76,7 @@ pub struct CheckTaken {
     pub to: String,
     pub binding: Option<i64>,
     pub copy_at: i64,
+    pub node: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -101,6 +102,7 @@ pub struct CheckPartOut {
     pub ends: i64,
     pub from: i64,
     pub choices: Vec<(i64, i64)>,
+    pub whole: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

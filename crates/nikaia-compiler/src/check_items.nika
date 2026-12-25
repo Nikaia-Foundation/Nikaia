@@ -724,8 +724,22 @@ fn item_variant_names(view: ref ParsedView, variants: ref Vec[EnumVariant]) -> V
 
 impl CheckState {
 	/// The text that stands for a value of `subject` where one is needed and
-	/// none was written: an enum's simplest variant, or a struct's fields.
+	/// none was written: an enum's simplest variant, or a struct's fields; the
+	/// nothing of a `T?`, and a tuple's parts one by one (#5075).
 	fn a_placeholder(ref self, world: ref CheckWorld, subject: ref Ty) -> String? {
+		match subject {
+			Ty::Nullable(_) => return "None",
+			Ty::Tuple(parts) => {
+				let mut held: Vec[String] = []
+				for part in parts {
+					let one = self.a_stand_in(world, part) ?? return null
+					held.push(if one == "" { "Default::default()" } else { one })
+				}
+				let joined = held.join(", ")
+				return f"({joined})"
+			},
+			else => {},
+		}
 		let name = item_plain_name(subject) ?? return null
 		let declared = item_enum_placeholder_in(world.here, name)
 		if declared != null {

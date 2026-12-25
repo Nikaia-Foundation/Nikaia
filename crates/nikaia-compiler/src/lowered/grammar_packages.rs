@@ -112,7 +112,7 @@ pub(crate) fn grammar_packages_function(item: &mut Item, named: winnow_grammar::
 pub(crate) fn grammar_packages_named(item: &mut Item, named: winnow_grammar::Symbol) {
     match item {
         Item::Fn { .. } => {
-            let Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } = std::mem::replace(item, Item::Import { path: Default::default(), alias: Default::default() }) else { unreachable!("the pattern matched it") };
+            #[allow(irrefutable_let_patterns)] let Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } = std::mem::replace(item, Item::Import { path: Default::default(), alias: Default::default() }) else { unreachable!("the pattern matched it") };
             *item = Item::Fn { name: Some(named), generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public: false, can_throw, is_extern, ret_from };
         },
         _ => { },
@@ -239,7 +239,7 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
             }
         },
         Pattern::Members { .. } => {
-            let Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } = std::mem::replace(pattern, Pattern::Cut) else { unreachable!("the pattern matched it") }; let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let mut key = key; let mut sep = sep; let mut ty = ty;
+            #[allow(irrefutable_let_patterns)] let Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } = std::mem::replace(pattern, Pattern::Cut) else { unreachable!("the pattern matched it") }; let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let mut key = key; let mut sep = sep; let mut ty = ty;
             grammar_packages_type(&mut ty, words, &mut &mut *intern, walk);
             grammar_packages_pattern(&mut key.node, words, &mut &mut *intern, walk);
             grammar_packages_pattern(&mut sep.node, words, &mut &mut *intern, walk);
@@ -350,7 +350,7 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
         },
         Expr::Path(segments, _) => { grammar_packages_path(&mut *segments, words, &mut &mut *intern, walk); },
         Expr::StructLit { .. } => {
-            let Expr::StructLit { name, fields, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let mut fields = fields;
+            #[allow(irrefutable_let_patterns)] let Expr::StructLit { name, fields, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let mut fields = fields;
             grammar_packages_fields(&mut fields, words, &mut &mut *intern, walk);
             let named = grammar_packages_symbol(name, words, &mut &mut *intern, walk);
             *expr = Expr::StructLit { name: named, fields, id };

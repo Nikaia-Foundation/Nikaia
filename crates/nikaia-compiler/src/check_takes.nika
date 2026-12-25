@@ -52,6 +52,7 @@ impl CheckState {
 			to: to.clone(),
 			binding: binding,
 			copy_at: -1,
+			node: -1,
 		}
 	}
 
@@ -250,6 +251,33 @@ impl CheckState {
 	/// (`NK2108`). Not inside a lambda: its `return` leaves the lambda, and what
 	/// it calls is the lambda's.
 	fn a_way_out(ref mut self, how: String, word: String, span: ref Span) sync {
+		self.a_way_out_at(how, word, span, span.start as i64)
+	}
+
+	/// **A `return` leaves once its value is there** (#5075): of a `match`, an
+	/// `if` or a block, where that ends, after what its arms assign.
+	fn a_return_out(ref mut self, world: ref CheckWorld, value: ref Expr?, span: ref Span) sync {
+		let mut at = span.start as i64
+		if value != null {
+			let given = value ?? return
+			if is_a_choice(given) || check_arm_leaves_a_block(given) {
+				let stands = world.here.spans.get(id_of(given))
+				if stands != null {
+					at = (stands?.end ?? 0) as i64 - 1
+				}
+			}
+		}
+		self.a_way_out_at("return", "", span, at)
+	}
+
+	/// A way out that leaves at `leaves`.
+	fn a_way_out_at(
+		ref mut self,
+		how: String,
+		word: String,
+		span: ref Span,
+		leaves: i64,
+	) sync {
 		for around in self.repeats {
 			if around.what == "lambda" {
 				return
@@ -270,7 +298,7 @@ impl CheckState {
 		self.ways_out.push(CheckWayOut {
 			how: how.clone(),
 			word: word.clone(),
-			at: span.start as i64,
+			at: leaves,
 			seq: self.read_seq,
 			choices: self.branch.clone(),
 			span: span.clone(),
@@ -830,7 +858,8 @@ impl CheckState {
 				self.a_part_of_a_loan_handed_over(path, root, ty, to, span)
 				return
 			}
-		let taken = self.taken(path.clone(), ty.clone(), seq, to, span)
+		let mut taken = self.taken(path.clone(), ty.clone(), seq, to, span)
+		taken.node = node
 		self.handed.push(taken)
 		if stand_in != null {
 			self.facts.taken_parts.insert(node, (stand_in ?? "").clone())
@@ -1062,6 +1091,7 @@ impl CheckState {
 			ends: -1,
 			from: -1,
 			choices: [],
+			whole: false,
 		})
 	}
 
@@ -1171,6 +1201,7 @@ impl CheckState {
 			to: "",
 			binding: read.binding,
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, node, "", false, false, taken)
 	}
@@ -1195,6 +1226,7 @@ impl CheckState {
 			to: "",
 			binding: read.binding,
 			copy_at: -1,
+			node: -1,
 		}
 		self.facts.texts_read_again.insert(node)
 		self.a_handle_pending(name, node, "", false, true, taken)
@@ -1220,6 +1252,7 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, node, name, false, false, taken)
 	}
@@ -1245,6 +1278,7 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, task, name, true, false, taken)
 	}
@@ -1264,6 +1298,7 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, lambda, name, true, true, taken)
 	}
@@ -1720,7 +1755,8 @@ impl CheckState {
 						&& give.at < position.0
 						&& ((give.binding == out.subject_binding
 							&& a_path_revives(give.path, out.subject))
-							|| (give.path == out.part
+							|| (!out.whole
+								&& a_path_revives(give.path, out.part)
 								&& (give.binding ?? -1) == out.binding)) {
 							held.push(give.choices.clone())
 						}
@@ -1887,7 +1923,14 @@ impl CheckState {
 			}
 			tail = " and move the call out from between"
 		}
-		let mut help: String = f"Assign `{subject}` (or the part) before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
+		// Where the arm works on the value taken out, a part assigned does not
+		// reach the place: only the whole gives it back.
+		let part_assigned = out.whole
+			&& self.gives.iter().any(fn(give) {
+				(give.binding ?? -1) == out.binding && a_path_revives(give.path, out.part)
+			})
+		let back = if part_assigned { "" } else { " (or the part)" }
+		let mut help: String = f"Assign `{subject}`{back} before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
 		if of_self {
 			let back = if subject == "self" { part.clone() } else { f"`{subject}`" }
 			help = f"Assign {back} before the method is left{tail}, or take `keep self` and hand the value back."

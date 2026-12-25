@@ -690,6 +690,18 @@ impl EmitState {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }
+        let taken: Option<String> = if flow.in_a_place { None } else {
+            match self.facts.taken_parts.get(&at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        };
+        if taken.is_some() {
+            let written = self.emit_expr_read_name(world, name, node);
+            let stand_in = nikaia_std::index::or(taken, || "".into());
+            out.push(&if stand_in == "" { format!("std::mem::take(&mut *{})", written) } else { format!("std::mem::replace(&mut *{}, {})", written, stand_in) });
+            return Ok(());
+        }
         if self.facts.view_derefs.contains(&at) && !self.facts.reborrowed_args.contains(&at) {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());

@@ -1,0 +1,28 @@
+/// **A part assigned on one branch only, or handed back once it was
+/// assigned, is still out** (NK2108, Part I 6.5, #5075).
+enum Kind { Text(Vec[i64]), None }
+fn f(mut k: Kind, c: bool) -> i64 {
+	match k {
+		Kind::Text(list) => {
+			let mine = list
+			if c { list = [1] }
+			return mine.len()
+		},
+		Kind::None => return 0,
+	}
+}
+
+fn g(mut k: Kind) -> Vec[i64] {
+	match k {
+		Kind::Text(list) => {
+			list = [1]
+			return list
+		},
+		Kind::None => return [],
+	}
+}
+
+fn main() throws {
+	let mut k = Kind::Text([3])
+	println(f"{f(k, true)} {g(k).len()}")
+}

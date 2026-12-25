@@ -3727,6 +3727,13 @@ fn check_core_stmt_assign[H: CheckHost](
 			into = unviewed_type(into)
 		}
 	}
+	// **So is a part an arm bound where it is** (Part I 6.5, #5075): below it
+	// is the `&mut` of the part.
+	let part = state.a_part_bound_in_place(target)
+	if part >= 0 {
+		state.facts.view_derefs.insert(node_key(target))
+		state.flow.parts_assigned.push((node_key(target), part))
+	}
 	check_narrow_written_through(state, target)
 	// **A map's slot holds its `V`**, though its index reads a `V?` (D1);
 	// an element of a `Vec[T?]` holds the `T?` it reads (#1296).
@@ -5652,7 +5659,7 @@ fn check_core_stmt_return[H: CheckHost](
 		state.place_clones_handed_back(world, returned)
 		state.a_held_cleanup_returned(world, returned)
 	}
-	state.a_way_out("return", "", span)
+	state.a_return_out(world, value, span)
 	return Ty::Unknown
 }
 
