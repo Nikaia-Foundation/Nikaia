@@ -1121,6 +1121,21 @@ export async function open(where, team = false) {
     panel();
     wanted = true;
   }, { signal });
+  $("whole").hidden = team;
+  // From the source to the running program in a few minutes: the scenes at
+  // their own pace, the walks between them in time lapse.
+  $("whole").addEventListener("click", () => {
+    if (aside) gather(false);
+    stopFollowing();
+    names();
+    enter(0);
+    hurry(true);
+    seek(0);
+    if (!playing) toggle();
+    label();
+    panel();
+    wanted = true;
+  }, { signal });
   if (!team) enter(0);
   seek(0);
   shared.since.value.setScalar(9);

@@ -573,6 +573,6 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
       canvas().style.opacity = "";
     },
   };
-  const canvas = () => limbs.canvas(), wider = () => Math.max(1, Math.min(1.5, 0.95 / limbs.aspect()));
+  const canvas = () => limbs.canvas(), wider = () => Math.max(1, Math.min(2.1, 1.2 / limbs.aspect()));
   return story;
 }
