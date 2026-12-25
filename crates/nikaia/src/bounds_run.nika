@@ -800,7 +800,8 @@ fn bounds_asked_of(
 	ledgers: ref Vec[ref compiler::Ledger],
 	hashed: ref BoundsHashed?,
 ) -> BoundsAsked sync {
-	let read = BoundsHash::of(bounds_read(facts, ledgers))
+	// The facts the walks are handed, and no other (#4776).
+	let read = BoundsHash::of(compiler::bp_facts_text(facts, bounds_twins_alike(ledgers)))
 	let mut layers: Vec[BoundsHash] = []
 	// **The ledgers before the last read as one** (#4174): a unit's
 	// published contracts before the package's ledger ask what the
@@ -913,35 +914,6 @@ fn bounds_twins_alike(ledgers: ref Vec[ref compiler::Ledger]) -> bool sync {
 	}
 	return agree
 		&& ledgers.iter().rev().skip(1).all(fn(ledger) { !compiler::bm_names_text(ledger) })
-}
-
-/// What a walk reads of the checker's facts, as text.
-fn bounds_read(
-	facts: ref compiler::CheckFacts,
-	ledgers: ref Vec[ref compiler::Ledger],
-) -> String sync {
-	let mut out = f"(({facts.std_lengths:?}, {facts.sized_lengths:?}, {facts.char_codes:?}, ["
-	// **A `String` receiver asks as a `str` one where every ledger reads the
-	// two alike** (#3114): the ledger's check types a `String` parameter
-	// before `keeps` is inferred, a view there and owned in the lowering's.
-	let alike = bounds_twins_alike(ledgers)
-	let mut between = ""
-	for (at, ty) in facts.std_receivers {
-		if alike && ty == "String" {
-			out.push_str(f"{between}({at}, \"str\")")
-		} else {
-			out.push_str(f"{between}({at}, {ty:?})")
-		}
-		between = ", "
-	}
-	out.push_str(f"], {facts.simd_loads:?}, {facts.shifts:?}, {facts.divisions:?}, ")
-	out.push_str(f"{facts.arithmetic:?}, {facts.negations:?}, {facts.whole_fields:?}), (")
-	out.push_str(f"{facts.whole_types:?}, {facts.whole_loops:?}, {facts.whole_parts:?}, ")
-	out.push_str(f"{facts.whole_arms:?}, {facts.array_lengths:?}, ")
-	out.push_str(f"{compiler::bp_comptimes_read(facts.comptime_values):?}, ")
-	out.push_str(f"{facts.list_indices:?}, {facts.text_bytes:?}, {facts.text_scalars:?}, ")
-	out.push_str(f"{facts.summaries:?}, {facts.wide_calls:?}))")
-	return out
 }
 
 /// **What a proof of `parsed` reads**: the unit and the files beside it, by

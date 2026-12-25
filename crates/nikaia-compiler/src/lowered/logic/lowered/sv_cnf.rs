@@ -97,7 +97,7 @@ pub(crate) fn sv_cnf_euf(arena: &TermArena, facts: &[i64], goal: i64, reals: &co
     let mut real_cols: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
     while c < columns {
-        if t.real_names.contains(nikaia_std::index::as_text(&(*(&t.vars.names[nikaia_std::index::at(c as i64)])))) { real_cols.push(c); }
+        if t.real_names.contains(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&t.vars.names, (c as i64) as usize) }))) { real_cols.push(c); }
         c += 1;
     }
     Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols, xors: vec![], apps: query_apps }, names: t.vars.names, definition: t.definition })

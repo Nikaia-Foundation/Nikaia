@@ -130,7 +130,7 @@ pub trait ProjectMembersHost {
     fn shipped(&self) -> fs::Path;
 }
 
-pub(crate) fn project_members_official() -> Vec<(&'static str, &'static str)> { vec![("db", "0.1.0"), ("json", "0.1.0")] }
+pub(crate) fn project_members_official() -> Vec<(&'static str, &'static str)> { vec![("db", "0.1.0"), ("json", "0.1.0"), ("toml", "0.1.0")] }
 
 pub(crate) async fn project_members_taken_in<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, host: &H) -> Vec<(String, fs::Path)> {
     let src = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src")));

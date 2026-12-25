@@ -1,0 +1,79 @@
+// A function with a type in its parameter list and a value of it (ADR-type-kinds-v1
+// D1, D10, #4619) hands on each field with its type, `value(f.ty, f.of(v))`, and
+// each part with the one its arm binds: a field is lent where it stands, text
+// inside a list, an option or a map is taken as the view or the own text it
+// is, and an argument beside, a `bool` or a `mut` text, goes as in any call.
+use std::collections
+struct Dep { path: String, opt: String?, }
+struct Doc {
+	name: String,
+	n: i64,
+	tags: Vec[String],
+	dep: Vec[Dep],
+	m: collections::BTreeMap[String, i64],
+	on: bool,
+	d: Dep?,
+	e: Dep?,
+}
+
+fn value[T](T, v: T) -> String {
+	return match T::kind {
+		Text => f"\"{v}\"",
+		I64 => f"{v}",
+		Bool => f"{v}",
+		Maybe(A) => match v { null => "", x => value(A, x) },
+		List(A) => {
+			let mut parts: Vec[String] = []
+			for x in v { parts.push(value(A, x)) }
+			f"[{parts.join(", ")}]"
+		},
+		Map(K, V) => {
+			let mut parts: Vec[String] = []
+			for (k, x) in v { parts.push(f"{k} = {value(V, x)}") }
+			f"<{parts.join(", ")}>"
+		},
+		Struct(s) => {
+			let mut parts: Vec[String] = []
+			for f in s::fields { parts.push(f"{f.name} = {value(f.ty, f.of(v))}") }
+			f"({parts.join(", ")})"
+		},
+		else => "?",
+	}
+}
+fn write[T: Struct](v: T) -> String { return value(T, v) }
+
+fn into[T](T, deep: bool, v: T, mut out: String) {
+	match T::kind {
+		Struct(s) => {
+			for f in s::fields {
+				into(f.ty, true, f.of(v), out)
+			}
+		},
+		else => {
+			if deep {
+				out.push_str(f"{T::name};")
+			}
+		},
+	}
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	m.insert("a", 1)
+	let d = Doc {
+		name: "x",
+		n: 3,
+		tags: ["p", "q"],
+		dep: [Dep { path: "z", opt: null }],
+		m: m,
+		on: true,
+		d: null,
+		e: Dep { path: "w", opt: "o" },
+	}
+	println(write(d))
+	let mut out = String()
+	into(Doc, false, d, out)
+	println(out)
+	let own = f"{1 + 1}"
+	println(write(Dep { path: own.clone(), opt: own }))
+}

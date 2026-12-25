@@ -1,0 +1,87 @@
+// A field written past an element of a list, `h.walks[i].at = -9`, is
+// written where no walk asks for the rules of its type: they are not taken
+// as holding. The rule `at` lies between nothing and the list's end was found
+// from the methods of `Walk` alone, and the program read outside the list.
+
+struct Walk { at: i64, xs: Vec[i64] }
+
+impl Walk {
+	fn made(xs: Vec[i64]) -> Walk { Walk { at: 0, xs: xs } }
+
+	fn step(ref mut self) {
+		if self.at < self.xs.len() { self.at += 1 }
+	}
+
+	fn read(ref self) -> i64 {
+		if self.at >= self.xs.len() { return 0 }
+		return self.xs[self.at]
+	}
+}
+
+// Written in a row, by a method of the type that holds the list.
+struct Row { at: i64, xs: Vec[i64] }
+
+impl Row {
+	fn read(ref self) -> i64 {
+		if self.at >= self.xs.len() { return 0 }
+		return self.xs[self.at]
+	}
+}
+
+// Taken from in a list of a list: the element's own list grows shorter.
+struct Two { on: Vec[i64], of: Vec[i64] }
+
+impl Two {
+	fn add(ref mut self, x: i64) {
+		self.on.push(x)
+		self.of.push(x)
+	}
+
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.on.len() { return 0 }
+		return self.of[i]
+	}
+}
+
+// Nothing writes `Kept` past an element: its rule holds. `at` of another
+// type is no write of it.
+struct Kept { at: i64, xs: Vec[i64] }
+
+impl Kept {
+	fn step(ref mut self) {
+		if self.at < self.xs.len() { self.at += 1 }
+	}
+
+	fn read(ref self) -> i64 {
+		if self.at >= self.xs.len() { return 0 }
+		return self.xs[self.at]
+	}
+}
+
+struct Held { walks: Vec[Walk], rows: Vec[Row], twos: Vec[Two] }
+
+impl Held {
+	fn back(ref mut self, i: i64) { self.rows[i].at -= 9 }
+}
+
+fn off(mut h: Held, i: i64) { h.walks[i].at = -9 }
+
+fn less(mut h: Held) { h.twos[0].of.clear() }
+
+fn main() throws {
+	let mut kept = Kept { at: 0, xs: [1, 2] }
+	kept.step()
+	println(kept.read())
+	let mut w = Walk::made([1, 2])
+	w.step()
+	println(w.read())
+	let mut two = Two { on: [], of: [] }
+	two.add(5)
+	println(two.read(0))
+	let mut h = Held { walks: [Walk::made([1])], rows: [Row { at: 0, xs: [3] }], twos: [two] }
+	println(h.rows[0].read())
+	h.back(0)
+	less(h)
+	off(h, 0)
+	println(h.walks[0].read())
+}

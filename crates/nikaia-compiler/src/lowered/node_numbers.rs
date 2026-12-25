@@ -74,6 +74,24 @@ pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct NodeNumbersItemAgain {
+    pub item: Item,
+    pub pairs: Vec<(u32, u32)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NodeNumbersItemAgain {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.pairs)
+    }
+}
+
+pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
+    let mut st = NodeNumbersState { next: 0, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
+    let numbered = numbers_item(item, &mut st);
+    NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
+}
+
 pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node_id::NodeId {
     if st.again {
         let made = node_id::NodeId::fresh();

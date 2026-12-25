@@ -52,7 +52,7 @@ pub fn grammar_packages_taken(items: &[Spanned<Item>], wanted: &collections::BTr
             Item::Import { .. } => { out.push(item.clone()); },
             Item::Grammar(def) => {
                 let called = format!("{}", words.resolve(def.name));
-                if !def.public || !wanted.contains(nikaia_std::index::as_text(&called)) { continue; }
+                if !wanted.contains(nikaia_std::index::as_text(&called)) { continue; }
                 let mut copy = grammar_types_offered_only(def, words);
                 copy.name = intern(&grammar_packages_copied(package, &called));
                 copy.public = false;

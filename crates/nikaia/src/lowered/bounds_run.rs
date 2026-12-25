@@ -502,7 +502,7 @@ pub(crate) fn bounds_function_hash(key: &str, c: &compiler::FnContract) -> Bound
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn bounds_asked_of(facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger], hashed: Option<&BoundsHashed>) -> BoundsAsked {
-    let read = BoundsHash::of(&bounds_read(facts, ledgers));
+    let read = BoundsHash::of(&compiler::bp_facts_text(facts, bounds_twins_alike(ledgers)));
     let mut layers: Vec<BoundsHash> = vec![];
     if ledgers.len() > 1 { layers.push(bounds_layers_hash(ledgers, unsafe { nikaia_std::proven::sub::<i64>(ledgers.len() as i64, 1) }, hashed)); }
     match ledgers.last() {
@@ -587,27 +587,6 @@ pub(crate) fn bounds_twins_alike(ledgers: &[&compiler::Ledger]) -> bool {
         Some(std) => std.twins_agree,
     };
     agree && ledgers.iter().rev().skip(1).all(|ledger| { !compiler::bm_names_text(ledger) })
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn bounds_read(facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> String {
-    let mut out = format!("(({:?}, {:?}, {:?}, [", facts.std_lengths, facts.sized_lengths, facts.char_codes);
-    let alike = bounds_twins_alike(ledgers);
-    let mut between = "";
-    for (at, ty) in facts.std_receivers.iter() {
-        let at = *at;
-        if alike && ty == "String" { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}({}, \"str\")", between, at)); }; } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}({}, {:?})", between, at, ty)); }; }
-        between = ", ";
-    }
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("], {:?}, {:?}, {:?}, ", facts.simd_loads, facts.shifts, facts.divisions)); };
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{:?}, {:?}, {:?}), (", facts.arithmetic, facts.negations, facts.whole_fields)); };
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{:?}, {:?}, {:?}, ", facts.whole_types, facts.whole_loops, facts.whole_parts)); };
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{:?}, {:?}, ", facts.whole_arms, facts.array_lengths)); };
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{:?}, ", compiler::bp_comptimes_read(&facts.comptime_values))); };
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{:?}, {:?}, {:?}, ", facts.list_indices, facts.text_bytes, facts.text_scalars)); };
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{:?}, {:?}))", facts.summaries, facts.wide_calls)); };
-    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

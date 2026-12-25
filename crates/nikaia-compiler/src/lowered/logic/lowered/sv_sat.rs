@@ -733,7 +733,7 @@ impl SvSat {
         let id = self.book.log.learn(learned.lits.copy_owned(), learned.hints);
         self.stats.learned += 1;
         if learned.lits.len() == 1 { self.assign_unit(*unsafe { nikaia_std::proven::read(&learned.lits, (0) as usize) }, id); } else {
-            let first = *(&learned.lits[0]);
+            let first = *unsafe { nikaia_std::proven::read(&learned.lits, (0) as usize) };
             let c = self.attach(&learned.lits, id, learned.glue, true);
             self.assign(first, c as i64);
         }
