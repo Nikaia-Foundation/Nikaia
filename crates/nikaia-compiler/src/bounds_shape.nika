@@ -783,9 +783,15 @@ fn look_statement_here(
 				seen.binding = "other"
 				bind_name(words.resolve(name), seen)
 			},
-			Stmt::For { bindings, .. } => {
+			Stmt::For { bindings, handler, caught, .. } => {
 				seen.binding = "loop counter"
 				bind_all(bindings, words, seen)
+				if handler != null {
+					// As a `catch` names the failure.
+					seen.binding = "pattern binding"
+					bind_name("error", seen)
+					bind_all(caught_names(caught), words, seen)
+				}
 			},
 			else => {},
 		},
@@ -923,9 +929,12 @@ fn look_statement(
 ) {
 	look_statement_here(stmt, look, words, seen)
 	match stmt {
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			look_expr(iter, look, deferred, around, words, seen)
 			look_block(body, look, deferred, around, words, seen)
+			if handler != null {
+				look_block(handler ?? return, look, deferred, around, words, seen)
+			}
 		},
 		Stmt::While { cond, body } => {
 			look_expr(cond, look, deferred, around, words, seen)

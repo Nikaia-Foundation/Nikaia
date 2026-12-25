@@ -72,6 +72,10 @@ pub struct ProverWalk {
 	/// statement started with says nothing of the read
 	/// (`prover_reshaped_reads`).
 	pub reshaped: collections::BTreeSet[i64],
+	/// **What the bounds walk found of each function's result** (#4841,
+	/// ADR-prover-found-facts-v1 D8): its relations to the parameters, by the
+	/// ledger's key; empty until a claim is left open without them.
+	pub related: collections::BTreeMap[String, Vec[PostClaim]],
 }
 
 /// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
@@ -1496,13 +1500,24 @@ fn prover_stmt(
 			}
 			false
 		},
-		Stmt::For { bindings, mutable, iter, body, .. } => {
+		Stmt::For { bindings, mutable, iter, body, handler, caught, .. } => {
+			// **What a turn or the `catch` at the loop's end changes**
+			// (ADR-loop-failure-v2 D8): by `continue` the handler ends at a
+			// head too.
+			let mut either = Block { stmts: [] }
+			if handler != null {
+				either.stmts.extend(body.stmts.clone())
+				either.stmts.extend(handler?.stmts?.clone() ?? [])
+			}
 			prover_for(
 				walk,
 				bindings,
 				mutable,
 				iter,
 				body,
+				if handler == null { body } else { either },
+				handler,
+				if caught == null { "error" } else { words.resolve(caught ?? return false) },
 				span,
 				scope,
 				at,
@@ -2925,6 +2940,16 @@ fn prover_let(
 					if target != null {
 						let bound = words.resolve(names[0]).clone()
 						called_whole = target?.whole_result ?? false
+						called_facts = prover_related_of(
+							walk,
+							c,
+							args,
+							config,
+							bound,
+							scope,
+							program,
+							words,
+						)
 						called_summed = prover_summed(
 							walk,
 							c,
@@ -3705,8 +3730,21 @@ fn prover_call_results(
 			}
 			let name = call_result_name(expr)
 			scope.rebind(walk.arena, name)
+			let facts = prover_related_of(
+				walk,
+				callee,
+				args,
+				config,
+				name,
+				scope,
+				program,
+				words,
+			)
 			scope.ints.insert(name.clone())
 			scope.loose.insert(name.clone())
+			for fact in facts {
+				scope.facts.push(fact)
+			}
 			let alts = prover_summed(
 				walk,
 				callee,
@@ -4401,6 +4439,9 @@ fn prover_for(
 	mutable: bool,
 	iter: ref Expr,
 	body: ref Block,
+	either: ref Block,
+	handler: ref Block?,
+	error: String,
 	span: Span,
 	mut scope: ProverScope,
 	at: ref ProverWhere,
@@ -4437,11 +4478,11 @@ fn prover_for(
 	)
 	let tainted = from_outside(iter, scope.tainted, words, library, walk.state, holes_of)
 	// What a turn changes is unknown at its head and past the loop.
-	let mut changed = assigned_in(body, words)
-	let moved = prover_paths_moved(walk, body, scope, program, words)
+	let mut changed = assigned_in(either, words)
+	let moved = prover_paths_moved(walk, either, scope, program, words)
 	changed.extend(moved.clone())
-	prover_lengths_changed(changed, body, scope, walk.state.readers, words)
-	prover_loop_elements(walk, body, bindings, scope, program, words)
+	prover_lengths_changed(changed, either, scope, walk.state.readers, words)
+	prover_loop_elements(walk, either, bindings, scope, program, words)
 	let mut state: Vec[String] = []
 	let mut records: Vec[LoopRecord] = []
 	if bindings.len() == 1 {
@@ -4576,7 +4617,7 @@ fn prover_for(
 			},
 		}
 	}
-	let kept_bits = prover_loop_bits(walk, scope, changed, body, words)
+	let kept_bits = prover_loop_bits(walk, scope, changed, either, words)
 	let chained = prover_chained_loops(scope, changed, records, span.start as i64)
 	let chained_history = prover_chained_history(
 		walk.arena,
@@ -4585,10 +4626,10 @@ fn prover_for(
 		chained,
 		span.start as i64,
 	)
-	let rules = prover_loop_rules(walk, null, body, scope, changed, program, words, ask)
+	let rules = prover_loop_rules(walk, null, either, scope, changed, program, words, ask)
 	let mut inner = scope.clone()
 	for n in changed {
-		if prover_loop_keeps(n, changed, body, scope, words) {
+		if prover_loop_keeps(n, changed, either, scope, words) {
 			continue
 		}
 		// **A followed whole number the loop changes stays one, loose**
@@ -4853,6 +4894,31 @@ fn prover_for(
 		}
 	}
 	scope.path = null
+	// **The handler runs at a head whose step failed**, with what the loop
+	// leaves known there and no binding.
+	if handler != null {
+		let mut failed = scope.clone()
+		failed.rebind(walk.arena, error)
+		failed.exact = false
+		scope.exact = false
+		prover_block(
+			walk,
+			handler ?? return,
+			failed,
+			nested,
+			program,
+			words,
+			own,
+			library,
+			ask,
+			model,
+			escape,
+			holes_of,
+			unaliased,
+			written_of,
+			condition,
+		)
+	}
 	if leaves_block(
 		body,
 		fn(e) { prover_throws(e, at, program, words, own, library, unaliased) },
@@ -15272,7 +15338,7 @@ fn prover_postconditions_of(
 	if posts != null {
 		let function = free_function(program, words, callee) ?? return []
 		let all = arguments_in_order(function, args, config, words)
-		return postconditions_for(
+		let mut out = postconditions_for(
 			walk.arena,
 			posts ?? [],
 			function.params,
@@ -15282,6 +15348,11 @@ fn prover_postconditions_of(
 			words,
 			walk.state.pinned,
 		)
+		out.extend(prover_related_of(walk, callee, args, config, bound, scope, program, words))
+		return out
+	}
+	if walk.related.contains_key(callee) {
+		return prover_related_of(walk, callee, args, config, bound, scope, program, words)
 	}
 	let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return []
 	return postconditions_for(
@@ -15289,6 +15360,35 @@ fn prover_postconditions_of(
 		foreign.ensures,
 		foreign.params,
 		args,
+		bound,
+		scope,
+		words,
+		walk.state.pinned,
+	)
+}
+
+/// **What the bounds walk found of a call's result** (#4841,
+/// ADR-prover-found-facts-v1 D8), of the name it is bound to: each relation of
+/// this file's function or method with the call's arguments in place of its
+/// parameters.
+fn prover_related_of(
+	mut walk: ProverWalk,
+	callee: String,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	bound: String,
+	scope: ref ProverScope,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[i64] {
+	let posts = walk.related.get(callee)?.clone() ?? return []
+	let function = prover_summed_function(program, words, callee) ?? return []
+	let all = arguments_in_order(function, args, config, words)
+	return postconditions_for(
+		walk.arena,
+		posts,
+		function.params,
+		all,
 		bound,
 		scope,
 		words,

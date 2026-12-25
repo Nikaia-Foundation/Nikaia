@@ -168,6 +168,10 @@ struct DerivedScan {
 	/// Of each function another file calls, what every call there proved
 	/// (`DerivedFunction.across`).
 	taken: collections::BTreeMap[String, Vec[String]],
+	/// The types that reach themselves, and the numbers a claim on a
+	/// parameter's height is offered with (ADR-recursion-depth-v1 D3).
+	tall: TallTypes,
+	limits: Vec[i64],
 }
 
 /// The most claims one function is asked about at each call.
@@ -183,6 +187,8 @@ fn derived_scan() -> DerivedScan {
 		reads: collections::BTreeMap(),
 		beside: collections::BTreeSet(),
 		taken: collections::BTreeMap(),
+		tall: no_tall_types(),
+		limits: [],
 	}
 }
 
@@ -312,6 +318,8 @@ fn derived_of(
 		everywhere.values.insert(name.clone())
 	}
 	everywhere.taken = taken.clone()
+	everywhere.tall = tall_types(program, words)
+	everywhere.limits = tall_limits(program, everywhere.tall, words)
 	everywhere.reads = derived_guards(program, words)
 	let steps = derived_step_functions(program, words)
 	// The free functions whose every call the derivation sees, which a count
@@ -688,6 +696,9 @@ fn derived_candidate(
 			// counted callees first, or here where a cycle leaves it uncounted.
 			let counted = counts[text]?.clone() ?? derived_counted_of(args, body, counts, words)
 			let mut claims = derived_claims(args, body, method, steps, counted, words)
+			for claim in derived_heights(args, body, everywhere.tall, everywhere.limits, words) {
+				claims.push(claim)
+			}
 			// **A read of an element its callers compare** (ADR-prover-array-terms-v1 D7).
 			let reads = everywhere.reads[text]?.clone() ?? []
 			for claim in derived_read_claims(args, body, method, reads, words) {
@@ -3160,8 +3171,11 @@ fn derived_element_lets(
 			},
 			// `for atom in s` binds `atom` to each value read out of `s`, as
 			// `let atom = s[k]` does (#3910).
-			Stmt::For { bindings, mutable, mut_names, iter, body: inner, .. } => {
+			Stmt::For { bindings, mutable, mut_names, iter, body: inner, handler, .. } => {
 				derived_element_lets(inner, words, read, bound)
+				if handler != null {
+					derived_element_lets(handler ?? continue, words, read, bound)
+				}
 				if bindings.len() != 1 || mutable || mut_names.contains(true) {
 					continue
 				}
@@ -3356,7 +3370,9 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		return f"{grown} <= {claim.right}.capacity()"
 	}
 	// A read of an element (ADR-prover-array-terms-v1 D7): `self.ys[v]`.
-	let named = if claim.at != "" { f"{claim.left}[{claim.at}]" } else { claim.left.clone() }
+	let named = if claim.at != "" { f"{claim.left}[{claim.at}]" } else {
+		claim.left.strip_suffix("()")?.clone() ?? claim.left.clone()
+	}
 	if claim.apart {
 		return f"{named} != {claim.fixed ?? 0}"
 	}
@@ -3403,7 +3419,14 @@ fn derived_rows(around: ref Around) -> Vec[String] {
 		let held = around.derived.entry[function.key] ?? continue
 		let mut claims: Vec[String] = []
 		for claim in held {
-			claims.push(derived_written(claim))
+			// Of a height the least bound that holds, not each one offered.
+			let weaker = claim.left.ends_with(".height()")
+				&& held.iter().any(fn(other) {
+					other.left == claim.left && (other.fixed ?? 0) < (claim.fixed ?? 0)
+				})
+			if !weaker {
+				claims.push(derived_written(claim))
+			}
 		}
 		let mut sites: Vec[String] = []
 		for site in function.sites {
@@ -3505,9 +3528,12 @@ fn derived_statement(
 			derived_expr(target, at, words, scan)
 			derived_expr(value, at, words, scan)
 		},
-		Stmt::For { bindings, iter, body, .. } => {
+		Stmt::For { bindings, iter, body, handler, caught, .. } => {
 			derived_expr(iter, at, words, scan)
 			derived_bound_block(body, bindings, words, scan)
+			if handler != null {
+				derived_bound_block(handler ?? return, caught_names(caught), words, scan)
+			}
 		},
 		Stmt::While { cond, body } => {
 			derived_expr(cond, at, words, scan)

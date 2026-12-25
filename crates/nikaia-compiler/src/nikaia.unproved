@@ -2,8 +2,8 @@
 # ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
-index 973
-overflow 979
+index 972
+overflow 968
 division 3
 pub-field 0
 file bounds_body.nika 0 13 0 0
@@ -15,7 +15,7 @@ file bounds_reasons.nika 0 1 0 0
 file bounds_report.nika 1 3 0 0
 file bounds_rules.nika 9 16 0 0
 file bounds_shape.nika 0 1 0 0
-file bounds_walk.nika 108 135 2 0
+file bounds_walk.nika 107 132 2 0
 file buffers.nika 2 1 0 0
 file build_eval.nika 11 0 0 0
 file cexport.nika 31 0 0 0
@@ -38,7 +38,7 @@ file check_consts.nika 1 0 0 0
 file check_copies.nika 0 6 1 0
 file check_core_args.nika 14 4 0 0
 file check_core_call.nika 1 0 0 0
-file check_core_call_on.nika 1 4 0 0
+file check_core_call_on.nika 1 2 0 0
 file check_core_comptime.nika 3 0 0 0
 file check_core_expr.nika 4 7 0 0
 file check_core_flow.nika 12 6 0 0
@@ -62,7 +62,6 @@ file check_literals.nika 0 1 0 0
 file check_may_fail.nika 1 0 0 0
 file check_name_in_text.nika 0 2 0 0
 file check_narrow.nika 6 2 0 0
-file check_notes.nika 0 1 0 0
 file check_numbers3.nika 1 0 0 0
 file check_numbers4.nika 5 7 0 0
 file check_overflow.nika 1 0 0 0
@@ -73,7 +72,7 @@ file check_reads.nika 1 1 0 0
 file check_references.nika 1 1 0 0
 file check_reports.nika 0 1 0 0
 file check_room_ahead.nika 2 1 0 0
-file check_simd.nika 0 9 0 0
+file check_simd.nika 0 8 0 0
 file check_state.nika 0 3 0 0
 file check_takes.nika 22 2 0 0
 file check_texts.nika 2 0 0 0
@@ -96,13 +95,12 @@ file emit_build.nika 1 0 0 0
 file emit_core_args.nika 11 10 0 0
 file emit_core_below.nika 3 3 0 0
 file emit_core_calls.nika 12 1 0 0
-file emit_core_flow.nika 1 7 0 0
+file emit_core_flow.nika 1 5 0 0
 file emit_core_leaves.nika 0 4 0 0
 file emit_core_match.nika 6 35 0 0
 file emit_core_places.nika 0 4 0 0
 file emit_core_reads.nika 2 14 0 0
 file emit_expr.nika 0 1 0 0
-file emit_exprs.nika 0 1 0 0
 file emit_function.nika 20 2 0 0
 file emit_function_body.nika 1 4 0 0
 file emit_grammar.nika 10 1 0 0

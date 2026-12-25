@@ -408,6 +408,11 @@ pub fn bounds_report_derived(derived: ref Vec[String], source: String) -> Vec[St
 		if parts.len() != 3 && parts.len() != 4 {
 			continue
 		}
+		// What a callee is found to hand back rests on no caller.
+		if parts.len() == 3 && parts[2] == "found" {
+			out.push(f"{parts[0]}: {parts[1]}")
+			continue
+		}
 		let mut lines: Vec[String] = []
 		for byte in parts[2].split(" ") {
 			if byte != "" {

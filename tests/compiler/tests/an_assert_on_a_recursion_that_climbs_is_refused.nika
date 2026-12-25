@@ -1,0 +1,22 @@
+// A relation that does not hold proves no `assert` (#4841, ADR-prover-found-facts-v1 D8)
+fn climbs(depth: i64) -> i64 {
+	if depth <= 0 {
+		return 0
+	}
+	let below = climbs(depth - 1)
+	return below + 2
+}
+
+fn asked(xs: ref Vec[i64], at: i64) -> i64 {
+	let d = xs[at]
+	if d < 0 || d > 512 {
+		return 0
+	}
+	let high = climbs(d)
+	assert(high <= d)
+	return high
+}
+
+fn main() throws {
+	println(asked([1, 2, 3], 2))
+}
