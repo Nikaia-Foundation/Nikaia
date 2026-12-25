@@ -39,6 +39,11 @@ fn main() throws {
 	shown(process::command(nikaia, ["check", "warned.nika"]).dir(dir).run())
 	println("check --deny-warnings:")
 	shown(process::command(nikaia, ["check", "--deny-warnings", "warned.nika"]).dir(dir).run())
+	// A run whose program an earlier run built is checked again.
+	println("run, warnings allowed:")
+	shown(process::command(nikaia, ["run", "warned.nika"]).dir(dir).run())
+	println("run --deny-warnings after it:")
+	shown(process::command(nikaia, ["run", "--deny-warnings", "warned.nika"]).dir(dir).run())
 	fs::write("project/nikaia.toml", tmp, "[package]\nname = \"warned\"\nversion = \"0.1.0\"\n")
 	fs::write("project/src/main.nika", tmp, "fn main() {}\n")
 	fs::write("project/tests/warns.nika", tmp, warned)

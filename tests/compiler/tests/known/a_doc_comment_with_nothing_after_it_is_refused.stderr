@@ -1,0 +1,6 @@
+error: The file ended too early.
+  --> tests/a_doc_comment_with_nothing_after_it_is_refused.nika:3:1
+   |
+ 3 | 
+   | ^
+   |

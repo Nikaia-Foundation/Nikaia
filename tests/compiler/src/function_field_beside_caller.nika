@@ -1,0 +1,15 @@
+fn beside_grow(mut t: String) sync {
+	t.push_str("xyz")
+}
+
+/// Hands names bound to literals to function fields of structs another file
+/// declares: each is text of its own (#4963).
+pub fn function_field_beside() -> String throws {
+	let step = BesideStep { change: fn(mut t) { beside_grow(t) } }
+	let mut name = "ab"
+	step.change(name)
+	let holder = BesideHolder { held: 1, change: fn(mut t) { beside_grow(t) } }
+	let mut other = "cd"
+	holder.change(other)
+	return f"{name} {other} {holder.held}"
+}

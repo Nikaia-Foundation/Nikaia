@@ -200,6 +200,7 @@ pub(crate) fn check_crossings_step(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     };
     if timed_out.is_some() { return nikaia_std::index::or(timed_out, || CheckCrossingsPath::Left); }
     match stmt {
+        Stmt::Let { names, shape, value, .. } if check_core_stmt_ignores(world, names, shape) && check_crossings_is_name(world, name, value) => { return CheckCrossingsPath::Falls; },
         Stmt::Return(value) => { return check_crossings_returned(world, name, (value).as_ref()); },
         Stmt::Break | Stmt::Continue if !in_loop => { return CheckCrossingsPath::Left; },
         Stmt::Expr(e) => { return check_crossings_expr_path(world, name, e, in_loop); },

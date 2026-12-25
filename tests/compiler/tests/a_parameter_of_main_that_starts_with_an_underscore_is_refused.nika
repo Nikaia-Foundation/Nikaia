@@ -1,0 +1,12 @@
+// The names of `main`'s parameters are what the program's user sees, so one
+// that starts with `_` is `NK1431` (Part I 5.5), read or not: the option
+// `_stats` would be `---stats`. Another function's `_name` is a name like any
+// other (ADR-291 D6).
+fn twice(_n: int) -> int {
+	return _n * 2
+}
+
+fn main(_word: String?; _stats: bool = false) throws {
+	let _ = _word
+	println(twice(4))
+}

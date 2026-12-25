@@ -147,7 +147,11 @@ impl CheckState {
 		// **`NK2108`: a call that can fail stands between a part taken out of
 		// a `mut` parameter and its giving back.** Asked of the ledger's word,
 		// as everything here is; a callee nothing describes says nothing.
-		if contract.fails_with.len() > 0 {
+		// **A `@stream` entry's call only makes its walk** (#5147): what can
+		// fail is a step, which the loop or the method that walks it answers
+		// for (`fallible_step`, `a_walk_of_a_failing_sequence`).
+		let makes_a_walk = a_stream_entry(contract)
+		if contract.fails_with.len() > 0 && !makes_a_walk {
 			let word = type_last_segment(key)
 			self.a_way_out("fails", word, span)
 			self.a_failure_leaves()
@@ -168,6 +172,9 @@ impl CheckState {
 			if world.newly_throws.contains_key(key) {
 				let list = world.newly_throws.get(key) ?? return
 				self.newly_reaches_a_handler(key, list, span)
+			}
+			if makes_a_walk {
+				return
 			}
 			// **And the lambda this may be inside** (ADR-277 D7). A `catch`
 			// further in handles the failure before the lambda returns, so the

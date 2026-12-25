@@ -1,0 +1,61 @@
+// An option of `main` that nothing reads is a warning of the checker
+// (`NK1430`), so `nikaia check` shows it and `--deny-warnings` refuses it;
+// `let _ = stats` ignores it on purpose and leaves the flag `--stats` alone
+// (#4748).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn shown(name: String, out: ref process::Output) throws {
+	println(f"{name}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("NK1430")
+			|| line.contains("nused")
+			|| line.contains("help:")
+			|| line.contains("--stats")
+			|| line == "hi" {
+			println(f"  {line.trim()}")
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	fs::write(
+		"unread.nika",
+		tmp,
+		"fn main(stats: bool = false) throws {\n\tprintln(\"hi\")\n}\n",
+	)
+	fs::write(
+		"ignored.nika",
+		tmp,
+		"fn main(stats: bool = false) throws {\n\tlet _ = stats\n\tprintln(\"hi\")\n}\n",
+	)
+	for name in ["unread", "ignored"] {
+		let file = f"{name}.nika"
+		shown(f"check {name}", process::command(nikaia, ["check", file.clone()]).dir(dir).run())
+		shown(
+			f"check --deny-warnings {name}",
+			process::command(nikaia, ["check", "--deny-warnings", file.clone()]).dir(dir).run(),
+		)
+		shown(f"run {name}", process::command(nikaia, ["run", file.clone()]).dir(dir).run())
+		shown(
+			f"run --deny-warnings {name}",
+			process::command(nikaia, ["run", "--deny-warnings", file]).dir(dir).run(),
+		)
+	}
+	shown(
+		"ignored --help",
+		process::command(nikaia, ["run", "ignored.nika", "--", "--help"]).dir(dir).run(),
+	)
+}

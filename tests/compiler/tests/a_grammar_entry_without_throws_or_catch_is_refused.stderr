@@ -1,0 +1,18 @@
+error[NK2605]: This function can fail, because `Lines::all` can fail.
+   --> tests/a_grammar_entry_without_throws_or_catch_is_refused.nika:19:2
+    |
+ 19 | 	let found = Lines::all(text)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Lines::all` can fail with `ParseError`.
+    = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+    = help: Add `throws` to `parsed`, or handle it at the call: `… catch { … }`.
+error[NK2701]: This function can fail, because a turn of this loop can fail.
+   --> tests/a_grammar_entry_without_throws_or_catch_is_refused.nika:30:2
+    |
+ 30 | 	for size in Lines::sizes(text) {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A sequence of `i64` reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.
+    = help: Add `throws` to this function, or handle the failure inside the loop.
+2 places that can fail without saying so
