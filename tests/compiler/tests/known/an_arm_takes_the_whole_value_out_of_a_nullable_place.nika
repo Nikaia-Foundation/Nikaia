@@ -1,0 +1,28 @@
+// Known defect: an arm that takes the whole value out of a nullable `mut` parameter is an internal compiler error (#5075)
+fn returned(mut kind: Vec[i64]?) -> Vec[i64] {
+	match kind {
+		null => return [],
+		list => {
+			kind = null
+			return list
+		},
+	}
+}
+
+fn bound(mut kind: Vec[i64]?) -> Vec[i64] {
+	match kind {
+		null => return [],
+		list => {
+			let mine = list
+			kind = null
+			return mine
+		},
+	}
+}
+
+fn main() throws {
+	let mut k: Vec[i64]? = [7, 8]
+	println(f"{returned(k).len()} {returned(k).len()}")
+	k = [7, 8]
+	println(f"{bound(k).len()} {bound(k).len()}")
+}
