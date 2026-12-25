@@ -1,0 +1,10 @@
+1. **Most cost:** `nikaia fmt` reformatted parts of `parse_errors.nika` I had not touched (the bodies under multi-line conditions). I had to save my version, format HEAD's file in scratch, commit that alone, then put my change back. The build cycle itself was quick. I also lost one turn because `commit.nika` refused a report kept in `/tmp` (`Outside`).
+2. **Looked up:** where `unclosed_bracket` is defined (`parse_notes.nika`) and whether it returns -1 when nothing is open. The issue already gave the file, the function, the governing spec section and the expected help text.
+3. **Checks:** the five-probe matrix, `test --known --filter`, the fails-before run on `$NIKAIA_OLD`, `pre-push` twice (for the format commit and the fix) and the commit dry runs. Two idle `sleep 1` calls while waiting for the build were wasted.
+4. **Brief change:** say that a commit report must sit inside the repository (`docs/briefs/...`), because `commit.nika` refuses a scratch path.
+5. **Issue:** complete. It had the probe, the traced cause, the spec section and the known test. A nice extra would have been a note that the file was not in `fmt`'s style (`knowledge: Core | parse_errors.nika on 0bb9fec6 was not in fmt's style, so a first fmt rewrote unrelated multi-line-condition bodies`).
+6. `Fact: Core | scripts/commit.nika refuses a report path outside the repository (Error: Outside(...)), so write even a helper step's report under docs/briefs/.`
+   `Fact: Core | nikaia test --known --filter NAME moves only that known defect into tests/ and prints whether the issue may take Fixes #N.`
+   `Fact: Parse errors | a reading that proposes a rewrite checks it with parses_further(changed, at + len, stops_at) and returns null otherwise, so unusual shapes keep the plain message.`
+7. `Fact: Parse errors | specific readings of parse mistakes live in a_better_reading in crates/nikaia-compiler/src/parse_errors.nika; unclosed_bracket(before) >= 0 means the caret is inside a bracket (parse_notes.nika).`
+   `Fact: Parse errors | a change to parse_errors.nika adds lines to crates/nikaia-compiler/src/nikaia.proofs, which go into the same commit (2026-12-18, a182ef4c1).`
