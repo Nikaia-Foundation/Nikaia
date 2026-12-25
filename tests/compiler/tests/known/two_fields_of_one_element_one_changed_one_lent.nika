@@ -1,0 +1,202 @@
+// Known defect: Two fields of one element, one changed and one lent, are refused by rustc (#4926)
+//
+// `ps[i].a` and `ps[i].b` are two fields of one element, reached by one index
+// the call does not change: the element is borrowed once and its fields apart.
+
+struct C { n: i64, s: String }
+
+impl C {
+	fn take(ref mut self, o: ref C) {
+		self.n += o.n
+		self.s.push_str(o.s)
+	}
+
+	fn both(ref mut self, o: ref C, mut z: C) {
+		self.n += o.n
+		z.n += 100
+	}
+
+	fn many(ref mut self, o: ref C, count: i64, more: ref C) {
+		self.n += o.n * count + more.n
+	}
+}
+
+struct P { a: C, b: C, k: i64, z: C }
+
+struct N { a: M, b: M }
+
+struct M { n: i64 }
+
+impl M {
+	fn both(ref mut self, s: String, mut z: M) {
+		self.n += s.bytes.len()
+		z.n += 100
+	}
+
+	fn take(ref mut self, o: ref M) {
+		self.n += o.n
+	}
+}
+
+struct L { a: Vec[i64], b: Vec[i64], rows: Vec[Vec[i64]], k: i64 }
+
+struct W { x: M, s: String, z: M }
+
+fn worked(n: i64) -> W {
+	return W { x: M { n: n }, s: f"{n}", z: M { n: 0 } }
+}
+
+struct Q { ls: Vec[L] }
+
+impl Q {
+	fn grow(ref mut self, i: i64) {
+		self.ls[i].a.extend(self.ls[i].b[0..])
+	}
+}
+
+fn made(n: i64) -> P {
+	return P {
+		a: C { n: n, s: f"a{n}" },
+		b: C { n: n + 1, s: f"b{n}" },
+		k: n,
+		z: C { n: 0, s: f"z{n}" },
+	}
+}
+
+fn list() -> L {
+	return L { a: [1], b: [2, 3], rows: [[1], [2]], k: 1 }
+}
+
+fn add(mut x: C, y: ref C) {
+	x.n += y.n
+}
+
+fn dda(y: ref C, mut x: C) {
+	x.n += y.n
+}
+
+fn grown(mut q: Q, i: i64) {
+	q.ls[i].a.extend(q.ls[i].b.iter())
+}
+
+// A method changes one field and is lent the other.
+fn a_method_changes_one_field_and_is_lent_the_other() throws {
+	let mut ps: Vec[P] = [made(1), made(5)]
+	ps[0].a.take(ps[0].b)
+	println(f"{ps[0].a.n}")
+	println(f"{ps[0].a.s}")
+	let mut i = 0
+	while i < 2 {
+		ps[i].a.take(ps[i].b)
+		i += 1
+	}
+	println(f"{ps[0].a.n}")
+	println(f"{ps[1].a.n}")
+	println(f"{ps[1].a.s}")
+}
+
+// What copies by itself is read before the call, by any index.
+fn what_copies_by_itself_is_read_before_the_call_by_any_index() throws {
+	let mut ps: Vec[N] = [N { a: M { n: 1 }, b: M { n: 2 } }, N { a: M { n: 5 }, b: M { n: 6 } }]
+	let i = 0
+	let j = 1
+	ps[0].a.take(ps[0].b)
+	println(f"{ps[0].a.n}")
+	ps[i].a.take(ps[i].b)
+	ps[i].a.take(ps[j].b)
+	println(f"{ps[0].a.n}")
+}
+
+// A value read off the list stands beside them.
+fn a_value_read_off_the_list_stands_beside_them() throws {
+	let mut ps: Vec[P] = [made(1), made(5)]
+	let i = 0
+	let j = 1
+	ps[i].a.many(ps[i].b, ps[j].k, ps[i].b)
+	println(f"{ps[0].a.n}")
+	ps[i].a.many(ps[i].b, ps.len(), ps[i].b)
+	println(f"{ps[0].a.n}")
+}
+
+// A function changes one field and is lent the other.
+fn a_function_changes_one_field_and_is_lent_the_other() throws {
+	let mut ps: Vec[P] = [made(1), made(5)]
+	let i = 1
+	add(ps[i].a, ps[i].b)
+	println(f"{ps[1].a.n}")
+	dda(ps[i].b, ps[i].a)
+	println(f"{ps[1].a.n}")
+}
+
+// A cut, a walk and text.
+fn a_cut_a_walk_and_text() throws {
+	let mut ls: Vec[L] = [list(), list()]
+	let i = 1
+	ls[0].a.extend(ls[0].b[0..])
+	println(f"{ls[0].a:?}")
+	ls[i].a.extend(ls[i].b.iter())
+	ls[i].a.extend(ls[i].b.iter().map(fn(x) { x * 10 }))
+	println(f"{ls[1].a:?}")
+	let mut ps: Vec[P] = [made(1), made(5)]
+	ps[0].a.s.push_str(ps[0].b.s)
+	ps[0].a.s.push_str(ps[0].b.s.trim())
+	println(f"{ps[0].a.s}")
+	ps[i].a.take(if i == 0 { ps[i].a.clone() } else { ps[i].b.clone() })
+	println(f"{ps[1].a.s}")
+}
+
+// An element of a field, reached by a third.
+fn an_element_of_a_field_reached_by_a_third() throws {
+	let mut ls: Vec[L] = [list(), list()]
+	let i = 0
+	ls[i].rows[0].extend(ls[i].b[0..])
+	ls[i].rows[ls[i].k].extend(ls[i].b[0..])
+	println(f"{ls[0].rows:?}")
+}
+
+// In a method, in a parameter and in a list of lists.
+fn in_a_method_in_a_parameter_and_in_a_list_of_lists() throws {
+	let mut q = Q { ls: [list()] }
+	q.grow(0)
+	grown(q, 0)
+	println(f"{q.ls[0].a:?}")
+	let mut rows: Vec[Vec[L]] = [[list()], [list()]]
+	let i = 1
+	rows[i][0].a.extend(rows[i][0].b[0..])
+	println(f"{rows[1][0].a:?}")
+	println(f"{rows[0][0].a:?}")
+}
+
+// A `mut` argument is changed in place, one that copies by itself too.
+fn a_method_changes_two_fields_and_is_lent_a_third() throws {
+	let mut ps: Vec[P] = [made(1), made(5)]
+	let i = 1
+	ps[i].a.both(ps[i].b, ps[i].z)
+	println(f"{ps[1].a.n} {ps[1].z.n}")
+	let mut ws: Vec[W] = [worked(12), worked(3)]
+	ws[0].x.both(ws[0].s, ws[0].z)
+	println(f"{ws[0].x.n} {ws[0].z.n}")
+}
+
+fn a_lambda_and_a_branch_read_the_other_field() throws {
+	let mut ls: Vec[L] = [list(), list()]
+	let i = 0
+	ls[i].a.extend([2, 9])
+	ls[i].a.retain(fn(x) { x != ls[i].b[0] })
+	println(f"{ls[0].a:?}")
+	let mut ps: Vec[P] = [made(1), made(5)]
+	ps[i].a.take(if ps[i].k == 0 { ps[i].z } else { ps[i].b })
+	println(ps[0].a.s)
+}
+
+fn main() throws {
+	a_method_changes_two_fields_and_is_lent_a_third()
+	a_lambda_and_a_branch_read_the_other_field()
+	a_method_changes_one_field_and_is_lent_the_other()
+	what_copies_by_itself_is_read_before_the_call_by_any_index()
+	a_value_read_off_the_list_stands_beside_them()
+	a_function_changes_one_field_and_is_lent_the_other()
+	a_cut_a_walk_and_text()
+	an_element_of_a_field_reached_by_a_third()
+	in_a_method_in_a_parameter_and_in_a_list_of_lists()
+}

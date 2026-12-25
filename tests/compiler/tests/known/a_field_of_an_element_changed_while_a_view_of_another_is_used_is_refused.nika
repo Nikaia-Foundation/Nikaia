@@ -1,0 +1,72 @@
+// Known defect: Two fields of one element, one changed and one lent, are refused by rustc (#4926)
+//
+// A view of one field of an element borrows the whole list, so a later change of
+// another field is `NK2305` while the view is used, never an internal error
+// (#4926).
+
+struct C { n: i64, s: String }
+
+impl C {
+	fn take(ref mut self, o: ref C) {
+		self.n += o.n
+		self.s.push_str(o.s)
+	}
+}
+
+struct P { a: C, b: C }
+
+struct L { a: Vec[i64], b: Vec[i64] }
+
+fn made(n: i64) -> P {
+	return P { a: C { n: n, s: f"a{n}" }, b: C { n: n + 1, s: f"b{n}" } }
+}
+
+fn add(mut x: C, y: ref C) {
+	x.n += y.n
+}
+
+fn a_method(mut ps: Vec[P]) throws {
+	let c = ps[0].b
+	ps[0].a.s.push_str("x")
+	println(c.s)
+}
+
+fn an_assignment(mut ps: Vec[P]) throws {
+	let c = ps[0].b
+	ps[0].a.n = 7
+	println(c.s)
+}
+
+fn a_function(mut ps: Vec[P], other: ref C) throws {
+	let c = ps[0].b
+	add(ps[0].a, other)
+	println(c.s)
+}
+
+fn handed_on(mut ps: Vec[P]) {
+	let c = ps[0]
+	ps[0].a.take(c.b)
+}
+
+fn a_cut(mut ls: Vec[L]) throws {
+	let c = ls[0].b[0..]
+	ls[0].a.push(1)
+	println(f"{c.len()}")
+}
+
+fn a_loop(mut ls: Vec[L]) {
+	for x in ls[0].b {
+		ls[0].a.push(x)
+	}
+}
+
+fn main() throws {
+	let mut ps: Vec[P] = [made(1), made(5)]
+	let mut ls: Vec[L] = [L { a: [1], b: [2] }]
+	a_method(ps)
+	an_assignment(ps)
+	a_function(ps, made(3).a)
+	handed_on(ps)
+	a_cut(ls)
+	a_loop(ls)
+}

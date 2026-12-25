@@ -1,0 +1,49 @@
+error[NK2305]: `ps` is read here, but `take` changes it in the same call.
+   --> tests/two_fields_of_two_elements_one_changed_one_lent_is_refused.nika:30:2
+    |
+ 30 | 	ps[i].a.take(ps[j].b)
+    |  ^^ `take` changes `ps` and is handed a view into it
+    |
+    = note: `take` changes `ps`, which it is called on, for the whole call, so no argument it borrows reads `ps`.
+    = help: Hand `take` a copy of what it reads, with `.clone()`.
+error[NK2305]: `ps` is read here, but `take` changes it in the same call.
+   --> tests/two_fields_of_two_elements_one_changed_one_lent_is_refused.nika:34:2
+    |
+ 34 | 	ps[i + 1].a.take(ps[i + 1].b)
+    |  ^^ `take` changes `ps` and is handed a view into it
+    |
+    = note: `take` changes `ps`, which it is called on, for the whole call, so no argument it borrows reads `ps`.
+    = help: Hand `take` a copy of what it reads, with `.clone()`.
+error[NK2305]: `ps` is read here, but `take` changes it in the same call.
+   --> tests/two_fields_of_two_elements_one_changed_one_lent_is_refused.nika:38:2
+    |
+ 38 | 	ps[i].a.take(ps[i].a)
+    |  ^^ `take` changes `ps` and is handed a view into it
+    |
+    = note: `take` changes `ps`, which it is called on, for the whole call, so no argument it borrows reads `ps`.
+    = help: Hand `take` a copy of what it reads, with `.clone()`.
+error[NK2305]: `ps` is read here, but `add` changes it in the same call.
+   --> tests/two_fields_of_two_elements_one_changed_one_lent_is_refused.nika:42:6
+    |
+ 42 | 	add(ps[i].a, ps[j].b)
+    |      ^^ `ps` is handed to `add` to change, and read by a later argument
+    |
+    = note: A `mut` parameter lends `ps`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what you need into a name before the call, `let first = ps[0]`, and hand that.
+error[NK2305]: `ls` is read here, but `push_str` changes it in the same call.
+   --> tests/two_fields_of_two_elements_one_changed_one_lent_is_refused.nika:46:2
+    |
+ 46 | 	ls[i][0].a.s.push_str(ls[j][0].b.s.trim())
+    |  ^^ `push_str` changes `ls` and is handed a view into it
+    |
+    = note: `push_str` changes `ls`, which it is called on, for the whole call, so no argument it borrows reads `ls`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `ps` is read here, but `both` changes it in the same call.
+   --> tests/two_fields_of_two_elements_one_changed_one_lent_is_refused.nika:50:2
+    |
+ 50 | 	ps[i].a.both(ps[j].b)
+    |  ^^ `both` changes `ps` and is handed a view into it
+    |
+    = note: `both` changes `ps`, which it is called on, for the whole call, so no argument it borrows reads `ps`.
+    = help: Hand `both` a copy of what it reads, with `.clone()`.
+6 changes to data a view still to be used may point into
