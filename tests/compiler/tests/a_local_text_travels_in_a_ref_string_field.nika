@@ -1,0 +1,12 @@
+// A returned value whose `ref String` field views a local text (#4872).
+
+struct V { s: ref String }
+
+fn make() -> V {
+	let s = f"a{1}"
+	return V { s: s }
+}
+
+fn main() throws {
+	println(make().s)
+}

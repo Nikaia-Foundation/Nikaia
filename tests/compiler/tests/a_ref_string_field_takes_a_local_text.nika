@@ -1,0 +1,114 @@
+// #4872: a local text given to a field written `ref String` travels with the
+// returned value, as one given to a `String` field does (ADR-text-representation-v2
+// D2, ADR-tether-v1 D23).
+struct One { s: ref String }
+
+struct Two {
+	a: ref String,
+	b: ref String,
+}
+
+struct Maybe { t: ref String? }
+
+struct Row { name: String }
+
+fn shorthand(n: i64) -> One {
+	let s = f"s{n}"
+	return One { s }
+}
+
+fn literal() -> One {
+	return One { s: "lit" }
+}
+
+fn two(p: String) -> Two {
+	let mut t = String()
+	t.push_str("x")
+	t.push_str(p)
+	return Two { a: p.trim(), b: t }
+}
+
+fn made(n: i64) -> String? {
+	if n == 0 { return null }
+	return f"m{n}"
+}
+
+fn optional(n: i64) -> Maybe {
+	let t: String? = made(n)
+	return Maybe { t: t }
+}
+
+fn unwritten(n: i64) -> Maybe {
+	let t = made(n)
+	return Maybe { t }
+}
+
+fn filled(n: i64) -> Maybe {
+	let mut t: String? = null
+	if n > 0 {
+		t = f"f{n}"
+	}
+	return Maybe { t: t }
+}
+
+fn first() -> One {
+	return One { s: "first" }
+}
+
+fn called(n: i64) -> One {
+	let v = first()
+	let text = f"c{n}"
+	return v with { s: text }
+}
+
+fn given(v: One, n: i64) -> One {
+	let text = f"g{n}"
+	return v with { s: text }
+}
+
+fn named(n: i64) -> One {
+	let v = One { s: "first" }
+	let text = f"w{n}"
+	return v with { s: text }
+}
+
+fn of_a_row(n: i64) -> One {
+	let row = Row { name: f"n{n}" }
+	return One { s: row.name }
+}
+
+fn bound(n: i64) -> One {
+	let text = f"b{n}"
+	let v = One { s: text }
+	println(v.s) catch { }
+	return v
+}
+
+fn list(n: i64) -> Vec[One] {
+	let text = f"l{n}"
+	let mut out: Vec[One] = []
+	out.push(One { s: text })
+	out.push(One { s: "end" })
+	return out
+}
+
+fn main() throws {
+	println(shorthand(1).s)
+	println(literal().s)
+	let pair = two(" q ")
+	println(f"{pair.a}|{pair.b}|")
+	println(optional(4).t ?? "none")
+	println(optional(0).t ?? "none")
+	println(unwritten(4).t ?? "none")
+	println(unwritten(0).t ?? "none")
+	println(filled(4).t ?? "none")
+	println(filled(0).t ?? "none")
+	println(called(5).s)
+	println(given(first(), 5).s)
+	println(named(5).s)
+	println(of_a_row(6).s)
+	println(bound(7).s)
+	for one in list(8) {
+		println(one.s)
+	}
+}

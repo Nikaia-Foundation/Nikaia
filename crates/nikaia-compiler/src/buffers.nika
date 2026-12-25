@@ -347,6 +347,12 @@ struct BufferWalk {
 	last_seen: collections::BTreeMap[String, Local],
 	/// A `let` of a struct of its own a call handed back, and its type.
 	holders: collections::BTreeMap[i64, String],
+	/// The locals of optional text of this frame's own, by their `let`
+	/// (#4872): one given to a field that holds a view goes into the keep whole.
+	maybe_texts: collections::BTreeSet[i64],
+	/// The struct a local bound without a type is a value of, by its `let`,
+	/// where the value names it (`struct_named_by`).
+	structs: collections::BTreeMap[i64, String],
 	/// The last expression of an arm, by the statement whose value it is
 	/// (#1289): a call's keep there stands before that statement.
 	hoisted: collections::BTreeMap[i64, i64],
@@ -2342,6 +2348,8 @@ fn walked_body(
 		result_carries: carries,
 		last_seen: collections::BTreeMap(),
 		holders: collections::BTreeMap(),
+		maybe_texts: collections::BTreeSet(),
+		structs: collections::BTreeMap(),
 		hoisted: collections::BTreeMap(),
 		tails: collections::BTreeMap(),
 		arm_tail: false,
@@ -3533,6 +3541,24 @@ fn let_statement(
 						walk.sources.insert(id, Sourced { source: source, path: walk.path.clone() })
 					}
 					walk.holders.insert(at, held ?? "")
+				}
+				if maybe_text_made_here(value, ty, ask, unaliased) {
+					let no_callee: String = ""
+					let source = Source::Buffer {
+						at: at,
+						name: ask.names.resolve(names[0]).clone(),
+						ty: "String?",
+						span: span.clone(),
+					}
+					walk.sources.insert(
+						(at, no_callee),
+						Sourced { source: source, path: walk.path.clone() },
+					)
+					walk.maybe_texts.insert(at)
+				}
+				let of = struct_named_by(value, ask, unaliased, walk)
+				if of != null {
+					walk.structs.insert(at, of ?? "")
 				}
 			}
 		}
@@ -5342,10 +5368,14 @@ fn origins_of(
 		}
 		// **A buffer handed to a field whole is moved there**, and takes
 		// nothing of this frame's along: `Seg { text }` holds the text.
-		Expr::StructLit { fields, .. } => field_origins(fields, ask, holes_of, unaliased, walk),
+		Expr::StructLit { name, fields, .. } => {
+			let lent = lent_text_fields(ask.names.resolve(name), ask)
+			field_origins(fields, lent, ask, holes_of, unaliased, walk)
+		}
 		Expr::With { base, fields, .. } => {
 			let mut out = origins_of(base, ask, holes_of, unaliased, walk)
-			add_all(field_origins(fields, ask, holes_of, unaliased, walk), out)
+			let lent = lent_text_fields(struct_named_by(base, ask, unaliased, walk) ?? "", ask)
+			add_all(field_origins(fields, lent, ask, holes_of, unaliased, walk), out)
 			out
 		}
 		// **And into a list or a tuple whole**, for the same reason.
@@ -5428,10 +5458,115 @@ fn add_all(
 	into.extend(from.clone())
 }
 
+// **The fields of a struct that hold a view of text**, `s` of `struct V { s:
+// ref String }`, optional or not (ADR-views-v5 D37): what goes in is lent.
+fn lent_text_fields(name: String, ask: ref BufferAsk) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let found = ask.own.types[name] ?? ask.library.types[name] ?? return out
+	for field in found.fields {
+		if views_a_text(field.ty) {
+			out.insert(field.name.clone())
+		}
+	}
+	return out
+}
+
+// The struct a value is one of, where the value names it: a literal, a `with`
+// over one, a call by its contract, or a name bound to one of these.
+fn struct_named_by(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	return match value {
+		Expr::StructLit { name, .. } => ask.names.resolve(name).clone(),
+		Expr::With { base, .. } => struct_named_by(base, ask, unaliased, walk),
+		Expr::Variable(name, _) => {
+			let bound = ask.names.resolve(name)
+			let local = local_of(bound, walk) ?? return null
+			walk.structs[local.at]?.clone() ?? written_type_of(bound, ask, walk)
+		}
+		Expr::Call { func, .. } => {
+			let result = result_of_a_call(func, ask, unaliased) ?? return null
+			match result {
+				Ty::Named { name, .. } => name.clone(),
+				else => null,
+			}
+		}
+		else => null,
+	}
+}
+
+fn result_of_a_call(
+	func: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> Ty? {
+	let named = written_callee(ask.names, func, unaliased) ?? return null
+	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
+	let signature = contract.signature ?? return null
+	let result = signature.result ?? return null
+	return result.clone()
+}
+
+// **Whether a `let` binds optional text of this frame's own** (#4872): a call
+// that hands back a `String?`, or a `let` written `String?` that starts as
+// `null`. It is no buffer of one type; given to a field that holds a view it
+// moves into the keep whole.
+fn maybe_text_made_here(
+	value: ref Expr,
+	ty: ref Type?,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	return match value {
+		Expr::Call { func, .. } => {
+			let result = result_of_a_call(func, ask, unaliased) ?? return false
+			match result {
+				Ty::Nullable(inner) => match inner {
+					Ty::Named { name, view, .. } => !view && name == "String",
+					else => false,
+				},
+				else => false,
+			}
+		}
+		Expr::LitNull(_) => {
+			let written = ty ?? return false
+			written.is_nullable && !written.is_view && ask.names.resolve(written.name) == "String"
+		}
+		else => false,
+	}
+}
+
+fn maybe_text_named(value: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> i64? {
+	let name = match value {
+		Expr::Variable(name, _) => ask.names.resolve(name),
+		else => return null,
+	}
+	let local = local_of(name, walk) ?? return null
+	if walk.maybe_texts.contains(local.at) {
+		return local.at
+	}
+	return null
+}
+
+fn views_a_text(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, view, .. } => view && (name == "String" || name == "str"),
+		Ty::Nullable(inner) => views_a_text(inner),
+		else => false,
+	}
+}
+
 // What the values given to the fields of a literal or of a `with` view: a
-// buffer handed over whole is moved into its field and views nothing.
+// buffer handed over whole is moved into its field and views nothing. Given
+// to a field that holds a view (`lent`), it is lent, as a text field of a
+// struct of its own is (#4872): the views point into it, so where they leave
+// the frame the buffer lives in the keep.
 fn field_origins(
 	fields: ref Vec[FieldInit],
+	lent: ref collections::BTreeSet[String],
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	unaliased: fn(ref String) -> String sync,
@@ -5441,12 +5576,25 @@ fn field_origins(
 	for field in fields {
 		if field.value == null {
 			let local = local_of(ask.names.resolve(field.name), walk) ?? continue
-			if !local.buffer {
+			if !local.buffer || lent.contains(ask.names.resolve(field.name)) {
 				add_all(local.origins, out)
+			}
+			if lent.contains(ask.names.resolve(field.name)) && walk.maybe_texts.contains(local.at) {
+				let no_callee: String = ""
+				out.insert((local.at, no_callee))
 			}
 			continue
 		}
 		let value = field.value ?? continue
+		if lent.contains(ask.names.resolve(field.name)) {
+			let maybe = maybe_text_named(value, ask, walk)
+			if maybe != null {
+				let no_callee: String = ""
+				out.insert((maybe ?? 0, no_callee))
+			}
+			add_all(lent_origins(value, ask, holes_of, unaliased, walk), out)
+			continue
+		}
 		let of = origins_of(value, ask, holes_of, unaliased, walk)
 		if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
 			add_all(of, out)
