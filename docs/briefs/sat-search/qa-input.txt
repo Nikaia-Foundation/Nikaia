@@ -1,0 +1,292 @@
+The short checks (drive.nika -- --merge-check, warnings) of c06eda3b83d9b91c9496aa97edd8947b8e875dd9, this lane's work merged with develop, are red: cargo build -q --profile fast -p nikaia
+
+Step lines:
+Gate: red cargo build -q --profile fast -p nikaia
+
+docs/briefs/sat-search/check.log (what failed in each failed job, then its last 200 lines):
+Gate: red cargo build -q --profile fast -p nikaia
+error[E0432]: unresolved import `nikaia_compiler::bounds_proven::bp_facts_text`
+error[E0407]: method `indices` is not a member of trait `CheckWalkedPasses`
+error[E0433]: cannot find `parser_compare` in `nikaia_compiler`
+error[E0433]: cannot find `parser_compare` in `nikaia_compiler`
+error[E0425]: cannot find function `bounds_mentions` in module `nikaia_compiler::bounds_derived`
+error[E0425]: cannot find function `bounds_publishes_height` in module `plan_of`
+error[E0425]: cannot find function `bounds_package_heights` in module `plan_of`
+error[E0425]: cannot find function `only_requires_changed` in module `nika`
+error[E0425]: cannot find function `outside_alike_where_named` in module `nika`
+error[E0425]: cannot find function `grammar_types_walks` in module `types`
+error[E0425]: cannot find function `grammar_types_forwards` in module `types`
+error[E0425]: cannot find function `grammar_types_forwards_beside` in module `types`
+error[E0425]: cannot find function `grammar_types_walks` in module `types`
+error[E0425]: cannot find function `grammar_types_functions` in module `nikaia_compiler::grammar_types`
+error[E0425]: cannot find function `views_stored_in` in module `nikaia_compiler::views`
+error[E0425]: cannot find function `mp_joins` in crate `compiler`
+error[E0425]: cannot find function `walker_item` in crate `compiler`
+error[E0425]: cannot find function `walker_item` in crate `compiler`
+error[E0107]: struct takes 8 lifetime arguments but 10 lifetime arguments were supplied
+error[E0050]: method `view_change_findings` has 10 parameters but the declaration in trait `view_change_findings` has 8
+error[E0050]: method `proven` has 4 parameters but the declaration in trait `nikaia_compiler::EmitContractsHost::proven` has 3
+error[E0107]: struct takes 8 lifetime arguments but 10 lifetime arguments were supplied
+error[E0308]: mismatched types
+error[E0609]: no field `height` on type `&FnContract`
+error[E0308]: mismatched types
+error[E0308]: mismatched types
+error[E0308]: mismatched types
+error[E0560]: struct `nikaia_compiler::CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>` has no field named `package_files`
+error[E0609]: no field `lambda_lent_code` on type `&nikaia_compiler::CheckFacts`
+error[E0061]: this function takes 7 arguments but 8 arguments were supplied
+error[E0061]: this function takes 3 arguments but 4 arguments were supplied
+error[E0061]: this function takes 5 arguments but 6 arguments were supplied
+error[E0308]: arguments to this function are incorrect
+error[E0609]: no field `taken` on type `GrammarTypesPackage`
+error[E0609]: no field `taken` on type `GrammarTypesPackage`
+error[E0609]: no field `forwards` on type `&mut GrammarTypesPackage`
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+error[E0609]: no field `forwards` on type `&mut GrammarTypesPackage`
+error[E0609]: no field `walks` on type `&mut GrammarTypesPackage`
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+error[E0609]: no field `walks` on type `&mut GrammarTypesPackage`
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+error[E0609]: no field `function` on type `&GrammarTypesShared`
+error[E0061]: this function takes 20 arguments but 21 arguments were supplied
+error[E0061]: this function takes 0 arguments but 1 argument was supplied
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `own_methods`
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `library_methods`
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `lent_args`
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `read_ahead`
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `own_methods`
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `library_methods`
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `lent_args`
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `read_ahead`
+error[E0609]: no field `joins` on type `EmitSeedsTables`
+error: could not compile `nikaia` (lib) due to 58 previous errors
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1045:39
+     |
+1045 |             own.forwards = said[from].forwards.clone();
+     |                                       ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `&mut GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1046:17
+     |
+1046 |             own.forwards.retain(|(of, _), _| of.is_empty());
+     |                 ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `&mut GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1047:17
+     |
+1047 |             own.walks = said[from].walks.clone();
+     |                 ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1047:36
+     |
+1047 |             own.walks = said[from].walks.clone();
+     |                                    ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `&mut GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1048:17
+     |
+1048 |             own.walks.retain(|(of, _), _| of.is_empty());
+     |                 ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1112:37
+     |
+1112 |     !said.rules.is_empty() || !said.walks.is_empty()
+     |                                     ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1198:17
+     |
+1198 |         package.forwards = typed.package.forwards.clone();
+     |                 ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `forwards` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1198:42
+     |
+1198 |         package.forwards = typed.package.forwards.clone();
+     |                                          ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1199:17
+     |
+1199 |         package.walks = typed.package.walks.clone();
+     |                 ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `walks` on type `GrammarTypesPackage`
+    --> crates/nikaia/src/parser/mod.rs:1199:39
+     |
+1199 |         package.walks = typed.package.walks.clone();
+     |                                       ^^^^^ unknown field
+     |
+     = note: available fields are: `rules`, `chooses`, `shapes`, `traits`, `impls` ... and 5 others
+
+error[E0609]: no field `function` on type `&GrammarTypesShared`
+    --> crates/nikaia/src/parser/mod.rs:1246:48
+     |
+1246 |     if !package.asked.iter().any(|asked| asked.function) {
+     |                                                ^^^^^^^^ unknown field
+     |
+     = note: available fields are: `owner`, `rule`, `types`, `file`, `id`
+
+error[E0061]: this function takes 20 arguments but 21 arguments were supplied
+   --> crates/nikaia/src/prove.rs:260:18
+    |
+260 |     let walked = prove_run::prove_rounds(
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^
+...
+281 |         &mut || related(),
+    |         ----------------- unexpected argument #21 of type `&mut {closure@crates/nikaia/src/prove.rs:281:14: 281:16}`
+    |
+note: function defined here
+   --> crates/nikaia-compiler/src/lowered/prove_run.rs:66:7
+help: remove the extra argument
+    |
+280 -         &mut condition_nodes,
+281 -         &mut || related(),
+280 +         &mut condition_nodes,
+    |
+
+error[E0061]: this function takes 0 arguments but 1 argument was supplied
+  --> crates/nikaia/src/text_tiers.rs:54:17
+   |
+54 |     let alone = tier_alone(parsed.view());
+   |                 ^^^^^^^^^^ ------------- unexpected argument of type `ParsedView<'_, '_, '_, '_, '_, '_, '_>`
+   |
+note: function defined here
+  --> crates/nikaia-compiler/src/lowered/text_tiers_write.rs:15:7
+help: remove the extra argument
+   |
+54 -     let alone = tier_alone(parsed.view());
+54 +     let alone = tier_alone();
+   |
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `own_methods`
+  --> crates/nikaia/src/view_changes.rs:49:9
+   |
+49 |         own_methods,
+   |         ^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `library_methods`
+  --> crates/nikaia/src/view_changes.rs:50:9
+   |
+50 |         library_methods,
+   |         ^^^^^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `lent_args`
+  --> crates/nikaia/src/view_changes.rs:58:9
+   |
+58 |         lent_args,
+   |         ^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `read_ahead`
+  --> crates/nikaia/src/view_changes.rs:59:9
+   |
+59 |         read_ahead,
+   |         ^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `own_methods`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:112
+    |
+324 | ...edger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.vie...
+    |                    ^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `library_methods`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:125
+    |
+324 | ... own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_v...
+    |                  ^^^^^^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `lent_args`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:340
+    |
+324 | ...t_fields: &none, lent_args: &none, read_ahead: &none };
+    |                     ^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0560]: struct `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` has no field named `read_ahead`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:324:358
+    |
+324 | ...nt_args: &none, read_ahead: &none };
+    |                    ^^^^^^^^^^ `VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+error[E0609]: no field `joins` on type `EmitSeedsTables`
+   --> crates/nikaia/src/lowered/ledger_columns.rs:393:12
+    |
+393 |     tables.joins = compiler::mp_joins(&found);
+    |            ^^^^^ unknown field
+    |
+    = note: available fields are: `types`, `calls`, `functions`, `barriers`, `fixed` ... and 6 others
+
+Some errors have detailed explanations: E0050, E0061, E0107, E0308, E0407, E0425, E0432, E0433, E0560...
+For more information about an error, try `rustc --explain E0050`.
+error: could not compile `nikaia` (lib) due to 58 previous errors
+CHECK red
+cargo build -q --profile fast -p nikaia
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+c06eda3b83 Merge develop into the SAT search lane
+2429b71223 Settle packages/logic's ledger after the merge of develop
+44246def23 Merge develop into the SAT search lane
+116c60012b Merge develop into the SAT search lane
+6b16ec8c07 Merge queue/solver: one proof stream for the SAT core (Part of #4432)
+466c707ccf The SAT core keeps its clauses flat and checks its proof as it goes (Part of #4432)
+062b3c80cf A `mut` parameter assigned whole is refused (Part of #4432)
+fec5b5f5ba Merge queue/sat-search: the SAT search eliminates variables by their gate definitions (#4435)
+ac599cfdcd The SAT search's local walk measured: it loses files and stays off (#4496)
+d87dc0c5b3 Merge the solver lane's queue into the SAT search lane
+a2e98df589 A local walk for the SAT search's rephasing, off until measured (#4496)
+f5cffb67bd docs: the variable elimination measured on the SAT sample, 17 to 23 files solved
+ce94c3b5a0 Merge remote-tracking branch 'origin/queue/sat-search'
+fd37532e1e docs: the variable elimination measured on the SAT sample
+46bee3e1ae packages/logic: ledgers of the elimination by gate definitions
+d34aea4d2c sat: the ITE gate search counts its inner loop as effort
+0ccf0172d0 sat: gate definitions found by the elimination, tested on files that reach a round
+fb38924024 WIP, not for the queue: logic: elimination by gate definitions, unfinished (Part of #4435)
+38f88a5d2b sat: gate definitions found by the elimination, tested on files that reach a round
+fa41946d2e WIP, not for the queue: logic: elimination by gate definitions, unfinished (Part of #4435)
+
+Briefs and reports of this batch (docs/briefs/sat-search/unpushed.txt, untracked working files):
+docs/briefs/sat-search/qa/qa-task.md
+docs/briefs/sat-search/qa/qa-task.md.report.md
