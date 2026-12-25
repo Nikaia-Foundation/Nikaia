@@ -145,6 +145,9 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
   Two sources offered as one ("the parsed parameter or the ledger's keeps")
   are read in the code first (I4a): where they differ on a case, the item
   names that case and picks one (#2010).
+  * An item that makes two outputs equal, or removes an allowance from a
+    comparison, says how many cases differ today, counted by running it: such
+    an item was blocked from the start, 4945 files differed (#4781).
   * Two passes that each take a run are two issues (`After #N`). A fact made in
     one pass and read in another names how it reaches each reader's caller;
     recording what a pass reads names the function all reads go through (I4a),

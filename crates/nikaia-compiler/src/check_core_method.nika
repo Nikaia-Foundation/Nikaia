@@ -964,8 +964,8 @@ fn check_core_method_walks(
 	if lent {
 		state.a_walk_is_lent(receiver, on)
 	}
-	for (at, arg) in args.iter().enumerate() {
-		if at + 1 < signature.params.len() && signature.params[at + 1].1.is_a_view() {
+	for (arg, param) in args.iter().zip(signature.params.iter().skip(1)) {
+		if param.1.is_a_view() {
 			state.a_walk_is_lent(arg, Ty::Unknown)
 		}
 	}

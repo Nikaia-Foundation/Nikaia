@@ -602,10 +602,7 @@ pub(crate) fn check_core_method_walks(state: &mut CheckState, world: &CheckWorld
     if !goes_on && !lent { return; }
     state.facts.walks.insert(id_of(expr) as i64);
     if lent { state.a_walk_is_lent(receiver, on); }
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
-        if at + 1 < signature.params.len() as i64 && (&signature.params[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]).1.is_a_view() { state.a_walk_is_lent(arg, &Ty::Unknown); }
-    } } } }
+    for (arg, param) in args.iter().zip(signature.params.iter().skip(1)) { if param.1.is_a_view() { state.a_walk_is_lent(arg, &Ty::Unknown); } }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

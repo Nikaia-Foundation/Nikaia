@@ -466,7 +466,7 @@ fn lg_bound_of(formula: ref LgFormula) -> LgLin? {
 /// An atom numbered, with how it is held.
 fn lg_walk_atom(mut w: LgWalked, lin: ref LgLin, held: ref LgHolding) -> Vec[LgItem] {
     w.held.push(LgHolding { step: held.step.clone(), lits: held.lits.clone() })
-    return w.indexed.atom(lin.clone())
+    return [w.indexed.atom(lin.clone())]
 }
 
 /// What `shown` adds to a branch, as `LgIndexed.items` numbers it, each atom

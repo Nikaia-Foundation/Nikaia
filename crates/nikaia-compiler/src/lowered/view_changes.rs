@@ -369,8 +369,9 @@ pub(crate) fn vc_calls_through(nodes: &[&Expr], ask: &VcAsk<'_, '_, '_, '_, '_, 
 pub(crate) fn vc_calls_in(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<VcCall>) { vc_calls_through(&check_visit_preorder(expr), ask, &mut &mut *holes_of, out); }
 
 pub(crate) fn vc_call_at(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<VcCall>) {
+    let safe = matches!(expr, Expr::SafeMethod { .. });
     match expr {
-        Expr::MethodCall { receiver, method, args, .. } => {
+        Expr::MethodCall { receiver, method, args, .. } | Expr::SafeMethod { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let mut roots: Vec<Option<String>> = vec![];
             let mut names: Vec<Option<String>> = vec![];
@@ -402,7 +403,7 @@ pub(crate) fn vc_call_at(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_
                     if emit_arg_is_closure(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) {
                         made.push((j, (*unsafe { nikaia_std::proven::read(&args, (j) as usize) }).clone()));
                         if vc_reads_path(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, &path, ask.names, &mut *holes_of) { receiver_read.push(j); }
-                    } else if entry { continue; } else if made_in_the_call(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) { if vc_may_view(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, ask) { made.push((j, (*unsafe { nikaia_std::proven::read(&args, (j) as usize) }).clone())); } } else if !ask.read_ahead.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) as i64)) && vc_reads_path(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, &path, ask.names, &mut *holes_of) {
+                    } else if entry { continue; } else if made_in_the_call(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) && !(safe && vc_reads_path(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, &path, ask.names, &mut *holes_of)) { if vc_may_view(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, ask) { made.push((j, (*unsafe { nikaia_std::proven::read(&args, (j) as usize) }).clone())); } } else if (safe || !ask.read_ahead.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) as i64))) && vc_reads_path(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, &path, ask.names, &mut *holes_of) {
                         receiver_read.push(j);
                         if vc_a_walk(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, ask) { made.push((j, (*unsafe { nikaia_std::proven::read(&args, (j) as usize) }).clone())); }
                     }
@@ -684,10 +685,11 @@ pub(crate) fn vc_method_lends(method: &str, index: i64, ask: &VcAsk<'_, '_, '_, 
 
 #[inline(always)]
 pub(crate) fn vc_method_runs(method: &str, index: i64, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &VcWalk) -> bool {
+    if index < 0 || index > 65535 { return false; }
     let known = match *nikaia_std::index::get(&walk.methods, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for entry in known.iter() {
         let contract = if entry.0 { match *nikaia_std::index::get(&ask.own.functions, &entry.1) { Some(__nikaia_value) => __nikaia_value, None => continue } } else { match *nikaia_std::index::get(&ask.library.functions, &entry.1) { Some(__nikaia_value) => __nikaia_value, None => continue } };
-        if vc_subject_first(&contract) && vc_runs(&contract, index + 1) { return true; }
+        if vc_subject_first(&contract) && vc_runs(&contract, unsafe { nikaia_std::proven::add::<i64>(index, 1) }) { return true; }
     }
     false
 }
@@ -700,8 +702,8 @@ pub(crate) fn vc_fn_runs(callee: Option<&str>, index: i64, ask: &VcAsk<'_, '_, '
 
 pub(crate) fn vc_runs(contract: &FnContract, index: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if index >= signature.params.len() as i64 { return false; }
-    a_function_value(&(&signature.params[nikaia_std::index::at(index)]).1) && !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
+    if ((index) as usize) >= signature.params.len() { return false; }
+    a_function_value(&unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.1) && !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
 }
 
 #[inline(always)]
@@ -1181,9 +1183,9 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, left, outer, ask); }
             match left {
-                Expr::MethodCall { .. } => {
+                Expr::MethodCall { .. } | Expr::SafeMethod { .. } => {
                     let other = match fallback {
-                        Expr::MethodCall { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
+                        Expr::MethodCall { .. } | Expr::SafeMethod { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
                         _ => None,
                     };
                     return vc_either_view(vc_got_view(at, name, left, outer, ask), other);
@@ -1242,7 +1244,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
                 _ => None,
             };
         },
-        Expr::MethodCall { receiver, method, .. } => {
+        Expr::MethodCall { receiver, method, .. } | Expr::SafeMethod { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if vc_a_walk(value, ask) { return vc_walk_view(at, name, value, outer, ask); }
             if ask.names.resolve(method) == "get" { return vc_got_view(at, name, value, outer, ask); }
@@ -1574,7 +1576,7 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
         },
         Stmt::Expr(expr) => {
             match expr {
-                Expr::MethodCall { receiver, method, args, .. } => {
+                Expr::MethodCall { receiver, method, args, .. } | Expr::SafeMethod { receiver, method, args, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                     let name = ask.names.resolve(method);
                     for i in 0..args.len() as i64 { if vc_method_keeps(name, i as i64, ask, walk) { vc_lent_parts(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, ask, &mut parts); } }
@@ -1795,7 +1797,7 @@ pub(crate) fn vc_arm_view(at: &Span, pattern: &MatchPattern, value: &Expr, outer
 
 pub(crate) fn vc_got_view(at: &Span, name: &str, value: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
     match value {
-        Expr::MethodCall { receiver, method, .. } => {
+        Expr::MethodCall { receiver, method, .. } | Expr::SafeMethod { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if ask.names.resolve(method) != "get" && !ask.receiver_views.contains(&(id_of(value) as i64)) { return None; }
             let mut view = match vc_receiver_view(at, name, receiver, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -2490,7 +2492,7 @@ pub(crate) fn vc_pointer_escapes(stmt: &Stmt, at: &Span, views: &[VcView], nodes
     for node in nodes.iter() {
         let node = *node;
         match node {
-            Expr::MethodCall { receiver, method, args, .. } => {
+            Expr::MethodCall { receiver, method, args, .. } | Expr::SafeMethod { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let called = ask.names.resolve(method);
                 if called == "to_address" {

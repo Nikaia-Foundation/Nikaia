@@ -705,87 +705,95 @@ fn vc_call_at(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut out: Vec[VcCall],
 ) {
+	// `x?.m(…)` runs its arguments under the receiver's loan, so none of them
+	// is bound ahead of it (#4764).
+	let safe = match expr {
+		Expr::SafeMethod { .. } => true,
+		else => false,
+	}
 	match expr {
-		Expr::MethodCall { receiver, method, args, .. } => {
-			let mut roots: Vec[String?] = []
-			let mut names: Vec[String?] = []
-			let mut paths: Vec[String] = []
-			for arg in args {
-				roots.push(root_of(ask.names, arg))
-				names.push(vc_variable(arg, ask))
-				paths.push(vc_place_written(arg, ask))
-			}
-			let mut lent: Vec[i64] = []
-			for j in 0..<args.len() {
-				if ask.lent_args.contains(id_of(args[j]) as i64) {
-					lent.push(j)
+		Expr::MethodCall { receiver, method, args, .. }
+			| Expr::SafeMethod { receiver, method, args, .. } => {
+				let mut roots: Vec[String?] = []
+				let mut names: Vec[String?] = []
+				let mut paths: Vec[String] = []
+				for arg in args {
+					roots.push(root_of(ask.names, arg))
+					names.push(vc_variable(arg, ask))
+					paths.push(vc_place_written(arg, ask))
 				}
-			}
-			// An argument made in the call is read before the receiver is
-			// lent; a place read or a lambda is read while it is (#1300).
-			let mut path = vc_path_of(receiver, ask)
-			let mut root = root_of(ask.names, receiver)
-			let mut entry = false
-			let mut receiver_read: Vec[i64] = []
-			let mut made: Vec[(i64, Expr)] = []
-			if path == "" && args.iter().any(fn(arg) { emit_arg_is_closure(arg) }) {
-				match vc_entry_of(receiver, ask) {
-					null => {}
-					map => {
-						path = vc_path_of(map, ask)
-						root = root_of(ask.names, map)
-						entry = path != ""
-					}
-				}
-			}
-			if path != "" {
+				let mut lent: Vec[i64] = []
 				for j in 0..<args.len() {
-					if emit_arg_is_closure(args[j]) {
-						made.push((j, args[j].clone()))
-						if vc_reads_path(args[j], path, ask.names, holes_of) {
-							receiver_read.push(j)
-						}
-					} else if entry {
-						continue
-					} else if made_in_the_call(args[j]) {
-						if vc_may_view(args[j], ask) {
-							made.push((j, args[j].clone()))
-						}
-					} else if !ask.read_ahead.contains(id_of(args[j]) as i64)
-						&& vc_reads_path(args[j], path, ask.names, holes_of) {
-						receiver_read.push(j)
-						// `q.scalars` is a place by its form, and a walk.
-						if vc_a_walk(args[j], ask) {
-							made.push((j, args[j].clone()))
+					if ask.lent_args.contains(id_of(args[j]) as i64) {
+						lent.push(j)
+					}
+				}
+				// An argument made in the call is read before the receiver is
+				// lent; a place read or a lambda is read while it is (#1300).
+				let mut path = vc_path_of(receiver, ask)
+				let mut root = root_of(ask.names, receiver)
+				let mut entry = false
+				let mut receiver_read: Vec[i64] = []
+				let mut made: Vec[(i64, Expr)] = []
+				if path == "" && args.iter().any(fn(arg) { emit_arg_is_closure(arg) }) {
+					match vc_entry_of(receiver, ask) {
+						null => {}
+						map => {
+							path = vc_path_of(map, ask)
+							root = root_of(ask.names, map)
+							entry = path != ""
 						}
 					}
 				}
-			}
-			let mut handed: Vec[VcHanded] = []
-			for j in 0..<args.len() {
-				if !receiver_read.contains(j) {
-					vc_handed(args[j], j, ask, handed)
+				if path != "" {
+					for j in 0..<args.len() {
+						if emit_arg_is_closure(args[j]) {
+							made.push((j, args[j].clone()))
+							if vc_reads_path(args[j], path, ask.names, holes_of) {
+								receiver_read.push(j)
+							}
+						} else if entry {
+							continue
+						} else if made_in_the_call(args[j])
+							&& !(safe && vc_reads_path(args[j], path, ask.names, holes_of)) {
+							if vc_may_view(args[j], ask) {
+								made.push((j, args[j].clone()))
+							}
+						} else if (safe || !ask.read_ahead.contains(id_of(args[j]) as i64))
+							&& vc_reads_path(args[j], path, ask.names, holes_of) {
+							receiver_read.push(j)
+							// `q.scalars` is a place by its form, and a walk.
+							if vc_a_walk(args[j], ask) {
+								made.push((j, args[j].clone()))
+							}
+						}
+					}
 				}
+				let mut handed: Vec[VcHanded] = []
+				for j in 0..<args.len() {
+					if !receiver_read.contains(j) {
+						vc_handed(args[j], j, ask, handed)
+					}
+				}
+				out.push(VcCall {
+					method: true,
+					callee: ask.names.resolve(method).clone(),
+					root: root,
+					path: path,
+					roots: roots,
+					names: names,
+					lent_and_read: [],
+					receiver_read: receiver_read,
+					paths: paths,
+					lent: lent,
+					made: made,
+					entry: entry,
+					lent_mut: [],
+					lent_args: [],
+					lent_at: [],
+					handed: handed,
+				})
 			}
-			out.push(VcCall {
-				method: true,
-				callee: ask.names.resolve(method).clone(),
-				root: root,
-				path: path,
-				roots: roots,
-				names: names,
-				lent_and_read: [],
-				receiver_read: receiver_read,
-				paths: paths,
-				lent: lent,
-				made: made,
-				entry: entry,
-				lent_mut: [],
-				lent_args: [],
-				lent_at: [],
-				handed: handed,
-			})
-		}
 		Expr::Call { func, args, .. } => {
 			let mut roots: Vec[String?] = []
 			let mut names: Vec[String?] = []
@@ -1261,6 +1269,8 @@ fn vc_method_lends(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk)
 /// counted after the subject, and does not keep it: a lambda there lends what
 /// it captures while the method runs, however the method takes it (#4922).
 fn vc_method_runs(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+	// An argument's position, never near the limit: `index + 1` is proved.
+	if index < 0 || index > 65535 { return false }
 	let known = walk.methods[method] ?? return false
 	for entry in known {
 		let contract = if entry.0 {
@@ -2234,9 +2244,9 @@ fn vc_view_of(
 			// `m.get(k) ?? return` points into `m` (#1300), and
 			// `a.strip_suffix(";") ?? b.trim()` into `a` or `b`.
 			match left {
-				Expr::MethodCall { .. } => {
+				Expr::MethodCall { .. } | Expr::SafeMethod { .. } => {
 					let other = match fallback {
-						Expr::MethodCall { .. } => vc_sure(
+						Expr::MethodCall { .. } | Expr::SafeMethod { .. } => vc_sure(
 							vc_view_of(at, name, fallback, outer, ask),
 						),
 						else => null,
@@ -2358,7 +2368,7 @@ fn vc_view_of(
 		// A bare `get`, `let e = w.m.get(1)`, is a read of a place as an
 		// arm's name is: watched by a call it is handed to (#2765).
 		// **A walk points into what it walks** (#4924).
-		Expr::MethodCall { receiver, method, .. } => {
+		Expr::MethodCall { receiver, method, .. } | Expr::SafeMethod { receiver, method, .. } => {
 			if vc_a_walk(value, ask) {
 				return vc_walk_view(at, name, value, outer, ask)
 			}
@@ -2970,15 +2980,16 @@ fn vc_stored_in(
 		}
 		Stmt::Expr(expr) => {
 			match expr {
-				Expr::MethodCall { receiver, method, args, .. } => {
-					let name = ask.names.resolve(method)
-					for i in 0..<args.len() {
-						if vc_method_keeps(name, i as i64, ask, walk) {
-							vc_lent_parts(args[i], ask, parts)
+				Expr::MethodCall { receiver, method, args, .. }
+					| Expr::SafeMethod { receiver, method, args, .. } => {
+						let name = ask.names.resolve(method)
+						for i in 0..<args.len() {
+							if vc_method_keeps(name, i as i64, ask, walk) {
+								vc_lent_parts(args[i], ask, parts)
+							}
 						}
+						holder = (root_of(ask.names, receiver) ?? "").clone()
 					}
-					holder = (root_of(ask.names, receiver) ?? "").clone()
-				}
 				else => {}
 			}
 		}
@@ -3348,7 +3359,7 @@ fn vc_got_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	match value {
-		Expr::MethodCall { receiver, method, .. } => {
+		Expr::MethodCall { receiver, method, .. } | Expr::SafeMethod { receiver, method, .. } => {
 			if ask.names.resolve(method) != "get"
 				&& !ask.receiver_views.contains(id_of(value) as i64) {
 				return null
@@ -4528,40 +4539,41 @@ fn vc_pointer_escapes(
 	}
 	for node in nodes {
 		match node {
-			Expr::MethodCall { receiver, method, args, .. } => {
-				let called = ask.names.resolve(method)
-				if called == "to_address" {
-					match vc_pointer_carried(receiver, at, views, ask) {
-						null => {}
-						carried => {
-							vc_refuse_escape(
-								"turned into an integer",
-								"to_address",
-								at,
-								carried,
-								walk,
-							)
-							return
+			Expr::MethodCall { receiver, method, args, .. }
+				| Expr::SafeMethod { receiver, method, args, .. } => {
+					let called = ask.names.resolve(method)
+					if called == "to_address" {
+						match vc_pointer_carried(receiver, at, views, ask) {
+							null => {}
+							carried => {
+								vc_refuse_escape(
+									"turned into an integer",
+									"to_address",
+									at,
+									carried,
+									walk,
+								)
+								return
+							}
 						}
 					}
-				}
-				let kept_in = root_of(ask.names, receiver) ?? continue
-				if !walk.params.contains(kept_in) {
-					continue
-				}
-				for i in 0..<args.len() {
-					if !vc_method_keeps(called, i, ask, walk) {
+					let kept_in = root_of(ask.names, receiver) ?? continue
+					if !walk.params.contains(kept_in) {
 						continue
 					}
-					match vc_pointer_carried(args[i], at, views, ask) {
-						null => {}
-						carried => {
-							vc_refuse_escape(f"kept in `{kept_in}`", kept_in, at, carried, walk)
-							return
+					for i in 0..<args.len() {
+						if !vc_method_keeps(called, i, ask, walk) {
+							continue
+						}
+						match vc_pointer_carried(args[i], at, views, ask) {
+							null => {}
+							carried => {
+								vc_refuse_escape(f"kept in `{kept_in}`", kept_in, at, carried, walk)
+								return
+							}
 						}
 					}
 				}
-			}
 			Expr::Call { func, args, .. } => {
 				let callee = match func {
 					Expr::Path(segments, _) => path_text(segments, ask.names),

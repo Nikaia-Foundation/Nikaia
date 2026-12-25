@@ -341,6 +341,17 @@ pub struct EmitWalk {
 	/// where a name it binds stays there: a bound `text(..)` is the
 	/// backend's own (#1013).
 	pub grammar_nested: bool,
+	/// The grammar's rules that can match nothing, and those that can end
+	/// after whitespace they skipped before a part that then matched nothing
+	/// (`emit_trails`): what tells a `span(p)` or a `text(p)` to cut its
+	/// end (ADR-grammar-syntax-v1 D16).
+	pub grammar_blank: collections::BTreeSet[String],
+	pub grammar_trailing: collections::BTreeSet[String],
+	/// The grammar's `WS` never skips anything, so no end is cut.
+	pub grammar_skips_nothing: bool,
+	/// The rules that cut an end which this copy of the grammar has used, to
+	/// be written after its own (`emit_cut_rules`).
+	pub grammar_cuts: collections::BTreeSet[String],
 	/// The rule being written is lexical (its name starts upper case): no
 	/// whitespace is skipped between its elements, so a guarded run of
 	/// characters may be one scan (#3193).
@@ -728,6 +739,10 @@ impl EmitWalk {
 			grammar_name: String(),
 			grammar_raw: false,
 			grammar_nested: false,
+			grammar_blank: collections::BTreeSet(),
+			grammar_trailing: collections::BTreeSet(),
+			grammar_skips_nothing: false,
+			grammar_cuts: collections::BTreeSet(),
 			grammar_lexical: false,
 			grammar_labelled: false,
 			grammar_read: false,

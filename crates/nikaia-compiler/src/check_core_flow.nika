@@ -1197,8 +1197,8 @@ fn check_core_flow_fields_set(
 				before += 1
 				if arm.guard != null
 					|| check_core_flow_named_key(state, world, arm.pattern, typed) != key {
-						continue
-					}
+					continue
+				}
 				let earlier: Vec[PatternField] = check_core_flow_named_parts(arm.pattern)
 					?? continue
 				covered = check_core_flow_covers_null_field(
@@ -1270,8 +1270,8 @@ fn check_core_flow_variant_set(
 				before += 1
 				if arm.guard != null
 					|| check_core_flow_variant_key(state, world, arm.pattern, typed) != key {
-						continue
-					}
+					continue
+				}
 				let earlier: Vec[MatchPattern] = check_core_flow_variant_values(arm.pattern)
 					?? continue
 				if earlier.len() == types.len() {
@@ -1963,8 +1963,8 @@ fn check_core_flow_kept_in_place(
 			&& !local.lent
 			&& !lent.contains(local.name)
 			&& !state.facts.copied_bindings.contains((at, local.name.clone())) {
-				kept.insert(local.name.clone())
-			}
+			kept.insert(local.name.clone())
+		}
 	}
 	if kept.len() > 0 {
 		state.facts.in_place_bindings.insert(at, kept)
@@ -1995,8 +1995,8 @@ fn check_core_flow_changed_copies(
 		let copied = state.facts.copied_bindings.contains((at, local.name.clone()))
 		if !copied
 			&& (local.lent || (over_a_mut_parameter && !taking && in_place.contains(local.id))) {
-				continue
-			}
+			continue
+		}
 		let mut changed = false
 		let mut seen = changed_from
 		while seen < state.changed.len() as i64 {
@@ -2040,6 +2040,52 @@ fn check_core_flow_bound_out_of_a_lent(
 	let name = check_core_flow_variable(world, value)
 	let local = state.binding(name) ?? return false
 	return state.narrowing.lent_part_refs.contains(local.id)
+}
+
+/// **In the arm that names one of several errors, `error` is that one**
+/// (ADR-280 D30): `ParseError => error.offset()` calls what only that type
+/// has, as the lowering opens it. An arm that binds parts takes them out of
+/// the error, so there it stays one of several.
+fn check_core_flow_error_in_its_arm(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	on: ref Ty,
+	member: ref Ty,
+	pattern: ref MatchPattern,
+) -> bool sync {
+	let whole = match pattern {
+		MatchPattern::Path(_) => true,
+		MatchPattern::Tuple { .. } => pattern_names(world, pattern).is_empty(),
+		MatchPattern::Named { .. } => pattern_names(world, pattern).is_empty(),
+		else => false,
+	}
+	if !whole
+		|| check_core_flow_variable(world, value) != "error"
+		|| check_core_flow_unknown(member)
+		|| several_errors_of(on).is_empty() {
+		return false
+	}
+	check_core_flow_retype_error(state, member)
+	return true
+}
+
+/// Gives the innermost `error` the type `ty`.
+fn check_core_flow_retype_error(mut state: CheckState, ty: ref Ty) sync {
+	for frame in (0..<state.scope.len()).rev() {
+		if frame < 0 || frame >= state.scope.len() {
+			continue
+		}
+		for at in (0..<state.scope[frame].len()).rev() {
+			if at < 0 || at >= state.scope[frame].len() {
+				continue
+			}
+			if state.scope[frame][at].name == "error" {
+				state.scope[frame][at].ty = ty.clone()
+				return
+			}
+		}
+	}
 }
 
 /// **One arm of a `match`**: its type, or `null` where it jumps (ADR-276 D1).
@@ -2087,7 +2133,7 @@ fn check_core_flow_arm[H: CheckHost](
 	// **Unless the `get` copies a tuple of copies out** (#3982): the arm
 	// binds the value, as over a number's read.
 	let listed = (state.flow.lent_list_reads.contains(id_of(value) as i64)
-		|| (state.flow.std_gets.contains(id_of(value) as i64) && check_core_method_a_tuple(typed)))
+			|| (state.flow.std_gets.contains(id_of(value) as i64) && check_core_method_a_tuple(typed)))
 		&& !state.facts.copied_walks.contains(id_of(value) as i64)
 	// **A name a `get` handed back past a jump is the `&T` below** (D30,
 	// #2844): its arms bind by reference too, so a part that copies is
@@ -2186,6 +2232,7 @@ fn check_core_flow_arm[H: CheckHost](
 	let (_, handed_from) = state.taken_so_far()
 	let changed_from = state.changed.len() as i64
 	let pending_before = state.pending_coalesce_keys()
+	let taken_apart = check_core_flow_error_in_its_arm(state, world, value, on, typed, arm.pattern)
 	check_core_flow_a_guard(state, world, host, arm.pattern, arm.guard, span)
 	// **An arm of a loop's `catch` that ends the loop takes no `continue`**
 	// (ADR-loop-failure-v2 D8, `NK2706`).
@@ -2195,6 +2242,9 @@ fn check_core_flow_arm[H: CheckHost](
 	}
 	let ty = check_core_flow_guarded_body(state, world, host, arm.guard, arm.body, span)
 	state.flow.ended_at = ended_before
+	if taken_apart {
+		check_core_flow_retype_error(state, on)
+	}
 	state.pending_coalesces_of_an_arm_are_taken(world, pending_before)
 	// **A name that is a view binds by reference by itself** (D30), and so
 	// does a map's read, a view of what the map keeps (ADR-collections-v4 D26), and a
@@ -2322,8 +2372,8 @@ fn check_core_flow_caught(
 	if check_core_flow_unknown(on)
 		&& check_core_flow_variable(world, value) == "error"
 		&& !state.flow.caught_several {
-			return state.flow.caught_one?.clone() ?? Ty::Unknown
-		}
+		return state.flow.caught_one?.clone() ?? Ty::Unknown
+	}
 	return on.clone()
 }
 
@@ -2446,18 +2496,18 @@ fn check_core_flow_match[H: CheckHost](
 	if ((through_a_view && mut_subject == null) || an_element)
 		&& !typed.is_a_view()
 		&& (state.takes_away(world, typed) || a_lent_copy) {
-			state.facts.lent_scrutinees.insert(id_of(value) as i64)
-			// **A tuple has no view, and stays the tuple it is** (#3561): its
-			// arms bind through the reference as a list's `get` of one does,
-			// so a part handed to a `ref` parameter is lent and one kept is
-			// refused.
-			let viewed: Ty? = a_view_of_type(typed)
-			if viewed == null {
-				let added = state.flow.lent_list_reads.insert(id_of(value) as i64)
-			} else {
-				typed = viewed ?? typed
-			}
+		state.facts.lent_scrutinees.insert(id_of(value) as i64)
+		// **A tuple has no view, and stays the tuple it is** (#3561): its
+		// arms bind through the reference as a list's `get` of one does,
+		// so a part handed to a `ref` parameter is lent and one kept is
+		// refused.
+		let viewed: Ty? = a_view_of_type(typed)
+		if viewed == null {
+			let added = state.flow.lent_list_reads.insert(id_of(value) as i64)
+		} else {
+			typed = viewed ?? typed
 		}
+	}
 	if text {
 		state.facts.text_scrutinees.insert(id_of(value) as i64)
 		if viewed_text {
@@ -2566,8 +2616,8 @@ fn check_core_flow_match[H: CheckHost](
 	// cases they leave uncovered are not asked about.
 	if !state.a_some_or_none_over_a_nullable(world, over, value, arms, span)
 		&& !state.a_pattern_naming_nothing(world, over, value, arms, span) {
-			state.a_match_that_misses_a_case(world, over, arms, over_error, span)
-		}
+		state.a_match_that_misses_a_case(world, over, arms, over_error, span)
+	}
 	state.a_variant_matched_on_a_nullable(world, over, value, arms, span)
 	state.a_null_arm_on_a_plain_value(world, over, value, arms, span)
 	// **A `T?` of views of values that copy is matched as the values**
@@ -2633,8 +2683,8 @@ fn check_core_flow_lent_options_beside_null(
 		}
 		if !pattern_names(world, arm.pattern).contains(name)
 			|| state.facts.copied_bindings.contains((id_of(arm.body) as i64, name.clone())) {
-				continue
-			}
+			continue
+		}
 		let ty = state.arm_types.get(id_of(tail) as i64) ?? continue
 		let lent = match ty {
 			Ty::Nullable(held) => held.is_a_view(),
@@ -3213,17 +3263,17 @@ fn check_core_flow_try_catch[H: CheckHost](
 								&& !args[0].is_unknown()
 								&& value.text() != "()"
 								&& !value.fits(args[0]) {
-									state.expect_type(
-										world,
-										value.owned(),
-										args[0],
-										span,
-										"catch",
-										fn(found, wanted) {
-											f"This fallback hands back `{found}`, but the task's value is `{wanted}`."
-										},
-									)
-								}
+								state.expect_type(
+									world,
+									value.owned(),
+									args[0],
+									span,
+									"catch",
+									fn(found, wanted) {
+										f"This fallback hands back `{found}`, but the task's value is `{wanted}`."
+									},
+								)
+							}
 							// A fallback narrows the set a `join` throws to
 							// its own (D40); the task holds its own failure
 							// for a `join` under a `catch` (D22, #2808), so
@@ -3275,14 +3325,14 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// that is not `null` is wrapped, as a plain arm beside a `null` is.
 	if !state.block_leaves(world, handler)
 		&& check_core_flow_plain_beside_nullable(value, answers) {
-			match tail_value_of(handler) {
-				tail => {
-					state.some_at_the_tails(tail)
-					return answers.clone()
-				},
-				null => {},
-			}
+		match tail_value_of(handler) {
+			tail => {
+				state.some_at_the_tails(tail)
+				return answers.clone()
+			},
+			null => {},
 		}
+	}
 	// **A view of text beside text of its own is owned** (ADR-text-representation-v2 D4, Part
 	// I 7.1, #2353), as the two arms of an `if` are: `bad.text() catch {
 	// error.message() }` copies the view the guarded call hands back.

@@ -846,7 +846,14 @@ impl CheckState {
 		}
 		let path = self.reads_on_paths[at].path.clone()
 		let seq = self.reads_on_paths[at].seq
+		let choices = self.reads_on_paths[at].choices.clone()
+		let before = self.handed.len()
 		self.hands_over_path_of(world, node_key(value), path, ty, seq, to, span)
+		// **Taken in the arm it stands in** (ADR-collections-v4 D41, #4032): a
+		// read in another arm of the value's `match` is on another path.
+		if before >= 0 && before < self.handed.len() {
+			self.handed[before].choices = choices
+		}
 	}
 
 	/// The tail of a block, handed over; its read stands at its statement.

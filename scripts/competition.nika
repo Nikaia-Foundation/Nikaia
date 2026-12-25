@@ -1,0 +1,110 @@
+// What a solver competition takes from us (docs/solver-competitions.md): the
+// program `packages/logic/competition` as an archive.
+//
+//     nikaia run scripts/competition.nika -- sat   DIR
+//     nikaia run scripts/competition.nika -- smt   DIR
+//
+// `sat` writes to DIR what the SAT Competition builds and starts: `build.sh`
+// and `run.sh`, the Rust the compiler wrote (`solver/gen`) with every crate
+// it needs (`solver/vendor`), and a Rust toolchain, since the organisers'
+// container has none. The Nikaia sources are in `source/`. `build.sh` needs
+// a C linker and no network.
+//
+// `smt` writes to DIR the program itself, `nikaia_solver`, which needs no
+// library of the container, and prints its SHA-256.
+//
+// DIR is below the working directory (ADR-raw-sinks-1 D18) and must not
+// exist yet. The package is built first, with the `nikaia` that runs this.
+use std::cli
+use std::env
+use std::process
+
+fn run_or_stop(what: String, script: String, args: Vec[String]) throws {
+	let mut all: Vec[String] = ["-ec", script, "sh"]
+	for a in args {
+		all.push(a.clone())
+	}
+	let out = process::command("sh", all).run()
+	print(out.stdout)
+	if !out.ok {
+		eprintln(f"{what} failed: {out.stderr}")
+		process::exit(1)
+	}
+}
+
+/// `build.sh`: the bundled toolchain builds the vendored sources.
+fn build_script() -> String {
+	return "#!/bin/sh\n# Builds the solver from its sources with the bundled Rust toolchain; no network.\nset -e\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\nexport PATH=\"$here/toolchain/bin:$PATH\" CARGO_HOME=\"$here/target/cargo-home\"\ncd \"$here/solver\"\ncargo build --offline --locked --target-dir \"$here/target\"\ncp \"$here/target/debug/nikaia_solver\" \"$here/nikaia_solver\"\n"
+}
+
+/// `run.sh`: every proof is VeriPB's, symmetries broken.
+fn run_script() -> String {
+	return "#!/bin/sh\n# run.sh FILE.cnf DIR: the answer on standard output, the proof in DIR/proof.out.\nexec \"$(dirname \"$0\")/nikaia_solver\" \"$1\" \"$2\" veripb-sym\n"
+}
+
+/// The generated workspace, its paths relative, beside the crates of `std`
+/// and everything they need. The crates stand in a workspace of their own, as
+/// they do in this repository, whose dependency versions `std` inherits.
+fn copy_sources() -> String {
+	return "repo=$1; out=$2; build=$repo/packages/logic/competition/target/nikaia
+mkdir -p \"$out/solver/.cargo\" \"$out/crates\" \"$out/source\"
+cp -r \"$build/gen\" \"$build/build/logic\" \"$build/build/nikaia_solver\" \"$out/solver/\"
+cp \"$build/build/Cargo.toml\" \"$build/build/Cargo.lock\" \"$out/solver/\"
+sed -i 's#^path = \".*/src/main.nika\"#path = \"../gen/nikaia_solver/nikaia_solver.rs\"#; s#\"[^\"]*/crates/nikaia-std\"#\"../../crates/nikaia-std\"#; s#nikaia_solver-[0-9a-f]*#nikaia_solver#' \"$out/solver/nikaia_solver/Cargo.toml\"
+sed -i 's#^path = \".*/src/main.nika\"#path = \"../gen/logic/logic.rs\"#; s#\"[^\"]*/crates/nikaia-std\"#\"../../crates/nikaia-std\"#' \"$out/solver/logic/Cargo.toml\"
+(cd \"$repo\" && git ls-files -z crates/nikaia-std crates/unsafe | xargs -0 tar cf -) | tar xf - -C \"$out\"
+{ printf '[workspace]\\nresolver = \"2\"\\nmembers = [\"nikaia-std\"]\\nexclude = [\"unsafe\"]\\n'
+  awk '/^\\[workspace\\.dependencies/{p=1;print;next} /^\\[/{p=0} p' \"$repo/Cargo.toml\" | sed 's#path = \"crates/#path = \"#; /^orchestrator/d'; } > \"$out/crates/Cargo.toml\"
+(cd \"$repo\" && git ls-files -z packages/logic | grep -zv '^packages/logic/tests/' | xargs -0 tar cf -) | tar xf - -C \"$out/source\"
+cp \"$repo\"/LICENSE* \"$out/\"
+cd \"$out/solver\" && cargo vendor --locked vendor > .cargo/config.toml"
+}
+
+/// The Rust toolchain `cargo` runs with here, without its documentation.
+fn copy_toolchain() -> String {
+	return "t=$(rustc --print sysroot); out=$1; host=$(rustc -vV | sed -n 's/^host: //p')
+mkdir -p \"$out/toolchain/bin\" \"$out/toolchain/lib/rustlib\"
+cp \"$t/bin/rustc\" \"$t/bin/cargo\" \"$out/toolchain/bin/\"
+cp -a \"$t\"/lib/*.so* \"$out/toolchain/lib/\"
+cp -a \"$t/lib/rustlib/$host\" \"$out/toolchain/lib/rustlib/\""
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() {
+		args.push(a)
+	}
+	if args.len() != 3 || (args[1] != "sat" && args[1] != "smt") || !process::is_operand(args[2]) {
+		eprintln("usage: nikaia run scripts/competition.nika -- sat|smt DIR")
+		process::exit(2)
+	}
+	let main = env::current_main()?.display() ?? ""
+	let repo = (main.strip_suffix("/scripts/competition.nika") ?? ".").clone()
+	let nikaia = (env::current_exe()?.display() ?? "nikaia").clone()
+	let out = args[2].clone()
+	run_or_stop(
+		"making the directory",
+		"[ ! -e \"$1\" ] || { echo \"$1 exists\" >&2; exit 1; }; mkdir -p \"$1\"",
+		[out.clone()],
+	)
+	run_or_stop(
+		"the build",
+		"cd \"$1/packages/logic/competition\" && \"$2\" build >&2",
+		[repo.clone(), nikaia],
+	)
+	if args[1] == "smt" {
+		run_or_stop(
+			"the copy",
+			"cp \"$1/packages/logic/competition/target/nikaia/bin/nikaia_solver\" \"$1\"/LICENSE* \"$2/\"; cd \"$2\"; sha256sum nikaia_solver",
+			[repo, out],
+		)
+		return
+	}
+	run_or_stop("copying the sources", copy_sources(), [repo, out.clone()])
+	run_or_stop("copying the toolchain", copy_toolchain(), [out.clone()])
+	run_or_stop(
+		"writing the scripts",
+		"printf %s \"$2\" > \"$1/build.sh\"; printf %s \"$3\" > \"$1/run.sh\"; chmod +x \"$1/build.sh\" \"$1/run.sh\"; du -sh \"$1\"",
+		[out, build_script(), run_script()],
+	)
+}

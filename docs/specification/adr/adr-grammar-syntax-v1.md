@@ -229,7 +229,9 @@ delimiter element is not in the language.
 
 `span(p)` is `p` with the `Span` it covered as its value, as `text(p)` has the
 text. `here` is the position as a `u32`. A `Span` is two `u32`
-([ADR-294](adr-294.md)) and is offered by `std::text`.
+([ADR-294](adr-294.md)) and is offered by `std::text`. A range and a text end
+where the last part that matched something ended; whitespace skipped before a
+part that then matched nothing belongs to neither.
 
 ### D17 — `same_line` matches nothing and fails where the whitespace skipped just before it held a line break.
 
