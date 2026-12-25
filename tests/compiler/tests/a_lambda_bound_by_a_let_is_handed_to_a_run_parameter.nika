@@ -1,0 +1,9 @@
+// A lambda a `let` binds is called by name and handed to a parameter that
+// only runs it, whose type may pause (#5287).
+fn apply(f: fn(i64) -> i64) -> i64 { return f(1) }
+
+fn main() throws {
+	let f = fn(n: i64) { n + 1 }
+	println(f(3))
+	println(apply(f))
+}

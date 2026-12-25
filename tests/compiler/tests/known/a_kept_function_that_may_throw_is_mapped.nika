@@ -1,0 +1,15 @@
+// Known defect: A step refuses a kept function value that may throw (#5291)
+enum Big { Much }
+
+impl Error for Big { fn message(self) -> String { return "big" } }
+
+fn fails(n: i64) -> i64 throws {
+	if n > 5 { throw Big::Much }
+	return n
+}
+
+fn main() throws {
+	let f = fails
+	let xs = [1, 2, 3]
+	println(xs.iter().map(f).sum())
+}
