@@ -409,7 +409,7 @@ pub(crate) fn tall_element(ty: &Ty, keys: bool) -> Option<Ty> {
         Ty::Named { name, args, .. } => {
             let map = tall_maps(name);
             if !tall_holds(name) || keys && !map { return None; }
-            match args.get(nikaia_std::count::of::<i64>(if map && !keys { 1 } else { 0 })) {
+            match args.get::<usize>(nikaia_std::count::of::<i64>(if map && !keys { 1 } else { 0 })) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }
@@ -1171,7 +1171,7 @@ pub(crate) fn bounding_height_turn<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
     let (whole, held) = match walked { Some(__nikaia_value) => __nikaia_value, None => return }; let whole = nikaia_std::num::value(whole);
     for (at, ty) in held.iter() {
         let at = *at;
-        let name = nikaia_std::block::Text::from(words.resolve(match bindings.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+        let name = nikaia_std::block::Text::from(words.resolve(match bindings.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
         let n = match bounding_height_held(walk, facts, name, ty.clone(), context, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let below = bounding_height_below(walk, n, 0, whole);
         bounding_push(&walk, facts, below);
@@ -1307,12 +1307,12 @@ pub(crate) fn bounding_height_rows(program: &Program, context: &BoundsContext, w
                 if most.is_some() { claims.push_in(format!("result.height <= {}", nikaia_std::index::or(most, || 0)), nikaia_std::block::place::Turn); }
                 claims.reserve_in(found.at_most.iter().size_hint().0, nikaia_std::block::place::Block); for k in found.at_most.iter() {
                     let k = *k;
-                    let arg = match args.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let arg = match args.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     claims.push_in(format!("result.height <= {}.height", words.resolve(arg.name)), nikaia_std::block::place::Block);
                 }
                 for (k, limit, c) in found.ties.iter() {
                     let k = *k;let limit = *limit;let c = *c;
-                    let param = words.resolve(match args.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }.name);
+                    let param = words.resolve(match args.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }.name);
                     if limit == TIE_ALWAYS { claims.push_in(format!("result.height <= {} - {}", c, param), nikaia_std::block::place::Block); } else if limit < 0 { claims.push_in(format!("result.height <= {} + {} where 0 <= {}", param, c, param), nikaia_std::block::place::Block); } else { claims.push_in(format!("result.height <= {} - {} where {} <= {}", c, param, param, limit), nikaia_std::block::place::Block); }
                 }
                 if !claims.is_empty() { rows.push(format!("{}\t{}\tfound", words.resolve(symbol), nikaia_std::block::Text::from(claims.join(", ")))); }

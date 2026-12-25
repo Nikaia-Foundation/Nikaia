@@ -1,0 +1,134 @@
+// ADR-check-walk-v1 D2 (#5023): `nikaia check --walk` lists every pass the
+// checker makes over a file, in the order they began, each with what it was
+// made for; here each with its number of steps, and with one worker, so the
+// order between the files' passes is the same in every run.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The part of `line` between `before` and the next `after`.
+fn between(line: String, before: String, after: String) -> String? {
+	let start = line.find(before) ?? return null
+	let rest = line.after(start.end)
+	let stop = rest.find(after) ?? return null
+	return rest.before(stop.start).clone()
+}
+
+/// What each walk over each file of `entry` was for, and its steps.
+fn shown(tmp: String, nikaia: String, entry: String) throws {
+	let out = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).env(
+		"NIKAIA_LOWER_THREADS",
+		"1",
+	).run()
+	println(f"== {entry}: exit {out.code}")
+	let mut steps = 0
+	let mut inside = false
+	for line in out.stdout.lines() {
+		let file = between(line, "{\"file\": \"", "\"")
+		if file != null {
+			println(file.replace(tmp, "TMP"))
+		}
+		let made_for = between(line, "{\"for\": \"", "\"")
+		if made_for != null {
+			print(f"\t{made_for}")
+			// One worker made them all, the thread the command runs on.
+			let worker = between(line, "\"worker\": ", ",") ?? "none"
+			if worker != "0" {
+				print(f" by worker {worker}")
+			}
+			steps = 0
+			inside = true
+		}
+		if line.starts_with("{\"step\": ") {
+			steps += 1
+		}
+		if inside && line.starts_with("]}") {
+			println(f": {steps}")
+			inside = false
+		}
+	}
+}
+
+fn package(scratch: fs::Root, name: String, more: String) throws {
+	fs::create_dir(name, scratch)
+	fs::create_dir(f"{name}/src", scratch)
+	fs::write(
+		f"{name}/nikaia.toml",
+		scratch,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{more}",
+	)
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	// One file: the ledger's pass, then the check's. The lowering `check`
+	// ends with reads the check's facts and walks nothing again.
+	fs::write(
+		"a.nika",
+		scratch,
+		"struct Point {\n\tx: i64\n}\n\nfn same[T](one: T, other: T) -> bool {\n\treturn true\n}\n\nfn main() throws {\n\tlet p = Point { x: 2 }\n\tlet n = if p.x > 1 { p.x + 1 } else { 0 }\n\tprintln(f\"{same(n, 7)} {n}\")\n}\n",
+	)
+	shown(tmp, nikaia, "a.nika")
+
+	// Two files.
+	package(scratch, "two", "")
+	fs::write("two/src/main.nika", scratch, "fn main() {\n\ttwice(2)\n}\n")
+	fs::write("two/src/other.nika", scratch, "fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n")
+	shown(tmp, nikaia, "two/src/main.nika")
+
+	// A function that walks a type's fields: its file asks the others which
+	// types it is called with, once in the ledger's pass and once in the
+	// check's.
+	package(scratch, "shape", "")
+	fs::write(
+		"shape/src/main.nika",
+		scratch,
+		"struct Point {\n\tx: i64,\n\ty: i64,\n}\n\nfn main() throws {\n\tdescribe(Point { x: 1, y: 2 })\n}\n",
+	)
+	fs::write(
+		"shape/src/shape.nika",
+		scratch,
+		"fn describe[T: Struct](value: T) throws {\n\tfor field in T::fields {\n\t\tprintln(f\"{field.name} = {field.of(value)}\")\n\t}\n}\n",
+	)
+	shown(tmp, nikaia, "shape/src/main.nika")
+
+	// A dependency: the check's facts do not serve the lowering, which works
+	// out the ledger's promises and the errors passed on once more.
+	package(scratch, "lib", "")
+	fs::write(
+		"lib/src/lib.nika",
+		scratch,
+		"pub fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n",
+	)
+	package(scratch, "app", "\n[dependencies]\nlib = { path = \"../lib\" }\n")
+	fs::write(
+		"app/src/main.nika",
+		scratch,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::twice(2))\n}\n",
+	)
+	shown(tmp, nikaia, "app/src/main.nika")
+
+	// A refused program: what was walked before the refusal.
+	fs::write("wrong.nika", scratch, "fn main() {\n\tlet x: String = 1 + 2\n}\n")
+	shown(tmp, nikaia, "wrong.nika")
+
+	// The passes over the program a `comptime` runs are not over this file,
+	// and whether they are made depends on the cache: not listed.
+	fs::write(
+		"value.nika",
+		scratch,
+		"fn cube(n: i64) -> i64 {\n\treturn n * n * n\n}\n\ncomptime BIG: i64 = cube(12)\n\nfn main() throws {\n\tprintln(BIG)\n}\n",
+	)
+	shown(tmp, nikaia, "value.nika")
+}

@@ -1,0 +1,66 @@
+//! **An argument may read the list whose element the method changes**
+//! (#1206): it is read before the element is lent, and an index of the
+//! element that reads the list, or does something, before both.
+
+struct Watches {
+	w: Vec[Vec[u32]],
+	next: i64,
+}
+
+impl Watches {
+	fn copy_over(ref mut self, a: i64, b: i64) {
+		self.w[a].push(self.w[b][1])
+	}
+
+	fn taken(ref mut self) -> i64 {
+		self.next += 1
+		return self.next - 1
+	}
+
+	// The index is read before the argument changes what it reads.
+	fn in_order(ref mut self) {
+		self.w[self.next].push(self.taken() as u32)
+		self.w[self.taken()].push(self.w[0][0])
+	}
+}
+
+struct Clause {
+	seen: Vec[i64],
+	room: Array[i64, 2],
+}
+
+fn say(n: i64) -> i64 throws {
+	println(f"say {n}")
+	return n
+}
+
+fn shown(l: Vec[i64]) -> String {
+	return l.iter().map(fn(x) { f"{x}" }).collect().join(",")
+}
+
+fn main() throws {
+	let mut w: Vec[Vec[u32]] = [[], [5, 6]]
+	w[0].push(w[1][1])
+	println(f"{w[0].len()} {w[0][0]}")
+
+	let mut s = Watches { w: [[], [5, 6]], next: 0 }
+	s.copy_over(0, 1)
+	s.in_order()
+	println(f"{s.w[0].len()} {s.w[0][1]} {s.w[1].len()} {s.w[1][2]}")
+
+	// A field of an element, a count and arithmetic.
+	let mut clauses: Vec[Clause] = [Clause { seen: [], room: [1, 2] }]
+	clauses[0].seen.push(clauses[0].room[1])
+	clauses[0].seen.push(clauses.len() + clauses[0].seen[0])
+	println(f"{shown(clauses[0].seen)}")
+
+	// The index reads the list too.
+	let mut lists: Vec[Vec[i64]] = [[1], [7, 8]]
+	lists[lists.len() - 1].push(9)
+	lists[lists.len() - 1].push(lists[0][0])
+	println(f"{shown(lists[1])}")
+
+	// The index first, then the arguments, each once.
+	lists[say(0)].insert(say(1), lists[1][0] + say(2))
+	println(f"{shown(lists[0])}")
+}

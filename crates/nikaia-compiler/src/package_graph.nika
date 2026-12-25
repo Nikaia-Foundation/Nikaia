@@ -160,7 +160,7 @@ fn graph_empty() -> BoundsGraph {
 }
 
 /// The last segment of a `::` path.
-fn graph_last(name: ref String) -> String {
+fn graph_last(name: String) -> String {
 	let (_, last) = name.rsplit_once("::") ?? ("", name)
 	return f"{last}"
 }

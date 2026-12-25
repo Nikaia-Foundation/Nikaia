@@ -1,0 +1,52 @@
+// A `ref` parameter put into a tuple that a `let` takes apart, or that stays
+// in the function, is kept by nothing that only reads it (#4497). The file
+// writes `keep`, so an unmarked keep would be `NK2302`.
+fn hold(mut all: Vec[String], keep s: String) {
+	all.push(s)
+}
+
+fn last(name: ref String) -> String {
+	let (_, l) = name.rsplit_once("::") ?? ("", name)
+	return f"{l}"
+}
+
+fn through(name: ref String) -> String {
+	return last(name)
+}
+
+fn either(name: ref String, first: bool) -> int {
+	let (a, b) = if first { (name, "") } else { ("", name) }
+	return a.bytes.len() * 10 + b.bytes.len()
+}
+
+fn length(numbers: ref Vec[int]) -> int {
+	let (_, l) = (1, numbers)
+	return l.len()
+}
+
+fn whole(name: ref String) -> int {
+	let pair = ("", name)
+	return pair.1.bytes.len()
+}
+
+fn one_of_two(mut all: Vec[Vec[int]], read: Vec[int], keep kept: Vec[int]) -> int {
+	let (r, k) = (read, kept)
+	let n = r.len()
+	all.push(k)
+	return n
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	hold(all, "kept".to_uppercase())
+	println(all[0])
+	println(last("a::b"))
+	println(through("c"))
+	println(either("four", true))
+	println(either("four", false))
+	println(length([1, 2, 3]))
+	println(whole("three"))
+	let mut lists: Vec[Vec[int]] = []
+	println(one_of_two(lists, [1, 2], [3]))
+	println(lists.len())
+}

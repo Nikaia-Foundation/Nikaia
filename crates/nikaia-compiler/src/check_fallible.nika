@@ -391,18 +391,19 @@ impl CheckState {
 		return substitute(result, bound)
 	}
 
-	/// Whether `found` fits `want` as it is or seen through its `deref`.
+	/// Whether `found` fits `want` as it is or seen through its `deref`; each
+	/// of the two is an entry of `check --walk`.
 	fn fits_through_deref(
-		ref self,
+		ref mut self,
 		world: ref CheckWorld,
 		found: ref Ty,
 		want: ref Ty,
 	) -> bool sync {
-		if found.fits(want) {
+		if check_steps_fits(self, found, want) {
 			return true
 		}
 		let seen = self.seen_through(world, found) ?? return false
-		return seen.fits(want)
+		return check_steps_fits(self, seen, want)
 	}
 
 	/// The fields of every type called `base` in either ledger.

@@ -42,7 +42,7 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
     let mut wraps: collections::BTreeMap<i64, winnow_grammar::Symbol> = collections::BTreeMap::new();
     for (at, hand) in decided.wraps.iter() {
         let at = *at;let hand = *hand;
-        let symbol = match into.get(nikaia_std::count::of(hand_number(&hand))).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let symbol = match into.get::<usize>(nikaia_std::count::of(hand_number(&hand))).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
         wraps.insert(at, symbol);
     }
     for (at, held) in decided.hole_wraps.iter() {
@@ -52,7 +52,7 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
         let mut one: Vec<(i64, winnow_grammar::Symbol)> = vec![];
         one.reserve(nodes.iter().size_hint().0); for (node, hand) in nodes.iter() {
             let node = *node;let hand = *hand;
-            let symbol = match into.get(nikaia_std::count::of(hand)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let symbol = match into.get::<usize>(nikaia_std::count::of(hand)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
             one.push((node, symbol));
         }
         refined.hole_wraps.insert(u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), one);
@@ -300,11 +300,11 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let negative = *negative; let value = *value;
             *expr = Expr::LitInt { value, negative, id };
         },
-        Expr::Match { .. } => {
+        Expr::Match { value: _, arms: _, .. } => {
             let Expr::Match { value, arms, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value);
             *expr = Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id };
         },
-        Expr::Range { .. } => {
+        Expr::Range { start: _, end: _, inclusive: _, .. } => {
             let Expr::Range { start, end, inclusive, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             *expr = Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, id };
         },
@@ -312,19 +312,19 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::Tuple(items, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Tuple(items, id);
         },
-        Expr::ListLit { .. } => {
+        Expr::ListLit { items: _, .. } => {
             let Expr::ListLit { items, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::ListLit { items, id };
         },
-        Expr::ListRepeat { .. } => {
+        Expr::ListRepeat { value: _, count: _, .. } => {
             let Expr::ListRepeat { value, count, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             *expr = Expr::ListRepeat { value: nikaia_std::block::Boxed::new(value), count: nikaia_std::block::Boxed::new(count), id };
         },
-        Expr::LitStr { .. } => {
+        Expr::LitStr { text: _, .. } => {
             let Expr::LitStr { text, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::LitStr { text, id };
         },
-        Expr::LitInterpolated { .. } => {
+        Expr::LitInterpolated { parts: _, .. } => {
             let Expr::LitInterpolated { parts, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::LitInterpolated { parts, id };
         },
@@ -349,15 +349,15 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::Select(arms, _, a, b, c, d) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
             *expr = Expr::Select(arms, id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c), d);
         },
-        Expr::If { .. } => {
+        Expr::If { cond: _, then_branch: _, else_branch: _, .. } => {
             let Expr::If { cond, then_branch, else_branch, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let cond = nikaia_std::boxed::open(cond);
             *expr = Expr::If { cond: nikaia_std::block::Boxed::new(cond), then_branch, else_branch, id };
         },
-        Expr::Call { .. } => {
+        Expr::Call { func: _, args: _, config: _, .. } => {
             let Expr::Call { func, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let func = nikaia_std::boxed::open(func);
             *expr = Expr::Call { func: nikaia_std::block::Boxed::new(func), args, config, id };
         },
-        Expr::Spawn { .. } => {
+        Expr::Spawn { body: _, written_async: _, child: _, deferred: _, within: _, admission: _, .. } => {
             let Expr::Spawn { body, written_async, child, deferred, within, admission, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
             *expr = Expr::Spawn { body: nikaia_std::block::Boxed::new(body), written_async, child, deferred, within: nikaia_std::block::Boxed::new(within), admission: nikaia_std::block::Boxed::new(admission), id };
         },
@@ -369,7 +369,7 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::AsyncGroup(block, _, a, b, c) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
             *expr = Expr::AsyncGroup(block, id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c));
         },
-        Expr::Dsl { .. } => {
+        Expr::Dsl { target: _, package: _, context: _, content: _, .. } => {
             let Expr::Dsl { target, package, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Dsl { target, package, context, content, id };
         },
@@ -377,39 +377,39 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::Path(path, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Path(path, id);
         },
-        Expr::MethodCall { .. } => {
+        Expr::MethodCall { receiver: _, method: _, types: _, args: _, config: _, .. } => {
             let Expr::MethodCall { receiver, method, types, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
             *expr = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver), method, types, args, config, id };
         },
-        Expr::Field { .. } => {
+        Expr::Field { base: _, name: _, .. } => {
             let Expr::Field { base, name, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
             *expr = Expr::Field { base: nikaia_std::block::Boxed::new(base), name, id };
         },
-        Expr::StructLit { .. } => {
+        Expr::StructLit { name: _, fields: _, .. } => {
             let Expr::StructLit { name, fields, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::StructLit { name, fields, id };
         },
-        Expr::With { .. } => {
+        Expr::With { base: _, fields: _, at: _, .. } => {
             let Expr::With { base, fields, at, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
             *expr = Expr::With { base: nikaia_std::block::Boxed::new(base), fields, at, id };
         },
-        Expr::Closure { .. } => {
+        Expr::Closure { params: _, types: _, mutable: _, body: _, .. } => {
             let Expr::Closure { params, types, mutable, body, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Closure { params, types, mutable, body, id };
         },
-        Expr::Unary { expr: _, .. } => {
+        Expr::Unary { op: _, expr: _, .. } => {
             let Expr::Unary { op, expr: inner, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::Unary { op, expr: nikaia_std::block::Boxed::new(inner), id };
         },
-        Expr::Binary { .. } => {
+        Expr::Binary { op: _, lhs: _, rhs: _, span: _, grouped: _, .. } => {
             let Expr::Binary { op, lhs, rhs, span, grouped, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             *expr = Expr::Binary { op, lhs: nikaia_std::block::Boxed::new(lhs), rhs: nikaia_std::block::Boxed::new(rhs), span, grouped, id };
         },
-        Expr::SafeField { .. } => {
+        Expr::SafeField { base: _, name: _, .. } => {
             let Expr::SafeField { base, name, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base);
             *expr = Expr::SafeField { base: nikaia_std::block::Boxed::new(base), name, id };
         },
-        Expr::SafeMethod { .. } => {
+        Expr::SafeMethod { receiver: _, method: _, args: _, config: _, .. } => {
             let Expr::SafeMethod { receiver, method, args, config, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
             *expr = Expr::SafeMethod { receiver: nikaia_std::block::Boxed::new(receiver), method, args, config, id };
         },
@@ -431,7 +431,7 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::LitFloat(text, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::LitFloat(text, id);
         },
-        Expr::Index { .. } => {
+        Expr::Index { base: _, index: _, .. } => {
             let Expr::Index { base, index, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             *expr = Expr::Index { base: nikaia_std::block::Boxed::new(base), index: nikaia_std::block::Boxed::new(index), id };
         },
@@ -439,15 +439,15 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::TypeArgument(ty, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::TypeArgument(ty, id);
         },
-        Expr::Cast { expr: _, .. } => {
+        Expr::Cast { expr: _, ty: _, .. } => {
             let Expr::Cast { expr: inner, ty, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::Cast { expr: nikaia_std::block::Boxed::new(inner), ty, id };
         },
-        Expr::Coalesce { .. } => {
+        Expr::Coalesce { value: _, fallback: _, .. } => {
             let Expr::Coalesce { value, fallback, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             *expr = Expr::Coalesce { value: nikaia_std::block::Boxed::new(value), fallback: nikaia_std::block::Boxed::new(fallback), id };
         },
-        Expr::Asm { .. } => {
+        Expr::Asm { bindings: _, code: _, .. } => {
             let Expr::Asm { bindings, code, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Asm { bindings, code, id };
         },
@@ -455,7 +455,7 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::Unsafe(block, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Unsafe(block, id);
         },
-        Expr::TryCatch { expr: _, .. } => {
+        Expr::TryCatch { expr: _, handler: _, .. } => {
             let Expr::TryCatch { expr: inner, handler, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let inner = nikaia_std::boxed::open(inner);
             *expr = Expr::TryCatch { expr: nikaia_std::block::Boxed::new(inner), handler, id };
         },

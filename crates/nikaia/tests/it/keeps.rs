@@ -276,8 +276,9 @@ fn a_receiver_is_kept_where_the_method_might_consume_it() {
 fn std_says_which_of_its_own_functions_keep() {
     let source = "struct Row { n: i64 }\n\
                   fn collect(rows: Vec[Row], row: Row) -> Vec[Row] {\n\
-                  \x20   rows.push(row)\n\
-                  \x20   return rows\n\
+                  \x20   let mut all = rows\n\
+                  \x20   all.push(row)\n\
+                  \x20   return all\n\
                   }\n\
                   fn sized(rows: Vec[Row]) -> i64 { return rows.len() as i64 }";
 

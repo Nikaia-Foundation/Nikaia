@@ -1,0 +1,101 @@
+// #1258: `m[k]` is an option of a view of the value, and is lent as it is to a
+// `T?` parameter whatever the key is: a literal, a view, a text of its own or
+// a number. An end of a list or of a sorted set is the same option.
+
+use std::collections
+use std::fs
+
+struct Point { x: i64, name: String }
+
+fn show(s: String?) -> String {
+	return s ?? "none"
+}
+
+fn given(s: String?) -> bool {
+	return s != null
+}
+
+fn there(p: fs::Path?) -> bool {
+	return p != null
+}
+
+fn size(p: Bytes?) -> i64 {
+	return p?.len() ?? -1
+}
+
+fn across(p: Point?) -> i64 {
+	return p?.x ?? -1
+}
+
+fn number(p: i64?) -> i64 {
+	return p ?? -1
+}
+
+fn all(p: Vec[i64]?) -> i64 {
+	return p?.len() ?? -1
+}
+
+fn by_a_view(m: collections::HashMap[String, String], key: String) -> String {
+	return show(m[key])
+}
+
+fn texts() throws {
+	let mut m: collections::HashMap[String, String] = collections::HashMap()
+	m.insert("a", f"b{1}")
+	println(show(m.get("a")))
+	println(show(m["a"]))
+	println(show(m["z"]))
+	println(f"{given(m["a"])} {given(m["z"])}")
+	println(f"{by_a_view(m, "a")} {by_a_view(m, "z")}")
+	let key = f"{"a"}"
+	println(show(m[key]))
+	let mut sorted: collections::BTreeMap[String, String] = collections::BTreeMap()
+	sorted.insert("a", f"t{1}")
+	println(show(sorted["a"]))
+	let mut holes: collections::HashMap[String, String?] = collections::HashMap()
+	holes.insert("a", f"h{1}")
+	println(show(holes["a"]))
+	let mut numbered: collections::HashMap[i64, String] = collections::HashMap()
+	numbered.insert(1, f"n{1}")
+	println(show(numbered[1]))
+}
+
+fn others() throws {
+	let mut paths: collections::HashMap[String, fs::Path] = collections::HashMap()
+	paths.insert("a", "x.nika")
+	println(f"{there(paths.get("a"))} {there(paths["a"])} {there(paths["b"])}")
+	let mut runs: collections::HashMap[String, Bytes] = collections::HashMap()
+	runs.insert("a", Bytes([1, 2]))
+	println(f"{size(runs["a"])} {size(runs["b"])}")
+	let mut points: collections::HashMap[String, Point] = collections::HashMap()
+	points.insert("a", Point { x: 3, name: f"p{1}" })
+	println(f"{across(points["a"])} {across(points["b"])}")
+	let mut counts: collections::HashMap[String, i64] = collections::HashMap()
+	counts.insert("a", 7)
+	println(f"{number(counts["a"])} {number(counts["b"])}")
+	let mut lists: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	lists.insert("a", [1, 2])
+	println(f"{all(lists["a"])} {all(lists["b"])}")
+}
+
+fn ends() throws {
+	let list: Vec[String] = [f"v{1}", f"w{1}"]
+	println(f"{show(list.first())} {show(list.last())}")
+	let points: Vec[Point] = [Point { x: 4, name: f"n{1}" }]
+	println(f"{across(points.first())} {across(points.last())}")
+	let numbers: Vec[i64] = [5]
+	println(number(numbers.first()))
+	let literals: Vec[String] = ["l"]
+	println(show(literals.first()))
+	let mut set: collections::BTreeSet[String] = collections::BTreeSet()
+	println(show(set.first()))
+	set.insert(f"s{1}")
+	set.insert(f"t{1}")
+	println(f"{show(set.first())} {show(set.last())}")
+}
+
+fn main() throws {
+	texts()
+	others()
+	ends()
+}

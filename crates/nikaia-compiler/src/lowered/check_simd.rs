@@ -587,7 +587,7 @@ impl CheckState {
         let frame = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) };
         let slot = check_simd_slot_of(unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }, name);
         if slot < 0 { return; }
-        let found: CheckLocal = match match (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).get(nikaia_std::count::of(slot)) {
+        let found: CheckLocal = match match (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).get::<usize>(nikaia_std::count::of(slot)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -670,7 +670,7 @@ impl CheckState {
         let mut at = self.flow.changes_bound.len() as i64;
         while at > from && at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            let change = &match self.flow.changes_bound.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let change = &match self.flow.changes_bound.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
             if change.1 == local.id {
                 self.flow.lanes_kept.insert(at);
                 return;

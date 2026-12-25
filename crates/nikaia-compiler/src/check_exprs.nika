@@ -645,7 +645,7 @@ impl CheckState {
 	/// `NK1108`: a condition that is not a `bool`; `why` is the note.
 	fn expect_bool(ref mut self, found: ref Ty, span: ref Span, why: String) sync {
 		let wanted = Ty::Named { name: "bool", args: [], view: false }
-		if found.fits(wanted) {
+		if check_steps_fits(self, found, wanted) {
 			return
 		}
 		let help: String = "Compare it to get a `bool`: `x != 0`, `text != \"\"`, `xs.len() > 0`."

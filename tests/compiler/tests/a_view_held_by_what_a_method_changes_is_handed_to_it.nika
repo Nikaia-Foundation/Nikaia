@@ -1,0 +1,104 @@
+//! **A view read out of what a method changes is a copy of the view**
+//! (ADR-views-v5 D5, #4921): what it points into is another's, so it is handed
+//! to the method as a number is. So is what the call makes of its own.
+use std::collections
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+struct Parts {
+	all: Vec[ref String],
+	by: collections::BTreeMap[i64, ref String],
+	one: String,
+	counts: collections::BTreeMap[i64, i64],
+	own: Vec[String],
+	points: Vec[Point],
+	n: i64,
+}
+
+fn cut(s: String) -> String from s {
+	return s.trim()
+}
+
+fn one_of(p: Parts) -> String from p {
+	return p.one
+}
+
+impl Parts {
+	fn take_in(ref mut self, e: String) {
+		self.n += e.bytes.len()
+	}
+
+	fn peek(ref self) -> String {
+		return self.one
+	}
+
+	fn move_by(ref mut self, p: Point) {
+		self.n += p.x * 1000 + p.y
+	}
+
+	fn see[T](ref mut self, _e: T) {
+		self.n += 100
+	}
+}
+
+fn main() throws {
+	let text = " ab "
+	let mut r = Parts {
+		all: [],
+		by: collections::BTreeMap(),
+		one: text,
+		counts: collections::BTreeMap(),
+		own: ["x ", " yz"],
+		points: [Point { x: 1, y: 2 }],
+		n: 0,
+	}
+	r.all.push(text)
+	r.by.insert(1, text)
+	r.counts.insert(1, 4)
+
+	// An element, a field and a value that are views.
+	r.take_in(r.all[0].trim())
+	r.take_in(r.all[0].trim().trim_start())
+	r.take_in(r.one.trim())
+	r.take_in(cut(r.all[0]))
+	r.take_in(cut(r.one))
+	r.take_in(r.all.get(0) ?? "")
+	r.take_in(r.by.get(1) ?? "")
+	r.take_in(if r.n == 0 { "x" } else { r.all[0].trim() })
+	r.take_in(match r.by.get(1) {
+		null => "",
+		e => e.trim(),
+	})
+	r.see(r.counts.get(1) ?? 0)
+	r.move_by(r.points.get(0) ?? Point { x: 0, y: 0 })
+	r.take_in(r.peek())
+	r.take_in(r.peek().trim())
+	r.take_in(one_of(r))
+	r.take_in(if r.n == 0 { "x" } else { r.peek() })
+	println(f"{r.n}")
+
+	// A copy the call makes, and another part of the same value.
+	r.take_in(r.own[1].trim().clone())
+	r.own[0].push_str(f"{r.own[1].trim()}")
+	r.own[0].push_str(r.own[1].trim().replace("y", "w"))
+	r.own[0].push_str(r.one.trim())
+	println(f"{r.n} {r.own[0]}")
+
+	// A list of views changes beside a view read out of it.
+	let mut parts: Vec[ref String] = [text]
+	parts.push(parts[0].trim())
+	let e = parts[0].trim()
+	parts.push("last")
+	let c = cut(parts[0])
+	parts.push(if parts.len() == 3 { c } else { "other" })
+	println(f"{e} {c} {parts.len()} {parts[3]}")
+
+	// The view of a branch reads the old text after a new one is given.
+	let mut s = cut(" one ").clone()
+	let of_s = if r.n > 0 { s.trim() } else { "x" }
+	s = "two"
+	println(f"{of_s} {s}")
+}

@@ -1,0 +1,46 @@
+error[NK2302]: `put` keeps `name`, but `name` is not marked `keep`.
+   --> tests/keep_tuple_taken_apart_and_stored.nika:12:2
+    |
+ 12 | 	names.last.push(l)
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep name` in the signature of `put`.
+error[NK2302]: `chosen` keeps `name`, but `name` is not marked `keep`.
+   --> tests/keep_tuple_taken_apart_and_stored.nika:17:2
+    |
+ 17 | 	names.last.push(l)
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep name` in the signature of `chosen`.
+error[NK2302]: `listed` keeps `name`, but `name` is not marked `keep`.
+   --> tests/keep_tuple_taken_apart_and_stored.nika:22:2
+    |
+ 22 | 	names.last.push(one[0])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep name` in the signature of `listed`.
+error[NK2302]: `paired` keeps `name`, but `name` is not marked `keep`.
+   --> tests/keep_tuple_taken_apart_and_stored.nika:27:2
+    |
+ 27 | 	names.last.push(pair.1)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep name` in the signature of `paired`.
+error[NK2302]: `handed_back` keeps `name`, but `name` is not marked `keep`.
+   --> tests/keep_tuple_taken_apart_and_stored.nika:32:2
+    |
+ 32 | 	return pair
+    |  ^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep name` in the signature of `handed_back`.
+5 views kept past the call that was given it

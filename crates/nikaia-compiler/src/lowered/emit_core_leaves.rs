@@ -114,7 +114,7 @@ impl EmitState {
                 _ => false,
             };
         }
-        if !parenthesise && self.facts.view_derefs.contains(&node_key(node)) { parenthesise = true; }
+        if !parenthesise && (self.facts.view_derefs.contains(&node_key(node)) || self.facts.entry_copies.contains(&node_key(node))) { parenthesise = true; }
         if !parenthesise {
             parenthesise = match node {
                 Expr::Variable(name, _) => { let name = *name; scope.changed.contains(&name) },
@@ -144,6 +144,19 @@ impl EmitState {
         if parenthesise { out.push("("); }
         self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
         if parenthesise { out.push(")"); }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_dotted_base<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if !self.facts.narrowed_reads.contains_key(&node_key(node)) {
+            self.emit_core_postfix_base(world, walk, out, host, node, depth, flow, scope)?;
+            return Ok(());
+        }
+        let mut base = EmitOut::empty();
+        self.emit_core_postfix_base(world, walk, &mut base, host, node, depth, flow, scope)?;
+        out.append(&base);
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

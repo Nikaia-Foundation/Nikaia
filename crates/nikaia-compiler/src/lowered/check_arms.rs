@@ -210,8 +210,8 @@ impl CheckState {
             let mut starts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut r: i64 = 0;
             starts.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() {
-                let row = match rows.get(nikaia_std::count::of(r)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let ty = match match row.get(nikaia_std::count::of(p)) {
+                let row = match rows.get::<usize>(nikaia_std::count::of(r)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let ty = match match row.get::<usize>(nikaia_std::count::of(p)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -243,8 +243,8 @@ impl CheckState {
             let deeper = match self.tuples_meet_at_null(world, &column) { Some(__nikaia_value) => __nikaia_value, None => continue };
             any = true;
             for i in 0..rows.len() as i64 {
-                let start = match starts.get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let part = match deeper.get(nikaia_std::count::of(start)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let start = match starts.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let part = match deeper.get::<usize>(nikaia_std::count::of(start)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 tuple_part_set(&mut (*unsafe { nikaia_std::proven::slot(&mut rows, (i) as usize) }), p, &part);
             }
         }

@@ -62,6 +62,9 @@ pub trait ProjectLowerHost {
     fn check_unit(&self, at: i64) -> Result<UnitSaid, std::boxed::Box<dyn std::error::Error>>;
     fn check_ahead(&self, ats: &[i64]);
     fn check_package(&self) -> Option<UnitSaid>;
+    fn walk_asked(&self) -> bool;
+    fn walks(&self) -> CheckWalks;
+    fn unit_number(&self, at: i64) -> i64;
     fn check_close(&self, refused: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn in_a_batch(&self) -> bool;
     fn digest(&self, text: &str) -> String;
@@ -130,10 +133,19 @@ pub(crate) fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<Projec
     let mut lost = host.sync_lost();
     let keepers = host.keepers();
     let theirs = host.theirs();
-    let mut warnings = project_lower_check(host)?; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    let units = host.check_open();
+    let mut warnings = project_lower_check_units(host, &units)?; #[allow(clippy::redundant_locals)] let theirs = theirs;
     let sites = host.par_sites();
     for each in host.pieces_lost() { lost.push(each); }
-    let rust = host.emit()?; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    let rust = match host.emit() {
+        Ok(value) => value,
+        Err(error) => {
+            let error: std::boxed::Box<dyn std::error::Error> = error.into();
+            project_lower_walks(host, &units)?;
+            return Err(error.into())
+        },
+    }; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    project_lower_walks(host, &units)?;
     let mut ledger = project_lower_published(host.contracts(), &host.published());
     par_iter_column(&mut ledger, &sites);
     let (text, derived) = host.render(&ledger); #[allow(clippy::redundant_locals)] let theirs = theirs;
@@ -149,6 +161,10 @@ pub(crate) fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<Projec
 
 pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let units = host.check_open();
+    Ok(project_lower_check_units(host, &units)?)
+}
+
+pub(crate) fn project_lower_check_units<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let mut digest = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
     let batch = host.in_a_batch();
     if !batch {
@@ -190,8 +206,22 @@ pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std:
         Some(UnitSaid::Refused(text)) => { refused.push(text); },
         _ => { },
     }
+    if !refused.is_empty() { project_lower_walks(host, units)?; }
     host.check_close(&refused)?;
     Ok(warnings)
+}
+
+pub(crate) fn project_lower_walks<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    if !host.walk_asked() { return Ok(()); }
+    let all = host.walks();
+    let mut files: Vec<String> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
+        let at = at as i64;
+        files.push(match check_steps_file(&unit.path, &host.unit_source(at), &vec![host.unit_number(at)], &all, true) { Some(__nikaia_value) => __nikaia_value, None => continue });
+    } } } }
+    nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_steps_document(&files)))), false, false)?;
+    Ok(())
 }
 
 pub(crate) fn project_lower_published(ledger: Ledger, published: &collections::BTreeMap<String, Published>) -> Ledger {

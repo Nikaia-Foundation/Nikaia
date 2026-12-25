@@ -111,7 +111,7 @@ pub(crate) fn grammar_packages_function(item: &mut Item, named: winnow_grammar::
 
 pub(crate) fn grammar_packages_named(item: &mut Item, named: winnow_grammar::Symbol) {
     match item {
-        Item::Fn { .. } => {
+        Item::Fn { name: _, generics: _, receiver: _, args: _, config: _, spread: _, ret_type: _, body: _, is_sync: _, sync_by: _, is_public: _, can_throw: _, is_extern: _, ret_from: _ } => {
             let Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } = std::mem::replace(item, Item::Import { path: Default::default(), alias: Default::default() }) else { unreachable!("the pattern matched it") };
             *item = Item::Fn { name: Some(named), generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public: false, can_throw, is_extern, ret_from };
         },
@@ -238,7 +238,7 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
                 walk.bound.truncate(nikaia_std::count::of(depth));
             }
         },
-        Pattern::Members { .. } => {
+        Pattern::Members { ty: _, key: _, value: _, sep: _, on_null: _, on_unknown: _, on_name: _, fields: _ } => {
             let Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } = std::mem::replace(pattern, Pattern::Cut) else { unreachable!("the pattern matched it") }; let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let mut key = key; let mut sep = sep; let mut ty = ty;
             grammar_packages_type(&mut ty, words, &mut &mut *intern, walk);
             grammar_packages_pattern(&mut key.node, words, &mut &mut *intern, walk);
@@ -349,7 +349,7 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
             }
         },
         Expr::Path(segments, _) => { grammar_packages_path(&mut *segments, words, &mut &mut *intern, walk); },
-        Expr::StructLit { .. } => {
+        Expr::StructLit { name: _, fields: _, id: _ } => {
             let Expr::StructLit { name, fields, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let mut fields = fields;
             grammar_packages_fields(&mut fields, words, &mut &mut *intern, walk);
             let named = grammar_packages_symbol(name, words, &mut &mut *intern, walk);
@@ -363,8 +363,8 @@ pub(crate) fn grammar_packages_expr(expr: &mut Expr, words: &winnow_grammar::Int
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter_mut() {
-                match *part {
-                    FPart::Hole { expr: ref mut inner, .. } => { grammar_packages_expr(&mut *inner, words, &mut &mut *intern, walk); },
+                match part {
+                    FPart::Hole { expr: inner, .. } => { grammar_packages_expr(&mut *inner, words, &mut &mut *intern, walk); },
                     FPart::Text(_) => { },
                 }
             }

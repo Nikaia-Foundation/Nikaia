@@ -1,0 +1,124 @@
+// A `match` over a `for mut` element or a `let mut` view binds its parts in
+// place, as over a `mut` parameter (ADR-views-v5 D18, D25, D28, #1138): an arm
+// changes a part, hands it or the whole element to a `mut` parameter, or takes
+// the parts out and gives the element back.
+use std::collections
+
+enum Item { Num(i64), Many(Vec[i64]), Named { xs: Vec[i64], name: String } }
+
+struct Holder { item: Item }
+
+fn grow(mut xs: Vec[i64]) {
+	xs.push(9)
+}
+
+fn bump(mut n: i64) {
+	n = n + 1
+}
+
+fn whole(mut it: Item) {
+	match it {
+		Item::Many(xs) => xs.push(1),
+		else => {},
+	}
+}
+
+fn renamed(keep xs: Vec[i64], keep name: String) -> Item {
+	let mut all = xs
+	all.push(4)
+	return Item::Named { xs: all, name: name }
+}
+
+fn say(it: ref Item) -> String {
+	return match it {
+		Item::Num(n) => f"{n}",
+		Item::Many(xs) => f"many {xs.len()}",
+		Item::Named { xs, name } => f"{name} {xs.len()}",
+	}
+}
+
+fn made(f: fn() -> String) -> String {
+	return f()
+}
+
+fn parts(mut items: Vec[Item]) {
+	for mut it in items {
+		match it {
+			Item::Many(xs) => grow(xs),
+			// A number is the arm's copy.
+			Item::Num(n) => bump(n),
+			Item::Named { xs, name } => { it = renamed(xs, name) },
+		}
+	}
+}
+
+fn wholes(mut items: Vec[Item]) {
+	for mut it in items {
+		match it {
+			Item::Num(_) => whole(it),
+			Item::Many(xs) => {
+				xs.push(2)
+				whole(it)
+			},
+			else => {},
+		}
+	}
+}
+
+fn main() throws {
+	let mut items = [Item::Num(1), Item::Many([1]), Item::Named { xs: [1], name: f"n{1}" }]
+	parts(items)
+	println(f"{say(items[0])}, {say(items[1])}, {say(items[2])}")
+	wholes(items)
+	println(f"{say(items[0])}, {say(items[1])}")
+
+	let mut one = items[1]
+	match one {
+		Item::Many(xs) => grow(xs),
+		else => {},
+	}
+	println(say(items[1]))
+
+	let mut held = [Holder { item: Item::Many([1]) }]
+	for mut h in held {
+		match h.item {
+			Item::Many(xs) => grow(xs),
+			else => {},
+		}
+	}
+	println(say(held[0].item))
+
+	let mut by_name: collections::BTreeMap[String, Item] = collections::BTreeMap()
+	by_name.insert("k", Item::Many([1]))
+	for (_, mut it) in by_name {
+		match it {
+			Item::Many(xs) => grow(xs),
+			else => {},
+		}
+	}
+	for (k, it) in by_name {
+		println(f"{k} {say(it)}")
+	}
+
+	let mut maybe: Vec[Vec[i64]?] = [[1], null]
+	for mut m in maybe {
+		match m {
+			null => { m = [4] },
+			xs => grow(xs),
+		}
+	}
+	for m in maybe {
+		println(m?.len() ?? 0)
+	}
+
+	println(made(fn() {
+		let mut own = [Item::Named { xs: [1], name: "in a lambda" }]
+		for mut it in own {
+			match it {
+				Item::Named { xs, name } => { it = renamed(xs, name) },
+				else => {},
+			}
+		}
+		return say(own[0])
+	}))
+}

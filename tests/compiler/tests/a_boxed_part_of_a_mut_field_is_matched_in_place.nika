@@ -1,0 +1,71 @@
+// An arm that looks into a boxed part of a field of a `mut` place binds the box
+// where it is (ADR-246 D5, #1138), and one that takes its parts out asks its
+// guard first (#1136).
+enum E { Num(i64), Add(E, E), Tag(i64, E, String) }
+
+struct H { e: E }
+
+fn show(e: ref E) -> String {
+	return match e {
+		E::Num(n) => f"{n}",
+		E::Add(a, b) => f"({show(a)}+{show(b)})",
+		E::Tag(k, a, s) => f"{k}{s}<{show(a)}>",
+	}
+}
+
+fn is_two(e: ref E) -> bool {
+	return match e {
+		E::Num(n) => n == 2,
+		else => false,
+	}
+}
+
+fn wrapped(keep e: E) -> E {
+	return E::Add(e, E::Num(1))
+}
+
+fn sum(mut h: H) -> i64 {
+	return match h.e {
+		E::Add(E::Num(a), E::Num(b)) => a + b,
+		else => 0,
+	}
+}
+
+fn fold(mut e: E) {
+	match e {
+		E::Add(E::Num(a), E::Num(b)) if a > b => { e = E::Num(a - b) },
+		E::Add(E::Num(0), b) if is_two(b) => { e = wrapped(b) },
+		E::Tag(k, E::Num(n), s) if k + n == 4 => { e = E::Tag(n, E::Num(k), s) },
+		else => {},
+	}
+}
+
+fn main() throws {
+	let mut h = H { e: E::Add(E::Num(5), E::Num(2)) }
+	println(sum(h))
+
+	let mut es = [
+		E::Add(E::Num(5), E::Num(2)),
+		E::Add(E::Num(0), E::Num(2)),
+		E::Tag(1, E::Num(3), f"t{0}"),
+	]
+	for mut e in es {
+		fold(e)
+		println(show(e))
+	}
+
+	let mut hs = [
+		H { e: E::Add(E::Num(0), E::Num(2)) },
+		H { e: E::Add(E::Num(5), E::Num(2)) },
+		H { e: E::Tag(4, E::Num(7), f"t{0}") },
+	]
+	for mut one in hs {
+		match one.e {
+			E::Add(E::Num(0), b) if is_two(b) => { one.e = wrapped(b) },
+			E::Add(a, E::Num(n)) if n == 2 => { one.e = wrapped(a) },
+			E::Tag(k, E::Num(n), s) if k > 3 => { one.e = E::Tag(n, E::Num(k), s) },
+			else => {},
+		}
+		println(show(one.e))
+	}
+}

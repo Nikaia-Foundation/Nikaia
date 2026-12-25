@@ -333,7 +333,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                     Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.clone() },
                     _ => found_option.clone(),
                 };
-                if !found_inner.is_unknown() && found_inner.fits(&wanted_inner) {
+                if !found_inner.is_unknown() && check_steps_fits(state, &found_inner, &wanted_inner) {
                     state.facts.lent_options.insert(value);
                     if !check_arguments_nullable(found_option) { state.facts.nullable_args.insert(value, FactWrap::Constructor); }
                     continue;
@@ -344,12 +344,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                     Ty::Nullable(ref held) => { let held = nikaia_std::boxed::open(held); held.clone() },
                     _ => option.ty.clone(),
                 };
-                if found_option.fits(&inner) {
-                    state.facts.nullable_args.insert(*unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) }, FactWrap::Constructor);
+                let value = *unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) };
+                if check_steps_fits(state, found_option, &inner) {
+                    state.facts.nullable_args.insert(value, FactWrap::Constructor);
                     continue;
                 }
             }
-            if found_option.fits(&option.ty) { continue; }
+            if check_steps_fits(state, found_option, &option.ty) { continue; }
             if at < state.flow.option_literals.len() as i64 && *unsafe { nikaia_std::proven::read(&state.flow.option_literals, (at) as usize) } && a_plain_string(&option.ty) {
                 state.facts.owned_texts.insert(*(&state.flow.option_values[nikaia_std::index::at(at)]));
                 continue;
@@ -359,7 +360,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 state.facts.nullable_args.insert(*unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) }, FactWrap::Constructor);
                 continue;
             }
-            if at < state.flow.option_values.len() as i64 && option.ty.is_a_view() && !found_option.is_a_view() && found_option.fits(&option.ty.owned()) {
+            if at < state.flow.option_values.len() as i64 && option.ty.is_a_view() && !found_option.is_a_view() && check_steps_fits(state, found_option, &option.ty.owned()) {
                 let value = *unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) };
                 state.facts.lent_options.insert(value);
                 continue;
@@ -589,7 +590,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             check_overflow_list_into_nullables(state, value, &found_here, &want);
         }
-        if lent && !found_here.fits(&want) && (hands_a_run(&found_here, &want) || hands_a_run_view(&found_here, &want) || hands_bytes(&found_here, &want)) {
+        if lent && !check_steps_fits(state, &found_here, &want) && (hands_a_run(&found_here, &want) || hands_a_run_view(&found_here, &want) || hands_bytes(&found_here, &want)) {
             if given_here.is_some() && !found_here.is_a_view() {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 state.facts.lent_args.insert(id_of(value) as i64);
@@ -646,7 +647,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let seen = match through { Some(__nikaia_value) => __nikaia_value, None => continue };
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             open = seen.is_open() && state.an_open_hull(world, value);
-            let copies = !seen.is_open() && state.a_view_that_copies(world, &seen) && unviewed_type(&seen).fits(&want);
+            let copies = !seen.is_open() && state.a_view_that_copies(world, &seen) && check_steps_fits(state, &unviewed_type(&seen), &want);
             if (copies || open && an_integer_named(&want).is_some()) && check_arguments_a_place(given_here) {
                 state.facts.copied_args.insert(id_of(value) as i64);
                 continue;
@@ -796,7 +797,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn lends_where_a_function_type_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
+    pub(crate) fn lends_where_a_function_type_reads(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         let name = match value {
             Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(world.words.resolve(ident).to_string()) },
@@ -824,7 +825,9 @@ impl CheckState {
                 any = true;
             } else { eased.push((*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone()); }
         }
-        any && Ty::Fn { params: eased, result: nikaia_std::block::Boxed::new(result), is_sync, can_throw, spelled }.fits(want)
+        if !any { return false; }
+        let lent = Ty::Fn { params: eased, result: nikaia_std::block::Boxed::placed(result), is_sync, can_throw, spelled };
+        check_steps_fits(&mut *self, &lent, want)
     }
 }
 
