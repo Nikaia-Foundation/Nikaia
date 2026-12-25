@@ -1,0 +1,53 @@
+// Known defect: Calling a rule of a package's grammar that is no entry draws NK1245 instead of "isn't an entry" (#5125)
+//
+// A rule that is no entry has its own message (ADR-grammar-syntax-v1 D6),
+// wherever its grammar is declared: in a package, by the package's name or the
+// one `use … as` gives it, or in another file of the program; bound, as a
+// statement, under a `catch`, walked by a `for`, without an argument and with
+// types in brackets. A rule the grammar does not have is said to be missing,
+// and an entry is still entered.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, uses: String, body: String) throws {
+	let at = tmp.path().to_text()
+	fs::write("app/src/main.nika", tmp, f"{uses}\n\nfn main() throws {{\n\t{body}\n}}\n")
+	let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{at}/app").run()
+	println(f"{body}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".split("\n") {
+		if line.starts_with("error") { println(line) }
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	let rules = "\tentry rule n -> i64 = d:D -> { d }\n\trule D -> i64 = d:dec[i64](digit+) -> { d }\n"
+	fs::write("lib/src/main.nika", tmp, f"pub grammar Part {{\n{rules}}}\n")
+	fs::write("app/src/here.nika", tmp, f"grammar Here {{\n{rules}}}\n")
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	said(tmp, "use lib", "println(f\"{lib::Part::D(\"2\")}\")")
+	said(tmp, "use lib as l", "println(f\"{l::Part::D(\"2\")}\")")
+	said(tmp, "use lib", "lib::Part::D(\"2\")")
+	said(tmp, "use lib", "let x = lib::Part::D(\"2\") catch { 3 }; println(f\"{x}\")")
+	said(tmp, "use lib", "for x in lib::Part::D(\"2\") { println(f\"{x}\") }")
+	said(tmp, "use lib", "let x = lib::Part::D(); println(f\"{x}\")")
+	said(tmp, "use lib", "println(f\"{lib::Part::D[i64](\"2\")}\")")
+	said(tmp, "use lib", "println(f\"{lib::Part::zz(\"2\")}\")")
+	said(tmp, "use lib", "println(f\"{Here::D(\"2\")}\")")
+	said(tmp, "use lib", "println(f\"{Here::zz(\"2\")}\")")
+	said(tmp, "use lib", "println(f\"{lib::Part::n(\"2\") + Here::n(\"2\")}\")")
+}
