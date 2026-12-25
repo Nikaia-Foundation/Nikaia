@@ -48,6 +48,18 @@ impl std::ops::Deref for EitherText<'_> {
     }
 }
 
+/// A key looked up as the `str` it holds (#3773), without `Cow`'s `deref`
+/// call at opt-level 0.
+impl crate::index::AsText for EitherText<'_> {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        match &self.0 {
+            Cow::Borrowed(text) => text,
+            Cow::Owned(text) => text.as_str(),
+        }
+    }
+}
+
 impl AsRef<str> for EitherText<'_> {
     fn as_ref(&self) -> &str {
         &self.0

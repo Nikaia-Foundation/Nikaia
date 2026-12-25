@@ -205,13 +205,21 @@ fn item_impl_takes_either(
 	return false
 }
 
-/// Whether a struct's field is text both kinds of which flow into (ADR-text-representation-v2 D14).
-fn either_field(view: ref ParsedView, owner: String, field: String) -> bool {
-	let owner = item_last_segment(owner)
+/// Whether a field of a struct, or of a named variant (`Tok::Named`), is text
+/// both kinds of which flow into (ADR-text-representation-v2 D14).
+fn either_field(view: ref ParsedView, written: String, field: String) -> bool {
+	let owner = item_last_segment(written)
 	for item in view.items {
 		let found = match item.node {
 			Item::Struct { name, fields, .. } => view.text(name) == owner
 				&& item_has_either_field(view, fields, field),
+			Item::Enum { name, variants, .. } => variants.iter().any(fn(variant) {
+				f"{view.text(name)}::{view.text(variant.name)}" == written
+					&& match variant.fields {
+					VariantFields::Named(named) => item_has_either_field(view, named, field),
+					else => false,
+				}
+			}),
 			else => false,
 		}
 		if found {

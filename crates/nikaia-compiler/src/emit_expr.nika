@@ -114,16 +114,17 @@ impl EmitState {
 		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
 		let variant: String? = walk.plain_variants.remove(at)
 		if variant != null {
-			let named = variant ?? ""
-			out.push(named)
-			out.push("(")
-			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
-			out.push(")")
-			// **A walk on every core is its place in nested `Either`s**
-			// (`emit_par_variants`, #2606): each `(` it opens closes here.
-			for _ in named.split("(").skip(1) {
-				out.push(")")
-			}
+			self.emit_expr_as_a_variant(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+				variant ?? "",
+			)
 			return
 		}
 		// **The tasks among its parts start before it** (ADR-async-v7 D6,
@@ -559,6 +560,32 @@ impl EmitState {
 			return
 		}
 		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// **The variant of a joined chain** (ADR-chain-loop-v2 D7), its own function
+	/// so the frame of the expression's recursion (`emit_expr_as_written_plain`)
+	/// stays small: a chain of 1,000 method calls checks on the default stack.
+	fn emit_expr_as_a_variant[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+		named: String,
+	) sync throws {
+		out.push(named)
+		out.push("(")
+		self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+		out.push(")")
+		// **A walk on every core is its place in nested `Either`s**
+		// (`emit_par_variants`, #2606): each `(` it opens closes here.
+		for _ in named.split("(").skip(1) {
+			out.push(")")
+		}
 	}
 
 	fn emit_expr_as_written_plain[H: EmitHost](
