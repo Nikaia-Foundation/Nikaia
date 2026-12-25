@@ -1,0 +1,78 @@
+// A part of a variant holds what it is given, as a field does (ADR-views-v5
+// D5, #4807): a view given to a part that owns its value is refused with the
+// field's code, and so is a value of another type.
+struct Part { text: String }
+struct Other { n: i64 }
+struct Slot { one: Part? }
+enum Held { None, One(Part), Maybe(Part?), Rows(Vec[i64]), Two(Part, i64) }
+enum Tree { Leaf(i64), Node(Tree, Tree) }
+
+fn of_a_parameter(part: ref Part) -> Held sync {
+	return Held::One(part)
+}
+
+fn recursive(trees: Vec[Tree]) -> Tree sync {
+	for one in trees {
+		return Tree::Node(Tree::Leaf(2), one)
+	}
+	return Tree::Leaf(0)
+}
+
+fn into_an_option(parts: Vec[Part]) -> Held sync {
+	for one in parts {
+		return Held::Maybe(one)
+	}
+	return Held::None
+}
+
+fn into_an_option_field(parts: Vec[Part]) -> Slot sync {
+	for one in parts {
+		return Slot { one: one }
+	}
+	return Slot { one: null }
+}
+
+fn got_into_an_option(parts: Vec[Part]) -> Held sync {
+	return Held::Maybe(parts.get(0))
+}
+
+fn got_into_an_option_field(parts: Vec[Part]) -> Slot sync {
+	return Slot { one: parts.get(0) }
+}
+
+fn a_list(rows: Vec[Vec[i64]]) -> Held sync {
+	for row in rows {
+		return Held::Rows(row)
+	}
+	return Held::None
+}
+
+fn bound_by_an_arm(held: ref Held) -> Held sync {
+	return match held {
+		Held::One(p) => Held::Two(p, 1),
+		else => Held::None,
+	}
+}
+
+fn in_a_lambda(parts: Vec[Part]) -> Vec[Held] sync {
+	return parts.iter().map(fn(p) { Held::One(p) }).collect()
+}
+
+fn another_type() -> Held sync {
+	return Held::One(Other { n: 1 })
+}
+
+fn keep(part: Part?) -> Slot sync {
+	return Slot { one: part }
+}
+
+fn into_a_kept_parameter(parts: Vec[Part]) -> Slot sync {
+	for one in parts {
+		return keep(one)
+	}
+	return Slot { one: null }
+}
+
+fn main() throws {
+	println("not reached")
+}
