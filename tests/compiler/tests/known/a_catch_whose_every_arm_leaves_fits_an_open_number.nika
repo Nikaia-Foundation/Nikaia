@@ -1,0 +1,73 @@
+// Known defect: A `catch` whose every arm returns is refused (NK1103) when the guarded block ends in a `let mut` number (#5255)
+//
+// A jump's type is `never` and fits every type (Part I 7.1, ADR-276 D20), so
+// it stands beside a number whose integer type is still open too.
+struct Bad { at: i64 }
+
+impl Error for Bad {
+	fn message(self) -> String { "bad" }
+}
+
+struct Worse { at: i64 }
+
+impl Error for Worse {
+	fn message(self) -> String { "worse" }
+}
+
+fn t(k: i64) -> i64 throws {
+	if k == 3 {
+		throw Bad { at: k }
+	}
+	if k > 3 {
+		throw Worse { at: k }
+	}
+	return k
+}
+
+fn arms_return(k: i64) -> i64 {
+	let n = {
+		let mut total = 0
+		total += t(k)
+		total
+	} catch {
+		Bad => return -2
+		else => return -1
+	}
+	return n
+}
+
+fn a_match_returns(k: i64) -> i64 {
+	let n = {
+		let mut total = 0
+		total += t(k)
+		total
+	} catch {
+		match k {
+			3 => return -3
+			else => return -4
+		}
+	}
+	return n
+}
+
+fn arms_leave_the_turn(k: i64) -> i64 {
+	let mut sum = 0
+	for i in 0..k {
+		let n = {
+			let mut total = 10
+			total += t(i)
+			total
+		} catch {
+			Bad => continue
+			else => break
+		}
+		sum += n
+	}
+	return sum
+}
+
+fn main() throws {
+	println(f"{arms_return(1)} {arms_return(3)} {arms_return(4)}")
+	println(f"{a_match_returns(1)} {a_match_returns(3)} {a_match_returns(4)}")
+	println(f"{arms_leave_the_turn(2)} {arms_leave_the_turn(3)} {arms_leave_the_turn(9)}")
+}
