@@ -1,0 +1,30 @@
+// Known defect: `SharedMut::any_order` is lost where a callee writes the lock it is handed (#3678)
+// A value made with `SharedMut::any_order` may be written from tasks in any
+// order (ADR-races-v1 D4), and a door a callee opens on the lock it is
+// handed writes the caller's binding (ADR-288 D23): two tasks that store
+// through such a callee, plainly or after a witness (ADR-281 D26), meet
+// on nothing, as the same doors written in the tasks do.
+fn store(list: SharedMut[Vec[i64]], value: i64) -> i64 {
+	list.set([value])
+	return 1
+}
+
+fn store_after(list: SharedMut[Vec[i64]], value: i64) -> i64 {
+	list.set([value]; after: [0]) catch { return 0 }
+	return 1
+}
+
+fn main() throws {
+	let plain: SharedMut[Vec[i64]] = SharedMut::any_order([0])
+	let one = async(handle) fn { store(plain, 1) }
+	let two = async(handle) fn { store(plain, 2) }
+	let stored = one.join() + two.join()
+	let now = plain.access fn(v) { v[0] }
+	println(f"both stored: {stored == 2 && (now == 1 || now == 2)}")
+	let seen: SharedMut[Vec[i64]] = SharedMut::any_order([0])
+	let left = async(handle) fn { store_after(seen, 1) }
+	let right = async(handle) fn { store_after(seen, 2) }
+	let wins = left.join() + right.join()
+	let last = seen.access fn(v) { v[0] }
+	println(f"one got through: {wins == 1 && (last == 1 || last == 2)}")
+}
