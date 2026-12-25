@@ -250,8 +250,33 @@ fn check_core_leaves_an_owned_element_handed_back[H: CheckHost](
 	if ty.is_a_view() || !state.does_not_copy(world, held) {
 		return
 	}
-	// A type parameter has `clone` only where it is bounded `Clone`
-	// (`NK1126` otherwise), so the help names the bound it lacks.
+	check_core_leaves_an_element_refused(
+		state,
+		held,
+		list,
+		read,
+		read,
+		false,
+		check_reference_nullable(ty),
+		span,
+	)
+}
+
+/// The `NK1131` of an element a list keeps, or of a part of one: `read` is
+/// the element, `what` the value given away. A type parameter has `clone`
+/// only where it is bounded `Clone` (`NK1126` otherwise), so the help names
+/// the bound it lacks, and an `optional` one is copied by `?.clone()`.
+fn check_core_leaves_an_element_refused(
+	mut state: CheckState,
+	held: ref Ty,
+	list: String,
+	read: String,
+	what: String,
+	part: bool,
+	optional: bool,
+	span: ref Span,
+) sync {
+	let copy = if optional { f"{what}?" } else { what.clone() }
 	let unbounded: String? = match held {
 		Ty::Named { name, args, .. } => {
 			let bounds = state.type_parameters.get(name)
@@ -265,19 +290,142 @@ fn check_core_leaves_an_owned_element_handed_back[H: CheckHost](
 		},
 		else => null,
 	}
+	check_core_leaves_an_element_read_given_away(state, what, list, read, copy, part, span)
 	if unbounded == null {
-		check_core_leaves_an_element_read_given_away(state, read, list, read, read, false, span)
 		return
 	}
-	let parameter = unbounded ?? return
-	let notes: Vec[String] = [f"`{read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
-	state.findings.push(check_refusal(
-		"NK1131",
+	let last = state.findings.len() - 1
+	state.findings[last].help = f"Declare `{unbounded ?? return}: Clone` and write `{copy}.clone()` for a copy."
+}
+
+/// **An element a list keeps, or a part of one, handed back by value**
+/// (#3945, Part I 5.3): `return l[0]` of a `Vec[String]`, `return
+/// ps[0].name`, whatever holds the list - a `let`, a `keep` or a `mut`
+/// parameter, a call's result - and in each arm of a choice. What a list
+/// keeps is lent, so text is refused as `let y = l[0]` and `return y` is
+/// (`NK1104`), and any other value that does not copy with `NK1131`. True
+/// where it was refused. A place of a lent parameter is asked by its own
+/// checks (`check_core_a_field_of_a_lent_place_handed_back`).
+fn check_core_a_kept_element_handed_back(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+	expected: ref Ty,
+	span: ref Span,
+) -> bool sync {
+	if expected.is_a_view() {
+		return false
+	}
+	let mut refused = false
+	for leaf in state.value_leaves(world, given) {
+		let whole = check_peeled(leaf)
+		// **A name bound to such an element** is a view already, which a
+		// result both kinds of text flow into would take.
+		if state.flow.expected_either
+			&& a_name_or_a_field(whole)
+			&& state.flow.made_element_reads.contains(node_key(whole)) {
+			let at = check_span_at(world, whole, span)
+			check_core_a_kept_text_handed_back(state, world, whole, expected, at)
+			refused = true
+			continue
+		}
+		// **Past a `??` that leaves**, only the element is handed back.
+		let mut past_a_jump = false
+		let element = match whole {
+			Expr::Coalesce { value, fallback, .. } => if state.leaves(world, fallback) {
+				past_a_jump = true
+				check_peeled(value)
+			} else {
+				whole
+			},
+			else => whole,
+		}
+		if !check_core_a_kept_element(state, element) || state.a_place_of_a_lent_parameter(
+			world,
+			element,
+		) {
+			continue
+		}
+		let ty = (state.arm_type_of(leaf) ?? found.clone()).unseen().clone()
+		let held: Ty = match ty {
+			Ty::Nullable(inner) => inner.clone(),
+			else => ty.clone(),
+		}
+		let at = check_span_at(world, whole, span)
+		if held == a_string_type() {
+			if check_reference_nullable(ty) {
+				check_core_a_lent_value_handed_back(state, world, element, ty, expected, at)
+			} else {
+				check_core_a_kept_text_handed_back(state, world, whole, expected, at)
+			}
+			refused = true
+		} else if !holds_a_view(held) && state.does_not_copy(world, held) {
+			let read = check_core_element_read_of(element)
+			let list = match read {
+				Expr::Index { base, .. } => arith_shown(written_expression(world.words, base)),
+				else => "its list",
+			}
+			check_core_leaves_an_element_refused(
+				state,
+				held,
+				list,
+				arith_shown(written_expression(world.words, read)),
+				arith_shown(written_expression(world.words, element)),
+				node_key(read) != node_key(element),
+				past_a_jump || check_reference_nullable(ty),
+				at,
+			)
+			refused = true
+		}
+	}
+	return refused
+}
+
+/// The `NK1104` of text a list keeps, in the words a name bound to it draws.
+/// Where both kinds of text flow into the result a view is taken as it is,
+/// but not one of a list that ends with this function.
+fn check_core_a_kept_text_handed_back(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	element: ref Expr,
+	expected: ref Ty,
+	span: ref Span,
+) sync {
+	let either = state.flow.expected_either
+	state.flow.expected_either = false
+	state.expect_kept_asked(
+		world,
+		view_of_type(a_string_type()),
+		expected,
+		element,
+		"the function returns it, and the caller keeps it after the call ends",
 		span,
-		f"You can't give away `{read}` here: it is an element of `{list}`, which keeps it.",
-		notes,
-		f"Declare `{parameter}: Clone` and write `{read}.clone()` for a copy.",
-	))
+		"returns",
+		fn(was, wanted) {
+			f"You're returning `{was}`, but the function is declared to return `{wanted}`."
+		},
+	)
+	state.flow.expected_either = either
+}
+
+/// Whether a value is an element of a list read by index, or a field of
+/// one. A cut of a `Bytes` is a `Bytes` of its own (ADR-320 D7).
+fn check_core_a_kept_element(state: ref CheckState, value: ref Expr) -> bool sync {
+	let read = check_core_element_read_of(value)
+	return match read {
+		Expr::Index { base, .. } => state.facts.list_indices.contains(node_key(base))
+			&& !state.facts.bytes_cuts.contains(node_key(read)),
+		else => false,
+	}
+}
+
+/// The value a chain of fields starts from: `ps[0]` of `ps[0].at.name`.
+fn check_core_element_read_of(value: ref Expr) -> ref Expr {
+	return match value {
+		Expr::Field { base, .. } => check_core_element_read_of(base),
+		else => value,
+	}
 }
 
 fn check_core_a_lent_place_given_away[H: CheckHost](
@@ -321,8 +469,8 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				&& check_core_leaves_list_of_a_read(local.view_of) != null
 			if !state.does_not_copy(world, ty)
 				&& !(a_read_viewed && state.does_not_copy(world, ty.owned())) {
-					return
-				}
+				return
+			}
 			if a_mut_parameter {
 				check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed")
 				return
@@ -501,8 +649,8 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	// is left nothing gives the part back, so it is no part taken out.
 	if root == "self"
 		|| !(state.lent_here(root) || (handed_back && state.a_mut_parameter(world, root))) {
-			return
-		}
+		return
+	}
 	let ty = check_core_expr(state, world, host, value, span)
 	if ty.is_unknown() || copies_plainly(ty) {
 		return
@@ -1299,8 +1447,8 @@ fn check_core_lambda_results_agree(a: ref Ty, b: ref Ty) -> bool {
 		|| !wholly_known(y)
 		|| check_core_lambda_a_unit(x)
 		|| check_core_lambda_a_unit(y) {
-			return true
-		}
+		return true
+	}
 	if integer_named(x) != null && integer_named(y) != null {
 		return true
 	}
@@ -1411,9 +1559,9 @@ fn check_core_returns[H: CheckHost](
 		if !lending
 			&& state.flow.expected_either
 			&& state.a_place_of_a_lent_parameter(world, given) {
-				let ty = check_core_expr(state, world, host, given, span)
-				lending = ty == a_string_type()
-			}
+			let ty = check_core_expr(state, world, host, given, span)
+			lending = ty == a_string_type()
+		}
 		if lending {
 			state.facts.lent_returns.insert(span.start as i64)
 		}
@@ -1483,9 +1631,9 @@ fn check_core_returns[H: CheckHost](
 		// text pass made a view (#1368): its read is known once checked.
 		if !lending
 			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
-				lending = true
-				state.facts.lent_returns.insert(span.start as i64)
-			}
+			lending = true
+			state.facts.lent_returns.insert(span.start as i64)
+		}
 		// **A `T?` lent into a `ref T?` result is the option of a view**
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
 		// map read is the option of a view already.
@@ -1494,15 +1642,15 @@ fn check_core_returns[H: CheckHost](
 			&& check_core_a_nullable(found)
 			&& !found.is_a_view()
 			&& check_core_a_nullable(state.expected?.clone() ?? Ty::Unknown) {
-				if !check_core_an_element_read(state, given) {
-					state.facts.lent_returns.remove(span.start as i64)
-				}
-				state.facts.lent_option_results.insert(node_key(given))
+			if !check_core_an_element_read(state, given) {
+				state.facts.lent_returns.remove(span.start as i64)
 			}
+			state.facts.lent_option_results.insert(node_key(given))
+		}
 		if !state.flow.expected_either
 			&& check_core_a_text_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
-				state.facts.text_option_results.insert(node_key(given))
-			}
+			state.facts.text_option_results.insert(node_key(given))
+		}
 	}
 	state.flow.lambda_expected = null
 	// **A lambda's `return` is the lambda's** (#758): recorded, and checked
@@ -1542,6 +1690,9 @@ fn check_core_returns[H: CheckHost](
 	if !lending && !refused && value != null {
 		let given = value ?? return
 		if check_core_a_lent_tuple_handed_back(state, world, given, found, expected, span) {
+			return
+		}
+		if check_core_a_kept_element_handed_back(state, world, given, found, expected, span) {
 			return
 		}
 	}
@@ -1675,8 +1826,8 @@ fn check_core_a_lent_tuple(
 	if !a_tuple
 		|| holds_a_view(found)
 		|| !(state.lent_here(name) || state.a_tuple_a_walk_lends(name)) {
-			return false
-		}
+		return false
+	}
 	let held: Ty = match found {
 		Ty::Nullable(inner) => inner.clone(),
 		else => found.clone(),
@@ -1704,8 +1855,8 @@ fn check_core_a_got_value(
 		|| found.is_a_view()
 		|| holds_a_view(found)
 		|| !state.a_lent_arm_part(world, given) {
-			return false
-		}
+		return false
+	}
 	let held: Ty = match found {
 		Ty::Nullable(inner) => inner.clone(),
 		else => found.clone(),

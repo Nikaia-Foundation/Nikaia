@@ -1803,7 +1803,7 @@ fn check_function_frame[H: CheckHost](
 
 /// **The tail hands back as a `return` does**: whether it lends, and whether
 /// its arms do (NK1131, #576; ADR-text-representation-v2 D13, D15, #738), read against the scope
-/// still standing. Then the body's numbers are asked for the declared type.
+/// still standing, and whether an element a list keeps was refused there. Then the body's numbers are asked for the declared type.
 fn check_function_handed_back[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1811,11 +1811,12 @@ fn check_function_handed_back[H: CheckHost](
 	body: ref Block,
 	expected: ref Ty?,
 	tail: ref Ty,
-) -> (bool, bool) sync {
+) -> (bool, bool, bool) sync {
 	let mut tail_lent = false
 	let mut tail_view = false
+	let mut refused = false
 	if expected == null || body.stmts.len() == 0 {
-		return (false, false)
+		return (false, false, false)
 	}
 	let want = expected?.clone() ?? Ty::Unknown
 	let last = body.stmts[body.stmts.len() - 1]
@@ -1823,6 +1824,7 @@ fn check_function_handed_back[H: CheckHost](
 	match last.node {
 		Stmt::Expr(value) => {
 			if !a_body_never_ends(body) {
+				let before = state.findings.len()
 				let mut plain = false
 				match tail {
 					Ty::Named { name, args, view } => {
@@ -1857,6 +1859,18 @@ fn check_function_handed_back[H: CheckHost](
 				if !tail_lent && !tail_view {
 					check_core_lent_places_in_arms_handed_back(state, world, host, value, at)
 				}
+				// **An element a list keeps** (#3945), unless it was refused
+				// as a lent place just now.
+				if !tail_lent && !tail_view && state.findings.len() == before {
+					refused = check_core_a_kept_element_handed_back(
+						state,
+						world,
+						value,
+						tail,
+						want,
+						at,
+					)
+				}
 			}
 			// A body's numbers, typed by their uses once all of them have
 			// been seen (ADR-285 D24): the tail's included.
@@ -1864,7 +1878,7 @@ fn check_function_handed_back[H: CheckHost](
 		},
 		else => {},
 	}
-	return (tail_lent, tail_view)
+	return (tail_lent, tail_view, refused)
 }
 
 /// **A tail is a `return` written without the word** (ADR-text-representation-v2 D4, ADR-285
@@ -2365,7 +2379,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.homes = outer_homes
 	state.flow.home_types = outer_home_types
 	state.flow.mixed_text = outer_mixed
-	let (tail_lent, tail_view) = check_function_handed_back(
+	let (tail_lent, tail_view, tail_refused) = check_function_handed_back(
 		state,
 		world,
 		host,
@@ -2418,7 +2432,7 @@ fn check_function_fn[H: CheckHost](
 			check_function_hands_nothing(state, body, want, at, is_extern, ends)
 			match tail_span {
 				span => {
-					if ends {
+					if ends && !tail_refused {
 						check_function_tail_checks(
 							state,
 							world,

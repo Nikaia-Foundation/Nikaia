@@ -535,6 +535,16 @@ impl CheckState {
 		ty: ref Ty,
 		at: ref Span,
 	) sync {
+		// **Text a list keeps is a view of it** (#3945), as in a function.
+		let mut kept = false
+		for leaf in self.value_leaves(world, value) {
+			let element = check_peeled(leaf)
+			if (self.arm_type_of(leaf) ?? ty.clone()) == a_string_type()
+				&& check_core_a_kept_element(self, element) {
+				kept = true
+			}
+		}
+		let ty = if kept { view_of_type(a_string_type()) } else { ty.clone() }
 		// Static text there is built as text of its own (ADR-text-representation-v2 D4).
 		if lambda_a_text_view(ty)
 			&& self.text_literal(world, a_string_type(), value, true) == null {

@@ -116,20 +116,95 @@ pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state
         _ => ty.clone(),
     };
     if ty.is_a_view() || !state.does_not_copy(world, &held) { return; }
+    check_core_leaves_an_element_refused(state, &held, list, read, read, false, check_reference_nullable(&ty), span);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_leaves_an_element_refused(state: &mut CheckState, held: &Ty, list: &str, read: &str, what: &str, part: bool, optional: bool, span: &Span) {
+    let copy = if optional { format!("{}?", what) } else { nikaia_std::block::Text::from(what.to_string()) };
     let unbounded: Option<String> = match held {
-        Ty::Named { ref name, ref args, .. } => {
+        Ty::Named { name, args, .. } => {
             let bounds = state.type_parameters.get(nikaia_std::index::as_text(&name));
             if !args.is_empty() || bounds.is_none() { None } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match match bounds { Some(__nikaia_value) => __nikaia_value, None => return }.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { ::core::convert::AsRef::<str>::as_ref(&(b)) == ::core::convert::AsRef::<str>::as_ref(&("Clone")) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { None } else { Some(nikaia_std::block::Text::from(name.to_string())) }
         },
         _ => None,
     };
-    if unbounded.is_none() {
-        check_core_leaves_an_element_read_given_away(state, read, list, read, read, false, span);
-        return;
+    check_core_leaves_an_element_read_given_away(state, what, list, read, &copy, part, span);
+    if unbounded.is_none() { return; }
+    let last = unsafe { nikaia_std::proven::sub::<i64>(state.findings.len() as i64, 1) };
+    state.findings[nikaia_std::index::at(last)].help = Some(format!("Declare `{}: Clone` and write `{}.clone()` for a copy.", match unbounded { Some(__nikaia_value) => __nikaia_value, None => return }, copy));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_kept_element_handed_back(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, expected: &Ty, span: &Span) -> bool {
+    if expected.is_a_view() { return false; }
+    let mut refused = false;
+    for leaf in state.value_leaves(world, given) {
+        let whole = check_peeled(leaf);
+        if state.flow.expected_either && a_name_or_a_field(whole) && state.flow.made_element_reads.contains(&node_key(whole)) {
+            let at = check_span_at(world, whole, span);
+            check_core_a_kept_text_handed_back(state, world, whole, expected, &at);
+            refused = true;
+            continue;
+        }
+        let mut past_a_jump = false;
+        let element = match whole {
+            Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); if state.leaves(world, fallback) {
+                past_a_jump = true;
+                check_peeled(value)
+            } else { whole } },
+            _ => whole,
+        };
+        if !check_core_a_kept_element(&state, element) || state.a_place_of_a_lent_parameter(world, element) { continue; }
+        let ty = nikaia_std::index::or(state.arm_type_of(leaf), || found.clone().into()).unseen().clone();
+        let held: Ty = match ty {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+            _ => ty.clone(),
+        };
+        let at = check_span_at(world, whole, span);
+        if held == a_string_type() {
+            if check_reference_nullable(&ty) { check_core_a_lent_value_handed_back(state, world, element, &ty, expected, &at); } else { check_core_a_kept_text_handed_back(state, world, whole, expected, &at); }
+            refused = true;
+        } else if !holds_a_view(&held) && state.does_not_copy(world, &held) {
+            let read = check_core_element_read_of(element);
+            let list = match read {
+                Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); arith_shown(&written_expression(world.words, base)) },
+                _ => String::from("its list"),
+            };
+            check_core_leaves_an_element_refused(state, &held, &list, &arith_shown(&written_expression(world.words, read)), &arith_shown(&written_expression(world.words, element)), node_key(read) != node_key(element), past_a_jump || check_reference_nullable(&ty), &at);
+            refused = true;
+        }
     }
-    let parameter = match unbounded { Some(__nikaia_value) => __nikaia_value, None => return };
-    let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", read, list, list, list, list)];
-    state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is an element of `{}`, which keeps it.", read, list), notes, Some(format!("Declare `{}: Clone` and write `{}.clone()` for a copy.", parameter, read))));
+    refused
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_kept_text_handed_back(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, element: &Expr, expected: &Ty, span: &Span) {
+    let either = state.flow.expected_either;
+    state.flow.expected_either = false;
+    state.expect_kept_asked(world, &view_of_type(&a_string_type()), expected, Some(element), "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { format!("You're returning `{}`, but the function is declared to return `{}`.", was, wanted) });
+    state.flow.expected_either = either;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_kept_element(state: &CheckState, value: &Expr) -> bool {
+    let read = check_core_element_read_of(value);
+    match read {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); state.facts.list_indices.contains(&node_key(base)) && !state.facts.bytes_cuts.contains(&node_key(read)) },
+        _ => false,
+    }
+}
+
+pub(crate) fn check_core_element_read_of(value: &Expr) -> &Expr {
+    match value {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_element_read_of(base) },
+        _ => value,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -860,6 +935,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
     if !lending && !refused && value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         if check_core_a_lent_tuple_handed_back(state, world, given, &found, &expected, span) { return; }
+        if check_core_a_kept_element_handed_back(state, world, given, &found, &expected, span) { return; }
     }
     let mut read_off_a_loan = false;
     if lending { found = view_of_type(&found); } else if value.is_some() {

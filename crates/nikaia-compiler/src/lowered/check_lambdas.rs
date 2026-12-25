@@ -307,9 +307,16 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn a_lambda_result_of_its_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, wanted: &str, own: &collections::BTreeSet<String>, body: &Block, value: &Expr, ty: &Ty, at: &Span) {
-        if lambda_a_text_view(ty) && self.text_literal(world, &a_string_type(), value, true).is_none() {
-            self.findings.push(check_refusal("NK1104", at, spoken_in(&format!("This lambda returns `{}`, but `{}` returns text of its own.", ty.text(), wanted), ty, None), vec![String::from("A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.")], Some(String::from("Hand back a copy with `.clone()`."))));
+        let mut kept = false;
+        for leaf in self.value_leaves(world, value) {
+            let element = check_peeled(leaf);
+            if nikaia_std::index::or(self.arm_type_of(leaf), || ty.clone().into()) == a_string_type() && check_core_a_kept_element(self, element) { kept = true; }
+        }
+        let ty = if kept { view_of_type(&a_string_type()) } else { ty.clone() };
+        if lambda_a_text_view(&ty) && self.text_literal(world, &a_string_type(), value, true).is_none() {
+            self.findings.push(check_refusal("NK1104", at, spoken_in(&format!("This lambda returns `{}`, but `{}` returns text of its own.", ty.text(), wanted), &ty, None), vec![String::from("A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.")], Some(String::from("Hand back a copy with `.clone()`."))));
             return;
         }
         let name: String = match value {
