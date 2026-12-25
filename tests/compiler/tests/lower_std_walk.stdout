@@ -8,7 +8,6 @@ crates/nikaia-compiler/src/more.nika
 crates/nikaia-compiler/src/named.nika
 	ledger: 8
 	check: 8
-	propagation: 8
 holds code: false
 nothing written: true
 == check: exit 0
@@ -33,5 +32,4 @@ crates/nikaia-compiler/src/more.nika
 crates/nikaia-compiler/src/named.nika
 	ledger: 8
 	check: 8
-	propagation: 8
 as without the switch: true

@@ -1263,15 +1263,59 @@ fn lower_package_in_book(
         let package_facts = facts
             .get_or_init(|| crate::check::PackageFacts::of(&units, &own, &library))
             .as_ref();
-        let checked = check_tools_file(
-            unit,
-            &beside,
-            &own,
-            &library,
-            &packages,
-            manifest.within_std,
-            package_facts,
-        );
+        // **A file's `test` blocks**, from the parse made before the ledger,
+        // where they are functions: the parse the file is lowered from.
+        let tests = tested[at].as_ref();
+        // **A test that pauses is an `async fn`** (#2316): the package's
+        // ledger was drawn before the tests were functions, so theirs are
+        // inferred here, against it and `std`, and the list runs a pausing
+        // one through `block_on`.
+        let with_tests = match tests {
+            Some(Ok((again, titles, stem))) => {
+                let (ledger, pausing) = with_test_contracts(again, &own, &library, titles.len());
+                let wrappers =
+                    nikaia_compiler::modules::modules_test_wrappers(titles, stem, &pausing);
+                Some((again, ledger, wrappers))
+            }
+            _ => None,
+        };
+        // The parse the file is lowered from, its ledger and the list of its
+        // tests.
+        let (lowers, ledger, wrappers) = match &with_tests {
+            Some((again, ledger, wrappers)) => (*again, ledger, wrappers.as_str()),
+            None => (unit, &own, ""),
+        };
+        // The package's index of `own`'s methods, made once with its check
+        // facts (#4388), where the file's ledger names the package's
+        // functions and no other: a test that pauses adds a function (#4396).
+        let own_keys = ledger.functions.len() == own.functions.len();
+        let file_facts = own_keys.then_some(package_facts).flatten();
+        let check = |of: &crate::parser::Parsed, own: &crate::contracts::Ledger, facts| {
+            check_tools_file(
+                of,
+                &beside,
+                own,
+                &library,
+                &packages,
+                manifest.within_std,
+                facts,
+            )
+        };
+        // **Checked once, as it is lowered**: the emitter reads the facts of
+        // this check. Only a file with tests that is refused is checked as it
+        // was written too, so that what is said of it is said of a `test`.
+        let mut checked = check(lowers, ledger, file_facts);
+        let mut of_lowered = true;
+        let refuses = |checked: &crate::check::Checked| {
+            checked
+                .findings
+                .iter()
+                .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
+        };
+        if with_tests.is_some() && refuses(&checked) {
+            checked = check(unit, &own, package_facts);
+            of_lowered = false;
+        }
         let refusals: Vec<&crate::check::Finding> = checked
             .findings
             .iter()
@@ -1292,11 +1336,7 @@ fn lower_package_in_book(
             return (refused, started.elapsed(), std::time::Duration::ZERO);
         }
         let checking = started.elapsed();
-        let facts = facts_reusable.then_some(checked.facts);
-        // **A file's `test` blocks**, from the parse made before the ledger:
-        // the facts of the first check belong to the first parse.
-        let tests = tested[at].as_ref();
-        let facts = if tests.is_some() { None } else { facts };
+        let facts = (facts_reusable && of_lowered).then_some(checked.facts);
         if let Some(Err(e)) = tests {
             return (
                 Err(anyhow::anyhow!("{}: {e}", path.display())),
@@ -1304,25 +1344,6 @@ fn lower_package_in_book(
                 std::time::Duration::ZERO,
             );
         }
-        // **A test that pauses is an `async fn`** (#2316): the package's
-        // ledger was drawn before the tests were functions, so theirs are
-        // inferred here, against it and `std`, and the list runs a pausing
-        // one through `block_on`.
-        let with_tests;
-        // Whether the file's ledger names the package's functions and no
-        // other, so that the package's method index is its index (#4396): a
-        // test that pauses adds a function.
-        let (unit, own, wrappers, own_keys) = match tests {
-            Some(Ok((again, titles, stem))) => {
-                let (ledger, pausing) = with_test_contracts(again, &own, &library, titles.len());
-                with_tests = ledger;
-                let wrappers =
-                    nikaia_compiler::modules::modules_test_wrappers(titles, stem, &pausing);
-                let own_keys = with_tests.functions.len() == own.functions.len();
-                (again, &with_tests, wrappers, own_keys)
-            }
-            _ => (unit, &own, String::new(), true),
-        };
         // A file lowered with its tests as functions holds functions the
         // package's graphs were not drawn over, so its own are drawn.
         let file_graphs = tests.is_none().then_some(&graphs);
@@ -1336,14 +1357,10 @@ fn lower_package_in_book(
                 )
             })
         });
-        // The package's index of `own`'s methods, made once with its check
-        // facts (#4388); a file lowered with a pausing test has a ledger of
-        // its own (#4396).
-        let file_facts = own_keys.then_some(package_facts).flatten();
         let lowered = crate::emit::emit_std_items_against_at(
-            unit,
+            lowers,
             &beside,
-            own,
+            ledger,
             &described,
             build,
             provenance,
