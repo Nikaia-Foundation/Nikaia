@@ -6644,6 +6644,13 @@ places = true
 views = ["name: borrowed", "arena: borrowed"]
 signature = "(name: String, arena: ref logic::TermArena, facts: Vec[i64], goal: i64) -> String"
 
+[fn."logic::sv_cnf_units"]
+sync = "inferred"
+panics = true
+places = true
+views = ["arena: borrowed", "facts: borrowed"]
+signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, mut why: logic::LgWhy) -> logic::SvCnf?"
+
 [fn."logic::sv_cnf_unknown"]
 sync = "inferred"
 keeps = ["why"]

@@ -378,7 +378,7 @@ impl SvSat {
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     if !(sv_inproc_log10(1) == 0 && sv_inproc_log10(1024) == 3082) { nikaia_std::abort::assertion_failed("assert(sv_inproc_log10(1) == 0 && sv_inproc_log10(1024) == 3082)", None, &[]) };
     let mut last: i64 = 0;
-    for n in 1..50 {
+    for n in 1i64..50i64 {
         let next = sv_inproc_interval(500, n);
         if !(next >= 470 * n && next > last) { nikaia_std::abort::assertion_failed("assert(next >= 470 * n && next > last)", None, &[]) };
         last = next;
@@ -432,10 +432,10 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut sat = 0;
     let mut unsat = 0;
     let mut eliminated: i64 = 0;
-    for seed in 1..41 {
+    for seed in 1i64..41i64 {
         let vars: u32 = 60u32;
         let mut q = sv_sat_test_random3(vars, 225u32, seed);
-        for i in 0..8 {
+        for i in 0i64..8i64 {
             let a = u32::try_from(i * 7).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
             let odd = (seed + i) % 3 == 0;
             for signs in 0..8 {
