@@ -220,17 +220,6 @@ mod hash_lowered {
 pub use hash_lowered::*;
 
 #[allow(unsafe_code)]
-mod http1_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/http1.rs");
-}
-#[allow(unused_imports)]
-pub use http1_lowered::*;
-
-#[allow(unsafe_code)]
 mod ip_address_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -497,10 +486,6 @@ pub mod grammar_ascii {
 pub mod grammar_span {
     #[allow(unused_imports)]
     pub use super::{line_column, span_text, span_line_columns, span_caret, caret};
-}
-pub mod http1 {
-    #[allow(unused_imports)]
-    pub use super::{Field, Line, Written, Header, Read, Http1, read_head, written};
 }
 pub mod ip_address {
     #[allow(unused_imports)]
