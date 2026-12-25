@@ -347,9 +347,29 @@ may have passed the call over.
 *Amended 2026-12-24 (#4841):* an `assert` may be proved by such a relation: a
 claim the compiler has the fact for is not refused. The claim prover searches
 none itself; what the bounds walk finds is handed to it, and the claims still
-open are asked once more. A relation found on a walk that took a claim still
-open as a fact is not used, since it could prove the claim it rests on. A
-relation of another package's function proves no claim (`NK1263`).
+open are asked once more. A relation may rest on a claim still open: it speaks
+of a call that has returned, so of claims reached before the one asked. Were a
+claim proved so false, take the first one a run reaches: every claim before it
+held, so did what was found from them, and its proof stands. A relation of
+another package's function proves no claim (`NK1263`).
+
+*Amended 2026-12-24 (#4791):* of a function that calls itself, also through
+others of its file, a relation may have a constant beside it. For a
+whole-number argument `p`, a constant `T` the body compares it with (the first
+value past the limit) and the largest number `r` it hands back as written,
+three are tried: `result + p <= T + r` where `p <= T`, `result + p <= T - 1 + r`
+of every `p` (a limit that throws), and `result <= p + r` where `p >= 0`. The
+constants are fixed before the rounds, which only drop a relation, so they end
+as before; at most four are tried of an argument. A call inside the value
+handed back is a number of its own (`return 1 + down(d - 1)`), and a relation
+left open past a loop is itself a candidate of that loop's invariant.
+
+*Amended 2026-12-24 (#4792):* a `match` or an `if` handed back is a return in
+each of its arms, with what holds there: `return match x { 0 => 0, else => t }`
+says what the two `return`s say. The height of a value whose type reaches
+itself (ADR-recursion-depth-v1 D2) is one more result: at most that of a
+parameter, or with a depth and a constant as above. A claim on a parameter's
+height (D11) is tried with the limits of the file's readers, at most four.
 
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against

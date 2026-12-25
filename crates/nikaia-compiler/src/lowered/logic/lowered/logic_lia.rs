@@ -900,7 +900,7 @@ pub(crate) fn lg_contradictory_in<__S0: nikaia_std::hash::Seed>(atoms: &[LgLin],
                     lg_now_drop(now, &held, place);
                     now.forms.remove(&(&held[nikaia_std::index::at(place)]).form);
                 }
-                { let __nikaia_stored = vec![]; (now.occ)[nikaia_std::index::at(trying)] = __nikaia_stored; }
+                { let __nikaia_stored = vec![]; unsafe { nikaia_std::proven::write(&mut now.occ, (trying) as usize, __nikaia_stored) }; }
                 for place in made.iter() {
                     let place = *place;
                     if (&held[nikaia_std::index::at(place)]).form.is_empty() && unsafe { nikaia_std::proven::read(&held, (place) as usize) }.constant > 0 { return LgClosed::Refuted(lg_traced(&steps, unsafe { nikaia_std::proven::read(&held, (place) as usize) }.step)); }
@@ -937,13 +937,13 @@ pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], 
     let mut others = false;
     let mut rank: i64 = 0;
     while ((rank) as usize) < quotients.len() {
-        if *(&present[(rank) as usize]) && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) } { others = true; }
+        if *unsafe { nikaia_std::proven::read(&present, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) } { others = true; }
         rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) };
     }
     rank = 0;
     while ((rank) as usize) < quotients.len() {
-        if *(&present[(rank) as usize]) && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } && !(others && *unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) }) {
-            let made = *(&ups[(rank) as usize]) * *(&downs[(rank) as usize]);
+        if *unsafe { nikaia_std::proven::read(&present, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } && !(others && *unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) }) {
+            let made = *unsafe { nikaia_std::proven::read(&ups, (rank) as usize) } * *unsafe { nikaia_std::proven::read(&downs, (rank) as usize) };
             if !have || made < fewest {
                 have = true;
                 chosen = rank;
