@@ -8,6 +8,45 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1819] — 2026-12-25
+
+**The solver builds a congruence of two reads only where it splits on it**
+- **The prover answers faster on programs that read many elements of one list.** Every pair of reads of a list used to give a disjunction of three cases, built before the search began. The search now keeps the pairs and builds one only where it splits on it. The proofs and the certificates stay the same.
+
+## [0.0.1818] — 2026-12-25
+
+**A lambda typed by its use or by its parameters can be called wherever it pauses or fails, a handed-back element or thrown struct that is still a view is refused, and a `wait_until` beside the writer is no race (#2659, #2665, #2670, #3677, #3702, #3723, #3724, #3740, #3742, #3745, #3761, #3762, #3767)**
+- A struct thrown as an error owns its text: storing a view of a borrowed value in one is refused with a `.clone()` help (NK1106, NK2106) instead of an internal compiler error, and its constructor's `String` parameters are kept (#2659).
+- A lambda handed for code whose result is `T?` wraps its plain last value and each plain `return v` in `Some`, as under a `let`'s type (#2665).
+- A kept function type whose parameter is code taking text (`fn(fn(String) -> i64) -> i64`) builds instead of failing in rustc with a shadowed lifetime (#2670).
+- A `wait_until` beside the task that writes its lock is no race and draws no NK2104; a plain `get` beside that writer still does (ADR-281 D39, #3677).
+- NK2720 on a task that sends on the channel it waits on no longer suggests `try_send`; it names a local frontier or a collector task holding the only sender (ADR-wait-order-v1 D5, #3702).
+- A generic struct with a type parameter that no field uses compiles (#3723).
+- An element of a list that is not lent, handed back by value where the result is no view, is NK1131 with a `.clone()` help (`T: Clone` for a type parameter) instead of an internal compiler error (#3724).
+- A raw pointer's read as the value of an `unsafe` block draws no warning; a test holds it (#3740).
+- An option element of a lent list bound by a `let` and handed back is refused with NK1104 instead of an internal compiler error, and the copy offered on an option is `?.clone()` (#3742).
+- An uncaught `io::read_line(within:)` passes `task::TimedOut` on: the throws, sync and panics walks resolve a `within:` call to its ledger entry as the checker does (ADR-external-waits-v1 D4, #3745).
+- A lambda typed only by its written parameter types whose body fails can be called instead of stopping at NK1343 (#3761).
+- A lambda bound by an untyped `let` and typed by a use that may pause is awaited where it is called by name, instead of stopping at NK1343 (#3762).
+- A fixed array of copied elements handed back whole is a value of its own, not a view of the caller's array (ADR-152 D2, #3767).
+
+## [0.0.1817] — 2026-12-25
+
+**A field or a variant declared twice is refused, a kept lambda parameter is checked, and the prover follows a value out of an optional (#2428, #2605, #2606, #3341, #3443, #3446, #3485, #3520, #3523, #3598, #3612, #3626, #3629, #3643)**
+- A `struct` that declares a field twice and an `enum` that declares a variant twice are refused by the checker (#3341).
+- A function type's parameter says `keep`, and a lambda that keeps a lent code parameter is refused (ADR-views-v5 D2, #2428).
+- A lambda written `fn(mut b)` handed to a `fn(Box)` is refused with NK1102, as the reverse is (#3523).
+- A view of a walk held in a list, by `first()`, `get(0)`, `last()` or `iter()`, is not used up by reading it; what would use it up is NK2702 (#2605).
+- `par_iter()` walks with different lambdas can stand in one list, one `if` or one `match` (#2606).
+- An owned `String?` a call hands back is kept where the returned value views it (#3598).
+- An instant minus an instant is a `Duration` (#3643).
+- The prover keeps the facts of a value taken out of an optional (#3446), a parameter shifted right by a literal gets a derived `0 <= x` (#3626), and NK1302 is not drawn for an outside index that is proved (#3629).
+- A method that is one expression is read as that expression by the prover, its fields included (ADR-prover-method-facts-v1).
+- NK1308 follows outside data into `process::run` through a list that a private function fills (#3612).
+- A `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes and no longer checks each one as UTF-8 (#3485).
+- A task's start no longer reads `/proc` each time for the descriptor count (#3520).
+- `packages/logic`: a large termination query no longer gives up with an overflow after its first stages (#3443).
+
 ## [0.0.1816] — 2026-12-25
 
 **A found rule holds on every way out of a body, and over a list assigned as a whole (#4802)**
