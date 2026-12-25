@@ -1,0 +1,30 @@
+// Known defect: A function value chosen by `if` or `match` loses its type (NK1343) (#4910)
+//! A choice of function values is bound by `let`, written with its type or
+//! without, and is then called and handed on; a named function bound by
+//! `let` is handed on too.
+
+struct Step { run: fn(i64) -> i64 }
+
+fn plain(n: i64) -> i64 { return n }
+
+fn other(n: i64) -> i64 { return n + 1 }
+
+fn apply(f: fn(i64) -> i64) -> i64 { return f(1) }
+
+fn main() throws {
+	let b = apply(plain) == 1
+	let k = 40
+	let chosen = if b { plain } else { other }
+	println(chosen(3))
+	println(apply(chosen))
+	let matched = match b { true => other, false => plain }
+	println(matched(3))
+	let typed: fn(i64) -> i64 = if b { fn(n) { n + k } } else { plain }
+	println(typed(1))
+	println(apply(typed))
+	let step = Step { run: if b { other } else { fn(n) { n * 9 } } }
+	println(step.run(7))
+	let named = plain
+	println(named(9))
+	println(apply(named))
+}

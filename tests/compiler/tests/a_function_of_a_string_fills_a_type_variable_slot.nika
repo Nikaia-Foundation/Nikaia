@@ -1,0 +1,21 @@
+//! A named function whose parameter is a `String` is handed to a parameter
+//! `fn(T) -> i64` where the call binds `T` to text (#4913).
+
+struct Point { x: i64 }
+
+fn len(t: String) -> i64 { return t.bytes.len() }
+
+fn x_of(p: Point) -> i64 { return p.x }
+
+fn twice(n: i64) -> i64 { return n * 2 }
+
+fn on[T](x: T, f: fn(T) -> i64) -> i64 { return f(x) }
+
+fn main() throws {
+	println(on("abc", len))
+	let made = f"a{twice(30)}"
+	println(on(made, len))
+	println(on(Point { x: 4 }, x_of))
+	println(on(21, twice))
+	println(on("abcd", fn(t) { t.bytes.len() }))
+}
