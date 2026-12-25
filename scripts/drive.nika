@@ -7199,13 +7199,19 @@ fn drive_backup_branch(dir: String) -> String throws {
 	return f"drive-backup/{lane}"
 }
 
+// The file that names the tree of the last backup this checkout pushed to
+// BRANCH. One a branch: two lanes may share a checkout.
+fn drive_backup_last(branch: String) -> String {
+	return f"target/{branch.replace("/", ".")}.last"
+}
+
 // Backs up HEAD and the lane directory (git-ignored, gone with the VM too) to
 // drive_backup_branch, without touching the checkout's index or files: one
 // commit whose tree is HEAD's plus DIR, written through its own index
 // (`target/drive-backup.index`), first parent HEAD, second the branch's last
 // backup, so each push is a fast-forward and no force is needed. Skipped
 // during a merge (MERGE_HEAD) and when the tree is the one last pushed
-// (`target/drive-backup.last`). A failed push is logged
+// (drive_backup_last). A failed push is logged
 // (`BACKUP push to BRANCH failed: WHY`) and tried again next time.
 fn drive_backup(dir: String) throws {
 	let branch = drive_backup_branch(dir)
@@ -7224,7 +7230,7 @@ fn drive_backup(dir: String) throws {
 		drive_log(f"BACKUP skipped: the tree of {dir} was not written ({drive_git_said(written.stderr)})")
 		return
 	}
-	if drive_read("target/drive-backup.last").trim() == tree { return }
+	if drive_read(drive_backup_last(branch)).trim() == tree { return }
 	let local = f"refs/backup/{branch}"
 	let fetched = process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+refs/heads/{branch}:{local}"]).run()
 	let head = process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone()
@@ -7245,14 +7251,18 @@ fn drive_backup(dir: String) throws {
 		return
 	}
 	process::command("git", ["update-ref", local, commit]).run()
-	fs::write("target/drive-backup.last", drive_here(), tree + "\n")
+	fs::write(drive_backup_last(branch), drive_here(), tree + "\n")
 	drive_log(f"BACKUP {drive_short(head)} and {dir} pushed to {branch}")
 }
 
 // At a start (owner, 2026-12-13): takes the work back from the last backup
 // (drive_backup), so a run on a fresh VM goes on where the lost one stopped.
 // The lane files missing here come back from the backup's tree (none is
-// overwritten, an ESCALATE excepted, which stays gone); its code commit (the
+// overwritten, an ESCALATE excepted, which stays gone), but only where the
+// backup is not this checkout's own last one (drive_backup_last): there a file
+// is missing because it was handled and removed since, and coming back it
+// would be handled again (#5320: a check's result escalated at every start).
+// A lost VM still gets a result nobody handled. Its code commit (the
 // first parent) is fast-forwarded to, or merged as origin/develop is
 // (drive_merge_fetched with LOWER, BUILD, BADGES; LOWER empty:
 // drive_merge_lower), unless HEAD has it.
@@ -7260,9 +7270,6 @@ fn drive_backup(dir: String) throws {
 // brief stays renamed (#4041 was held again after each restart: the backup
 // brought its `NAME.report.md` back, drive_resume_renamed), also when the
 // renamed copy carries the supervisor's line after the builder's.
-// Where the backup is this machine's own last one (target/drive-backup.last)
-// and DIR is still here, a lane file missing here was deleted here and stays
-// deleted (#5235: the result of a check came back after each stop it caused).
 // Prints `RESUME SHA from BRANCH: N commits, M lane files`; nothing without
 // a backup branch.
 fn drive_resume(dir: String, lower: String, build: String, badges: String) throws {
@@ -7278,7 +7285,9 @@ fn drive_resume(dir: String, lower: String, build: String, badges: String) throw
 	let mut missing: i64 = 0
 	let mut renamed = ""
 	let tree = process::command("git", ["rev-parse", f"{drive_operand(tip.clone())}^{{tree}}"]).run().stdout.trim().clone()
-	let own = tree != "" && fs::exists(dir, drive_here()) && drive_read("target/drive-backup.last").trim() == tree
+	let own = tree != ""
+		&& drive_read(drive_backup_last(branch)).trim() == tree
+		&& fs::exists(dir, drive_here())
 	let listed = process::command("git", ["ls-tree", "-r", "--name-only", drive_operand(tip.clone()), "--", dir.clone()]).run().stdout
 	for line in listed.split("\n") {
 		let p = line.trim().clone()
