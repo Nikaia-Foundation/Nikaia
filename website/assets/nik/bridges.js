@@ -13,8 +13,8 @@ export function bridges(THREE, map, field, shared, LIT) {
     [222, "unescape", "text", "text"], [116, "show", "tree", null], [155, "show", "tree", null],
     [228, "longest", "tree", "number"], [241, "longest", "tree", "number"],
     // examples/inventory
-    [20020, "read", "text", "tree"], [20032, "total", "tree", "number"], [20036, "render", "tree", "text"],
-    [10000, "Stock", "text", "tree"], [10007, "weight", "tree", "number"],
+    [20024, "read", "text", "tree"], [20039, "total", "tree", "number"], [20044, "render", "tree", "text"],
+    [10004, "Stock", "text", "tree"], [10012, "weight", "tree", "number"],
   ].filter(([id]) => byId.has(id));
 
   // ---- the ways
