@@ -1,8 +1,10 @@
 made up:
-  checked 6
+  checked 9
   `demo::kept` lends `items` in std.contracts (no `keeps`), and its Rust (demo.rs:1) takes `Vec<String>` whole: add `keeps = ["items"]`
   `demo::lent` hands `text` over in std.contracts, and its Rust (demo.rs:5) takes `&str`
   `demo::count` has 2 parameters in std.contracts and 1 in its Rust (demo.rs:9)
   `demo::named` calls parameter 1 `value` in std.contracts and `x` in its Rust (demo.rs:13)
+  `demo::ran` takes the code `body` as `std`'s Rust does in std.contracts, and it is Nikaia (demo.rs:22): add `in_nikaia = true`
+  `demo::given` is `in_nikaia` in std.contracts, and its Rust (demo.rs:26) takes `impl FnOnce() -> i64`
 std.contracts:
   hand entries checked against their Rust: true

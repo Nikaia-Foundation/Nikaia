@@ -168,6 +168,12 @@ fn emit_takes_a_maybe_value_in(world: ref EmitWorld, item: ref Item) -> bool {
 	return false
 }
 
+/// Whether a call of the function keyed `key` goes to a copy made for the
+/// values of its `comptime` or `comptime?` parameters.
+fn emit_has_value_copies(facts: ref CheckFacts, key: String) -> bool {
+	return facts.value_copies.keys().any(fn(made) { made.0 == key })
+}
+
 /// Where the function of this unit called `name` takes the parameters its
 /// copy `suffix` binds: its `comptime` ones and the `comptime?` ones the
 /// copy was made for (ADR-specialization-1 D1).

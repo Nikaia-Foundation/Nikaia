@@ -3,14 +3,16 @@
 // **Standard output's buffering, the program's handle on it** (Part III 17,
 // [ADR-output-buffering-v1](../../../../docs/specification/adr/adr-output-buffering-v1.md)
 // D1, D2, #3056): `io::Buffering`, `io::stdout()` and its `buffering` and
-// `flush`. `src/io.rs` re-exports them as `nikaia_std::io::*`, as it does
+// `flush`, and `whole` (D5.3). `src/io.rs` re-exports them as `nikaia_std::io::*`, as it does
 // `io::bytes`; `std.contracts` writes their entries by hand.
 //
 // The buffer itself is one per process, so it is the runtime's Rust and not
 // Nikaia (ADR-281 D32: no global mutable data): `io::out_flush` writes what it
 // holds and `io::out_set` stores the mode, each one platform step with no
-// choice in it (ADR-platform-layer-v1). The choices are here: that a change
-// of mode empties under the old one first, and what `Auto` means.
+// choice in it (ADR-platform-layer-v1); `io::out_whole_begin` and
+// `io::out_whole_end` mark a unit's ends. The choices are here: that a change
+// of mode empties under the old one first, what `Auto` means, and that a
+// `whole` block ends by a throw as by its end.
 
 use std::io
 
@@ -39,6 +41,19 @@ impl Stdout {
 	/// was no call of the program (D6) is thrown here.
 	pub fn flush(ref self) sync throws {
 		io::out_flush()
+	}
+
+	/// **Writes everything `body` prints as one unit** (D5.3): no other
+	/// thread's output comes in between. Where `body` throws, what it wrote is
+	/// still one unit and the throw passes on. Calls that belong together but
+	/// are in no block are not found by the compiler.
+	pub fn whole(ref self, body: fn() sync throws) sync throws {
+		io::out_whole_begin()
+		body() catch {
+			io::out_whole_end()
+			throw error
+		}
+		io::out_whole_end()
 	}
 }
 

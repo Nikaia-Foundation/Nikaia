@@ -43,13 +43,13 @@ pub fn written_ty(
 		return Ty::Never
 	}
 	// **`Array[T]` with no count is the run itself** (ADR-184 D3), and under
-	// a `ref` it is a view of one.
+	// a `ref` it is a view of one. Its `?` is the view's, which may be absent
+	// (Part I 2.3, #4201); a C function's parameter turns it around
+	// (`extern_run_parameters`).
 	if ty.is_view && !ty.is_slice && names.resolve(ty.name) == ARRAY && ty.generics.len() == 1 {
 		let item = written_ty(names, aliases, ty.generics[0])
-		if ty.is_nullable {
-			return Ty::Pointed { item: Ty::Nullable(item), slice: true, mutable: ty.is_mut }
-		}
-		return Ty::Pointed { item: item, slice: true, mutable: ty.is_mut }
+		let run = Ty::Pointed { item: item, slice: true, mutable: ty.is_mut }
+		return if ty.is_nullable { Ty::Nullable(run) } else { run }
 	}
 	// **A function type's `mut` parameter** (#1134): lent `mut` at each call,
 	// and so not the plain type it changes.

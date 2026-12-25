@@ -288,6 +288,10 @@ fn check_simd_wanted(world: ref CheckWorld, value: ref Expr, want: ref Ty?) -> T
 	if list && check_simd_element(ty) != null {
 		return ty
 	}
+	// **A list of code is kept as its place declares it** (#4236).
+	if list {
+		return a_list_of_code_wanted(value, ty)
+	}
 	if !check_simd_a_call(world, value) || check_simd_kind(ty).is_empty() {
 		return null
 	}

@@ -1,0 +1,27 @@
+named 6
+named 4
+named 6
+named 2
+pair 1 6
+pair 2 4
+typed 1 6
+typed 2 4
+nested 6
+nested 4
+one 1 6
+cut [ ab ]
+cut [ab]
+count 2
+count 3
+read 3
+read 4
+slow 3
+slow 4
+strict 3
+odd
+some 6
+some 4
+each 6
+each 4
+each 15
+each 4
