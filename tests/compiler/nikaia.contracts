@@ -544,10 +544,16 @@ touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> Vec[i64]"
 
+[fn."sizes_held_beside"]
+pub = true
+sync = "inferred"
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[i64]"
+
 [fn."sizes_until_broken_beside"]
 pub = true
 sync = "inferred"
-throws = ["ParseError"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> Vec[i64]"
@@ -566,6 +572,13 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(a: Vec[i64]) -> i64"
+
+[fn."sums_beside"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(texts: Vec[String]) -> Vec[i64]"
 
 [fn."tally_marks"]
 pub = true

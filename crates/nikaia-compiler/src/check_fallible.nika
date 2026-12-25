@@ -155,21 +155,17 @@ impl CheckState {
 	fn a_walk_of_a_failing_sequence(
 		ref mut self,
 		world: ref CheckWorld,
+		over: ref Ty,
 		method: winnow_grammar::Symbol,
 		span: ref Span,
 	) sync {
+		self.a_way_out("fails", world.words.resolve(method), span)
 		self.a_failure_leaves()
-		// **A `catch` around it has something to handle** (#2692): it was
-		// `NK1134`, "Nothing here can fail". The sequence's type says that a
-		// step fails and not with what, so the set is unanswered.
-		if self.flow.guarded != null {
-			let held: CheckGuarded? = self.flow.guarded?.clone()
-			let mut guarded = held ?? CheckGuarded::nothing()
-			guarded.fallible = true
-			guarded.unanswered = true
-			self.flow.guarded = guarded
-		}
-		if self.flow.throwing || self.flow.caught || self.inside_an_action != null {
+		self.a_step_reaches_the_guard(over)
+		if self.a_step_fails_its_lambda()
+			|| self.flow.throwing
+			|| self.flow.caught
+			|| self.inside_an_action != null {
 			return
 		}
 		let function = (self.current ?? return).clone()
@@ -181,6 +177,36 @@ impl CheckState {
 			[f"`{name}` asks the sequence for every element, and this sequence reads as it goes, so a read can fail."],
 			f"Add `throws` to `{function}`, or handle it at the call: `… catch {{ … }}`.",
 		))
+	}
+
+	/// **A `catch` around a failing step has something to handle** (#2692; it
+	/// was `NK1134`, "Nothing here can fail"), and so has the lambda around it:
+	/// what the sequence's type says its step fails with (ADR-loop-failure-v2
+	/// D1), or no answer where the type does not say.
+	fn a_step_reaches_the_guard(ref mut self, over: ref Ty) sync {
+		let mut guarded: CheckGuarded = self.flow.guarded?.clone() ?? return
+		guarded.fallible = true
+		match over {
+			Ty::Seq { fails, .. } if fails.len() > 0 => guarded.thrown.extend(fails.clone()),
+			else => {
+				guarded.unanswered = true
+			},
+		}
+		self.flow.guarded = guarded
+	}
+
+	/// **A step that fails in a lambda fails the lambda** (ADR-277 D7), as a
+	/// call in it does (`may_fail_here`); a `catch` inside the lambda stops it.
+	/// Whether the lambda's own report (`NK2606`) is then the whole message.
+	fn a_step_fails_its_lambda(ref mut self) -> bool sync {
+		let mut handed = self.handed_over?.clone() ?? return false
+		if handed.caught {
+			return false
+		}
+		handed.fails = true
+		let may_fail = handed.promised.may_fail
+		self.handed_over = handed
+		return !may_fail
 	}
 
 	/// **What a walked sequence fails with is the function's** (#3996,
@@ -306,9 +332,20 @@ impl CheckState {
 		// **A `catch` at the loop's end handles the step** (ADR-loop-failure-v2
 		// D8): what its block lets out is reported where it is.
 		if !handled {
+			self.a_way_out("fails", "for", span)
+			self.a_failure_leaves()
+			self.a_step_reaches_the_guard(over)
 			self.a_walked_failure(over)
+			// **A `catch` around the loop takes the step's failure** (Part I
+			// 7.1), as it takes a failing call's.
+			if self.flow.caught {
+				self.facts.caught_steps.insert(self.flow.expression)
+			}
 		}
-		if self.flow.throwing || handled {
+		if handled
+			|| self.a_step_fails_its_lambda()
+			|| self.flow.throwing
+			|| self.flow.caught {
 			return
 		}
 		self.findings.push(check_refusal(

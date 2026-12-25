@@ -270,6 +270,9 @@ pub struct CheckFacts {
 	/// **The loops whose arm-less catch takes only errors the walk goes on
 	/// after** (ADR-loop-failure-v2 D8), by the node of what they walk.
 	pub resuming_loops: collections::BTreeSet[i64],
+	/// The sequence of each `for` whose failing step leaves to a `catch` around
+	/// the loop, by its node: that `catch` guards more than a call (#5147).
+	pub caught_steps: collections::BTreeSet[i64],
 	pub owned_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a value of a type declared `impl Iterator ... replays`**
 	/// (ADR-iterator-v2 D3): each walk walks a clone (`.clone()`), so the
@@ -1762,6 +1765,7 @@ impl CheckFacts {
 			receiver_loops: collections::BTreeSet(),
 			resuming_arms: collections::BTreeSet(),
 			resuming_loops: collections::BTreeSet(),
+			caught_steps: collections::BTreeSet(),
 			lent_stream_loops: collections::BTreeSet(),
 			stream_read_loops: collections::BTreeSet(),
 			stream_lets: collections::BTreeMap(),

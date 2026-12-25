@@ -502,6 +502,12 @@ pub fn a_grammar_entry(contract: &FnContract) -> bool {
     matches!(unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, Ty::Unknown)
 }
 
+pub fn a_stream_entry(contract: &FnContract) -> bool {
+    if !a_grammar_entry(contract) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    a_sequence_type(match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false })
+}
+
 pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], ledger: &mut Ledger) -> collections::BTreeSet<String> {
     let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { collections::BTreeSet::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     declare_items(units, &borrowing, ledger);

@@ -2499,7 +2499,7 @@ impl EmitState {
 								flow.refused_at(),
 							)
 						}
-						out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({package}{emit_stream_walk_name(book, rule)}({side}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
+						out.push(f"{emit_walk_opened(flow.caught)}{package}{emit_stream_walk_name(book, rule)}({side}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
 						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 						out.push(")))")
 					}
@@ -2536,7 +2536,7 @@ impl EmitState {
 						out.push(", ::std::option::Option::None")
 					}
 					match each_body {
-						null => out.push(f")){question}"),
+						null => out.push("))"),
 						body => out.push_around(
 							f", |__wg_one| {{ __NIKAIA_EACH_BODY__ }}){question}",
 							"__NIKAIA_EACH_BODY__",

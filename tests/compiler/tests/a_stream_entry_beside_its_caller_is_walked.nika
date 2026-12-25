@@ -1,5 +1,6 @@
 // A `for` over a `@stream` entry (ADR-grammar-typed-read-v2 D7) walks it from
-// any file of the package, whether or not the grammar is `pub` (#5073).
+// any file of the package, whether or not the grammar is `pub` (#5073); one
+// with a `catch` stands in a function without `throws` (#5147).
 use compiler_tests
 
 fn main() throws {
@@ -8,4 +9,6 @@ fn main() throws {
 	println(f"{compiler_tests::rows_beside("ab\nc\n"):?}")
 	println(f"{compiler_tests::sizes_until_broken_beside("ab\nc"):?}")
 	println(f"{compiler_tests::sizes_doubled_beside("ab\nc\n"):?}")
+	println(f"{compiler_tests::sizes_held_beside("ab\nc"):?}")
+	println(f"{compiler_tests::sums_beside(["ab\nc\n", "ab\nc"]):?}")
 }

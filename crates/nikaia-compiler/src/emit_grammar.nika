@@ -1887,6 +1887,15 @@ fn emit_stream_over(text: bool) -> (String, String) {
 	return ("[u8]", "slice_each")
 }
 
+/// What a `@stream` walk is written after: a parenthesis, and `Ok` before it
+/// where a `catch` stands around the call and opens a `Result` (#5147).
+fn emit_walk_opened(caught: bool) -> String {
+	if caught {
+		return "Ok::<_, nikaia_std::grammar::ParseError>("
+	}
+	return "("
+}
+
 /// The function beside grammar `book` another package walks its `@stream`
 /// entry `rule` with; `emit_call_grammar` in `emit_core_calls.nika` calls it.
 fn emit_stream_walk_name(book: String, rule: String) -> String {

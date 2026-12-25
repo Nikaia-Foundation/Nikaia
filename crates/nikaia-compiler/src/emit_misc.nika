@@ -360,6 +360,10 @@ impl EmitState {
 			if key != top && !apart.contains(key) && self.emit_call_fails(world, each) {
 				return true
 			}
+			// **A `for` whose step can fail leaves with it too** (#5147).
+			if !apart.contains(key) && self.facts.caught_steps.contains(key) {
+				return true
+			}
 			// **A raw sink's part checked where it runs** (ADR-raw-sinks-1
 			// D7, #2524) fails at that part, the guarded call itself included.
 			if !apart.contains(key) && (self.raw_path_checks.get(key) ?? 0) < 0 {

@@ -4811,7 +4811,11 @@ fn check_core_stmt_for[H: CheckHost](
 		width = shape[0]
 	}
 	let before = state.findings.len()
+	// The step fails where the walked expression stands (`failure_leaves`).
+	let around = state.flow.expression
+	state.flow.expression = id_of(iter) as i64
 	state.fallible_step(world, over, width, handler != null, span)
+	state.flow.expression = around
 	// A fallible walk bound to several names is `NK2701` already.
 	let stepped_fallibly = state.findings.len() > before
 	// **A `catch` on a loop whose step cannot fail** (ADR-loop-failure-v2

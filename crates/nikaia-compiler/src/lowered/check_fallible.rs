@@ -90,22 +90,41 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: winnow_grammar::Symbol, span: &Span) {
+    pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, method: winnow_grammar::Symbol, span: &Span) {
+        self.a_way_out("fails", world.words.resolve(method), span);
         self.a_failure_leaves();
-        if self.flow.guarded.is_some() {
-            let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            };
-            let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
-            guarded.fallible = true;
-            guarded.unanswered = true;
-            self.flow.guarded = Some(guarded);
-        }
-        if self.flow.throwing || self.flow.caught || self.inside_an_action.is_some() { return; }
+        self.a_step_reaches_the_guard(over);
+        if self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.caught || self.inside_an_action.is_some() { return; }
         let function = nikaia_std::block::Text::from(match self.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
         let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
         self.findings.push(check_refusal("NK2701", span, format!("This function can fail, because a step of what `{}` walks can fail.", name), vec![format!("`{}` asks the sequence for every element, and this sequence reads as it goes, so a read can fail.", name)], Some(format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_step_reaches_the_guard(&mut self, over: &Ty) {
+        let mut guarded: CheckGuarded = match match self.flow.guarded.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        guarded.fallible = true;
+        match over {
+            Ty::Seq { fails, .. } if !fails.is_empty() => { guarded.thrown.extend(fails.iter().cloned()); },
+            _ => { guarded.unanswered = true; },
+        }
+        self.flow.guarded = Some(guarded);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_step_fails_its_lambda(&mut self) -> bool {
+        let mut handed = match match self.handed_over.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if handed.caught { return false; }
+        handed.fails = true;
+        let may_fail = handed.promised.may_fail;
+        self.handed_over = Some(handed);
+        !may_fail
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -182,8 +201,14 @@ impl CheckState {
             Ty::Seq { fails, .. } => { if fails.len() == 1 { self.facts.single_step_errors.insert(span.start as i64, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&fails, (0) as usize) }).to_string())); } },
             _ => { },
         }
-        if !handled { self.a_walked_failure(over); }
-        if self.flow.throwing || handled { return; }
+        if !handled {
+            self.a_way_out("fails", "for", span);
+            self.a_failure_leaves();
+            self.a_step_reaches_the_guard(over);
+            self.a_walked_failure(over);
+            if self.flow.caught { self.facts.caught_steps.insert(self.flow.expression); }
+        }
+        if handled || self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.caught { return; }
         self.findings.push(check_refusal("NK2701", span, String::from("This function can fail, because a turn of this loop can fail."), vec![format!("{} reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.", capitalised(&name))], Some(String::from("Add `throws` to this function, or handle the failure inside the loop."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

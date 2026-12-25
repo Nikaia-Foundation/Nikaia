@@ -939,6 +939,15 @@ pub fn a_grammar_entry(contract: ref FnContract) -> bool {
 	}
 }
 
+/// Whether `contract` is a `@stream` entry's: its call hands back a walk.
+pub fn a_stream_entry(contract: ref FnContract) -> bool {
+	if !a_grammar_entry(contract) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	return a_sequence_type(signature.result ?? return false)
+}
+
 /// **The keys of the functions `units` declare**, which only the item loop
 /// writes: what `ledger_infer_package` holds of them, without the passes
 /// after it (#3112, the tethers report asks it of each file).

@@ -926,6 +926,11 @@ pub(crate) fn emit_stream_over(text: bool) -> (String, String) {
     (String::from("[u8]"), String::from("slice_each"))
 }
 
+pub(crate) fn emit_walk_opened(caught: bool) -> String {
+    if caught { return String::from("Ok::<_, nikaia_std::grammar::ParseError>("); }
+    String::from("(")
+}
+
 pub(crate) fn emit_stream_walk_name(book: &str, rule: &str) -> String { format!("__nikaia_walk_{}__{}", book, rule) }
 
 pub(crate) fn emit_stream_each_name(book: &str, rule: &str) -> String { format!("__nikaia_each_{}__{}", book, rule) }
