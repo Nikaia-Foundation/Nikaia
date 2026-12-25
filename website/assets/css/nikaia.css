@@ -1270,6 +1270,8 @@ body {
   right: 1rem;
   left: clamp(1rem, 4vw, 3rem);
   pointer-events: none;
+  /* The page's ground as a glow, so that the words read over any mountain. */
+  text-shadow: 0 0 3px var(--nik-ground), 0 0 8px var(--nik-ground), 0 0 18px var(--nik-ground);
 }
 
 .nik-text h2 {
