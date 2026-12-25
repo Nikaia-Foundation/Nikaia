@@ -353,10 +353,15 @@ struct Here {
 	// lifetime, so it is no field destination here. Empty when the result
 	// holds a view too: one lifetime cannot serve both (#1085).
 	places: collections::BTreeSet[String],
-	// **The types of the locals the source names one for** (#5051), by the
-	// local: `let t = Three { .. }` and `let t: Three = ..`. The last `let` of
-	// a name is the one that counts.
-	made: collections::BTreeMap[String, String],
+	// **The locals in scope and what each is** (#5051, #5071), innermost last:
+	// a `let`, a `for` variable, a name a pattern or a lambda binds. A block
+	// takes its own away at its end, so a name means the binding a reader sees.
+	// `Ty::Unknown` where the source does not say what the local is: it still
+	// hides a parameter of the same name.
+	made: Vec[(String, Ty)],
+	// What a method hands the lambda that is its argument (#5071), noted right
+	// before the lambda is walked, which takes it.
+	handed: Vec[Ty],
 	found: Vec[(Span, Destination)],
 }
 
@@ -967,7 +972,8 @@ fn scan(
 					places: if result_holds_view { collections::BTreeSet() } else {
 						places.clone()
 					},
-					made: collections::BTreeMap(),
+					made: [],
+					handed: [],
 					found: [],
 				}
 				walk_block(unit, asked, body, true, own_buffer, here)
@@ -1221,6 +1227,7 @@ fn walk_block(
 	mut here: Here,
 ) {
 	let count = block.stmts.len()
+	let outside = here.made.len()
 	for i in 0..<count {
 		let returning = tail && i + 1 == count
 		let span = block.stmts[i].span.clone()
@@ -1228,8 +1235,7 @@ fn walk_block(
 			// **Every name**, because a view carried into a tuple reaches each
 			// part of it (ADR-291). **A buffer of its own carries no view of
 			// the parameter** (ADR-tether-v1).
-			Stmt::Let { names, ty, value, .. } => {
-				note_made(asked, names, ty, value, here.made)
+			Stmt::Let { names, shape, ty, value, .. } => {
 				if mentions(unit, asked, here, value) && !own_buffer(value) {
 					for name in names {
 						here.carriers.insert(asked.names.resolve(name).clone())
@@ -1255,17 +1261,19 @@ fn walk_block(
 					descend_items(unit, asked, value, span, own_buffer, here)
 				} else if handed > 0 && here.ours_listed != null {
 					handed_back(unit, asked, value, span, own_buffer, here)
-				} else if views_a_local_struct(unit, asked, here, block, i, names, value) {
+				} else if views_a_local_struct(unit, asked, block, i, names, value, here) {
 					descend(unit, asked, value, span, own_buffer, here)
 				} else {
 					stores(unit, asked, value, span, own_buffer, here)
 				}
+				note_let(asked, names, shape, ty, value, here)
 			}
 			Stmt::Comptime { name, value, .. } => {
 				if mentions(unit, asked, here, value) {
 					here.carriers.insert(asked.names.resolve(name).clone())
 				}
 				stores(unit, asked, value, span, own_buffer, here)
+				here.made.push((asked.names.resolve(name).clone(), Ty::Unknown))
 			}
 			Stmt::Assign { target, value, .. } => {
 				// **A literal set as an element of a `mut` parameter's place**
@@ -1296,17 +1304,17 @@ fn walk_block(
 					stores(unit, asked, expr, span, own_buffer, here)
 				}
 			}
-			Stmt::For { bindings, iter, body, .. } => {
-				for binding in bindings {
-					here.made.remove(asked.names.resolve(binding))
-				}
+			Stmt::For { bindings, shape, iter, body, .. } => {
 				if mentions(unit, asked, here, iter) {
 					for binding in bindings {
 						here.carriers.insert(asked.names.resolve(binding).clone())
 					}
 				}
 				stores(unit, asked, iter, span, own_buffer, here)
+				let around = here.made.len()
+				note_loop(asked, bindings, shape, iter, here)
 				walk_block(unit, asked, body, false, own_buffer, here)
+				here.made.truncate(around)
 			}
 			Stmt::While { cond, body } => {
 				stores(unit, asked, cond, span, own_buffer, here)
@@ -1317,6 +1325,7 @@ fn walk_block(
 			Stmt::Continue => {},
 		}
 	}
+	here.made.truncate(outside)
 }
 
 // Whether `let name = [..]` at statement `at` binds a `Vec` that the rest of
@@ -1502,11 +1511,11 @@ fn descend_items(
 fn views_a_local_struct(
 	unit: ref Unit,
 	asked: ref Asked,
-	here: ref Here,
 	block: ref Block,
 	at: i64,
 	names: ref Vec[winnow_grammar::Symbol],
 	value: ref Expr,
+	mut here: Here,
 ) -> bool {
 	let literal = match value {
 		Expr::StructLit { name, .. } => asked.names.resolve(name).clone(),
@@ -1521,7 +1530,7 @@ fn views_a_local_struct(
 		block,
 		at,
 		name,
-		lent_to_methods(unit, asked, here, block, at, name),
+		lent_to_methods(asked, block, at, name, here),
 		literal,
 		unit.readonly,
 		unit.package.read_by_free,
@@ -1533,34 +1542,267 @@ fn views_a_local_struct(
 	return handed > 0 && result == literal
 }
 
-// What the source names as the type of the local a `let` binds, noted in
-// `made`; a `let` that names none takes an earlier local's note away.
-fn note_made(
+// Notes the locals a `let` binds, each with what the source says it is: the
+// type written, else what its value is.
+fn note_let(
 	asked: ref Asked,
 	names: ref Vec[winnow_grammar::Symbol],
+	shape: ref Vec[i64],
 	ty: ref Type?,
 	value: ref Expr,
-	mut made: collections::BTreeMap[String, String],
+	mut here: Here,
 ) {
-	for name in names {
-		made.remove(asked.names.resolve(name))
+	let bound = match ty {
+		null => type_made(asked, here, value),
+		written => type_written(asked, written),
 	}
-	if names.len() != 1 {
+	note_bound(asked, names, shape, bound, here)
+}
+
+// Notes the names a `for` binds: each is an element of what it walks.
+fn note_loop(
+	asked: ref Asked,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	shape: ref Vec[i64],
+	iter: ref Expr,
+	mut here: Here,
+) {
+	note_bound(asked, bindings, shape, type_walked(type_made(asked, here, iter)), here)
+}
+
+// The names of one head, of a value of type `bound`: a flat tuple's names
+// take its parts, those of a nested one are not followed.
+fn note_bound(
+	asked: ref Asked,
+	names: ref Vec[winnow_grammar::Symbol],
+	shape: ref Vec[i64],
+	bound: Ty,
+	mut here: Here,
+) {
+	if names.len() == 1 && shape.is_empty() {
+		here.made.push((asked.names.resolve(names[0]).clone(), bound))
 		return
 	}
-	let name = asked.names.resolve(names[0]).clone()
-	if ty != null {
-		let written = ty ?? return
-		if !written.is_nullable && !written.is_tuple && written.code == null {
-			made[name] = asked.names.resolve(written.name).clone()
-		}
-		return
-	}
-	match value {
-		Expr::StructLit { name: owner, .. } => {
-			made[name] = asked.names.resolve(owner).clone()
+	match bound {
+		Ty::Tuple(parts) => {
+			if shape.is_empty() && parts.len() == names.len() {
+				for (name, part) in names.iter().zip(parts.iter()) {
+					here.made.push((asked.names.resolve(name).clone(), part.clone()))
+				}
+				return
+			}
 		},
 		else => {},
+	}
+	note_unknown(asked, names, here)
+}
+
+fn note_unknown(asked: ref Asked, names: ref Vec[winnow_grammar::Symbol], mut here: Here) {
+	for name in names {
+		here.made.push((asked.names.resolve(name).clone(), Ty::Unknown))
+	}
+}
+
+// The parameters of a lambda, each with the type written for it, else what the
+// method it is an argument of hands it.
+fn note_lambda(
+	asked: ref Asked,
+	params: ref Vec[winnow_grammar::Symbol],
+	types: ref Vec[Type?],
+	mut here: Here,
+) {
+	let handed = here.handed.clone()
+	here.handed = []
+	for i in 0..<params.len() {
+		let mut bound = Ty::Unknown
+		if i < types.len() && types[i] != null {
+			bound = type_written(asked, types[i] ?? return)
+		} else if handed.len() == params.len() {
+			bound = handed[i].clone()
+		}
+		here.made.push((asked.names.resolve(params[i]).clone(), bound))
+	}
+}
+
+// Notes what the method a call names hands its argument number `at`, where
+// that is a lambda: `t` of `threes.iter().for_each(fn(t) { .. })` is a `Three`.
+fn note_handed(
+	asked: ref Asked,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	arg: ref Expr,
+	at: i64,
+	mut here: Here,
+) {
+	match arg {
+		Expr::Closure { .. } => {},
+		else => return,
+	}
+	let position = at.checked_add(1) ?? return
+	let on = type_made(asked, here, receiver)
+	let signature = method_of(asked, on, method) ?? return
+	if position >= signature.params.len() {
+		return
+	}
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	bind(signature.params[0].1, on, bound)
+	match signature.params[position].1 {
+		Ty::Fn { params, .. } => {
+			here.handed = params.iter().map(fn(each) { substitute(each, bound) }).collect()
+		},
+		else => {},
+	}
+}
+
+// The signature of the method `method` of a value of type `on`, by the ledgers.
+fn method_of(asked: ref Asked, on: ref Ty, method: winnow_grammar::Symbol) -> Signature? {
+	let owner = made_name(on)
+	if owner == "" {
+		return null
+	}
+	let key = f"{owner}::{asked.names.resolve(method)}"
+	let contract = asked.own.functions[key] ?? asked.library.functions[key] ?? return null
+	let signature = contract.signature?.clone() ?? return null
+	if !signature.takes_a_receiver() {
+		return null
+	}
+	return signature
+}
+
+fn note_maybe(asked: ref Asked, name: winnow_grammar::Symbol?, mut here: Here) {
+	here.made.push((asked.names.resolve(name ?? return).clone(), Ty::Unknown))
+}
+
+// The names an arm's pattern binds. One name alone is the matched value, which
+// is not `null` there; what a part of a pattern is, is not followed.
+fn note_pattern(asked: ref Asked, pattern: ref MatchPattern, value: ref Expr, mut here: Here) {
+	match pattern {
+		MatchPattern::Path(segments) => {
+			if segments.len() == 1 {
+				let bound = type_made(asked, here, value)
+				here.made.push((asked.names.resolve(segments[0]).clone(), bound))
+				return
+			}
+		},
+		else => {},
+	}
+	let mut names: Vec[String] = []
+	frame_pattern_names(pattern, asked.names, names)
+	for name in names {
+		here.made.push((name.clone(), Ty::Unknown))
+	}
+}
+
+fn type_written(asked: ref Asked, ty: ref Type) -> Ty {
+	let aliases: collections::BTreeMap[String, String] = collections::BTreeMap()
+	return written_ty(asked.names, aliases, ty)
+}
+
+// **What the source says a value is** (#5071): a local or a parameter by its
+// name, a field, an element, a literal, and a call by its callee's ledger
+// entry. `Ty::Unknown` where it does not say, which claims nothing.
+fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
+	return match value {
+		Expr::Variable(n, _) => {
+			let name = asked.names.resolve(n)
+			for (local, ty) in here.made.iter().rev() {
+				if local == name {
+					return ty.clone()
+				}
+			}
+			type_written(asked, variable_type(asked, here, name) ?? return Ty::Unknown)
+		},
+		Expr::StructLit { name, .. } => Ty::Named {
+			name: asked.names.resolve(name).clone(),
+			args: [],
+			view: false,
+		},
+		Expr::ListLit { items, .. } => {
+			if items.is_empty() {
+				return Ty::Unknown
+			}
+			Ty::Named { name: "Vec", args: [type_made(asked, here, items[0])], view: false }
+		},
+		Expr::ListRepeat { value: item, .. } => Ty::Named {
+			name: "Vec",
+			args: [type_made(asked, here, item)],
+			view: false,
+		},
+		Expr::Field { base, name, .. } => {
+			let owner = made_name(type_made(asked, here, base))
+			let declared = asked.own.types[owner]
+				?? asked.library.types[owner]
+				?? return Ty::Unknown
+			let field = asked.names.resolve(name)
+			for each in declared.fields {
+				if each.name == field {
+					return each.ty.clone()
+				}
+			}
+			Ty::Unknown
+		},
+		Expr::Index { base, index, .. } => {
+			let list = type_made(asked, here, base)
+			match index {
+				Expr::Range { .. } => return list,
+				else => {},
+			}
+			match list {
+				Ty::Named { name, args, .. } => {
+					if (name == "Vec" || name == "Array") && !args.is_empty() {
+						return args[0].clone()
+					}
+					Ty::Unknown
+				},
+				else => Ty::Unknown,
+			}
+		},
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(n, _) => {
+				let callee = asked.names.resolve(n)
+				let contract = asked.own.functions[callee] ?? return Ty::Unknown
+				contract.signature?.result?.clone() ?? Ty::Unknown
+			},
+			else => Ty::Unknown,
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			let on = type_made(asked, here, receiver)
+			let signature = method_of(asked, on, method) ?? return Ty::Unknown
+			let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			bind(signature.params[0].1, on, bound)
+			substitute(signature.result?.clone() ?? return Ty::Unknown, bound)
+		},
+		else => Ty::Unknown,
+	}
+}
+
+// The name a ledger keys a type's methods under; "" where it has none.
+fn made_name(ty: ref Ty) -> String {
+	return match ty {
+		Ty::Named { name, .. } => name.clone(),
+		Ty::Seq { .. } => "Seq",
+		Ty::Nullable(inner) => made_name(inner),
+		Ty::Pointed { item, slice, .. } => if slice { "Array" } else { made_name(item) },
+		else => "",
+	}
+}
+
+// What a `for` over a value of type `ty` binds.
+fn type_walked(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Seq { item, .. } => item.clone(),
+		Ty::Pointed { item, slice, .. } => if slice { item.clone() } else { Ty::Unknown },
+		Ty::Named { name, args, .. } => match name.rsplit("::").next() ?? "" {
+			"Vec" | "Array" | "HashSet" | "BTreeSet" => {
+				if args.is_empty() {
+					return Ty::Unknown
+				}
+				args[0].clone()
+			},
+			"HashMap" | "BTreeMap" => Ty::Tuple(args.clone()),
+			else => Ty::Unknown,
+		},
+		else => Ty::Unknown,
 	}
 }
 
@@ -1568,63 +1810,205 @@ fn note_made(
 // `name` itself, each going to a parameter its method only reads or changes
 // (#5051), as `read_by_a_free_call` counts a free function's.
 fn lent_to_methods(
-	unit: ref Unit,
 	asked: ref Asked,
-	here: ref Here,
 	block: ref Block,
 	at: i64,
 	name: String,
+	mut here: Here,
 ) -> i64 {
-	let mut made = here.made.clone()
-	let mut lent = 0
-	for j in (at + 1)..<block.stmts.len() {
-		match block.stmts[j].node {
-			Stmt::Let { names, ty, value, .. } => note_made(asked, names, ty, value, made),
-			else => {},
-		}
+	let from = at.checked_add(1) ?? return 0
+	// Few locals are handed to a method at all: those calls alone are worth
+	// the walk that knows what is in scope at each.
+	let mut handed = false
+	for j in from..<block.stmts.len() {
 		for each in visited_in_stmt(block.stmts[j].node) {
 			match each {
-				Expr::MethodCall { receiver, method, args, .. } => {
-					for i in 0..<args.len() {
-						if a_variable_named(asked.names, args[i], name)
-							&& read_by_the_method(unit, asked, here, made, receiver, method, i) {
-							lent = lent.checked_add(1) ?? lent
-						}
-					}
+				Expr::MethodCall { args, .. } => {
+					handed = handed || an_argument_named(asked, args, name)
 				},
-				Expr::SafeMethod { receiver, method, args, .. } => {
-					for i in 0..<args.len() {
-						if a_variable_named(asked.names, args[i], name)
-							&& read_by_the_method(unit, asked, here, made, receiver, method, i) {
-							lent = lent.checked_add(1) ?? lent
-						}
-					}
+				Expr::SafeMethod { args, .. } => {
+					handed = handed || an_argument_named(asked, args, name)
 				},
 				else => {},
 			}
 		}
 	}
+	if !handed {
+		return 0
+	}
+	// The struct itself is in scope there, and hides what had its name.
+	let around = here.made.len()
+	here.made.push((name.clone(), Ty::Unknown))
+	let lent = lent_in_block(asked, block, from, name, here)
+	here.made.truncate(around)
+	return lent
+}
+
+fn an_argument_named(asked: ref Asked, args: ref Vec[Expr], name: String) -> bool {
+	return args.iter().any(fn(arg) { a_variable_named(asked.names, arg, name) })
+}
+
+// `lent_to_methods` from statement `from` of a block, with the block's own
+// locals in scope there and gone at its end.
+fn lent_in_block(
+	asked: ref Asked,
+	block: ref Block,
+	from: i64,
+	name: String,
+	mut here: Here,
+) -> i64 {
+	let outside = here.made.len()
+	let mut lent = 0
+	for j in from..<block.stmts.len() {
+		let more = lent_in_stmt(asked, block.stmts[j].node, name, here)
+		lent = lent.checked_add(more) ?? lent
+	}
+	here.made.truncate(outside)
+	return lent
+}
+
+fn lent_in_maybe_block(asked: ref Asked, block: ref Block?, name: String, mut here: Here) -> i64 {
+	return lent_in_block(asked, block ?? return 0, 0, name, here)
+}
+
+fn lent_in_stmt(asked: ref Asked, stmt: ref Stmt, name: String, mut here: Here) -> i64 {
+	return match stmt {
+		Stmt::Let { names, shape, ty, value, .. } => {
+			let lent = lent_in_expr(asked, value, name, here)
+			note_let(asked, names, shape, ty, value, here)
+			lent
+		},
+		Stmt::Comptime { name: bound, value, .. } => {
+			let lent = lent_in_expr(asked, value, name, here)
+			here.made.push((asked.names.resolve(bound).clone(), Ty::Unknown))
+			lent
+		},
+		Stmt::Assign { target, value, .. } => {
+			let lent = lent_in_expr(asked, target, name, here)
+			lent.checked_add(lent_in_expr(asked, value, name, here)) ?? lent
+		},
+		Stmt::For { bindings, shape, iter, body, handler, .. } => {
+			let mut lent = lent_in_expr(asked, iter, name, here)
+			let around = here.made.len()
+			note_loop(asked, bindings, shape, iter, here)
+			lent = lent.checked_add(lent_in_block(asked, body, 0, name, here)) ?? lent
+			here.made.truncate(around)
+			lent.checked_add(lent_in_maybe_block(asked, handler, name, here)) ?? lent
+		},
+		Stmt::While { cond, body } => {
+			let lent = lent_in_expr(asked, cond, name, here)
+			lent.checked_add(lent_in_block(asked, body, 0, name, here)) ?? lent
+		},
+		Stmt::Return(value) => lent_in_expr(asked, value ?? return 0, name, here),
+		Stmt::Expr(inner) => lent_in_expr(asked, inner, name, here),
+		Stmt::Emit(inner) => lent_in_expr(asked, inner, name, here),
+		Stmt::Break => 0,
+		Stmt::Continue => 0,
+	}
+}
+
+// The same expressions `visited_in_stmt` lists, whose uses of the name
+// `struct_handed_back` counts against these: a `match` arm's guard is in
+// neither.
+fn lent_in_expr(asked: ref Asked, expr: ref Expr, name: String, mut here: Here) -> i64 {
+	let mut lent = 0
+	match expr {
+		Expr::Closure { params, types, body, .. } => {
+			let around = here.made.len()
+			note_lambda(asked, params, types, here)
+			lent = lent_in_block(asked, body, 0, name, here)
+			here.made.truncate(around)
+			return lent
+		},
+		Expr::Match { value, arms, .. } => {
+			lent = lent_in_expr(asked, value, name, here)
+			for arm in arms {
+				let around = here.made.len()
+				note_pattern(asked, arm.pattern, value, here)
+				lent = lent.checked_add(lent_in_expr(asked, arm.body, name, here)) ?? lent
+				here.made.truncate(around)
+			}
+			return lent
+		},
+		Expr::Select(arms, _, _, _, _, _) => {
+			for arm in arms {
+				lent = lent.checked_add(lent_in_expr(asked, arm.value, name, here)) ?? lent
+				let around = here.made.len()
+				note_maybe(asked, arm.binding, here)
+				lent = lent.checked_add(lent_in_block(asked, arm.body, 0, name, here)) ?? lent
+				here.made.truncate(around)
+			}
+			return lent
+		},
+		Expr::Spawn { body, .. } => return lent_in_expr(asked, body, name, here),
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr: hole, .. } => {
+						lent = lent.checked_add(lent_in_expr(asked, hole, name, here)) ?? lent
+					},
+					else => {},
+				}
+			}
+			return lent
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			return lent_by_a_call(asked, receiver, method, args, config, name, here)
+		},
+		Expr::SafeMethod { receiver, method, args, config, .. } => {
+			return lent_by_a_call(asked, receiver, method, args, config, name, here)
+		},
+		else => {},
+	}
+	let mut blocks: Vec[ref Block] = []
+	check_visit_own_blocks_into(expr, blocks)
+	for block in blocks {
+		lent = lent.checked_add(lent_in_block(asked, block, 0, name, here)) ?? lent
+	}
+	for child in check_visit_children(expr) {
+		lent = lent.checked_add(lent_in_expr(asked, child, name, here)) ?? lent
+	}
+	return lent
+}
+
+fn lent_by_a_call(
+	asked: ref Asked,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	name: String,
+	mut here: Here,
+) -> i64 {
+	let mut lent = lent_in_expr(asked, receiver, name, here)
+	for i in 0..<args.len() {
+		if a_variable_named(asked.names, args[i], name) {
+			if read_by_the_method(asked, here, receiver, method, i) {
+				lent = lent.checked_add(1) ?? lent
+			}
+		} else {
+			note_handed(asked, receiver, method, args[i], i, here)
+			lent = lent.checked_add(lent_in_expr(asked, args[i], name, here)) ?? lent
+		}
+	}
+	for option in config {
+		lent = lent.checked_add(lent_in_expr(asked, option.value, name, here)) ?? lent
+	}
 	return lent
 }
 
 // Whether the method a call names only reads or changes its argument number
-// `at`: by the method's own ledger entry where the receiver's type is
-// written, else where every method of that name does.
+// `at`: by the method's own ledger entry where the source says what the
+// receiver is, else where every method of that name does.
 fn read_by_the_method(
-	unit: ref Unit,
 	asked: ref Asked,
 	here: ref Here,
-	made: ref collections::BTreeMap[String, String],
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 	at: i64,
 ) -> bool {
 	let called = asked.names.resolve(method)
-	let local = match receiver {
-		Expr::Variable(n, _) => made[asked.names.resolve(n)]?.clone(),
-		else => null,
-	}
-	let owner = local ?? text_of(asked, type_of(unit, asked, here, receiver)) ?? ""
+	let owner = made_name(type_made(asked, here, receiver))
 	let contract = asked.own.functions[f"{owner}::{called}"]
 	if contract != null {
 		return lent_only(asked, contract ?? return false, at)
@@ -1897,7 +2281,10 @@ fn handed_back(
 		Expr::Match { value, arms, .. } => {
 			stores(unit, asked, value, span, own_buffer, here)
 			for arm in arms {
+				let around = here.made.len()
+				note_pattern(asked, arm.pattern, value, here)
 				handed_back(unit, asked, arm.body, span, own_buffer, here)
+				here.made.truncate(around)
 			}
 		}
 		Expr::Block(block, _) => walk_block(unit, asked, block, true, own_buffer, here),
@@ -2787,7 +3174,10 @@ fn descend(
 		Expr::Match { value, arms, .. } => {
 			stores(unit, asked, value, span, own_buffer, here)
 			for arm in arms {
+				let around = here.made.len()
+				note_pattern(asked, arm.pattern, value, here)
 				stores(unit, asked, arm.body, span, own_buffer, here)
+				here.made.truncate(around)
 			}
 		}
 		Expr::If { cond, then_branch, else_branch, .. } => {
@@ -2805,13 +3195,21 @@ fn descend(
 			here,
 		),
 		Expr::Unsafe(block, _) => walk_block(unit, asked, block, false, own_buffer, here),
-		Expr::Closure { body, .. } => walk_block(unit, asked, body, false, own_buffer, here),
+		Expr::Closure { params, types, body, .. } => {
+			let around = here.made.len()
+			note_lambda(asked, params, types, here)
+			walk_block(unit, asked, body, false, own_buffer, here)
+			here.made.truncate(around)
+		}
 		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {
 				stores(unit, asked, arm.value, span, own_buffer, here)
 			}
 			for arm in arms {
+				let around = here.made.len()
+				note_maybe(asked, arm.binding, here)
 				walk_block(unit, asked, arm.body, false, own_buffer, here)
+				here.made.truncate(around)
 			}
 		}
 		Expr::TryCatch { expr, handler, .. } => {
@@ -2853,9 +3251,10 @@ fn stores_lent(
 			Expr::StructLit { .. } => true,
 			else => false,
 		}
-		if literal && read_by_the_method(unit, asked, here, here.made, receiver, method, i) {
+		if literal && read_by_the_method(asked, here, receiver, method, i) {
 			descend(unit, asked, args[i], span, own_buffer, here)
 		} else {
+			note_handed(asked, receiver, method, args[i], i, here)
 			stores(unit, asked, args[i], span, own_buffer, here)
 		}
 	}
@@ -5389,7 +5788,8 @@ fn rsrc_function(
 				ours_listed: null,
 				backs: collections::BTreeSet(),
 				places: collections::BTreeSet(),
-				made: collections::BTreeMap(),
+				made: [],
+				handed: [],
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)
@@ -6187,7 +6587,8 @@ fn places_of(
 				ours_listed: null,
 				backs: collections::BTreeSet(),
 				places: collections::BTreeSet(),
-				made: collections::BTreeMap(),
+				made: [],
+				handed: [],
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)

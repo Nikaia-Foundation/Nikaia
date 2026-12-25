@@ -121,6 +121,12 @@ fn a_literal(names: ref Vec[String], threes: ref Vec[Three]) -> i64 {
 	return n
 }
 
+fn a_lambda(names: ref Vec[String], threes: ref Vec[Three]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	threes.iter().for_each(fn(t) { t.hold(walk) })
+	return walk.seen.len()
+}
+
 // The same name for elements of two types, one loop after the other.
 fn a_name_twice(names: ref Vec[String], threes: ref Vec[Three], shelves: ref Vec[Shelf]) -> i64 {
 	let mut walk = Walk { names: names, seen: [] }
@@ -144,6 +150,7 @@ fn main() throws {
 	println(in_a_loop(names))
 	println(pairs(names, some(3)))
 	println(a_literal(names, some(3)))
+	println(a_lambda(names, some(3)))
 	let mut shelf = Shelf { walks: [] }
 	shelf.hold(Walk { names: names, seen: [] })
 	println(shelf.walks.len())

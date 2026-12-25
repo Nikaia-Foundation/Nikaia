@@ -1,0 +1,52 @@
+// A name bound again inside a block or a loop is the inner binding
+// there (#5071): `Shelf::hold` keeps the struct, whatever the parameter or
+// the local of the same name outside is, so `names` is kept (NK2302).
+struct Walk {
+	names: ref Vec[String],
+	seen: Vec[i64],
+}
+
+struct Three {
+	n: i64,
+}
+
+impl Three {
+	fn hold(ref self, mut walk: Walk) {
+		walk.seen.push(self.n)
+	}
+}
+
+struct Shelf {
+	walks: Vec[Walk],
+}
+
+impl Shelf {
+	fn hold(ref mut self, keep walk: Walk) {
+		self.walks.push(walk)
+	}
+}
+
+fn over_a_local(names: ref Vec[String], mut shelves: Vec[Shelf]) -> i64 {
+	let t = Three { n: 3 }
+	let walk = Walk { names: names, seen: [] }
+	if t.n > 0 {
+		let mut t = shelves.pop() ?? return 0
+		t.hold(walk)
+		shelves.push(t)
+	}
+	return t.n
+}
+
+fn in_a_loop(names: ref Vec[String], t: Three, mut shelves: Vec[Shelf]) -> i64 {
+	for mut t in shelves {
+		t.hold(Walk { names: names, seen: [] })
+	}
+	return t.n
+}
+
+fn main() throws {
+	let names = ["a"]
+	let mut shelves = [Shelf { walks: [] }]
+	println(over_a_local(names, shelves))
+	println(in_a_loop(names, Three { n: 1 }, shelves))
+}
