@@ -519,7 +519,7 @@ impl EmitState {
             out.push("nikaia_std::num::value(");
             self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
             out.push(&format!(") {} ", symbol));
-            self.emit_core_nested(world, walk, out, host, rhs, unsafe { nikaia_std::proven::add::<i64>(here, 1) }, depth, wide, scope)?;
+            self.emit_core_nested(world, walk, out, host, rhs, here + 1, depth, wide, scope)?;
             return Ok(());
         }
         if number_right {
@@ -556,7 +556,7 @@ impl EmitState {
         let deref_right = self.facts.compared_views.contains(&(site, String::from("rhs")));
         if deref_right { out.push("*"); }
         if equality && !deref_right { walk.compared_receiver = emit_flow_called_on(rhs); }
-        self.emit_core_nested(world, walk, out, host, rhs, unsafe { nikaia_std::proven::add::<i64>(here, 1) }, depth, wide, scope)?;
+        self.emit_core_nested(world, walk, out, host, rhs, here + 1, depth, wide, scope)?;
         walk.compared_receiver = around;
         Ok(())
     }

@@ -43,7 +43,7 @@ pub(crate) fn scale_at(c: &[scalar], from: i64) -> Option<Scale> {
     let mut base: u64 = 1000u64;
     let mut len: i64 = 1;
     if ((unsafe { nikaia_std::proven::add::<i64>(from, 1) }) as usize) < c.len() && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) } == 'i' {
-        base = 1024u64;
+        base = 1024;
         len = 2;
     }
     if ((unsafe { nikaia_std::proven::add::<i64>(from, len) }) as usize) < c.len() && an_ascii_word(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, len)) as usize) }) { return None; }

@@ -149,7 +149,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         let line = emit_needs_line_at(&starts, check.at);
         let from = *(&starts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })]);
         let mut column = 1;
-        for b in nikaia_std::index::get(&rust.as_bytes(), nikaia_std::index::part(from..check.at)).iter() {
+        for b in nikaia_std::index::get(&rust.as_bytes(), nikaia_std::index::at(from..check.at)).iter() {
             let b = *b;
             if b == 9 { column += 4; } else if b < 128 || b >= 192 { column += 1; }
         }

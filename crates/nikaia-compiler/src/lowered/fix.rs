@@ -212,7 +212,7 @@ pub(crate) fn fix_indent(source: &str, at: i64, deeper: i64) -> String {
 #[inline(always)]
 pub(crate) fn fix_line_of(source: &str, at: i64) -> i64 {
     let mut line: i64 = 1;
-    for b in nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..at)).iter() {
+    for b in nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..at)).iter() {
         let b = *b;
         if b == 10 { line += 1; }
     }

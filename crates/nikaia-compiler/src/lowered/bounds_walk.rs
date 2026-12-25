@@ -2073,7 +2073,7 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
     }
     let goal_names = walk.arena.variable_ids(asked);
     for k in 0..held {
-        if *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } < *unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::part(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) || bounding_element_asked(walk, v, goal_names) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+        if *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } < *unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) || bounding_element_asked(walk, v, goal_names) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
             { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
             bounding_open_push(&mut open, bounding_open_key(0, k));
         }
@@ -3025,7 +3025,7 @@ pub(crate) fn bounding_count_fits<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     if term.is_some() {
         let k = nikaia_std::index::or(term, || 0);
         let zero = walk.arena.int(0);
-        let most = walk.arena.int(unsafe { nikaia_std::proven::sub::<i64>(width, 1) });
+        let most = walk.arena.int(width - 1);
         let above = walk.arena.ge(k, zero);
         let below = walk.arena.le(k, most);
         let goal = walk.arena.and(vec![above, below]);
@@ -6339,7 +6339,7 @@ pub(crate) fn bounding_count_of<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<
 pub(crate) fn bounding_stmts<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, block: &Block, from: i64, facts: &mut BoundsFacts, bound: &mut Vec<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool {
     walk.walks += 1;
     let mut at = from;
-    for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::part_from(from..)).iter() {
+    for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::at(from..)).iter() {
         match &stmt.node {
             Stmt::Let { names, .. } => {
                 bound.reserve(names.iter().size_hint().0); for name in names.iter() {
@@ -7317,7 +7317,7 @@ pub(crate) fn bounding_past_trial(block: &Block, from: i64) -> bool {
 pub(crate) fn bounding_loops_after(block: &Block, from: i64) -> (i64, i64) {
     let mut own: i64 = 0;
     let mut all: i64 = 0;
-    for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::part_from(from..)).iter() {
+    for stmt in nikaia_std::index::get(&block.stmts, nikaia_std::index::at(from..)).iter() {
         match &stmt.node {
             Stmt::For { body, .. } => {
                 own += 1;
@@ -8353,7 +8353,7 @@ pub(crate) fn bounding_step_by(name: &str, op: Option<&BinaryOp>, value: &Expr, 
     if op.is_some() {
         let by = match bounding_step_literal(value) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bounding_is_op(std::convert::identity(op), &BinaryOp::Add) { return Some(by); }
-        if bounding_is_op(std::convert::identity(op), &BinaryOp::Sub) { return Some(unsafe { nikaia_std::proven::sub::<i64>(0, by) }); }
+        if bounding_is_op(std::convert::identity(op), &BinaryOp::Sub) { return Some(0 - by); }
         return None;
     }
     match value {
@@ -8365,7 +8365,7 @@ pub(crate) fn bounding_step_by(name: &str, op: Option<&BinaryOp>, value: &Expr, 
             if *added == BinaryOp::Add && right { return bounding_step_literal(lhs); }
             if *added == BinaryOp::Sub && left {
                 let by = match bounding_step_literal(rhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some(unsafe { nikaia_std::proven::sub::<i64>(0, by) });
+                return Some(0 - by);
             }
             None
         },

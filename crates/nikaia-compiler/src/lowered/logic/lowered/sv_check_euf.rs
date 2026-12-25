@@ -404,12 +404,12 @@ pub(crate) fn sv_euf_test_eq(a: u32, b: u32) -> SvAtom {
 
 pub(crate) fn sv_euf_test_query(goal: u32, apps: bool) -> SvQuery {
     let mut table: Vec<SvApp> = vec![];
-    if apps { table = vec![SvApp { col: 2u32, func: 0u32, args: vec![0u32] }, SvApp { col: 3u32, func: 0u32, args: vec![1u32] }, SvApp { col: 4u32, func: 1u32, args: vec![2u32] }, SvApp { col: 5u32, func: 1u32, args: vec![3u32] }]; }
-    SvQuery { atoms: vec![sv_euf_test_eq(0u32, 1u32), sv_euf_test_eq(2u32, 3u32), sv_euf_test_eq(4u32, 5u32), sv_euf_test_eq(2u32, 1u32)], clauses: vec![vec![sv_lit(0u32, false)], vec![sv_lit(goal, true)]], columns: 6u32, reals: vec![], xors: vec![], apps: table }
+    if apps { table = vec![SvApp { col: 2, func: 0, args: vec![0] }, SvApp { col: 3, func: 0, args: vec![1] }, SvApp { col: 4, func: 1, args: vec![2] }, SvApp { col: 5, func: 1, args: vec![3] }]; }
+    SvQuery { atoms: vec![sv_euf_test_eq(0u32, 1u32), sv_euf_test_eq(2u32, 3u32), sv_euf_test_eq(4u32, 5u32), sv_euf_test_eq(2u32, 1u32)], clauses: vec![vec![sv_lit(0u32, false)], vec![sv_lit(goal, true)]], columns: 6, reals: vec![], xors: vec![], apps: table }
 }
 
 pub(crate) fn sv_euf_test_log(query: &SvQuery, goal: u32) -> SvLog {
-    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0u32, atoms: 0u32, columns: 0u32, limit: 0, walk: sv_assumes() });
+    let mut log = nikaia_std::index::or(sv_log(query), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes(), stream: None });
     let a = log.input(0u32);
     let b = log.input(1u32);
     let e = log.euf_clause(vec![sv_lit(0u32, true), sv_lit(goal, false)]);
@@ -438,10 +438,10 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut q = sv_euf_test_query(1u32, false);
-    q.apps = vec![SvApp { col: 2u32, func: 0u32, args: vec![0u32] }, SvApp { col: 3u32, func: 0u32, args: vec![0u32] }];
+    q.apps = vec![SvApp { col: 2, func: 0, args: vec![0] }, SvApp { col: 3, func: 0, args: vec![0] }];
     let alone = sv_check_euf(&q.atoms, &q.apps, &mut sv_euf_index(&q.apps, q.columns), q.columns, &vec![sv_lit(1u32, false)]);
-    q.apps.push(SvApp { col: 4u32, func: 1u32, args: vec![2u32] });
-    q.apps.push(SvApp { col: 5u32, func: 1u32, args: vec![3u32] });
+    q.apps.push(SvApp { col: 4, func: 1, args: vec![2] });
+    q.apps.push(SvApp { col: 5, func: 1, args: vec![3] });
     let deep = sv_check_euf(&q.atoms, &q.apps, &mut sv_euf_index(&q.apps, q.columns), q.columns, &vec![sv_lit(2u32, false)]);
     let wrong = sv_check_euf(&q.atoms, &q.apps, &mut sv_euf_index(&q.apps, q.columns), q.columns, &vec![sv_lit(3u32, false)]);
     if !(alone == "") { nikaia_std::abort::assertion_failed("assert(alone == \"\")", None, &[("alone", (&&nikaia_std::abort::Operand(&(alone))).shown()), ]) };
@@ -452,7 +452,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut q = sv_euf_test_query(1u32, false);
-    q.apps = vec![SvApp { col: 2u32, func: 0u32, args: vec![0u32] }, SvApp { col: 4u32, func: 0u32, args: vec![0u32] }, SvApp { col: 5u32, func: 0u32, args: vec![1u32] }];
+    q.apps = vec![SvApp { col: 2, func: 0, args: vec![0] }, SvApp { col: 4, func: 0, args: vec![0] }, SvApp { col: 5, func: 0, args: vec![1] }];
     let mut index = sv_euf_index(&q.apps, q.columns);
     let joined = sv_check_euf(&q.atoms, &q.apps, &mut index, q.columns, &vec![sv_lit(0u32, true), sv_lit(2u32, false)]);
     let alone = sv_check_euf(&q.atoms, &q.apps, &mut index, q.columns, &vec![sv_lit(2u32, false)]);
@@ -468,8 +468,8 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut lits: Vec<u32> = vec![];
     let mut i: u32 = 0u32;
     while i < k {
-        apps.push(SvApp { col: k + i, func: 0u32, args: vec![i] });
-        apps.push(SvApp { col: 2u32 * k + i, func: 1u32, args: vec![k + i] });
+        apps.push(SvApp { col: k + i, func: 0, args: vec![i] });
+        apps.push(SvApp { col: 2u32 * k + i, func: 1, args: vec![k + i] });
         if i + 1u32 < k {
             atoms.push(sv_euf_test_eq(i, i + 1u32));
             lits.push(sv_lit(i, true));
@@ -487,7 +487,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     wrong.push(sv_lit(k, false));
     let refused = sv_check_euf(&atoms, &apps, &mut index, 3u32 * k, &wrong);
     let mut twins = apps.copy_owned();
-    twins.push(SvApp { col: 3u32 * k, func: 0u32, args: vec![0u32] });
+    twins.push(SvApp { col: 3u32 * k, func: 0, args: vec![0] });
     let mut probe = sv_euf_index(&twins, 3u32 * k + 1u32);
     probe.seen = sv_euf_table(0);
     let mut signs: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -505,7 +505,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let atoms = vec![sv_euf_test_eq(0u32, 1u32), sv_euf_test_eq(1u32, 2u32), sv_euf_test_eq(3u32, 5u32), sv_euf_test_eq(4u32, 5u32), sv_euf_test_eq(3u32, 4u32)];
-    let apps = vec![SvApp { col: 3u32, func: 0u32, args: vec![0u32] }, SvApp { col: 4u32, func: 0u32, args: vec![1u32] }, SvApp { col: 5u32, func: 0u32, args: vec![2u32] }];
+    let apps = vec![SvApp { col: 3, func: 0, args: vec![0] }, SvApp { col: 4, func: 0, args: vec![1] }, SvApp { col: 5, func: 0, args: vec![2] }];
     let mut index = sv_euf_index(&apps, 6u32);
     let mut out: Vec<&'static str> = vec![];
     let clauses = nikaia_std::block::List::from_array_in([vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(2u32, false)], vec![sv_lit(0u32, true), sv_lit(2u32, false)], vec![sv_lit(1u32, true), sv_lit(0u32, true), sv_lit(2u32, false)], vec![sv_lit(1u32, true), sv_lit(3u32, false)], vec![sv_lit(1u32, true), sv_lit(2u32, false)], vec![sv_lit(4u32, false)], vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(1u32, true), sv_lit(4u32, false)]], nikaia_std::block::place::Block);
@@ -519,7 +519,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let atoms = vec![sv_euf_test_eq(0u32, 1u32), sv_euf_test_eq(1u32, 2u32), sv_euf_test_eq(3u32, 5u32), sv_euf_test_eq(4u32, 5u32), sv_euf_test_eq(3u32, 4u32)];
-    let apps = vec![SvApp { col: 3u32, func: 0u32, args: vec![0u32] }, SvApp { col: 4u32, func: 0u32, args: vec![1u32] }, SvApp { col: 5u32, func: 0u32, args: vec![2u32] }];
+    let apps = vec![SvApp { col: 3, func: 0, args: vec![0] }, SvApp { col: 4, func: 0, args: vec![1] }, SvApp { col: 5, func: 0, args: vec![2] }];
     let mut index = sv_euf_index(&apps, 6u32);
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let clauses = nikaia_std::block::List::from_array_in([vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(4u32, false)], vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(2u32, false)], vec![sv_lit(1u32, true), sv_lit(0u32, true), sv_lit(3u32, false)], vec![sv_lit(1u32, true), sv_lit(4u32, false)]], nikaia_std::block::place::Block);
@@ -532,7 +532,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let apps = vec![SvApp { col: 2u32, func: 0u32, args: vec![0u32] }, SvApp { col: 3u32, func: 0u32, args: vec![0u32] }];
+    let apps = vec![SvApp { col: 2, func: 0, args: vec![0] }, SvApp { col: 3, func: 0, args: vec![0] }];
     let mut index = sv_euf_index(&apps, 4u32);
     let first = index.sign(&apps, 0, index.hash((&apps[0]), false));
     let again = index.sign(&apps, 0, index.hash((&apps[0]), false));

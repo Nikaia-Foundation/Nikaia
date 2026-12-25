@@ -287,7 +287,7 @@ pub(crate) fn sv_array_scan(apps: &[SvUfTerm], arrays: &collections::BTreeMap<St
     }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (ia, a) = __nikaia_item; 
-        for b in nikaia_std::index::get(&values, nikaia_std::index::part_from(ia + 1..)).iter() {
+        for b in nikaia_std::index::get(&values, nikaia_std::index::at(ia + 1..)).iter() {
             let b = *b;
             if sv_arr_find(&chains, a) != sv_arr_find(&chains, b) { continue; }
             let mut apart = false;

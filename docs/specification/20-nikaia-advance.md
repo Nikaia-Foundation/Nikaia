@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1814 (Draft)
+**Version:** 0.0.1815 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -807,7 +807,12 @@ sequences and groups, repeats a rule of that type (`item*`, `item+`,
 **An action may not pause.** A call that can pause is refused where it stands
 with `NK2209`. A fold's `init`, `step` and `merge` are action code. An action
 may **fail**, which is what an entry's `throws` is about: an entry throws
-`ParseError`, which carries the parser's rendered message and nothing else. A grammar may be
+`ParseError`. Printed, it is the parser's rendered message; `offset()` is the byte where
+the parse stopped, `expected()` and `also()` list what could have stood there and what
+could have continued, each a `Literal(")")` (a sign or word of the text, safe to compare
+with) or a `Rule("number")` (a name or a guard's text, for display), `found()` is what stood there (`null`
+at the end) and `reason()` the text of a `fail`
+([ADR-grammar-actions-v1](adr/adr-grammar-actions-v1.md) D5). A grammar may be
 entered from a body that pauses; what is refused is a pause *inside* the parse.
 
 **An entry is therefore `sync`**, and `nikaia.contracts` says so. A function
@@ -844,9 +849,9 @@ and `rule WS = "" { }` skips nothing.
 | `peek(p)` | `p` without consuming it | as `p` |
 | `until(p)` | everything up to `p`, not consuming `p`; an error where `p` never comes | text |
 | `until(p; max: n)`, `until(p; keep: n)` | `until(p)` with a bound: under `max:` more than `n` bytes before `p` is no match and the next alternative is tried; under `keep:` the first `n` bytes, the rest up to `p` passed over and, in a stream, not buffered. `n` is an `i64` the compiler knows, `keep:` at least 1 (`NK1400`); one option, on `until` only (`NK1109`); in a stream grammar a `keep:` stands next to a cut `=>` ([ADR-grammar-until-bound-v1](adr/adr-grammar-until-bound-v1.md)) | text |
-| `text(p)` | `p`, handing back the text it covered instead of its value; a name inside `p` is bound as it is without the `text(..)` around it, bound or not, in the same one pass (`s:text(ps:P*)`, `text(ps:P*)`), and a guard after it reads it too | text |
+| `text(p)` | `p`, handing back the text it covered instead of its value, which ends where the last part that matched something ended (whitespace skipped before a part that then matched nothing is not in it); a name inside `p` is bound as it is without the `text(..)` around it, bound or not, in the same one pass (`s:text(ps:P*)`, `text(ps:P*)`), and a guard after it reads it too | text |
 | `bytes(p)` | `p`, handing back the bytes it covered, unchecked | a view of the input's bytes |
-| `span(p)` | `p`, handing back the range it covered | over text a `text::Match` of the input; over `Bytes` a `Span` (two `u32`) |
+| `span(p)` | `p`, handing back the range it covered, which ends where that of `text(p)` ends | over text a `text::Match` of the input; over `Bytes` a `Span` (two `u32`) |
 | `here` | the position, consuming nothing | over text a `text::Pos` of the input; over `Bytes` a `u32`; a grammar that writes `here` or `span(p)` and is entered with both kinds is refused (`NK1187`, [ADR-text-positions-v3](adr/adr-text-positions-v3.md) D7) |
 | `count(p)` | `p` as often as it matches | how often, an `i64`, never below 0 (ADR-grammar-syntax-v1 D15) |
 | `if(cond)`, `if(cond, "what")` | nothing, where the `bool` `cond` holds; otherwise the alternative fails there without consuming, and the next is tried; the message names `"what"`, or the condition as written (D4) | nothing |

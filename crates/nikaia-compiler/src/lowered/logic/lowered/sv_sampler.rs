@@ -140,7 +140,7 @@ pub(crate) fn sv_hints_apply(sat: &mut SvSat, hints: &[SvHint], at: i64, restart
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let q = SvQuery { atoms: vec![], clauses: vec![vec![0, 2], vec![1]], columns: 1u32, reals: vec![], xors: vec![], apps: vec![] };
+    let q = SvQuery { atoms: vec![], clauses: vec![vec![0, 2], vec![1]], columns: 1, reals: vec![], xors: vec![], apps: vec![] };
     let candidate = SvCandidate { values: vec![0], phases: vec![false, false], score: 1 };
     let sampled = SvSampled { candidates: vec![candidate], found: false, steps: 1 };
     let hints = sv_hints(&q, &sampled, true);

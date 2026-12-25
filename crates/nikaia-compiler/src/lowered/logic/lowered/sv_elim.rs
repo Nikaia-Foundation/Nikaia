@@ -953,26 +953,26 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let r = SvRow { cols: vec![2u32, 5u32, 9u32], ks: vec![3, -1, 9223372036854775807i64], constant: 4 };
-    let neg = SvRow { cols: vec![2u32, 5u32, 9u32], ks: vec![-3, 1, -9223372036854775807i64], constant: -4 };
+    let r = SvRow { cols: vec![2, 5, 9], ks: vec![3, -1, 9223372036854775807i64], constant: 4 };
+    let neg = SvRow { cols: vec![2, 5, 9], ks: vec![-3, 1, -9223372036854775807i64], constant: -4 };
     let (s, n) = sv_row_keys(&r);
     let (ns, nn) = sv_row_keys(&neg);
     if !(n == ns && s == nn && s != n) { nikaia_std::abort::assertion_failed("assert(n == ns && s == nn && s != n)", None, &[]) };
-    let other = SvRow { cols: vec![2u32, 5u32, 7u32], ks: vec![3, -1, 1], constant: 0 };
+    let other = SvRow { cols: vec![2, 5, 7], ks: vec![3, -1, 1], constant: 0 };
     let (os, _) = sv_row_keys(&other);
     if !(os != s) { nikaia_std::abort::assertion_failed("assert(os != s)", None, &[("os", (&&nikaia_std::abort::Operand(&(os))).shown()), ("s", (&&nikaia_std::abort::Operand(&(s))).shown()), ]) };
-    let held = vec![SvHeld { row: r.clone(), src: SvSrc::Lit(0u32) }, SvHeld { row: SvRow { cols: vec![1u32, 5u32, 40u32], ks: vec![1, 2, 1], constant: 0 }, src: SvSrc::Lit(1u32) }];
-    let uses = sv_column_uses(&held, &SvRow { cols: vec![1u32, 5u32], ks: vec![1, 1], constant: 0 });
+    let held = vec![SvHeld { row: r.clone(), src: SvSrc::Lit(0) }, SvHeld { row: SvRow { cols: vec![1, 5, 40], ks: vec![1, 2, 1], constant: 0 }, src: SvSrc::Lit(1) }];
+    let uses = sv_column_uses(&held, &SvRow { cols: vec![1, 5], ks: vec![1, 1], constant: 0 });
     if !(uses.len() == 6 && *(&uses[1]) == 1 && *(&uses[5]) == 2 && *(&uses[2]) == 1) { nikaia_std::abort::assertion_failed("assert(uses.len() == 6 && uses[1] == 1 && uses[5] == 2 && uses[2] == 1)", None, &[]) };
     if !(nikaia_std::index::or(sv_unit_column(&r, &sv_column_uses(&held, &r)), || 0u32) == 5u32) { nikaia_std::abort::assertion_failed("assert((sv_unit_column(r, sv_column_uses(held, r)) ?? 0) == 5)", None, &[("sv_unit_column(r, sv_column_uses(held, r)) ?? 0", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(sv_unit_column(&r, &sv_column_uses(&held, &r)), || 0u32)))).shown()), ]) };
-    if !(sv_has_unit(&r) && !sv_has_unit(&SvRow { cols: vec![1u32], ks: vec![2], constant: 0 })) { nikaia_std::abort::assertion_failed("assert(sv_has_unit(r) && !sv_has_unit(…))", None, &[]) };
+    if !(sv_has_unit(&r) && !sv_has_unit(&SvRow { cols: vec![1], ks: vec![2], constant: 0 })) { nikaia_std::abort::assertion_failed("assert(sv_has_unit(r) && !sv_has_unit(…))", None, &[]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut held = vec![SvHeld { row: SvRow { cols: vec![1u32], ks: vec![1], constant: 0 }, src: SvSrc::Lit(0u32) }, SvHeld { row: sv_dead_row(), src: SvSrc::Lit(1u32) }, SvHeld { row: SvRow { cols: vec![2u32], ks: vec![1], constant: -1 }, src: SvSrc::Lit(2u32) }, SvHeld { row: SvRow { cols: vec![], ks: vec![], constant: -3 }, src: SvSrc::Lit(3u32) }, SvHeld { row: SvRow { cols: vec![3u32], ks: vec![2], constant: 0 }, src: SvSrc::Lit(4u32) }];
+    let mut held = vec![SvHeld { row: SvRow { cols: vec![1], ks: vec![1], constant: 0 }, src: SvSrc::Lit(0) }, SvHeld { row: sv_dead_row(), src: SvSrc::Lit(1) }, SvHeld { row: SvRow { cols: vec![2], ks: vec![1], constant: -1 }, src: SvSrc::Lit(2) }, SvHeld { row: SvRow { cols: vec![], ks: vec![], constant: -3 }, src: SvSrc::Lit(3) }, SvHeld { row: SvRow { cols: vec![3], ks: vec![2], constant: 0 }, src: SvSrc::Lit(4) }];
     if !(sv_is_dead(&(&held[1]).row) && !sv_is_dead(&(&held[3]).row)) { nikaia_std::abort::assertion_failed("assert(sv_is_dead(held[1].row) && !sv_is_dead(held[3].row))", None, &[]) };
-    if !(*(&sv_column_uses(&held, &SvRow { cols: vec![3u32], ks: vec![1], constant: 0 })[3]) == 1) { nikaia_std::abort::assertion_failed("assert(sv_column_uses(held, …)[3] == 1)", None, &[("sv_column_uses(held, …)[3]", (&&nikaia_std::abort::Operand(&(*(&sv_column_uses(&held, &SvRow { cols: vec![3u32], ks: vec![1], constant: 0 })[3])))).shown()), ]) };
+    if !(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3]) == 1) { nikaia_std::abort::assertion_failed("assert(sv_column_uses(held, …)[3] == 1)", None, &[("sv_column_uses(held, …)[3]", (&&nikaia_std::abort::Operand(&(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3])))).shown()), ]) };
     sv_compact(&mut held);
     if !(held.len() == 4) { nikaia_std::abort::assertion_failed("assert(held.len() == 4)", None, &[("held.len()", (&&nikaia_std::abort::Operand(&(held.len() as i64))).shown()), ]) };
     let mut lits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -997,7 +997,7 @@ pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Er
         atoms.push(SvAtom { row: SvRow { cols: vec![a, a + 1u32], ks: vec![-1, 1], constant: 0 }, rel: SvRel::Le });
     }
     let last = nikaia_std::index::or(u32::try_from(n).ok(), || 0u32);
-    atoms.push(SvAtom { row: SvRow { cols: vec![0u32], ks: vec![-1], constant: 1 }, rel: SvRel::Le });
+    atoms.push(SvAtom { row: SvRow { cols: vec![0], ks: vec![-1], constant: 1 }, rel: SvRel::Le });
     atoms.push(SvAtom { row: SvRow { cols: vec![last], ks: vec![1], constant: 0 }, rel: SvRel::Le });
     let out = sv_omega_test_run("chain-5000", &names, &atoms, "");
     if !(out == "  chain-5000: conflict; 0 extend, 5000 combine, 0 round, 1 farkas, 1 learn; checked\n") { nikaia_std::abort::assertion_failed("assert(out == \"  chain-5000: conflict; 0 extend, 5000 combine, 0 round, 1 farkas, 1 learn; checked\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };

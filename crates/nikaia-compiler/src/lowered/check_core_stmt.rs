@@ -2653,7 +2653,7 @@ pub(crate) fn check_core_stmt_spelled_below(ty: &Ty) -> Option<String> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr) -> (i64, (String, Span)) {
-    let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
+    let none = (-1, (String::new(), Span { start: 0, end: 0 }));
     let list: &Expr = match iter {
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

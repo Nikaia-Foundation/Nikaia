@@ -26,7 +26,7 @@ pub(crate) fn sv_domains(cnf: &SvCnf) -> Vec<SvDomain> {
     let mut out: Vec<SvDomain> = vec![];
     let mut c: u32 = 0u32;
     while c < cnf.query.columns {
-        out.push(SvDomain { bounded_low: false, bounded_high: false, low: 0, high: 0, low_lit: 0u32, high_lit: 0u32, low_k: 1, high_k: 1 });
+        out.push(SvDomain { bounded_low: false, bounded_high: false, low: 0, high: 0, low_lit: 0, high_lit: 0, low_k: 1, high_k: 1 });
         c = unsafe { nikaia_std::proven::add::<u32>(c, 1) };
     }
     for clause in cnf.query.clauses.iter() {

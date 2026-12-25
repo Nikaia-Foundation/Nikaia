@@ -293,14 +293,14 @@ pub(crate) fn fb_range(ty: &str) -> Option<FbRange> {
     let big: u64 = 9223372036854775808u64;
     let top: u64 = 18446744073709551615u64;
     let wide: u64 = 4294967295u64;
-    if ty == "i8" { return Some(FbRange { below: 128u64, above: 127u64 }); }
-    if ty == "i16" { return Some(FbRange { below: 32768u64, above: 32767u64 }); }
+    if ty == "i8" { return Some(FbRange { below: 128, above: 127 }); }
+    if ty == "i16" { return Some(FbRange { below: 32768, above: 32767 }); }
     if ty == "i32" { return Some(FbRange { below: small, above: unsafe { nikaia_std::proven::sub::<u64>(small, 1u64) } }); }
     if ty == "i64" || ty == "isize" { return Some(FbRange { below: big, above: big - 1u64 }); }
-    if ty == "u8" { return Some(FbRange { below: 0u64, above: 255u64 }); }
-    if ty == "u16" { return Some(FbRange { below: 0u64, above: 65535u64 }); }
-    if ty == "u32" { return Some(FbRange { below: 0u64, above: wide }); }
-    if ty == "u64" || ty == "usize" { return Some(FbRange { below: 0u64, above: top }); }
+    if ty == "u8" { return Some(FbRange { below: 0, above: 255 }); }
+    if ty == "u16" { return Some(FbRange { below: 0, above: 65535 }); }
+    if ty == "u32" { return Some(FbRange { below: 0, above: wide }); }
+    if ty == "u64" || ty == "usize" { return Some(FbRange { below: 0, above: top }); }
     None
 }
 
@@ -1712,7 +1712,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         if !fb_invariant_checked(host, k, k0, spec.merge.is_some()) { continue; }
         let lowered = step.lowered.contains(nikaia_std::index::as_text(&field)) || init.lowered.contains(nikaia_std::index::as_text(&field));
         let mut pieces: u64 = 1u64;
-        if spec.parallel { pieces = 0u64; }
+        if spec.parallel { pieces = 0; }
         let start = k0 * pieces;
         let bound = match k.checked_mul(steps).as_ref() {
             Some(__nikaia_it) => __nikaia_it.checked_add(start),

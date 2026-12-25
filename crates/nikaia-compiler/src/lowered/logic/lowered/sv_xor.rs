@@ -316,7 +316,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
                 h = h.wrapping_add(v ^ v >> 29);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
-            if !ok { h = 0u64; } else if h == 0u64 { h = 1u64; }
+            if !ok { h = 0; } else if h == 0u64 { h = 1; }
             if h != 0u64 {
                 let at = (h % count.len() as i64 as u64) as i64;
                 if *(&count[nikaia_std::index::at(at)]) < 255 { { let __nikaia_stored = 1; let __nikaia_at = (at) as usize; let __nikaia_stored = unsafe { nikaia_std::proven::add::<u8>(*nikaia_std::proven::read(&count, __nikaia_at), __nikaia_stored) }; unsafe { nikaia_std::proven::write(&mut count, __nikaia_at, __nikaia_stored) }; } }
@@ -407,7 +407,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
             while i < k {
                 let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) };
                 let a = (l / 2u32) as i64;
-                if a >= atoms || !*unsafe { nikaia_std::proven::read(&in_group, (a) as usize) } {
+                if a >= atoms || !*(&in_group[nikaia_std::index::at(a)]) {
                     ok = false;
                     break;
                 }
@@ -502,7 +502,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
             while mask < 2 * half {
                 covered.push_in(false, nikaia_std::block::place::Block);
                 if sv_xor_odd(mask) != odd {
-                    if *unsafe { nikaia_std::proven::read(&slot, (mask) as usize) } == missing { open.push_in(mask, nikaia_std::block::place::Block); } else {
+                    if *(&slot[nikaia_std::index::at(mask)]) == missing { open.push_in(mask, nikaia_std::block::place::Block); } else {
                         ids.push(*unsafe { nikaia_std::proven::read(&slot, (mask) as usize) });
                         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut covered, (mask) as usize, __nikaia_stored) }; }
                     }
@@ -1662,7 +1662,7 @@ impl SvSat {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             let v = *(&self.gauss.elim_var[nikaia_std::index::at(at)]) as i64;
             let mut parity = false;
-            for w in unsafe { nikaia_std::proven::read(&self.gauss.elim, (at) as usize) }.vars.iter() {
+            for w in (&self.gauss.elim[nikaia_std::index::at(at)]).vars.iter() {
                 let w = *w;
                 if (w as i64) != v && self.var_value(w as i64) > 0 { parity = !parity; }
             }
@@ -1687,42 +1687,42 @@ impl SvSat {
 pub(crate) fn sv_xor_test_query() -> SvQuery {
     let mut atoms: Vec<SvAtom> = vec![];
     for _ in 0..3 { atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le }); }
-    SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 0u32, reals: vec![], xors: vec![SvXor { vars: vec![0u32, 1u32], odd: true }, SvXor { vars: vec![1u32, 2u32], odd: false }], apps: vec![] }
+    SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 0, reals: vec![], xors: vec![SvXor { vars: vec![0, 1], odd: true }, SvXor { vars: vec![1, 2], odd: false }], apps: vec![] }
 }
 
 pub(crate) fn sv_xor_test_verdict(rest: &[SvStep]) -> String {
-    let mut steps: Vec<SvStep> = vec![SvStep::Input(0u32), SvStep::Input(1u32), SvStep::XorInput(0u32), SvStep::XorInput(1u32), SvStep::XorSum(vec![2u32, 3u32])];
+    let mut steps: Vec<SvStep> = vec![SvStep::Input(0), SvStep::Input(1), SvStep::XorInput(0), SvStep::XorInput(1), SvStep::XorSum(vec![2, 3])];
     steps.reserve(rest.iter().size_hint().0); for step in rest.iter() { steps.push(step.clone()); }
     let v = sv_check(&sv_xor_test_query(), &sv_steps_of(&steps));
     if v.ok { String::from("accepted") } else { format!("rejected at step {}: {}", v.step, v.reason) }
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_verdict(&vec![SvStep::XorClause(vec![1u32, 5u32], vec![4u32]), SvStep::Learn(vec![], vec![0u32, 1u32, 5u32])]);
+    let out = sv_xor_test_verdict(&vec![SvStep::XorClause(vec![1, 5], vec![4]), SvStep::Learn(vec![], vec![0, 1, 5])]);
     if !(out == "accepted") { nikaia_std::abort::assertion_failed("assert(out == \"accepted\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_verdict(&vec![SvStep::XorClause(vec![1u32], vec![4u32])]);
+    let out = sv_xor_test_verdict(&vec![SvStep::XorClause(vec![1], vec![4])]);
     if !(out == "rejected at step 5: xor clause: atom 2 of the sum is named by no literal") { nikaia_std::abort::assertion_failed("assert(out == \"rejected at step 5: xor clause: atom 2 of the sum is named by no literal\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_verdict(&vec![SvStep::XorClause(vec![1u32, 4u32], vec![4u32])]);
+    let out = sv_xor_test_verdict(&vec![SvStep::XorClause(vec![1, 4], vec![4])]);
     if !(out == "rejected at step 5: xor clause: the clause's falsifying assignment satisfies the sum") { nikaia_std::abort::assertion_failed("assert(out == \"rejected at step 5: xor clause: the clause's falsifying assignment satisfies the sum\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_verdict(&vec![SvStep::XorSum(vec![0u32, 2u32])]);
+    let out = sv_xor_test_verdict(&vec![SvStep::XorSum(vec![0, 2])]);
     if !(out == "rejected at step 5: xor sum: hint 0 is no XOR") { nikaia_std::abort::assertion_failed("assert(out == \"rejected at step 5: xor sum: hint 0 is no XOR\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let steps: Vec<SvStep> = vec![SvStep::XorInput(3u32), SvStep::XorSum(vec![1u32, 2u32]), SvStep::XorClause(vec![4u32, 7u32], vec![5u32])];
+    let steps: Vec<SvStep> = vec![SvStep::XorInput(3), SvStep::XorSum(vec![1, 2]), SvStep::XorClause(vec![4, 7], vec![5])];
     let text = sv_log_text(&steps);
     if !(text == "sv:X3,S1.2,C4.7/5") { nikaia_std::abort::assertion_failed("assert(text == \"sv:X3,S1.2,C4.7/5\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     let back = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
@@ -1743,7 +1743,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn sv_xor_test_spelled() -> SvQuery {
     let mut atoms: Vec<SvAtom> = vec![];
     for _ in 0..3 { atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le }); }
-    SvQuery { atoms, clauses: vec![vec![0, 2, 4], vec![1, 3, 4], vec![1, 2, 5], vec![0, 3, 5], vec![1, 2, 4], vec![0, 3, 4], vec![0, 2, 5], vec![1, 3, 5]], columns: 0u32, reals: vec![], xors: vec![], apps: vec![] }
+    SvQuery { atoms, clauses: vec![vec![0, 2, 4], vec![1, 3, 4], vec![1, 2, 5], vec![0, 3, 5], vec![1, 2, 4], vec![0, 3, 4], vec![0, 2, 5], vec![1, 3, 5]], columns: 0, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_xor_test_gathered(rest: &[SvStep]) -> String {
@@ -1755,31 +1755,31 @@ pub(crate) fn sv_xor_test_gathered(rest: &[SvStep]) -> String {
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 1u32, 2u32, 3u32]), SvStep::XorGather(vec![0u32, 1u32, 2u32], false, vec![4u32, 5u32, 6u32, 7u32]), SvStep::XorSum(vec![8u32, 9u32]), SvStep::XorClause(vec![], vec![10u32])]);
+    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0, 1, 2], true, vec![0, 1, 2, 3]), SvStep::XorGather(vec![0, 1, 2], false, vec![4, 5, 6, 7]), SvStep::XorSum(vec![8, 9]), SvStep::XorClause(vec![], vec![10])]);
     if !(out == "accepted") { nikaia_std::abort::assertion_failed("assert(out == \"accepted\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 1u32, 2u32, 4u32])]);
+    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0, 1, 2], true, vec![0, 1, 2, 4])]);
     if !(out == "rejected at step 8: xor gather: clause 4 forbids an assignment of the XOR's parity") { nikaia_std::abort::assertion_failed("assert(out == \"rejected at step 8: xor gather: clause 4 forbids an assignment of the XOR's parity\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 1u32, 2u32])]);
+    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0, 1, 2], true, vec![0, 1, 2])]);
     if !(out == "rejected at step 8: xor gather: the clauses forbid 3 of the 4 assignments of the other parity") { nikaia_std::abort::assertion_failed("assert(out == \"rejected at step 8: xor gather: the clauses forbid 3 of the 4 assignments of the other parity\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 1u32, 2u32, 2u32])]);
+    let out = sv_xor_test_gathered(&vec![SvStep::XorGather(vec![0, 1, 2], true, vec![0, 1, 2, 2])]);
     if !(out == "rejected at step 8: xor gather: clause 2 forbids no assignment not forbidden before") { nikaia_std::abort::assertion_failed("assert(out == \"rejected at step 8: xor gather: clause 2 forbids no assignment not forbidden before\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let steps: Vec<SvStep> = vec![SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 1u32, 2u32, 3u32])];
+    let steps: Vec<SvStep> = vec![SvStep::XorGather(vec![0, 1, 2], true, vec![0, 1, 2, 3])];
     let text = sv_log_text(&steps);
     if !(text == "sv:G0.1.2/1/0.1.2.3") { nikaia_std::abort::assertion_failed("assert(text == \"sv:G0.1.2/1/0.1.2.3\")", None, &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ]) };
     let back = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
@@ -1800,12 +1800,12 @@ pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::E
 
 pub(crate) fn sv_xor_test_subsumed() -> SvQuery {
     let mut q = sv_xor_test_spelled();
-    { let __nikaia_stored = vec![1u32, 3u32]; (q.clauses)[1usize] = __nikaia_stored; }
+    { let __nikaia_stored = vec![1, 3]; (q.clauses)[1usize] = __nikaia_stored; }
     q
 }
 
 pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let steps: Vec<SvStep> = vec![SvStep::Input(0u32), SvStep::Input(1u32), SvStep::Input(2u32), SvStep::Input(3u32), SvStep::Input(4u32), SvStep::Input(5u32), SvStep::Input(6u32), SvStep::Input(7u32), SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 2u32, 3u32, 1u32]), SvStep::XorGather(vec![0u32, 1u32, 2u32], false, vec![4u32, 5u32, 6u32, 7u32]), SvStep::XorSum(vec![8u32, 9u32]), SvStep::XorClause(vec![], vec![10u32])];
+    let steps: Vec<SvStep> = vec![SvStep::Input(0), SvStep::Input(1), SvStep::Input(2), SvStep::Input(3), SvStep::Input(4), SvStep::Input(5), SvStep::Input(6), SvStep::Input(7), SvStep::XorGather(vec![0, 1, 2], true, vec![0, 2, 3, 1]), SvStep::XorGather(vec![0, 1, 2], false, vec![4, 5, 6, 7]), SvStep::XorSum(vec![8, 9]), SvStep::XorClause(vec![], vec![10])];
     let v = sv_check(&sv_xor_test_subsumed(), &sv_steps_of(&steps));
     if !(v.ok) { nikaia_std::abort::assertion_failed("assert(v.ok)", None, &[]) };
     Ok(())
@@ -1816,7 +1816,7 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
     q.clauses.push(vec![1, 3]);
     let mut steps: Vec<SvStep> = vec![];
     for c in 0..9 { steps.push(SvStep::Input(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))); }
-    steps.push(SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 1u32, 2u32, 3u32, 8u32]));
+    steps.push(SvStep::XorGather(vec![0, 1, 2], true, vec![0, 1, 2, 3, 8]));
     let v = sv_check(&q, &sv_steps_of(&steps));
     if !(v.reason == "xor gather: clause 8 forbids no assignment not forbidden before") { nikaia_std::abort::assertion_failed("assert(v.reason == \"xor gather: clause 8 forbids no assignment not forbidden before\")", None, &[("v.reason", (&&nikaia_std::abort::Operand(&(v.reason))).shown()), ]) };
     Ok(())
@@ -1842,7 +1842,7 @@ pub(crate) fn sv_xor_test_system(n: i64, xors: &[Vec<u32>]) -> SvQuery {
         sorted.sort();
         list.push(SvXor { vars: sorted, odd: false });
     }
-    SvQuery { atoms, clauses: vec![], columns: 0u32, reals: vec![], xors: list, apps: vec![] }
+    SvQuery { atoms, clauses: vec![], columns: 0, reals: vec![], xors: list, apps: vec![] }
 }
 
 pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

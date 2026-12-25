@@ -175,30 +175,14 @@ pub fn lg_tightened(a: &LgLin) -> LgLin {
 
 #[inline(always)]
 pub(crate) fn lg_terms_cmp(a: &collections::BTreeMap<String, i64>, b: &collections::BTreeMap<String, i64>) -> i64 {
-    #[allow(unused_mut)] let mut left_names: Vec<&str> = vec![];
-    let mut left_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (name, k) in a.iter() {
-        let k = *k;
-        left_names.push(name);
-        left_ks.push_in(k, nikaia_std::block::place::Block);
+    for ((left, j), (right, k)) in a.iter().zip(b.iter()) {
+        if ::core::convert::AsRef::<str>::as_ref(&(left)) < ::core::convert::AsRef::<str>::as_ref(&(right)) { return -1; }
+        if ::core::convert::AsRef::<str>::as_ref(&(right)) < ::core::convert::AsRef::<str>::as_ref(&(left)) { return 1; }
+        if j < k { return -1; }
+        if k < j { return 1; }
     }
-    let mut right_names: Vec<&str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut left_names = left_names;
-    let mut right_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (name, k) in b.iter() {
-        let k = *k;
-        right_names.push(name);
-        right_ks.push_in(k, nikaia_std::block::place::Block);
-    }
-    let mut at: i64 = 0;
-    while ((at) as usize) < left_ks.len() && ((at) as usize) < right_ks.len() {
-        if ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&left_names, (at) as usize) })) < ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&right_names, (at) as usize) })) { return -1; }
-        if ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&right_names, (at) as usize) })) < ::core::convert::AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&left_names, (at) as usize) })) { return 1; }
-        if *unsafe { nikaia_std::proven::read(&left_ks, (at) as usize) } < *unsafe { nikaia_std::proven::read(&right_ks, (at) as usize) } { return -1; }
-        if *unsafe { nikaia_std::proven::read(&right_ks, (at) as usize) } < *unsafe { nikaia_std::proven::read(&left_ks, (at) as usize) } { return 1; }
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
-    if (left_ks.len() as i64) < right_ks.len() as i64 { return -1; }
-    if (left_ks.len() as i64) > right_ks.len() as i64 { return 1; }
+    if (a.len() as i64) < b.len() as i64 { return -1; }
+    if (a.len() as i64) > b.len() as i64 { return 1; }
     0
 }
 
@@ -267,9 +251,66 @@ pub(crate) fn lg_overflowed(made: Option<LgLin>, why: &mut LgWhy) -> Option<LgLi
     made
 }
 
+pub(crate) fn lg_gathered(arena: &TermArena, id: i64, factor: i64, into: &mut LgLin) -> bool {
+    match (&arena.nodes[nikaia_std::index::at(id)]) {
+        SolverTerm::Int(n) => {
+            let n = *n;
+            let product = match n.checked_mul(factor) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            into.constant = match into.constant.checked_add(product) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            true
+        },
+        SolverTerm::Var(name) => {
+            let before = nikaia_std::index::or(into.terms.get(nikaia_std::index::as_text(&name)), || 0);
+            let sum = match before.checked_add(factor) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if sum == 0 { into.terms.remove(nikaia_std::index::as_text(&name)); } else { into.terms.insert(nikaia_std::block::Text::from(name.to_string()), sum); }
+            true
+        },
+        SolverTerm::Add(a, b) => {
+            let a = *a; let b = *b;
+            lg_gathered(arena, a, factor, into) && lg_gathered(arena, b, factor, into)
+        },
+        SolverTerm::Sub(a, b) => {
+            let a = *a; let b = *b;
+            let less = match factor.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return false };
+            lg_gathered(arena, a, factor, into) && lg_gathered(arena, b, less, into)
+        },
+        SolverTerm::Neg(a) => {
+            let a = *a;
+            lg_gathered(arena, a, match factor.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return false }, into)
+        },
+        SolverTerm::Mul(a, b) => {
+            let a = *a; let b = *b;
+            let (k, other) = match (&arena.nodes[nikaia_std::index::at(a)]) {
+                SolverTerm::Int(n) => { let n = *n; (n, b) },
+                _ => match (&arena.nodes[nikaia_std::index::at(b)]) {
+                    SolverTerm::Int(n) => { let n = *n; (n, a) },
+                    _ => (0, a),
+                },
+            };
+            let product = match factor.checked_mul(k) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            product != 0 && lg_gathered(arena, other, product, into)
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn lg_compare_plain(arena: &TermArena, a: i64, b: i64, kind: i64) -> Option<LgFormula> {
+    let turned = kind == 2 || kind == 3;
+    let mut difference = lg_constant(0);
+    if !lg_gathered(arena, if turned { b } else { a }, 1, &mut difference) { return None; }
+    if !lg_gathered(arena, if turned { a } else { b }, -1, &mut difference) { return None; }
+    if kind == 1 || kind == 3 { return Some(LgFormula::Le(difference)); }
+    if kind == 0 || kind == 2 { return Some(LgFormula::Le(lg_add_constant(difference, 1))); }
+    let above = match lg_scale(&difference, -1) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if kind == 5 { return Some(LgFormula::Or(vec![LgFormula::Le(lg_add_constant(difference, 1)), LgFormula::Le(lg_add_constant(above, 1))])); }
+    Some(LgFormula::And(vec![LgFormula::Le(difference), LgFormula::Le(above)]))
+}
+
 pub(crate) fn lg_compare(arena: &TermArena, a: i64, b: i64, op: i64, holds: bool, why: &mut LgWhy) -> Option<LgFormula> {
     let mut kind = op;
     if !holds { kind = lg_negated(op); }
+    let plain = lg_compare_plain(arena, a, b, kind);
+    if plain.is_some() { return std::convert::identity(plain); }
     let x = match lg_linear(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let y = match lg_linear(arena, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if kind == 0 || kind == 1 { return lg_at_most(x, &y, kind == 0, why); }
@@ -282,16 +323,16 @@ pub(crate) fn lg_compare(arena: &TermArena, a: i64, b: i64, op: i64, holds: bool
 }
 
 pub(crate) fn lg_at_most(a: LgLin, b: &LgLin, strict: bool, why: &mut LgWhy) -> Option<LgFormula> {
-    let mut left = a;
-    let mut right = b.clone();
-    if left.constant.checked_sub(right.constant).is_none() {
+    if a.constant.checked_sub(b.constant).is_none() {
+        let mut left = a;
+        let mut right = b.clone();
         why.weakened = true;
         if left.constant < 0 { return Some(LgFormula::True); }
         left.constant = 4611686018427387904i64;
         right.constant = 0;
         return Some(LgFormula::Le(match lg_overflowed(lg_sub(left, &right), why) { Some(__nikaia_value) => __nikaia_value, None => return None }));
     }
-    let difference = match lg_overflowed(lg_sub(left, &right), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let difference = match lg_overflowed(lg_sub(a, b), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if strict { return Some(LgFormula::Le(lg_add_constant(difference, 1))); }
     Some(LgFormula::Le(difference))
 }
@@ -351,16 +392,16 @@ pub struct LgIndexed {
     pub top: Vec<LgItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LgForm {
-    pub(crate) terms: collections::BTreeMap<String, i64>,
+    pub(crate) atom: i64,
     pub(crate) constant: i64,
 }
 
 impl LgIndexed {
-    pub(crate) fn atom(&mut self, lin: LgLin) -> Vec<LgItem> {
+    pub(crate) fn atom(&mut self, lin: LgLin) -> LgItem {
         self.atoms.push(lin);
-        vec![LgItem { atom: true, n: unsafe { nikaia_std::proven::sub::<i64>(self.atoms.len() as i64, 1) } }]
+        LgItem { atom: true, n: unsafe { nikaia_std::proven::sub::<i64>(self.atoms.len() as i64, 1) } }
     }
     pub(crate) fn strongest(&self, alternative: &[LgItem]) -> Vec<LgForm> {
         let mut by_form: Vec<LgForm> = vec![];
@@ -371,7 +412,7 @@ impl LgIndexed {
             let mut at: i64 = 0;
             let mut placed = false;
             while ((at) as usize) < by_form.len() {
-                let order = lg_terms_cmp(&atom.terms, &unsafe { nikaia_std::proven::read(&by_form, (at) as usize) }.terms);
+                let order = lg_terms_cmp(&atom.terms, &(&self.atoms[nikaia_std::index::at(unsafe { nikaia_std::proven::read(&by_form, (at) as usize) }.atom)]).terms);
                 if order == 0 {
                     placed = true;
                     if atom.constant > unsafe { nikaia_std::proven::read(&by_form, (at) as usize) }.constant { (*unsafe { nikaia_std::proven::slot(&mut by_form, (at) as usize) }).constant = atom.constant; }
@@ -380,7 +421,7 @@ impl LgIndexed {
                 if order < 0 { break; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
-            if !placed { by_form.insert(nikaia_std::count::of(at), LgForm { terms: atom.terms.copy_owned(), constant: atom.constant }); }
+            if !placed { by_form.insert(nikaia_std::count::of(at), LgForm { atom: item.n, constant: atom.constant }); }
         }
         by_form
     }
@@ -396,11 +437,13 @@ impl LgIndexed {
             }
             let mut kept: Vec<LgForm> = vec![];
             for form in common.iter() {
+                let form = *form;
                 for other in each.iter() {
-                    if lg_terms_cmp(&form.terms, &other.terms) == 0 {
+                    let other = *other;
+                    if lg_terms_cmp(&(&self.atoms[nikaia_std::index::at(form.atom)]).terms, &(&self.atoms[nikaia_std::index::at(other.atom)]).terms) == 0 {
                         let mut c = form.constant;
                         if other.constant < c { c = other.constant; }
-                        kept.push(LgForm { terms: form.terms.copy_owned(), constant: c });
+                        kept.push(LgForm { atom: form.atom, constant: c });
                         break;
                     }
                 }
@@ -408,43 +451,53 @@ impl LgIndexed {
             common = kept;
         }
         let mut out: Vec<LgLin> = vec![];
-        for form in common { if !form.terms.is_empty() { out.push(LgLin { terms: form.terms.copy_owned(), constant: form.constant }); } }
+        for form in common.iter() {
+            let form = *form;
+            let terms = &(&self.atoms[nikaia_std::index::at(form.atom)]).terms;
+            if !terms.is_empty() { out.push(LgLin { terms: terms.copy_owned(), constant: form.constant }); }
+        }
         out
     }
     pub(crate) fn items(&mut self, formula: LgFormula) -> Vec<LgItem> {
+        let mut out: Vec<LgItem> = vec![];
+        self.items_into(formula, &mut out);
+        out
+    }
+    pub(crate) fn items_into(&mut self, formula: LgFormula, out: &mut Vec<LgItem>) {
         match formula {
-            LgFormula::True => vec![],
-            LgFormula::False => self.atom(lg_constant(1)),
-            LgFormula::Le(lin) => self.atom(lin),
-            LgFormula::And(parts) => {
-                let mut out: Vec<LgItem> = vec![];
-                for part in parts.into_iter() { out.extend(self.items(part)); }
-                out
-            },
-            LgFormula::Or(parts) => { let mut parts = parts; self.items_of_or(&mut parts) },
+            LgFormula::True => { },
+            LgFormula::False => { out.push(self.atom(lg_constant(1))); },
+            LgFormula::Le(lin) => { out.push(self.atom(lin)); },
+            LgFormula::And(parts) => { for part in parts.into_iter() { self.items_into(part, out); } },
+            LgFormula::Or(parts) => { let mut parts = parts; self.items_of_or(&mut parts, out); },
         }
     }
     #[inline(always)]
-    pub(crate) fn items_of_or(&mut self, parts: &mut Vec<LgFormula>) -> Vec<LgItem> {
-        if parts.is_empty() { return self.atom(lg_constant(1)); }
-        if parts.len() == 1 { for part in parts.drain(..) { return self.items(part); } }
+    pub(crate) fn items_of_or(&mut self, parts: &mut Vec<LgFormula>, out: &mut Vec<LgItem>) {
+        if parts.is_empty() {
+            out.push(self.atom(lg_constant(1)));
+            return;
+        }
+        if parts.len() == 1 {
+            for part in parts.drain(..) { self.items_into(part, out); }
+            return;
+        }
         let at = self.ors.len() as i64;
         let empty: Vec<Vec<LgItem>> = vec![];
         self.ors.push(empty);
-        let mut alternatives: Vec<Vec<LgItem>> = vec![];
+        let mut alternatives: Vec<Vec<LgItem>> = Vec::with_capacity(nikaia_std::count::of(parts.len() as i64));
         for part in parts.drain(..) { alternatives.push(self.items(part)); }
-        for alternative in alternatives.iter() { if alternative.is_empty() { return vec![]; } }
-        let mut items: Vec<LgItem> = vec![LgItem { atom: false, n: at }];
-        for hull in self.hull(&alternatives) { items.extend(self.atom(hull)); }
+        for alternative in alternatives.iter() { if alternative.is_empty() { return; } }
+        out.push(LgItem { atom: false, n: at });
+        for hull in self.hull(&alternatives) { out.push(self.atom(hull)); }
         { let __nikaia_stored = alternatives; (self.ors)[nikaia_std::index::at(at)] = __nikaia_stored; }
-        items
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<LgIndexed> {
-    let mut all: Vec<LgFormula> = vec![];
+    let mut all: Vec<LgFormula> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) }));
     all.reserve(facts.iter().size_hint().0); for fact in facts.iter() {
         let fact = *fact;
         all.push(match lg_formula(arena, fact, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
@@ -549,7 +602,7 @@ pub(crate) struct LgDeferred {
 
 pub(crate) fn lg_deferred(arena: &TermArena, facts: &[i64], goal: i64) -> Option<LgDeferred> {
     let mut why = lg_why();
-    let mut all: Vec<LgFormula> = vec![];
+    let mut all: Vec<LgFormula> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) }));
     all.reserve(facts.iter().size_hint().0); for fact in facts.iter() {
         let fact = *fact;
         all.push(match lg_formula(arena, fact, true, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return None });
@@ -699,27 +752,6 @@ pub(crate) fn lg_form_combine(a: &[i64], ka: i64, b: &[i64], kb: i64) -> Option<
 }
 
 #[inline(always)]
-pub(crate) fn lg_lin_of_form(form: &[i64], constant: i64, rank_names: &[String]) -> LgLin {
-    let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    let mut at: i64 = 0;
-    while ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < form.len() {
-        terms.insert(nikaia_std::block::Text::from((*(&rank_names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&form, (at) as usize) })])).to_string()), *unsafe { nikaia_std::proven::read(&form, (nikaia_std::proven::add::<i64>(at, 1)) as usize) });
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
-    }
-    LgLin { terms, constant }
-}
-
-#[inline(always)]
-pub(crate) fn lg_form_of(terms: &collections::BTreeMap<String, i64>, ranks: &collections::BTreeMap<String, i64>) -> Vec<i64> {
-    let mut out: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(2, terms.len() as i64) }));
-    for (name, k) in terms.iter() {
-        let k = *k;
-        { let __nikaia_pushed = nikaia_std::index::or(ranks.get(nikaia_std::index::as_text(&name)), || -1); unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
-        { let __nikaia_pushed = k; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
-    }
-    out
-}
-
 pub(crate) fn lg_form_cmp(a: &[i64], b: &[i64]) -> i64 {
     let mut at: i64 = 0;
     while ((at) as usize) < a.len() && ((at) as usize) < b.len() {
@@ -749,14 +781,14 @@ pub(crate) fn lg_contradictory(bounds: &[LgLin], budget: &LgBudget) -> LgClosed 
 }
 
 pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBudget) -> LgClosed {
-    let mut now = lg_now::<nikaia_std::hash::Keyed>();
+    let mut now = lg_now();
     lg_contradictory_in(atoms, places, budget, &mut now)
 }
 
 pub fn lg_bounds_read(bounds: &[LgLin]) -> i64 {
     let mut places: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(bounds.len() as i64));
     for at in 0..bounds.len() as i64 { { let __nikaia_pushed = at; unsafe { nikaia_std::proven::push(&mut places, __nikaia_pushed) } }; }
-    let mut now = lg_now::<nikaia_std::hash::Keyed>();
+    let mut now = lg_now();
     let closed = lg_contradictory_in(bounds, &places, &lg_budget(), &mut now);
     match closed {
         LgClosed::Refuted(_) => now.reads,
@@ -764,26 +796,23 @@ pub fn lg_bounds_read(bounds: &[LgLin]) -> i64 {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct LgNow<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Keyed> {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgNow {
     pub(crate) in_now: Vec<bool>,
     pub(crate) count: i64,
-    pub(crate) forms: collections::HashMap<Vec<i64>, i64, __S0>,
+    pub(crate) heads: Vec<i64>,
+    pub(crate) next: Vec<i64>,
     pub(crate) occ: Vec<Vec<i64>>,
     pub(crate) present: Vec<bool>,
     pub(crate) ups: Vec<i64>,
     pub(crate) downs: Vec<i64>,
     pub(crate) reads: i64,
 }
-impl<__S0: nikaia_std::hash::Seed> ::core::cmp::PartialEq for LgNow<__S0> {
-    fn eq(&self, other: &Self) -> bool { self.in_now == other.in_now && self.count == other.count && self.forms == other.forms && self.occ == other.occ && self.present == other.present && self.ups == other.ups && self.downs == other.downs && self.reads == other.reads }
-}
-impl<__S0: nikaia_std::hash::Seed> ::core::cmp::Eq for LgNow<__S0> {}
 
-pub(crate) fn lg_now<__S0: nikaia_std::hash::Seed>() -> LgNow<__S0> { LgNow { in_now: vec![], count: 0, forms: collections::HashMap::default(), occ: vec![], present: vec![], ups: vec![], downs: vec![], reads: 0 } }
+pub(crate) fn lg_now() -> LgNow { LgNow { in_now: vec![], count: 0, heads: vec![], next: vec![], occ: vec![], present: vec![], ups: vec![], downs: vec![], reads: 0 } }
 
 #[inline(always)]
-pub(crate) fn lg_now_counted<__S0: nikaia_std::hash::Seed>(now: &mut LgNow<__S0>, form: &[i64], by: i64) {
+pub(crate) fn lg_now_counted(now: &mut LgNow, form: &[i64], by: i64) {
     let mut at: i64 = 0;
     while ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < form.len() {
         let rank = *unsafe { nikaia_std::proven::read(&form, (at) as usize) };
@@ -793,19 +822,60 @@ pub(crate) fn lg_now_counted<__S0: nikaia_std::hash::Seed>(now: &mut LgNow<__S0>
     }
 }
 
+pub(crate) fn lg_form_chain(form: &[i64], heads: i64) -> i64 {
+    let mut h: i64 = 0;
+    for n in form.iter() {
+        let n = *n;
+        h = (h ^ n & 2147483647) * 1000003 & 2147483647;
+    }
+    (h ^ h >> 15) & unsafe { nikaia_std::proven::sub::<i64>(heads, 1) }
+}
+
 #[inline(always)]
-pub(crate) fn lg_now_admit<__S0: nikaia_std::hash::Seed>(now: &mut LgNow<__S0>, held: &[LgHeld], place: i64) {
-    while (now.in_now.len() as i64) <= place { now.in_now.push(false); }
+pub(crate) fn lg_now_of_form(now: &LgNow, held: &[LgHeld], form: &[i64]) -> i64 {
+    let mut at = *(&now.heads[nikaia_std::index::at(lg_form_chain(form, now.heads.len() as i64))]);
+    while at >= 0 {
+        if *(&now.in_now[nikaia_std::index::at(at)]) && lg_form_cmp(&(&held[nikaia_std::index::at(at)]).form, form) == 0 { return at; }
+        at = *(&now.next[nikaia_std::index::at(at)]);
+    }
+    -1
+}
+
+#[inline(always)]
+pub(crate) fn lg_now_room(now: &mut LgNow, held: &[LgHeld], place: i64) {
+    while (now.in_now.len() as i64) <= place {
+        now.in_now.push(false);
+        now.next.push(-1);
+    }
+    if !now.heads.is_empty() && place < unsafe { nikaia_std::proven::mul::<i64>(2, now.heads.len() as i64) } { return; }
+    let mut size: i64 = 16;
+    while size <= place { size = unsafe { nikaia_std::proven::mul::<i64>(size, 2) }; }
+    now.heads = vec![];
+    for _ in 0..size { now.heads.push(-1); }
+    for one in 0..now.in_now.len() as i64 {
+        if *unsafe { nikaia_std::proven::read(&now.in_now, (one) as usize) } {
+            let chain = lg_form_chain(&(&held[(one) as usize]).form, size);
+            { let __nikaia_stored = *(&now.heads[nikaia_std::index::at(chain)]); (now.next)[(one) as usize] = __nikaia_stored; }
+            { let __nikaia_stored = one; unsafe { nikaia_std::proven::write(&mut now.heads, (chain) as usize, __nikaia_stored) }; }
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn lg_now_admit(now: &mut LgNow, held: &[LgHeld], place: i64) {
+    lg_now_room(now, held, place);
     let form = &(&held[nikaia_std::index::at(place)]).form;
     if form.is_empty() { return; }
     now.reads += 1;
-    let there = nikaia_std::index::or(now.forms.get(form), || -1);
+    let there = lg_now_of_form(&now, held, form);
     if there >= 0 {
         if unsafe { nikaia_std::proven::read(&held, (place) as usize) }.constant <= (&held[nikaia_std::index::at(there)]).constant { return; }
         lg_now_drop(now, held, there);
     }
-    now.forms.insert(form.copy_owned(), place);
-    { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut now.in_now, (place) as usize, __nikaia_stored) }; }
+    let chain = lg_form_chain(form, now.heads.len() as i64);
+    { let __nikaia_stored = *(&now.heads[nikaia_std::index::at(chain)]); (now.next)[nikaia_std::index::at(place)] = __nikaia_stored; }
+    { let __nikaia_stored = place; unsafe { nikaia_std::proven::write(&mut now.heads, (chain) as usize, __nikaia_stored) }; }
+    { let __nikaia_stored = true; (now.in_now)[nikaia_std::index::at(place)] = __nikaia_stored; }
     now.count += 1;
     lg_now_counted(now, form, 1);
     let mut at: i64 = 0;
@@ -816,41 +886,53 @@ pub(crate) fn lg_now_admit<__S0: nikaia_std::hash::Seed>(now: &mut LgNow<__S0>, 
     }
 }
 
-pub(crate) fn lg_now_drop<__S0: nikaia_std::hash::Seed>(now: &mut LgNow<__S0>, held: &[LgHeld], place: i64) {
+pub(crate) fn lg_now_drop(now: &mut LgNow, held: &[LgHeld], place: i64) {
     { let __nikaia_stored = false; (now.in_now)[nikaia_std::index::at(place)] = __nikaia_stored; }
     now.count -= 1;
     lg_now_counted(now, &(&held[nikaia_std::index::at(place)]).form, -1);
 }
 
 #[inline(always)]
-pub(crate) fn lg_now_with<__S0: nikaia_std::hash::Seed>(now: &mut LgNow<__S0>, held: &[LgHeld], rank: i64) -> Vec<i64> {
-    let listed = (*(&now.occ[(rank) as usize])).len() as i64;
-    let mut having: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(listed));
+pub(crate) fn lg_now_with(now: &mut LgNow, rank: i64) -> Vec<i64> {
+    let mut having: Vec<i64> = Vec::with_capacity(nikaia_std::count::of((*(&now.occ[nikaia_std::index::at(rank)])).len() as i64));
     for place in (*unsafe { nikaia_std::proven::read(&now.occ, (rank) as usize) }).iter() {
         let place = *place;
         if *(&now.in_now[nikaia_std::index::at(place)]) { having.push(place); }
     }
-    now.reads += listed;
-    let sorted = lg_sorted_places(held, &having);
-    { let __nikaia_stored = sorted.copy_owned(); unsafe { nikaia_std::proven::write(&mut now.occ, (rank) as usize, __nikaia_stored) }; }
-    sorted
+    now.reads += (*unsafe { nikaia_std::proven::read(&now.occ, (rank) as usize) }).len() as i64;
+    having
 }
 
-pub(crate) fn lg_contradictory_in<__S0: nikaia_std::hash::Seed>(atoms: &[LgLin], places: &[i64], budget: &LgBudget, now: &mut LgNow<__S0>) -> LgClosed {
+pub(crate) fn lg_contradictory_in(atoms: &[LgLin], places: &[i64], budget: &LgBudget, now: &mut LgNow) -> LgClosed {
     let mut steps: Vec<LgStep> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(4, places.len() as i64) }));
     let limit = lg_bounds_limit(budget, places.len() as i64);
-    #[allow(unused_mut)] let mut round_names: Vec<String> = vec![];
+    let mut round_ranks: Vec<i64> = vec![];
     let mut round_places: Vec<Vec<i64>> = vec![];
     let mut held: Vec<LgHeld> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(4, places.len() as i64) }));
     let mut ranks: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    for at in places.iter() {
+    let mut forms: Vec<Vec<i64>> = Vec::with_capacity(nikaia_std::count::of(places.len() as i64));
+    forms.reserve(places.iter().size_hint().0); for at in places.iter() {
         let at = *at;
-        for (name, _) in (&atoms[nikaia_std::index::at(at)]).terms.iter() { if !ranks.contains_key(nikaia_std::index::as_text(&name)) { ranks.insert(nikaia_std::block::Text::from(name.to_string()), 0); } }
+        let terms = &(&atoms[nikaia_std::index::at(at)]).terms;
+        let mut form: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(2, terms.len() as i64) }));
+        form.reserve(terms.iter().size_hint().0); for (name, k) in terms.iter() {
+            let k = *k;
+            let known = nikaia_std::index::or(ranks.get(nikaia_std::index::as_text(&name)), || -1);
+            if known < 0 {
+                { let __nikaia_pushed = ranks.len() as i64; unsafe { nikaia_std::proven::push(&mut form, __nikaia_pushed) } };
+                ranks.insert(nikaia_std::block::Text::from(name.to_string()), ranks.len() as i64);
+            } else { { let __nikaia_pushed = known; unsafe { nikaia_std::proven::push(&mut form, __nikaia_pushed) } }; }
+            { let __nikaia_pushed = k; unsafe { nikaia_std::proven::push(&mut form, __nikaia_pushed) } };
+        }
+        forms.push(form);
     }
-    let mut rank_names: Vec<String> = Vec::with_capacity(nikaia_std::count::of(ranks.len() as i64)); #[allow(unused_mut, clippy::redundant_locals)] let mut round_names = round_names;
+    let mut rank_names: Vec<String> = Vec::with_capacity(nikaia_std::count::of(ranks.len() as i64));
     let mut quotients: Vec<bool> = Vec::with_capacity(nikaia_std::count::of(ranks.len() as i64));
-    for (name, rank) in ranks.iter_mut() {
-        *rank = rank_names.len() as i64;
+    let mut ranked: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(ranks.len() as i64), nikaia_std::block::place::Block);
+    for _ in 0..ranks.len() as i64 { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut ranked, __nikaia_pushed) } }; }
+    for (name, number) in ranks.iter() {
+        let number = *number;
+        { let __nikaia_stored = rank_names.len() as i64; (ranked)[nikaia_std::index::at(number)] = __nikaia_stored; }
         { let __nikaia_pushed = name.starts_with("quot#"); unsafe { nikaia_std::proven::push(&mut quotients, __nikaia_pushed) } };
         rank_names.push(nikaia_std::block::Text::from(name.to_string()));
     }
@@ -861,46 +943,49 @@ pub(crate) fn lg_contradictory_in<__S0: nikaia_std::hash::Seed>(atoms: &[LgLin],
         now.occ.push(vec![]);
     }
     let mut index: i64 = 0;
-    for at in places.iter() {
-        let at = *at;
-        let bound = (&atoms[nikaia_std::index::at(at)]);
+    for mut form in forms.into_iter() {
+        let mut at: i64 = 0;
+        while at < form.len() as i64 {
+            { let __nikaia_stored = *(&ranked[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&form, (at) as usize) })]); unsafe { nikaia_std::proven::write(&mut form, (at) as usize, __nikaia_stored) }; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
+        }
         steps.push(LgStep::Hypothesis(index));
-        held.push(lg_tighten_step(lg_form_of(&bound.terms, &ranks), bound.constant, &mut steps));
+        held.push(lg_tighten_step(form, (&atoms[nikaia_std::index::at(*(&places[(index) as usize]))]).constant, &mut steps));
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
     for one in held.iter() { if one.form.is_empty() && one.constant > 0 { return LgClosed::Refuted(lg_traced(&steps, one.step)); } }
     for place in 0..held.len() as i64 { lg_now_admit(now, &held, place); }
+    let mut tried: Vec<bool> = Vec::with_capacity(nikaia_std::count::of(quotients.len() as i64));
+    tried.reserve(quotients.iter().size_hint().0); for _ in quotients.iter() { { let __nikaia_pushed = false; unsafe { nikaia_std::proven::push(&mut tried, __nikaia_pushed) } }; }
     loop {
-        let mut tried: Vec<bool> = Vec::with_capacity(nikaia_std::count::of(quotients.len() as i64));
-        tried.reserve(quotients.iter().size_hint().0); for _ in quotients.iter() { { let __nikaia_pushed = false; unsafe { nikaia_std::proven::push(&mut tried, __nikaia_pushed) } }; }
         let chosen = lg_fewest_made(&now.present, &quotients, &now.ups, &now.downs, &tried);
-        let have = chosen >= 0;
-        if !have {
-            let mut round_bounds: Vec<Vec<LgLin>> = vec![];
-            round_bounds.reserve(round_places.iter().size_hint().0); for places in round_places.iter() {
-                let mut lins: Vec<LgLin> = vec![];
-                lins.reserve(places.iter().size_hint().0); for place in places.iter() {
-                    let place = *place;
-                    lins.push(lg_lin_of_form(&(&held[nikaia_std::index::at(place)]).form, unsafe { nikaia_std::proven::read(&held, (place) as usize) }.constant, &rank_names));
-                }
-                round_bounds.push(lins);
+        if chosen < 0 { return lg_consistent(&held, &round_ranks, &round_places, &rank_names); }
+        if *(&now.ups[nikaia_std::index::at(chosen)]) == 0 || *(&now.downs[nikaia_std::index::at(chosen)]) == 0 {
+            let having = lg_now_with(now, chosen);
+            for place in having.iter() {
+                let place = *place;
+                lg_now_drop(now, &held, place);
             }
-            return lg_consistent(&round_names, &round_bounds);
+            { let __nikaia_stored = vec![]; (now.occ)[nikaia_std::index::at(chosen)] = __nikaia_stored; }
+            round_ranks.push(chosen);
+            round_places.push(having);
+            continue;
         }
         let mut trying = chosen;
         let mark = steps.len() as i64;
         loop {
             let mut stop: Vec<LgClosed> = vec![];
-            round_names.push(nikaia_std::block::Text::from((*(&rank_names[nikaia_std::index::at(trying)])).to_string()));
-            let having = lg_now_with(now, &held, trying);
-            let made = lg_eliminate(&mut held, &having, now.count - having.len() as i64, trying, limit, &mut steps, &mut round_places, &mut stop);
+            let having = lg_sorted_places(&held, &lg_now_with(now, trying));
+            let made = lg_eliminate(&mut held, &having, now.count - having.len() as i64, trying, limit, &mut steps, &mut stop);
             if stop.is_empty() {
                 for place in having.iter() {
                     let place = *place;
                     lg_now_drop(now, &held, place);
-                    now.forms.remove(&(&held[nikaia_std::index::at(place)]).form);
                 }
-                { let __nikaia_stored = vec![]; unsafe { nikaia_std::proven::write(&mut now.occ, (trying) as usize, __nikaia_stored) }; }
+                { let __nikaia_stored = vec![]; (now.occ)[nikaia_std::index::at(trying)] = __nikaia_stored; }
+                round_ranks.push(trying);
+                round_places.push(having);
+                for rank in 0..tried.len() as i64 { { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut tried, (rank) as usize, __nikaia_stored) }; } }
                 for place in made.iter() {
                     let place = *place;
                     if (&held[nikaia_std::index::at(place)]).form.is_empty() && unsafe { nikaia_std::proven::read(&held, (place) as usize) }.constant > 0 { return LgClosed::Refuted(lg_traced(&steps, unsafe { nikaia_std::proven::read(&held, (place) as usize) }.step)); }
@@ -913,12 +998,10 @@ pub(crate) fn lg_contradictory_in<__S0: nikaia_std::hash::Seed>(atoms: &[LgLin],
             }
             let overflowed = matches!(*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }, LgClosed::Unknown(LgUnknown::Overflow));
             if !overflowed { return (*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }).clone(); }
-            { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut tried, (trying) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = true; (tried)[nikaia_std::index::at(trying)] = __nikaia_stored; }
             let next = lg_fewest_made(&now.present, &quotients, &now.ups, &now.downs, &tried);
             if next < 0 { return (*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }).clone(); }
             steps.truncate(nikaia_std::count::of(mark));
-            round_places.pop();
-            round_names.pop();
             trying = next;
         }
     }
@@ -932,38 +1015,36 @@ pub(crate) fn lg_bounds_limit(budget: &LgBudget, own: i64) -> i64 {
 #[inline(always)]
 pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], downs: &[i64], tried: &[bool]) -> i64 {
     let mut chosen: i64 = -1;
-    let mut have = false;
     let mut fewest: i64 = 0;
-    let mut others = false;
+    let mut quotient: i64 = -1;
+    let mut fewest_quotient: i64 = 0;
     let mut rank: i64 = 0;
     while ((rank) as usize) < quotients.len() {
-        if *unsafe { nikaia_std::proven::read(&present, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) } { others = true; }
-        rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) };
-    }
-    rank = 0;
-    while ((rank) as usize) < quotients.len() {
-        if *unsafe { nikaia_std::proven::read(&present, (rank) as usize) } && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } && !(others && *unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) }) {
-            let made = *unsafe { nikaia_std::proven::read(&ups, (rank) as usize) } * *unsafe { nikaia_std::proven::read(&downs, (rank) as usize) };
-            if !have || made < fewest {
-                have = true;
+        if *(&present[(rank) as usize]) && !*unsafe { nikaia_std::proven::read(&tried, (rank) as usize) } {
+            let made = *(&ups[(rank) as usize]) * *(&downs[(rank) as usize]);
+            if *unsafe { nikaia_std::proven::read(&quotients, (rank) as usize) } {
+                if quotient < 0 || made < fewest_quotient {
+                    quotient = rank;
+                    fewest_quotient = made;
+                }
+            } else if chosen < 0 || made < fewest {
                 chosen = rank;
                 fewest = made;
+                if made == 0 { return chosen; }
             }
         }
         rank = unsafe { nikaia_std::proven::add::<i64>(rank, 1) };
     }
-    chosen
+    if chosen >= 0 { chosen } else { quotient }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, having: &[i64], without: i64, rank: i64, limit: i64, steps: &mut Vec<LgStep>, round_places: &mut Vec<Vec<i64>>, stop: &mut Vec<LgClosed>) -> Vec<i64> {
+pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, having: &[i64], without: i64, rank: i64, limit: i64, steps: &mut Vec<LgStep>, stop: &mut Vec<LgClosed>) -> Vec<i64> {
     let mut up: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(having.len() as i64), nikaia_std::block::place::Block);
     let mut down: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(having.len() as i64), nikaia_std::block::place::Block);
     for place in having.iter() {
         let place = *place;
         if lg_form_coefficient(&(&held[nikaia_std::index::at(place)]).form, rank) > 0 { { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut up, __nikaia_pushed) } }; } else { { let __nikaia_pushed = place; unsafe { nikaia_std::proven::push(&mut down, __nikaia_pushed) } }; }
     }
-    round_places.push(having.copy_owned());
     let pairs = up.len() as i64 * down.len() as i64;
     let mut made: Vec<LgHeld> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(if pairs < limit { pairs } else { limit + 1 }), nikaia_std::block::place::Block);
     for up_at in up.iter() {
@@ -1004,43 +1085,51 @@ pub(crate) fn lg_ceil_div(a: i64, k: i64) -> i64 {
     if a.rem_euclid(k) == 0 { floor } else { floor + 1 }
 }
 
-pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed {
-    let mut values: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    let mut round = names.len() as i64;
+#[inline(always)]
+pub(crate) fn lg_consistent(held: &[LgHeld], ranks: &[i64], places: &[Vec<i64>], names: &[String]) -> LgClosed {
+    let mut given: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(names.len() as i64));
+    given.reserve(names.iter().size_hint().0); for _ in names.iter() { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut given, __nikaia_pushed) } }; }
+    let mut round = ranks.len() as i64;
     while round > 0 {
         round = unsafe { nikaia_std::proven::sub::<i64>(round, 1) };
-        let name = unsafe { nikaia_std::proven::read(&names, (round) as usize) };
-        let mut low: Option<i64> = None;
-        let mut high: Option<i64> = None;
-        for bound in (*(&bounds[nikaia_std::index::at(round)])).iter() {
-            let k = nikaia_std::index::or(bound.terms.get(nikaia_std::index::as_text(&name)), || 0);
-            let mut rest = bound.constant;
-            for (other, c) in bound.terms.iter() {
-                let c = *c;
-                if other != name {
-                    let product = c.checked_mul(nikaia_std::index::or(values.get(nikaia_std::index::as_text(&other)), || 0));
-                    if product.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                    let total = rest.checked_add(nikaia_std::index::or(product, || 0));
-                    if total.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                    rest = nikaia_std::index::or(total, || 0);
-                }
-            }
-            if k > 0 {
-                let limit = match lg_ceil_div(rest, k).checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if high.is_none() || limit < nikaia_std::index::or(high, || limit) { high = Some(limit); }
-            } else {
-                let flipped = k.checked_neg();
-                if flipped.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                let limit = lg_ceil_div(rest, nikaia_std::index::or(flipped, || 1));
-                if low.is_none() || nikaia_std::index::or(low, || 0) < limit { low = Some(limit); }
-            }
-        }
-        let mut value: i64 = 0;
-        if low.is_some() && high.is_some() && nikaia_std::index::or(low, || 0) > nikaia_std::index::or(high, || 0) { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-        if low.is_some() && nikaia_std::index::or(low, || 0) > 0 { value = nikaia_std::index::or(low, || 0); } else if high.is_some() && nikaia_std::index::or(high, || 0) < 0 { value = nikaia_std::index::or(high, || 0); }
-        values.insert(nikaia_std::block::Text::from(name.to_string()), value);
+        { let __nikaia_stored = match lg_value_between(held, *unsafe { nikaia_std::proven::read(&ranks, (round) as usize) }, (&places[nikaia_std::index::at(round)]), &given) { Some(__nikaia_value) => __nikaia_value, None => return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() } }; (given)[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&ranks, (round) as usize) })] = __nikaia_stored; }
+    }
+    let mut values: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    for rank in ranks.iter() {
+        let rank = *rank;
+        values.insert(nikaia_std::block::Text::from((*(&names[nikaia_std::index::at(rank)])).to_string()), *unsafe { nikaia_std::proven::read(&given, (rank) as usize) });
     }
     LgClosed::Consistent { found: true, values }
+}
+
+pub(crate) fn lg_value_between(held: &[LgHeld], rank: i64, places: &[i64], given: &[i64]) -> Option<i64> {
+    let mut low: Option<i64> = None;
+    let mut high: Option<i64> = None;
+    for place in places.iter() {
+        let place = *place;
+        let form = &(&held[nikaia_std::index::at(place)]).form;
+        let mut k: i64 = 0;
+        let mut rest = unsafe { nikaia_std::proven::read(&held, (place) as usize) }.constant;
+        let mut at: i64 = 0;
+        while ((at + 1) as usize) < form.len() {
+            if *unsafe { nikaia_std::proven::read(&form, (at) as usize) } == rank { k = *unsafe { nikaia_std::proven::read(&form, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }; } else {
+                let product = match (*unsafe { nikaia_std::proven::read(&form, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }).checked_mul(*(&given[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&form, (at) as usize) })])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                rest = match rest.checked_add(product) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
+        }
+        if k > 0 {
+            let limit = match lg_ceil_div(rest, k).checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if limit < nikaia_std::index::or(high, || limit) || high.is_none() { high = Some(limit); }
+        } else {
+            let limit = lg_ceil_div(rest, match k.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None });
+            if limit > nikaia_std::index::or(low, || limit) || low.is_none() { low = Some(limit); }
+        }
+    }
+    if low.is_some() && high.is_some() && nikaia_std::index::or(low, || 0) > nikaia_std::index::or(high, || 0) { return None; }
+    if nikaia_std::index::or(low, || 0) > 0 { return low; }
+    if nikaia_std::index::or(high, || 0) < 0 { return high; }
+    Some(0)
 }
 
 #[inline(always)]

@@ -118,7 +118,7 @@ pub fn bounds_report_unproved(program: &Program, words: &winnow_grammar::Interne
 }
 
 pub(crate) fn bounds_report_sites(program: &Program, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<BoundsReportSite> {
-    let mut walk = BoundsReportWalk { seen: collections::BTreeSet::new(), sites: vec![], gate: bounds_report_no_function(), at: Span { start: 0u32, end: 0u32 }, index: site_index_empty(), starts: emit_needs_line_starts(source) };
+    let mut walk = BoundsReportWalk { seen: collections::BTreeSet::new(), sites: vec![], gate: bounds_report_no_function(), at: Span { start: 0, end: 0 }, index: site_index_empty(), starts: emit_needs_line_starts(source) };
     let none: Vec<FnArg> = vec![];
     for item in program.items.iter() {
         match &item.node {
@@ -306,7 +306,7 @@ pub(crate) fn bounds_report_trace_lines(source: &str, row: &str) -> String {
 
 pub(crate) fn bounds_report_line(source: &str, at: i64) -> i64 {
     let end = at.min(source.as_bytes().len() as i64);
-    nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..end)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1
+    nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..end)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1
 }
 
 #[allow(clippy::too_many_arguments)]

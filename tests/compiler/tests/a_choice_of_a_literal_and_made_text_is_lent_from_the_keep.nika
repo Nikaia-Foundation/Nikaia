@@ -1,0 +1,30 @@
+// A choice of a literal and text made in the frame, handed to a call whose
+// result holds a view of it, goes into the keep arm by arm: lent for the call
+// only, it was gone when the result left ("cannot return value referencing
+// temporary value").
+struct Verdict {
+	kind: String,
+	note: String,
+}
+
+fn verdict(kind: String, note: String) -> Verdict { return Verdict { kind, note } }
+
+fn note_of(text: String) -> Verdict {
+	let why = f"{text}!"
+	return verdict("open", if why == "!" { "unknown" } else { why })
+}
+
+fn by_match(text: String, n: i64) -> Verdict {
+	let why = f"{text}?"
+	return verdict("match", match n {
+		0 => "none",
+		else => why,
+	})
+}
+
+fn main() throws {
+	println(note_of("a").note)
+	println(note_of("").note)
+	println(by_match("b", 0).note)
+	println(by_match("b", 1).note)
+}

@@ -8,7 +8,7 @@ pub struct Span {
 }
 
 impl Span {
-    pub fn nowhere() -> Span { Span { start: 0u32, end: 0u32 } }
+    pub fn nowhere() -> Span { Span { start: 0, end: 0 } }
 }
 
 #[derive(Debug, Clone, PartialEq)]

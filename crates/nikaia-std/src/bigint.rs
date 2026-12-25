@@ -12,7 +12,7 @@ pub struct BigInt {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 fn small(sign: i64, d: u64) -> BigInt {
-    if d == 0u64 { return BigInt { sign: 0, low: 0u64, digits: vec![] }; }
+    if d == 0u64 { return BigInt { sign: 0, low: 0, digits: vec![] }; }
     BigInt { sign, low: d, digits: vec![] }
 }
 
@@ -52,7 +52,7 @@ fn summed(xs: i64, x: &BigInt, ys: i64, y: &BigInt) -> BigInt {
         if xs == ys {
             let (s, o) = x.low.overflowing_add(y.low);
             if !o { return small(xs, s); }
-            return BigInt { sign: xs, low: 0u64, digits: vec![s, 1u64] };
+            return BigInt { sign: xs, low: 0, digits: vec![s, 1] };
         }
         if x.low > y.low { return small(xs, x.low - y.low); }
         return small(ys, y.low - x.low);
@@ -80,7 +80,7 @@ fn magnitude_add_digit(a: &[u64], d: u64) -> Vec<u64> {
     for at in 0..a.len() as i64 {
         let (s, o) = (*unsafe { nikaia_std::proven::read(&a, (at) as usize) }).overflowing_add(carry);
         { let __nikaia_pushed = s; unsafe { nikaia_std::proven::push(&mut sum, __nikaia_pushed) } };
-        carry = if o { 1u64 } else { 0u64 };
+        carry = if o { 1 } else { 0 };
     }
     if carry > 0u64 { { let __nikaia_pushed = carry; unsafe { nikaia_std::proven::push(&mut sum, __nikaia_pushed) } }; }
     sum
@@ -94,7 +94,7 @@ fn magnitude_sub_digit(a: &[u64], d: u64) -> Vec<u64> {
     for at in 0..a.len() as i64 {
         let (s, o) = (*unsafe { nikaia_std::proven::read(&a, (at) as usize) }).overflowing_sub(borrow);
         { let __nikaia_pushed = s; unsafe { nikaia_std::proven::push(&mut rest, __nikaia_pushed) } };
-        borrow = if o { 1u64 } else { 0u64 };
+        borrow = if o { 1 } else { 0 };
     }
     rest
 }
@@ -107,7 +107,7 @@ fn magnitude_add_digit_in(a: &mut Vec<u64>, d: u64) {
         if carry == 0u64 { break; }
         let (s, o) = (*unsafe { nikaia_std::proven::read(&a, (at) as usize) }).overflowing_add(carry);
         { let __nikaia_stored = s; unsafe { nikaia_std::proven::write(&mut *a, (at) as usize, __nikaia_stored) }; }
-        carry = if o { 1u64 } else { 0u64 };
+        carry = if o { 1 } else { 0 };
     }
     if carry > 0u64 { a.push(carry); }
 }
@@ -120,7 +120,7 @@ fn magnitude_sub_digit_in(a: &mut Vec<u64>, d: u64) {
         if borrow == 0u64 { break; }
         let (s, o) = (*unsafe { nikaia_std::proven::read(&a, (at) as usize) }).overflowing_sub(borrow);
         { let __nikaia_stored = s; unsafe { nikaia_std::proven::write(&mut *a, (at) as usize, __nikaia_stored) }; }
-        borrow = if o { 1u64 } else { 0u64 };
+        borrow = if o { 1 } else { 0 };
     }
 }
 
@@ -153,7 +153,7 @@ fn made(sign: i64, digits: Vec<u64>) -> BigInt {
     let kept = trimmed(digits);
     if kept.is_empty() { return small(0, 0u64); }
     if kept.len() == 1 { return small(sign, *unsafe { nikaia_std::proven::read(&kept, (0) as usize) }); }
-    BigInt { sign, low: 0u64, digits: kept }
+    BigInt { sign, low: 0, digits: kept }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -378,7 +378,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
             let (t1, b1) = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(i, j)) as usize) }).overflowing_sub(p);
             let (t2, b2) = t1.overflowing_sub(borrow);
             { let __nikaia_stored = t2; unsafe { nikaia_std::proven::write(&mut u, (nikaia_std::proven::add::<i64>(i, j)) as usize, __nikaia_stored) }; }
-            borrow = if b1 { 1u64 } else { 0u64 } + if b2 { 1u64 } else { 0u64 };
+            borrow = if b1 { 1 } else { 0 } + if b2 { 1 } else { 0 };
         }
         let (t1, b1) = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(j, n)) as usize) }).overflowing_sub(carry);
         let (t2, b2) = t1.overflowing_sub(borrow);
@@ -394,7 +394,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
             }
             { let __nikaia_stored = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(j, n)) as usize) }).wrapping_add(if back { 1u64 } else { 0u64 }); unsafe { nikaia_std::proven::write(&mut u, (nikaia_std::proven::add::<i64>(j, n)) as usize, __nikaia_stored) }; }
         }
-        { let __nikaia_stored = qhat; unsafe { nikaia_std::proven::write(&mut quotient, (j) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = qhat; (quotient)[nikaia_std::index::at(j)] = __nikaia_stored; }
     }
     let mut low_part: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(n));
     for i in 0..n { { let __nikaia_pushed = *(&u[(i) as usize]); unsafe { nikaia_std::proven::push(&mut low_part, __nikaia_pushed) } }; }
@@ -427,7 +427,7 @@ impl BigInt {
     pub fn from_wide(w: i128) -> BigInt {
         let (low, high) = { let __wide: u128 = { let __wide: i128 = w; __wide.unsigned_abs() }; (__wide as u64, (__wide >> 64) as u64) };
         if high == 0u64 { return small({ let __wide: i128 = w; __wide.signum() as i64 }, low); }
-        BigInt { sign: { let __wide: i128 = w; __wide.signum() as i64 }, low: 0u64, digits: vec![low, high] }
+        BigInt { sign: { let __wide: i128 = w; __wide.signum() as i64 }, low: 0, digits: vec![low, high] }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -455,8 +455,8 @@ impl BigInt {
             if scale == 10000000000000000000u64 {
                 magnitude = magnitude_mul_digit(&magnitude, scale);
                 magnitude_add_digit_in(&mut magnitude, chunk);
-                chunk = 0u64;
-                scale = 1u64;
+                chunk = 0;
+                scale = 1;
             }
         }
         if digits == 0 { return None; }
@@ -561,7 +561,7 @@ impl BigInt {
         if xl == 0 && yl == 0 {
             let (low, high) = { let __wide = (self.low) as u128 * (other.low) as u128; (__wide as u64, (__wide >> 64) as u64) };
             if high == 0u64 { return small(sign, low); }
-            return BigInt { sign, low: 0u64, digits: vec![low, high] };
+            return BigInt { sign, low: 0, digits: vec![low, high] };
         }
         if yl == 0 { return made(sign, magnitude_mul_digit(&self.digits, other.low)); }
         if xl == 0 { return made(sign, magnitude_mul_digit(&other.digits, self.low)); }

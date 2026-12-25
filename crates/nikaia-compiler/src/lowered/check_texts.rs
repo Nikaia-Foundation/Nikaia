@@ -202,7 +202,7 @@ impl CheckState {
                         let wide = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.wide_chars, &key) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
-                        }, || (2, Span { start: 0u32, end: 0u32 }.into()));
+                        }, || (2, Span { start: 0, end: 0 }.into()));
                         let length = wide.0;
                         let note = "A `'…'` is a `u8` only where it is one ASCII character or a `'\\xNN'` (Part I 2.6); in UTF-8 any other scalar is two to four bytes.";
                         self.findings.push(check_refusal("NK1212", &wide.1, format!("`'{}'` is a scalar of {} bytes, and a `u8` is one.", written, length), vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Its bytes are a text literal's: `\"{}\".bytes`; where one character is meant, ask for a `scalar`.", written))));

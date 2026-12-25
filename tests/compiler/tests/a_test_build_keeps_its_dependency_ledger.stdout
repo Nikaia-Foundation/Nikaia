@@ -1,0 +1,7 @@
+the package built: 0
+the package over it tested: 0
+it ran its own test only: true
+nikaia.contracts as the package's own build wrote it: yes
+nikaia.proofs as the package's own build wrote it: yes
+nikaia.lock as the package's own build wrote it: yes
+the package --locked: 0

@@ -64,7 +64,7 @@ pub(crate) fn sysroot_package_at(text: &str, at: i64, word: &str) -> bool {
 }
 
 pub(crate) fn sysroot_package_slice(text: &str, a: i64, b: i64) -> &str {
-    match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::part(a..b))) {
+    match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(a..b))) {
         Ok(value) => value,
         Err(_error) => { "" },
     }
