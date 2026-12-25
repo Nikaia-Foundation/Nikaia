@@ -1,0 +1,171 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from 884cd08bfa
+PERF check.gate 1131826878 1062689445 +6.51 per token 38815.69 37740.23 +2.85 counted again with the release build
+PERF check.chain 480532483 505379362 -4.92 per token 18174.45 19803.26 -8.22
+PERF brc.nikaia 16050711 16120481 -0.43
+PERF fannkuch-redux-v3.nikaia 23138855 23270516 -0.57
+PERF reverse-complement-v3.nikaia 4680969 4838225 -3.25
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 884cd08bfa
+PERF check.gate 1126499780 1062689445 +6.00 per token 38633.00 37740.23 +2.37 over 2%
+Perf: red check.gate
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+884cd08bfa badges: regenerate for the tree under test
+fccfda08bb Merge origin/develop 8f2b45f33e into the bug lane
+0da087adef check: a receiver already said to need `mut` is kept by its binding, not as a negative position
+312ff0124e Merge origin/develop fd11e5dd0f into the bug lane, walk version 53.0
+9bc1d7bfac Merge origin/develop df2904d08b into the bug lane, walk version 43.1
+8d07773884 A view of a lent parameter stored in a mut parameter or a method's receiver leaves it lent (NK1343, NK2105)
+cb7f1c6e1a A known defect: a lent parameter's field pushed onto a mut list of views is refused by rustc (NK1343)
+19b884cc18 Merge origin/develop 076598ae58 into the bug lane, walk version 43.0
+5bdde3a164 An empty list or set walked by `for` is typed by an element lent as a view, kept or handed back (NK1343)
+bf15f15236 tests: a known defect, an empty list walked by `for` is not typed by an element lent to a `String`, `Bytes` or list parameter (#3889)
+9164b174eb tests: an exclusive head in the past-a-jumping-block test, so the range-spelling guard passes
+bf58591458 Merge origin/develop 42eb32777f into the bug lane, walk version 42.0
+bd65577726 A change through a `let mut` view of a place that is not `mut` is refused at the change (NK1138, NK1139), was NK1343
+656e3e6225 tests: known defects, a change through a read-only `let mut` view, of `self` without `mut`, and an element moved out through `??` (#3883)
+2645cd941a A struct whose view a method hands back lives in the caller's keep, as an argument does (NK1343)
+7f3aedc0fa tests: a known defect, a method's view of a local struct is returned past the struct (#3829)
+c94ec79047 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a86f2dac09 gate: the exact-tests call names its log file, as gate_cargo_failed now takes one
+fbc29fbee2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b7547cc1a8 project_drive: hand cargo metadata its paths as --opt=value (two NK1308 above the census)
+3f34ab5590 badges: regenerate for the tree under test
+5d019af670 Merge origin/develop 0f08053dfd into the bug lane
+adcfcfac67 ADR-prover-method-facts-v1 cites ADR-touch-kinds-v2, which replaced v1
+6be694d215 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f3ac042b4c Merge origin/develop b75682853c into the bug lane, the last part of a name still read in one place
+094682147b Merge origin/develop 9bc68655dc into the bug lane, walk version 36.0 kept
+f89c6150c7 A let mut view through a proved T? borrows its place mut (NK1343)
+bf8b78bf38 tests: a known defect, a let mut view through a narrowed option borrows it shared (#3816)
+dc167b16f1 Merge origin/develop bdad651f18 into the bug lane, walk version 36.0
+0e7f58aee8 A call a function's tail or a choice hands back takes the function's hasher (NK1343)
+9e082249d3 A compound write through a proved T? lends the option mut (NK1343)
+fdabbf5dc8 A field, element or method result of a proved T? is lent and wrapped as a whole (NK1343)
+5741da7880 tests: a known defect, a field of a narrowed option is lent whole (#3815)
+24e9c06e80 tests: drive_cleanup and perfgate_trust print a failed run's standard error
+8c3c919335 tests: an exclusive head in the match-arm test, so the range-spelling guard passes
+88c23e3c69 tests: the failing-call-between fixture hands back a clone, a part of its own (NK1106)
+f000b79c74 A `for` at a list's last use takes the elements where a package's function, a method or a variant keeps them (ADR-views-v5 D34)
+e3d4df06e3 A lent value put whole into a variant is refused as a struct's field refuses it (NK1106)
+b6c0e08ee6 A value handed over as one arm of a `match` may be read in another arm of it (ADR-collections-v4 D41)
+86bd292e6d known defects: a `for` at a list's last use lends where a path, a method or a variant keeps the element
+3417c9aabb check: a `for` in a test block `lower-std` checks in place takes the elements at the list's last use (ADR-views-v5 D34)
+f3e7fa896e known defect: a `for` in a test block `lower-std` checks lends at the list's last use
+fe261520d3 tests: a text made after a list and kept there by a method lives as long as the list (ADR-views-v5 D32)
+a59a23557a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2946b76c9f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c86f9fe9da stored_arguments, vc_kept_by: compare parameter positions before the method's offset, so unproved.nika --check is current again
+aa1e2958ac Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+31b01fe5cd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+258375e0d6 views: what a call stores into a `mut` argument is seen through a method, a bound and a second function (ADR-views-v5 D32)
+ea814598cc known defects: what a call stores into a `mut` argument is not seen through a method, a bound or a second function
+7d3be2548b checker: a call written with a path (`xlib::plain(base)`, `Bag::of(base)`) keeps, changes and views its arguments as a bare name's does
+108f966460 known defect: a call written with a path is not seen to keep, change or view what it is given
+1bbe82192d check.gate inside its bound again: the last part of a name read once, the lane's three checks asked only where they apply
+92caae9dcc Regenerate the lowered files on red/next bac68225e4
+57525f4681 Walk version 17.0 over red/next's 16.6, its copies of two test files
+4a99ff4412 scripts, tests: no new warning above the census: outside data guarded before process::command, redundant clones gone
+d7026e665d tests: the run-walks probe asks the solver, so lib's book has entries to lose
+1dd2a87328 ledgers: regenerate for the tree under test
+899ed9e7f2 nikaia.unproved: written lower
+561a5dcf7f Regenerate the lowered files on red/next 0ee0d5c877
+d46552bded tests: the raw-sink messages name process::command
+2505f0f8af A cut handed back is no element: `return whole[7..<13]` over Bytes builds again
+9dcad446c9 A text a block makes and ends with is moved out of the block
+03842662d6 Take the lane's own tests to red/next's process::command, walk version 17
+64efd2a282 ledgers: regenerate for the tree under test
+73cf097075 A test pins that a named variant's field built from a parameter is a view of it
+a1ee784e7a A struct or a variant a step's lambda builds from a lent list's elements is a view of the list
+ec795359cc known defect: a struct built in a step's lambda over a lent list is refused
+0363d70546 ledgers: regenerate for the tree under test
+3633607009 A struct or a variant built from a lent struct's text and handed back is a view of it
+e245638b58 known defects: a variant part handed back from a lent struct's field is refused where the struct twin passes
+c157331e61 A text's `.bytes` and a lent parameter look a key up in a map or a set as the views they are
+6c83634a8d ledgers: regenerate packages/logic's proofs on red/next 896f602ef4
+c3a4f5a071 test: a fold's counter grows by what the folded rule is proved within, over a26acdd004's walk
+947ebe83ef Regenerate the lowered files on red/next 896f602ef4
+8d4d468496 Regenerate the lowered files on red/next 896775832e
+6f35f7d63d A checked list keeps its proof when bound to another name or extended by another checked list; tools/kani.nika checks its test names
+d3eca240db tests: the Kani stand-ins read the crate's manifest from --manifest-path=PATH
+d9f9c2acba checker: a map nothing types is NK1153 inside a hull or a tuple too
+e5f110de9e checker: Vec() and a hull over an empty list that nothing types are NK1153, as [] is
+692a0a34cb checker: a map's or a list's read kept in a field, a with, or behind ?? null is copied out where T copies, else refused with the copy to write
+ffbbe8c1bb tests: the raw-sink help names a root, as red/next's prover writes it
+b22f918eda ledgers: regenerate the lowered files on red/next 9c1ce4f982
+e54641d261 A raw sink climbs a call chain without one walk per call level (check.gate and check.chain green again)
+fd93b63774 fold_bound: callees and their given ranges walked as pairs, no given[i] index (unproved.nika --check red)
+9b6f07bb78 Guard the unproved sites 305fa1d35d and a21c9e2293 added: param_keeps.get, fold growth ranges bounded to 2^60
+6be22754bc emit: struct literal not inlined into emit_expr_written, the variant of a joined chain in its own fn: a 1,000-call method chain lowers on the default stack again
+95e2393f4b A number read out of its view costs at opt-level 0 nearly what *x costs: num::value is inlined always
+151292d046 lower-std checks a package against std's library, its dependencies in own: a compiler method's lent parameter is lent from crates/nikaia
+17f9fcb10f known defects: a list's read kept in a field or behind ?? null
+7e57abaa5b checker: a list's first() or last() is read as its get is - one T? over a Vec[T?], copied out or refused where a T? of its own is kept
+26186b1d3d known defects: a list's first() or last() kept as a T? of its own, and over a Vec[T?]
+9677bd4f48 A text key costs at opt-level 0 what its plain read costs: index::as_text reads through an inlined AsText
+e3abb01ec9 A `??` at opt-level 0 costs a match, not index::or's call chain (-10 Ir a read, -31 to a view)
+b028c301ec compiler: a fixed array of copied elements handed back whole is a copy, not a view
+93b2c2e060 tests: known defect, a fixed array parameter handed back whole is lowered as a view
+adc2a28f8e check, emit: a lambda typed by its first use is awaited where called by name
+be01f04648 tests: known defect, a lambda typed by its first use is not awaited where called directly
+800ac72a87 A lambda typed by its written parameter types that fails hands back the boxed Result its call opens
+f0152f2dd6 A lambda typed by its written parameter types that fails is a known defect when called
+dd5a7df388 calls: a within: call reaches its X(within) entry for every analysis, so read_line(within:) throws TimedOut
+c296c98349 tests: pin an uncaught read_line(within:) losing task::TimedOut as a known defect
+564f087218 ledgers: regenerate for the tree under test
+dd6cb2a390 An option element of a lent list bound by a let and handed back is refused with NK1104, not NK1343
+38b1e965df A lent list's option element bound by a let and handed back: pin it as a known defect
+a48c7c8e76 An option element of a lent list handed back by value is refused with NK1131, not NK1343
+0f7a82251f A raw pointer's read as an unsafe block's value draws no warning: pin it with a test
+e4276e07c1 An element handed back is checked as owned only while its list is in scope
+9fd23e301b An element of a list that is not lent, handed back by value, is refused with NK1131
+e6030b6cb7 Known defect: an element of a list that is not lent, handed back by value, is an internal compiler error
+cb946a43a4 ledgers: regenerate for the tree under test
+c048585cfb A struct's type parameter no field names is held by a hidden PhantomData field
+07723b94d2 Known defect: a struct's type parameter no field names passes the checker, then rustc refuses it
+5ae1ccf15a NK2720: a task waiting on the one channel it sends on is shown the local frontier and a collector, not try_send (ADR-wait-order-v1 D5)
+1b491a2309 pre-push expectations_tests hands fs::Root::Dir a clone of the copy path (NK2105 broke pre-push)
+a10eda977a No new Nikaia warning: drop redundant ref and clone, give cargo its paths as --opt=value, guard gate and pre-push inputs
+42c5b07cb7 NK2104: keep SharedMut::any_order where a callee writes the lock it is handed (ADR-races-v1 D4)
+e5c1b700f1 Known defect: SharedMut::any_order is lost where a callee writes the lock it is handed
+6887a8148b A wait_until beside the task that writes its lock is no race (ADR-281 D39)
+0d6e27b4f6 Known defect: wait_until beside the task that writes its lock draws NK2104
+2a9ea312ec A kept fn type that takes code with a text parameter lowers without a second for<'call>
+eeca977e3f A lambda handed for code with a nullable result wraps its plain ends in Some (Part I 2.3)
+19ab0785e9 A thrown struct's text is its own: a view of a lent value stored in it is refused in the checker, not by rustc (#2659)
+0413531650 A function type's keep column is checked: a lambda keeping a lent code parameter is refused (ADR-views-v5 D2)
+4806fb2174 An instant difference takes a Duration method directly: pin it with a test
+ec3c68767a NK1302 is not drawn for an outside index the bounds walk proves (ADR-prover-refusals-v1 D9)
+f320126822 Known defect: NK1302 refuses an outside index the bounds walk proves (#3629)
+cfe8718435 Prover D11 proposes 0 <= x for a parameter shifted right by a positive literal
+44cf343a56 Known defect: a parameter shifted right by a literal proposes no derived 0 <= x
+dfb1f85218 NK1308 follows outside data into process::run through a list a private function fills from a list parameter
+487ef66bf4 Known defect: NK1308 is missed when outside data reaches process::run through a list a private function fills
+8e59663823 An optional buffer a call hands back is kept where the result views it; a call result that borrows its argument is no buffer
+ee0e5d1f08 known defect: an owned `String?` call result the returned value views is not kept (#3598)
+d5769e2b4b a lambda that says `mut b` handed to a program's own `fn(Box)` is NK1102, as the reverse is, instead of reaching rustc
+43618cac4f Admission keeps the machine's figures: read once per 1024 asks and before a refusal, not at every start
+54d6a4d488 ledgers: regenerate for the tree under test
+a7ec64ec84 a `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes too: `here` is a u32 offset, `span(p)` a byte span
+c94955b5e3 grammar `here` consumes nothing in a lexical rule: its template rule is upper case, so it skips no whitespace at its start
+074b8c98c3 bounds walk: a value taken out of an optional keeps the facts of what it holds, and only where it holds one
+79b56340c6 logic: pin LassoRanker Fig1 4-piece past the old whole-query big_budget
+eb3700c0cc ADR-prover-method-facts-v1: a method that is one expression is its expression, fields included
+fc7d9ff5fa Refuse a field or a variant declared twice in the checker (NK1315, NK1317)
+9c9955d6af emit: par walks joined by a list, an if or a match are nested rayon Eithers
+06895b49d7 checker: a sequence a list's get, first, last or iter() lends is not used up (NK2702)
+
+Briefs and reports of this batch (docs/briefs/bugs/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs/issue-3889.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3889.md.report.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3891.md
+/home/user/Nikaia/docs/briefs/bugs/issue-3891.md.report.md
