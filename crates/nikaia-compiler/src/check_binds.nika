@@ -147,8 +147,8 @@ impl CheckState {
 				&& shape.len() == 0
 				&& check_reference_nullable(local.ty)
 				&& self.leaves_hand_on_lent_names(world, value, index) {
-					local.lent = true
-				}
+				local.lent = true
+			}
 			if !changeable {
 				local.without_mut = CheckImmutable {
 					at: Span { start: span.start, end: span.end },
@@ -201,8 +201,8 @@ impl CheckState {
 				if self.structs.contains_key(name)
 					|| self.enums.contains_key(name)
 					|| binds_a_scalar(name) {
-						return f"a `{name}`"
-					}
+					return f"a `{name}`"
+				}
 			},
 			else => {},
 		}
@@ -319,9 +319,18 @@ impl CheckState {
 		return open_walk_a_view(made) || self.flow.lent_walks.contains(id_of(receiver) as i64)
 	}
 
+	/// A tuple read out of a lent name is lent, and so is the one a lent
+	/// `(A, B)?` holds past a jump: `let (a, b) = pair ?? return` (`Option<&(A,
+	/// B)>` below).
 	fn a_tuple_over_a_lent_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
 		return match value {
 			Expr::Variable(name, _) => self.lent_here(world.words.resolve(name)),
+			Expr::Coalesce { value: read, fallback, .. } => match read {
+				Expr::Variable(name, _) => (self.lent_here(world.words.resolve(name))
+						|| self.a_lent_parameter(world, read))
+					&& self.jumps(world, fallback),
+				else => false,
+			},
 			else => false,
 		}
 	}

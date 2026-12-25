@@ -71,8 +71,11 @@ fn counted_statement(
 	mut out: collections::BTreeSet[i64],
 ) {
 	match stmt {
-		Stmt::For { bindings, iter, body, .. } => {
+		Stmt::For { bindings, iter, body, handler, .. } => {
 			counted_expr(iter, over, words, out)
+			if handler != null {
+				counted_block(handler ?? return, copied(over), words, out)
+			}
 			// A binding of this loop hides an outer loop's of the same name.
 			let mut inner = copied(over)
 			for b in bindings {
@@ -146,8 +149,8 @@ fn loop_over_length(
 	if !starts_not_negative(start, over, words)
 		|| !length_stays(body, list, words)
 		|| rebinds(body, counter, words) {
-			return null
-		}
+		return null
+	}
 	return CountedLoop { binding: counter, list: list }
 }
 
@@ -676,7 +679,8 @@ fn statement_says(
 		Seek::Rebound(wanted) => match stmt {
 			Stmt::Let { names, .. } => any_symbol(names, wanted, words),
 			Stmt::Comptime { name, .. } => words.resolve(name) == wanted,
-			Stmt::For { bindings, .. } => any_symbol(bindings, wanted, words),
+			Stmt::For { bindings, caught, .. } => any_symbol(bindings, wanted, words)
+				|| any_symbol(caught_names(caught), wanted, words),
 			Stmt::Assign { target, .. } => is_variable(target, wanted, words),
 			else => false,
 		},
@@ -796,6 +800,14 @@ fn unseen_return(value: ref Expr?, seen: ref collections::BTreeSet[i64]) -> bool
 	return !seen.contains(node_key(returned))
 }
 
+/// The name a loop's `catch` gives the step's error, where it gives one.
+fn caught_names(caught: ref winnow_grammar::Symbol?) -> Vec[winnow_grammar::Symbol] {
+	return match caught {
+		null => [],
+		name => [name.clone()],
+	}
+}
+
 fn seek_block(
 	block: ref Block,
 	seek: ref Seek,
@@ -818,8 +830,9 @@ fn seek_statement(
 		return true
 	}
 	return match stmt {
-		Stmt::For { iter, body, .. } => seek_expr(iter, seek, words)
-			|| seek_block(body, seek, words),
+		Stmt::For { iter, body, handler, .. } => seek_expr(iter, seek, words)
+			|| seek_block(body, seek, words)
+			|| seek_maybe_block(handler, seek, words),
 		Stmt::While { cond, body } => seek_expr(cond, seek, words) || seek_block(body, seek, words),
 		Stmt::Let { value, .. } => seek_expr(value, seek, words),
 		Stmt::Comptime { value, .. } => seek_expr(value, seek, words),
@@ -894,8 +907,8 @@ fn seek_expr(expr: ref Expr, seek: ref Seek, words: ref winnow_grammar::Interner
 			Expr::MethodCall { receiver, method, args, config, .. } => {
 				if is_variable(receiver, name, words)
 					&& only_grows_or_measures(words.resolve(method)) {
-						return seek_all(args, seek, words) || seek_config(config, seek, words)
-					}
+					return seek_all(args, seek, words) || seek_config(config, seek, words)
+				}
 			},
 			else => {},
 		},

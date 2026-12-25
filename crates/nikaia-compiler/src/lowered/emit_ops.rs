@@ -145,6 +145,26 @@ pub(crate) fn only_literals(index: &Expr) -> bool {
     }
 }
 
+pub(crate) fn number_arms(expr: &Expr) -> bool {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => match else_branch {
+            None => false,
+            Some(other) => number_tail(then_branch) && number_tail(other),
+        },
+        Expr::Match { arms, .. } => !arms.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { number_arms(&arm.body) || only_literals(&arm.body) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Block(block, _) => number_tail(block),
+        _ => false,
+    }
+}
+
+pub(crate) fn number_tail(block: &Block) -> bool {
+    let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match &last.node {
+        Stmt::Expr(end) => number_arms(end) || only_literals(end),
+        _ => false,
+    }
+}
+
 pub(crate) fn a_negation_inside(index: &Expr) -> bool {
     match index {
         Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); a_negation_or_inside(op, expr) },
