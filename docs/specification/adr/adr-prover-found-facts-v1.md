@@ -371,6 +371,20 @@ itself (ADR-recursion-depth-v1 D2) is one more result: at most that of a
 parameter, or with a depth and a constant as above. A claim on a parameter's
 height (D11) is tried with the limits of the file's readers, at most four.
 
+*Amended 2026-12-25 (#4793):* the height is one number for all types that reach
+each other (`Value` and `Member`), and a list, a map or an option has the
+greatest height of what it holds. It counts the values of one type of such a
+round, where every way round passes it, and of each of them otherwise. A list
+literal, `push`, `insert` and `extend` raise a list's height to at most the
+greater of the two; `pop`, `remove`, `truncate` and `clear` leave it no higher;
+a `for`, an index and `get` hand it on. Another change of a value forgets it.
+What a call is found to give of its result's height holds where the call has
+returned, also past a `catch` whose handler leaves. Once the rounds are settled,
+a height with no upper end is looked for again with what they found, until none
+is new: a reader's `512 - depth` gives the function that calls it with `0` its
+`512`. A type that may hold what the walk does not see (a function, a type
+parameter, a type of another package) has no height.
+
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against
 the lengths it indexes), not every one that holds.
