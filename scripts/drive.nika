@@ -2512,6 +2512,10 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // that cannot answer (no log of the ledger check, a work log without a line)
 // is red. The ledger check runs there also after a refresh that failed: it
 // answers for the ledgers as they are committed.
+// There alone CI's accepted sweep runs too (some 40 seconds, 2026-12-25):
+// `it` writes down every program its tests accept, and `rustc` must take each
+// but those of the allow-list, whose every entry must still be refused and
+// still be among them (package 24.12-13h went red on CI for a stale one).
 fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] throws {
 	let mut reds: Vec[(String, String)] = []
 	let exe = drive_exe()
@@ -2546,12 +2550,26 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	for name in heavy { skips = skips + f" --skip '{name}'" }
 	began = drive_now()
 	drive_log(f"LOCAL tests of it (all but {heavy.len()} heavy)")
+	let accepted = drive_abs("target/drive-accepted")
+	let dump = if whole {
+		f"rm -rf '{accepted}' && mkdir -p '{accepted}' && NIKAIA_DUMP_ACCEPTED='{accepted}' "
+	} else { "" }
 	let out = process::command(
 		"sh",
-		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips + " 2>&1"],
+		["-c", f"{{ {dump}cargo test -q --profile fast -p nikaia --test it -- --exact{skips}; }} 2>&1"],
 	).run()
 	said = out.stdout + out.stderr
 	drive_judged(reds, "cargo test --test it", out.ok, said, drive_tail(said, 60), began)
+	if whole {
+		// Tests that ended red may have left programs out: then an entry of
+		// the allow-list the dump lacks says nothing.
+		let part = if out.ok { "" } else { "NIKAIA_SWEEP_PART=1 " }
+		drive_plain(
+			reds,
+			"cargo test --test it accepted_sweep:: --ignored",
+			f"{part}NIKAIA_DUMP_ACCEPTED='{accepted}' cargo test -q --profile fast -p nikaia --test it -- accepted_sweep:: --ignored",
+		)
+	}
 	began = drive_now()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::command("sh", ["-c", f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' test --std 2>&1"]).run()

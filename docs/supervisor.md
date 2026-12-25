@@ -203,7 +203,8 @@ reports under *Briefs and reports*.
     (`LANE@checked` for a marked state; none: HEAD alone, a repair) merges
     `develop` and the lanes into HEAD, regenerates, runs the whole package
     check whatever files changed (every test program goes through
-    `nikaia check`, what they print is CI's), and pushes `queue/NAME` with its
+    `nikaia check`, every program the `it` tests accept through `rustc`, what
+    they print is CI's), and pushes `queue/NAME` with its
     mark of the kind `package`. A source conflict stops it: merge by hand,
     call it again.
   * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
