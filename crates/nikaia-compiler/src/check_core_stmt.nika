@@ -4253,7 +4253,8 @@ fn check_core_stmt_unwritable_element(
 /// **Which names of a `for`'s head a lending walk hands** (#2597): one name
 /// over the walk itself, `enumerate()`'s second over its receiver, and each
 /// of `zip(..)`'s over its own side. A walk lends where `lent_walks` holds it
-/// (`iter()` and what passes its item on unchanged).
+/// (`iter()` and what passes its item on unchanged). Of a nested head each
+/// name is lent where the part it is taken out of is.
 fn check_core_stmt_lent_walk_parts(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -4262,7 +4263,7 @@ fn check_core_stmt_lent_walk_parts(
 	shape: ref Vec[i64],
 ) -> Vec[bool] sync {
 	if shape.len() > 0 {
-		return []
+		return check_core_stmt_lent_nested_parts(state, world, iter, shape)
 	}
 	if names == 1 {
 		return [check_core_stmt_a_lending_walk(state, iter)]
@@ -4286,6 +4287,33 @@ fn check_core_stmt_lent_walk_parts(
 		},
 		else => [],
 	}
+}
+
+/// The same of a nested head, whose `shape` is its pattern in prefix order
+/// (`nested_pattern_parts`): each name by its outermost part.
+fn check_core_stmt_lent_nested_parts(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+	shape: ref Vec[i64],
+) -> Vec[bool] sync {
+	let mut out: Vec[bool] = []
+	let whole = check_core_stmt_a_lending_walk(state, iter)
+	let tops = check_core_stmt_lent_walk_parts(state, world, iter, shape.get(0) ?? 0, [])
+	let mut top = 0
+	// The names and tuples still open in the outermost part being read.
+	let mut open = 0
+	for width in shape.iter().skip(1) {
+		if open == 0 {
+			open = 1
+			top = top.saturating_add(1)
+		}
+		open = open.saturating_sub(1).saturating_add(width)
+		if width == 0 {
+			out.push(whole || (tops.get(top.saturating_sub(1)) ?? false))
+		}
+	}
+	return out
 }
 
 /// Whether an expression is a walk that lends its items (`lent_walks`).
@@ -5124,6 +5152,8 @@ fn check_core_stmt_for[H: CheckHost](
 		&& shape.len() == 0
 		&& lent_parts.len() == 0
 		&& check_core_stmt_a_lending_walk(state, iter)
+	// So is each name a nested head takes out of a lent part.
+	let nested_lent = if shape.len() > 0 { lent_parts.clone() } else { [] }
 	let mut frame: Vec[CheckLocal] = []
 	let mut at = 0
 	for b in bindings {
@@ -5146,7 +5176,8 @@ fn check_core_stmt_for[H: CheckHost](
 		// below, and `one(k)` wants the number. So is a number a `@stream`
 		// entry over an `io::Stream` hands (#4280): the engine's `each` lends
 		// it as `&i64`, as over a `String`, and `v < 2` wants the value.
-		let copied = (lent || read || lent_by_a_call || parts_of_a_lent_item)
+		let of_a_lent_part = parts_of_a_lent_item || (nested_lent.get(at - 1) ?? false)
+		let copied = (lent || read || lent_by_a_call || of_a_lent_part)
 			&& !mut_view
 			&& name != "_"
 			&& a_copy_by_value(element)
@@ -5169,7 +5200,7 @@ fn check_core_stmt_for[H: CheckHost](
 		// So is an item a `@stream` entry over an `io::Stream` hands whose
 		// type copies: the engine's `each` lends `&Line`, and a `match` on it
 		// binds the numbers of its variants by value, as over a `String`.
-		let declared_copy = (lent || read || parts_of_a_lent_item)
+		let declared_copy = (lent || read || of_a_lent_part)
 			&& !mut_view
 			&& name != "_"
 			&& !copied
@@ -5235,7 +5266,9 @@ fn check_core_stmt_for[H: CheckHost](
 		// (`enumerate`'s `(i64, ref String)`).
 		if !lent
 			&& name != "_"
-			&& (state.flow.lent_walks.contains(id_of(iter) as i64) || element.is_a_view())
+			&& (state.flow.lent_walks.contains(id_of(iter) as i64)
+					|| element.is_a_view()
+					|| (nested_lent.get(at - 1) ?? false))
 			&& check_owned_text(bound) {
 			state.flow.lent_text_params.insert(id)
 		}
@@ -11217,7 +11250,12 @@ fn check_core_scalar_bound(
 						bound += 1
 					}
 				}
-				bound = bound.wrapping_add(check_core_scalar_in(state, world, body, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_in(
+					state,
+					world,
+					body,
+					name,
+				) ?? return null)
 				return bound
 			},
 			else => {},
@@ -11245,7 +11283,12 @@ fn check_core_scalar_in(
 				}
 			},
 			Expr::Block(inner, _) => {
-				bound = bound.wrapping_add(check_core_scalar_lets(state, world, inner, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_lets(
+					state,
+					world,
+					inner,
+					name,
+				) ?? return null)
 			},
 			Expr::If { then_branch, else_branch, .. } => {
 				let then = check_core_scalar_lets(state, world, then_branch, name) ?? return null
@@ -11306,10 +11349,20 @@ fn check_core_scalar_lets(
 						else => return null,
 					}
 				}
-				bound = bound.wrapping_add(check_core_scalar_lets(state, world, body, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_lets(
+					state,
+					world,
+					body,
+					name,
+				) ?? return null)
 			},
 			Stmt::While { body, .. } => {
-				bound = bound.wrapping_add(check_core_scalar_lets(state, world, body, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_lets(
+					state,
+					world,
+					body,
+					name,
+				) ?? return null)
 			},
 			else => {},
 		}
