@@ -10,6 +10,27 @@ pub(crate) fn emit_arg_pointer_code(found: Option<&EmitPointer>) -> i64 {
     }
 }
 
+pub(crate) fn emit_fitted_call(fit: &FactCodeFit, code: &str, args: &str) -> String {
+    let waits = if fit.awaited { ".await" } else { "" };
+    let call = format!("{}({}){}", code, args, waits);
+    if fit.in_ok { format!("Ok({})", call) } else { call }
+}
+
+pub(crate) fn emit_fitted_names(fit: &FactCodeFit) -> String {
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for n in 0..fit.arity { names.push_in(format!("__nikaia_a{}", n), nikaia_std::block::place::Block); }
+    nikaia_std::block::Text::from(names.join(", "))
+}
+
+pub(crate) fn emit_fitted_kept(fit: &FactCodeFit, optional: bool, overlaps: bool) -> String {
+    let args = emit_fitted_names(fit);
+    let call = emit_fitted_call(fit, "(*__nikaia_kept)", &args);
+    let body = if fit.pauses { format!("{{ let __nikaia_kept = __nikaia_kept.clone(); std::boxed::Box::pin(async move {{ {} }}) as {}<'_, _> }}", call, emit_boxed_future_in(overlaps)) } else { call };
+    let made = format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| {}))", args, body);
+    if optional { return format!("match __nikaia_kept {{ Some(__nikaia_kept) => Some({}), None => None }}", made); }
+    made
+}
+
 pub(crate) fn emit_arg_opening_of(ty: &Ty) -> String {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); emit_arg_opening_inside(inner) },
@@ -567,7 +588,7 @@ impl EmitState {
         }
         let arg_start = out.buf.as_bytes().len() as i64;
         if ((i) as usize) < part_counts.len() { walk.hull_count = Some(*unsafe { nikaia_std::proven::read(&part_counts, (i) as usize) }); } else { walk.hull_count = None; }
-        let copies = self.facts.kept_fn_copies.contains(&node_key(arg)) && !self.facts.kept_functions.contains_key(&node_key(arg));
+        let copies = self.facts.kept_fn_copies.contains(&node_key(arg)) && !self.facts.fitted_code.contains_key(&node_key(arg)) && !self.facts.kept_functions.contains_key(&node_key(arg));
         if copies { walk.uncopied = node_key(arg); }
         let scalar = nikaia_std::index::or(self.facts.char_patterns.get(&node_key(arg)), || "");
         if scalar != "" {
@@ -645,7 +666,7 @@ impl EmitState {
             }
         }
         let shares_a_handle = ((i) as usize) < takes_a_handle.len() && *unsafe { nikaia_std::proven::read(&takes_a_handle, (i) as usize) } && emit_arg_names_a_place(arg) && !self.facts.moved_handles.contains(&node);
-        let hands_on_kept = emit_arg_is_variable(arg) && !self.facts.named_fn_values.contains_key(&node) && self.keeps_code_at(&nikaia_std::index::or(match method_callee {
+        let hands_on_kept = emit_arg_is_variable(arg) && !self.facts.named_fn_values.contains_key(&node) && !self.facts.fitted_code.contains_key(&node) && self.keeps_code_at(&nikaia_std::index::or(match method_callee {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(callee.to_string()).into()), i);
@@ -655,7 +676,8 @@ impl EmitState {
         let lent_path = self.facts.lent_args.contains(&node) && emit_arg_made_a_path(&self.facts.nullable_args, node);
         let mut lend = self.a_reflected_read(world, &walk, arg) && self.a_slot_lends(callee, i) || self.facts.lent_args.contains(&node) && !walk.owned_arguments.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
-        let changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
+        let mut changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
+        if changing_code > 0 && self.facts.fitted_run_code.contains_key(&node) { changing_code = 4; }
         if changing_code == 3 { out.push("&mut &*"); } else if changing_code == 4 || changing_code == 6 {
             out.push("&mut ");
             lend = false;
@@ -896,6 +918,30 @@ impl EmitState {
     #[inline(always)]
     pub(crate) fn emit_arg_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arg: &Expr, i: i64, depth: i64, inside: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let node = node_key(arg);
+        let fit: Option<FactCodeFit> = match self.facts.fitted_run_code.get(&node) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if fit.is_some() {
+            let args = emit_fitted_names(fit.as_ref().unwrap());
+            let word = if fit.as_ref().unwrap().pauses { "async " } else { "" };
+            let owned = fit.as_ref().unwrap().kept && (!emit_arg_names_a_place(arg) || fit.as_ref().unwrap().pauses && host.overlaps_user_code());
+            let mut code = EmitOut::empty();
+            walk.uncopied = node;
+            self.emit_expr(world, walk, &mut code, host, arg, depth, inside, scope)?;
+            walk.uncopied = -1;
+            if owned {
+                out.push("{ let __nikaia_kept = (");
+                out.append(&code);
+                out.push(&format!(").clone(); {}move |{}| ", word, args));
+                out.push(&emit_fitted_call(fit.as_ref().unwrap(), "(*__nikaia_kept)", &args));
+                out.push(" }");
+                return Ok(());
+            }
+            let held = if fit.as_ref().unwrap().kept { format!("(*{})", code.buf) } else { nikaia_std::block::Text::from(code.buf.to_string()) };
+            out.push(&format!("{}|{}| {}", word, args, emit_fitted_call(fit.as_ref().unwrap(), &held, &args)));
+            return Ok(());
+        }
         let buffers = walk.buffers_held_at(i);
         if buffers.is_some() {
             let held_buffers: Vec<i64> = nikaia_std::index::or(buffers, || vec![].into());

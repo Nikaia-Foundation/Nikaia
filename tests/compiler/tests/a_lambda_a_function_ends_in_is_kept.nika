@@ -1,4 +1,4 @@
-// Known defect: A lambda or a named function a function ends in, without `return`, ends in NK1343 (#5427)
+// A lambda or a named function a function ends in, without `return`, is kept (#5427)
 //
 // The last value of a body is handed back as a `return`'s is: the caller
 // keeps the code (Part I 5.3).

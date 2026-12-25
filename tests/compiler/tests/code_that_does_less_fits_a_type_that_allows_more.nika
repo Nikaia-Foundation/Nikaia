@@ -1,4 +1,4 @@
-// Known defect: A function value that cannot fail, handed where the type says `throws`, ends in NK1343 (#5427)
+// A function value that cannot fail, handed where the type says `throws`, is accepted (#5427)
 //
 // A function value that cannot fail, or never pauses, fits a type that allows
 // it (ADR-277 D7), wherever it goes: a field, a `let`, an assignment, a

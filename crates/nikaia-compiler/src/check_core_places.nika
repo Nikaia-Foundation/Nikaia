@@ -825,6 +825,12 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		} else if value == null && check_core_places_a_kept_fn(state, field, given) {
 			// **`P { f }` over a kept function value copies it** (#1031).
 			state.facts.kept_fn_fields.insert((id_of(expr) as i64, field.clone()))
+			// And is fitted to the field, as `P { f: f }` is (ADR-277 D7).
+			let shape = check_core_let_lambda_shape(state, field)
+			let fit = check_core_code_fit(given, want, shape, true)
+			if fit != null {
+				state.facts.fitted_code_fields.insert((id_of(expr) as i64, field.clone()), fit)
+			}
 		} else if value == null {
 			state.hands_over_name(world, field, to, span)
 		} else {

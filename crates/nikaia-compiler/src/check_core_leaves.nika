@@ -714,6 +714,160 @@ fn check_core_a_kept_lambda[H: CheckHost](
 	}
 }
 
+/// **How code of type `found` is fitted to a place of type `want`** (ADR-277
+/// D7, #5427); null where the two have one shape below, or one is no code.
+/// `lambda` says what a lambda an untyped `let` bound was lowered as, which
+/// its first use decided, not what its body does.
+fn check_core_code_fit(
+	found: ref Ty,
+	want: ref Ty,
+	lambda: (bool, bool)?,
+	kept: bool,
+) -> FactCodeFit? sync {
+	match want {
+		Ty::Nullable(inner) => {
+			match found {
+				Ty::Nullable(held) => {
+					let fit = check_core_code_fit(held, inner, lambda, kept) ?? return null
+					return fit with { optional: true }
+				},
+				else => { return check_core_code_fit(found, inner, lambda, kept) },
+			}
+		},
+		Ty::Fn { params, is_sync, can_throw, .. } => {
+			let pauses = !is_sync
+			let throws_here = can_throw
+			match found {
+				Ty::Fn { is_sync: never_pauses, can_throw: fails, .. } => {
+					let (awaited, failing) = lambda ?? (!never_pauses, fails)
+					let in_ok = throws_here && !failing
+					// Code that does more than the type allows is refused.
+					if (awaited && !pauses) || (failing && !throws_here) {
+						return null
+					}
+					if !in_ok && awaited == pauses {
+						return null
+					}
+					return FactCodeFit {
+						arity: params.len() as i64,
+						awaited: awaited,
+						pauses: pauses,
+						in_ok: in_ok,
+						optional: false,
+						kept: kept,
+					}
+				},
+				else => { return null },
+			}
+		},
+		else => { return null },
+	}
+}
+
+/// What a lambda an untyped `let` bound to `name` is lowered as (#997,
+/// #1043): whether it pauses, and whether it hands back a `Result`.
+fn check_core_let_lambda_shape(state: ref CheckState, name: String) -> (bool, bool)? sync {
+	let local = state.binding(name) ?? return null
+	let closure = state.facts.let_lambdas.get(local.id) ?? return null
+	let key = node_key(closure)
+	let kept: (bool, bool)? = state.facts.kept_lambdas.get(key)?.clone()
+	return kept
+		?? (state.facts.run_lambdas.contains(key), state.facts.failing_lambdas.contains(key))
+}
+
+/// The same, of a value that names such a lambda.
+fn check_core_lambda_shape_of(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> (bool, bool)? sync {
+	return match value {
+		Expr::Variable(name, _) => check_core_let_lambda_shape(
+			state,
+			world.words.resolve(name).clone(),
+		),
+		else => null,
+	}
+}
+
+/// Whether a type is code, or an option of it.
+fn check_core_is_code(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Fn { .. } => true,
+		Ty::Nullable(inner) => check_core_is_code(inner),
+		else => false,
+	}
+}
+
+/// **Code put where a type allows it more is fitted to that type** (ADR-277
+/// D7, #5427). A lambda and a declared function named there are written in the
+/// type's shape already (`check_core_a_kept_lambda`, asked first); an element
+/// of a list literal, a part of a tuple's and an arm of a choice are each a
+/// value of their own.
+fn check_core_code_fitted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+	value: ref Expr,
+) sync {
+	match (value, found, want) {
+		(
+			Expr::ListLit { items, .. },
+			Ty::Named { args: held, .. },
+			Ty::Named { args: wanted, .. },
+		) => {
+			if wanted.len() > 0 && held.len() > 0 {
+				for item in items {
+					check_core_code_fitted(state, world, held[0], wanted[0], item)
+				}
+			}
+			return
+		},
+		(Expr::Tuple(parts, _), Ty::Tuple(held), Ty::Tuple(wanted)) => {
+			for at in 0..<parts.len() {
+				if at < held.len() && at < wanted.len() {
+					check_core_code_fitted(state, world, held[at], wanted[at], parts[at])
+				}
+			}
+			return
+		},
+		else => {},
+	}
+	// A choice between two types of code has none of its own.
+	if !check_core_is_code(want) || !(found.is_unknown() || check_core_is_code(found)) {
+		return
+	}
+	for leaf in state.value_leaves(world, value) {
+		match leaf {
+			Expr::Closure { .. } => continue,
+			Expr::LitNull(_) => continue,
+			Expr::Variable(name, _) => {
+				let bound: Ty = state.binding(world.words.resolve(name))?.ty?.clone() ?? continue
+				// A name a test proved is read as what its option holds.
+				let proved = state.facts.narrowed_reads.contains_key(id_of(leaf) as i64)
+				let held: Ty = if proved { check_core_lambda_held(bound) } else { bound }
+				check_core_leaf_fitted(state, world, held, want, leaf)
+			},
+			Expr::Path(_, _) => continue,
+			else => check_core_leaf_fitted(state, world, found, want, leaf),
+		}
+	}
+}
+
+/// One value of code, no choice between several, fitted to its place.
+fn check_core_leaf_fitted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+	value: ref Expr,
+) sync {
+	let shape = check_core_lambda_shape_of(state, world, value)
+	let fit = check_core_code_fit(found, want, shape, true) ?? return
+	state.facts.fitted_code.insert(id_of(value) as i64, fit)
+}
+
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
 /// lambda, once, as a typed `let`'s is: named as a value (`H { f: g }`) or
 /// by a field's shorthand (`H { g }`, #3248). Whether it was code run in
@@ -840,6 +994,7 @@ fn check_core_literal_by_use[H: CheckHost](
 	span: ref Span,
 ) -> Ty? sync {
 	check_core_a_kept_lambda(state, world, host, want, value, span)
+	check_core_code_fitted(state, world, found, want, value)
 	return state.array_literal(world, found, want, value, span)
 		?? state.text_literal(world, want, value, true)
 		?? state.tuple_literal(world, found, want, value)

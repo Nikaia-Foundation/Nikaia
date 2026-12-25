@@ -4223,6 +4223,7 @@ fn check_core_stmt_assign[H: CheckHost](
 	// **An assignment keeps what it is given** (ADR-text-representation-v2 D3, ADR-collections-v4 D38).
 	if op == null {
 		check_core_a_kept_lambda(state, world, host, into, value, span)
+		check_core_code_fitted(state, world, found, into, value)
 	}
 	if op == null {
 		check_pos_assigned(state, world, target, value, span)
@@ -6319,10 +6320,25 @@ fn check_core_stmt[H: CheckHost](
 		Stmt::Expr(expr) => {
 			// **What a function or an action ends in is made of its result's
 			// type** (ADR-152 D4, ADR-377 D3), as a `return` is.
-			if state.flow.tail_value == id_of(expr) as i64 {
-				state.flow.lambda_expected = check_simd_wanted(world, expr, state.expected)
+			if state.flow.tail_value != id_of(expr) as i64 {
+				return check_core_expr(state, world, host, expr, span)
 			}
-			check_core_expr(state, world, host, expr, span)
+			let wanted: Ty = state.expected?.clone() ?? Ty::Unknown
+			let code = check_core_is_code(wanted)
+			state.flow.lambda_expected = if code && check_core_stmt_expects_a_lambda(expr) {
+				wanted.clone()
+			} else {
+				check_simd_wanted(world, expr, state.expected)
+			}
+			let found = check_core_expr(state, world, host, expr, span)
+			// **Code a function ends in is kept by its caller**, as code a
+			// `return` hands back is (Part I 5.3, #5427).
+			if code {
+				state.flow.lambda_expected = null
+				check_core_a_kept_lambda(state, world, host, wanted, expr, span)
+				check_core_code_fitted(state, world, found, wanted, expr)
+			}
+			found
 		},
 		Stmt::Emit(value) => check_core_stmt_emit(state, world, host, value, span),
 	}

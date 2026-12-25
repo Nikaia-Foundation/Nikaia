@@ -68,6 +68,21 @@ impl EmitState {
 			self.emit_run_view(world, walk, out, host, node, run, depth, flow, scope)
 			return
 		}
+		// **Code that does less than its place's type allows** (ADR-277 D7,
+		// #5427) is a kept closure of that type's shape around the value.
+		let fit: FactCodeFit? = self.facts.fitted_code.get(at)?.clone()
+		if fit != null && walk.fitting != at {
+			let around = walk.fitting
+			walk.fitting = at
+			out.push("{ let __nikaia_kept = ")
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			walk.fitting = around
+			let optional = fit.optional
+				|| self.facts.wrapped.contains_key(at)
+				|| self.facts.some_tails.contains(at)
+			out.push(f"; {emit_fitted_kept(fit, optional, host.overlaps_user_code())} }}")
+			return
+		}
 		// **A weighed condition** (ADR-370 D3): `c`, with the side it is
 		// said not to take calling std's empty cold function
 		// `nikaia_std::runtime::cold_path`, which is how a stable toolchain

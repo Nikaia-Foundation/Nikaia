@@ -1463,6 +1463,15 @@ impl EmitState {
 							)) {
 								put = f"{written}.clone()"
 							}
+						// **And one that does less than the field's type allows
+						// is fitted to it** (ADR-277 D7, #5427).
+						let fit: FactCodeFit? = self.facts.fitted_code_fields.get((
+							node_key(node),
+							emit_text(world, field.name),
+						))?.clone()
+						if fit != null {
+							put = f"{{ let __nikaia_kept = {put}; {emit_fitted_kept(fit, fit.optional, host.overlaps_user_code())} }}"
+						}
 						// What is around it is what is around a written value: a `T?`
 						// it is wrapped in, a type it is widened to, its box.
 						out.push(f": {before}{put}{after}")

@@ -1,4 +1,4 @@
-// Known defect: A lambda a function ends in that can fail is refused as the function's own failure (#5427)
+// A lambda a function ends in that can fail is refused as a `return`'s is (#5427)
 //
 // The last value of a body is handed back as a `return`'s is, so the lambda
 // is held against the declared type (ADR-277 D7).

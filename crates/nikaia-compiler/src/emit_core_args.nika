@@ -25,6 +25,41 @@ fn emit_arg_pointer_code(found: ref EmitPointer?) -> i64 {
 	}
 }
 
+/// **The call of code being fitted to a type that allows more** (ADR-277 D7,
+/// #5427), awaited where the code pauses, in an `Ok` where the type says
+/// `throws` and the code cannot fail.
+fn emit_fitted_call(fit: ref FactCodeFit, code: String, args: String) -> String {
+	let waits = if fit.awaited { ".await" } else { "" }
+	let call = f"{code}({args}){waits}"
+	return if fit.in_ok { f"Ok({call})" } else { call }
+}
+
+/// The parameters of a closure around such code: `__nikaia_a0, __nikaia_a1`.
+fn emit_fitted_names(fit: ref FactCodeFit) -> String {
+	let mut names: Vec[String] = []
+	for n in 0..<fit.arity {
+		names.push(f"__nikaia_a{n}")
+	}
+	return names.join(", ")
+}
+
+/// **The kept closure of the shape a place asks for, around kept code that
+/// does less** (ADR-277 D7, D11, #5427), which stands in `__nikaia_kept`.
+fn emit_fitted_kept(fit: ref FactCodeFit, optional: bool, overlaps: bool) -> String {
+	let args = emit_fitted_names(fit)
+	let call = emit_fitted_call(fit, "(*__nikaia_kept)", args)
+	let body = if fit.pauses {
+		f"{{ let __nikaia_kept = __nikaia_kept.clone(); std::boxed::Box::pin(async move {{ {call} }}) as {emit_boxed_future_in(overlaps)}<'_, _> }}"
+	} else {
+		call
+	}
+	let made = f"nikaia_std::func::Kept(std::sync::Arc::new(move |{args}| {body}))"
+	if optional {
+		return f"match __nikaia_kept {{ Some(__nikaia_kept) => Some({made}), None => None }}"
+	}
+	return made
+}
+
 /// What a parameter of type `ty` is opened with when a view is lent inside its
 /// option (`ref String?` is an `Option<&str>`): empty where it is not a
 /// nullable view.
@@ -1071,6 +1106,7 @@ impl EmitState {
 		// **A kept function value is copied by the argument, not by its read**
 		// (#1031): only where it is handed over by value.
 		let copies = self.facts.kept_fn_copies.contains(node_key(arg))
+			&& !self.facts.fitted_code.contains_key(node_key(arg))
 			&& !self.facts.kept_functions.contains_key(node_key(arg))
 		if copies {
 			walk.uncopied = node_key(arg)
@@ -1216,6 +1252,7 @@ impl EmitState {
 		// (a second call, a loop, a recursive call).
 		let hands_on_kept = emit_arg_is_variable(arg)
 			&& !self.facts.named_fn_values.contains_key(node)
+			&& !self.facts.fitted_code.contains_key(node)
 			&& self.keeps_code_at(method_callee?.clone() ?? callee.clone(), i)
 		// Part I 2.3: a plain value in a parameter the callee declares nullable.
 		let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node)
@@ -1251,7 +1288,11 @@ impl EmitState {
 		// for code handed to a parameter that changes what it captures
 		// (ADR-views-v5 D17): a lambda or other code lent `&mut`, a parameter of
 		// the same kind lent on, one lowered shared lent as code that is.
-		let changing_code = self.facts.changing_code_args.get(node) ?? 0
+		let mut changing_code = self.facts.changing_code_args.get(node) ?? 0
+		if changing_code > 0 && self.facts.fitted_run_code.contains_key(node) {
+			// Written as a lambda around the code (ADR-277 D7, #5427).
+			changing_code = 4
+		}
 		if changing_code == 3 {
 			out.push("&mut &*")
 		} else if changing_code == 4 || changing_code == 6 {
@@ -1858,6 +1899,33 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let node = node_key(arg)
+		// **Code that does less than the parameter's type allows, run by it**
+		// (ADR-277 D7, #5427): a closure of the type's shape that calls it. A
+		// kept value that pauses is owned by the closure, for the reason a
+		// kept value run at a pausing parameter is below (#2017); so is one
+		// made in the argument, once for all the calls.
+		let fit: FactCodeFit? = self.facts.fitted_run_code.get(node)?.clone()
+		if fit != null {
+			let args = emit_fitted_names(fit)
+			let word = if fit.pauses { "async " } else { "" }
+			let owned = fit.kept
+				&& (!emit_arg_names_a_place(arg) || (fit.pauses && host.overlaps_user_code()))
+			let mut code = EmitOut::empty()
+			walk.uncopied = node
+			self.emit_expr(world, walk, code, host, arg, depth, inside, scope)
+			walk.uncopied = -1
+			if owned {
+				out.push("{ let __nikaia_kept = (")
+				out.append(code)
+				out.push(f").clone(); {word}move |{args}| ")
+				out.push(emit_fitted_call(fit, "(*__nikaia_kept)", args))
+				out.push(" }")
+				return
+			}
+			let held = if fit.kept { f"(*{code.buf})" } else { code.buf.clone() }
+			out.push(f"{word}|{args}| {emit_fitted_call(fit, held, args)}")
+			return
+		}
 		// **Held by the keeps of the buffers it points into** (ADR-tether-v1 D12, D14):
 		// a view of text becomes a `Held`, a struct of views a `Holding`, and
 		// which one is the language below's to pick by the value's type.

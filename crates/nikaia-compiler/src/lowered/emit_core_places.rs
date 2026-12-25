@@ -709,6 +709,11 @@ impl EmitState {
                 if opened != "" { put = format!("({}){}", written, opened); } else if self.facts.lent_fields.contains(&key) { put = format!("&{}", written); }
                 if self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = format!("nikaia_std::bytes::Bytes::from({})", written); }
                 if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), plain)) { put = format!("{}.clone()", written); }
+                let fit: Option<FactCodeFit> = match self.facts.fitted_code_fields.get(&(node_key(node), emit_text(world, field.name))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                if fit.is_some() { put = format!("{{ let __nikaia_kept = {}; {} }}", put, emit_fitted_kept(fit.as_ref().unwrap(), fit.as_ref().unwrap().optional, host.overlaps_user_code())); }
                 out.push(&format!(": {}{}{}", before, put, after));
             }
         }

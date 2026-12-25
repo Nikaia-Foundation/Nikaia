@@ -652,6 +652,16 @@ fn check_core_args_other[H: CheckHost](
 				state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity)
 			}
 		}
+	// **Code that does less than the parameter's type allows, run by it**
+	// (ADR-277 D7, #5427): a kept value, or a parameter handed on.
+	if declared_here && runs && wants_fn && !named {
+		let shape = check_core_lambda_shape_of(state, world, arg)
+		let kept = !check_core_args_a_run_parameter(state, world, arg)
+		let fit = check_core_code_fit(found, expected[at], shape, kept)
+		if fit != null {
+			state.facts.fitted_run_code.insert(id_of(arg) as i64, fit)
+		}
+	}
 	// **A function of this program, named where the callee keeps the value**,
 	// is the closure that calls it, as a lambda handed there is (ADR-277 D11,
 	// #601); a lambda an untyped `let` bound is kept as that `let`'s (#1043).
@@ -662,6 +672,10 @@ fn check_core_args_other[H: CheckHost](
 	// (#1117), as a container keeps it.
 	if found_fn && at < expected.len() as i64 && check_core_args_optional_code(expected[at]) {
 		check_core_a_kept_lambda(state, world, host, expected[at], arg, span)
+	}
+	if at < expected.len() as i64
+		&& (!runs || check_core_args_optional_code(expected[at])) {
+		check_core_code_fitted(state, world, found, expected[at], arg)
 	}
 	return found
 }
@@ -1620,7 +1634,18 @@ fn check_core_list_literal[H: CheckHost](
 	let mut k = 0
 	for item in items {
 		let first = founds.get(k) ?? break
-		let found: Ty = if met_at_null {
+		// **Code that fits the element the list is declared with** is of that
+		// type (ADR-277 D7, #5427): it is fitted to it below.
+		let mut as_declared: Ty? = null
+		if element != null {
+			let wanted: Ty = element?.clone() ?? Ty::Unknown
+			if check_core_is_code(first) && check_steps_fits(state, first, wanted) {
+				as_declared = wanted
+			}
+		}
+		let found: Ty = if as_declared != null {
+			as_declared
+		} else if met_at_null {
 			first.clone()
 		} else {
 			check_core_args_declared_nulls(item, first, declared)
@@ -1720,8 +1745,9 @@ fn check_core_list_literal[H: CheckHost](
 		else => {},
 	}
 	if a_fn {
-		for item in items {
+		for (item, given) in items.iter().zip(walked.iter()) {
 			check_core_a_kept_lambda(state, world, host, agreed, item, span)
+			check_core_code_fitted(state, world, given, agreed, item)
 		}
 	}
 	// **A list refused for its elements has no type to compare** (#728):

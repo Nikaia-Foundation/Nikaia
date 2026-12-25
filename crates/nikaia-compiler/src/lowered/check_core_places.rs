@@ -490,7 +490,12 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     if value.is_none() { check_core_a_kept_shorthand(state, world, host, &want, field, span); }
     if !want.is_a_view() {
         let to = format!("stored in `{}.{}`", name, field);
-        if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) { state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
+        if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) {
+            state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())));
+            let shape = check_core_let_lambda_shape(&state, field);
+            let fit = check_core_code_fit(&given, &want, shape, true);
+            if fit.is_some() { state.facts.fitted_code_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())), fit.unwrap()); }
+        } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
             if *given == a_string_type() && either_field(&world.here, name, field) && state.a_place_of_a_lent_parameter(world, v) { state.facts.lent_reads.insert(node_key(v)); } else { state.hands_over(world, v, &given, &to, span); }
             state.a_box_moved_in(world, name, -1, field, v, &given, &want);

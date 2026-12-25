@@ -522,6 +522,9 @@ pub struct EmitWalk {
 	/// argument decides whether it is copied, so `emit_expr` does not
 	/// clone it again; `-1` for none.
 	pub uncopied: i64,
+	/// The code whose closure of the shape asked for is being written
+	/// (`fitted_code`): inside it, the value itself; `-1` for none.
+	pub fitting: i64,
 	/// **The variant of the enum of states a kept chain is written into**
 	/// (ADR-chain-loop-v2 D7, #2899), by the node of the chain's last
 	/// receiver: the arms of a `match` and the elements of a list literal
@@ -806,6 +809,7 @@ impl EmitWalk {
 			place: emit_seeds_place(),
 			floor: false,
 			uncopied: -1,
+			fitting: -1,
 			path_types: "",
 			async_groups: [],
 			async_pending: [],

@@ -354,8 +354,15 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.facts.kept_args.insert(id_of(arg) as i64);
         if wants_pausing_fn && !found_sync { state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity); }
     }
+    if declared_here && runs && wants_fn && !named {
+        let shape = check_core_lambda_shape_of(&state, world, arg);
+        let kept = !check_core_args_a_run_parameter(&state, world, arg);
+        let fit = check_core_code_fit(&found, (&expected[(at) as usize]), shape, kept);
+        if fit.is_some() { state.facts.fitted_run_code.insert(id_of(arg) as i64, fit.unwrap()); }
+    }
     if wants_fn && found_fn && !runs { check_core_a_kept_lambda(state, world, host, (&expected[(at) as usize]), arg, span); }
     if found_fn && at < expected.len() as i64 && check_core_args_optional_code(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }) { check_core_a_kept_lambda(state, world, host, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg, span); }
+    if at < expected.len() as i64 && (!runs || check_core_args_optional_code(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })) { check_core_code_fitted(state, world, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg); }
     found
 }
 
@@ -857,7 +864,15 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     let mut k: i64 = 0;
     for item in items.iter() {
         let first = match founds.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
-        let found: Ty = if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
+        let mut as_declared: Option<Ty> = None;
+        if element.is_some() {
+            let wanted: Ty = nikaia_std::index::or(match element.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Unknown);
+            if check_core_is_code(&first) && check_steps_fits(state, &first, &wanted) { as_declared = Some(wanted); }
+        }
+        let found: Ty = if as_declared.is_some() { as_declared.unwrap() } else if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         let shape = element_kind(item, &found);
         if shape.is_some() {
@@ -928,7 +943,12 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         Ty::Fn { .. } => { a_fn = true; },
         _ => { },
     }
-    if a_fn { for item in items.iter() { check_core_a_kept_lambda(state, world, host, &agreed, item, span); } }
+    if a_fn {
+        for (item, given) in items.iter().zip(walked.iter()) {
+            check_core_a_kept_lambda(state, world, host, &agreed, item, span);
+            check_core_code_fitted(state, world, given, &agreed, item);
+        }
+    }
     if said { return Ty::Unknown; }
     if agreed.is_unknown() && open_integers { agreed = Ty::OpenInteger; }
     Ty::Named { name: String::from("Vec"), args: vec![agreed], view: false }

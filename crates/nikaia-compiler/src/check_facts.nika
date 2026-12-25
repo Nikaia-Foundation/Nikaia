@@ -9,6 +9,27 @@
 
 use std::collections
 
+/// **Code that does less, put where the type allows more** (ADR-277 D7,
+/// #5427): a value that cannot fail where `throws` stands, one that never
+/// pauses where the type may. The value has the shape of its own type below,
+/// so the lowering puts a closure of the shape asked for around it.
+pub struct FactCodeFit {
+	/// How many parameters the function type has.
+	pub arity: i64,
+	/// The value's own type may pause: its call is awaited.
+	pub awaited: bool,
+	/// The type asked for may pause.
+	pub pauses: bool,
+	/// The type asked for says `throws` and the value cannot fail: what its
+	/// call hands back goes into an `Ok`.
+	pub in_ok: bool,
+	/// The value is a `(fn(..))?`, and what is in it is fitted.
+	pub optional: bool,
+	/// The value is kept code; `false` for a parameter that only runs its
+	/// code, or a lambda run in place.
+	pub kept: bool,
+}
+
 /// How a plain value is put into a nullable slot, a name or a number's slot
 /// (Part I 2.3, ADR-278, ADR-285 D32, ADR-319 D2).
 pub enum FactWrap {
@@ -1208,6 +1229,14 @@ pub struct CheckFacts {
 	/// count of its parameters. The lowering hands over a closure that wraps
 	/// its result in `Ok`.
 	pub infallible_fn_values: collections::BTreeMap[i64, i64],
+	/// **Code that does less, kept as code that may do more** (ADR-277 D7,
+	/// #5427), by the value: a field, a `let`, an assignment, a `return`, an
+	/// element, an argument the callee keeps.
+	pub fitted_code: collections::BTreeMap[i64, FactCodeFit],
+	/// `P { f }` over such a name, by the struct literal and the field.
+	pub fitted_code_fields: collections::BTreeMap[(i64, String), FactCodeFit],
+	/// **And handed to a parameter that only runs it**, by the argument.
+	pub fitted_run_code: collections::BTreeMap[i64, FactCodeFit],
 	/// A declared function whose result is `never`, named where a parameter
 	/// of a function type that asks for a result runs it (ADR-never-v1 D9):
 	/// the argument, the count of its parameters and whether it throws. The
@@ -2118,6 +2147,9 @@ impl CheckFacts {
 			boxed_fn_values: collections::BTreeMap(),
 			spreads: collections::BTreeMap(),
 			infallible_fn_values: collections::BTreeMap(),
+			fitted_code: collections::BTreeMap(),
+			fitted_code_fields: collections::BTreeMap(),
+			fitted_run_code: collections::BTreeMap(),
 			never_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),
 			functions_as_values: collections::BTreeMap(),
