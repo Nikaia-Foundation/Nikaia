@@ -2822,8 +2822,15 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 			host.push_arg(arg)
 		}
 	}
+	// **And its relative relocations packed** (`-z pack-relative-relocs`,
+	// RELR): a static position-independent program relocates itself at its
+	// start, one table entry a pointer (2,431 in a json program, about
+	// 33,000 instructions); packed into bitmaps the loop takes about 7,000
+	// fewer. A static program carries its own loader, so no glibc of the
+	// machine it runs on has to know the format (ADR-static-link-v1 D1).
 	if static_libc {
 		host.push_arg("-Ctarget-feature=+crt-static")
+		host.push_arg("-Clink-arg=-Wl,-z,pack-relative-relocs")
 	}
 	// **`rustc` runs only on Rust it has not compiled before** (ADR-021
 	// D14): a compiler commit that left this crate's Rust as it was finds

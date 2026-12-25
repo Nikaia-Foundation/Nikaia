@@ -1725,7 +1725,10 @@ pub async fn project_drive_wrapper<H: ProjectDriveWrapperHost>(host: &H) -> Resu
         let linking = if static_libc && !flags.is_empty() { as_static_rustc_args(&flags) } else { as_rustc_args(&flags) };
         for arg in linking.iter() { host.push_arg(arg); }
     }
-    if static_libc { host.push_arg("-Ctarget-feature=+crt-static"); }
+    if static_libc {
+        host.push_arg("-Ctarget-feature=+crt-static");
+        host.push_arg("-Clink-arg=-Wl,-z,pack-relative-relocs");
+    }
     let code = match project_drive_rustc_store(host, &rust, &generated).await {
         None => {
             host.trace("rustc ran");
@@ -2102,8 +2105,8 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
     for word in nikaia_std::block::Text::from(listed.replace("\\ ", "\u{1f}")).split(' ') {
         let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(word.replace("\u{1f}", " ")));
         if word.is_empty() || nikaia_std::fs::path::same(&(path), &(store.generated)) { continue; }
-        let __keep_136571 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below((&__keep_136571).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let __keep_137058 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below((&__keep_137058).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let bytes = match fs::read(std::path::Path::new(&(below)), &store.sources).await {
             Ok(value) => value,
             Err(_error) => { return None; },
