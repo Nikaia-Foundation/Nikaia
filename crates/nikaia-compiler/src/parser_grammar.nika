@@ -2021,65 +2021,80 @@ grammar ParserGrammar {
 		}
 		| ".." e:or_expr -> { (true, e) }
 
+	// **Every operator level folds a head and its steps, each step with the
+	// byte its right operand ends at** (#5042): the node the fold builds for it
+	// spans from the chain's start to there, so the inner node of `a + b + c`
+	// is `a + b`, as a postfix step's is (`postfix_expr`).
 	rule or_expr -> Expr = range:span(e:or_expr_bare) -> { pg_at(e, range) }
 
-	rule or_expr_bare -> Expr = head:and_expr tail:or_tail* -> { fold_binary(head, tail) }
+	rule or_expr_bare -> Expr = range:span(head:and_expr tail:or_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule or_tail -> (BinaryOp, Expr, Span) = range:span("||" e:and_expr) -> {
-		(BinaryOp::Or, e, pg_span(range))
+	rule or_tail -> (BinaryOp, Expr, Span, u32) = range:span("||" e:and_expr) -> {
+		(BinaryOp::Or, e, pg_span(range), range.end)
 	}
 
 	rule and_expr -> Expr = range:span(e:and_expr_bare) -> { pg_at(e, range) }
 
-	rule and_expr_bare -> Expr = head:cmp_expr tail:and_tail* -> { fold_binary(head, tail) }
+	rule and_expr_bare -> Expr = range:span(head:cmp_expr tail:and_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule and_tail -> (BinaryOp, Expr, Span) = range:span("&&" e:cmp_expr) -> {
-		(BinaryOp::And, e, pg_span(range))
+	rule and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&&" e:cmp_expr) -> {
+		(BinaryOp::And, e, pg_span(range), range.end)
 	}
 
 	rule cmp_expr -> Expr = range:span(e:cmp_expr_bare) -> { pg_at(e, range) }
 
-	rule cmp_expr_bare -> Expr = head:bit_or_expr tail:cmp_tail? -> { pg_one_binary(head, tail) }
+	rule cmp_expr_bare -> Expr = range:span(head:bit_or_expr tail:cmp_tail?) -> {
+		pg_one_binary(head, range.start, tail)
+	}
 
-	rule cmp_tail -> (BinaryOp, Expr, Span) = range:span(op:cmp_op e:bit_or_expr) -> {
-		(op, e, pg_span(range))
+	rule cmp_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:cmp_op e:bit_or_expr) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	// The bit operators, below the comparisons and above the sums (ADR-285
 	// D10), each one-character operator kept off its two-character neighbour.
 	rule bit_or_expr -> Expr = range:span(e:bit_or_expr_bare) -> { pg_at(e, range) }
 
-	rule bit_or_expr_bare -> Expr = head:bit_xor_expr tail:bit_or_tail
-		* -> { fold_binary(head, tail) }
+	rule bit_or_expr_bare -> Expr = range:span(head:bit_xor_expr tail:bit_or_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule bit_or_tail -> (BinaryOp, Expr, Span) = range:span("|" not("|") not("=") e:bit_xor_expr) -> {
-		(BinaryOp::BitOr, e, pg_span(range))
+	rule bit_or_tail -> (BinaryOp, Expr, Span, u32) = range:span("|" not("|") not("=") e:bit_xor_expr) -> {
+		(BinaryOp::BitOr, e, pg_span(range), range.end)
 	}
 
 	rule bit_xor_expr -> Expr = range:span(e:bit_xor_expr_bare) -> { pg_at(e, range) }
 
-	rule bit_xor_expr_bare -> Expr = head:bit_and_expr tail:bit_xor_tail
-		* -> { fold_binary(head, tail) }
+	rule bit_xor_expr_bare -> Expr = range:span(head:bit_and_expr tail:bit_xor_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule bit_xor_tail -> (BinaryOp, Expr, Span) = range:span("^" not("=") e:bit_and_expr) -> {
-		(BinaryOp::BitXor, e, pg_span(range))
+	rule bit_xor_tail -> (BinaryOp, Expr, Span, u32) = range:span("^" not("=") e:bit_and_expr) -> {
+		(BinaryOp::BitXor, e, pg_span(range), range.end)
 	}
 
 	rule bit_and_expr -> Expr = range:span(e:bit_and_expr_bare) -> { pg_at(e, range) }
 
-	rule bit_and_expr_bare -> Expr = head:shift_expr tail:bit_and_tail
-		* -> { fold_binary(head, tail) }
+	rule bit_and_expr_bare -> Expr = range:span(head:shift_expr tail:bit_and_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule bit_and_tail -> (BinaryOp, Expr, Span) = range:span("&" not("&") not("=") e:shift_expr) -> {
-		(BinaryOp::BitAnd, e, pg_span(range))
+	rule bit_and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&" not("&") not("=") e:shift_expr) -> {
+		(BinaryOp::BitAnd, e, pg_span(range), range.end)
 	}
 
 	rule shift_expr -> Expr = range:span(e:shift_expr_bare) -> { pg_at(e, range) }
 
-	rule shift_expr_bare -> Expr = head:add_expr tail:shift_tail* -> { fold_binary(head, tail) }
+	rule shift_expr_bare -> Expr = range:span(head:add_expr tail:shift_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule shift_tail -> (BinaryOp, Expr, Span) = range:span(op:shift_op e:add_expr) -> {
-		(op, e, pg_span(range))
+	rule shift_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:shift_op e:add_expr) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	rule shift_op -> BinaryOp =
@@ -2096,10 +2111,12 @@ grammar ParserGrammar {
 
 	rule add_expr -> Expr = range:span(e:add_expr_bare) -> { pg_at(e, range) }
 
-	rule add_expr_bare -> Expr = head:mul_expr tail:add_tail* -> { fold_binary(head, tail) }
+	rule add_expr_bare -> Expr = range:span(head:mul_expr tail:add_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule add_tail -> (BinaryOp, Expr, Span) = range:span(op:add_op e:mul_expr) -> {
-		(op, e, pg_span(range))
+	rule add_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:add_op e:mul_expr) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	rule add_op -> BinaryOp =
@@ -2111,17 +2128,21 @@ grammar ParserGrammar {
 
 	rule mul_expr -> Expr = range:span(e:mul_expr_bare) -> { pg_at(e, range) }
 
-	rule mul_expr_bare -> Expr = head:cast_expr tail:mul_tail* -> { fold_binary(head, tail) }
+	rule mul_expr_bare -> Expr = range:span(head:cast_expr tail:mul_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule mul_tail -> (BinaryOp, Expr, Span) = range:span(op:mul_op e:cast_expr) -> {
-		(op, e, pg_span(range))
+	rule mul_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:mul_op e:cast_expr) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	rule cast_expr -> Expr = range:span(e:cast_expr_bare) -> { pg_at(e, range) }
 
-	rule cast_expr_bare -> Expr = head:unary_expr casts:cast_tail* -> { pg_casts(head, casts) }
+	rule cast_expr_bare -> Expr = range:span(head:unary_expr casts:cast_tail*) -> {
+		fold_casts(head, range.start, casts)
+	}
 
-	rule cast_tail -> Type = KW_AS ty:type_ref -> { ty }
+	rule cast_tail -> (Type, u32) = range:span(KW_AS ty:type_ref) -> { (ty, range.end) }
 
 	rule mul_op -> BinaryOp =
 		"*" -> { BinaryOp::Mul }
@@ -2203,7 +2224,9 @@ grammar ParserGrammar {
 
 	// The lambda `closure_expr` reads, after the call instead of inside its
 	// parentheses. `fn: expr` was removed (ADR-277) and gets a sentence.
-	rule trailing_lambda -> Expr =
+	rule trailing_lambda -> Expr = range:span(e:trailing_lambda_bare) -> { pg_at(e, range) }
+
+	rule trailing_lambda_bare -> Expr =
 		KW_FN "(" params:closure_params? ")" body:block -> { lambda(params ?? [], body) }
 		| KW_FN body:block -> {
 			Expr::Closure {
@@ -2388,85 +2411,99 @@ grammar ParserGrammar {
 
 	rule head_or -> Expr = range:span(e:head_or_bare) -> { pg_at(e, range) }
 
-	rule head_or_bare -> Expr = head:head_and tail:head_or_tail* -> { fold_binary(head, tail) }
+	rule head_or_bare -> Expr = range:span(head:head_and tail:head_or_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_or_tail -> (BinaryOp, Expr, Span) = range:span("||" e:head_and) -> {
-		(BinaryOp::Or, e, pg_span(range))
+	rule head_or_tail -> (BinaryOp, Expr, Span, u32) = range:span("||" e:head_and) -> {
+		(BinaryOp::Or, e, pg_span(range), range.end)
 	}
 
 	rule head_and -> Expr = range:span(e:head_and_bare) -> { pg_at(e, range) }
 
-	rule head_and_bare -> Expr = head:head_cmp tail:head_and_tail* -> { fold_binary(head, tail) }
+	rule head_and_bare -> Expr = range:span(head:head_cmp tail:head_and_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_and_tail -> (BinaryOp, Expr, Span) = range:span("&&" e:head_cmp) -> {
-		(BinaryOp::And, e, pg_span(range))
+	rule head_and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&&" e:head_cmp) -> {
+		(BinaryOp::And, e, pg_span(range), range.end)
 	}
 
 	rule head_cmp -> Expr = range:span(e:head_cmp_bare) -> { pg_at(e, range) }
 
-	rule head_cmp_bare -> Expr = head:head_bit_or tail:cmp_head_tail? -> {
-		pg_one_binary(head, tail)
+	rule head_cmp_bare -> Expr = range:span(head:head_bit_or tail:cmp_head_tail?) -> {
+		pg_one_binary(head, range.start, tail)
 	}
 
-	rule cmp_head_tail -> (BinaryOp, Expr, Span) = range:span(op:cmp_op e:head_bit_or) -> {
-		(op, e, pg_span(range))
+	rule cmp_head_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:cmp_op e:head_bit_or) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	rule head_bit_or -> Expr = range:span(e:head_bit_or_bare) -> { pg_at(e, range) }
 
-	rule head_bit_or_bare -> Expr = head:head_bit_xor tail:head_bit_or_tail
-		* -> { fold_binary(head, tail) }
+	rule head_bit_or_bare -> Expr = range:span(head:head_bit_xor tail:head_bit_or_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_bit_or_tail -> (BinaryOp, Expr, Span) = range:span("|" not("|") not("=") e:head_bit_xor) -> {
-		(BinaryOp::BitOr, e, pg_span(range))
+	rule head_bit_or_tail -> (BinaryOp, Expr, Span, u32) = range:span("|" not("|") not("=") e:head_bit_xor) -> {
+		(BinaryOp::BitOr, e, pg_span(range), range.end)
 	}
 
 	rule head_bit_xor -> Expr = range:span(e:head_bit_xor_bare) -> { pg_at(e, range) }
 
-	rule head_bit_xor_bare -> Expr = head:head_bit_and tail:head_bit_xor_tail
-		* -> { fold_binary(head, tail) }
+	rule head_bit_xor_bare -> Expr = range:span(head:head_bit_and tail:head_bit_xor_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_bit_xor_tail -> (BinaryOp, Expr, Span) = range:span("^" not("=") e:head_bit_and) -> {
-		(BinaryOp::BitXor, e, pg_span(range))
+	rule head_bit_xor_tail -> (BinaryOp, Expr, Span, u32) = range:span("^" not("=") e:head_bit_and) -> {
+		(BinaryOp::BitXor, e, pg_span(range), range.end)
 	}
 
 	rule head_bit_and -> Expr = range:span(e:head_bit_and_bare) -> { pg_at(e, range) }
 
-	rule head_bit_and_bare -> Expr = head:head_shift tail:head_bit_and_tail
-		* -> { fold_binary(head, tail) }
+	rule head_bit_and_bare -> Expr = range:span(head:head_shift tail:head_bit_and_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_bit_and_tail -> (BinaryOp, Expr, Span) = range:span("&" not("&") not("=") e:head_shift) -> {
-		(BinaryOp::BitAnd, e, pg_span(range))
+	rule head_bit_and_tail -> (BinaryOp, Expr, Span, u32) = range:span("&" not("&") not("=") e:head_shift) -> {
+		(BinaryOp::BitAnd, e, pg_span(range), range.end)
 	}
 
 	rule head_shift -> Expr = range:span(e:head_shift_bare) -> { pg_at(e, range) }
 
-	rule head_shift_bare -> Expr = head:head_add tail:head_shift_tail
-		* -> { fold_binary(head, tail) }
+	rule head_shift_bare -> Expr = range:span(head:head_add tail:head_shift_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_shift_tail -> (BinaryOp, Expr, Span) = range:span(op:shift_op e:head_add) -> {
-		(op, e, pg_span(range))
+	rule head_shift_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:shift_op e:head_add) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	rule head_add -> Expr = range:span(e:head_add_bare) -> { pg_at(e, range) }
 
-	rule head_add_bare -> Expr = head:head_mul tail:head_add_tail* -> { fold_binary(head, tail) }
+	rule head_add_bare -> Expr = range:span(head:head_mul tail:head_add_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_add_tail -> (BinaryOp, Expr, Span) = range:span(op:add_op e:head_mul) -> {
-		(op, e, pg_span(range))
+	rule head_add_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:add_op e:head_mul) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	rule head_mul -> Expr = range:span(e:head_mul_bare) -> { pg_at(e, range) }
 
-	rule head_mul_bare -> Expr = head:head_cast tail:head_mul_tail* -> { fold_binary(head, tail) }
+	rule head_mul_bare -> Expr = range:span(head:head_cast tail:head_mul_tail*) -> {
+		fold_binary(head, range.start, tail)
+	}
 
-	rule head_mul_tail -> (BinaryOp, Expr, Span) = range:span(op:mul_op e:head_cast) -> {
-		(op, e, pg_span(range))
+	rule head_mul_tail -> (BinaryOp, Expr, Span, u32) = range:span(op:mul_op e:head_cast) -> {
+		(op, e, pg_span(range), range.end)
 	}
 
 	rule head_cast -> Expr = range:span(e:head_cast_bare) -> { pg_at(e, range) }
 
-	rule head_cast_bare -> Expr = head:head_unary casts:cast_tail* -> { pg_casts(head, casts) }
+	rule head_cast_bare -> Expr = range:span(head:head_unary casts:cast_tail*) -> {
+		fold_casts(head, range.start, casts)
+	}
 
 	rule head_unary -> Expr = range:span(e:head_unary_bare) -> { pg_at(e, range) }
 
@@ -2589,17 +2626,8 @@ grammar ParserGrammar {
 		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek(KW_FN) l:trailing_lambda -> {
 			pg_async(l, pg_cons(head, t))
 		}
-		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block -> {
-			pg_async(
-				Expr::Closure {
-					params: [],
-					types: [],
-					mutable: [],
-					body: body,
-					id: node_id::NodeId::parsed(),
-				},
-				pg_cons(head, t),
-			)
+		| KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") l:async_block_task -> {
+			pg_async(l, pg_cons(head, t))
 		}
 		| KW_ASYNC "(" OPT_HANDLE ")" fail("`async(handle)` takes a lambda. Write `async(handle) fn { … }`.") -> {
 			Expr::ListLit { items: [], id: node_id::NodeId::parsed() }
@@ -2620,6 +2648,21 @@ grammar ParserGrammar {
 		| KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda -> {
 			Expr::Async(l, node_id::NodeId::parsed(), null, null, null)
 		}
+
+	// The block of `async(on: s) { … }` as the lambda `fn { … }` would be,
+	// standing where the block does.
+	rule async_block_task -> Expr = range:span(body:block) -> {
+		pg_at(
+			Expr::Closure {
+				params: [],
+				types: [],
+				mutable: [],
+				body: body,
+				id: node_id::NodeId::parsed(),
+			},
+			range,
+		)
+	}
 
 	rule async_named_fn = KW_FN NAME -> { }
 
@@ -3930,19 +3973,11 @@ fn pg_tuple_names(
 	return (names, shape, marks)
 }
 
-fn pg_one_binary(head: Expr, tail: (BinaryOp, Expr, Span)?) -> Expr sync {
+fn pg_one_binary(head: Expr, start: u32, tail: (BinaryOp, Expr, Span, u32)?) -> Expr sync {
 	return match tail {
 		null => head,
-		one => fold_binary(head, [one]),
+		one => fold_binary(head, start, [one]),
 	}
-}
-
-fn pg_casts(head: Expr, casts: Vec[Type]) -> Expr sync {
-	let mut e = head
-	for ty in casts.drain() {
-		e = Expr::Cast { expr: e, ty: ty, id: node_id::NodeId::parsed() }
-	}
-	return e
 }
 
 // `[..<b]` and `[..b]`: the range from `0` (Part I 2.6).

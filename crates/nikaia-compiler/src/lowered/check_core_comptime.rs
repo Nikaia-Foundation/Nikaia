@@ -170,7 +170,7 @@ pub(crate) fn check_core_comptime_other(state: &mut CheckState, world: &CheckWor
         state.a_constant_that_owns_memory(bound, want, computed, "a `comptime`", span);
         return;
     }
-    if check_core_comptime_nullable(want) && narrowed.fits(&check_core_comptime_arrives(want)) { return; }
+    if check_core_comptime_nullable(want) && check_steps_fits(state, narrowed, &check_core_comptime_arrives(want)) { return; }
     state.expect_type(world, narrowed, want, span, "const", &mut |found_text, wanted_text| { format!("This value is `{}`, but the `comptime` declares `{}`.", found_text, wanted_text) });
 }
 
@@ -892,7 +892,7 @@ pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, w
         let mut kept: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut i = from;
         while i < state.findings.len() as i64 {
-            let found = match state.findings.get(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let found = match state.findings.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => break };
             let one: CheckFinding = found.clone();
             if one.code == "NK1127" || one.code == "NK1152" {
                 let mut said = one;
