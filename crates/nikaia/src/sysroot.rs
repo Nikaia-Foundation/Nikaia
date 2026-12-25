@@ -663,8 +663,10 @@ fn read_tools_package(
         let read: Vec<&crate::parser::Parsed> = parsed.iter().collect();
         crate::text_tiers::beside_fields(&read)
     };
+    let mut origins = crate::modules::Origins::default();
     for (at, one) in parsed.iter_mut().enumerate() {
         nikaia_std::node_id::within(ids(paths.len() + at), || {
+            origins.place(one, &paths[at], &texts[at], false);
             crate::text_tiers::refine_with(one, &beside)
         });
     }

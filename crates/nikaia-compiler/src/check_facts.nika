@@ -1183,6 +1183,11 @@ pub struct CheckFacts {
 	/// span where it first is (#3254): one with a precondition is refused
 	/// there (`NK2711`), since a call through the value is not seen.
 	pub functions_as_values: collections::BTreeMap[String, Span],
+	/// **Each name of a function with options that stands as a value**
+	/// (ADR-option-default-v1 D9), with the key of its contract: a function
+	/// type has no options, so the lowering writes the closure that calls it
+	/// with their defaults.
+	pub optioned_functions: collections::BTreeMap[i64, String],
 	/// Of those, the ones whose parameter of function type takes a type
 	/// variable (#2018), with which of its parameters do: the closure the
 	/// lowering writes around the function types them as it wrote them.
@@ -1393,6 +1398,10 @@ pub struct CheckFacts {
 	/// #1498): `id[i64](3)` is lowered as `id(3)`, by the callee's node, so a
 	/// lent type variable is the view its argument is.
 	pub plain_bracket_calls: collections::BTreeSet[i64],
+	/// **The calls `f[T](…)` of a generic function another file of the package
+	/// declares** (Part I 9.1, #4690), by the callee's node: brackets, not an
+	/// index, which the emitter tells for a function of its own file.
+	pub filled_beside: collections::BTreeSet[i64],
 	pub compared_numbers: collections::BTreeSet[(i64, String)],
 	/// **Text ordered against text** (#733), and a lambda's lent item
 	/// compared with text (#688), by the operator's span: both sides are
@@ -1452,6 +1461,9 @@ pub struct CheckFacts {
 	/// wanted** (ADR-387 D1): a `let`, a `return`, a field, a described
 	/// method's argument. Written `*name` below.
 	pub copied_views: collections::BTreeSet[i64],
+	/// Those of them whose type holds no view in any part (#4817): the copy
+	/// reads nothing of what it was made from, so no change ends it.
+	pub copied_apart: collections::BTreeSet[i64],
 	/// **A name that views an `Array[T, N]`, read at an index** (#4097): a
 	/// part of a lent `self` a `match` bound is `&[T; N]` below, so a proven
 	/// read takes it as `&*name`, as a lent parameter's (`a_lent_fixed_array`).
@@ -2074,6 +2086,7 @@ impl CheckFacts {
 			never_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),
 			functions_as_values: collections::BTreeMap(),
+			optioned_functions: collections::BTreeMap(),
 			generic_fn_slots: collections::BTreeMap(),
 			pausing_lambdas: collections::BTreeMap(),
 			fused_maps: collections::BTreeSet(),
@@ -2149,6 +2162,7 @@ impl CheckFacts {
 			lent_text_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),
 			plain_bracket_calls: collections::BTreeSet(),
+			filled_beside: collections::BTreeSet(),
 			compared_numbers: collections::BTreeSet(),
 			ordered_texts: collections::BTreeSet(),
 			text_equalities: collections::BTreeSet(),
@@ -2169,6 +2183,7 @@ impl CheckFacts {
 			view_derefs: collections::BTreeSet(),
 			copied_args: collections::BTreeSet(),
 			copied_views: collections::BTreeSet(),
+			copied_apart: collections::BTreeSet(),
 			lent_fixed_arrays: collections::BTreeSet(),
 			settle_fns: collections::BTreeMap(),
 			weighed: collections::BTreeMap(),

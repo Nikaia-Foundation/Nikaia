@@ -10,15 +10,6 @@ impl CheckState {
     pub(crate) fn a_table_key_that_is_not_text(&mut self, bound: &str, key: &str, span: &Span) { self.findings.push(check_refusal("NK1170", span, format!("`{}` uses `{}` as its keys, but a fixed table's keys are text.", bound, key), vec![String::from("A fixed table looks up text keys. Numbers or `bool`s as keys need a different kind of table, which isn't available yet.")], Some(String::from("Write the keys as text, or use a `collections::HashMap` built while the program runs.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_build_time_index_is_not_there(&mut self, at: &Integer, len: i64, span: &Span) {
-        let help: String = match len {
-            0 => String::from("The array is empty, so there's nothing to read."),
-            _ => format!("The indexes go from 0 to {}.", len - 1),
-        };
-        self.findings.push(check_refusal("NK1165", span, format!("This reads element {}, but there are only {}.", integer_text(at), counted(len, "element")), vec![String::from("This is computed while the program is built, so the read would fail right here.")], Some(help)));
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn a_thrown_value_that_is_not_an_error(&mut self, value: &Expr, thrown: &Ty, span: &Span) {
         let what = match element_kind(value, thrown) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and this throws {}.", what), vec![String::from("An error is a type with an `impl Error` for it, which says what its message is.")], Some(String::from("Declare one, such as `enum Refused { NotFound }` with `impl Error for Refused { fn message(self) -> String { … } }`, and throw a value of it."))));

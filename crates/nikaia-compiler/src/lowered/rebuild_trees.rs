@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_tree_shape(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> Option<String> {
+pub(crate) fn rebuild_tree_shape(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> Option<String> {
     let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return None };
     if body.stmts.len() != 1 || !rebuild_plain_written(result) { return None; }
     let back = match copy_run_handed_back(&unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -41,7 +41,7 @@ pub(crate) fn rebuild_plain_written(ty: &Type) -> bool { !ty.is_view && !ty.is_n
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, tree: &str) -> Option<String> {
+pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -56,7 +56,7 @@ pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, tr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, tree: &str, func: &Expr) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, func: &Expr) -> Vec<i64> {
     match func {
         Expr::Path(segments, _) => rebuild_own_parts_at(view, tree, segments),
         _ => vec![],
@@ -66,7 +66,7 @@ pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, t
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
     let mut parts: Vec<i64> = vec![];
     if path.len() != 2 || view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) != tree { return parts; }
     for item in view.items.iter() {
@@ -707,7 +707,7 @@ pub(crate) fn rebuild_open_boxes<'a>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_owned_subject(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, value: &Expr) -> bool {
+    pub(crate) fn emit_owned_subject(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, value: &Expr) -> bool {
         match value {
             Expr::Variable(name, _) => { let name = *name; walk.owned_param != "" && emit_text(world, name) == walk.owned_param },
             _ => false,
@@ -716,7 +716,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_owned_arm<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arm: &MatchArm, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_owned_arm<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arm: &MatchArm, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let used = match self.facts.tree_arms.get(&node_key(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, true, depth, flow, scope)?;
         for at in 0..nests {

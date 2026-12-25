@@ -1,0 +1,82 @@
+// `inner[T]()` in the body of a function written for each `T: Struct` calls
+// the copy of `inner` for the type the caller's copy is for, as `inner(value)`
+// does (ADR-type-kinds-v1 D9, D11), whichever file of the package declares
+// `inner` (Part I 9.1). It was an internal error, NK1343.
+use std::env
+use std::fs
+use std::process
+
+struct Pair { a: i64, b: String, }
+
+struct Other { z: bool, }
+
+struct Bad { m: String }
+
+impl Error for Bad { fn message(ref self) -> String { return self.m.clone() } }
+
+fn inner[T: Struct]() -> Vec[String] sync {
+	let mut out: Vec[String] = []
+	for f in T::fields { out.push(f"{f.name}") }
+	return out
+}
+
+fn middle[T: Struct](before: String) -> String sync {
+	return f"{before}{inner[T]().join(",")}"
+}
+
+fn outer[T: Struct]() -> String sync {
+	return middle[T]("fields ")
+}
+
+fn no_b[T: Struct]() -> i64 throws {
+	let mut n = 0
+	for f in T::fields {
+		if f.name == "b" { throw Bad { m: "no b" } }
+		n += 1
+	}
+	return n
+}
+
+fn counted[U: Struct]() -> String throws {
+	let n = no_b[U]() catch { -1 }
+	return f"{n} {no_b[U]()}"
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let p = Pair { a: 1, b: "x" }
+	let o = Other { z: true }
+	println(f"{outer[Pair]()} {p.a} {p.b}")
+	println(f"{outer[Other]()} {o.z}")
+	println(counted[Other]())
+	let refused = counted[Pair]() catch { "refused" }
+	println(refused)
+	// The same over three files.
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/app/src"]).run()
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"struct Pair { a: i64, b: String, }\nstruct Other { z: bool, }\nfn main() throws {\n\tlet q = Pair { a: 1, b: \"x\" }\n\tlet r = Other { z: true }\n\tprintln(f\"{outer[Pair]()} {outer[Other]()} {q.a} {q.b} {r.z}\")\n}\n",
+	)
+	fs::write(
+		"app/src/outer.nika",
+		tmp,
+		"fn outer[T: Struct]() -> String sync {\n\treturn f\"<{inner[T]().join(\",\")}>\"\n}\n",
+	)
+	fs::write(
+		"app/src/inner.nika",
+		tmp,
+		"fn inner[T: Struct]() -> Vec[String] sync {\n\tlet mut out: Vec[String] = []\n\tfor f in T::fields { out.push(f\"{f.name}\") }\n\treturn out\n}\n",
+	)
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 { println(out.stderr.replace(at, "TMP")) }
+}

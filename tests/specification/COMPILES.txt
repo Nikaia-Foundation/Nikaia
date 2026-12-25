@@ -63,6 +63,7 @@
 20-nikaia-advance.md #4 compiles
 20-nikaia-advance.md #5 compiles
 20-nikaia-advance.md #7 compiles
+20-nikaia-advance.md #10 compiles
 20-nikaia-advance.md #12 refused
 20-nikaia-advance.md #21 compiles
 20-nikaia-advance.md #26 compiles

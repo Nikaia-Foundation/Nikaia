@@ -928,6 +928,11 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	if state.lends_where_a_function_type_reads(world, value, found, want) {
 		found = want.clone()
 	}
+	// **A number a field's type does not hold** (`NK1116`), as at an argument.
+	if value != null {
+		let given = value ?? return true
+		state.a_field_number_fits(world, given, want, span)
+	}
 	let keeper = f"`{name}` keeps its `{field}` after this line"
 	// **A field keeps a `T?` of its own** (ADR-collections-v4 D26, #4586, #4807): a
 	// map's or a list's read is copied out where `T` copies, else refused.

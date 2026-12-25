@@ -230,7 +230,7 @@ pub fn check_against<'a>(
 /// it each check works them out where it needs them.
 pub struct PackageFacts<'u> {
     /// The package's files, in the order the facts were made in.
-    pub(crate) files: Vec<nikaia_compiler::parsed_view::ParsedView<'u, 'u, 'u, 'u, 'u, 'u, 'u>>,
+    pub(crate) files: Vec<nikaia_compiler::parsed_view::ParsedView<'u, 'u, 'u, 'u, 'u, 'u, 'u, 'u>>,
     pub(crate) results: nikaia_compiler::views::ResultPackage,
     pub(crate) check: nikaia_compiler::check_state::CheckPackage,
     pub(crate) keep: nikaia_compiler::keep::KeepContext,

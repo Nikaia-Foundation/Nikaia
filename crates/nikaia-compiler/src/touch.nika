@@ -250,6 +250,8 @@ fn unit_touches(
 				let doors = lock_doors(args, body, names, holes_of, own)
 				reached_by(
 					seen_in(body, names, unaliased, holes_of, no_root, false),
+					args,
+					body,
 					items,
 					names,
 					own,
@@ -275,6 +277,8 @@ fn unit_touches(
 							let doors = lock_doors(args, body, names, holes_of, own)
 							reached_by(
 								seen_in(body, names, unaliased, holes_of, no_root, false),
+								args,
+								body,
 								items,
 								names,
 								own,
@@ -307,6 +311,8 @@ fn unit_touches(
 						let action = alt.action ?? continue
 						reached_by(
 							seen_in(action, names, unaliased, holes_of, no_root, false),
+							[],
+							action,
 							items,
 							names,
 							own,
@@ -791,9 +797,12 @@ fn rules_into(
 // What the calls the walk met reach: a function of this package is a call, a
 // library's brings its touch set, and a `spawn`, a `dsl` statement and a call
 // of something that is not a name are calls nobody can name. `locks` are the
-// caller's parameters that hold a lock, which a call may hand on.
+// caller's parameters that hold a lock, which a call may hand on. `args` and
+// `body` are what was walked, asked for the code it binds (`a_stop`).
 fn reached_by(
 	seen: ref Vec[Seen],
+	args: ref Vec[FnArg],
+	body: ref Block,
 	items: ref Vec[Spanned[Item]],
 	names: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
@@ -807,6 +816,9 @@ fn reached_by(
 				callee_named(names, name.clone(), own, library, items),
 				literals,
 				bindings,
+				args,
+				body,
+				names,
 				own,
 				library,
 				locks,
@@ -827,6 +839,9 @@ fn reached_call(
 	callee: ref Callee?,
 	literals: ref Vec[String?],
 	bindings: ref Vec[String?],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	names: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	locks: ref collections::BTreeSet[String],
@@ -847,8 +862,12 @@ fn reached_call(
 			locks_handed(library.functions[key], bindings, locks),
 			reach,
 		),
-		Callee::Opaque(_) => {
-			reach.unknown = true
+		Callee::Opaque(name) => {
+			// Asked only while it can still change the answer: `code_of`
+			// walks the body.
+			if !reach.unknown && !a_stop(name, code_of(args, body, names)) {
+				reach.unknown = true
+			}
 		}
 		else => {},
 	}

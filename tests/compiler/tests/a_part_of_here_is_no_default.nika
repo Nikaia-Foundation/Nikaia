@@ -1,0 +1,19 @@
+// Only an option's whole default is the place of the call: a part of one, and
+// a field's default, are refused (ADR-source-place-v1 D3, #4753).
+
+use std::meta
+
+struct Entry {
+    text: String,
+    at: meta::Place = meta::here(),
+}
+
+fn log(text: String; line: i64 = meta::here().line, shown: String = f"{meta::here().line}") -> String {
+    return f"{line} {shown} {text}"
+}
+
+fn main() throws {
+    let entry = Entry { text: "x" }
+    println(entry.text)
+    println(log("x"))
+}

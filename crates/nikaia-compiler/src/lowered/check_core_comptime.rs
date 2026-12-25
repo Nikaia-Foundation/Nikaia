@@ -254,8 +254,9 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let outside = state.flow.inside_a_comptime;
     state.flow.inside_a_comptime = true;
     let walked_from = state.findings.len() as i64;
-    let found = check_core_expr(state, world, host, value, span);
+    let seen = check_core_expr(state, world, host, value, span);
     state.flow.inside_a_comptime = outside;
+    let found = if state.a_view_that_copies(world, &seen) { unviewed_type(&seen) } else { seen };
     for read in check_visit_preorder(value) {
         match read {
             Expr::Variable(read_name, _) => {

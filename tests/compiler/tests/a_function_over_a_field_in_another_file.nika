@@ -1,0 +1,146 @@
+// Known defect: A function over a `meta::Field` declared in another file of the package than the loop that calls it is an internal error, NK1343 (#4690)
+// The files of a package are one namespace (Part I 9.1), so a function that
+// takes a reflected field (Part II 10.3, ADR-grammar-typed-read-v2 D4) is
+// called from a loop over `T::fields` in any of them: the file that declares
+// it writes its copies. Each program below is split over files; it prints
+// what its one-file version prints.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn write(tmp: ref fs::Root, app: String, file: String, text: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{app}/src"]).run()
+	fs::write(f"{app}/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(f"{app}/src/{file}", tmp, text)
+}
+
+fn said(tmp: ref fs::Root, app: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/{app}").run()
+	print(f"{app}: {out.stdout.replace(at, "TMP")}")
+	if out.code != 0 { println(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	// The loop in one file, the function in another.
+	write(
+		tmp,
+		"issue",
+		"main.nika",
+		"use std::meta\n\nstruct Pair { a: i64, b: String, }\n\n\nfn names[T: Struct]() -> Vec[String] sync {\n  let mut out: Vec[String] = []\n  for f in T::fields { out.push(wire(f)) }\n  return out\n}\n\nfn main() throws {\n  let p = Pair { a: 1, b: \"x\" }\n  println(f\"{names[Pair]().join(\",\")} {p.a} {p.b}\")\n}\n",
+	)
+	write(
+		tmp,
+		"issue",
+		"w.nika",
+		"use std::meta\n\nfn wire(f: meta::Field) -> String { return f\"{f.name}_\" }\n",
+	)
+	said(tmp, "issue")
+	// Functions that call each other over three files, the fields of a field's struct, an attribute, the kind, an argument beside the field, and `throws`.
+	write(
+		tmp,
+		"shapes",
+		"b.nika",
+		"struct In { x: i64, y: bool }\nfn down(f: meta::Field) -> String { return f\"{low(f)}v\" }\n",
+	)
+	write(
+		tmp,
+		"shapes",
+		"main.nika",
+		"struct Pair { @Name(\"aa\") a: i64, b: String, c: In }\nfn names[T: Struct]() -> Vec[String] throws {\n\tlet mut out: Vec[String] = []\n\tfor f in T::fields {\n\t\tlet sure = checked(f) catch { \"caught\" }\n\t\tout.push(f\"{up(f)} {inside(f)} {kind_of(f, \"a\")} {sure}\")\n\t}\n\treturn out\n}\nfn main() throws {\n\tlet p = Pair { a: 1, b: \"x\", c: In { x: 2, y: true } }\n\tprintln(f\"{names[Pair]().join(\", \")} {p.a} {p.b} {p.c.x} {p.c.y}\")\n}\n",
+	)
+	write(
+		tmp,
+		"shapes",
+		"w.nika",
+		"@meta::Attribute(field)\npub struct Name { value: String }\nstruct Bad { m: String }\nimpl Error for Bad { fn message(ref self) -> String { return self.m.clone() } }\nfn up(f: meta::Field) -> String { return f\"{down(f)}^\" }\nfn low(f: meta::Field) -> String { return f.attribute(Name)?.value ?? f.name }\nfn inside(f: meta::Field) -> String {\n\tlet mut out = String()\n\tout.push_str(f.name)\n\tmatch f.ty::kind {\n\t\tStruct(s) => { for g in s::fields { out.push_str(f\".{inside(g)}\") } },\n\t\telse => {},\n\t}\n\treturn out\n}\nfn kind_of(f: meta::Field, before: String) -> String {\n\tmatch f.ty::kind {\n\t\tI64 => return f\"{before} number\",\n\t\tText => return f\"{before} text\",\n\t\telse => return f\"{before} other\",\n\t}\n}\nfn checked(f: meta::Field) -> String throws {\n\tif f.name == \"b\" { throw Bad { m: \"no b\" } }\n\treturn f\"{f.name}\"\n}\n",
+	)
+	said(tmp, "shapes")
+	// The function, the loop, a walk that hands its value to the loop, and the call that names the struct, each in a file of its own.
+	write(
+		tmp,
+		"files",
+		"main.nika",
+		"struct Pair { a: i64, b: String, }\nstruct Other { z: bool }\nfn main() throws {\n\tlet p = Pair { a: 1, b: \"x\" }\n\tlet o = Other { z: true }\n\tprintln(f\"{names(p).join(\",\")} {outer(o)} {p.a} {p.b} {o.z}\")\n}\n",
+	)
+	write(
+		tmp,
+		"files",
+		"n.nika",
+		"fn names[T: Struct](v: ref T) -> Vec[String] sync {\n\tlet mut out: Vec[String] = []\n\tfor f in T::fields { out.push(wire(f)) }\n\treturn out\n}\n",
+	)
+	write(
+		tmp,
+		"files",
+		"o.nika",
+		"fn outer[T: Struct](v: ref T) -> String sync { return names(v).join(\"+\") }\n",
+	)
+	write(tmp, "files", "w.nika", "fn wire(f: meta::Field) -> String { return f\"{f.name}_\" }\n")
+	said(tmp, "files")
+	// The kind of a field's type, where the struct and the call are in another file than the loop, and through a second walk.
+	write(
+		tmp,
+		"kinds",
+		"main.nika",
+		"struct In { x: i64 }\nstruct Pair { a: i64, b: String, c: In }\nfn main() throws {\n\tlet p = Pair { a: 1, b: \"x\", c: In { x: 2 } }\n\tprintln(f\"{shown(p).join(\", \")} {p.a} {p.b} {p.c.x}\")\n\tprintln(both(p).join(\", \"))\n}\n",
+	)
+	write(
+		tmp,
+		"kinds",
+		"n.nika",
+		"fn shown[T: Struct](v: ref T) -> Vec[String] sync {\n\tlet mut out: Vec[String] = []\n\tfor f in T::fields {\n\t\tmatch f.ty::kind {\n\t\t\tI64 => out.push(f\"{f.name} number\"),\n\t\t\tText => out.push(f\"{f.name} text\"),\n\t\t\tStruct(s) => { for g in s::fields { out.push(f\"{f.name}.{g.name}\") } },\n\t\t\telse => out.push(f\"{f.name} other\"),\n\t\t}\n\t}\n\treturn out\n}\n",
+	)
+	write(
+		tmp,
+		"kinds",
+		"o.nika",
+		"fn both[T: Struct](v: ref T) -> Vec[String] sync {\n\tlet mut out: Vec[String] = []\n\tfor f in T::fields { out.push(f\"{f.name}\") }\n\tout.extend(shown(v))\n\treturn out\n}\n",
+	)
+	said(tmp, "kinds")
+	// `names[Pair]()` and `made[String](3)` of functions of another file.
+	write(
+		tmp,
+		"brackets",
+		"main.nika",
+		"struct Pair { a: i64, b: String, }\nfn main() throws {\n\tlet p = Pair { a: 1, b: \"x\" }\n\tlet v = made[String](3)\n\tprintln(f\"{names[Pair]().join(\",\")} {v.len()} {p.a} {p.b}\")\n}\n",
+	)
+	write(
+		tmp,
+		"brackets",
+		"n.nika",
+		"fn names[T: Struct]() -> Vec[String] sync {\n\tlet mut out: Vec[String] = []\n\tfor f in T::fields { out.push(f\"{f.name}\") }\n\treturn out\n}\nfn made[T](n: i64) -> Vec[T] { return Vec(capacity: n) }\n",
+	)
+	said(tmp, "brackets")
+	// Called while the program is built.
+	write(
+		tmp,
+		"ctime",
+		"main.nika",
+		"struct Pair { a: i64, b: String, }\nfn names[T: Struct](v: ref T) -> Vec[String] sync {\n  let mut out: Vec[String] = []\n  for f in T::fields { comptime W = wire(f)\n   out.push(W.clone()) }\n  return out\n}\nfn main() throws { let p = Pair { a: 1, b: \"x\" }\n println(f\"{names(p).join(\",\")} {p.a} {p.b}\") }\n",
+	)
+	write(tmp, "ctime", "w.nika", "fn wire(f: meta::Field) -> String { return f\"{f.name}_\" }\n")
+	said(tmp, "ctime")
+	// A grammar's `name:` function in another file than the grammar.
+	write(
+		tmp,
+		"gram3",
+		"j.nika",
+		"use std::meta\npub grammar J {\n\trule WS = \"\" -> { }\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\trule Ch -> i64 = x:any if(x != '\"') -> { 1 }\n\trule Key -> String = \"\\\"\" s:text(Ch*) \"\\\"\" \":\" -> { s }\n\trule Null = \"null\" -> { }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:dec[i64](digit+) -> { d }\n\t\tStruct(_) => v:Object[T] -> { v }\n\t}\n\trule Object[S: Struct] -> S =\n\t\t\"{\" => m:members[S](Key, Value[_], \",\"; name: wire, null: Null) \"}\" -> { m }\n}\n",
+	)
+	write(
+		tmp,
+		"gram3",
+		"main.nika",
+		"struct Point { x: i64, y: i64 = 5, }\nfn main() throws { let p: Point = J::read[Point](\"{\\\"x_\\\":2}\")\n println(f\"{p.x} {p.y}\") }\n",
+	)
+	write(tmp, "gram3", "w.nika", "fn wire(f: meta::Field) -> String? { return f\"{f.name}_\" }\n")
+	said(tmp, "gram3")
+}

@@ -1,12 +1,3 @@
-warning[NK2127]: This task isn't checked against what runs beside it: what `move` touches isn't known.
-   --> tests/poison_update_all_of_a_number_and_a_list_poisons_both.nika:24:10
-    |
- 24 | 	let t = async move(a, b) catch { 0 }
-    |          ^^^^^^^^^^^^^^^^
-    |
-    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
-    = note: What `move`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
-    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
 tests/poison_update_all_of_a_number_and_a_list_poisons_both.nika:7: a task stopped: after the first
 tests/poison_update_all_of_a_number_and_a_list_poisons_both.nika:14: a task stopped: a task panicked while it held this lock, so the value may be half-changed: it is never read again
 tests/poison_update_all_of_a_number_and_a_list_poisons_both.nika:18: a task stopped: a task panicked while it held this lock, so the value may be half-changed: it is never read again

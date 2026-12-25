@@ -440,8 +440,12 @@ fn check_core_comptime_binding[H: CheckHost](
 	let outside = state.flow.inside_a_comptime
 	state.flow.inside_a_comptime = true
 	let walked_from = state.findings.len()
-	let found = check_core_expr(state, world, host, value, span)
+	let seen = check_core_expr(state, world, host, value, span)
 	state.flow.inside_a_comptime = outside
+	// **A view of a value that copies is the value** (ADR-387 D1, #4817):
+	// what the build computed is written down as itself, and the run that
+	// computes it hands back a value of its own.
+	let found = if state.a_view_that_copies(world, seen) { unviewed_type(seen) } else { seen }
 	// **A `comptime` another one reads is used** (#836): the reader is written
 	// below as its folded value, so the language below sees no read and is
 	// told so.

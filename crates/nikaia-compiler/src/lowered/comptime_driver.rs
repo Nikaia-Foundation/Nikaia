@@ -101,6 +101,20 @@ pub(crate) fn cr_std_tree_of(printed: &str) -> Vec<String> {
     names
 }
 
+pub(crate) async fn cr_std_manifests(dir: &std::path::Path, text: &str) -> String {
+    let mut out: String = String::from("");
+    for line in nikaia_std::text::text_lines(&text) {
+        if !line.contains("nikaia-std") { continue; }
+        let (_, after) = match line.split_once("path = \"") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let (named, _) = match after.split_once("\"") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        out.push_str(&match fs::read_to_string(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(named)))), std::path::Path::new(&("Cargo.toml"))), &fs::Root::Anywhere).await {
+            Ok(value) => value,
+            Err(_error) => { String::from("") },
+        });
+    }
+    out
+}
+
 pub(crate) async fn cr_std_tree_key(dir: &std::path::Path, base: &str, triple: &str, locked: bool) -> String {
     let mut text = format!("{} {}\n{}\n", triple, locked, base);
     text.push_str(&match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("Cargo.lock"))), &fs::Root::Anywhere).await {
@@ -119,6 +133,8 @@ pub(crate) async fn cr_std_tree_key(dir: &std::path::Path, base: &str, triple: &
         };
         { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("member {}\n{}", member, read)); };
     }
+    let std_manifests = cr_std_manifests(dir, &text).await;
+    text.push_str(&std_manifests);
     hash::sha256_hex(text.as_bytes())
 }
 

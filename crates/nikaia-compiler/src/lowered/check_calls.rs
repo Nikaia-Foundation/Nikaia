@@ -60,7 +60,7 @@ pub(crate) fn bindings_read_off_impls(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     unmet
 }
 
-pub(crate) fn read_off_callee_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], callee: &CheckCallee, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
+pub(crate) fn read_off_callee_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], callee: &CheckCallee, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
     if !callee.bounded { return; }
     if callee.file < 0 { read_off_callee(world, &world.here, callee, bound, unmet); } else {
         let view = match files.get(nikaia_std::count::of(callee.file)) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -68,7 +68,7 @@ pub(crate) fn read_off_callee_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub fn check_callees(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, CheckCallee> {
+pub fn check_callees(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, CheckCallee> {
     let mut callees: collections::BTreeMap<String, CheckCallee> = collections::BTreeMap::new();
     index_callees(here, -1, &mut callees);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match beside.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -78,7 +78,7 @@ pub fn check_callees(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, beside: &[Pa
     callees
 }
 
-pub fn check_package_callees(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, CheckCallee> {
+pub fn check_package_callees(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, CheckCallee> {
     let mut callees: collections::BTreeMap<String, CheckCallee> = collections::BTreeMap::new();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, view) = __nikaia_item; 
@@ -87,7 +87,7 @@ pub fn check_package_callees(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -
     callees
 }
 
-pub(crate) fn index_callees(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, file: i64, callees: &mut collections::BTreeMap<String, CheckCallee>) {
+pub(crate) fn index_callees(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, file: i64, callees: &mut collections::BTreeMap<String, CheckCallee>) {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, item) = __nikaia_item; 
         match &item.node {
@@ -119,7 +119,7 @@ pub(crate) fn index_callees(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, file:
 
 pub(crate) fn carries_bounds(generics: &[GenericParam]) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |g| { !g.bounds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
-pub(crate) fn read_off_callee(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, callee: &CheckCallee, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
+pub(crate) fn read_off_callee(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &CheckCallee, bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
     let item = match view.items.get(nikaia_std::count::of(callee.item)) { Some(__nikaia_value) => __nikaia_value, None => return };
     match &item.node {
         Item::Fn { generics, .. } => { read_off_bounds(world, view, generics, bound, unmet); },
@@ -134,7 +134,7 @@ pub(crate) fn read_off_callee(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
+pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], bound: &mut collections::BTreeMap<String, Ty>, unmet: &mut Vec<(String, String, String, String)>) {
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
     for g in generics.iter() { parameters.insert(view.text(g.name)); }
     for g in generics.iter() {
@@ -252,7 +252,7 @@ pub(crate) fn impl_fixed_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     Some(out)
 }
 
-pub(crate) fn impl_fixed_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
+pub(crate) fn impl_fixed_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
     for item in view.items.iter() {
         match &item.node {
             Item::Impl { trait_name: written, target, types, generics, .. } => {
@@ -281,7 +281,7 @@ pub(crate) fn impl_fixed_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
     None
 }
 
-pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
+pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {
     for item in view.items.iter() {
         match &item.node {
             Item::Impl { trait_name: written, target, trait_args, generics, .. } => {

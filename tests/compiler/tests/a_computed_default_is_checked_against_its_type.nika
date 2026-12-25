@@ -1,0 +1,34 @@
+// A default that is computed is held to its option's or field's type as a
+// literal one is (ADR-option-default-v1 D7, #4812, #4814).
+
+struct Row {
+	sum: u8 = 2 + 299,
+	fraction: i64 = 1.5 + 1.0,
+	pair: Array[u8, 2] = [1, 300],
+	triple: Array[i64, 3] = [1, 2],
+}
+
+fn word() -> String {
+	return "w"
+}
+
+fn sum(at: u8 = 2 + 299) -> u8 {
+	return at
+}
+
+fn maybe_sum(at: u8? = 2 + 299) -> u8 {
+	return at ?? 0
+}
+
+fn fraction(at: i64 = 1.5 + 1.0) -> i64 {
+	return at
+}
+
+fn called(at: i64 = word()) -> i64 {
+	return at
+}
+
+fn main() throws {
+	let row = Row {}
+	println(f"{sum()} {maybe_sum()} {fraction()} {called()} {row.sum} {row.fraction}")
+}

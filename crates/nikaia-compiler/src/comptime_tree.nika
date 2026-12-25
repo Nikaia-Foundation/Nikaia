@@ -212,9 +212,10 @@ fn comptime_element_of(ty: ref Ty) -> Ty? sync {
 	}
 }
 
-// `fn __nikaia_comptime_turn[T: Struct]() -> Vec[R] sync`: each turn over
-// `T::fields` that stands at the field pushes the value. A list, not a
-// `return` in the turn, so the function needs no end that is never reached.
+// `fn __nikaia_comptime_turn[T: Struct]() -> R sync`: the turn over
+// `T::fields` that stands at the field returns the value, and a `panic` ends
+// the function, which no field the checker hands reaches. For an empty field
+// it is `-> Vec[E]`, and each turn pushes what the function gave for it.
 // `named` is its name: `TURN_MARK`, or one of its own in a batch.
 fn comptime_turn_function(
 	turn: ref ComptimeTurn,
@@ -222,84 +223,68 @@ fn comptime_turn_function(
 	named: String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Item sync {
-	let every = turn.field == ""
-	let mut list = comptime_plain("Vec", intern)
-	if every {
-		list = returns.clone()
-	} else {
-		let mut element = returns.clone()
-		element.is_view = false
-		list.generics = [element]
-	}
-	let kept = intern("__nikaia_turned")
 	let local = intern(turn.local)
 	let t = intern("T")
 	let nowhere: fn(keep Stmt) -> Spanned[Stmt] sync = fn(node) {
 		Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] }
 	}
-	let mut pushed = turn.value.clone()
-	if every {
-		pushed = Expr::Call {
-			func: turn.value.clone(),
-			args: [Expr::Variable(local, fresh_id())],
+	let mut handed = returns.clone()
+	let mut stmts: Vec[Spanned[Stmt]] = []
+	if turn.field == "" {
+		let kept = intern("__nikaia_turned")
+		let push = Expr::MethodCall {
+			receiver: Expr::Variable(kept, fresh_id()),
+			method: intern("push"),
+			types: [],
+			args: [Expr::Call {
+				func: turn.value.clone(),
+				args: [Expr::Variable(local, fresh_id())],
+				config: [],
+				id: fresh_id(),
+			}],
 			config: [],
 			id: fresh_id(),
 		}
-	}
-	let push = Expr::MethodCall {
-		receiver: Expr::Variable(kept, fresh_id()),
-		method: intern("push"),
-		types: [],
-		args: [pushed],
-		config: [],
-		id: fresh_id(),
-	}
-	let at_field = Expr::Binary {
-		op: BinaryOp::Eq,
-		lhs: Expr::Field {
-			base: Expr::Variable(local, fresh_id()),
-			name: intern("name"),
+		stmts.push(nowhere(Stmt::Let {
+			names: [kept],
+			shape: [],
+			mutable: true,
+			mut_names: [],
+			deep: false,
+			ty: returns.clone(),
+			value: Expr::ListLit { items: [], id: fresh_id() },
+		}))
+		stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(push), intern)))
+		stmts.push(nowhere(Stmt::Return(Expr::Variable(kept, fresh_id()))))
+	} else {
+		handed.is_view = false
+		let at_field = Expr::Binary {
+			op: BinaryOp::Eq,
+			lhs: Expr::Field {
+				base: Expr::Variable(local, fresh_id()),
+				name: intern("name"),
+				id: fresh_id(),
+			},
+			rhs: Expr::LitStr { text: turn.field.clone(), id: fresh_id() },
+			span: Span::nowhere(),
+			grouped: false,
 			id: fresh_id(),
-		},
-		rhs: Expr::LitStr { text: turn.field.clone(), id: fresh_id() },
-		span: Span::nowhere(),
-		grouped: false,
-		id: fresh_id(),
+		}
+		let pick = Expr::If {
+			cond: at_field,
+			then_branch: Block { stmts: [nowhere(Stmt::Return(turn.value.clone()))] },
+			else_branch: null,
+			id: fresh_id(),
+		}
+		let missing = Expr::Call {
+			func: Expr::Variable(intern("panic"), fresh_id()),
+			args: [Expr::LitStr { text: "no field of this name", id: fresh_id() }],
+			config: [],
+			id: fresh_id(),
+		}
+		stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(pick), intern)))
+		stmts.push(nowhere(Stmt::Expr(missing)))
 	}
-	let mut pick = Expr::If {
-		cond: at_field,
-		then_branch: Block { stmts: [nowhere(Stmt::Expr(push.clone()))] },
-		else_branch: null,
-		id: fresh_id(),
-	}
-	if every {
-		pick = push
-	}
-	let each = Stmt::For {
-		bindings: [local],
-		shape: [],
-		mutable: false,
-		mut_names: [],
-		iter: Expr::Path([t, intern("fields")], fresh_id()),
-		body: Block { stmts: [nowhere(Stmt::Expr(pick))] },
-		handler: null,
-		caught: null,
-		armed: false,
-	}
-	let start = Stmt::Let {
-		names: [kept],
-		shape: [],
-		mutable: true,
-		mut_names: [],
-		deep: false,
-		ty: list.clone(),
-		value: Expr::ListLit { items: [], id: fresh_id() },
-	}
-	let stmts: Vec[Spanned[Stmt]] = [
-		nowhere(start),
-		nowhere(each),
-		nowhere(Stmt::Return(Expr::Variable(kept, fresh_id()))),
-	]
 	let generics: Vec[GenericParam] = [GenericParam {
 		name: t,
 		bounds: [intern("Struct")],
@@ -313,7 +298,7 @@ fn comptime_turn_function(
 		args: [],
 		config: [],
 		spread: null,
-		ret_type: list,
+		ret_type: handed,
 		body: Block { stmts: stmts },
 		is_sync: true,
 		sync_by: [],
@@ -324,8 +309,29 @@ fn comptime_turn_function(
 	}
 }
 
-// `__nikaia_comptime_turn[On]().remove(0)`: the one value the turn pushed;
-// every turn's list, for an empty field.
+// `for <local> in T::fields { <turn> }`, the loop unrolled per field.
+fn comptime_every_field(
+	local: winnow_grammar::Symbol,
+	t: winnow_grammar::Symbol,
+	turn: Stmt,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Stmt sync {
+	return Stmt::For {
+		bindings: [local],
+		shape: [],
+		mutable: false,
+		mut_names: [],
+		iter: Expr::Path([t, intern("fields")], fresh_id()),
+		body: Block {
+			stmts: [Spanned { node: turn, span: Span::nowhere(), doc: null, attributes: [] }],
+		},
+		handler: null,
+		caught: null,
+		armed: false,
+	}
+}
+
+// `__nikaia_comptime_turn[On]()`: the turn's value, or every turn's list.
 fn comptime_turn_call(
 	turn: ref ComptimeTurn,
 	named: String,
@@ -343,18 +349,7 @@ fn comptime_turn_call(
 		index: on,
 		id: fresh_id(),
 	}
-	let called = Expr::Call { func: instance, args: [], config: [], id: fresh_id() }
-	if turn.field == "" {
-		return called
-	}
-	return Expr::MethodCall {
-		receiver: called,
-		method: intern("remove"),
-		types: [],
-		args: [Expr::LitInt { value: 0, negative: false, id: fresh_id() }],
-		config: [],
-		id: fresh_id(),
-	}
+	return Expr::Call { func: instance, args: [], config: [], id: fresh_id() }
 }
 
 /// **An earlier `comptime` that holds a `std` type's value**, as a `let` at
@@ -2025,8 +2020,15 @@ pub fn comptime_lowered_units[H: ComptimeLowerHost](
 	let mut rust: String = "// Generated: a `comptime`'s program (ADR-321).\n\n"
 	rust.push_str(host.preamble())
 	rust.push('\n')
+	// **The packages' entries are the emitter's too** (#4691), as the
+	// program's own ledger has them: without the declaration of `lib::Name`,
+	// an attribute's text was written `"ex"` where its field owns a text.
+	let mut known = contracts.clone()
+	for (name, own) in packages {
+		absorb_into(known, name, collections::BTreeMap(), own)
+	}
 	for at in beside {
-		let body = host.emit_unit(at, beside, contracts, at == entry, rust.bytes.len()) ?? return null
+		let body = host.emit_unit(at, beside, known, at == entry, rust.bytes.len()) ?? return null
 		rust.push_str(body)
 		rust.push('\n')
 	}
@@ -2631,7 +2633,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 	let others: Vec[i64] = units.iter().filter(fn(u) {
 		host.unit_package(u) != null && host.unit_package(u) != home
 	}).collect()
-	let packages = host.by_package(others)
+	let mut packages = host.by_package(others)
 	for name in packages.keys() {
 		host.trace(f"{name} derived for a build-time run")
 	}
@@ -2674,6 +2676,24 @@ fn comptime_computed[H: ComptimeComputeHost](
 			let callee: String = comptime_forbidden_callee(host, here, value, derived) ?? bound
 			return CheckComputed::Forbidden { callee: callee, because: because }
 		},
+	}
+	// **A trait the run left out is no trait of its program** (#4691): a
+	// package's `use` brings the traits its entries name into Rust's scope,
+	// and one no initialiser reaches is not in the package's module (E0432).
+	for (name, mut own) in packages {
+		let wanted: String? = name.clone()
+		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+		for at in 0..<units.len() {
+			if host.unit_package(units[at]) != wanted || at >= pieces.len() || at >= kept.len() {
+				continue
+			}
+			for (piece, stays) in pieces[at].iter().zip(kept[at].iter()) {
+				if stays {
+					held.extend(piece.names.iter().cloned())
+				}
+			}
+		}
+		own.traits.retain(fn(declared, _) { held.contains(declared) })
 	}
 	let program = match comptime_driven(host, reached, entry, derived, packages, ty) {
 		ComptimeDriven::Program(program) => program,

@@ -154,13 +154,6 @@ fn an_integer_type(ty: String) -> String? {
 	}
 }
 
-fn owned_text(ty: ref Ty) -> bool {
-	return match ty {
-		Ty::Named { name, view, .. } => an_owned_text_name(name, view),
-		else => false,
-	}
-}
-
 fn an_owned_text_name(name: String, view: bool) -> bool {
 	if view {
 		return false
@@ -168,28 +161,80 @@ fn an_owned_text_name(name: String, view: bool) -> bool {
 	return name == "String"
 }
 
+/// **A default an option left out crosses as** (ADR-option-default-v1 D4): a
+/// list lent for a view and built for an owner, text of its own for a
+/// `String`, and `Some` of that where the option is a `T?` (#4813).
+fn option_left_out(default: String, ty: ref Ty) -> String {
+	if a_written_absence(default) {
+		return "None"
+	}
+	return match ty {
+		Ty::Nullable(inner) => f"Some({option_left_out(a_written_present(default), inner)})",
+		Ty::Named { name, view, .. } => {
+			if default.starts_with("[") {
+				let lent = if view { "&" } else { "" }
+				let built = if name == "Array" { "" } else { "vec!" }
+				return f"{lent}{built}{default}"
+			}
+			held_text(default, name, view)
+		},
+		else => default.clone(),
+	}
+}
+
+/// Whether a recorded default is the value absent: `null` is how a
+/// `std.contracts` field writes it, `None` how an own declaration records it
+/// (#3710), and `Option::None` how a computed one is.
+fn a_written_absence(literal: String) -> bool {
+	return literal == "null" || literal == "None" || literal == "Option::None"
+}
+
+/// The value a recorded default of a `T?` holds: a computed one says
+/// `Option::Some(4)`, a written one `4`.
+fn a_written_present(literal: String) -> String {
+	let held = literal.strip_prefix("Option::Some(") ?? return literal.clone()
+	let present = held.strip_suffix(")") ?? return literal.clone()
+	return present.clone()
+}
+
+/// Text written out where a type `name` is asked, a view or not: text of its
+/// own for a `String`, and the path it names for an `fs::Path` (ADR-319 D2).
+fn held_text(literal: String, name: String, view: bool) -> String {
+	if !literal.starts_with("\"") {
+		return literal.clone()
+	}
+	if name == "fs::Path" {
+		return if view {
+			f"std::path::Path::new({literal})"
+		} else {
+			f"std::path::PathBuf::from({literal})"
+		}
+	}
+	if an_owned_text_name(name, view) {
+		return f"String::from({literal})"
+	}
+	return literal.clone()
+}
+
 /// A declared literal as it stands in a `const`/`static` of type `ty`: an
 /// owned `String` is made from it and a nullable holds it in a `Some`.
 fn held_literal(literal: String, ty: ref Ty) -> String {
-	if owned_text(ty) && literal.starts_with("\"") {
-		return f"String::from({literal})"
-	}
 	return match ty {
 		Ty::Nullable(inner) => held_nullable(literal, inner),
+		Ty::Named { name, view, .. } => held_text(literal, name, view),
 		else => literal.clone(),
 	}
 }
 
 fn held_nullable(literal: String, inner: ref Ty) -> String {
-	// `null` is how a `std.contracts` field writes it, `None` how an own
-	// declaration records it (#3710).
-	if literal == "None" || literal == "null" {
+	if a_written_absence(literal) {
 		return "None"
 	}
-	if owned_text(inner) && literal.starts_with("\"") {
-		return f"Some(String::from({literal}))"
+	let present = a_written_present(literal)
+	return match inner {
+		Ty::Named { name, view, .. } => f"Some({held_text(present, name, view)})",
+		else => f"Some({present})",
 	}
-	return f"Some({literal})"
 }
 
 /// A type as plain Rust spells it, `_` where it cannot be said.

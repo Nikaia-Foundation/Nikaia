@@ -11,7 +11,7 @@ pub(crate) struct NamedStepsKnown {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, items: &mut Vec<Spanned<Item>>) {
+pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) {
     let known = named_steps_known(words, &mut *intern, &items);
     if known.functions.is_empty() && known.methods.is_empty() { return; }
     for item in items.iter_mut() {
@@ -20,10 +20,10 @@ pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut 
             Item::Impl { ref mut methods, .. } => {
                 for method in methods.iter_mut() {
                     let at = (*method).span.clone();
-                    named_steps_item(words, &known, &mut (*method).node, &at);
+                    named_steps_item(words, &known, spans, &mut (*method).node, &at);
                 }
             },
-            _ => { named_steps_item(words, &known, &mut (*item).node, &span); },
+            _ => { named_steps_item(words, &known, spans, &mut (*item).node, &span); },
         }
     }
 }
@@ -84,35 +84,35 @@ pub(crate) fn named_steps_step(method: &str) -> Option<(i64, i64)> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_steps_item(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, item: &mut Item, span: &Span) {
+pub(crate) fn named_steps_item(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, item: &mut Item, span: &Span) {
     let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
     match item {
         Item::Fn { args, body, .. } => {
             for arg in args.iter() { bound.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
-            named_steps_block(words, known, &mut bound, &mut *body, span);
+            named_steps_block(words, known, spans, &mut bound, &mut *body, span);
         },
-        Item::Test { body, .. } => { named_steps_block(words, known, &mut bound, &mut *body, span); },
-        Item::Bench { body, .. } => { named_steps_block(words, known, &mut bound, &mut *body, span); },
+        Item::Test { body, .. } => { named_steps_block(words, known, spans, &mut bound, &mut *body, span); },
+        Item::Bench { body, .. } => { named_steps_block(words, known, spans, &mut bound, &mut *body, span); },
         _ => { },
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_block(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, block: &mut Block, span: &Span) {
+pub(crate) fn named_steps_block(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, block: &mut Block, span: &Span) {
     for stmt in block.stmts.iter_mut() {
         let here = (*stmt).span.clone();
-        named_steps_stmt(words, known, bound, &mut (*stmt).node, &here);
+        named_steps_stmt(words, known, spans, bound, &mut (*stmt).node, &here);
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn named_steps_stmt(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, stmt: &mut Stmt, span: &Span) {
+pub(crate) fn named_steps_stmt(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, stmt: &mut Stmt, span: &Span) {
     match stmt {
         Stmt::Let { names, value, .. } => {
-            named_steps_expr(words, known, bound, &mut *value, span);
+            named_steps_expr(words, known, spans, bound, &mut *value, span);
             for name in names.iter() {
                 let name = *name;
                 bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
@@ -120,51 +120,51 @@ pub(crate) fn named_steps_stmt(words: &winnow_grammar::InternerContext, known: &
         },
         Stmt::Comptime { name, value, .. } => {
             let name = *name;
-            named_steps_expr(words, known, bound, &mut *value, span);
+            named_steps_expr(words, known, spans, bound, &mut *value, span);
             bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
         },
         Stmt::Assign { target, value, .. } => {
-            named_steps_expr(words, known, bound, &mut *target, span);
-            named_steps_expr(words, known, bound, &mut *value, span);
+            named_steps_expr(words, known, spans, bound, &mut *target, span);
+            named_steps_expr(words, known, spans, bound, &mut *value, span);
         },
         Stmt::For { bindings, iter, body, .. } => {
-            named_steps_expr(words, known, bound, &mut *iter, span);
+            named_steps_expr(words, known, spans, bound, &mut *iter, span);
             for name in bindings.iter() {
                 let name = *name;
                 bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
             }
-            named_steps_block(words, known, bound, &mut *body, span);
+            named_steps_block(words, known, spans, bound, &mut *body, span);
         },
         Stmt::While { cond, body } => {
-            named_steps_expr(words, known, bound, &mut *cond, span);
-            named_steps_block(words, known, bound, &mut *body, span);
+            named_steps_expr(words, known, spans, bound, &mut *cond, span);
+            named_steps_block(words, known, spans, bound, &mut *body, span);
         },
-        Stmt::Return(value) => { named_steps_maybe(words, known, bound, &mut *value, span); },
-        Stmt::Emit(value) => { named_steps_expr(words, known, bound, &mut *value, span); },
-        Stmt::Expr(value) => { named_steps_expr(words, known, bound, &mut *value, span); },
+        Stmt::Return(value) => { named_steps_maybe(words, known, spans, bound, &mut *value, span); },
+        Stmt::Emit(value) => { named_steps_expr(words, known, spans, bound, &mut *value, span); },
+        Stmt::Expr(value) => { named_steps_expr(words, known, spans, bound, &mut *value, span); },
         _ => { },
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_maybe(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, expr: &mut Option<Expr>, span: &Span) { if expr.is_some() { named_steps_expr(words, known, bound, expr.as_mut().unwrap(), span); } }
+pub(crate) fn named_steps_maybe(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, expr: &mut Option<Expr>, span: &Span) { if expr.is_some() { named_steps_expr(words, known, spans, bound, expr.as_mut().unwrap(), span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_else(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, block: &mut Option<Block>, span: &Span) { if block.is_some() { named_steps_block(words, known, bound, block.as_mut().unwrap(), span); } }
+pub(crate) fn named_steps_else(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, block: &mut Option<Block>, span: &Span) { if block.is_some() { named_steps_block(words, known, spans, bound, block.as_mut().unwrap(), span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_all(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, all: &mut Vec<Expr>, span: &Span) { for each in all.iter_mut() { named_steps_expr(words, known, bound, &mut *each, span); } }
+pub(crate) fn named_steps_all(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, all: &mut Vec<Expr>, span: &Span) { for each in all.iter_mut() { named_steps_expr(words, known, spans, bound, &mut *each, span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_config(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, config: &mut Vec<ConfigArg>, span: &Span) { for option in config.iter_mut() { named_steps_expr(words, known, bound, &mut (*option).value, span); } }
+pub(crate) fn named_steps_config(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, config: &mut Vec<ConfigArg>, span: &Span) { for option in config.iter_mut() { named_steps_expr(words, known, spans, bound, &mut (*option).value, span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_fields(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, fields: &mut Vec<FieldInit>, span: &Span) { for field in fields.iter_mut() { named_steps_maybe(words, known, bound, &mut (*field).value, span); } }
+pub(crate) fn named_steps_fields(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, fields: &mut Vec<FieldInit>, span: &Span) { for field in fields.iter_mut() { named_steps_maybe(words, known, spans, bound, &mut (*field).value, span); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -190,123 +190,123 @@ pub(crate) fn named_steps_pattern(words: &winnow_grammar::InternerContext, bound
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, expr: &mut Expr, span: &Span) {
+pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, expr: &mut Expr, span: &Span) {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            named_steps_expr(words, known, bound, &mut *func, span);
-            named_steps_all(words, known, bound, &mut *args, span);
-            named_steps_config(words, known, bound, &mut *config, span);
+            named_steps_expr(words, known, spans, bound, &mut *func, span);
+            named_steps_all(words, known, spans, bound, &mut *args, span);
+            named_steps_config(words, known, spans, bound, &mut *config, span);
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            named_steps_expr(words, known, bound, &mut *receiver, span);
-            named_steps_all(words, known, bound, &mut *args, span);
-            named_steps_config(words, known, bound, &mut *config, span);
-            named_steps_handed(words, known, &bound, method, &mut *args, span);
+            named_steps_expr(words, known, spans, bound, &mut *receiver, span);
+            named_steps_all(words, known, spans, bound, &mut *args, span);
+            named_steps_config(words, known, spans, bound, &mut *config, span);
+            named_steps_handed(words, known, spans, &bound, method, &mut *args, span);
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            named_steps_expr(words, known, bound, &mut *receiver, span);
-            named_steps_all(words, known, bound, &mut *args, span);
-            named_steps_config(words, known, bound, &mut *config, span);
-            named_steps_handed(words, known, &bound, method, &mut *args, span);
+            named_steps_expr(words, known, spans, bound, &mut *receiver, span);
+            named_steps_all(words, known, spans, bound, &mut *args, span);
+            named_steps_config(words, known, spans, bound, &mut *config, span);
+            named_steps_handed(words, known, spans, &bound, method, &mut *args, span);
         },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            named_steps_expr(words, known, bound, &mut *lhs, span);
-            named_steps_expr(words, known, bound, &mut *rhs, span);
+            named_steps_expr(words, known, spans, bound, &mut *lhs, span);
+            named_steps_expr(words, known, spans, bound, &mut *rhs, span);
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, bound, &mut *inner, span); },
-        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); named_steps_maybe(words, known, bound, &mut *value, span); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); named_steps_expr(words, known, bound, &mut *base, span); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); named_steps_expr(words, known, bound, &mut *base, span); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, spans, bound, &mut *inner, span); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, spans, bound, &mut *inner, span); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, spans, bound, &mut *inner, span); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, spans, bound, &mut *inner, span); },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); named_steps_expr(words, known, spans, bound, &mut *inner, span); },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); named_steps_maybe(words, known, spans, bound, &mut *value, span); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); named_steps_expr(words, known, spans, bound, &mut *base, span); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); named_steps_expr(words, known, spans, bound, &mut *base, span); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-            named_steps_expr(words, known, bound, &mut *base, span);
-            named_steps_expr(words, known, bound, &mut *index, span);
+            named_steps_expr(words, known, spans, bound, &mut *base, span);
+            named_steps_expr(words, known, spans, bound, &mut *index, span);
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
-            named_steps_expr(words, known, bound, &mut *start, span);
-            named_steps_expr(words, known, bound, &mut *end, span);
+            named_steps_expr(words, known, spans, bound, &mut *start, span);
+            named_steps_expr(words, known, spans, bound, &mut *end, span);
         },
-        Expr::Tuple(items, _) => { named_steps_all(words, known, bound, &mut *items, span); },
-        Expr::ListLit { items, .. } => { named_steps_all(words, known, bound, &mut *items, span); },
+        Expr::Tuple(items, _) => { named_steps_all(words, known, spans, bound, &mut *items, span); },
+        Expr::ListLit { items, .. } => { named_steps_all(words, known, spans, bound, &mut *items, span); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
-            named_steps_expr(words, known, bound, &mut *value, span);
-            named_steps_expr(words, known, bound, &mut *count, span);
+            named_steps_expr(words, known, spans, bound, &mut *value, span);
+            named_steps_expr(words, known, spans, bound, &mut *count, span);
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            named_steps_expr(words, known, bound, &mut *value, span);
-            named_steps_expr(words, known, bound, &mut *fallback, span);
+            named_steps_expr(words, known, spans, bound, &mut *value, span);
+            named_steps_expr(words, known, spans, bound, &mut *fallback, span);
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
-            named_steps_expr(words, known, bound, &mut *inner, span);
+            named_steps_expr(words, known, spans, bound, &mut *inner, span);
             bound.insert(String::from("error"));
-            named_steps_block(words, known, bound, &mut *handler, span);
+            named_steps_block(words, known, spans, bound, &mut *handler, span);
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            named_steps_expr(words, known, bound, &mut *cond, span);
-            named_steps_block(words, known, bound, &mut *then_branch, span);
-            named_steps_else(words, known, bound, &mut *else_branch, span);
+            named_steps_expr(words, known, spans, bound, &mut *cond, span);
+            named_steps_block(words, known, spans, bound, &mut *then_branch, span);
+            named_steps_else(words, known, spans, bound, &mut *else_branch, span);
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
-            named_steps_expr(words, known, bound, &mut *value, span);
+            named_steps_expr(words, known, spans, bound, &mut *value, span);
             for arm in arms.iter_mut() {
                 named_steps_pattern(words, bound, &(*arm).pattern);
-                named_steps_maybe(words, known, bound, &mut (*arm).guard, span);
-                named_steps_expr(words, known, bound, &mut (*arm).body, span);
+                named_steps_maybe(words, known, spans, bound, &mut (*arm).guard, span);
+                named_steps_expr(words, known, spans, bound, &mut (*arm).body, span);
             }
         },
-        Expr::StructLit { fields, .. } => { named_steps_fields(words, known, bound, &mut *fields, span); },
+        Expr::StructLit { fields, .. } => { named_steps_fields(words, known, spans, bound, &mut *fields, span); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
-            named_steps_expr(words, known, bound, &mut *base, span);
-            named_steps_fields(words, known, bound, &mut *fields, span);
+            named_steps_expr(words, known, spans, bound, &mut *base, span);
+            named_steps_fields(words, known, spans, bound, &mut *fields, span);
         },
-        Expr::Block(block, _) => { named_steps_block(words, known, bound, &mut *block, span); },
-        Expr::AsyncGroup(block, _, _, _, _) => { named_steps_block(words, known, bound, &mut *block, span); },
-        Expr::Unsafe(block, _) => { named_steps_block(words, known, bound, &mut *block, span); },
+        Expr::Block(block, _) => { named_steps_block(words, known, spans, bound, &mut *block, span); },
+        Expr::AsyncGroup(block, _, _, _, _) => { named_steps_block(words, known, spans, bound, &mut *block, span); },
+        Expr::Unsafe(block, _) => { named_steps_block(words, known, spans, bound, &mut *block, span); },
         Expr::Closure { params, body, .. } => {
             for name in params.iter() {
                 let name = *name;
                 bound.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
             }
-            named_steps_block(words, known, bound, &mut *body, span);
+            named_steps_block(words, known, spans, bound, &mut *body, span);
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); named_steps_expr(words, known, bound, &mut *body, span); },
-        Expr::LitInterpolated { parts, .. } => { for part in parts.iter_mut() { named_steps_part(words, known, bound, &mut *part, span); } },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); named_steps_expr(words, known, spans, bound, &mut *body, span); },
+        Expr::LitInterpolated { parts, .. } => { for part in parts.iter_mut() { named_steps_part(words, known, spans, bound, &mut *part, span); } },
         _ => { },
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_part(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &mut collections::BTreeSet<String>, part: &mut FPart, span: &Span) {
+pub(crate) fn named_steps_part(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &mut collections::BTreeSet<String>, part: &mut FPart, span: &Span) {
     match part {
-        FPart::Hole { expr, .. } => { named_steps_expr(words, known, bound, &mut *expr, span); },
+        FPart::Hole { expr, .. } => { named_steps_expr(words, known, spans, bound, &mut *expr, span); },
         FPart::Text(_) => { },
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_handed(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &collections::BTreeSet<String>, method: winnow_grammar::Symbol, args: &mut Vec<Expr>, span: &Span) {
+pub(crate) fn named_steps_handed(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &collections::BTreeSet<String>, method: winnow_grammar::Symbol, args: &mut Vec<Expr>, span: &Span) {
     let step = words.resolve(method);
     let (at, arity) = match named_steps_step(step) { Some(__nikaia_value) => __nikaia_value, None => return };
     if at >= args.len() as i64 { return; }
     if step == "fold" && named_steps_in_place(words, known, (&args[nikaia_std::index::at(at)])) { return; }
-    let built: Expr = match named_steps_lambda(words, known, bound, (&args[nikaia_std::index::at(at)]), arity, span) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let built: Expr = match named_steps_lambda(words, known, spans, bound, (&args[nikaia_std::index::at(at)]), arity, span) { Some(__nikaia_value) => __nikaia_value, None => return };
     { let __nikaia_stored = built; (args)[nikaia_std::index::at(at)] = __nikaia_stored; }
 }
 
@@ -329,7 +329,7 @@ pub(crate) fn named_steps_in_place(words: &winnow_grammar::InternerContext, know
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_lambda(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, bound: &collections::BTreeSet<String>, value: &Expr, arity: i64, span: &Span) -> Option<Expr> {
+pub(crate) fn named_steps_lambda(words: &winnow_grammar::InternerContext, known: &NamedStepsKnown, spans: &collections::BTreeMap<u32, Span>, bound: &collections::BTreeSet<String>, value: &Expr, arity: i64, span: &Span) -> Option<Expr> {
     let mut params: Vec<winnow_grammar::Symbol> = vec![];
     let mut args: Vec<Expr> = vec![];
     let mut at: i64 = 0;
@@ -366,6 +366,14 @@ pub(crate) fn named_steps_lambda(words: &winnow_grammar::InternerContext, known:
         },
         _ => return None,
     };
-    Some(Expr::Closure { params, types: vec![], mutable: vec![], body: Block { stmts: vec![Spanned::new(Stmt::Expr(call), span.clone())] }, id })
+    let place = named_steps_at(spans, id_of(value), span);
+    Some(Expr::Closure { params, types: vec![], mutable: vec![], body: Block { stmts: vec![Spanned::new(Stmt::Expr(call), place)] }, id })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn named_steps_at(spans: &collections::BTreeMap<u32, Span>, id: u32, span: &Span) -> Span {
+    let found = match spans.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return span.clone() };
+    found.clone()
 }
 

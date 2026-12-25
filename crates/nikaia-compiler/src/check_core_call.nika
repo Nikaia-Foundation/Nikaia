@@ -1851,7 +1851,7 @@ fn check_core_folded_count(
 /// Whether `name`'s constructor in `std`'s ledger takes options, as
 /// `collections::HashMap::new` takes `capacity` (#2114).
 fn check_core_a_constructor_with_options(world: ref CheckWorld, name: String) -> bool sync {
-	let contract = world.library.functions.get(f"{name}::new") ?? return false
+	let contract = ledger_function(world, f"{name}::new") ?? return false
 	let signature = contract.signature ?? return false
 	return signature.config.len() > 0
 }
@@ -2544,6 +2544,9 @@ fn check_core_call_filled[H: CheckHost](
 	if parameters.len() == 0 {
 		return null
 	}
+	if !pathed && !check_program_declares(world, name) {
+		state.facts.filled_beside.insert(id_of(base) as i64)
+	}
 	let mut written: Vec[Expr] = []
 	match index {
 		Expr::Tuple(parts, _) => { written = parts.clone() },
@@ -2583,6 +2586,18 @@ fn check_core_call_filled[H: CheckHost](
 	for parameter in parameters {
 		if parameter == walked && at < filled.len() as i64 && !filled[at].is_unknown() {
 			check_core_instantiate(state, world, name, id_of(base) as i64, filled[at], false)
+		}
+		// **The caller's own type parameter** (ADR-type-kinds-v1 D11), a copy for
+		// each type the caller is copied for.
+		if parameter == walked && at < written.len() as i64 {
+			let own: String = match written[at] {
+				Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+				else => "",
+			}
+			if state.type_parameters.contains_key(own) {
+				let given = Ty::Named { name: own, args: [], view: false }
+				check_core_instantiate(state, world, name, id_of(base) as i64, given, false)
+			}
 		}
 		at += 1
 	}
@@ -2624,17 +2639,32 @@ fn check_core_call_filled[H: CheckHost](
 	return substitute(declared, by_brackets)
 }
 
-/// The type parameters of the function `name` this file declares, in the
-/// order written.
+/// The type parameters of the function `name` this file, or another of the
+/// package (Part I 9.1, #4690), declares, in the order written.
 fn check_core_call_type_parameters(world: ref CheckWorld, name: String) -> Vec[String] sync {
-	let mut found: Vec[String] = []
-	for item in world.here.items {
+	let here = check_core_call_type_parameters_in(world.here, name)
+	if here != null {
+		return here ?? []
+	}
+	for file in world.beside {
+		let found = check_core_call_type_parameters_in(file, name)
+		if found != null {
+			return found ?? []
+		}
+	}
+	return []
+}
+
+/// The same of one file, `null` where it declares no such function.
+fn check_core_call_type_parameters_in(file: ref ParsedView, name: String) -> Vec[String]? {
+	for item in file.items {
 		match item.node {
 			Item::Fn { name: written, generics, .. } => {
 				let called = written ?? continue
-				if world.here.text(called) == name {
+				if file.text(called) == name {
+					let mut found: Vec[String] = []
 					for generic in generics {
-						found.push(world.here.text(generic.name).clone())
+						found.push(file.text(generic.name).clone())
 					}
 					return found
 				}
@@ -2642,7 +2672,7 @@ fn check_core_call_type_parameters(world: ref CheckWorld, name: String) -> Vec[S
 			else => {},
 		}
 	}
-	return found
+	return null
 }
 
 /// **The type parameters a ledger's signature names**, each once, in the

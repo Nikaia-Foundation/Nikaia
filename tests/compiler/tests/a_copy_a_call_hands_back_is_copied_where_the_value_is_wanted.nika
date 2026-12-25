@@ -1,0 +1,101 @@
+// A copy a call hands back is copied where the value is wanted (ADR-387 D1, #4817).
+struct P {
+	a: i64,
+}
+
+struct S {
+	p: P,
+}
+
+enum E {
+	Held(P),
+	Empty,
+}
+
+impl S {
+	fn part(self) -> P {
+		return self.p
+	}
+}
+
+fn same(p: P) -> P {
+	return p
+}
+
+enum Bad {
+	Negative,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "negative"
+	}
+}
+
+fn checked(p: P) -> P throws {
+	if p.a < 0 {
+		throw Bad::Negative
+	}
+	return p
+}
+
+fn a_part(s: S) -> P {
+	return same(s.p)
+}
+
+fn next(p: P) -> P {
+	let k = P { a: p.a + 1 }
+	return same(k)
+}
+
+fn bump(p: P?) -> i64 {
+	let q = p ?? return 0
+	return q.a + 1
+}
+
+/// A list of values takes a copy of a view, a call's or a name's.
+fn lists(v: Vec[P]) -> i64 throws {
+	let r: ref P = v[0]
+	let mut mixed = [same(r), P { a: 2 }]
+	mixed[0].a = 10
+	let named = [P { a: 2 }, r]
+	let declared: Vec[P] = [r]
+	let counted: Array[P, 2] = [same(r), r]
+	let mut maybe: Vec[P?] = [same(r)]
+	maybe.push(r)
+	maybe.push(same(r))
+	println(maybe.len())
+	return mixed[0].a + named[1].a + declared[0].a + counted[0].a + counted[1].a
+}
+
+fn main() throws {
+	let q = P { a: 3 }
+	let s = S { p: same(q) }
+	let one: P = same(q)
+	let two: P? = same(q)
+	let mut three: P = same(q)
+	three.a = 5
+	let mut four = P { a: 1 }
+	four.a = 6
+	println(four.a)
+	four = same(q)
+	println(f"{one.a} {bump(two)} {three.a} {four.a} {q.a}")
+	let mut five = same(q)
+	five.a = 9
+	let listed: Vec[P] = [same(q), one]
+	let mut pushed: Vec[P] = []
+	pushed.push(same(q))
+	pushed.push(s.part())
+	pushed.push(checked(q))
+	println(f"{five.a} {listed.len()} {pushed.len()} {pushed[2].a} {q.a}")
+	let pair: (P, i64) = (same(q), 1)
+	let held = if q.a > 0 { E::Held(same(q)) } else { E::Empty }
+	let seen = match held {
+		E::Held(p) => p.a,
+		E::Empty => 0,
+	}
+	println(f"{pair.0.a} {seen} {a_part(s).a} {next(q).a}")
+	let part: P = s.part()
+	println(part.a)
+	println(lists([P { a: 3 }]))
+}

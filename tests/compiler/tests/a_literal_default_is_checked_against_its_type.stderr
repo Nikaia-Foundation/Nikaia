@@ -1,0 +1,134 @@
+error[NK1166]: `text` holds `i64`, but its default is text.
+  --> tests/a_literal_default_is_checked_against_its_type.nika:9:14
+   |
+ 9 | 	text: i64 = "x",
+   |              ^^^
+   |
+   = help: Give `text` a default that is an `i64`.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:10:14
+    |
+ 10 | 	large: u8 = 300,
+    |              ^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `-1` doesn't fit in a `u8`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:11:14
+    |
+ 11 | 	below: u8 = -1,
+    |              ^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:12:21
+    |
+ 12 | 	maybe_large: u8? = 300,
+    |                     ^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1103]: `nothing` holds `i64`, but its default is `null`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:13:17
+    |
+ 13 | 	nothing: i64 = null,
+    |                 ^^^^
+    |
+    = help: Give `nothing` a default that is an `i64`, or declare it `i64?`.
+error[NK1116]: This number is beyond the range of an `f32`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:14:16
+    |
+ 14 | 	beyond: f32 = 1e39,
+    |                ^^^^
+    |
+    = note: An `f32` holds finite values up to about 3.4e38 either side of zero.
+    = help: Keep it an `f64`, or write a number within the `f32` range.
+error[NK1166]: `at` holds `i64`, but its default is text.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:18:30
+    |
+ 18 | 	fn read(ref self; at: i64 = "x") -> i64
+    |                              ^^^
+    |
+    = help: Give `at` a default that is an `i64`.
+error[NK1166]: `at` holds `String`, but its default is a whole number.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:22:34
+    |
+ 22 | 	fn named(ref self; at: String = 3) -> i64 {
+    |                                  ^
+    |
+    = help: Give `at` a default that is a `String`.
+error[NK1166]: `at` holds `Point`, but its default is `i64`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:27:24
+    |
+ 27 | fn structs(at: Point = 3) -> i64 {
+    |                        ^
+    |
+    = help: Make it a `Point`, or change the declaration to `i64`.
+error[NK1166]: `at` holds `i64`, but its default is text.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:31:19
+    |
+ 31 | fn text(at: i64 = "x") -> i64 {
+    |                   ^^^
+    |
+    = help: Give `at` a default that is an `i64`.
+error[NK1166]: `at` holds `i64`, but its default is a number with a fraction.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:35:23
+    |
+ 35 | fn fraction(at: i64 = 1.5) -> i64 {
+    |                       ^^^
+    |
+    = help: Give `at` a default that is an `i64`.
+error[NK1166]: `at` holds `String`, but its default is a `bool`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:39:23
+    |
+ 39 | fn truth(at: String = true) -> String {
+    |                       ^^^^
+    |
+    = help: Give `at` a default that is a `String`.
+error[NK1166]: `at` holds `f64`, but its default is `i64`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:43:20
+    |
+ 43 | fn whole(at: f64 = 3) -> f64 {
+    |                    ^
+    |
+    = help: Convert it with `as f64`. A number goes into another type on its own only where every value it can hold fits.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:47:19
+    |
+ 47 | fn large(at: u8 = 300) -> u8 {
+    |                   ^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `-1` doesn't fit in a `u8`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:51:19
+    |
+ 51 | fn below(at: u8 = -1) -> u8 {
+    |                   ^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:55:26
+    |
+ 55 | fn maybe_large(at: u8? = 300) -> u8 {
+    |                          ^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1166]: `at` holds `i64`, but its default is text.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:59:26
+    |
+ 59 | fn maybe_text(at: i64? = "x") -> i64 {
+    |                          ^^^
+    |
+    = help: Give `at` a default that is an `i64`.
+error[NK1103]: `at` holds `i64`, but its default is `null`.
+   --> tests/a_literal_default_is_checked_against_its_type.nika:63:22
+    |
+ 63 | fn nothing(at: i64 = null) -> i64 {
+    |                      ^^^^
+    |
+    = help: Give `at` a default that is an `i64`, or declare it `i64?`.
+18 type errors

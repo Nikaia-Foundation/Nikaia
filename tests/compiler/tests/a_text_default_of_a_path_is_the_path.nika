@@ -1,0 +1,18 @@
+// Text stands wherever a path is asked (ADR-319 D2), a default too: of an
+// option, of a view, of a `fs::Path?` and of a field.
+use std::fs
+
+struct Held {
+	at: fs::Path = "a/b",
+	maybe: fs::Path? = "c",
+}
+
+fn shown(at: fs::Path = "d/e", lent: ref fs::Path = "f", maybe: fs::Path? = "g") -> String {
+	return f"{at.display()} {lent.display()} {(maybe ?? "none").display()}"
+}
+
+fn main() throws {
+	let held = Held {}
+	println(shown())
+	println(f"{held.at.display()} {(held.maybe ?? "none").display()}")
+}

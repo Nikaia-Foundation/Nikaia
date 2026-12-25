@@ -3,7 +3,7 @@
 
 pub(crate) const REBUILDS_OWNED: &str = "__owned";
 
-pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) {
+pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) {
     let mut found: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for view in units.iter() { for item in view.items.iter() { rebuilds_of(view, &item.node, &ledger, &mut found); } }
     for (key, parameter) in found.iter() {
@@ -13,7 +13,7 @@ pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, ledger: &Ledger, found: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, ledger: &Ledger, found: &mut collections::BTreeMap<String, String>) {
     match item {
         Item::Fn { name, receiver, generics, args, config, spread, ret_type, body, .. } => {
             let name = *name; let spread = *spread;
@@ -465,7 +465,7 @@ pub(crate) fn rebuilds_around_views(words: &winnow_grammar::InternerContext, stm
 }
 
 impl EmitState {
-    pub(crate) fn emit_owned_version(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
+    pub(crate) fn emit_owned_version(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
         match item {
             Item::Fn { name, receiver, generics, is_public, .. } => {
                 let is_public = *is_public; let name = *name;
@@ -487,7 +487,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_owned_for<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_owned_for<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if walk.owned_param == "" || body.stmts.is_empty() { return Ok(false); }
         let list = match iter {
             Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
@@ -524,7 +524,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_owned_chain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, root: &Expr, steps: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_owned_chain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, root: &Expr, steps: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if walk.owned_param == "" || steps.is_empty() { return Ok(false); }
         let list = match root {
             Expr::MethodCall { receiver, method, args, .. } => {

@@ -1,0 +1,13 @@
+tests/here_is_the_place_it_is_written_at.nika 52:16 function=[main] module=[] package=[compiler_tests]
+tests/here_is_the_place_it_is_written_at.nika 54:59 function=[main] module=[] package=[compiler_tests]
+tests/here_is_the_place_it_is_written_at.nika 16:16 function=[Client::fetch] module=[] package=[compiler_tests]
+tests/here_is_the_place_it_is_written_at.nika 26:16 function=[Client::ask] module=[] package=[compiler_tests]
+tests/here_is_the_place_it_is_written_at.nika 58:58 function=[main] module=[] package=[compiler_tests]
+tests/here_is_the_place_it_is_written_at.nika 8:33 function=[] module=[] package=[compiler_tests]
+10
+place tests/here_is_the_place_it_is_written_at.nika 48:29 function=[shown_place] module=[] package=[compiler_tests] 54
+tests/here_is_the_place_it_is_written_at.nika 42:34 function=[local] module=[] package=[compiler_tests]
+in a hole: 64
+true false 52 2
+2
+tests/here_is_the_place_it_is_written_at.nika tests/here_is_the_place_it_is_written_at.nika 45 true

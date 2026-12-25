@@ -435,6 +435,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		own_methods: own_methods,
 		library_methods: library_methods,
 		weights: units[0].weights,
+		spans: units[0].spans,
+		origin: units[0].origin,
 	}
 	state.here_functions = state.emit_here_functions(world)
 	let mut sums = state.error_sums(world)
@@ -469,6 +471,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		lent_args: lent_args,
 		read_ahead: state.facts.read_ahead,
 		handed_as: state.facts.handed_as,
+		copied: state.facts.copied_apart,
 	}
 	// The give-ups read the state, so they are worked out before it moves.
 	return EmitContractsMade {

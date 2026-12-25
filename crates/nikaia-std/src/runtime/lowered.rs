@@ -512,7 +512,7 @@ pub mod line_breaks {
 }
 pub mod meta {
     #[allow(unused_imports)]
-    pub use super::{Access};
+    pub use super::{Access, Place, Package, text_part};
 }
 pub mod parse_error {
     #[allow(unused_imports)]

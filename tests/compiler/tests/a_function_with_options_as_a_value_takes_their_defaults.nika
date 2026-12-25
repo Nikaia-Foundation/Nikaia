@@ -1,0 +1,123 @@
+// **A function with options, used as a value, takes their defaults**
+// (ADR-option-default-v1 D9, #4816): handed to a parameter, bound by a `let`,
+// chosen by an `if`, kept in a field, a result and a list, handed to `map`; a
+// method named by its path and a constructor are the same.
+struct Neg { by: i64 }
+
+impl Error for Neg {
+	fn message(ref self) -> String {
+		return "negative"
+	}
+}
+
+struct Point { x: i64, y: i64, name: String }
+
+impl Point {
+	pub fn(x: i64; y: i64 = 7) -> Point sync {
+		return Point { x: x, y: y, name: "p" }
+	}
+
+	fn plus(n: i64; by: i64 = 2) -> i64 {
+		return n + by
+	}
+
+	fn sum(ref self, n: i64; by: i64 = 2) -> i64 {
+		return self.x + self.y + n + by
+	}
+}
+
+struct Holder { f: fn(i64) -> i64 }
+
+fn kept(n: i64; by: i64 = 2) -> i64 {
+	return by + n
+}
+
+fn plain(n: i64) -> i64 {
+	return n
+}
+
+fn say(t: String; pre: String = "> ", n: i64? = null, loud: bool = false) -> String {
+	return f"{pre}{t}{n ?? 7}{loud}"
+}
+
+fn positive(n: i64; by: i64 = 2) -> i64 throws {
+	if n < 0 {
+		throw Neg { by: by }
+	}
+	return by + n
+}
+
+fn stop(n: i64; code: i64 = 2) -> never {
+	panic(f"{n} {code}")
+}
+
+fn change(mut xs: Vec[i64]; by: i64 = 2) {
+	xs.push(by)
+}
+
+fn apply(f: fn(i64) -> i64) -> i64 {
+	return f(100)
+}
+
+fn apply_text(f: fn(String) -> String) -> String {
+	return f("a")
+}
+
+fn apply_throws(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(100)
+}
+
+fn apply_point(f: fn(ref Point, i64) -> i64) -> i64 {
+	let p = Point(1000)
+	return f(p, 100)
+}
+
+fn apply_if(f: fn(i64) -> i64, go: bool) -> i64 {
+	return if go { f(100) } else { 1 }
+}
+
+fn apply_change(f: fn(mut Vec[i64])) -> i64 {
+	let mut xs = [1]
+	f(xs)
+	return xs.iter().sum()
+}
+
+fn pick() -> fn(i64) -> i64 {
+	return kept
+}
+
+fn main() throws {
+	println(apply(kept))
+	let f = kept
+	println(f(100))
+	let typed: fn(i64) -> i64 = kept
+	println(typed(100))
+	let chosen = if f(1) == 3 { kept } else { plain }
+	println(chosen(100))
+	let holder = Holder { f: kept }
+	println(holder.f(100))
+	let picked = pick()
+	println(picked(100))
+	let list: Vec[fn(i64) -> i64] = [kept]
+	let first = list[0]
+	println(first(100))
+	println([100].iter().map(kept).sum())
+
+	println(apply_text(say))
+	let s = say
+	println(s("z"))
+	println(apply_throws(positive))
+	println(apply_throws(kept))
+	println(apply_if(stop, false))
+	println(apply_change(change))
+
+	println(apply(Point::plus))
+	println(apply_point(Point::sum))
+	let points = [1].iter().map(Point).collect()
+	println(points[0].y)
+	let make = Point
+	println(make(3).y)
+
+	// Who wants another value writes the lambda.
+	println(apply(fn(n) { kept(n; by: 5) }))
+}

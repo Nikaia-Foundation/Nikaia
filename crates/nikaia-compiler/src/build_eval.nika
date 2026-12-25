@@ -224,14 +224,29 @@ fn bt_expr[H: BtHost](
 		Expr::MethodCall { method, .. } => {
 			throw bt_not_folded(f".{units[state.unit].text(method)}()")
 		},
-		Expr::Call { func, args, config, .. } => bt_call_expr(
-			func,
-			args,
-			config,
-			host,
-			units,
-			state,
-		),
+		Expr::Call { func, args, config, .. } => {
+			// **Where it stands and its package, which the compiler answers**
+			// (ADR-source-place-v1 D1, D4).
+			let unit = units.get(state.unit) ?? throw BtRefusal::Unevaluable
+			match source_asked(unit.words, unit.aliases, expr) {
+				null => {},
+				asked => {
+					if asked == SOURCE_PACKAGE {
+						return source_package(unit.origin)
+					}
+					let span = unit.spans.get(id_of(expr)) ?? throw BtRefusal::Unevaluable
+					return source_place(unit.origin, unit.words, span.start as i64)
+				},
+			}
+			bt_call_expr(
+				func,
+				args,
+				config,
+				host,
+				units,
+				state,
+			)
+		},
 		else => {
 			throw BtRefusal::Unevaluable
 		},
@@ -377,6 +392,9 @@ fn bt_field[H: BtHost](
 			}
 			found?.clone() ?? BuildValue::Bool(false)
 		},
+		// A place's or a package's field (ADR-source-place-v1 D1, D4).
+		BuildValue::Constant { constructor, parts } => source_field(constructor, parts, field)
+			?? throw BtRefusal::Unevaluable,
 		else => {
 			throw BtRefusal::Unevaluable
 		},
@@ -703,8 +721,8 @@ fn bt_declares_variant(file: ref ParsedView, ty: String, variant: String) -> boo
 			Item::Enum { name, variants, .. } => {
 				if file.text(name) == ty
 					&& variants.iter().any(fn(held) { file.text(held.name) == variant }) {
-						return true
-					}
+					return true
+				}
 			},
 			else => {},
 		}

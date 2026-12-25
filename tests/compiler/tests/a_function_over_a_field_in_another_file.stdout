@@ -1,0 +1,15 @@
+issue: a_,b_ 1 x
+exit 0
+shapes: aav^ a a number a, bv^ b a text caught, cv^ c.x.y a other c 1 x 2 true
+exit 0
+files: a_,b_ z_ 1 x true
+exit 0
+kinds: a number, b text, c.x 1 x 2
+a, b, c, a number, b text, c.x
+exit 0
+brackets: a,b 0 1 x
+exit 0
+ctime: a_,b_ 1 x
+exit 0
+gram3: 2 5
+exit 0
