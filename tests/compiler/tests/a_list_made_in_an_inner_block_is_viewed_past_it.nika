@@ -1,4 +1,5 @@
-// Known defect: A list made in an inner block and viewed by a value outside it is an internal compiler error (#5179)
+// A list made in an inner block and viewed by a value outside it lives in the
+// keep of that value's frame (ADR-tether-v1 D9, D10, D23, #5179).
 
 struct Event {
 	names: ref Vec[String],

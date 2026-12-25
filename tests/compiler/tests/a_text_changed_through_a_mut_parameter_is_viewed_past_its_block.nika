@@ -1,0 +1,37 @@
+// Text handed to a `mut` parameter is changed there, so it goes into the
+// keep of its views after the call (ADR-tether-v1 D9, #5179); a method that
+// keeps a view of its argument in its subject keeps the argument's buffer.
+
+struct Word {
+	text: String,
+}
+
+struct Log {
+	all: Vec[Word],
+}
+
+impl Log {
+	fn add(mut self, text: String) {
+		self.all.push(Word { text: text })
+	}
+}
+
+fn grow(mut s: String) {
+	s.push_str("z")
+}
+
+fn main() throws {
+	let mut out: Vec[Word] = []
+	let mut log = Log { all: [] }
+	for i in 0..<3 {
+		let mut s = f"a b{i}"
+		grow(s)
+		for w in s.split(" ") {
+			out.push(Word { text: w })
+		}
+		let t = f" t{i} "
+		log.add(t.trim())
+	}
+	println(out[5].text)
+	println(log.all[1].text)
+}

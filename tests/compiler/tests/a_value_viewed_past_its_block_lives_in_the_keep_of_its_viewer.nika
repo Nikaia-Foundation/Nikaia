@@ -1,0 +1,178 @@
+// A list, a map or a struct the body made is a buffer as text is
+// (ADR-tether-v1 D9, D10, D23, D27, #5179): a view of it kept past its block
+// moves it into the keep of the frame that keeps the view, after its last
+// change. A name given the view for the turn alone borrows it.
+
+use std::collections
+
+struct Event {
+	names: ref Vec[String],
+}
+
+struct Rec {
+	n: String,
+	xs: Vec[i64],
+}
+
+impl Rec {
+	fn show(ref self) throws {
+		println(f"{self.n} {self.xs.len()}")
+	}
+
+	fn grow(mut self) {
+		self.xs.push(1)
+	}
+}
+
+struct Seen {
+	rec: ref Rec,
+}
+
+struct Outer {
+	inner: Seen,
+	k: i64,
+}
+
+struct Table {
+	m: ref collections::BTreeMap[String, i64],
+}
+
+struct Log {
+	all: Vec[Event],
+}
+
+impl Log {
+	fn add(mut self, names: ref Vec[String]) {
+		self.all.push(Event { names: names })
+	}
+}
+
+fn fill(mut names: Vec[String]) {
+	names.push("filled")
+}
+
+fn wrap(names: ref Vec[String]) -> Event {
+	return Event { names: names }
+}
+
+fn first(names: ref Vec[String]) -> String {
+	return names[0]
+}
+
+fn all(n: i64) -> Vec[Event] {
+	let mut out: Vec[Event] = []
+	for i in 0..<n {
+		let mut b: Vec[String] = []
+		b.push(f"all{i}")
+		out.push(Event { names: b })
+	}
+	return out
+}
+
+fn one_more(mut out: Vec[Event]) {
+	let b = [f"more{out.len()}"]
+	out.push(Event { names: b })
+}
+
+fn changed_first() throws {
+	let mut out: Vec[Event] = []
+	for i in 0..<3 {
+		let mut b: Vec[String] = []
+		fill(b)
+		if i > 0 {
+			b.push(f"b{i}")
+		}
+		b.push("last")
+		let last = b.pop() ?? ""
+		b[0] = f"first{i}"
+		let e = Event { names: b }
+		out.push(e)
+		println(f"{b.len()} {last}")
+	}
+	println(out[2].names[0])
+	println(out[2].names[1])
+}
+
+fn parts() throws {
+	let mut out: Vec[Outer] = []
+	let mut names: Vec[Event] = []
+	for i in 0..<2 {
+		let mut r = Rec { n: f"r{i}", xs: [i] }
+		r.grow()
+		out.push(Outer { inner: Seen { rec: r }, k: i })
+		r.show()
+		let recs = [Rec { n: f"s{i}", xs: [] }, Rec { n: f"t{i}", xs: [] }]
+		out.push(Outer { inner: Seen { rec: recs[1] }, k: i })
+		let lists = [[f"x{i}"], [f"y{i}"]]
+		for l in lists {
+			names.push(Event { names: l })
+		}
+	}
+	for o in out {
+		println(f"{o.inner.rec.n} {o.k}")
+	}
+	println(names[1].names[0])
+}
+
+fn callees() throws {
+	let mut out: Vec[Event] = []
+	let mut firsts: Vec[String] = []
+	let mut log = Log { all: [] }
+	let mut tables: Vec[Table] = []
+	for i in 0..<3 {
+		let b = [f"w{i}"]
+		out.push(wrap(b))
+		let c = [f"l{i}"]
+		log.add(c)
+		let d = [f"f{i}"]
+		firsts.push(first(d))
+		let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		m.insert("k", i)
+		tables.push(Table { m: m })
+	}
+	println(out[2].names[0])
+	println(log.all[2].names[0])
+	println(firsts[0])
+	println(tables[2].m["k"] ?? -1)
+}
+
+fn given_again() throws {
+	let mut out: Vec[Event] = []
+	let mut b = ["start"]
+	for i in 0..<3 {
+		out.push(Event { names: b })
+		b = [f"y{i}"]
+	}
+	println(out[0].names[0])
+	println(out[2].names[0])
+	println(b[0])
+}
+
+fn for_the_turn() throws {
+	let a = [f"q{1}"]
+	let mut e = Event { names: a }
+	println(e.names[0])
+	for i in 0..<2 {
+		let b = [f"turn{i}"]
+		e = Event { names: b }
+		println(e.names[0])
+	}
+	if a.len() == 1 {
+		let c = ["kept"]
+		e = Event { names: c }
+	}
+	println(e.names[0])
+}
+
+fn main() throws {
+	println(all(3)[2].names[0])
+	let mut out: Vec[Event] = []
+	one_more(out)
+	one_more(out)
+	println(out[1].names[0])
+	changed_first()
+	parts()
+	callees()
+	given_again()
+	for_the_turn()
+}

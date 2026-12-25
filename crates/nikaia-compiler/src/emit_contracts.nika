@@ -120,6 +120,103 @@ pub trait EmitContractsHost {
 	fn hole_wraps(ref self) -> collections::BTreeMap[i64, Vec[(i64, winnow_grammar::Symbol)]] sync
 }
 
+/// **A value that goes into a keep is made outside** (ADR-tether-v1 D9, D23,
+/// ADR-327 D9, D18, #5179): the keep is the frame's or the caller's and may
+/// end after the loop's turn, or after the task that made the value, so its
+/// memory is neither the turn's region nor the block's. The checker places a
+/// list by where its name stays, and does not see that a view of an element
+/// of it does not; the keep plans do.
+fn emit_contracts_kept_outside(
+	program: ref Program,
+	plans: ref collections::BTreeMap[String, BufferPlan],
+	mut facts: CheckFacts,
+) sync {
+	if facts.placed_in_block.is_empty() {
+		return
+	}
+	let mut kept: collections::BTreeSet[i64] = collections::BTreeSet()
+	for (_, plan) in plans {
+		kept.extend(plan.puts.keys())
+	}
+	let mut made: Vec[i64] = []
+	for item in program.items {
+		match item.node {
+			Item::Fn { body, .. } => emit_contracts_kept_sites(body, kept, facts, made),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => emit_contracts_kept_sites(body, kept, facts, made),
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	let mut grown: Vec[i64] = []
+	for node in facts.grown_in_block {
+		if emit_contracts_kept_name(node, kept, facts) {
+			grown.push(node)
+		}
+	}
+	for node in made {
+		facts.placed_in_block.remove(node)
+		facts.placed_in_turn.remove(node)
+		facts.placed_maps.remove(node)
+		facts.rebuilt_sites.remove(node)
+	}
+	for node in grown {
+		facts.grown_in_block.remove(node)
+		facts.grown_in_turn.remove(node)
+	}
+}
+
+/// The nodes a site of a kept local may be placed by: every expression of the
+/// value its `let` binds, or a later assignment gives it.
+fn emit_contracts_kept_sites(
+	body: ref Block,
+	kept: ref collections::BTreeSet[i64],
+	facts: ref CheckFacts,
+	mut made: Vec[i64],
+) sync {
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			let value = match stmt.node {
+				Stmt::Let { value, .. } => if kept.contains(stmt.span.start as i64) { value } else {
+					continue
+				},
+				Stmt::Assign { target, value, .. } => if emit_contracts_kept_name(
+					node_key(target),
+					kept,
+					facts,
+				) { value } else {
+					continue
+				},
+				else => continue,
+			}
+			for node in visited_in_expr(value) {
+				made.push(node_key(node))
+			}
+		}
+	}
+}
+
+/// Whether the name at `node` is one a kept `let` binds.
+fn emit_contracts_kept_name(
+	node: i64,
+	kept: ref collections::BTreeSet[i64],
+	facts: ref CheckFacts,
+) -> bool sync {
+	let named = facts.declared.get(node) ?? return false
+	return match named {
+		CheckDeclared::Binding(id) => {
+			let (span, _) = facts.bound_at.get(id) ?? return false
+			kept.contains(span.start as i64)
+		},
+		else => false,
+	}
+}
+
 /// **The emitter's state of one file** against contracts that already exist
 /// - a program's rather than a file's. `units` are the file's view and those
 /// of the files `beside` it, in that order; `checked` the facts of a check
@@ -167,7 +264,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// `let s = io::lines()` followed by `for line in s`. ADR-288 for the
 	// method calls: a receiver's type is the type checker's to know, and
 	// there is one type checker (ADR-288).
-	let propagation = match build.leaves_values {
+	let mut propagation = match build.leaves_values {
 		true => host.propagation_leaving_values(own_contracts, own_methods),
 		false => checked ?? host.propagation_against(own_contracts, own_methods),
 	}
@@ -237,6 +334,9 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		.map(fn(plan) {
 			(plan.key.clone(), plan)
 		}).collect()
+	if keep_plans.values().any(fn(plan) { !plan.puts.is_empty() }) {
+		emit_contracts_kept_outside(program, keep_plans, propagation)
+	}
 	let proven_indices: collections::BTreeSet[i64] = propagation.list_indices
 		.iter()
 		.filter(fn(node) {

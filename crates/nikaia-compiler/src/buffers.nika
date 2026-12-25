@@ -267,6 +267,13 @@ struct Local {
 	/// The type its value's form shows where none is written: `Vec` for
 	/// `let xs = [" x", "y "]` (#3257).
 	shape: String?,
+	/// It holds a value of its own that is no text: a list, a map, a struct
+	/// (#5179). A view of it kept past its scope puts it in a keep whole.
+	own: bool,
+	/// Its type is known to hold no view, whatever is read out of it.
+	whole: bool,
+	/// The `let`s of such values it is a view of: `let r = rows[0]`.
+	roots: collections::BTreeSet[i64],
 }
 
 // A buffer made in the body and the blocks it was made inside.
@@ -343,6 +350,9 @@ struct BufferWalk {
 	last_seen: collections::BTreeMap[String, Local],
 	/// A `let` of a struct of its own a call handed back, and its type.
 	holders: collections::BTreeMap[i64, String],
+	/// The `let`s of the other values of their own that are no text (#5179),
+	/// each by whether its type is known to hold no view.
+	owned_lets: collections::BTreeMap[i64, bool],
 	/// The last expression of an arm, by the statement whose value it is
 	/// (#1289): a call's keep there stands before that statement.
 	hoisted: collections::BTreeMap[i64, i64],
@@ -503,6 +513,9 @@ fn a_local(
 		number: false,
 		parts: [],
 		shape: null,
+		own: false,
+		whole: false,
+		roots: collections::BTreeSet(),
 	}
 }
 
@@ -537,6 +550,24 @@ pub fn buffer_plans(
 	return out
 }
 
+// Whether the plan already hands the buffer `let` at `at` to the caller's keep.
+fn buffer_handed_back(at: i64, plan: ref BufferPlan) -> bool {
+	for (source, way) in plan.escapes {
+		let buffer = match source {
+			Source::Buffer { at: made, .. } => made == at,
+			else => false,
+		}
+		let returned = match way {
+			Escape::Returned => true,
+			else => false,
+		}
+		if buffer && returned {
+			return true
+		}
+	}
+	return false
+}
+
 // One function's plan: its parameters and its subject in the outermost scope,
 // the body walked **twice** - so that an origin a loop's later statement gives
 // a local reaches the loop's earlier ones; origins only grow - and what the
@@ -560,7 +591,7 @@ fn plan_of(
 	}
 	let walk = walked(item, target?.clone(), carries, false, ask, holes_of, unaliased)
 		?? return null
-	let mut plan = decide(key, body, walk, ask)
+	let mut plan = decide(key, body, walk, ask, holes_of)
 	for (callee, span) in walk.stream_gathers {
 		plan.refusals.push(stream_gather_refusal(callee, span))
 	}
@@ -590,6 +621,9 @@ fn plan_of(
 			// ADR-tether-v1 D23, #1218): a buffer that is no text, which no view is
 			// found in by address, put there whole.
 			for (at, source) in anchored.anchored {
+				if buffer_handed_back(at, plan) {
+					continue
+				}
 				plan.puts.insert(at, KeepAt::Param)
 				plan.opaque_puts.insert(at)
 				plan.takes_keep = true
@@ -671,7 +705,14 @@ fn kept_walk_plans(
 					Stmt::Let { value, .. } => node_key(value) == node_key(node),
 					else => false,
 				}
-				kept_walk_at(node, if named { bound.clone() } else { "" }, streamed, in_main, ask, plan)
+				kept_walk_at(
+					node,
+					if named { bound.clone() } else { "" },
+					streamed,
+					in_main,
+					ask,
+					plan,
+				)
 			}
 		}
 	}
@@ -789,7 +830,7 @@ fn task_stream_plans(
 			}
 		}
 		walk.sources = items
-		let mut found = decide(plan.key.clone(), task, walk, ask)
+		let mut found = decide(plan.key.clone(), task, walk, ask, holes_of)
 		for (callee, span) in walk.stream_gathers {
 			found.refusals.push(stream_gather_refusal(callee, span))
 		}
@@ -937,9 +978,9 @@ fn keeps_count(
 		|| plan.keeper_structs.len() > 0
 		|| plan.field_places.len() > 0
 		|| plan.tethered.len() > 0 {
-			plan.count_why = "a struct of views holds it, and a struct of views (`Holding`) is counted atomically"
-			return
-		}
+		plan.count_why = "a struct of views holds it, and a struct of views (`Holding`) is counted atomically"
+		return
+	}
 	for stream in plan.streams {
 		if stream.counted.len() > 0 || stream.channels.len() > 0 {
 			plan.count_why = f"`{stream.binding}` over `{stream.callee}()` is held in `std`'s pool, whose keeps `std` counts atomically"
@@ -1308,8 +1349,8 @@ fn names_in_order(
 		if assigned_from(looped.stmts[step].node, ask) != from
 			|| !counted.contains(target)
 			|| shifted.contains(target) {
-				return false
-			}
+			return false
+		}
 		shifted.push(target.clone())
 		from = target
 		step -= 1
@@ -1478,8 +1519,8 @@ fn received_in_order(
 	if name.contains(".")
 		|| !let_of_literal(task_body, name, ask)
 		|| assignments_to(task_body, name, ask) != 1 {
-			return false
-		}
+		return false
+	}
 	let mut at = 1
 	while at < looped.stmts.len() {
 		let stmt = looped.stmts[at].node
@@ -1739,8 +1780,8 @@ fn channel_capacity(
 		Expr::Call { func, args, .. } => {
 			if (written_callee(ask.names, func, unaliased) ?? "") != "channel::bounded"
 				|| args.len() != 1 {
-					return null
-				}
+				return null
+			}
 			match args[0] {
 				Expr::LitInt { value, negative, .. } => {
 					if negative {
@@ -1817,9 +1858,9 @@ fn receives_on(receiver: String, value: ref Expr, ask: ref BufferAsk) -> bool {
 		Expr::Coalesce { value, .. } => receives_on(receiver, value, ask),
 		Expr::MethodCall { receiver: on, method, .. } => ask.names.resolve(method) == "recv"
 			&& match on {
-				Expr::Variable(name, _) => ask.names.resolve(name) == receiver,
-				else => false,
-			},
+			Expr::Variable(name, _) => ask.names.resolve(name) == receiver,
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -2337,6 +2378,7 @@ fn walked_body(
 		result_carries: carries,
 		last_seen: collections::BTreeMap(),
 		holders: collections::BTreeMap(),
+		owned_lets: collections::BTreeMap(),
 		hoisted: collections::BTreeMap(),
 		tails: collections::BTreeMap(),
 		arm_tail: false,
@@ -2375,6 +2417,9 @@ fn walked_body(
 			number: false,
 			parts: [],
 			shape: null,
+			own: false,
+			whole: false,
+			roots: collections::BTreeSet(),
 		}
 		bind_local(ask.names.resolve(arg.name).clone(), parameter, walk)
 	}
@@ -2397,6 +2442,9 @@ fn walked_body(
 				number: false,
 				parts: [],
 				shape: null,
+				own: false,
+				whole: false,
+				roots: collections::BTreeSet(),
 			},
 			walk,
 		)
@@ -3062,6 +3110,7 @@ fn walked_statement(
 	mut walk: BufferWalk,
 ) {
 	let at = span.start as i64
+	note_lent_changes(stmt, at, ask, holes_of, walk)
 	match stmt {
 		Stmt::Let { value, .. } => {
 			spawns_in(value, ask, holes_of, walk)
@@ -3121,11 +3170,14 @@ fn walked_statement(
 					walk.reassigned.insert(at, bound?.at ?? 0)
 					given_up_inside(bound?.at ?? 0, ask, walk)
 				}
+				if bound != null && (bound?.own ?? false) {
+					walk.reassigned.insert(at, bound?.at ?? 0)
+				}
 				let from = match value {
 					Expr::Variable(name, _) => local_of(ask.names.resolve(name), walk),
 					else => null,
 				}
-				if from != null && (from?.buffer ?? false) {
+				if from != null && ((from?.buffer ?? false) || (from?.own ?? false)) {
 					walk.handed.insert(at, from?.at ?? 0)
 				}
 				shed(root, walk)
@@ -3254,15 +3306,21 @@ fn walked_statement(
 			// It is text too, so `name.clone()` of it is a copy that views
 			// nothing (#2858).
 			let structs = bindings.len() == 1 && items_of_views(iter, ask, unaliased)
+			let roots = owner_roots(iter, OF_ITEMS, ask, walk)
 			for name in bindings {
 				if structs {
 					walk.struct_items.insert((at, ask.names.resolve(name).clone()))
 				}
-				bind_local(
-					ask.names.resolve(name).clone(),
-					a_local(at, walk.path, origins.clone(), null, false, a_stream || plain),
-					walk,
+				let mut item = a_local(
+					at,
+					walk.path,
+					origins.clone(),
+					null,
+					false,
+					a_stream || plain,
 				)
+				item.roots = roots.clone()
+				bind_local(ask.names.resolve(name).clone(), item, walk)
 				if plain {
 					walk.plain.insert((at, ask.names.resolve(name).clone()))
 				}
@@ -3310,7 +3368,9 @@ fn walked_statement(
 			match expr {
 				Expr::MethodCall { receiver, method, .. } => {
 					let root = root_of(ask.names, receiver)
-					if root != null && at != walk.value_tail {
+					if root != null
+						&& at != walk.value_tail
+						&& !only_reads(root ?? "", receiver, ask.names.resolve(method), ask, walk) {
 						note_change(root ?? "", at, walk)
 					}
 					note_pointer_write(receiver, ask.names.resolve(method), at, ask, walk)
@@ -3523,15 +3583,539 @@ fn let_statement(
 		else => false,
 	}
 	let plain = fixed && names.len() == 1 && !is_buffer && plain_view(value, ask, walk)
+	// **A list, a map or a struct the body made** (#5179) is a buffer too
+	// (ADR-tether-v1 D9, D23): a view of it kept past its scope puts it in a
+	// keep whole. It moves with its own name, so only a place that views it,
+	// a `ref` field or a parameter lent on, takes it for a source.
+	let (own, whole) = if names.len() == 1 && !is_buffer {
+		value_of_its_own(value, ty, ask, unaliased, walk)
+	} else {
+		(false, false)
+	}
+	if own {
+		let no_callee: String = ""
+		let id = (at, no_callee)
+		if !walk.sources.contains_key(id) {
+			let source = Source::Buffer {
+				at: at,
+				name: ask.names.resolve(names[0]).clone(),
+				ty: "",
+				span: span.clone(),
+			}
+			walk.sources.insert(id, Sourced { source: source, path: walk.path.clone() })
+		}
+		if !walk.holders.contains_key(at) {
+			walk.owned_lets.insert(at, whole)
+		}
+	}
+	let roots = if own || is_buffer {
+		collections::BTreeSet()
+	} else {
+		owner_roots(value, OF_WHOLE, ask, walk)
+	}
 	for bound in names {
 		let mut local = a_local(at, walk.path, origins.clone(), ty?.clone(), is_buffer, text)
 		local.number = number
 		local.parts = parts.clone()
 		local.shape = shape?.clone()
+		local.own = own
+		local.whole = whole
+		local.roots = roots.clone()
 		bind_local(ask.names.resolve(bound).clone(), local, walk)
 		if plain {
 			walk.plain.insert((at, ask.names.resolve(bound).clone()))
 		}
+	}
+}
+
+// How much of an owner a value takes: the whole value, an element of it or
+// its items, or a part read through a field or a method.
+comptime OF_WHOLE: i64 = 0
+comptime OF_ITEMS: i64 = 1
+comptime OF_PART: i64 = 2
+
+// **A value of its own that is no text** (#5179): whether a `let` binds one,
+// and whether its type is known to hold no view. What only reads a place (a
+// name's field, an element) is a view of it, or a copy.
+fn value_of_its_own(
+	value: ref Expr,
+	ty: ref Type?,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> (bool, bool) {
+	let (own, whole) = made_of_its_own(value, ask, unaliased, walk)
+	let written = ty ?? return (own, whole)
+	if written.is_view {
+		return (false, false)
+	}
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	return (own, whole || holds_no_view(written_ty(ask.names, none, written), ask, []))
+}
+
+fn made_of_its_own(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> (bool, bool) {
+	return match value {
+		Expr::ListLit { items, .. } => {
+			let mut whole = items.len() > 0
+			for item in items {
+				whole = whole && holds_nothing_viewed(item, ask, unaliased, walk)
+			}
+			(true, whole)
+		}
+		Expr::ListRepeat { value: item, .. } => (
+			true,
+			holds_nothing_viewed(item, ask, unaliased, walk),
+		),
+		Expr::StructLit { name, .. } => {
+			let named = Ty::Named { name: ask.names.resolve(name).clone(), args: [], view: false }
+			(true, holds_no_view(named, ask, []))
+		}
+		// Moved out of another name; one bound inside the block whose value
+		// this is has left the walk's scope, and is moved out of it.
+		Expr::Variable(name, _) => match local_of(ask.names.resolve(name), walk) {
+			null => (false, false),
+			local => (local.own, local.own && local.whole),
+		},
+		Expr::Call { func, .. } => {
+			let named = written_callee(ask.names, func, unaliased) ?? return (false, false)
+			// An empty container, `collections::BTreeMap()`.
+			if is_a_container_name(named) && !ask.own.functions.contains_key(named) {
+				return (true, false)
+			}
+			let contract = ask.own.functions[named]
+				?? ask.library.functions[named]
+				?? return (false, false)
+			result_of_its_own(contract, ask)
+		}
+		Expr::MethodCall { receiver, method, .. } => {
+			let called = ask.names.resolve(method)
+			if called == "clone" {
+				return match made_of_its_own(receiver, ask, unaliased, walk) {
+					(true, whole) => (true, whole),
+					else => (false, false),
+				}
+			}
+			// An element taken out is the name's own; its type is not known.
+			if hands_back_what_it_removes(called) {
+				return (true, false)
+			}
+			let mut any = false
+			let mut whole = true
+			let owner = receiver_type_name(receiver, ask, walk)
+			for key in method_keys_of(ask.own_methods, called, owner?.clone()) {
+				let (its, all) = result_of_its_own(ask.own.functions[key] ?? continue, ask)
+				if !its {
+					return (false, false)
+				}
+				any = true
+				whole = whole && all
+			}
+			for key in method_keys_of(ask.library_methods, called, owner) {
+				let (its, all) = result_of_its_own(ask.library.functions[key] ?? continue, ask)
+				if !its {
+					return (false, false)
+				}
+				any = true
+				whole = whole && all
+			}
+			(any, any && whole)
+		}
+		Expr::Try(inner, _) => made_of_its_own(inner, ask, unaliased, walk),
+		Expr::Coalesce { value: first, fallback, .. } => {
+			let (own, whole) = made_of_its_own(first, ask, unaliased, walk)
+			if jumps(fallback) {
+				return (own, whole)
+			}
+			let (other, both) = made_of_its_own(fallback, ask, unaliased, walk)
+			(own && other, whole && both)
+		}
+		Expr::TryCatch { expr, .. } => made_of_its_own(expr, ask, unaliased, walk),
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return (false, false)
+			let (first, all) = ends_of_its_own(then_branch, ask, unaliased, walk)
+			let (second, both) = ends_of_its_own(other, ask, unaliased, walk)
+			(first && second, all && both)
+		}
+		Expr::Match { arms, .. } => {
+			let mut own = arms.len() > 0
+			let mut whole = true
+			for arm in arms {
+				let (its, all) = made_of_its_own(arm.body, ask, unaliased, walk)
+				own = own && its
+				whole = whole && all
+			}
+			(own, own && whole)
+		}
+		Expr::Block(block, _) => ends_of_its_own(block, ask, unaliased, walk),
+		else => (false, false),
+	}
+}
+
+// `made_of_its_own` of what a block ends in: a name the block itself binds is
+// moved out of it.
+fn ends_of_its_own(
+	block: ref Block,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> (bool, bool) {
+	let tail = ending_of(block) ?? return (false, false)
+	match tail {
+		Expr::Variable(name, _) => {
+			for stmt in block.stmts {
+				match stmt.node {
+					Stmt::Let { names, value, ty, .. } => {
+						if names.len() == 1 && names[0] == name {
+							return value_of_its_own(value, ty, ask, unaliased, walk)
+						}
+					}
+					else => {}
+				}
+			}
+		}
+		else => {}
+	}
+	return made_of_its_own(tail, ask, unaliased, walk)
+}
+
+// Whether what a function hands back is a value of its own that is no text,
+// and whether its type is known to hold no view.
+fn result_of_its_own(contract: ref FnContract, ask: ref BufferAsk) -> (bool, bool) {
+	let signature = contract.signature ?? return (false, false)
+	let result = signature.result ?? return (false, false)
+	return match result {
+		Ty::Named { name, view, .. } => {
+			if view || a_viewed_buffer(name) {
+				return (false, false)
+			}
+			let whole = !takes_a_keep(contract) && holds_no_view(result, ask, [])
+			(whole || is_a_container_name(name), whole)
+		}
+		else => (false, false),
+	}
+}
+
+// Whether an element written in a list literal is known to hold no view: a
+// literal, text made there, or a value of its own whose type holds none.
+fn holds_nothing_viewed(
+	item: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> bool {
+	return match item {
+		Expr::LitStr { .. } => true,
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat { .. } => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitInterpolated { .. } => true,
+		Expr::Tuple(parts, _) => {
+			for part in parts {
+				if !holds_nothing_viewed(part, ask, unaliased, walk) {
+					return false
+				}
+			}
+			true
+		}
+		else => made_of_its_own(item, ask, unaliased, walk) == (true, true),
+	}
+}
+
+// **A type known to hold no view and nothing that stays on its thread**: a
+// number, text of its own, a container of such, a struct or an `enum` made of
+// them. A type parameter, code and a type nobody describes are not known.
+fn holds_no_view(ty: ref Ty, ask: ref BufferAsk, seen: ref Vec[String]) -> bool {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			if view || a_struct_of_views(ty, ask) {
+				return false
+			}
+			let base = last_segment(name)
+			if a_number_name(base) || base == "bool" || base == "char" || base == "String" {
+				return true
+			}
+			if is_a_container_name(name) || base == "Array" {
+				for arg in args {
+					if !holds_no_view(arg, ask, seen) {
+						return false
+					}
+				}
+				return args.len() > 0
+			}
+			if seen.contains(name) {
+				return true
+			}
+			let found = ask.own.types[name] ?? return false
+			if args.len() > 0 || (found.fields.len() == 0 && found.variants.len() == 0) {
+				return false
+			}
+			let mut inside = seen.clone()
+			inside.push(name.clone())
+			for field in found.fields {
+				if !holds_no_view(field.ty, ask, inside) {
+					return false
+				}
+			}
+			for variant in found.variants {
+				for held in variant.holds {
+					if !holds_no_view(held.ty, ask, inside) {
+						return false
+					}
+				}
+			}
+			true
+		}
+		Ty::Nullable(inner) => holds_no_view(inner, ask, seen),
+		Ty::Tuple(parts) => {
+			for part in parts {
+				if !holds_no_view(part, ask, seen) {
+					return false
+				}
+			}
+			true
+		}
+		Ty::Count(_) => true,
+		else => false,
+	}
+}
+
+// Whether what a view of type `ty` points at may be moved into a keep: it is
+// no text, which `origins_of` follows, and it holds no view.
+fn viewed_whole(ty: ref Ty, ask: ref BufferAsk) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => !a_viewed_buffer(name) && holds_no_view(
+			Ty::Named { name: name.clone(), args: args.clone(), view: false },
+			ask,
+			[],
+		),
+		Ty::Pointed { item, slice, mutable } => slice && !mutable && holds_no_view(item, ask, []),
+		Ty::Nullable(inner) => viewed_whole(inner, ask),
+		else => false,
+	}
+}
+
+// **The values of their own a place is a part of** (#5179), each by its `let`:
+// `b`, `rows[1]`, `team.members`, or a name a `let` or a `for` bound to one.
+// An owner whose type is not known counts only where it is viewed whole, or
+// where it is a list and the element's type answers for it.
+fn owner_roots(
+	value: ref Expr,
+	part: i64,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> collections::BTreeSet[i64] {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	match value {
+		Expr::Variable(name, _) => {
+			let local = local_of(ask.names.resolve(name), walk) ?? return out
+			if local.own {
+				let a_list = (local.shape ?? "") == "Vec"
+				if local.whole || part == OF_WHOLE || (part == OF_ITEMS && a_list) {
+					out.insert(local.at)
+				}
+				return out
+			}
+			for root in local.roots {
+				if part != OF_PART || (walk.owned_lets.get(root) ?? true) {
+					out.insert(root)
+				}
+			}
+		}
+		Expr::Index { base, .. } => {
+			let of = if part == OF_PART { OF_PART } else { OF_ITEMS }
+			out.extend(owner_roots(base, of, ask, walk))
+		}
+		Expr::Field { base, .. } => out.extend(owner_roots(base, OF_PART, ask, walk)),
+		Expr::SafeField { base, .. } => out.extend(owner_roots(base, OF_PART, ask, walk)),
+		Expr::MethodCall { receiver, method, .. } => {
+			let called = ask.names.resolve(method)
+			let items = called == "iter" || called == "first" || called == "last" || called == "get"
+			let of = if items && part != OF_PART { OF_ITEMS } else { OF_PART }
+			out.extend(owner_roots(receiver, of, ask, walk))
+		}
+		Expr::Unary { expr, .. } => out.extend(owner_roots(expr, part, ask, walk)),
+		Expr::Try(inner, _) => out.extend(owner_roots(inner, part, ask, walk)),
+		Expr::Coalesce { value: first, fallback, .. } => {
+			out.extend(owner_roots(first, part, ask, walk))
+			out.extend(owner_roots(fallback, part, ask, walk))
+		}
+		Expr::If { then_branch, else_branch, .. } => {
+			out.extend(owner_roots(ending_of(then_branch) ?? return out, part, ask, walk))
+			let other = else_branch ?? return out
+			out.extend(owner_roots(ending_of(other) ?? return out, part, ask, walk))
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				out.extend(owner_roots(arm.body, part, ask, walk))
+			}
+		}
+		Expr::Block(block, _) => {
+			out.extend(owner_roots(ending_of(block) ?? return out, part, ask, walk))
+		}
+		else => {},
+	}
+	return out
+}
+
+// **A value of its own a `ref` field of a struct literal views** (#5179):
+// `Event { names: b }` points into `b`, which stays the name's.
+fn viewed_fields(
+	name: String,
+	fields: ref Vec[FieldInit],
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+	mut out: collections::BTreeSet[(i64, String)],
+) {
+	let declared = ask.own.types[name] ?? ask.library.types[name] ?? return
+	for field in fields {
+		let named = ask.names.resolve(field.name)
+		for one in declared.fields {
+			if one.name != named || !one.ty.is_a_view() || !viewed_whole(one.ty, ask) {
+				continue
+			}
+			let roots = match field.value {
+				null => owner_roots(Expr::Variable(field.name, fresh_id()), OF_WHOLE, ask, walk),
+				given => owner_roots(given, OF_WHOLE, ask, walk),
+			}
+			for root in roots {
+				let no_callee: String = ""
+				out.insert((root, no_callee))
+			}
+		}
+	}
+}
+
+// The owners of the argument at `position` of a call of `named`, where the
+// callee lends that parameter and its type holds no view (#5179): what a
+// struct handed whole is (`held_whole`), for any other value.
+fn lent_roots(
+	named: String,
+	position: i64,
+	arg: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> collections::BTreeSet[i64] {
+	let none: collections::BTreeSet[i64] = collections::BTreeSet()
+	let roots = owner_roots(arg, OF_WHOLE, ask, walk)
+	if roots.is_empty() {
+		return none
+	}
+	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return none
+	let signature = contract.signature ?? return none
+	if position >= signature.params.len() {
+		return none
+	}
+	let copying: Vec[ref Ledger] = [ask.own, ask.library]
+	if !lends_in(contract, position, copying)
+		|| !viewed_whole(signature.params[position].1, ask) {
+		return none
+	}
+	return roots
+}
+
+// Whether `root.method(..)` changes nothing (#5179): every method by that name
+// the receiver may have takes its subject lent. Asked of a value of its own
+// that is no text; text keeps the answer it had, a change.
+fn only_reads(
+	root: String,
+	receiver: ref Expr,
+	method: String,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> bool {
+	let local = local_of(root, walk) ?? return false
+	return local.own && !changes_its_subject(receiver, method, ask, walk)
+}
+
+fn changes_its_subject(
+	receiver: ref Expr,
+	method: String,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> bool {
+	let mut any = false
+	let owner = receiver_type_name(receiver, ask, walk)
+	for key in method_keys_of(ask.own_methods, method, owner?.clone()) {
+		let contract = ask.own.functions[key] ?? continue
+		if contract.mutates {
+			return true
+		}
+		any = true
+	}
+	for key in method_keys_of(ask.library_methods, method, owner) {
+		let contract = ask.library.functions[key] ?? continue
+		if contract.mutates {
+			return true
+		}
+		any = true
+	}
+	return !any
+}
+
+// **A local a statement changes otherwise than by a method called for its
+// effect** (#5179): handed to a `mut` parameter, `fill(b)`, changed by a method
+// whose answer is read, `let last = b.pop()`, or walked by a `for mut`. Its put
+// moves after the change as after `b.push(..)` (`note_change`).
+fn note_lent_changes(
+	stmt: ref Stmt,
+	at: i64,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: BufferWalk,
+) {
+	match stmt {
+		Stmt::For { iter, mutable, .. } => {
+			if mutable {
+				let root = root_of(ask.names, iter)
+				if root != null {
+					note_change(root ?? "", at, walk)
+				}
+			}
+		}
+		else => {}
+	}
+	for expr in check_visit_stmt(stmt) {
+		note_lent_change(expr, at, ask, walk)
+		if check_visit_has_holes(expr) {
+			for hole in holes_of(expr) {
+				for inner in check_visit_preorder(hole) {
+					note_lent_change(inner, at, ask, walk)
+				}
+			}
+		}
+	}
+}
+
+fn note_lent_change(expr: ref Expr, at: i64, ask: ref BufferAsk, mut walk: BufferWalk) {
+	match expr {
+		Expr::Call { func, args, .. } => {
+			let named = written_callee(ask.names, func, name_as_it_is) ?? return
+			let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return
+			let signature = contract.signature ?? return
+			let mut position = 0
+			for (name, _) in signature.params {
+				if position < args.len() && signature.mutable.contains(name) {
+					let root = root_of(ask.names, args[position])
+					if root != null {
+						note_change(root ?? "", at, walk)
+					}
+				}
+				position += 1
+			}
+		}
+		Expr::MethodCall { receiver, method, .. } => {
+			let root = root_of(ask.names, receiver) ?? return
+			let local = local_of(root, walk) ?? return
+			if local.own && changes_its_subject(receiver, ask.names.resolve(method), ask, walk) {
+				note_change(root, at, walk)
+			}
+		}
+		else => {}
 	}
 }
 
@@ -4082,9 +4666,9 @@ fn text_operand(value: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bo
 		Expr::Binary { .. } => joins_text(value, ask, walk),
 		Expr::MethodCall { receiver, method, .. } => match ask.names.resolve(method) == "clone"
 			|| ask.names.resolve(method) == "to_owned" {
-				true => copies_text(receiver, ask, walk),
-				false => false,
-			},
+			true => copies_text(receiver, ask, walk),
+			false => false,
+		},
 		else => false,
 	}
 }
@@ -4324,9 +4908,9 @@ fn is_the_buffer(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bo
 		Expr::MethodCall { receiver, method, .. } => match ask.names.resolve(method) == "clone"
 			|| ask.names.resolve(method) == "to_owned"
 			|| ask.names.resolve(method) == "to_string" {
-				true => is_the_buffer(receiver, ask, walk),
-				false => false,
-			},
+			true => is_the_buffer(receiver, ask, walk),
+			false => false,
+		},
 		Expr::If { then_branch, else_branch, .. } => {
 			let other = else_branch ?? return false
 			ends_in_the_buffer(then_branch, ask, walk) && ends_in_the_buffer(other, ask, walk)
@@ -5299,7 +5883,11 @@ fn origins_of(
 		}
 		// **A buffer handed to a field whole is moved there**, and takes
 		// nothing of this frame's along: `Seg { text }` holds the text.
-		Expr::StructLit { fields, .. } => field_origins(fields, ask, holes_of, unaliased, walk),
+		Expr::StructLit { name, fields, .. } => {
+			let mut out = field_origins(fields, ask, holes_of, unaliased, walk)
+			viewed_fields(ask.names.resolve(name), fields, ask, walk, out)
+			out
+		}
 		Expr::With { base, fields, .. } => {
 			let mut out = origins_of(base, ask, holes_of, unaliased, walk)
 			add_all(field_origins(fields, ask, holes_of, unaliased, walk), out)
@@ -5501,12 +6089,21 @@ fn method_origins(
 	if hands_back_its_own(method)
 		|| (method == "clone" && clones_text(receiver, ask, walk))
 		|| (keeping == null && !on_std && owned_by_every_method(ask.own, ask.own_methods, method)) {
-			for arg in args {
-				origins_of(arg, ask, holes_of, unaliased, walk)
+		let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
+		let mut position = 0
+		for arg in args {
+			let mut stored = origins_of(arg, ask, holes_of, unaliased, walk)
+			for root in lent_method_roots(method, position, receiver, arg, ask, walk) {
+				let no_callee: String = ""
+				stored.insert((root, no_callee))
 			}
-			origins_of(receiver, ask, holes_of, unaliased, walk)
-			return out
+			each.push(stored)
+			position += 1
 		}
+		origins_of(receiver, ask, holes_of, unaliased, walk)
+		stored_method_arguments(receiver, method, args, each, ask, walk)
+		return out
+	}
 	// **Only what the result is from is a source** (#1390): where every
 	// method by that name names its result's sources (`returns = "from self"`,
 	// `-> T from self`, Part III 13.5), a key handed to `m.get(key)` is not
@@ -5517,15 +6114,112 @@ fn method_origins(
 		add_all(of_receiver, out)
 	}
 	let mut position = 0
+	let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
 	for arg in args {
-		let of = lent_origins(arg, ask, holes_of, unaliased, walk)
+		let mut of = lent_origins(arg, ask, holes_of, unaliased, walk)
+		let mut stored = of.clone()
+		for root in lent_method_roots(method, position, receiver, arg, ask, walk) {
+			let no_callee: String = ""
+			stored.insert((root, no_callee.clone()))
+			if named?.contains(position) ?? false {
+				of.insert((root, no_callee))
+			}
+		}
+		each.push(stored)
 		if named == null || (named?.contains(position) ?? true) {
 			add_all(of, out)
 		}
 		position += 1
 	}
+	stored_method_arguments(receiver, method, args, each, ask, walk)
 	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
+}
+
+// `receiver_written_type` without its module, as a method's key ends in it.
+fn receiver_type_name(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
+	let written = receiver_written_type(receiver, ask, walk) ?? return null
+	return last_segment(written).clone()
+}
+
+// The one method of this package a call of `method` on `receiver` can reach,
+// by its key; null where there is none, or several.
+fn one_own_method(
+	receiver: ref Expr,
+	method: String,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> String? {
+	let keys = method_keys_of(ask.own_methods, method, receiver_type_name(receiver, ask, walk))
+	if keys.len() != 1 {
+		return null
+	}
+	return keys[0].clone()
+}
+
+// `lent_roots` of the argument at `position` of a method call (#5179): the
+// receiver is the contract's first parameter.
+fn lent_method_roots(
+	method: String,
+	position: i64,
+	receiver: ref Expr,
+	arg: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> collections::BTreeSet[i64] {
+	let none: collections::BTreeSet[i64] = collections::BTreeSet()
+	let roots = owner_roots(arg, OF_WHOLE, ask, walk)
+	if roots.is_empty() {
+		return none
+	}
+	let key = one_own_method(receiver, method, ask, walk) ?? return none
+	let contract = ask.own.functions[key] ?? return none
+	let signature = contract.signature ?? return none
+	let copying: Vec[ref Ledger] = [ask.own, ask.library]
+	if position + 1 >= signature.params.len()
+		|| !lends_in_own(contract, position + 1, copying)
+		|| !viewed_whole(signature.params[position + 1].1, ask) {
+		return none
+	}
+	return roots
+}
+
+// **An argument a method keeps a view of in another one's place, or in its
+// subject** (ADR-tether-v1 D27, #5179), as `stored_arguments` finds one in a
+// function call: `log.add(b)`, where `add` pushes `Event { names: names }`
+// into `self.all`, puts what `b` points into where `log` lives.
+fn stored_method_arguments(
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	each: ref Vec[collections::BTreeSet[(i64, String)]],
+	ask: ref BufferAsk,
+	mut walk: BufferWalk,
+) {
+	let key = one_own_method(receiver, method, ask, walk) ?? return
+	let contract = ask.own.functions[key] ?? return
+	let copying: Vec[ref Ledger] = [ask.own, ask.library]
+	for entry in contract.stores {
+		let parts = entry.split(":").collect()
+		if parts.len() != 2 {
+			continue
+		}
+		let place = parameter_index(contract, parts[0])
+		let (from, _) = store_source(parts[1])
+		let k = parameter_index(contract, from)
+		if place < 0 || k < 1 || place == k || place > args.len() || k > each.len() {
+			continue
+		}
+		if !lends_in_own(contract, k, copying) {
+			continue
+		}
+		let root = if place == 0 {
+			root_of(ask.names, receiver)
+		} else {
+			root_of(ask.names, args[place - 1])
+		}
+		flow_into(root ?? continue, each[k - 1].clone(), walk)
+	}
 }
 
 /// **An argument made in a method call** (ADR-tether-v1 D24, #3738), as
@@ -5565,8 +6259,8 @@ fn made_method_arguments(
 		if !made
 			|| !lends_in_own(contract, k + 1, copying)
 			|| buffers_view_call(args[k], ask, unaliased) {
-				continue
-			}
+			continue
+		}
 		let id = (walk.statement, f"{method}#{k}")
 		if !walk.sources.contains_key(id) {
 			let source = Source::Argument {
@@ -5700,6 +6394,13 @@ fn call_origins(
 		let mut of = lent_origins(arg, ask, holes_of, unaliased, walk)
 		let whole = held_whole(arg, ask, walk)
 		let mut stored = of.clone()
+		for root in lent_roots(named, position, arg, ask, walk) {
+			let no_callee: String = ""
+			stored.insert((root, no_callee.clone()))
+			if borrowed.contains(position) {
+				of.insert((root, no_callee))
+			}
+		}
 		if whole != null {
 			stored.insert(whole?.clone() ?? (0, ""))
 			if borrowed.contains(position) {
@@ -6267,7 +6968,13 @@ fn call_source(callee: String, mut walk: BufferWalk) -> collections::BTreeSet[(i
 // refusals where it cannot. **No permission is asked for** (ADR-tether-v1 D5): which
 // buffer lives where is the compiler's decision, shown by `--tethers` and in
 // the ledger rather than demanded of the source.
-fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk) -> BufferPlan {
+fn decide(
+	key: String,
+	body: ref Block,
+	walk: ref BufferWalk,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> BufferPlan {
 	let mut first = -1
 	if body.stmts.len() > 0 {
 		first = body.stmts[0].span.start as i64
@@ -6306,7 +7013,7 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
 		count_why: null,
 	}
 	for (id, found) in walk.sources {
-		decide_source(id.clone(), found.source, found.path, walk, plan)
+		decide_source(id.clone(), found.source, found.path, body, walk, ask, holes_of, plan)
 	}
 	// **A kept buffer assigned again goes into the same keep** (#293).
 	for (statement, bound) in walk.reassigned {
@@ -6446,7 +7153,10 @@ fn decide_source(
 	id: (i64, String),
 	source: ref Source,
 	path: ref Vec[(i64, bool)],
+	body: ref Block,
 	walk: ref BufferWalk,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut plan: BufferPlan,
 ) {
 	let mut ways: collections::BTreeMap[String, Escape] = collections::BTreeMap()
@@ -6458,6 +7168,40 @@ fn decide_source(
 	// **A call bound first for its views goes into the frame's keep, or
 	// nowhere** (#1922): kept only by locals of this body, the binding
 	// outlives the block it is made in; any other way stays the hold it was.
+	// **A list or a struct a task takes with it stays with the task**
+	// (#5179): its handle finds text by its address, and no other value.
+	let not_text = match source {
+		Source::Buffer { at, .. } => walk.owned_lets.contains_key(at),
+		else => false,
+	}
+	if not_text && ways.contains_key(escape_word(Escape::Task)) {
+		return
+	}
+	// **A name given the view for the turn only keeps nothing past it**
+	// (#5179): `e = Event { names: b }` read in the block of `b` alone is the
+	// plain borrow it was, and a long loop gathers no buffer in the keep.
+	if not_text {
+		let mut turned: Vec[String] = []
+		for (word, way) in ways {
+			let passing = match way {
+				Escape::Outer(name) => given_for_the_turn(
+					name,
+					source_at(source),
+					body,
+					false,
+					ask,
+					holes_of,
+				) == Turned::Only,
+				else => false,
+			}
+			if passing {
+				turned.push(word.clone())
+			}
+		}
+		for word in turned {
+			ways.remove(word)
+		}
+	}
 	let bound_first = id.1.starts_with("held@")
 	if bound_first {
 		for (_, way) in ways {
@@ -6493,7 +7237,10 @@ fn decide_source(
 	// frame's, as where no keeper sheds (QA of #2858).
 	let mut shedding: Vec[String] = []
 	for keeper in outer {
-		if sheds_across(keeper, path, walk) && !walk.lent_mut.contains(keeper) {
+		// A name assigned whole holds its last value alone, and one that is no
+		// text is held by no handle: its buffers are the frame's (#5179).
+		let a_name = not_text && assigned_whole(keeper, walk)
+		if sheds_across(keeper, path, walk) && !walk.lent_mut.contains(keeper) && !a_name {
 			shedding.push(keeper.clone())
 		}
 	}
@@ -6578,6 +7325,243 @@ fn decide_source(
 			}
 		}
 	}
+}
+
+fn assigned_whole(name: String, walk: ref BufferWalk) -> bool {
+	for (place, _) in walk.wholes {
+		if place.1 == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether a name declared outside a buffer's block is given a view of it for
+// that block alone.
+enum Turned {
+	/// The buffer's `let` is not in this block.
+	Elsewhere,
+	/// The name is assigned there before it is read, and read nowhere after;
+	/// what stands before it in a loop around is still to be asked.
+	Here,
+	/// `Here`, and the name's own block is reached: nothing is left to ask.
+	Only,
+	/// It is read past the block, or nothing says it is not.
+	Kept,
+}
+
+fn given_for_the_turn(
+	name: String,
+	at: i64,
+	block: ref Block,
+	looped: bool,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Turned {
+	let mut before = false
+	for k in 0..<block.stmts.len() {
+		let stmt = block.stmts[k]
+		let mut found = Turned::Elsewhere
+		if stmt.span.start as i64 == at {
+			found = given_first(name, block, k + 1, ask, holes_of)
+		} else {
+			let loops = match stmt.node {
+				Stmt::For { .. } => true,
+				Stmt::While { .. } => true,
+				else => false,
+			}
+			let mut again = looped || loops
+			for expr in check_visit_stmt(stmt.node) {
+				again = again || match expr {
+					Expr::Closure { .. } => true,
+					else => false,
+				}
+			}
+			for inner in check_visit_stmt_blocks(stmt.node) {
+				if found == Turned::Elsewhere {
+					found = given_for_the_turn(name, at, inner, again, ask, holes_of)
+				}
+			}
+			if found == Turned::Here
+				&& again
+				&& buffer_names_directly(stmt.node, name, ask, holes_of) {
+				return Turned::Kept
+			}
+		}
+		if found == Turned::Elsewhere {
+			// The name's own `let`: what stands before it is another name.
+			if binds_name(stmt.node, name, ask) {
+				before = false
+				// The buffer stands after it: the rest of the block answers.
+				for later in block.stmts[k + 1..] {
+					if later.span.start as i64 <= at && at < later.span.end as i64 {
+						let mut rest = Block { stmts: [] }
+						for each in block.stmts[k + 1..] {
+							rest.stmts.push(each.clone())
+						}
+						let inside = given_for_the_turn(name, at, rest, false, ask, holes_of)
+						return if inside == Turned::Here { Turned::Only } else { inside }
+					}
+				}
+			}
+			before = before || buffer_names_anywhere(stmt.node, name, ask, holes_of)
+			continue
+		}
+		if found != Turned::Here {
+			return found
+		}
+		if before && looped {
+			return Turned::Kept
+		}
+		if stmt.span.start as i64 != at {
+			for later in block.stmts[k + 1..] {
+				if buffer_names_anywhere(later.node, name, ask, holes_of) {
+					return Turned::Kept
+				}
+			}
+		}
+		return Turned::Here
+	}
+	return Turned::Elsewhere
+}
+
+// Whether the first statement from `from` on that names `name` gives it a
+// struct of views and copies alone, which nothing is dropped with.
+fn given_first(
+	name: String,
+	block: ref Block,
+	from: i64,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Turned {
+	if from < 0 {
+		return Turned::Kept
+	}
+	for k in from..<block.stmts.len() {
+		let stmt = block.stmts[k]
+		if !buffer_names_anywhere(stmt.node, name, ask, holes_of) {
+			continue
+		}
+		return match stmt.node {
+			Stmt::Assign { target, op, value } => {
+				let whole = op == null && match target {
+					Expr::Variable(given, _) => ask.names.resolve(given) == name,
+					else => false,
+				}
+				let views = match value {
+					Expr::StructLit { name: of, .. } => only_views(ask.names.resolve(of), ask),
+					else => false,
+				}
+				if whole && views && !buffer_names_in(value, name, ask, holes_of) {
+					Turned::Here
+				} else {
+					Turned::Kept
+				}
+			}
+			else => Turned::Kept,
+		}
+	}
+	return Turned::Kept
+}
+
+fn only_views(name: String, ask: ref BufferAsk) -> bool {
+	let found = ask.own.types[name] ?? return false
+	for field in found.fields {
+		let copies = match field.ty {
+			Ty::Named { name: of, .. } => a_number_name(of) || of == "bool" || of == "char",
+			else => false,
+		}
+		if !copies && !field.ty.is_a_view() {
+			return false
+		}
+	}
+	return found.fields.len() > 0
+}
+
+fn binds_name(stmt: ref Stmt, name: String, ask: ref BufferAsk) -> bool {
+	return match stmt {
+		Stmt::Let { names, .. } => names.iter().any(fn(one) { ask.names.resolve(one) == name }),
+		else => false,
+	}
+}
+
+// Whether a statement names `name` anywhere, the blocks in it included.
+fn buffer_names_anywhere(
+	stmt: ref Stmt,
+	name: String,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	if buffer_names_directly(stmt, name, ask, holes_of) {
+		return true
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			if buffer_names_anywhere(inner.node, name, ask, holes_of) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// The same, outside the blocks it holds.
+fn buffer_names_directly(
+	stmt: ref Stmt,
+	name: String,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	for expr in check_visit_stmt(stmt) {
+		if buffer_names_here(expr, name, ask, holes_of) {
+			return true
+		}
+	}
+	return false
+}
+
+fn buffer_names_in(
+	expr: ref Expr,
+	name: String,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	for inner in check_visit_preorder(expr) {
+		if buffer_names_here(inner, name, ask, holes_of) {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether this one expression is `name`, a field given it by its own name, a
+// hole that reads it, or a task, whose body the walk does not read.
+fn buffer_names_here(
+	expr: ref Expr,
+	name: String,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	match expr {
+		Expr::Variable(one, _) => return ask.names.resolve(one) == name,
+		Expr::Spawn { .. } => return true,
+		Expr::StructLit { fields, .. } | Expr::With { fields, .. } => {
+			for field in fields {
+				if field.value == null && ask.names.resolve(field.name) == name {
+					return true
+				}
+			}
+		}
+		else => {},
+	}
+	if check_visit_has_holes(expr) {
+		for hole in holes_of(expr) {
+			if buffer_names_in(hole, name, ask, holes_of) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 fn sheds_across(keeper: String, path: ref Vec[(i64, bool)], walk: ref BufferWalk) -> bool {
@@ -6847,8 +7831,8 @@ fn untethered_returns(
 		&& fields.len() == 0
 		&& text_fields.len() == 0
 		&& owned_text_fields.len() == 0 {
-			return walk
-		}
+		return walk
+	}
 	let asked = UntetheredAsk {
 		function: function.clone(),
 		bare: bare,
@@ -6960,8 +7944,8 @@ fn untethered_fields(ty: ref Type, ask: ref BufferAsk, kind: i64) -> collections
 						if (kind == 0 && untethered_view(field.ty, ask))
 							|| (kind == 1 && untethered_text_view(field.ty, ask))
 							|| (kind == 2 && untethered_owned_text(field.ty, ask)) {
-								out.insert(ask.names.resolve(field.name).clone())
-							}
+							out.insert(ask.names.resolve(field.name).clone())
+						}
 					}
 				}
 			}
@@ -7112,8 +8096,8 @@ fn untethered_made_list(value: ref Expr, ty: ref Type?, ask: ref BufferAsk) -> b
 		|| written.is_nullable
 		|| written.is_tuple
 		|| !is_a_container_name(ask.names.resolve(written.name)) {
-			return false
-		}
+		return false
+	}
 	// A list whose elements the text pass made views points into what they
 	// view, not into itself (#1368).
 	if written.generics.iter().any(fn(g) { g.is_view }) {
@@ -7184,9 +8168,9 @@ fn untethered_called_list(value: ref Expr, ask: ref BufferAsk, sure: bool) -> bo
 				if receiver == null
 					&& name != null
 					&& ask.names.resolve(name ?? continue) == called {
-						let returned = ret_type ?? return false
-						return untethered_owned_list(returned, ask)
-					}
+					let returned = ret_type ?? return false
+					return untethered_owned_list(returned, ask)
+				}
 			}
 			else => {}
 		}
@@ -7207,11 +8191,11 @@ fn untethered_owned_list_ty(ty: ref Ty) -> bool {
 			&& args.len() == 1
 			&& is_a_container_name(name)
 			&& match args[0] {
-				Ty::Named { name: element, args: inner, view: lent } => !lent
-					&& inner.len() == 0
-					&& last_segment(element) == "String",
-				else => false,
-			},
+			Ty::Named { name: element, args: inner, view: lent } => !lent
+				&& inner.len() == 0
+				&& last_segment(element) == "String",
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -7270,8 +8254,8 @@ fn untethered_owned_list(ty: ref Type, ask: ref BufferAsk) -> bool {
 		|| ty.is_tuple
 		|| ty.generics.len() != 1
 		|| !is_a_container_name(ask.names.resolve(ty.name)) {
-			return false
-		}
+		return false
+	}
 	return untethered_owned_text(ty.generics[0], ask)
 }
 
@@ -7369,8 +8353,8 @@ fn untethered_struct(
 	}
 	if (asked.fields.len() == 0 && asked.text_fields.len() == 0)
 		|| ask.names.resolve(name) != asked.struct_name {
-			return null
-		}
+		return null
+	}
 	for field in fields {
 		let named = ask.names.resolve(field.name).clone()
 		if asked.text_fields.contains(named) && field.value != null {

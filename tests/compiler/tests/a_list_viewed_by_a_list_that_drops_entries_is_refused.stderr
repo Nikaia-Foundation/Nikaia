@@ -1,0 +1,9 @@
+error[NK2304]: `out` keeps views of data read inside a loop and removes entries as it goes, but it holds `Event.names`, which holds a view of `Vec` rather than of text, which isn't supported there yet.
+  --> tests/a_list_viewed_by_a_list_that_drops_entries_is_refused.nika:9:3
+   |
+ 9 | 		out.push(Event { names: b })
+   |   ^
+   |
+   = note: Each view keeps its own data alive here, so that data read for entries that were removed can be freed during the loop.
+   = help: Keep text, or structs of text views, in it, or store copies made with `.clone()`.
+1 buffer whose views have no one place to live
