@@ -20,8 +20,8 @@ pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -
     false
 }
 
-pub(crate) fn check_cleanup_in(ledger: &Ledger, name: &str, base: &str, qualified: bool) -> Option<String> {
-    let types = match *nikaia_std::index::get(&ledger.implementations, "Cleanup") { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn check_teardown_in(ledger: &Ledger, teardown: &str, name: &str, base: &str, qualified: bool) -> Option<String> {
+    let types = match *nikaia_std::index::get(&ledger.implementations, teardown) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for one in types.iter() {
         let tail = format!("::{}", one);
         let mut hit = false;
@@ -243,8 +243,8 @@ impl CheckState {
                 if !seen.insert(nikaia_std::block::Text::from(base.to_string())) { return None; }
                 let qualified = name.contains("::");
                 let declared_here = !qualified && world.own.types.contains_key(nikaia_std::index::as_text(&name));
-                let mut owner = check_cleanup_in(world.own, name, &base, qualified);
-                if owner.is_none() && !declared_here { owner = check_cleanup_in(world.library, name, &base, qualified); }
+                let mut owner = check_teardown_in(world.own, "Cleanup", name, &base, qualified);
+                if owner.is_none() && !declared_here { owner = check_teardown_in(world.library, "Cleanup", name, &base, qualified); }
                 if owner.is_some() {
                     let found = match owner { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let fails = check_cleanup_fails(world.own, &found) || check_cleanup_fails(world.library, &found);
@@ -279,6 +279,59 @@ impl CheckState {
         }
         if !any { return None; }
         Some(CheckCleanup { owner, fails, pauses })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn has_an_end(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let plain = match ty {
+            Ty::Named { name, args, view } => {
+                let view = *view;
+                if view { return false; }
+                if args.is_empty() { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") }
+            },
+            _ => String::from(""),
+        };
+        if plain == "" { return self.has_an_end_within(world, ty, &mut seen); }
+        let known = self.flow.types_with_an_end.get(nikaia_std::index::as_text(&plain));
+        if known.is_some() { return nikaia_std::index::or(known, || false); }
+        let ends = self.has_an_end_within(world, ty, &mut seen);
+        self.flow.types_with_an_end.insert(plain, ends);
+        ends
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn has_an_end_within(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, seen: &mut collections::BTreeSet<String>) -> bool {
+        let mut held: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        match ty.unseen() {
+            Ty::Named { ref name, ref args, view } => {
+                if view { return false; }
+                held = args.copy_owned();
+                let base = check_base(name);
+                if seen.insert(nikaia_std::block::Text::from(base.to_string())) {
+                    let qualified = name.contains("::");
+                    let declared_here = !qualified && world.own.types.contains_key(nikaia_std::index::as_text(&name));
+                    for teardown in ["Drop", "Cleanup"] {
+                        if world.own.traits.contains_key(nikaia_std::index::as_text(&teardown)) { continue; }
+                        let own = check_teardown_in(world.own, teardown, name, &base, qualified);
+                        if own.is_some() { return true; }
+                        if !declared_here {
+                            let theirs = check_teardown_in(world.library, teardown, name, &base, qualified);
+                            if theirs.is_some() { return true; }
+                        }
+                    }
+                    for field in self.fields_of_base(world, &base) { held.push_in(field, nikaia_std::block::place::Block); }
+                }
+            },
+            Ty::Nullable(ref inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                held.push_in(inner.clone(), nikaia_std::block::place::Block);
+            },
+            Ty::Tuple(ref parts) => { held = parts.copy_owned(); },
+            _ => { return false; },
+        }
+        for inner in held.iter() { if self.has_an_end_within(world, inner, seen) { return true; } }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

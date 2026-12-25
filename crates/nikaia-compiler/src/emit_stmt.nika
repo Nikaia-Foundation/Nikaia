@@ -828,6 +828,7 @@ impl EmitState {
 		emit_stmt_declare_slots(walk, out, declare, slots)
 		match node {
 			Stmt::Let { names, value, .. } => {
+				out.push(self.emit_stmt_kept_to_end(world, names, span.start as i64))
 				match value {
 					Expr::Spawn { .. } => {
 						if names.len() == 1 {
@@ -848,6 +849,24 @@ impl EmitState {
 			},
 			else => {},
 		}
+	}
+
+	/// **A name that keeps a value with something to end is read below**
+	/// (ADR-291 D26), so `rustc` does not call it unused.
+	fn emit_stmt_kept_to_end(
+		ref self,
+		world: ref EmitWorld,
+		names: ref Vec[winnow_grammar::Symbol],
+		at: i64,
+	) -> String {
+		let mut read = ""
+		for one in names {
+			let name = emit_text(world, one)
+			if self.facts.kept_to_end.contains((at, name.clone())) {
+				read += f" let _ = &{self.emit_stmt_local(name)};"
+			}
+		}
+		return read
 	}
 
 	/// A statement, and the map a `let` of `trusted_lets` makes under its fast
@@ -1689,6 +1708,26 @@ impl EmitState {
 			return
 		}
 		let bound = emit_text(world, names[0])
+		// **`_` ignores the value** (ADR-291 D7, D9): Rust's own `_` binds
+		// nothing, so it takes no `mut`, and a place under it is not moved.
+		if bound == "_" {
+			mut_word = ""
+			if check_core_stmt_a_read_place(value) {
+				out.push("let _ = ")
+				self.emit_core_operand(world, walk, out, host, value, false, depth, flow, scope)
+				out.push(";")
+				return
+			}
+			// A `null` nobody typed is an option of nothing Rust could name.
+			let untyped_null = ty == null && match value {
+				Expr::LitNull(_) => true,
+				else => false,
+			}
+			if untyped_null {
+				out.push("let _ = ();")
+				return
+			}
+		}
 		let count = self.count_at(
 			host.crossings_are_possible(),
 			scope.function,
@@ -2021,7 +2060,8 @@ impl EmitState {
 		}
 		// **A handle bound again is duplicated** where its name is read
 		// afterwards (Part I 6.2, ADR-312 D1, D2, #1212).
-		if !self.facts.lent_lets.contains(at)
+		if bound != "_"
+			&& !self.facts.lent_lets.contains(at)
 			&& self.facts.stored_handles.contains(node_key(value)) {
 			out.push(".clone()")
 		}
@@ -4397,6 +4437,7 @@ impl EmitState {
 				}
 			}
 		}
+		copied += self.emit_stmt_kept_to_end(world, bindings, key)
 		return copied
 	}
 

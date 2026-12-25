@@ -205,11 +205,17 @@ pub fn diagnostics_placed(
 			null => null,
 			written => in_this_language(written),
 		}
-		let notes: Vec[String] = one.children.iter().filter(fn(c) {
+		// **What to do about a name nobody reads** (ADR-291 D26) is said here:
+		// a name that starts with `_` is a name like any other, so rustc's own
+		// advice, the underscore or the field left out, is not passed on.
+		let unused = (one.code ?? "") == "unused_variables"
+		let notes: Vec[String] = if unused { [
+			"help: Read it, remove it, or ignore the value with `_`.",
+		] } else { one.children.iter().filter(fn(c) {
 			diagnostics_a_note(c)
 		}).map(fn(c) {
 			in_this_language(c.message ?? "")
-		}).collect()
+		}).collect() }
 		let mut placed = DiagnosticsPlaced {
 			level: one.level.clone(),
 			message: message,

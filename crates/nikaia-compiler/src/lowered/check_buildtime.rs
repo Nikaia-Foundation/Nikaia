@@ -87,7 +87,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_let_that_binds_nothing(&mut self, span: &Span) { self.findings.push(check_refusal("NK1144", span, String::from("`let _ = …` binds nothing, so there's no reason for the `let`."), vec![String::from("A call made for its effect is written as the call on its own, `f()`."), String::from("`_` would also throw the value away on the spot, so its cleanup would run right here instead of at the end of the block.")], Some(String::from("Write the expression on its own, or give it a name.")))); }
+    pub(crate) fn an_ignored_value_that_ends(&mut self, ty: &Ty, span: &Span) {
+        let shown = ty.shown();
+        let mut warned: CheckFinding = check_refusal("NK1144", span, format!("`let _ = …` ignores this `{}`, so it ends on this line.", shown), vec![format!("A `{}` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.", shown)], Some(String::from("Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.")));
+        warned.severity = CheckSeverity::Warning;
+        self.findings.push(warned);
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_field_written_twice(&mut self, ty: &str, field: &str, span: &Span) { self.findings.push(check_refusal("NK1172", span, format!("You're setting `{}.{}` twice.", ty, field), vec![String::from("Each field gets its value once; Nikaia won't silently pick one of the two.")], Some(format!("Remove one of the two `{}`.", field)))); }

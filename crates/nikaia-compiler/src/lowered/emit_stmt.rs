@@ -451,6 +451,7 @@ impl EmitState {
         emit_stmt_declare_slots(walk, out, declare, slots);
         match node {
             Stmt::Let { names, value, .. } => {
+                out.push(&self.emit_stmt_kept_to_end(world, names, span.start as i64));
                 match value {
                     Expr::Spawn { .. } => {
                         if names.len() == 1 {
@@ -468,6 +469,16 @@ impl EmitState {
             _ => { },
         }
         Ok(())
+    }
+    #[inline(always)]
+    pub(crate) fn emit_stmt_kept_to_end(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], at: i64) -> String {
+        let mut read: String = String::from("");
+        for one in names.iter() {
+            let one = *one;
+            let name = emit_text(world, one);
+            if self.facts.kept_to_end.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) { read += ::core::convert::AsRef::<str>::as_ref(&format!(" let _ = &{};", self.emit_stmt_local(&name))); }
+        }
+        read
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -877,6 +888,20 @@ impl EmitState {
         }
         if names.is_empty() { return Ok(()); }
         let bound = emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
+        if bound == "_" {
+            mut_word = "";
+            if check_core_stmt_a_read_place(value) {
+                out.push("let _ = ");
+                self.emit_core_operand(world, walk, out, host, value, false, depth, flow, scope)?;
+                out.push(";");
+                return Ok(());
+            }
+            let untyped_null = ty.is_none() && matches!(value, Expr::LitNull(_));
+            if untyped_null {
+                out.push("let _ = ();");
+                return Ok(());
+            }
+        }
         let count = self.count_at(host.crossings_are_possible(), &scope.function, &bound, walk.instance);
         let inner = EmitScope { bound: nikaia_std::block::Text::from(bound.to_string()), ..scope.clone() };
         let kept = self.emit_stmt_kept(&walk, &scope.function, at, &bound);
@@ -1051,7 +1076,7 @@ impl EmitState {
             Some(written) => world.words.resolve(written.name) == "String" && !written.is_view && !written.either && !written.is_nullable && written.generics.is_empty(),
         };
         if declared_text && self.ledger_either_result(world, value) { out.push(".into()"); }
-        if !self.facts.lent_lets.contains(&at) && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
+        if bound != "_" && !self.facts.lent_lets.contains(&at) && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         out.push(&after);
         out.push(";");
         Ok(())
@@ -2130,6 +2155,7 @@ impl EmitState {
                 if held { copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {}: &str = {};", name, name)); } else { copied += ::core::convert::AsRef::<str>::as_ref(&format!("let {} = *{};", name, name)); }
             }
         }
+        copied += ::core::convert::AsRef::<str>::as_ref(&self.emit_stmt_kept_to_end(world, bindings, key));
         copied
     }
     pub(crate) fn emit_stmt_for_grown(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> Option<String> {
