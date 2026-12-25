@@ -173,7 +173,8 @@ fn same_unwritten(
 		for (one, other) in checks.iter().zip(earlier.iter()) {
 			if one.written != other.written
 				|| one.within != other.within
-				|| one.holds != other.holds {
+				|| one.holds != other.holds
+				|| one.left != other.left {
 				return false
 			}
 		}

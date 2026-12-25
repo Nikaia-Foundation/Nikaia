@@ -679,7 +679,7 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, base: &Expr, fields: &[FieldInit], span: &Span) -> Ty {
-    let found = check_core_expr(state, world, host, base, span);
+    let mut found = check_core_expr(state, world, host, base, span);
     let mut written: String = String::from("");
     let mut view = false;
     match found {
@@ -696,6 +696,11 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
     if state.enums.contains_key(nikaia_std::index::as_text(&name)) {
         state.a_with_over_something_else(&name, &CheckCopyable::AnEnum, span);
         return found;
+    }
+    let named: Option<Expr> = Some(base.clone());
+    if view && state.a_view_copied_out(world, &found, &unviewed_type(&found), (named).as_ref()) {
+        found = unviewed_type(&found);
+        view = false;
     }
     if view {
         state.a_with_over_something_else(&name, &CheckCopyable::AView, span);

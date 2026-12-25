@@ -1,0 +1,44 @@
+// A struct that holds maps, put into a list field of a parameter by a `pub`
+// function: the list has one type of element, so the function's signature
+// gives the struct's maps the hashers of the list's (#4929). Before, each had
+// a parameter of its own and the build ended in NK1343.
+
+use std::collections
+
+pub struct Round {
+	pub ints: collections::HashMap[i64, i64],
+	pub truths: collections::HashMap[i64, bool],
+}
+
+pub struct Walk {
+	pub answers: collections::HashMap[i64, bool],
+	pub rounds: Vec[Round],
+}
+
+pub fn newest(mut walk: Walk, one: Round) {
+	walk.rounds.insert(0, one)
+	walk.rounds.truncate(2)
+}
+
+pub fn oldest(mut walk: Walk, one: Round) {
+	walk.rounds.push(one)
+}
+
+fn round(at: i64) -> Round {
+	let mut out = Round { ints: collections::HashMap(), truths: collections::HashMap() }
+	out.ints.insert(at, at * 10)
+	out.truths.insert(at, true)
+	return out
+}
+
+fn main() throws {
+	let mut walk = Walk { answers: collections::HashMap(), rounds: [] }
+	walk.answers.insert(1, true)
+	oldest(walk, round(1))
+	newest(walk, round(2))
+	newest(walk, round(3))
+	for one in walk.rounds {
+		println(f"{one.ints[3] ?? 0} {one.truths[2] ?? false}")
+	}
+	println(walk.answers.len())
+}

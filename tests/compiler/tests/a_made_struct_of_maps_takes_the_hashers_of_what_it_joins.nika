@@ -1,0 +1,96 @@
+// A struct of maps a function makes and then puts into a parameter's list,
+// through a call that joins the two, by a method, or by `push` itself: its
+// maps have the parameter's hashers (#4929). Before, the call that made it was
+// given the package's hasher, and the build ended in NK1343.
+
+use std::collections
+
+pub struct Round {
+	pub ints: collections::HashMap[i64, i64],
+	pub truths: collections::HashMap[i64, bool],
+}
+
+pub struct Walk {
+	pub answers: collections::HashMap[i64, bool],
+	pub rounds: Vec[Round],
+}
+
+impl Walk {
+	pub fn keep(ref mut self, one: Round) {
+		self.rounds.push(one)
+	}
+
+	pub fn keep_new(ref mut self, at: i64) {
+		let one = round_of(at)
+		self.keep(one)
+	}
+}
+
+pub fn newest(mut walk: Walk, one: Round) {
+	walk.rounds.insert(0, one)
+	walk.rounds.truncate(9)
+}
+
+fn round_of(at: i64) -> Round {
+	let mut ints: collections::HashMap[i64, i64] = collections::HashMap()
+	ints.insert(at, at * 10)
+	return Round { ints: ints, truths: collections::HashMap() }
+}
+
+pub fn by_a_call(mut walk: Walk, at: i64) {
+	let one = round_of(at)
+	newest(walk, one)
+}
+
+pub fn in_a_loop(mut walk: Walk, ats: ref Vec[i64]) {
+	for at in ats {
+		let mut one = round_of(at)
+		one.truths.insert(at, true)
+		if at > 3 {
+			newest(walk, one)
+		}
+	}
+}
+
+pub fn as_an_argument(mut walk: Walk, at: i64) {
+	newest(walk, round_of(at))
+}
+
+pub fn by_push(mut walk: Walk, at: i64) {
+	let one = round_of(at)
+	walk.rounds.push(one)
+}
+
+pub fn by_a_method(mut walk: Walk, at: i64) {
+	let one = round_of(at)
+	walk.keep(one)
+}
+
+pub fn a_literal(mut walk: Walk, at: i64) {
+	let mut one = Round { ints: collections::HashMap(), truths: collections::HashMap() }
+	one.ints.insert(at, at)
+	newest(walk, one)
+}
+
+// Its own map goes nowhere the parameter's are, and keeps its own hasher.
+pub fn on_its_own(walk: Walk, at: i64) -> i64 {
+	let one = round_of(at)
+	return (one.ints[at] ?? 0) + walk.rounds.len()
+}
+
+fn main() throws {
+	let mut walk: Walk = Walk { answers: collections::HashMap(), rounds: [] }
+	by_a_call(walk, 1)
+	in_a_loop(walk, [2, 3, 4])
+	as_an_argument(walk, 5)
+	by_push(walk, 6)
+	by_a_method(walk, 7)
+	a_literal(walk, 8)
+	walk.keep_new(9)
+	for one in walk.rounds {
+		for (at, value) in one.ints {
+			println(f"{at}={value} {one.truths.len()}")
+		}
+	}
+	println(on_its_own(walk, 10))
+}

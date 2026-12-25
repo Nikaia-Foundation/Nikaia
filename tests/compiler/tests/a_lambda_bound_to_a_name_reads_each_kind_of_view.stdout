@@ -1,0 +1,15 @@
+two views: 87
+unmarked: 3
+changed: 5
+pausing: 3
+list: 4
+run: 6
+tuples: 7
+map: 7
+struct of views: 5
+enum: 31
+bytes: 3
+list of views: 5
+any type: true
+kept: 3
+written: 3

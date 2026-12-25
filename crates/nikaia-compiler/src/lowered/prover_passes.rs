@@ -78,7 +78,7 @@ pub(crate) fn same_unwritten(now: &collections::BTreeMap<String, Vec<UnwrittenCh
     for (function, checks) in now.iter() {
         let earlier = match before.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if (earlier.len() as i64) != checks.len() as i64 { return false; }
-        for (one, other) in checks.iter().zip(earlier.iter()) { if one.written != other.written || one.within != other.within || one.holds != other.holds { return false; } }
+        for (one, other) in checks.iter().zip(earlier.iter()) { if one.written != other.written || one.within != other.within || one.holds != other.holds || one.left != other.left { return false; } }
     }
     true
 }
