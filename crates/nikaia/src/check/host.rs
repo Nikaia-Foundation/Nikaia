@@ -421,6 +421,7 @@ impl CheckWalkedPasses for Host<'_> {
             &facts.divisions,
             &facts.unfit_numbers,
             &facts.map_indices,
+            nikaia_compiler::prove_run::prove_failures(facts),
         );
         let runner = |call: &Expr, callee: &str, args: &[i64]| {
             self.run_for_a_claim(call, callee, args, &comptimes.by_name)

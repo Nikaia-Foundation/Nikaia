@@ -74,6 +74,7 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     };
     match expr {
         Expr::LitInterpolated { .. } => { if state.flow.failures > failures { state.a_failure_leaves(); } },
+        Expr::Dsl { .. } => { if state.flow.failures > failures { state.a_failure_leaves(); } },
         _ => { },
     }
     state.flow.expression = around;

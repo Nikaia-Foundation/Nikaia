@@ -448,6 +448,7 @@ fn asked_with(
         &facts.divisions,
         &facts.unfit_numbers,
         &facts.map_indices,
+        nikaia_compiler::prove_run::prove_failures(facts),
     );
     (facts.claims.keys().cloned().collect(), comptimes)
 }

@@ -115,6 +115,12 @@ pub struct ProverState {
 	/// The checker's `map_indices`: the base of each index that reads a
 	/// map's key, by its node (ADR-prover-refusals-v1 D9, #2371).
 	pub map_indices: collections::BTreeSet[i64],
+	/// Where a failure leaves the function (`ProveComptimes.failures`).
+	pub failures: ProveFailures,
+	/// **Whether the next step of the loop around may fail out of the
+	/// function** (ADR-loop-failure-v2 D1): what a type's rule claimed at the
+	/// end of a turn stands before (ADR-369 D2, #5254).
+	pub step_leaves: bool,
 	/// **The `std` entry each method call resolved to**, by its receiver's
 	/// node, as the checker's `method_callees` keys it (#1446).
 	pub method_callees: collections::BTreeMap[i64, String],
@@ -277,6 +283,11 @@ impl ProverState {
 			divisions: collections::BTreeMap(),
 			unfit_numbers: collections::BTreeSet(),
 			map_indices: collections::BTreeSet(),
+			failures: ProveFailures {
+				leaves: collections::BTreeSet(),
+				loops: collections::BTreeSet(),
+			},
+			step_leaves: false,
 			method_callees: collections::BTreeMap(),
 			option_lists: collections::BTreeMap(),
 			option_carried: collections::BTreeMap(),

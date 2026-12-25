@@ -10590,7 +10590,7 @@ pub(crate) fn bounding_expr_walked<__S0: nikaia_std::hash::Seed>(walk: &mut Boun
                 if list.is_some() && bounding_word_inside(walk, nikaia_std::index::or(list.as_deref(), || ""), node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), unsafe { nikaia_std::proven::read(&args, (1) as usize) }, read, &facts, context, program, words, &mut &mut *ask) { walk.proven.indices.insert(node_key(func)); } else { walk.open += 1; }
             }
             let claimed = nikaia_std::index::or(bounding_variable(func, words), || "".into());
-            if args.len() == 1 && (claimed == "assert" || claimed == "assume") { bounding_assume(walk, facts, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, context, program, words); }
+            if args.len() == 1 && (claimed == "assert" || claimed == "assume") && !a_rule_before_a_call(config, words) { bounding_assume(walk, facts, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, context, program, words); }
             let frame = called_function_frame(func, context, words);
             let callee = callee_params(func, &context.around, words);
             let handing = !context.wide_calls.contains_key(&node_key(func));

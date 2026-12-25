@@ -162,7 +162,6 @@ pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base:
 pub(crate) fn tr_asserts_as(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool, said: bool) -> Vec<Spanned<Stmt>> { tr_rule_asserts(words, &mut *intern, &mut *renew, ruled, type_name, base, span, given, said, false) }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn tr_rule_asserts(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, ruled: &TrRuled, type_name: &str, base: &Expr, span: &Span, given: bool, said: bool, before_call: bool) -> Vec<Spanned<Stmt>> {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     out.reserve(ruled.rules.iter().size_hint().0); for rule in ruled.rules.iter() {
@@ -914,7 +913,7 @@ pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spann
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum TrJob {
-    Leaving { checked: TrRuled, kept: TrRuled, type_name: String, base: Expr, in_lambdas: collections::BTreeSet<u32> },
+    Leaving { checked: TrRuled, kept: TrRuled, type_name: String, base: Expr, in_lambdas: collections::BTreeSet<u32>, steps: bool },
     Literals,
     Fields { binding: winnow_grammar::Symbol, values: collections::BTreeMap<String, Expr> },
     Dropping { changed: collections::BTreeSet<String> },
@@ -1009,7 +1008,7 @@ pub(crate) fn tr_rewrite_leaving(words: &winnow_grammar::InternerContext, intern
                 _ => { },
             }
         }
-        let leaving = TrJob::Leaving { checked: checked.clone(), kept: kept.clone(), type_name: nikaia_std::block::Text::from(type_name.to_string()), base: base.clone(), in_lambdas };
+        let leaving = TrJob::Leaving { checked: checked.clone(), kept: kept.clone(), type_name: nikaia_std::block::Text::from(type_name.to_string()), base: base.clone(), in_lambdas, steps: can_fail && !checked.rules.is_empty() };
         tr_walk_block(body, words, &mut *intern, &mut *renew, ruled, spans, span, &leaving);
         tr_before_returns(words, &mut *intern, &mut *renew, &checked, type_name, &base, false, body);
         tr_before_returns(words, &mut *intern, &mut *renew, &kept, type_name, &base, true, body);
@@ -1304,6 +1303,7 @@ pub(crate) fn tr_leaving_id(e: &Expr) -> Option<u32> {
     match e {
         Expr::Return(_, id) => { let id = *id; Some(id.get()) },
         Expr::Throw(_, id) => { let id = *id; Some(id.get()) },
+        Expr::Continue(id) => { let id = *id; Some(id.get()) },
         _ => None,
     }
 }
@@ -1816,9 +1816,34 @@ pub(crate) fn tr_before_calls(words: &winnow_grammar::InternerContext, intern: &
     block.stmts = out;
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tr_before_steps(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, body: &mut Block) {
+    let last = match body.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return };
+    match &last.node {
+        Stmt::Return(_) => { return; },
+        Stmt::Continue => { return; },
+        Stmt::Break => { return; },
+        Stmt::Expr(value) => { match value {
+            Expr::Return(_, _) => { return; },
+            Expr::Throw(_, _) => { return; },
+            Expr::Continue(_) => { return; },
+            Expr::Break(_) => { return; },
+            _ => { },
+        }; },
+        _ => { },
+    }
+    let end = Span { start: last.span.end, end: last.span.end };
+    body.stmts.extend(tr_rule_asserts(words, &mut *intern, &mut *renew, rules, type_name, base, &end, false, true, true));
+}
+
+pub(crate) fn tr_steps_may_fail(iter: &Expr) -> bool { !matches!(iter, Expr::Range { .. }) }
+
 pub(crate) fn tr_calls_here(words: &winnow_grammar::InternerContext, stmt: &Stmt) -> bool {
     match stmt {
         Stmt::Return(_) => { return false; },
+        Stmt::Continue => { return true; },
+        Stmt::For { iter, .. } => { if tr_steps_may_fail(iter) { return true; } },
         Stmt::Expr(value) => { match value {
             Expr::Throw(_, _) => { return false; },
             Expr::Call { func, .. } => {
@@ -1840,8 +1865,9 @@ pub(crate) fn tr_calls_here(words: &winnow_grammar::InternerContext, stmt: &Stmt
 // this was written - see `contracts::sync`.
 pub(crate) fn tr_calls_nested(words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, rules: &TrRuled, type_name: &str, base: &Expr, stmt: &mut Stmt) {
     match stmt {
-        Stmt::For { body, handler, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body);
+            if tr_steps_may_fail(iter) { tr_before_steps(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut *body); }
             match handler {
                 None => { },
                 Some(inner) => { let mut inner = inner; tr_before_calls(words, &mut &mut *intern, &mut &mut *renew, rules, type_name, base, &mut inner); },
@@ -2270,7 +2296,7 @@ pub(crate) fn tr_walk_expr(expr: &mut Expr, words: &winnow_grammar::InternerCont
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tr_visit(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn ::core::ops::FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, spans: &collections::BTreeMap<u32, Span>, span: &Span, job: &TrJob) {
     match job {
-        TrJob::Leaving { checked, kept, type_name, base, in_lambdas } => { tr_leaving(expr, words, &mut &mut *intern, &mut &mut *renew, spans, span, checked, kept, type_name, base, in_lambdas); },
+        TrJob::Leaving { checked, kept, type_name, base, in_lambdas, steps } => { let steps = *steps; tr_leaving(expr, words, &mut &mut *intern, &mut &mut *renew, spans, span, checked, kept, type_name, base, in_lambdas, steps); },
         TrJob::Literals => { tr_literal(expr, words, &mut &mut *intern, &mut &mut *renew, ruled, spans, span); },
         TrJob::Fields { binding, values } => { let binding = *binding; tr_field_read(expr, words, &mut &mut *renew, &binding, values); },
         TrJob::Dropping { changed } => { tr_drop_nested(expr, words, changed); },
@@ -2291,7 +2317,20 @@ pub(crate) fn tr_leaves(e: &Expr, words: &winnow_grammar::InternerContext, in_la
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, span: &Span, checked: &TrRuled, kept: &TrRuled, type_name: &str, base: &Expr, in_lambdas: &collections::BTreeSet<u32>) {
+pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, spans: &collections::BTreeMap<u32, Span>, span: &Span, checked: &TrRuled, kept: &TrRuled, type_name: &str, base: &Expr, in_lambdas: &collections::BTreeSet<u32>, steps: bool) {
+    match expr {
+        Expr::Continue(id) => {
+            let id = *id;
+            if steps && !in_lambdas.contains(&id.get()) {
+                let at = tr_at(spans, id.get(), span);
+                let mut before = tr_rule_asserts(words, &mut *intern, &mut *renew, checked, type_name, base, &at, false, true, true);
+                before.push(Spanned::new(Stmt::Expr(Expr::Continue(id)), at));
+                *expr = Expr::Block(Block { stmts: before }, node_id::NodeId::fresh());
+            }
+            return;
+        },
+        _ => { },
+    }
     if !tr_leaves(&expr, words, in_lambdas) { return; }
     let at = tr_at(spans, id_of(&expr), span);
     let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, checked, kept, type_name, base, &tr_span(&at));

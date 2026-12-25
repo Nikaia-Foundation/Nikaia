@@ -96,6 +96,7 @@ pub fn comptimes_of(
     divisions: &BTreeMap<i64, String>,
     unfit_numbers: &BTreeSet<i64>,
     map_indices: &BTreeSet<i64>,
+    failures: prove_run::ProveFailures,
 ) -> Comptimes {
     prove_run::prove_comptimes_of(
         &parsed.program,
@@ -110,6 +111,7 @@ pub fn comptimes_of(
         divisions,
         unfit_numbers,
         map_indices,
+        failures,
     )
 }
 

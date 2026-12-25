@@ -80,6 +80,31 @@ pub struct ProveComptimes {
 	/// The checker's `map_indices`: the base of each index that reads a
 	/// map's key, by its node (ADR-prover-refusals-v1 D9, #2371).
 	pub map_indices: collections::BTreeSet[i64],
+	/// Where a failure leaves the function (`prove_failures`).
+	pub failures: ProveFailures,
+}
+
+/// **Where a failure leaves the function**, as the checker found it, for the
+/// claims of a type's rule before it (ADR-369 D2, #5254).
+pub struct ProveFailures {
+	/// `CheckFacts.failure_leaves`: the expressions it leaves at.
+	pub leaves: collections::BTreeSet[i64],
+	/// `CheckFacts.fallible_loops`: each `for` whose step may fail, by the
+	/// start of its statement.
+	pub loops: collections::BTreeSet[i64],
+}
+
+/// The checker's failures for the claims of a type's rule before a call, and
+/// none where no such claim stands: a proof kept for a file without one is
+/// not asked again.
+pub fn prove_failures(facts: ref CheckFacts) -> ProveFailures {
+	if facts.claims.values().any(fn(claim) { claim.before_call }) {
+		return ProveFailures {
+			leaves: facts.failure_leaves.clone(),
+			loops: facts.fallible_loops.clone(),
+		}
+	}
+	return ProveFailures { leaves: collections::BTreeSet(), loops: collections::BTreeSet() }
 }
 
 /// What the walk and its passes made.
@@ -109,6 +134,7 @@ pub fn prove_comptimes_of(
 	divisions: ref collections::BTreeMap[i64, String],
 	unfit_numbers: ref collections::BTreeSet[i64],
 	map_indices: ref collections::BTreeSet[i64],
+	failures: ProveFailures,
 ) -> ProveComptimes {
 	let mut found = ProveComptimes {
 		by_name: collections::BTreeMap(),
@@ -122,6 +148,7 @@ pub fn prove_comptimes_of(
 		divisions: divisions.clone(),
 		unfit_numbers: unfit_numbers.clone(),
 		map_indices: map_indices.clone(),
+		failures: failures,
 	}
 	for (at, (below, written)) in values {
 		if !prove_whole(below) {
@@ -310,6 +337,7 @@ fn prove_state(
 	state.divisions = comptimes.divisions.clone()
 	state.unfit_numbers = comptimes.unfit_numbers.clone()
 	state.map_indices = comptimes.map_indices.clone()
+	state.failures = comptimes.failures.clone()
 	state.not_run = not_run.clone()
 	state.stopped = stopped.clone()
 	state.loops_recorded = recorded.clone()

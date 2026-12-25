@@ -1016,19 +1016,13 @@ fn prover_block(
 			while next < block.stmts.len() && prover_a_claim_stmt(block.stmts[next].node, words) {
 				next += 1
 			}
-			let fails = next < block.stmts.len()
-				&& prover_calls_may_fail(
-					walk,
-					block.stmts[next].node,
-					scope,
-					at,
-					program,
-					words,
-					own,
-					library,
-					unaliased,
-					holes_of,
-				)
+			// **A turn's end stands before the loop's next step**, and so does
+			// a `continue` (#5254).
+			let fails = if next >= block.stmts.len() || prover_a_continue(block.stmts[next].node) {
+				walk.state.step_leaves
+			} else {
+				prover_may_leave(walk.state.failures.leaves, block.stmts[next].node, holes_of)
+			}
 			if !fails {
 				walk.held.insert(
 					(stmt.span.start as i64, before ?? 0),
@@ -1663,6 +1657,10 @@ fn prover_stmt(
 			if holds != null {
 				inner.facts.push(holds ?? 0)
 			}
+			// A `while`'s condition is no step a type's rule is claimed before
+			// (`tr_fails_changed`).
+			let around = walk.state.step_leaves
+			walk.state.step_leaves = false
 			prover_block(
 				walk,
 				body,
@@ -1680,6 +1678,7 @@ fn prover_stmt(
 				written_of,
 				condition,
 			)
+			walk.state.step_leaves = around
 			if leaves_block(
 				body,
 				fn(e) { prover_throws(e, at, program, words, own, library, unaliased) },
@@ -4864,6 +4863,11 @@ fn prover_for(
 		}
 		walk.state.option_lists.insert(element.clone(), 0)
 	}
+	// **What a type's rule at the end of a turn stands before** (ADR-369 D2,
+	// #5254): this loop's next step, which may fail out of the function.
+	let around = walk.state.step_leaves
+	walk.state.step_leaves = walk.state.failures.loops.contains(span.start as i64)
+		&& walk.state.failures.leaves.contains(id_of(iter) as i64)
 	prover_block(
 		walk,
 		body,
@@ -4881,6 +4885,7 @@ fn prover_for(
 		written_of,
 		condition,
 	)
+	walk.state.step_leaves = around
 	if element != "" {
 		walk.state.option_lists.remove(element)
 		walk.state.option_carried.remove(element)
@@ -11252,23 +11257,23 @@ fn raw_sink_option_list(
 					} else if words.resolve(method) == "extend"
 						&& args.len() == 1
 						&& raw_sink_proved_list(walk, args[0], words) {
-						// Every value of the other list starts proved, or
-						// with a parameter that goes along to the sink.
-						let from = raw_sink_name(args[0], words) ?? ""
-						let added = walk.state.option_carried[from]?.clone() ?? []
-						if !added.is_empty() {
-							let mut kept = walk.state.option_carried.remove(name) ?? []
-							kept.extend(added)
-							walk.state.option_carried.insert(name, kept)
-						}
-					} else if any_from_outside(args,
-						scope.tainted,
-						words,
-						library,
-						walk.state,
-						holes_of) {
-							walk.state.option_lists.insert(name, 2)
-						}
+							// Every value of the other list starts proved, or
+							// with a parameter that goes along to the sink.
+							let from = raw_sink_name(args[0], words) ?? ""
+							let added = walk.state.option_carried[from]?.clone() ?? []
+							if !added.is_empty() {
+								let mut kept = walk.state.option_carried.remove(name) ?? []
+								kept.extend(added)
+								walk.state.option_carried.insert(name, kept)
+							}
+						} else if any_from_outside(args,
+							scope.tainted,
+							words,
+							library,
+							walk.state,
+							holes_of) {
+								walk.state.option_lists.insert(name, 2)
+							}
 				},
 				else => {},
 			}
@@ -15693,10 +15698,8 @@ fn prover_a_rule_before_a_call(stmt: ref Stmt, words: ref winnow_grammar::Intern
 				if args.len() != 1 || (prover_variable_named(func, words) ?? "") != "assert" {
 					return null
 				}
-				for option in config {
-					if words.resolve(option.name) == "rule before a call" {
-						return node_key(args[0])
-					}
+				if a_rule_before_a_call(config, words) {
+					return node_key(args[0])
 				}
 			},
 			else => {},
@@ -15706,19 +15709,34 @@ fn prover_a_rule_before_a_call(stmt: ref Stmt, words: ref winnow_grammar::Intern
 	return null
 }
 
-/// **Whether a call the statement makes, not inside a block it holds, may
-/// fail out of the function** (ADR-369 D2, #3425); a `return`, a `throw` or
-/// a `?` there leaves too.
-fn prover_calls_may_fail(
-	walk: ref ProverWalk,
-	stmt: ref Stmt,
-	scope: ref ProverScope,
-	at: ref ProverWhere,
-	program: ref Program,
+/// Whether an `assert` with these options is a type's rule claimed before a
+/// call (`tr_before_a_call`).
+fn a_rule_before_a_call(
+	config: ref Vec[ConfigArg],
 	words: ref winnow_grammar::InternerContext,
-	own: ref Ledger,
-	library: ref Ledger,
-	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	return config.iter().any(fn(option) { words.resolve(option.name) == "rule before a call" })
+}
+
+/// Whether the statement is a `continue` of the loop around.
+fn prover_a_continue(stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Continue => true,
+		Stmt::Expr(inner) => match inner {
+			Expr::Continue(_) => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// **Whether the function may be left at the statement**, not inside a block
+/// it holds (ADR-369 D2, #3425): where the checker found a failure to leave
+/// (`leaves`), a call or the step of a `for` (ADR-loop-failure-v2 D1, #5254);
+/// a `return`, a `throw` or a `?` there leaves too.
+fn prover_may_leave(
+	leaves: ref collections::BTreeSet[i64],
+	stmt: ref Stmt,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	let mut own_level: Vec[ref Expr] = []
@@ -15735,70 +15753,12 @@ fn prover_calls_may_fail(
 		else => return true,
 	}
 	for e in own_level {
-		if leaves_within(
-			e,
-			fn(call) {
-				prover_call_fails(walk, call, scope, at, program, words, own, library, unaliased)
-			},
-			holes_of,
-			LeaveWays::NoContinue,
-			false,
-		) {
+		if check_visit_preorder(e).iter().any(fn(part) { leaves.contains(id_of(part) as i64) })
+			|| leaves_within(e, fn(_call) { false }, holes_of, LeaveWays::NoContinue, false) {
 			return true
 		}
 	}
 	return false
-}
-
-/// **Whether one call may fail out of the function** (ADR-369 D2, #3425):
-/// a call by name as `prover_throws` says; a method by the one the checker
-/// resolved (`method_callees`), a method of the program's own `impl` by its
-/// `throws` and what inference found, a `std` one by its ledger - one that
-/// fails through a lambda handed to it (`throws_from`), or is handed one,
-/// may.
-fn prover_call_fails(
-	walk: ref ProverWalk,
-	e: ref Expr,
-	scope: ref ProverScope,
-	at: ref ProverWhere,
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
-	own: ref Ledger,
-	library: ref Ledger,
-	unaliased: fn(ref String) -> String sync,
-) -> bool {
-	if !at.throws_out {
-		return false
-	}
-	let (receiver, args) = match e {
-		Expr::MethodCall { receiver, args, .. } => (receiver, args),
-		Expr::SafeMethod { receiver, args, .. } => (receiver, args),
-		else => return prover_throws(e, at, program, words, own, library, unaliased),
-	}
-	for arg in args {
-		match arg {
-			Expr::Closure { .. } => return true,
-			else => {},
-		}
-	}
-	let key: String = walk.state.method_callees.get(id_of(receiver) as i64)?.clone() ?? return true
-	let cut = key.rfind("::")
-	if cut != null {
-		let c = cut ?? return true
-		let owner = key.before(c.start).clone()
-		let name = key.after(c.end).clone()
-		let found = own_method(program, words, owner, name)
-		if found != null {
-			let method = found ?? return true
-			if !method.can_throw {
-				return false
-			}
-			let inferred = own.functions[key] ?? return true
-			return inferred.fails_with.is_empty() || fails_by_the_program(inferred.fails_with)
-		}
-	}
-	let contract = own.functions[key] ?? library.functions[key] ?? return true
-	return !contract.throws_from.is_empty() || fails_by_the_program(contract.fails_with)
 }
 
 /// The type a given rule's `assert` is of (`tr_given`).

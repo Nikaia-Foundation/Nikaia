@@ -522,8 +522,9 @@ fn tr_methods_of(
 /// a method that changes its receiver and `throws` leaves at every call that
 /// fails, and a caller that catches the failure still holds the value, its
 /// rule maybe broken for a while. The rule is claimed before each statement
-/// that holds a call (`tr_before_calls`, #3425), which covers every call but
-/// one in a `while`'s condition, tested again after each turn: the rule of a
+/// that holds a call (`tr_before_calls`, #3425), and before each step of a
+/// `for` (`tr_before_steps`, #5254), which covers every call but one in a
+/// `while`'s condition, tested again after each turn: the rule of a
 /// type with such a method is not a fact at an entry (D3), and what is lost
 /// is a proof, never a check.
 fn tr_fails_changed(
@@ -1481,6 +1482,9 @@ enum TrJob {
 		type_name: String,
 		base: Expr,
 		in_lambdas: collections::BTreeSet[u32],
+		/// Whether the rules are claimed before each `continue` too, as before
+		/// a call (`tr_before_steps`).
+		steps: bool,
 	},
 	/// Each literal of a type with a rule, checked where it is built (D2).
 	Literals,
@@ -1738,6 +1742,7 @@ fn tr_rewrite_leaving(
 			type_name: type_name.clone(),
 			base: base.clone(),
 			in_lambdas: in_lambdas,
+			steps: can_fail && checked.rules.len() > 0,
 		}
 		tr_walk_block(body, words, intern, renew, ruled, spans, span, leaving)
 		tr_before_returns(words, intern, renew, checked, type_name, base, false, body)
@@ -2307,11 +2312,12 @@ fn tr_held_at(
 	}
 }
 
-/// The id of a `return` or a `throw`.
+/// The id of a `return`, a `throw` or a `continue`.
 fn tr_leaving_id(e: ref Expr) -> u32? {
 	return match e {
 		Expr::Return(_, id) => id.get(),
 		Expr::Throw(_, id) => id.get(),
+		Expr::Continue(id) => id.get(),
 		else => null,
 	}
 }
@@ -3309,11 +3315,65 @@ fn tr_before_calls(
 	block.stmts = out
 }
 
-/// Whether a statement holds a call the rule is claimed before
-/// (`tr_before_calls`).
+/// **The rule claimed at the end of a `for`'s turn** (#5254), marked as
+/// before a call: a step that fails leaves the method as a call does
+/// (ADR-loop-failure-v2 D1), and stands after each turn. The prover drops the
+/// claim where the step cannot fail. The first step is the statement's own
+/// (`tr_calls_here`), one after a `continue` that `continue`'s.
+fn tr_before_steps(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	rules: ref TrRuled,
+	type_name: String,
+	base: ref Expr,
+	mut body: Block,
+) sync {
+	let last = body.stmts.last() ?? return
+	match last.node {
+		Stmt::Return(_) => return,
+		Stmt::Continue => return,
+		Stmt::Break => return,
+		Stmt::Expr(value) => match value {
+			Expr::Return(_, _) => return,
+			Expr::Throw(_, _) => return,
+			Expr::Continue(_) => return,
+			Expr::Break(_) => return,
+			else => {},
+		},
+		else => {},
+	}
+	let end = Span { start: last.span.end, end: last.span.end }
+	body.stmts.extend(tr_rule_asserts(
+		words,
+		intern,
+		renew,
+		rules,
+		type_name,
+		base,
+		end,
+		false,
+		true,
+		true,
+	))
+}
+
+/// Whether a `for` over `iter` may have a step that fails: not over a range,
+/// which counts.
+fn tr_steps_may_fail(iter: ref Expr) -> bool {
+	return match iter {
+		Expr::Range { .. } => false,
+		else => true,
+	}
+}
+
+/// Whether the rule is claimed before a statement (`tr_before_calls`): one
+/// that holds a call, a `for` whose step may fail, a `continue` to one.
 fn tr_calls_here(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) -> bool {
 	match stmt {
 		Stmt::Return(_) => return false,
+		Stmt::Continue => return true,
+		Stmt::For { iter, .. } => if tr_steps_may_fail(iter) { return true },
 		Stmt::Expr(value) => match value {
 			Expr::Throw(_, _) => return false,
 			Expr::Call { func, .. } => {
@@ -3343,7 +3403,7 @@ fn tr_calls_nested(
 	mut stmt: Stmt,
 ) sync {
 	match stmt {
-		Stmt::For { body, handler, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			tr_before_calls(
 				words,
 				intern,
@@ -3353,6 +3413,9 @@ fn tr_calls_nested(
 				base,
 				body,
 			)
+			if tr_steps_may_fail(iter) {
+				tr_before_steps(words, intern, renew, rules, type_name, base, body)
+			}
 			match handler {
 				null => {},
 				inner => tr_before_calls(
@@ -4352,7 +4415,7 @@ fn tr_visit(
 	job: ref TrJob,
 ) sync {
 	match job {
-		TrJob::Leaving { checked, kept, type_name, base, in_lambdas } => tr_leaving(
+		TrJob::Leaving { checked, kept, type_name, base, in_lambdas, steps } => tr_leaving(
 			expr,
 			words,
 			intern,
@@ -4364,6 +4427,7 @@ fn tr_visit(
 			type_name,
 			base,
 			in_lambdas,
+			steps,
 		),
 		TrJob::Literals => tr_literal(expr, words, intern, renew, ruled, spans, span),
 		TrJob::Fields { binding, values } => tr_field_read(expr, words, renew, binding, values),
@@ -4403,7 +4467,32 @@ fn tr_leaving(
 	type_name: String,
 	base: ref Expr,
 	in_lambdas: ref collections::BTreeSet[u32],
+	steps: bool,
 ) sync {
+	// **A `continue` stands before the loop's next step** (#5254).
+	match expr {
+		Expr::Continue(id) => {
+			if steps && !in_lambdas.contains(id.get()) {
+				let at = tr_at(spans, id.get(), span)
+				let mut before = tr_rule_asserts(
+					words,
+					intern,
+					renew,
+					checked,
+					type_name,
+					base,
+					at,
+					false,
+					true,
+					true,
+				)
+				before.push(Spanned(Stmt::Expr(Expr::Continue(id)), at))
+				expr = Expr::Block(Block { stmts: before }, node_id::NodeId::fresh())
+			}
+			return
+		},
+		else => {},
+	}
 	if !tr_leaves(expr, words, in_lambdas) {
 		return
 	}

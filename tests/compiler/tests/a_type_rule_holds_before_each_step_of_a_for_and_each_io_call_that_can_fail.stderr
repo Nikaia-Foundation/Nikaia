@@ -1,0 +1,37 @@
+error[NK1207]: `self.n >= 0` is false every time it is reached.
+   --> tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika:20:3
+    |
+ 20 | 		for line in all {
+    |   ^^^^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the claim out: `self.n` is -1.
+    = note: The claim says: the rule of `Count`: never negative.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+error[NK1207]: `self.n >= 0` is false every time it is reached.
+   --> tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika:33:3
+    |
+ 33 | 		}
+    |   ^
+    |
+    = note: What is known before it rules the claim out: `self.n` is -1.
+    = note: The claim says: the rule of `Count`: never negative.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+error[NK1207]: `self.n >= 0` is false every time it is reached.
+   --> tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika:43:5
+    |
+ 43 | 				continue
+    |     ^^^^^^^^
+    |
+    = note: What is known before it rules the claim out: `self.n` is -1.
+    = note: The claim says: the rule of `Count`: never negative.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+error[NK1207]: `self.n >= 0` is false every time it is reached.
+   --> tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika:54:3
+    |
+ 54 | 		let line = io::read_line() ?? ""
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the claim out: `self.n` is -1.
+    = note: The claim says: the rule of `Count`: never negative.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+4 claims shown false

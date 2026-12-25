@@ -2,7 +2,7 @@ error[NK1300]: `assert(self.slots.len() == 4; message: "the rule of `Ring`: four
    --> tests/a_type_rule_broken_before_a_for_whose_step_can_fail_is_refused.nika:13:3
     |
  13 | 		for line in io::lines() {
-    |   ^^^
+    |   ^^^^^^
     |
     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
     = note: `nikaia check --asserts` lists every claim and why it is not proved.

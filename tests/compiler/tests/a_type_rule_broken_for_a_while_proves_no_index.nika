@@ -1,0 +1,27 @@
+// tests/compiler/tests/a_type_rule_broken_for_a_while_proves_no_index.nika
+//
+// **A claim the prover drops is no fact** (#5254): `a` breaks its rule for a
+// while, where nothing leaves it, so the index there is checked (`.bounds`).
+// It was taken as proved, and read past the list's end.
+
+struct Ring {
+	slots: Vec[i64],
+	assert(slots.len() == 4; message: "four slots"),
+}
+
+impl Ring {
+	fn a(mut self, at: i64) -> i64 throws {
+		let x = self.slots.pop() ?? 0
+		let y = [self.slots[3]].len()
+		self.slots = [1, 2, 3, x]
+		return y + at
+	}
+}
+
+fn main() throws {
+	let mut r = Ring { slots: [1, 2, 3, 4] }
+	if r.slots.len() > 4 {
+		println(r.a(1))
+	}
+	println(r.slots.len())
+}

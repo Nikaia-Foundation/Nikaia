@@ -18525,7 +18525,12 @@ fn bounding_expr_walked(
 					}
 			}
 			let claimed = bounding_variable(func, words) ?? ""
-			if args.len() == 1 && (claimed == "assert" || claimed == "assume") {
+			// **A type's rule claimed before a call is no fact here** (ADR-369
+			// D2, #5254): the prover drops the claim where the method is not
+			// left, and the rule may be broken there.
+			if args.len() == 1
+				&& (claimed == "assert" || claimed == "assume")
+				&& !a_rule_before_a_call(config, words) {
 				bounding_assume(walk, facts, args[0], context, program, words)
 			}
 			let frame = called_function_frame(func, context, words)
