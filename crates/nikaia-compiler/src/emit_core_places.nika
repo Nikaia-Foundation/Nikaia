@@ -1483,6 +1483,14 @@ impl EmitState {
 			after_one = true
 			out.push(self.emit_place_field_default(owner, field, default, ty))
 		}
+		// **The hidden field of a parameter no field names** (#3723).
+		for hidden in self.phantom_inits(owner) {
+			if after_one {
+				out.push(", ")
+			}
+			after_one = true
+			out.push(hidden)
+		}
 		out.push(" }")
 		if cleaned {
 			out.push(")")
@@ -1514,6 +1522,7 @@ impl EmitState {
 		for (field, default, ty) in self.field_defaults(world, owner) {
 			parts.push(self.emit_place_field_default(owner, field, default, ty))
 		}
+		parts.extend(self.phantom_inits(owner))
 		return f"{owner} {{ {parts.join(", ")} }}"
 	}
 
@@ -1551,7 +1560,11 @@ impl EmitState {
 			Expr::Variable(_, _) => true,
 			else => false,
 		}
-		let whole = a_name && emit_core_with_names_every_field(world, owner, fields.len())
+		// A hidden field of a parameter no field names comes from the base,
+		// which also says what the parameter is (#3723).
+		let whole = a_name
+			&& emit_core_with_names_every_field(world, owner, fields.len())
+			&& self.phantom_inits(owner).is_empty()
 		if whole {
 			out.push("{ let _ = ")
 			self.emit_expr(world, walk, out, host, base, depth, flow, scope)

@@ -949,6 +949,17 @@ fn check_core_call_unresolved[H: CheckHost](
 				// run** (#831, #2200): inside a lock that is `NK2202`, since
 				// a door block is `sync` (ADR-281 D14).
 				state.a_call_that_may_pause(name, !is_sync, false, span)
+				// **So does a lambda an untyped `let` bound, run as an
+				// `async` closure** (#3762): its call is awaited.
+				let id = state.binding(name)?.id ?? -1
+				match state.facts.let_lambdas.get(id) {
+					closure => {
+						if state.facts.run_lambdas.contains(node_key(closure)) {
+							state.facts.run_lambda_calls.insert(id_of(func) as i64)
+						}
+					},
+					null => {},
+				}
 				// **A parameter of code fails with what its callers hand
 				// it** (ADR-351 D1, D4).
 				let current: String = state.current?.clone() ?? ""
