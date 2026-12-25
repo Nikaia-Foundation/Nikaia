@@ -1,0 +1,18 @@
+// ADR-152 D4: `NK1157` where a function ends in a list of another length than
+// its `Array[T, N]`, where one is assigned and where a method is handed one.
+
+fn short() -> Array[i64, 3] {
+	[4, 5]
+}
+
+fn main() throws {
+	let mut a: Array[i64, 2] = short_pair()
+	a = [6, 7, 8]
+	let mut all: Vec[Array[i64, 2]] = []
+	all.push([1; 3])
+	println(short()[0] + a[0] + all[0][0])
+}
+
+fn short_pair() -> Array[i64, 2] {
+	[1, 2]
+}
