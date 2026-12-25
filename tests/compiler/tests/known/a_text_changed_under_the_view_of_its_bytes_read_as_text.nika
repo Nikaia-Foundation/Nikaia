@@ -1,0 +1,8 @@
+// Known defect: A text changed while the text read from its bytes is still used is an internal compiler error (NK1343) (#5249)
+
+fn main() throws {
+	let mut text = f"abc{1}"
+	let written = text.bytes[1..].text() catch { return }
+	text.push_str("d")
+	println(written)
+}

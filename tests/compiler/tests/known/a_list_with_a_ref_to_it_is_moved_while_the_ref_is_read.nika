@@ -1,0 +1,14 @@
+// Known defect: A list moved into another while a `let v = ref xs` of it is still read is an internal compiler error (NK1343) (#5250)
+
+fn full(n: i64) -> Vec[String] {
+	return [f"a{n}", f"b{n}", f"c{n}"]
+}
+
+fn main() throws {
+	let mut all: Vec[Vec[String]] = []
+	let team = full(1)
+	let v = ref team
+	all.push(team)
+	println(v.len())
+	println(all.len())
+}

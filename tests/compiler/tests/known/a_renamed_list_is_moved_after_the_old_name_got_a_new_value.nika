@@ -1,0 +1,18 @@
+// Known defect: A list under a second name is moved after its first name got a new value, and this is an internal compiler error (NK1343) (#5251)
+
+fn full(n: i64) -> Vec[String] {
+	return [f"a{n}", f"b{n}", f"c{n}"]
+}
+
+fn main() throws {
+	let mut all: Vec[Vec[String]] = []
+	let mut team = full(1)
+	let v = team[0]
+	let q = team
+	team = full(2)
+	println(q.len())
+	println(v)
+	all.push(q)
+	println(all.len())
+	println(team[0])
+}
