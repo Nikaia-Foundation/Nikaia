@@ -3,7 +3,8 @@
 // as the last commit. No mark, one of another kind and a HEAD beside it are
 // refused; a version step alone gets the short check, a repair or a develop
 // that moved the whole one; nothing is pushed while a run there has not ended,
-// develop is red or pending, or `ci/integrator` stands on another commit.
+// develop is red or pending, or `ci/integrator` stands on another commit; a
+// priority package, which may be the repair, goes to a red develop too.
 // `cargo`, `rustup` and the compiler are stubs that note what they were asked,
 // `gh` answers from `bin/state` and `bin/runs`; the version is made by the real
 // release.nika and bump.py.
@@ -210,6 +211,15 @@ fn main() throws {
 	integrate(bench, "the repair green", ["24.12"])
 	sh(work, beside)
 	integrate(bench, "develop moved", ["24.12"])
+	sh(
+		work,
+		f"echo mended > docs/repair; git commit -q -am mended; {mark.replace("24.12", "24.12.priority.fix")}; mark package",
+	)
+	fs::write("work/bin/state", tmp, "7 in_progress null\n")
+	integrate(bench, "a priority package, develop pending", ["24.12.priority.fix"])
+	fs::write("work/bin/state", tmp, "7 completed failure\n")
+	integrate(bench, "a priority package, develop red", ["24.12.priority.fix"])
+	fs::write("work/bin/state", tmp, "7 completed success\n")
 	sh(
 		work,
 		"git push -q -f origin aside:ci/integrator; echo more > docs/repair; git commit -q -am 'a second repair'",

@@ -207,7 +207,8 @@ reports under *Briefs and reports*.
   * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
     or repairs on top of it, merges a `develop` that moved, writes the version
     (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
-    green and no run is there. The version alone gets the short check, a
+    green (a priority package also while it is red: it may be the repair) and
+    no run is there. The version alone gets the short check, a
     repair or a moved `develop` the whole one. Exit 4: `ci/integrator` stands
     on another package's commit; the integrator decides.
   * **Names by date**: `queue/<day.month>` of the day the building starts,

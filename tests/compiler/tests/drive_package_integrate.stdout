@@ -68,6 +68,16 @@ PACKAGE 24.12 <Merge develop into the package>: the whole check
 PACKAGE <Merge develop into the package> green, the whole check
 PACKAGE-PUSHED 24.12 <Merge develop into the package>: ci/integrator
 exit 0, whole checks: 1, steps: some, ci/integrator: <Merge develop into the package>, HEAD: Merge develop into the package
+== a priority package, develop pending
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+PACKAGE <mended> was found green before: not checked again
+PACKAGE-WAITS 24.12.priority.fix <mended>: develop is pending at <beside 1>; not pushed, call this again when it is green
+exit 3, whole checks: 0, steps: none, ci/integrator: <Merge develop into the package>, HEAD: mended
+== a priority package, develop red
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+PACKAGE <mended> was found green before: not checked again
+PACKAGE-PUSHED 24.12.priority.fix <mended>: ci/integrator
+exit 0, whole checks: 0, steps: none, ci/integrator: <mended>, HEAD: mended
 == another package on ci/integrator
 PACKAGE-PARKED 24.12: ci/integrator stands at <aside>, which HEAD does not hold; nothing is forced, the integrator decides
 exit 4, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair

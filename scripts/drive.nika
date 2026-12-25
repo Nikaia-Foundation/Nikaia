@@ -5884,7 +5884,8 @@ fn drive_package_integrate(name: String, commands: Vec[String], push: bool) -> i
 		println(f"PACKAGE-WAITS {name} {drive_short(head)}: develop moved during the check; not pushed, call this again")
 		return 3
 	}
-	if !state.starts_with("green ") {
+	// A priority package may be the repair a red develop waits for.
+	if !state.starts_with("green ") && !(state.starts_with("red ") && drive_queue_priority(name)) {
 		println(f"PACKAGE-WAITS {name} {drive_short(head)}: develop is {drive_develop_said(state)}; not pushed, call this again when it is green")
 		return 3
 	}
