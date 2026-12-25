@@ -81,7 +81,7 @@ fn shown(set: ref collections::HashSet[String]) -> String {
 }
 
 fn main() throws {
-	for on in 1..3 {
+	for on in 1..<4 {
 		let h = bound(on, one("x"))
 		println(f"bound {shown(h.names)} {shown(h.other)}")
 	}
