@@ -378,7 +378,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
             let (t1, b1) = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(i, j)) as usize) }).overflowing_sub(p);
             let (t2, b2) = t1.overflowing_sub(borrow);
             { let __nikaia_stored = t2; unsafe { nikaia_std::proven::write(&mut u, (nikaia_std::proven::add::<i64>(i, j)) as usize, __nikaia_stored) }; }
-            borrow = if b1 { 1 } else { 0 } + if b2 { 1 } else { 0 };
+            borrow = (if b1 { 1 } else { 0 }) + if b2 { 1 } else { 0 };
         }
         let (t1, b1) = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(j, n)) as usize) }).overflowing_sub(carry);
         let (t2, b2) = t1.overflowing_sub(borrow);

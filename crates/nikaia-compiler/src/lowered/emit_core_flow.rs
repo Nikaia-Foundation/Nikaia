@@ -403,7 +403,10 @@ impl EmitState {
         if block { out.push(" }"); }
         Ok(())
     }
-    pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { emit_flow_a_jumping_coalesce(world, &self.facts, node) || self.emit_expr_breaks_out(world, node, &flow) }
+    pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool {
+        let written = matches!(node, Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _));
+        written || emit_flow_a_jumping_coalesce(world, &self.facts, node) || self.emit_expr_breaks_out(world, node, &flow)
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]

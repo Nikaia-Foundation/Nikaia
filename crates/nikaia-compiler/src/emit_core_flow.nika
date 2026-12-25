@@ -714,14 +714,22 @@ impl EmitState {
 	/// jumps (ADR-276 D20), or a call that leaves to the block a `catch`
 	/// opened with its error (#721, #2978). A `match` at the start of a
 	/// statement is a statement to Rust, so such an operand at the left of an
-	/// operator or a conversion keeps its parentheses.
+	/// operator or a conversion keeps its parentheses. So does an `if`, a
+	/// `match` or a block the source put there in parentheses.
 	fn emit_flow_leads_with_a_match(
 		ref self,
 		world: ref EmitWorld,
 		node: ref Expr,
 		flow: EmitFlow,
 	) -> bool {
-		return emit_flow_a_jumping_coalesce(world, self.facts, node)
+		let written = match node {
+			Expr::If { .. } => true,
+			Expr::Match { .. } => true,
+			Expr::Block(_, _) => true,
+			else => false,
+		}
+		return written
+			|| emit_flow_a_jumping_coalesce(world, self.facts, node)
 			|| self.emit_expr_breaks_out(world, node, flow)
 	}
 

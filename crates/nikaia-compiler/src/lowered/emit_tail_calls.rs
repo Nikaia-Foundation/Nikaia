@@ -322,7 +322,7 @@ impl EmitState {
         let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let mut written = EmitOut::empty();
         self.emit_core_receiver(world, walk, &mut written, host, receiver, depth, flow, scope, false)?;
-        let place = matches!(on, Expr::Field { .. } | Expr::Index { .. }) && !self.facts.narrowed_reads.contains_key(&node_key(on));
+        let place = (matches!(on, Expr::Field { .. } | Expr::Index { .. })) && !self.facts.narrowed_reads.contains_key(&node_key(on));
         if param == "&self" {
             if emit_tail_made_here(&written.buf) { return Ok(false); }
             if place { out.push("&"); }
