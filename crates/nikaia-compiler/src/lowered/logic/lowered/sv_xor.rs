@@ -1058,7 +1058,7 @@ impl SvSat {
                         g = unsafe { nikaia_std::proven::add::<i64>(g, 1) };
                     }
                     sv_xor_add_words4(&mut self.gauss.bits, *(&self.gauss.bits_at[nikaia_std::index::at(s)]), table, &f, *(&span[0]), *(&span[1]));
-                    for g in 0..4 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&f, (g) as usize) } + words; unsafe { nikaia_std::proven::write(&mut f, (g) as usize, __nikaia_stored) }; } }
+                    for g in 0i64..4i64 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&f, (g) as usize) } + words; unsafe { nikaia_std::proven::write(&mut f, (g) as usize, __nikaia_stored) }; } }
                     sv_xor_add_words4(&mut self.gauss.comb, *unsafe { nikaia_std::proven::read(&self.gauss.comb_at, (s) as usize) }, table, &f, *(&span[2]), *(&span[3]));
                     { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut self.gauss.entry, (s) as usize, __nikaia_stored) }; }
                     { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut self.gauss.full_level, (s) as usize, __nikaia_stored) }; }
@@ -1748,7 +1748,7 @@ pub(crate) fn sv_xor_test_spelled() -> SvQuery {
 
 pub(crate) fn sv_xor_test_gathered(rest: &[SvStep]) -> String {
     let mut steps: Vec<SvStep> = vec![];
-    for c in 0..8 { steps.push(SvStep::Input(c as u32)); }
+    for c in 0i32..8i32 { steps.push(SvStep::Input(c as u32)); }
     steps.reserve(rest.iter().size_hint().0); for step in rest.iter() { steps.push(step.clone()); }
     let v = sv_check(&sv_xor_test_spelled(), &sv_steps_of(&steps));
     if v.ok { String::from("accepted") } else { format!("rejected at step {}: {}", v.step, v.reason) }
@@ -1815,7 +1815,7 @@ pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::E
     let mut q = sv_xor_test_spelled();
     q.clauses.push(vec![1, 3]);
     let mut steps: Vec<SvStep> = vec![];
-    for c in 0..9 { steps.push(SvStep::Input(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))); }
+    for c in 0i32..9i32 { steps.push(SvStep::Input(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))); }
     steps.push(SvStep::XorGather(vec![0u32, 1u32, 2u32], true, vec![0u32, 1u32, 2u32, 3u32, 8u32]));
     let v = sv_check(&q, &sv_steps_of(&steps));
     if !(v.reason == "xor gather: clause 8 forbids no assignment not forbidden before") { nikaia_std::abort::assertion_failed("assert(v.reason == \"xor gather: clause 8 forbids no assignment not forbidden before\")", None, &[("v.reason", (&&nikaia_std::abort::Operand(&(v.reason))).shown()), ]) };
@@ -1847,7 +1847,7 @@ pub(crate) fn sv_xor_test_system(n: i64, xors: &[Vec<u32>]) -> SvQuery {
 
 pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut xors: Vec<Vec<u32>> = vec![];
-    for i in 0..40 { xors.push(vec![u32::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from(i + 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from(i + 2).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))]); }
+    for i in 0i32..40i32 { xors.push(vec![u32::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from(i + 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from(i + 2).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))]); }
     let mut s = match sv_sat_xor_of(&sv_xor_test_system(42, &xors), 10) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     if !(s.gauss.c_rows.len() == 4) { nikaia_std::abort::assertion_failed("assert(s.gauss.c_rows.len() == 4)", None, &[("s.gauss.c_rows.len()", (&&nikaia_std::abort::Operand(&(s.gauss.c_rows.len() as i64))).shown()), ]) };
     let answer = s.solve(100);
@@ -1857,7 +1857,7 @@ pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::E
 
 pub(crate) fn __nikaia_test_16() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut xors: Vec<Vec<u32>> = vec![];
-    for i in 0..12 { xors.push(vec![u32::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from((i + 5) % 12).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from((i * 7 + 2) % 12).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))]); }
+    for i in 0i32..12i32 { xors.push(vec![u32::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from((i + 5) % 12).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), u32::try_from((i * 7 + 2) % 12).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))]); }
     let mut s = match sv_sat_xor_of(&sv_xor_test_system(12, &xors), 4) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     if !(s.gauss.c_rows.len() == 3) { nikaia_std::abort::assertion_failed("assert(s.gauss.c_rows.len() == 3)", None, &[("s.gauss.c_rows.len()", (&&nikaia_std::abort::Operand(&(s.gauss.c_rows.len() as i64))).shown()), ]) };
     if !(s.gauss.later.len() == 1) { nikaia_std::abort::assertion_failed("assert(s.gauss.later.len() == 1)", None, &[("s.gauss.later.len()", (&&nikaia_std::abort::Operand(&(s.gauss.later.len() as i64))).shown()), ]) };
