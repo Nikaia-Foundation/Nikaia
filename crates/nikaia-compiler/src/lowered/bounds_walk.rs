@@ -11991,17 +11991,17 @@ pub(crate) fn bounding_heights_through(context: &mut BoundsContext, bodies: &[&S
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
             if range.hi.is_none() { continue; }
-            let mut next = nikaia_std::index::or(match settled.get(nikaia_std::index::as_text(&key)) {
+            let mut next = match match settled.get(nikaia_std::index::as_text(&key)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || {
+            } { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => {
                 let mut bare = match match heights.get(nikaia_std::index::as_text(&key)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 bare.at_most = collections::BTreeSet::new();
                 bare
-            }.into());
+            } };
             next.pending = false;
             next.range = Some(range);
             settled.insert(nikaia_std::block::Text::from(key.to_string()), next);
