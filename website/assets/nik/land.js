@@ -619,7 +619,7 @@ export async function open(where, team = false) {
       const far = camera.position.distanceTo(over);
       over.y += 0.85 + far * 0.012;
       over.project(camera);
-      const on = over.z < 1 && Math.abs(over.x) < 0.96 && Math.abs(over.y) < 0.96 && (far > 14 || workers[i] !== me);
+      const on = (!story?.on || !!chase || !!aside) && over.z < 1 && Math.abs(over.x) < 0.96 && Math.abs(over.y) < 0.96 && (far > 14 || workers[i] !== me);
       tag.style.visibility = on ? "visible" : "hidden";
       if (on) tag.style.transform = `translate(${(((over.x + 1) / 2) * w).toFixed(1)}px,${(((1 - over.y) / 2) * h).toFixed(1)}px) translate(-50%,-100%)`;
     }

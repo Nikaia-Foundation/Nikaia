@@ -271,7 +271,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
   const HOME = -0.45; // where Nik sits while he reads
   const scenes = [
     {
-      name: "Read the source", cast: ["tablet"], group: SOURCE, place: "valley", seconds: 10.5, still: 9.6, lit: false,
+      name: "Read the source", cast: ["tablet"], group: SOURCE, place: "valley", seconds: 10.5, still: 9.3, lit: false,
       about: "Nik reads the program. Out of its text he builds the land he will walk.",
       move(t) {
         sit(0, 0, HOME);
@@ -405,7 +405,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
     },
     {
       name: "The program is the compiler", cast: ["egg", "tablet", "crab", "dragon"], group: REST, place: "edge", seconds: 9.5, still: 7.6, lit: true,
-      about: "Nikaia's compiler is written in Nikaia. When it builds itself, a new Nik hatches.",
+      about: "Much of Nikaia's compiler is written in Nikaia. When it builds itself, a new Nik hatches.",
       move(t, dt) {
         sit(1.35, -0.1, -Math.PI * 0.62);
         theirs.value.fill(1);
@@ -516,6 +516,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
       if (away) {
         clear();
         canvas().style.opacity = "";
+        shot.back = true;
         return false;
       }
       t += dt;
@@ -531,6 +532,11 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
     },
     /** The camera of a scene; a hand on it is left alone for a while. */
     look(dt, now, jump, camera, target) {
+      // Back from a value or from the fire, the scene's own distance counts again.
+      if (shot.back) {
+        shot.back = false;
+        view.wish = view.distance = shot.far * wider();
+      }
       const { last } = shot, k = jump ? 1 : 1 - Math.exp(-dt * 4);
       if (now - view.touched > 3.5) {
         view.yaw += turn(view.yaw, shot.yaw) * k;
