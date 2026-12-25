@@ -1,0 +1,126 @@
+// ADR-check-tree-v1 D5 (#5035): `nikaia check --tree` and `nikaia check
+// --walk` name a place by the same `file` and `node`. Every numbered step of
+// the walk stands in the tree with the same kind, place, line and function,
+// and both documents list the same functions.
+use std::collections
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The part of `line` between `before` and the next `after`.
+fn between(line: String, before: String, after: String) -> String? {
+	let start = line.find(before) ?? return null
+	let rest = line.after(start.end)
+	let stop = rest.find(after) ?? return null
+	return rest.before(stop.start).clone()
+}
+
+/// The numbered places of a document: file and node, and what is said there.
+fn places(document: String) -> Vec[(String, String)] {
+	let mut found: Vec[(String, String)] = []
+	let mut file: String = ""
+	for line in document.lines() {
+		let named = between(line, "{\"file\": \"", "\"")
+		if named != null {
+			file = named ?? ""
+		}
+		let node = between(line, "\"node\": ", ",") ?? continue
+		if node == "null" { continue }
+		let mut said = between(line, "\"kind\": \"", "\"") ?? ""
+		for field in ["start", "line", "fn"] {
+			said.push_str(f" {field} {between(line, f"\"{field}\": ", ",") ?? "none"}")
+		}
+		// The last field of a node, and not of a step.
+		let end = between(f"{line},", "\"end\": ", ",") ?? "none"
+		said.push_str(f" end {end.trim_end_matches("}")}")
+		found.push((f"{file} {node}", said))
+	}
+	return found
+}
+
+/// Each file's list of functions.
+fn functions(document: String) -> Vec[String] {
+	let mut found: Vec[String] = []
+	for line in document.lines() {
+		found.push(between(line, "\"functions\": [", "]") ?? continue)
+	}
+	return found
+}
+
+fn meet(tmp: String, nikaia: String, entry: String) throws {
+	let tree = process::command(nikaia, ["check", "--tree", entry.clone()]).dir(tmp).run()
+	let walk = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).run()
+	println(f"== {entry}: exit {tree.code} and {walk.code}")
+	print(tree.stderr)
+	let mut nodes: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (node, said) in places(tree.stdout) {
+		if nodes.contains_key(node) {
+			println(f"twice in the tree: {node}")
+		}
+		nodes.insert(node, said)
+	}
+	let steps = places(walk.stdout)
+	let mut met = 0
+	for (node, said) in steps {
+		let there = nodes.get(node) ?? "not in the tree"
+		if there == said {
+			met += 1
+		} else {
+			println(f"{node}: {said}, in the tree {there}")
+		}
+	}
+	println(f"every numbered step is a node: {met > 0 && met == steps.len()}")
+	let listed = functions(tree.stdout)
+	for one in listed {
+		println(one)
+	}
+	println(f"the same functions: {listed == functions(walk.stdout)}")
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	fs::write(
+		"a.nika",
+		scratch,
+		"enum Shape {\n\tDot,\n\tBox(i64, i64),\n}\n\nfn area(s: Shape) -> i64 {\n\treturn match s {\n\t\tShape::Dot => 0,\n\t\tShape::Box(w, h) => w * h,\n\t}\n}\n\nfn main() throws {\n\tlet a: i64 = 1 + 2\n\tif a > 2 {\n\t\tprintln(f\"{area(Shape::Box(a, 2))}\")\n\t} else {\n\t\tprintln(\"small \\\"one\\\"\")\n\t}\n}\n\ntest \"left out\" {\n\tassert(true)\n}\n",
+	)
+	meet(tmp, nikaia, "a.nika")
+
+	// A grammar: a rule with two actions, which are one function, a guard, a
+	// value and an option's default; a rule that takes a type, whose copies
+	// the compiler built, so their nodes have no number.
+	fs::write(
+		"g.nika",
+		scratch,
+		"grammar Marks {\n\trule WS = \"\" -> { }\n\tentry rule all -> i64 = n:One(2) eof -> { n + 1 }\n\trule One(n: i64; most: i64 = 4 + 1) -> i64 =\n\t\t  m:count(\"a\") if(m > n && m < most) -> { m * 2 }\n\t\t| m:count(\"b\") -> { m - n }\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:dec[i64](digit+) -> { d }\n\t}\n}\n\nfn main() throws {\n\tprintln(Marks::all(\"aaa\"))\n\tprintln(Marks::read[i64](\"12\"))\n}\n",
+	)
+	meet(tmp, nikaia, "g.nika")
+
+	// Methods, a lambda, a constant, a type's rule, and a function nothing
+	// calls, which both lists hold.
+	fs::write(
+		"m.nika",
+		scratch,
+		"trait Named {\n\tfn name(ref self) -> String\n}\n\nstruct Point {\n\tx: i64,\n}\n\nimpl Named for Point {\n\tfn name(ref self) -> String {\n\t\treturn f\"p{self.x}\"\n\t}\n}\n\nimpl Point {\n\tfn moved(ref self, by: i64) -> Point {\n\t\treturn Point { x: self.x + by }\n\t}\n}\n\ncomptime STEP: i64 = 2 * 3\n\nfn main() throws {\n\tlet all = [1, 2].iter().map(fn(x) { x + STEP }).collect()\n\tprintln(f\"{all.len()} {Point { x: 1 }.moved(STEP).name()}\")\n}\n\nfn unused() -> i64 {\n\treturn 1\n}\n",
+	)
+	meet(tmp, nikaia, "m.nika")
+
+	// Two files.
+	fs::create_dir("two", scratch)
+	fs::create_dir("two/src", scratch)
+	fs::write("two/nikaia.toml", scratch, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
+	fs::write("two/src/main.nika", scratch, "fn main() {\n\ttwice(2)\n}\n")
+	fs::write("two/src/other.nika", scratch, "fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n")
+	meet(tmp, nikaia, "two/src/main.nika")
+}

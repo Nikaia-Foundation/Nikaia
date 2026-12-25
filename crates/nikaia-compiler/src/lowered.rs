@@ -3667,7 +3667,7 @@ pub mod check_task_pauses {}
 pub mod check_texts {}
 pub mod check_tree {
     #[allow(unused_imports)]
-    pub use super::{check_tree_file, check_tree_document};
+    pub use super::{CheckTreeFunctions, check_tree_file, check_tree_functions, check_tree_document};
 }
 pub mod check_types {
     #[allow(unused_imports)]
@@ -4377,4 +4377,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "930058c80ced46d009230afb6922f2dfd8143a9f66dd905bd7a9eed6da76ff1a";
+pub const LOWERED_DIGEST: &str = "3f49fec0c5ac7c88284f21618bd318307653566d568b67dcd71a043ad0fa79bb";

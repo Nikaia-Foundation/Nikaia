@@ -2,8 +2,9 @@
 //
 // **`nikaia check --tree FILE`** (ADR-check-tree-v1): a program's syntax tree
 // as JSON, a flat list of nodes, each naming its parent (D2). `check_tree_file`
-// writes the entry of one file, `check_tree_document` joins the entries. The
-// switch on the command line is #5035.
+// writes the entry of one file, `check_tree_document` joins the entries.
+// `check --walk` (`check_steps.nika`) takes its functions from here, so `fn`
+// means the same in both documents (`CheckTreeFunctions`).
 //
 // **The order of a node's children** is the order in which `ast.nika` declares
 // the fields that hold them, so attributes come last. `role` is the field's
@@ -51,14 +52,46 @@
 use std::collections
 use std::winnow_grammar
 
+/// **The functions of one file** (D1), which `fn` counts, in this document and
+/// in that of `check --walk`: one for each name, the actions of one grammar
+/// rule together, in the order they stand in the file.
+pub struct CheckTreeFunctions {
+	/// The entries, as JSON.
+	pub written: Vec[String],
+	/// The place of each, by its name and, for an action, its rule.
+	pub known: collections::BTreeMap[(String, String?), i64],
+	/// The function of each expression, by the parser's number, -1 outside one.
+	pub owners: collections::BTreeMap[i64, i64],
+}
+
+impl CheckTreeFunctions {
+	/// The place of the function `name`, added at the end where it is new.
+	/// `rule` is the grammar rule, for the action of one.
+	fn place(mut self, name: String, rule: String?) -> i64 {
+		let key = (name.clone(), rule?.clone())
+		let known: i64? = self.known.get(key)?.clone()
+		if known != null {
+			return known ?? -1
+		}
+		let at = self.written.len()
+		self.known.insert(key, at)
+		let action = match rule {
+			null => "",
+			of => f", \"rule\": {project_check_json(of)}",
+		}
+		self.written.push(f"{{\"name\": {project_check_json(name)}{action}}}")
+		return at
+	}
+}
+
 /// What the walk has written so far, and what it reads names and places from.
 struct CheckTreeWalk {
 	words: ref winnow_grammar::InternerContext,
 	spans: ref collections::BTreeMap[u32, Span],
 	/// Where each line of the source starts.
 	starts: Vec[i64],
-	/// The entries of `functions` and `nodes`, as JSON.
-	functions: Vec[String],
+	functions: CheckTreeFunctions,
+	/// The entries of `nodes`, as JSON.
 	nodes: Vec[String],
 	/// How many children each node has so far, and how many items the file.
 	below: Vec[i64],
@@ -102,14 +135,6 @@ impl CheckTreeWalk {
 			}
 		}
 		return low.checked_add(1) ?? low
-	}
-
-	/// Enters a function and gives its index. `rule` is the grammar rule, for
-	/// the action of one.
-	fn function(ref mut self, name: String, rule: String?) -> i64 {
-		let at = self.functions.len()
-		self.functions.push(f"{{\"name\": {project_check_json(name)}, \"rule\": {check_tree_text(rule)}}}")
-		return at
 	}
 
 	/// Enters a node and gives what its children need. A node without a place
@@ -168,6 +193,9 @@ impl CheckTreeWalk {
 	) -> CheckTreeParent {
 		let id = id_of(expr)
 		let number: i64? = if (id as i64) < 2147483648 { id as i64 } else { null }
+		if number != null {
+			self.functions.owners.insert(id as i64, up.func)
+		}
 		return self.enter(
 			up,
 			role,
@@ -380,6 +408,28 @@ pub fn check_tree_file(
 	spans: ref collections::BTreeMap[u32, Span],
 	source: String,
 ) -> String {
+	let walk = check_tree_walked(program, words, spans, source)
+	let nodes = if walk.nodes.is_empty() { "[]" } else { f"[\n{walk.nodes.join(",\n")}\n]" }
+	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{walk.functions.written.join(", ")}], \"nodes\": {nodes}}}"
+}
+
+/// **The functions of one file** as `check_tree_file` lists them, for `check
+/// --walk`.
+pub fn check_tree_functions(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> CheckTreeFunctions {
+	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
+	return check_tree_walked(program, words, spans, "").functions
+}
+
+/// The walk over the items of one file.
+fn check_tree_walked(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	spans: ref collections::BTreeMap[u32, Span],
+	source: String,
+) -> CheckTreeWalk {
 	let mut starts: Vec[i64] = [0]
 	let mut at = 0
 	for b in source.bytes() {
@@ -392,7 +442,11 @@ pub fn check_tree_file(
 		words: words,
 		spans: spans,
 		starts: starts,
-		functions: [],
+		functions: CheckTreeFunctions {
+			written: [],
+			known: collections::BTreeMap(),
+			owners: collections::BTreeMap(),
+		},
 		nodes: [],
 		below: [],
 		items: 0,
@@ -401,9 +455,7 @@ pub fn check_tree_file(
 	for item in program.items {
 		check_tree_item(walk, file, null, item, null)
 	}
-	let functions = walk.functions.join(", ")
-	let nodes = if walk.nodes.is_empty() { "[]" } else { f"[\n{walk.nodes.join(",\n")}\n]" }
-	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"nodes\": {nodes}}}"
+	return walk
 }
 
 fn check_tree_attributes(
@@ -438,7 +490,11 @@ fn check_tree_item(
 	let here = match item.node {
 		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
 			let key = tether_function_key(walk.words, name, target)
-			let owner = CheckTreeParent { at: up.at, func: walk.function(key, null), line: up.line }
+			let owner = CheckTreeParent {
+				at: up.at,
+				func: walk.functions.place(key, null),
+				line: up.line,
+			}
 			let mut called: String? = null
 			if name != null {
 				called = walk.text(name ?? return)
@@ -1465,8 +1521,8 @@ fn check_tree_rule(
 	check_tree_generics(walk, here, "generics", rule.generics)
 }
 
-/// The alternatives of the rule `rule`. Each action is a function of its own,
-/// named as the rule is called, `Measurements::file` (D1).
+/// The alternatives of the rule `rule`. Their actions are one function, named
+/// as the rule is called, `Measurements::file` (D1).
 fn check_tree_alts(
 	mut walk: CheckTreeWalk,
 	up: ref CheckTreeParent,
@@ -1478,7 +1534,7 @@ fn check_tree_alts(
 		let here = walk.grammar_part(up, "alts", "GrammarAlt", null, null, null, null)
 		check_tree_grammar(walk, here, "pattern", book, rule, alt.pattern)
 		if alt.action != null {
-			let func = walk.function(f"{book}::{rule}", rule)
+			let func = walk.functions.place(f"{book}::{rule}", rule)
 			let action = CheckTreeParent { at: here.at, func: func, line: here.line }
 			check_tree_block(walk, action, "action", alt.action ?? return)
 		}
@@ -1755,7 +1811,7 @@ test "a file's tree is one entry, a node before its children" {
 	spans.insert(5, Span { start: 28, end: 38 })
 	let source = "fn main() {\n\tlet a = 1 + 2\n\tprintln(a)\n}\n"
 	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
 		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 40},",
 		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'a', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 13, 'end': 26},",
 		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Binary', 'name': '+', 'value': null, 'more': null, 'node': 2, 'fn': 0, 'line': 2, 'start': 21, 'end': 26},",
@@ -1784,7 +1840,7 @@ test "a written type and what it holds are nodes on the line above them" {
 	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
 	let source = "fn main() {\nlet m: HashMap[String, i64] = []\n}\n"
 	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
 		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 46},",
 		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'm', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 44},",
 		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'ty', 'part': 'type', 'kind': 'Type', 'name': 'HashMap', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
@@ -1822,7 +1878,7 @@ test "an arm holds its pattern, its guard and its body" {
 	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
 	let source = "fn main() {\nmatch s {\nShape::Dot(x, y) => x,\nn if ready => 1,\n}\n}\n"
 	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
 		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 65},",
 		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 63},",
 		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Match', 'name': null, 'value': null, 'more': null, 'node': 4, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
@@ -1860,7 +1916,7 @@ test "both branches stand under the if and an expression built later has no numb
 	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
 	let source = "fn main() {\nif c {\nreturn 1\n} else {\nreturn\nbreak\n}\n}\n"
 	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
 		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 53},",
 		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 51},",
 		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'If', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
@@ -1874,7 +1930,7 @@ test "both branches stand under the if and an expression built later has no numb
 	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
 }
 
-test "an action of a rule is a function of its own" {
+test "the action of a rule is a function" {
 	let words = winnow_grammar::InternerContext()
 	let digits = Pattern::Ref {
 		name: words.intern_string("digit"),
@@ -2031,7 +2087,7 @@ test "the words, marks and further names written with a node are its more" {
 	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
 	let source = "use http as h\npub fn f[T: Hash](x: i64?) throws {\nlet mut n = 1\nlet (a, mut b) = n\nfor (i, (j, k)) in 0..3 {}\n}\n"
 	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'f', 'rule': null}], 'nodes': [",
+		"{'file': 'a.nika', 'functions': [{'name': 'f'}], 'nodes': [",
 		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Import', 'name': 'http', 'value': null, 'more': {'alias': 'h'}, 'node': null, 'fn': null, 'line': 1, 'start': 0, 'end': 13},",
 		"{'at': 1, 'up': null, 'nth': 1, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'f', 'value': null, 'more': {'is_public': true, 'can_throw': true}, 'node': null, 'fn': 0, 'line': 2, 'start': 14, 'end': 111},",
 		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'generics', 'part': 'other', 'kind': 'GenericParam', 'name': 'T', 'value': null, 'more': {'bounds': ['Hash']}, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
@@ -2062,7 +2118,7 @@ test "the document joins the files and an empty one has no nodes" {
 	let expected = [
 		"{'format': 1, 'files': [",
 		"{'file': 'src/a \\'b\\'.nika', 'functions': [], 'nodes': []},",
-		"{'file': 'main.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [",
+		"{'file': 'main.nika', 'functions': [{'name': 'main'}], 'nodes': [",
 		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 12}",
 		"]}",
 		"]}",

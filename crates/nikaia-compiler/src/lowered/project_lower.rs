@@ -65,6 +65,8 @@ pub trait ProjectLowerHost {
     fn walk_asked(&self) -> bool;
     fn walks(&self) -> CheckWalks;
     fn unit_number(&self, at: i64) -> i64;
+    fn unit_functions(&self, at: i64) -> CheckTreeFunctions;
+    fn trees(&self) -> Option<Vec<String>>;
     fn check_close(&self, refused: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn in_a_batch(&self) -> bool;
     fn digest(&self, text: &str) -> String;
@@ -82,6 +84,8 @@ pub trait ProjectLowerHost {
 pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) -> Result<ProjectLowerOut, std::boxed::Box<dyn std::error::Error>> {
     host.open_cache();
     host.read_program()?;
+    let trees = host.trees();
+    if trees.is_some() { nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&nikaia_std::index::or(trees, || vec![].into()))))), false, false)?; }
     if host.explain_asked() {
         host.infer_program()?;
         host.explain()?;
@@ -218,7 +222,8 @@ pub(crate) fn project_lower_walks<H: ProjectLowerHost>(host: &H, units: &[CheckU
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
         let at = at as i64;
-        files.push(match check_steps_file(&unit.path, &host.unit_source(at), &vec![host.unit_number(at)], &all, true) { Some(__nikaia_value) => __nikaia_value, None => continue });
+        let mut functions = host.unit_functions(at);
+        files.push(match check_steps_file(&unit.path, &host.unit_source(at), &vec![host.unit_number(at)], &mut functions, &all, true) { Some(__nikaia_value) => __nikaia_value, None => continue });
     } } } }
     nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_steps_document(&files)))), false, false)?;
     Ok(())

@@ -284,6 +284,7 @@ impl Parsing {
             unit.parsed.package_root = of.parsed.package_root.clone();
             units.insert(ranges[copy.package].end, unit);
         }
+        keep_trees(&units);
         // **Each package's text tiers, once all its files are parsed**
         // ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
         for range in groups(&units) {
@@ -295,6 +296,38 @@ impl Parsing {
         }
         Ok(units)
     }
+}
+
+thread_local! {
+    /// The trees [`with_trees`] keeps, `None` where none are asked for.
+    static TREES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+/// `run`, and the syntax tree of each file of the program it reads
+/// (`check --tree`, ADR-check-tree-v1).
+pub fn with_trees<R>(run: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let outer = TREES.with(|kept| kept.replace(Some(Vec::new())));
+    let out = run();
+    let trees = TREES.with(|kept| kept.replace(outer));
+    (out, trees.unwrap_or_default())
+}
+
+/// The trees of `units`, where they are asked for: from before the text
+/// tiers, which write into the types what the program does not say.
+fn keep_trees(units: &[Unit]) {
+    TREES.with(|kept| {
+        if let Some(trees) = kept.borrow_mut().as_mut() {
+            trees.extend(units.iter().map(|unit| {
+                nikaia_compiler::check_tree::check_tree_file(
+                    &unit.path.display().to_text(),
+                    &unit.parsed.program,
+                    &unit.parsed.interner,
+                    &unit.parsed.expr_spans,
+                    &unit.source,
+                )
+            }));
+        }
+    });
 }
 
 /// What the package of `unit` calls the package the build calls `package`:

@@ -283,6 +283,8 @@ pub struct CheckWalked {
 	/// The numbers its walks name it by: its parse, and the one with its
 	/// tests as functions, which is numbered as the first.
 	pub units: Vec[i64],
+	/// Its functions, read off the first (`check_tree_functions`).
+	pub functions: CheckTreeFunctions,
 }
 
 impl CheckWalks {
@@ -322,7 +324,15 @@ impl CheckWalks {
 	/// `code`; a file's steps are let go once its entry is out.
 	pub fn written(mut self, files: ref Vec[CheckWalked]) throws {
 		for file in files {
-			let entry = check_steps_file(file.path, file.source, file.units, self, false)
+			let mut functions = file.functions.clone()
+			let entry = check_steps_file(
+				file.path,
+				file.source,
+				file.units,
+				functions,
+				self,
+				false,
+			)
 			let units = file.units
 			self.walks.retain(fn(walk) { !units.contains(walk.unit) })
 			let entry = entry ?? continue
@@ -369,11 +379,14 @@ pub fn check_steps_path(path: ref fs::Path, from: ref fs::Path) -> String sync {
 /// **The document's entry for one file** (D1, D2): its path, its functions
 /// and every walk made over it, in the order they began, one step per line;
 /// `null` where none was. `units` are the numbers the walks name the file by,
-/// and `code` says whether a step holds its source.
+/// `functions` those of its tree, and `code` says whether a step holds its
+/// source. A function a walk entered and the tree leaves out, one made of a
+/// `test`, stands after the tree's.
 fn check_steps_file(
 	path: String,
 	source: String,
 	units: ref Vec[i64],
+	mut functions: CheckTreeFunctions,
 	all: ref CheckWalks,
 	code: bool,
 ) -> String? {
@@ -387,45 +400,24 @@ fn check_steps_file(
 		return null
 	}
 	order.sort()
-	// The walks share the file's list of functions, so a step names its own
-	// by the place it has there.
-	let mut known: collections::BTreeMap[(String, String?), i64] = collections::BTreeMap()
-	let mut functions = ""
 	let mut walks = ""
 	let starts = constructs_line_starts(source)
 	for (_, at) in order {
 		let walk = all.walks.get(at) ?? continue
-		let mut places: Vec[i64] = []
-		for (name, rule) in walk.made.functions {
-			let key = (name.clone(), rule?.clone())
-			let next = known.len() as i64
-			let place = known.get(key)?.clone() ?? next
-			if place == next {
-				known.insert(key, place)
-				let separator = if functions.is_empty() { "" } else { ", " }
-				let action = match rule {
-					null => "",
-					of => f", \"rule\": {project_check_json(of)}",
-				}
-				functions.push_str(f"{separator}{{\"name\": {project_check_json(name)}{action}}}")
-			}
-			places.push(place)
-		}
 		let separator = if walks.is_empty() { "" } else { ",\n" }
 		walks.push_str(f"{separator}{{\"for\": {project_check_json(walk.made_for)}, \"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n")
-		check_steps_lines(walks, source, starts, places, walk.made, code)
+		check_steps_lines(walks, source, starts, functions, walk.made, code)
 		walks.push_str("\n]}")
 	}
-	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{walks}]}}"
+	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions.written.join(", ")}], \"walks\": [{walks}]}}"
 }
 
-/// The steps of one walk, one per line, added to `out`; `places` holds where
-/// each function of the walk stands in the file's list.
+/// The steps of one walk, one per line, added to `out`.
 fn check_steps_lines(
 	mut out: String,
 	source: String,
 	starts: ref Vec[i64],
-	places: ref Vec[i64],
+	mut functions: CheckTreeFunctions,
 	walk: ref CheckSteps,
 	code: bool,
 ) {
@@ -442,13 +434,28 @@ fn check_steps_lines(
 		} else {
 			""
 		}
-		let function = if step.function < 0 {
-			"null"
-		} else {
-			check_steps_number(places.get(step.function)?.clone() ?? -1)
-		}
+		let function = check_steps_number(check_steps_place(functions, step, walk))
 		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, {code}\"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": [{check_steps_calc(step.calc)}]}}")
 	}
+}
+
+/// The place of `step`'s function among `functions`, -1 outside one: what the
+/// tree says of its node, and for a node the tree does not number the place of
+/// the function the walk stood in.
+fn check_steps_place(
+	mut functions: CheckTreeFunctions,
+	step: ref CheckStep,
+	walk: ref CheckSteps,
+) -> i64 {
+	let owner: i64? = functions.owners.get(step.node)?.clone()
+	if owner != null {
+		return owner ?? -1
+	}
+	if step.function < 0 {
+		return -1
+	}
+	let (name, rule) = walk.functions.get(step.function)?.clone() ?? return -1
+	return functions.place(name, rule)
 }
 
 /// **The entries of one step** (D3), as the document writes them.

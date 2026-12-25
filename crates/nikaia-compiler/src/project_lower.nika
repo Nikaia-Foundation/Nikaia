@@ -157,6 +157,11 @@ pub trait ProjectLowerHost {
 	fn walks(ref self) -> CheckWalks sync
 	/// The number the walks name unit `at` by (`CheckWalk::unit`).
 	fn unit_number(ref self, at: i64) -> i64 sync
+	/// The functions of unit `at` (`check_tree_functions`).
+	fn unit_functions(ref self, at: i64) -> CheckTreeFunctions sync
+	/// Each file's syntax tree as `read_program` read it (`check_tree_file`),
+	/// `null` where `check --tree` did not ask (ADR-check-tree-v1).
+	fn trees(ref self) -> Vec[String]? sync
 	/// **Closes the check**: the host keeps the book and the check's facts for
 	/// the emitter. `refused` joined is the refusal of the whole program.
 	fn check_close(ref self, refused: ref Vec[String]) sync throws
@@ -211,6 +216,12 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 	// (D12).
 	host.open_cache()
 	host.read_program()
+	// **`check --tree`'s document** (ADR-check-tree-v1 D1), before anything is
+	// asked of the program: a refused one has its tree.
+	let trees = host.trees()
+	if trees != null {
+		print(check_tree_document(trees ?? []))
+	}
 	// **An explanation is answered over this program** (#727): read and
 	// inferred once, and answered before the cache is asked, so a lowering
 	// the cache holds still answers it. Its check and proofs are kept for the
@@ -467,10 +478,12 @@ fn project_lower_walks[H: ProjectLowerHost](host: ref H, units: ref Vec[CheckUni
 	let mut files: Vec[String] = []
 	for (at, unit) in units.iter().enumerate() {
 		let at = at as i64
+		let mut functions = host.unit_functions(at)
 		files.push(check_steps_file(
 			unit.path,
 			host.unit_source(at),
 			[host.unit_number(at)],
+			functions,
 			all,
 			true,
 		) ?? continue)

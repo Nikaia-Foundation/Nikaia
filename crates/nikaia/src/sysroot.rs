@@ -1407,6 +1407,10 @@ fn lower_package_in_book(
                     .chain(proved_as[at])
                     .map(crate::proofs::walk_unit)
                     .collect(),
+                functions: nikaia_compiler::check_tree::check_tree_functions(
+                    &parsed[at].program,
+                    &parsed[at].interner,
+                ),
             })
             .collect();
         crate::proofs::walks_written(&walked)?;

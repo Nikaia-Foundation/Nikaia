@@ -1417,6 +1417,7 @@ fn with_lower_host<R>(
         want,
         choices: RefCell::new(Some(choices)),
         gathered: RefCell::new(None),
+        trees: RefCell::new(None),
         program: RefCell::new(None),
         key_source: RefCell::new(String::new()),
         cache: RefCell::new(None),
@@ -1464,6 +1465,8 @@ struct LowerHost<'a> {
     choices: RefCell<Option<Choices>>,
     /// The program's files as read, until its ledger is inferred (#2395).
     gathered: RefCell<Option<modules::Gathered>>,
+    /// Its files' syntax trees, where `check --tree` asked for them.
+    trees: RefCell<Option<Vec<String>>>,
     program: RefCell<Option<modules::Program>>,
     key_source: RefCell<String>,
     cache: RefCell<Option<Cache>>,
@@ -1913,7 +1916,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // **Only the files** (#2395): they are all the key is made of, and a
         // hit needs no more; `infer_program` infers the ledger on a miss.
         let (input, packages) = (self.input, self.packages);
-        let gathered = match (self.settings.words.tests, self.layout.in_project) {
+        let read = || match (self.settings.words.tests, self.layout.in_project) {
             _ if self.program_test => {
                 modules::Gathered::program_test_open(input, packages, self.open)
             }
@@ -1922,6 +1925,13 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             }
             (false, true) => modules::Gathered::with_open(input, packages, self.open),
             (false, false) => modules::Gathered::one_open(input, self.open),
+        };
+        let gathered = if self.want.tree {
+            let (gathered, trees) = modules::with_trees(read);
+            *self.trees.borrow_mut() = Some(trees);
+            gathered
+        } else {
+            read()
         };
         let gathered = self.held(gathered)?;
         *self.key_source.borrow_mut() =
@@ -2535,6 +2545,17 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
 
     fn unit_number(&self, at: i64) -> i64 {
         crate::proofs::walk_unit(&self.program().units[at as usize].parsed)
+    }
+
+    fn unit_functions(&self, at: i64) -> nikaia_compiler::check_tree::CheckTreeFunctions {
+        // The file as written, its `test` blocks not made functions.
+        let unit = &self.program().units[at as usize];
+        let parsed = unit.proved.as_ref().unwrap_or(&unit.parsed);
+        nikaia_compiler::check_tree::check_tree_functions(&parsed.program, &parsed.interner)
+    }
+
+    fn trees(&self) -> Option<Vec<String>> {
+        self.trees.borrow_mut().take()
     }
 
     fn check_close(&self, refused: &[String]) -> HostResult<()> {
@@ -3228,6 +3249,8 @@ pub struct Explain {
     /// ADR-check-walk-v1's `check --walk`: the steps of the check itself, so
     /// it is no report made before it ([`Explain::asked`]).
     pub walk: bool,
+    /// ADR-check-tree-v1's `check --tree`: the files' syntax trees as read.
+    pub tree: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the

@@ -1,0 +1,68 @@
+// ADR-check-tree-v1 (#5035): `nikaia check --tree FILE` prints the syntax
+// tree of each file of the program as one JSON document, and no other line on
+// standard output; findings and the exit status stay the check's.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The tree of `entry`: the exit status, the document, and what the run said
+/// on standard error.
+fn tree(tmp: String, nikaia: String, entry: String) throws {
+	let out = process::command(nikaia, ["check", "--tree", entry.clone()]).dir(tmp).run()
+	println(f"== {entry}: exit {out.code}")
+	print(out.stdout)
+	print(out.stderr.replace(tmp, "TMP"))
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	// The `test` block is left out; the `If` has its three roles.
+	fs::write(
+		"a.nika",
+		scratch,
+		"enum Shape {\n\tDot,\n\tBox(i64, i64),\n}\n\nfn area(s: Shape) -> i64 {\n\treturn match s {\n\t\tShape::Dot => 0,\n\t\tShape::Box(w, h) => w * h,\n\t}\n}\n\nfn main() throws {\n\tlet a: i64 = 1 + 2\n\tif a > 2 {\n\t\tprintln(f\"{area(Shape::Box(a, 2))}\")\n\t} else {\n\t\tprintln(\"small \\\"one\\\"\")\n\t}\n}\n\ntest \"left out\" {\n\tassert(true)\n}\n",
+	)
+	tree(tmp, nikaia, "a.nika")
+
+	// A type error: the tree is printed, the finding on standard error.
+	fs::write("wrong.nika", scratch, "fn main() {\n\tlet x: String = 1 + 2\n}\n")
+	tree(tmp, nikaia, "wrong.nika")
+
+	// Not a program: no document.
+	fs::write("broken.nika", scratch, "fn main() {\n\tlet = 1\n}\n")
+	tree(tmp, nikaia, "broken.nika")
+
+	// A quote, a backslash and a tab in a literal. The field is written
+	// `String`, and what flows into it does not make it a `ref`.
+	fs::write(
+		"text.nika",
+		scratch,
+		"struct Line {\n\ttext: String,\n}\n\nfn main() throws {\n\tlet l = Line { text: \"q\\\"b\\\\t\\t.\" }\n\tprintln(l.text)\n}\n",
+	)
+	tree(tmp, nikaia, "text.nika")
+
+	// Two files, each with its own node numbers.
+	fs::create_dir("two", scratch)
+	fs::create_dir("two/src", scratch)
+	fs::write("two/nikaia.toml", scratch, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
+	fs::write("two/src/main.nika", scratch, "fn main() {\n\ttwice(2)\n}\n")
+	fs::write("two/src/other.nika", scratch, "fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n")
+	tree(tmp, nikaia, "two/src/main.nika")
+
+	// One document in one call.
+	let both = process::command(nikaia, ["check", "--tree", "--walk", "a.nika"]).dir(tmp).run()
+	println(f"== with --walk: exit {both.code}")
+	print(both.stdout)
+	println(both.stderr.lines().next() ?? "")
+}
