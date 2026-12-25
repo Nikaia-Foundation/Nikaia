@@ -1,0 +1,49 @@
+// A buffer an arm of an assigned `if` or `match` names is moved into a name
+// that holds text of its own, as `xs.push(if c { a } else { b })` moves it.
+fn joined(first: String, n: i64) -> String {
+	let mut why = first.clone()
+	if n > 0 {
+		let changed = f"changed {n}"
+		why = if why == "" { changed } else { f"{why}; {changed}" }
+	}
+	return why
+}
+
+fn picked(n: i64) -> String {
+	let mut why: String = ""
+	for k in 0..<n {
+		let made = f"made {k}"
+		why = match k {
+			0 => made,
+			1 => {
+				let more = f"{made}, more"
+				if n > 5 { more } else { made }
+			}
+			else => f"{why}, {made}",
+		}
+	}
+	return why
+}
+
+// The first line of `said`, a copy of a view, and more.
+fn after_a_cut(said: String, n: i64) -> String {
+	let mut why = said.split("\n").collect()[0].clone()
+	if n > 0 {
+		let changed = f"changed {n}"
+		let other = f"other {n}"
+		why = if why == "" { changed } else if n > 5 { other } else { f"{why}; {changed}" }
+	}
+	return why
+}
+
+fn main() throws {
+	println(joined("", 2))
+	println(joined("red", 2))
+	println(joined("red", 0))
+	println(picked(1))
+	println(picked(2))
+	println(picked(4))
+	println(after_a_cut("", 2))
+	println(after_a_cut("red\nno", 2))
+	println(after_a_cut("red\nno", 6))
+}

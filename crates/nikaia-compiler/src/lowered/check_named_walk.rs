@@ -63,12 +63,12 @@ impl CheckState {
         if walk < 0 { return; }
         let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         while next <= walk {
-            let stmt = match block.stmts.get(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let stmt = match block.stmts.get::<usize>(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break };
             named_walk_look(world, host, &stmt.node, next == walk, false, &mut look);
             next = next.wrapping_add(1);
         }
         if look.refused || look.uses != 1 || look.seen != look.allowed { return; }
-        let written = match block.stmts.get(nikaia_std::count::of(walk)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let written = match block.stmts.get::<usize>(nikaia_std::count::of(walk)) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.a_named_walk_written(world, &written, list, chain, start);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -357,7 +357,7 @@ impl CheckState {
         let mut at = below;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            let one = match names.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let one = match names.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if one.name == name { return at; }
         }
         -1
@@ -379,7 +379,7 @@ impl CheckState {
                 let name = *name;
                 let at = self.tail_bound(names, words.resolve(name), below);
                 if at < 0 { return false; }
-                let bound = match names.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let bound = match names.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 if bound.param >= 0 { return bound.param < lent.len() as i64 && *unsafe { nikaia_std::proven::read(&lent, (bound.param) as usize) }; }
                 let from = match bound.from { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -603,7 +603,7 @@ impl CheckState {
             let at = i.saturating_add(recv);
             let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, at, lent);
             answers.push(one);
-            let stays = match lent.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let stays = match lent.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !stays {
                 match *unsafe { nikaia_std::proven::read(&handed, (i) as usize) } {
                     Expr::Variable(given, _) => {
@@ -615,7 +615,7 @@ impl CheckState {
             }
             if one != TAIL_SAME && !self.type_parameters.is_empty() {
                 let found = self.flow.tails.types.get(&node_key(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }));
-                let wanted = self.tail_param_type(&scope, match params.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None });
+                let wanted = self.tail_param_type(&scope, match params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None });
                 match found {
                     Some(ty) => {
                         let numbers = copies_plainly(ty) && !ty.is_a_view();
@@ -647,9 +647,9 @@ impl CheckState {
                 break;
             }
             if moved.contains(&bound) { continue; }
-            let one = match names.get(nikaia_std::count::of(bound)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let one = match names.get::<usize>(nikaia_std::count::of(bound)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let param = one.param;
-            if param >= 0 && nikaia_std::index::or(lent.get(nikaia_std::count::of(param)).copied(), || false) { continue; }
+            if param >= 0 && nikaia_std::index::or(lent.get::<usize>(nikaia_std::count::of(param)).copied(), || false) { continue; }
             if one.from.is_some() && self.tail_by_reference(world, &local.ty) {
                 let from = match one.from { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if self.tail_walked_from(world, words, from, &local.ty, names, bound, lent) { continue; }
@@ -665,9 +665,9 @@ impl CheckState {
             if !self.tail_ends_unseen(world, around) { unseen = false; }
         }
         for i in 0..handed.len() as i64 {
-            let answer = match answers.get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let answer = match answers.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !unseen || answer == TAIL_SAME { continue; }
-            let stays = match lent.get(nikaia_std::count::of(i.saturating_add(recv))).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let stays = match lent.get::<usize>(nikaia_std::count::of(i.saturating_add(recv))).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
             if stays { unseen = self.tail_ends_unseen(world, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }); } else { for part in check_visit_children(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }) { unseen = unseen && self.tail_ends_unseen(world, part); } }
         }
         match on {
