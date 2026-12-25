@@ -51,7 +51,8 @@ pub struct BoundsRule {
 	pub times: i64,
 	/// Of an `index` rule, the constant of its end (D15); 0 else.
 	pub plus: i64,
-	/// Of a `span` rule, the flat list its rows lie in; empty else.
+	/// Of a `span` rule, the flat list its rows lie in; else a mark of the
+	/// search (`rules_after`, `rules_beside`), or empty.
 	pub by: String,
 }
 
@@ -1039,11 +1040,22 @@ fn rules_candidates(
 			unread.insert(name.clone())
 		}
 	}
+	// A list assigned as a whole: a rule that is asked for where the body is
+	// left (`rules_loose_kind`) stays; no exit asks for the others.
 	out.retain(fn(rule) {
 		!rules_over_elements(rule.kind)
+			|| rules_loose_kind(rule)
 			|| (!dropped.contains(rules_assigned(rule.owner, rule.a))
 					&& !dropped.contains(rules_assigned(rule.owner, rule.b)))
 	})
+	for mut rule in out {
+		if rules_over_elements(rule.kind)
+			&& rule.kind != "result"
+			&& (dropped.contains(rules_assigned(rule.owner, rule.a))
+					|| dropped.contains(rules_assigned(rule.owner, rule.b))) {
+						rule.by = rules_after()
+					}
+	}
 	return (out, unread, types, open)
 }
 
@@ -1358,13 +1370,14 @@ fn rules_has(
 
 /// **The mark of a list a method assigns as a whole** (`self.a = xs`) among
 /// what the search dropped: its rules of lengths are asked for where the
-/// method is left, any rule over its elements goes (`rules_over_elements`).
+/// method is left, and so are those `rules_loose_kind` names; any other rule
+/// over its elements goes (`rules_over_elements`).
 fn rules_assigned(owner: String, field: String) -> String {
 	return f"{owner}.{field}="
 }
 
-/// Whether a rule of `kind` says something of a list's elements, which no
-/// exit asks for.
+/// Whether a rule of `kind` says something of a list's elements. No exit asks
+/// for one, but where it is loose (`rules_loose_kind`).
 fn rules_over_elements(kind: String) -> bool {
 	return kind != "length" && kind != "span" && !rules_of_a_field(kind)
 }
@@ -3786,6 +3799,19 @@ fn rules_evicted_mark() -> i64 {
 	return -1
 }
 
+/// What `BoundsRule.by` says of a rule over the elements of a list a method
+/// assigns as a whole (#4802): it is looked for once the others have settled
+/// (`rules_holding_why`).
+fn rules_after() -> String {
+	return "after"
+}
+
+/// What `BoundsRule.by` says of an `index` or `inner` rule another batch
+/// checks (`rules_holding_why`).
+fn rules_beside() -> String {
+	return "beside"
+}
+
 /// **How many candidates one walk is given at once** (#2786): half the cap
 /// of `most_held()`. A length rule gives one fact and a floor of each field
 /// once (`rules_give`), so the walk's own facts fit beside them; a batch
@@ -3825,16 +3851,38 @@ fn rules_holding_why(
 			kept.insert(key.clone())
 		}
 	}
+	// **The rules over a list assigned as a whole after the others**
+	// (#4802): what the others settle on holds without them, so it is given to
+	// each walk that checks one of them and none of it is lost there. There
+	// are many of them, and beside them the others would lose their places.
+	let mut later: Vec[BoundsRule] = []
+	let mut later_ids: Vec[i64] = []
 	for (k, rule) in context.around.rules.iter().enumerate() {
 		if rule.owner == owner && (seed == null || kept.contains(rules_key(rule))) {
-			held.push(rule.clone())
-			ids.push(k)
+			if rule.by == rules_after() {
+				later.push(rule.clone())
+				later_ids.push(k)
+			} else {
+				held.push(rule.clone())
+				ids.push(k)
+			}
 		}
 	}
+	// How many of `held` are settled.
+	let mut settled = 0
 	// **Settled by removal** (ADR-prover-graph-v1 D4): each round drops
 	// at least one candidate, so the rounds end where one keeps them all,
 	// at the latest with none left.
-	while !held.is_empty() {
+	while true {
+		if held.len() == settled {
+			if later.is_empty() {
+				return held
+			}
+			held.extend(later)
+			ids.extend(later_ids)
+			later = []
+			later_ids = []
+		}
 		let mut failed: collections::BTreeSet[i64] = collections::BTreeSet()
 		// **The candidates in batches under the cap** (#2786): a batch whose
 		// walk evicted a given fact checks what it failed again in halves,
@@ -3842,7 +3890,7 @@ fn rules_holding_why(
 		// where it is not kept even alone.
 		let mut batches: Vec[Vec[i64]] = []
 		let mut next: Vec[i64] = []
-		for at in 0..<held.len() {
+		for at in settled..<held.len() {
 			next.push(at)
 			if next.len() >= rules_batch() {
 				batches.push(next)
@@ -3858,9 +3906,11 @@ fn rules_holding_why(
 			let mut rule_ids: Vec[i64] = []
 			let mut own: collections::BTreeSet[String] = collections::BTreeSet()
 			for at in batch {
-				rules.push(held[at].clone())
-				rule_ids.push(ids[at])
-				own.insert(rules_key(held[at]))
+				let one = held.get(at) ?? continue
+				let id = ids.get(at) ?? continue
+				rules.push(one.clone())
+				rule_ids.push(id)
+				own.insert(rules_key(one))
 			}
 			// **Every `index` and `inner` rule held is given to each batch**
 			// (#3259): they stand beside the facts (`rule_facts`) and take
@@ -3868,11 +3918,18 @@ fn rules_holding_why(
 			// reads them: `result heap_pop value` holds only where `top =
 			// self.heap[0]` is a position of `value` by `index heap value`.
 			// What fails of them here is not counted (only a place below
-			// `batch.len()` is); their own batch checks them.
-			for at in 0..<held.len() {
+			// `batch.len()` is); their own batch checks them. In a body where
+			// one is loose it would take places, so it is marked as another
+			// batch's (`rules_beside`) and left out there (#4802).
+			for at in 0..<settled {
+				rules.push(held[at].clone())
+				rule_ids.push(ids[at])
+			}
+			for at in settled..<held.len() {
 				if (held[at].kind == "index" || held[at].kind == "inner") && !batch.contains(at) {
-					rules.push(held[at].clone())
-					rule_ids.push(ids[at])
+					let id = ids.get(at) ?? continue
+					rules.push(held[at].clone() with { by: rules_beside() })
+					rule_ids.push((-1 as i64).saturating_sub(id))
 				}
 			}
 			let mut noted = rules_why_none()
@@ -3936,7 +3993,8 @@ fn rules_holding_why(
 			failed.extend(lost)
 		}
 		if failed.is_empty() {
-			return held
+			settled = held.len()
+			continue
 		}
 		// **A `pair` rule lost beside other rules is asked again** (#3974):
 		// its hole is followed by the first case the facts prove, and a
@@ -4562,7 +4620,7 @@ fn rules_check(
 				walk.checked_results.insert(at)
 			}
 		}
-		bounding_pass(walk, args, body, context, program, words, ask)
+		rules_check_passes(walk, args, body, context, program, words, ask)
 		for here in walk.rule_failed {
 			if here < 0 || here >= keep.len() {
 				continue
@@ -4724,6 +4782,9 @@ fn rules_give(
 		if !only.is_empty() && !only.iter().any(fn(k) { k == at }) {
 			continue
 		}
+		if rule.by == rules_beside() && walk.rule_failed.contains(at) {
+			continue
+		}
 		if !every
 			&& !rules_writes(written, f"{root}.{rule.a}")
 			&& (rule.b.is_empty() || !rules_writes(written, f"{root}.{rule.b}"))
@@ -4739,6 +4800,13 @@ fn rules_give(
 		// An order gives nothing at the start: it is read where an element
 		// is (`rules_ascending_facts`, #1688).
 		if rule.kind == "ascending" {
+			continue
+		}
+		if rules_loose(walk, root, at) {
+			if !walk.pinned.contains(path_root(root))
+				&& !(walk.checking && walk.rule_failed.contains(at)) {
+				rules_loose_give(walk, facts, root, rule)
+			}
 			continue
 		}
 		let zero = walk.arena.int(0)
@@ -5339,6 +5407,12 @@ fn rules_exit(
 				&& !rules_field_holds(walk, facts, rule, "self", ask) {
 				rules_lost(walk, at)
 			}
+		} else if rules_loose(walk, "self", at) {
+			if rule.owner == self_owner
+				&& !walk.rule_failed.contains(at)
+				&& !rules_loose_holds(walk, facts, rule, "self", ask) {
+				rules_lost(walk, at)
+			}
 		} else if rule.kind == "capped" {
 			if rule.owner == self_owner
 				&& !walk.rule_failed.contains(at)
@@ -5465,7 +5539,15 @@ fn rules_lengths_hold(
 			&& !rules_field_holds(walk, facts, rule, root, ask) {
 			rules_lost(walk, at)
 		}
+		let loose = rules_loose(walk, root, at)
+		if loose
+			&& rule.owner == owner
+			&& !walk.rule_failed.contains(at)
+			&& !rules_loose_holds(walk, facts, rule, root, ask) {
+			rules_lost(walk, at)
+		}
 		if rule.kind == "capped"
+			&& !loose
 			&& rule.owner == owner
 			&& !walk.rule_failed.contains(at)
 			&& !rules_capped_holds(walk, facts, rule, root, ask) {
@@ -5871,7 +5953,9 @@ fn rules_element_write(
 	for (root, owner) in walk.rule_roots.clone() {
 		for (at, rule) in rules.iter().enumerate() {
 			let a = f"{root}.{rule.a}"
-			if rule.owner != owner || walk.rule_failed.contains(at) {
+			if rule.owner != owner
+				|| walk.rule_failed.contains(at)
+				|| rules_loose(walk, root, at) {
 				continue
 			}
 			// An element written breaks an order (#1688).
@@ -6031,15 +6115,26 @@ fn rules_loop_entry(
 ) -> Vec[(String, i64)] {
 	let mut kept = rules_span_entry(walk, facts, changed, ask)
 	if !walk.checking {
+		for (root, at) in walk.loose.clone() {
+			let rule = walk.rules.get(at)?.clone() ?? continue
+			if (rules_writes(changed, f"{root}.{rule.a}") || rules_writes(
+				changed,
+				f"{root}.{rule.b}",
+			))
+				&& rules_loose_holds(walk, facts, rule, root, ask) {
+					kept.push((root.clone(), at))
+				}
+		}
 		return kept
 	}
 	kept.extend(rules_pair_entry(walk, facts, changed, body, words, ask))
 	for root in rules_loop_roots(walk) {
 		let owner = walk.rule_roots.get(root)?.clone() ?? continue
 		for (at, rule) in walk.rules.clone().iter().enumerate() {
+			let loose = rules_loose(walk, root, at)
 			if rule.owner != owner
 				|| walk.rule_failed.contains(at)
-				|| !rules_kept_at_turns(rule.kind) {
+				|| (!loose && !rules_kept_at_turns(rule.kind)) {
 				continue
 			}
 			if !rules_writes(changed, f"{root}.{rule.a}")
@@ -6048,6 +6143,10 @@ fn rules_loop_entry(
 			}
 			if rules_holds_here(walk, facts, rule, root, ask) {
 				kept.push((root.clone(), at))
+			} else if loose {
+				// Its turns are not asked for it, so no walk may take it
+				// as holding at a head.
+				rules_lost(walk, at)
 			}
 		}
 	}
@@ -6151,6 +6250,9 @@ fn rules_holds_here(
 	if rule.kind == "length" {
 		return rules_same_length(walk, facts, rule, root, ask)
 	}
+	if rule.kind == "index" || rules_loose_rule(walk, root, rule) {
+		return rules_loose_holds(walk, facts, rule, root, ask)
+	}
 	if rule.kind == "capped" {
 		return rules_capped_holds(walk, facts, rule, root, ask)
 	}
@@ -6214,7 +6316,15 @@ fn rules_at_call(
 				&& !rules_field_holds(walk, facts, rule, "self", ask) {
 				rules_lost(walk, at)
 			}
+			let loose = rules_loose(walk, "self", at)
+			if loose
+				&& rule.owner == self_owner
+				&& !walk.rule_failed.contains(at)
+				&& !rules_loose_holds(walk, facts, rule, "self", ask) {
+				rules_lost(walk, at)
+			}
 			if rule.kind == "capped"
+				&& !loose
 				&& rule.owner == self_owner
 				&& !walk.rule_failed.contains(at)
 				&& !rules_capped_holds(walk, facts, rule, "self", ask) {
@@ -6265,6 +6375,10 @@ fn rules_at_call(
 			}
 			let a = f"{root}.{rule.a}"
 			let b = f"{root}.{rule.b}"
+			if (on == a || on == b) && rules_loose(walk, root, at) {
+				// Followed by `rules_loose_call`; the exits ask for it.
+				continue
+			}
 			if rule.kind == "ascending" {
 				// A push puts at least every element; only a shortening
 				// keeps the order else (#1688).
@@ -8642,4 +8756,604 @@ fn rules_spans_added(
 		else => {},
 	}
 	return out
+}
+
+// --- A rule over elements that a body may break in between ------------------
+//
+// **A loose rule** (ADR-369 D4, #4802): an `index` or a `capped` rule of `a`
+// against `b` in a body that assigns one of the two lists as a whole, or puts
+// a value into `a` and grows `b` after it (`self.pending.push(self.start.len())`,
+// then `self.start.push(v)`). Between two such statements the rule may be
+// false, so nothing it says stands beside the facts (`rule_facts`): it is given
+// among the facts where the body starts, goes with what a statement changes,
+// and is stated again of what the walk can tell of the change. It is asked for
+// where control leaves the body, where the value is handed on, and at each end
+// of a turn of a loop that writes either list.
+
+/// The kinds that may be loose: a value of `a` below an end of `b`, another
+/// list; a `result` rule says nothing of what a list holds.
+fn rules_loose_kind(rule: ref BoundsRule) -> bool {
+	return rule.kind == "result"
+		|| ((rule.kind == "index" || rule.kind == "capped") && rule.a != rule.b)
+}
+
+/// Whether the rule at `at` is loose of `root` in this body.
+fn rules_loose(walk: ref BoundsWalk, root: String, at: i64) -> bool {
+	return walk.loose.iter().any(fn(l) { l.1 == at && l.0 == root })
+}
+
+/// [`rules_loose`] of the rule itself.
+fn rules_loose_rule(walk: ref BoundsWalk, root: String, rule: ref BoundsRule) -> bool {
+	for (of, at) in walk.loose {
+		let one = walk.rules.get(at) ?? continue
+		if of == root && rules_key(one) == rules_key(rule) && one.owner == rule.owner {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The loose rules of a body**, read off its statements alone, so that the
+/// walk that checks the rules and the one that uses them agree. A rule of a
+/// value that may not break in between (`rules_span_open`) is never loose, and
+/// is lost where one of its lists is assigned.
+fn rules_loose_find(
+	mut walk: BoundsWalk,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) {
+	walk.loose.clear()
+	walk.loose_pending.clear()
+	if !walk.rules.iter().any(fn(r) { r.kind != "result" && rules_loose_kind(r) }) {
+		return
+	}
+	let mut assigned: collections::BTreeSet[String] = collections::BTreeSet()
+	rules_loose_assigned(body, words, assigned)
+	// The lists put into and grown, in the order they are written.
+	let mut grown: Vec[String] = []
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::MethodCall { receiver, method, .. } => {
+				if rules_adds(words.resolve(method)) {
+					grown.push(path_of(receiver, words) ?? continue)
+				}
+			},
+			else => {},
+		}
+	}
+	for (root, owner) in walk.rule_roots.clone() {
+		for (at, rule) in walk.rules.clone().iter().enumerate() {
+			if rule.owner != owner || rule.kind == "result" || !rules_loose_kind(rule) {
+				continue
+			}
+			let a = f"{root}.{rule.a}"
+			let b = f"{root}.{rule.b}"
+			let whole = assigned.contains(a) || assigned.contains(b)
+			let mut put = false
+			let mut later = false
+			for path in grown {
+				if path == a {
+					put = true
+				} else if put && path == b {
+					later = true
+				}
+			}
+			if !whole && !later {
+				continue
+			}
+			if walk.checking && !rules_span_open(walk, root) {
+				if whole {
+					rules_lost(walk, at)
+				}
+				continue
+			}
+			// Another batch's: neither given nor asked for in this body.
+			if rule.by == rules_beside() {
+				walk.rule_failed.insert(at)
+				continue
+			}
+			walk.loose.push((root.clone(), at))
+		}
+	}
+}
+
+/// The paths of fields `block` assigns as a whole (`self.a = xs`), at any
+/// depth.
+fn rules_loose_assigned(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Assign { target, .. } => {
+				match target {
+					Expr::Field { .. } => {
+						let path = path_of(target, words)
+						if path != null {
+							out.insert(path ?? "")
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			rules_loose_assigned(inner, words, out)
+		}
+	}
+}
+
+/// **What a loose rule says of every element of `root.a`**: `0 <= each` and
+/// `each < times * len(root.b) + plus`, one more for a `capped` rule.
+fn rules_loose_sides(mut walk: BoundsWalk, root: String, rule: ref BoundsRule) -> (i64, i64) {
+	let each = walk.arena.var(bounding_element_of(f"{root}.{rule.a}"))
+	let zero = walk.arena.int(0)
+	let b = walk.arena.var(length_of(f"{root}.{rule.b}"))
+	let plus = rules_loose_plus(rule)
+	let end = rules_end_of(walk, rule.times, plus, b)
+	return (walk.arena.ge(each, zero), walk.arena.lt(each, end))
+}
+
+/// The constant of a loose rule's end.
+fn rules_loose_plus(rule: ref BoundsRule) -> i64 {
+	return if rule.kind == "capped" { 1 } else { rule.plus }
+}
+
+/// The rule given among the facts, each side guarded by `a`'s emptiness.
+fn rules_loose_facts(mut walk: BoundsWalk, root: String, rule: ref BoundsRule) -> Vec[i64] {
+	let (low, high) = rules_loose_sides(walk, root, rule)
+	return [bounding_each_guarded(walk, low), bounding_each_guarded(walk, high)]
+}
+
+/// A loose rule given of `root`.
+fn rules_loose_give(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	root: String,
+	rule: ref BoundsRule,
+) {
+	for fact in rules_loose_facts(walk, root, rule) {
+		if !facts.facts.contains(fact) {
+			rules_hold(walk, facts, fact)
+		}
+	}
+	let zero = walk.arena.int(0)
+	let b = walk.arena.var(length_of(f"{root}.{rule.b}"))
+	let floor = walk.arena.ge(b, zero)
+	rules_hold(walk, facts, floor)
+}
+
+/// **Whether a loose rule holds of `root` here**: it stands among the facts
+/// as given, or is proved of every element.
+fn rules_loose_holds(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	rule: ref BoundsRule,
+	root: String,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	let given = rules_loose_facts(walk, root, rule)
+	if given.iter().all(fn(f) { facts.facts.contains(f) }) {
+		return true
+	}
+	let (low, high) = rules_loose_sides(walk, root, rule)
+	let inside = walk.arena.and([low, high])
+	let goal = bounding_each_guarded(walk, inside)
+	let proved = bounding_proves(walk, facts, goal, ask)
+	bounding_traced(walk, facts, goal, proved, ask)
+	return proved
+}
+
+/// **`value` put into `root.a`**, before it is, where the rule holds: past it
+/// the rule holds where `value` lies inside, else every element lies inside or
+/// is `value`, which a growth of `b` may still make one. Nothing where the
+/// rule does not hold, is lost or the walk has no term for `value`.
+fn rules_loose_put(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	root: String,
+	at: i64,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[i64] {
+	let rule = walk.rules.get(at)?.clone() ?? return []
+	if walk.checking && walk.rule_failed.contains(at) {
+		return []
+	}
+	if !rules_loose_holds(walk, facts, rule, root, ask) {
+		return []
+	}
+	if rules_position(
+		walk,
+		facts,
+		value,
+		root,
+		rule.b,
+		rule.times,
+		rules_loose_plus(rule),
+		context,
+		program,
+		words,
+		ask,
+	) {
+		return rules_loose_facts(walk, root, rule)
+	}
+	// **A value past the end itself**: no growth by one makes it a position,
+	// so the search looks no further.
+	if walk.checking
+		&& !rules_position(
+			walk,
+			facts,
+			value,
+			root,
+			rule.b,
+			rule.times,
+			rules_loose_plus(rule).saturating_add(1),
+			context,
+			program,
+			words,
+			ask,
+		) {
+			rules_lost(walk, at)
+			return []
+		}
+	let v = bounding_lin(walk, value, facts, context, program, words) ?? return []
+	let named = rules_loose_named(walk, facts, v)
+	let each = walk.arena.var(bounding_element_of(f"{root}.{rule.a}"))
+	let (low, high) = rules_loose_sides(walk, root, rule)
+	let inside = walk.arena.and([low, high])
+	let new = walk.arena.equal(each, named)
+	return [walk.arena.or([inside, new])]
+}
+
+/// A name of its own for the value of the term `t` here, which later changes
+/// of what `t` reads leave as it is.
+fn rules_loose_named(mut walk: BoundsWalk, mut facts: BoundsFacts, t: i64) -> i64 {
+	let name = f"put#{walk.entries}"
+	walk.entries = walk.entries.saturating_add(1)
+	let v = walk.arena.var(name)
+	facts.ints.insert(name)
+	let same = walk.arena.equal(v, t)
+	rules_hold(walk, facts, same)
+	return v
+}
+
+/// **An element of `a` written, or either list assigned as a whole**, before
+/// it is.
+fn rules_loose_write(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	walk.loose_pending.clear()
+	if walk.loose.is_empty() {
+		return
+	}
+	let whole = path_of(target, words) ?? ""
+	let written = match target {
+		Expr::Index { base, .. } => path_of(base, words) ?? "",
+		else => "",
+	}
+	let mut renamed = false
+	for (root, at) in walk.loose.clone() {
+		let rule = walk.rules.get(at)?.clone() ?? continue
+		let a = f"{root}.{rule.a}"
+		let b = f"{root}.{rule.b}"
+		if !written.is_empty() {
+			if written == a {
+				let left = if op == null {
+					rules_loose_put(walk, facts, root, at, value, context, program, words, ask)
+				} else {
+					[]
+				}
+				walk.loose_pending.push((bounding_element_of(a), left))
+			}
+			continue
+		}
+		if whole == a {
+			let left = rules_loose_arrive(walk, facts, a, value, context, program, words)
+			walk.loose_pending.push((bounding_element_of(a), left))
+		} else if whole == b && !renamed {
+			rules_loose_before(walk, facts, length_of(b))
+			renamed = true
+		}
+	}
+}
+
+/// **What held against the length `length` of a list about to be assigned
+/// holds against that number**: it gets a name of its own, which is no part of
+/// the list, so the assignment leaves it.
+fn rules_loose_before(mut walk: BoundsWalk, mut facts: BoundsFacts, length: String) {
+	let name = f"before#{walk.entries}"
+	walk.entries = walk.entries.saturating_add(1)
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	given.insert(length.clone(), walk.arena.var(name))
+	facts.ints.insert(name)
+	for mut fact in facts.facts {
+		if walk.arena.mentions(fact, length) {
+			fact = walk.arena.substitute(fact, given)
+		}
+	}
+}
+
+/// **What holds of every element of the list `value` holds of `a`'s**, where
+/// `a` is assigned it: a literal's items each, and of a list with a name, or
+/// a copy of one, what the facts, the rules and the ends say of it.
+fn rules_loose_arrive(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	a: String,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let each = walk.arena.var(bounding_element_of(a))
+	let from = match value {
+		Expr::ListLit { items, .. } => {
+			if items.is_empty() || items.len() > 4 {
+				return out
+			}
+			let mut ways: Vec[i64] = []
+			for item in items {
+				let v = bounding_lin(walk, item, facts, context, program, words) ?? return out
+				let named = rules_loose_named(walk, facts, v)
+				ways.push(walk.arena.equal(each, named))
+			}
+			out.push(walk.arena.or(ways))
+			return out
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if !args.is_empty() || words.resolve(method) != "clone" {
+				return out
+			}
+			receiver
+		},
+		else => value,
+	}
+	let path = path_of(from, words) ?? return out
+	if path_within(path, a) || path_within(a, path) {
+		return out
+	}
+	let element = bounding_element_of(path)
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	given.insert(element.clone(), each)
+	let mut known: Vec[i64] = []
+	for fact in facts.facts {
+		if walk.arena.mentions(fact, element) {
+			known.push(fact)
+		}
+	}
+	for (of, fact, _) in walk.rule_facts.clone() {
+		if of == element && rules_standing(walk, facts, fact) && !known.contains(fact) {
+			known.push(fact)
+		}
+	}
+	for fact in known {
+		// What reads the list assigned reads what it was.
+		if !bounding_touches(walk, fact, a) {
+			out.push(walk.arena.substitute(fact, given))
+		}
+	}
+	let key = elements_key(walk.shape, from, words) ?? return out
+	let mut sides: Vec[i64] = []
+	let ends = walk.assumed_ends.get(key)?.clone() ?? collections::BTreeSet()
+	for list in ends {
+		if path_within(list, a) {
+			continue
+		}
+		let len = walk.arena.var(length_of(list))
+		sides.push(walk.arena.lt(each, len))
+	}
+	if !sides.is_empty() && !walk.negative.contains(key) {
+		let zero = walk.arena.int(0)
+		sides.push(walk.arena.ge(each, zero))
+	}
+	let range = bounding_assumed(walk, key)
+	let lo = range?.lo
+	if lo != null {
+		let least = walk.arena.int(lo ?? 0)
+		sides.push(walk.arena.ge(each, least))
+	}
+	let hi = range?.hi
+	if hi != null {
+		let most = walk.arena.int(hi ?? 0)
+		sides.push(walk.arena.le(each, most))
+	}
+	for side in sides {
+		out.push(bounding_each_guarded(walk, side))
+	}
+	return out
+}
+
+/// **A `std` method on one of the two lists**, before it runs: what puts a
+/// value into `a` is followed (`rules_loose_put`), what takes some away or
+/// moves them keeps the rule, anything else leaves nothing known of `a`'s
+/// elements. A growth of `b` keeps the rule, and may make a broken one hold.
+fn rules_loose_call(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	receiver: String?,
+	method: String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	walk.loose_pending.clear()
+	let on = receiver ?? return
+	if walk.loose.is_empty() || (keeps_length(method) && keeps_items(method)) {
+		return
+	}
+	for (root, at) in walk.loose.clone() {
+		let rule = walk.rules.get(at)?.clone() ?? continue
+		let a = f"{root}.{rule.a}"
+		let b = f"{root}.{rule.b}"
+		if on == a {
+			let puts = (method == "push" && args.len() == 1)
+				|| (method == "insert" && args.len() == 2)
+			let left = if puts {
+				let value = args[args.len() - 1]
+				rules_loose_put(walk, facts, root, at, value, context, program, words, ask)
+			} else if (rules_takes_away(method)
+					|| rules_keeps_map(method)
+					|| (keeps_length(method) && method != "fill"))
+				&& !(walk.checking && walk.rule_failed.contains(at))
+				&& rules_loose_holds(walk, facts, rule, root, ask) {
+					rules_loose_facts(walk, root, rule)
+				} else {
+					[]
+				}
+			walk.loose_pending.push((bounding_element_of(a), left))
+		} else if on == b
+			&& method == "extend"
+			&& rules_loose_holds(walk, facts, rule, root, ask) {
+				// A growth by one moves the length in what is known; one by an
+				// unknown count forgets it.
+				let left = rules_loose_facts(walk, root, rule)
+				walk.loose_pending.push(("", left))
+			}
+	}
+}
+
+/// **What a write or a call left of the loose rules**, stated once the walk
+/// has forgotten what it changed.
+fn rules_loose_flush(mut walk: BoundsWalk, mut facts: BoundsFacts) {
+	if walk.loose_pending.is_empty() {
+		return
+	}
+	let pending = walk.loose_pending.clone()
+	walk.loose_pending.clear()
+	for (element, _) in pending {
+		if element.is_empty() {
+			continue
+		}
+		let mut kept: Vec[i64] = []
+		for fact in facts.facts {
+			if !walk.arena.mentions(fact, element) {
+				kept.push(fact)
+			}
+		}
+		facts.facts = kept
+	}
+	for (_, left) in pending {
+		for fact in left {
+			if !facts.facts.contains(fact) {
+				rules_hold(walk, facts, fact)
+			}
+		}
+	}
+}
+
+/// **Past an `if` or a `match`** whose arms go on: a loose rule of a list
+/// they change is given where it holds at the end of each.
+fn rules_loose_join(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	changed: ref BoundsChanged,
+	ends: ref Vec[BoundsFacts],
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	for (root, at) in walk.loose.clone() {
+		let rule = walk.rules.get(at)?.clone() ?? continue
+		if (walk.checking && walk.rule_failed.contains(at))
+			|| (!rules_writes(changed, f"{root}.{rule.a}")
+					&& !rules_writes(changed, f"{root}.{rule.b}")) {
+						continue
+					}
+		let mut every = true
+		for end in ends {
+			every = every && rules_loose_holds(walk, end, rule, root, ask)
+		}
+		if every {
+			rules_loose_give(walk, facts, root, rule)
+		}
+	}
+}
+
+/// Whether the body assigns a list of its own to the `a` of a loose rule.
+fn rules_loose_from_local(
+	walk: ref BoundsWalk,
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Assign { target, value, .. } => {
+				let path = path_of(target, words) ?? ""
+				if elements_key(walk.shape, value, words) != null
+					&& walk.loose.iter().any(fn(l) {
+						path == f"{l.0}.{walk.rules.get(l.1)?.a ?? ""}"
+					}) {
+						return true
+					}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if rules_loose_from_local(walk, inner, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// **The passes of a walk that checks rules**: one, or where the body assigns
+/// a list of its own to a loose rule's, the rounds that find what that list
+/// holds (`bounds_rounds_settled`). The passes that only collect ask for no
+/// rule; what the last pass, over bounds it kept itself, lost is what counts.
+fn rules_check_passes(
+	mut walk: BoundsWalk,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	rules_loose_find(walk, body, words)
+	if !rules_loose_from_local(walk, body, words) {
+		bounding_pass(walk, args, body, context, program, words, ask)
+		return
+	}
+	walk.collecting = true
+	walk.checking = false
+	for (key, seed) in walk.shape.seeds {
+		walk.assumed.insert(key.clone(), seed)
+	}
+	for _round in 0..<2 {
+		bounding_pass(walk, args, body, context, program, words, ask)
+		walk.assumed = bounding_found(walk)
+		for (key, bound) in context.around.field_bounds {
+			walk.assumed.insert(key.clone(), bound)
+		}
+		walk.assumed_ends = bounding_found_ends(walk)
+	}
+	walk.collecting = false
+	walk.checking = true
+	while true {
+		walk.proven = no_proofs()
+		walk.rule_failed.clear()
+		walk.rule_lost_rows.clear()
+		walk.rule_evicted = false
+		let negative = walk.negative.len()
+		bounding_pass(walk, args, body, context, program, words, ask)
+		if bounding_settled(walk, negative) {
+			return
+		}
+	}
 }

@@ -170,6 +170,17 @@ new length there (for an ascending list, its last element `<= n`, after its
 own truncation). Where it cannot, the rule is lost and the reads stay
 checked.
 
+*Widened (2026-12-24, #4802):* two forms of a write keep such an end for a
+**local** list.
+
+- **A number below zero** (`number.push(-1)`), which is below every length. A
+  value read is then only known to be less than the length, and is a position
+  where it is proved not negative (`number[k] >= 0`).
+- **A value written just before the other list grows** (`number.push(start.len())`,
+  then `start.push(x)` further down the same block). It has to be at most the
+  length where it is written. Nothing between the two may name the first list or
+  leave the block, so nothing reads the value while it is no position yet.
+
 ### D3 — Where D2's bound reaches: `pub` fields, ends in the same value, a list's own length (supervisor, 2026-11-08, #1397).
 
 Three questions D2 left open, decided by its own rule, *every write is

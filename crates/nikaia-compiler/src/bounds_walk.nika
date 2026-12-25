@@ -455,6 +455,15 @@ struct BoundsWalk {
 	assumed_ends: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// Of those, what every write this pass saw was proved below, by key.
 	written_ends: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The keys a number below zero is written into** (#4802), a position or
+	/// `-1`: of a value of theirs the ends say `x < e.len()` alone. Only ever
+	/// added to from one pass to the next.
+	negative: collections::BTreeSet[String],
+	/// **The lists pushed to right after a write into another** (#4802), by
+	/// the `node_key` of the value written (`bounding_followed`): a value at
+	/// most as large as such a list's length is a position of it before
+	/// anything reads it.
+	followed: collections::BTreeMap[i64, collections::BTreeSet[String]],
 	/// What the whole body may change: an end is a list it changes nothing
 	/// of.
 	steady: BoundsChanged,
@@ -614,6 +623,15 @@ struct BoundsWalk {
 	span_pending: Vec[(String, i64, Vec[i64])],
 	/// **The fields of a span rule set to three locals** (`rules_span_moves`).
 	span_moves: collections::BTreeMap[String, (String, i64, String)],
+	/// **The rules over elements this body may break between two statements**
+	/// (ADR-369 D4, #4802): the value and the rule's index
+	/// (`rules_loose_find`). What each says stands among the facts, not in
+	/// `rule_facts`.
+	loose: Vec[(String, i64)],
+	/// **What a write or a call leaves of a loose rule**, stated once the walk
+	/// has forgotten what changed (`rules_loose_flush`): the element whose
+	/// facts go (empty for none) and the facts that come.
+	loose_pending: Vec[(String, Vec[i64])],
 	/// **The value a builder builds** (`rules_builder`, ADR-prover-found-facts-v1 D6): its
 	/// `length` rules are asked for where it is handed back and before each
 	/// method of its type is called on it, not given; empty in any other
@@ -1012,42 +1030,9 @@ fn bounds_rounds_settled(
 		// end where one keeps it all, at the latest with none left.
 		while !settled {
 			walk.proven = no_proofs()
+			let negative = walk.negative.len()
 			bounding_pass(walk, args, body, context, program, words, ask)
-			let found = bounding_found(walk)
-			let before = walk.assumed.len()
-			let mut kept: collections::BTreeMap[String, Range] = collections::BTreeMap()
-			for (key, bound) in walk.assumed {
-				if key.starts_with(".") {
-					kept.insert(key.clone(), bound)
-					continue
-				}
-				let seen = found.get(key) ?? continue
-				if bound.holds(seen) {
-					kept.insert(key.clone(), bound)
-				}
-			}
-			walk.assumed = kept
-			// An end every write was proved below stays (ADR-prover-found-facts-v1 D2); a key
-			// this pass wrote nothing into keeps what it had.
-			let mut ends_kept = true
-			let mut ends: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-			for (key, lists) in walk.assumed_ends {
-				let seen = walk.written_ends.get(key) ?? {
-					ends.insert(key.clone(), lists.clone())
-					continue
-				}
-				let mut held: collections::BTreeSet[String] = collections::BTreeSet()
-				for list in lists {
-					if seen.contains(list) {
-						held.insert(list.clone())
-					} else {
-						ends_kept = false
-					}
-				}
-				ends.insert(key.clone(), held)
-			}
-			walk.assumed_ends = ends
-			if walk.assumed.len() == before && ends_kept {
+			if bounding_settled(walk, negative) {
 				settled = true
 				break
 			}
@@ -1084,6 +1069,48 @@ fn bounds_rounds_settled(
 	walk.proven.asks = walk.asks
 	walk.proven.questions = bounding_kept_texts(walk, walk.kept)
 	return walk.proven.clone()
+}
+
+/// **One round of the settling by removal** (ADR-prover-graph-v1 D4, #4043):
+/// of the bounds and the ends the pass assumed, those its writes keep; whether
+/// it kept them all. `negative` is how many keys held a number below zero
+/// before the pass.
+fn bounding_settled(mut walk: BoundsWalk, negative: i64) -> bool {
+	let found = bounding_found(walk)
+	let before = walk.assumed.len()
+	let mut kept: collections::BTreeMap[String, Range] = collections::BTreeMap()
+	for (key, bound) in walk.assumed {
+		if key.starts_with(".") {
+			kept.insert(key.clone(), bound)
+			continue
+		}
+		let seen = found.get(key) ?? continue
+		if bound.holds(seen) {
+			kept.insert(key.clone(), bound)
+		}
+	}
+	walk.assumed = kept
+	// An end every write was proved below stays (ADR-prover-found-facts-v1 D2); a key
+	// this pass wrote nothing into keeps what it had.
+	let mut ends_kept = true
+	let mut ends: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for (key, lists) in walk.assumed_ends {
+		let seen = walk.written_ends.get(key) ?? {
+			ends.insert(key.clone(), lists.clone())
+			continue
+		}
+		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+		for list in lists {
+			if seen.contains(list) {
+				held.insert(list.clone())
+			} else {
+				ends_kept = false
+			}
+		}
+		ends.insert(key.clone(), held)
+	}
+	walk.assumed_ends = ends
+	return walk.assumed.len() == before && ends_kept && walk.negative.len() == negative
 }
 
 /// **The questions `kept` names, as `proofs_written` writes them**, each
@@ -1434,6 +1461,8 @@ fn bounding_new(
 		poisoned: collections::BTreeSet(),
 		assumed_ends: collections::BTreeMap(),
 		written_ends: collections::BTreeMap(),
+		negative: collections::BTreeSet(),
+		followed: collections::BTreeMap(),
 		steady: bounding_changed(body, context, words),
 		end_roots: collections::BTreeSet(),
 		unread: collections::BTreeSet(),
@@ -1483,6 +1512,8 @@ fn bounding_new(
 		pair_extra: [],
 		span_pending: [],
 		span_moves: collections::BTreeMap(),
+		loose: [],
+		loose_pending: [],
 		rule_built: collections::BTreeSet(),
 		rule_built_literal: -1,
 		lists: collections::BTreeSet(),
@@ -1556,6 +1587,9 @@ fn bounding_new(
 		}
 	}
 	walk.end_roots.insert("self")
+	if !walk.shape.roots.is_empty() {
+		bounding_followed(walk, body, context, words)
+	}
 	for stmt in body.stmts {
 		match stmt.node {
 			Stmt::Let { names, ty, .. } => {
@@ -1664,6 +1698,7 @@ fn bounding_pass(
 	// **The rules between list fields** (ADR-369 D4), of `self` and of each
 	// parameter of a type that has them.
 	rules_span_moves(walk, body, words)
+	rules_loose_find(walk, body, words)
 	rules_given(walk, facts, args, words)
 	// The body's statements walked as a block's, but what it ends with is
 	// asked with the facts of its own names still held, as a `return` there
@@ -2503,6 +2538,19 @@ fn bounding_end_write(
 		only = walk.assumed_ends.get(key)?.clone() ?? collections::BTreeSet()
 	}
 	let term = bounding_lin(walk, value, facts, context, program, words)
+	// **A number below zero is no position, and below every length** (#4802):
+	// `number.push(-1)` leaves the ends as they are.
+	if term != null && (walk.arena.constant(term ?? 0) ?? 0) < 0 {
+		walk.negative.insert(key.clone())
+		return
+	}
+	// What the ends of the list `value` is read out of say of it.
+	let from = match value {
+		Expr::Index { base, .. } => elements_key(walk.shape, base, words) ?? "",
+		else => "",
+	}
+	let of_from = walk.assumed_ends.get(from)?.clone() ?? collections::BTreeSet()
+	let after = walk.followed.get(node_key(value))?.clone() ?? collections::BTreeSet()
 	if term != null {
 		let v = term ?? 0
 		// By the variables' numbers, in the order of their names (#4297).
@@ -2530,19 +2578,19 @@ fn bounding_end_write(
 			let list = lengthed.clone()
 			let low = walk.arena.ge(v, zero)
 			let len = walk.arena.variable_node(n)
-			let high = walk.arena.lt(v, len)
-			let goal = walk.arena.and([low, high])
-			if bounding_proves(walk, facts, goal, ask) {
+			let high = if after.contains(list) { walk.arena.le(v, len) } else {
+				walk.arena.lt(v, len)
+			}
+			let goal = if of_from.contains(list) { low } else { walk.arena.and([low, high]) }
+			if (of_from.contains(list) && !walk.negative.contains(from))
+				|| bounding_proves(walk, facts, goal, ask) {
 				below.insert(list)
 			}
 		}
 	} else {
-		match value {
-			Expr::Index { base, .. } => {
-				let from = elements_key(walk.shape, base, words) ?? ""
-				below = walk.assumed_ends.get(from)?.clone() ?? collections::BTreeSet()
-			},
-			else => {},
+		below = of_from
+		if walk.negative.contains(from) {
+			walk.negative.insert(key.clone())
 		}
 	}
 	let was = walk.written_ends.get(key)?.clone()
@@ -2556,6 +2604,100 @@ fn bounding_end_write(
 		below = kept
 	}
 	walk.written_ends.insert(key.clone(), below)
+}
+
+/// **The lists pushed to right after a write into another** (#4802): of
+/// `number.push(start.len())` with `start.push(x)` further down the same
+/// block, `start`. Only where the statements up to that push neither name
+/// `number` nor may leave the block (`bounding_goes_on`): a value at most
+/// `start.len()` is then a position of `start` before anything reads it.
+fn bounding_followed(
+	mut walk: BoundsWalk,
+	block: ref Block,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	for (at, stmt) in block.stmts.iter().enumerate() {
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			bounding_followed(walk, inner, context, words)
+		}
+		let (key, node) = bounding_pushed_to(stmt.node, words) ?? continue
+		if !walk.shape.roots.contains(key)
+			|| walk.shape.aliases.values().any(fn(k) { key_root(k) == key }) {
+			continue
+		}
+		let mut after: collections::BTreeSet[String] = collections::BTreeSet()
+		for next in block.stmts.iter().skip(at.saturating_add(1)) {
+			if !bounding_goes_on(next.node, key, context, words) {
+				break
+			}
+			let (list, _) = bounding_pushed_to(next.node, words) ?? continue
+			after.insert(list)
+		}
+		if !after.is_empty() {
+			walk.followed.insert(node, after)
+		}
+	}
+}
+
+/// The local list a statement `list.push(value)` pushes to, and the
+/// `node_key` of the value.
+fn bounding_pushed_to(
+	stmt: ref Stmt,
+	words: ref winnow_grammar::InternerContext,
+) -> (String, i64)? {
+	let expr = match stmt {
+		Stmt::Expr(expr) => expr,
+		else => return null,
+	}
+	return match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.len() != 1 || words.resolve(method) != "push" {
+				return null
+			}
+			let name = bounding_variable(receiver, words) ?? return null
+			(name, node_key(args[0]))
+		},
+		else => null,
+	}
+}
+
+/// **Whether `stmt` always goes on to the next one and does not name `list`**:
+/// a `let`, an assignment or an expression of names, fields, reads,
+/// arithmetic and `std`'s `push`, `len`, `is_empty` and `clone`. Anything else
+/// may leave the block or read the list where the walk does not see it.
+fn bounding_goes_on(
+	stmt: ref Stmt,
+	list: String,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	match stmt {
+		Stmt::Let { .. } => {},
+		Stmt::Assign { .. } => {},
+		Stmt::Expr(_) => {},
+		else => return false,
+	}
+	for expr in visited_in_stmt(stmt) {
+		let plain = match expr {
+			Expr::Variable(name, _) => words.resolve(name) != list,
+			Expr::LitInt { .. } => true,
+			Expr::LitBool(..) => true,
+			Expr::Field { .. } => true,
+			Expr::Index { .. } => true,
+			Expr::Binary { .. } => true,
+			Expr::MethodCall { method, .. } => {
+				let called = words.resolve(method)
+				called_frame(expr, called, context) == null
+					&& (called == "push" || called == "len" || called == "is_empty" || called == "clone")
+			},
+			else => false,
+		}
+		if !plain {
+			return false
+		}
+	}
+	return true
 }
 
 /// Whether `list` may be an end of `key`'s values: its root is one thing
@@ -2601,8 +2743,10 @@ fn bounding_end_facts(
 	let n = walk.arena.var(name)
 	let zero = walk.arena.int(0)
 	facts.ints.insert(name.clone())
-	let low = walk.arena.ge(n, zero)
-	bounding_push(walk, facts, low)
+	if !walk.negative.contains(key) {
+		let low = walk.arena.ge(n, zero)
+		bounding_push(walk, facts, low)
+	}
 	for list in lists {
 		let len = walk.arena.var(length_of(list))
 		let high = walk.arena.lt(n, len)
@@ -2616,6 +2760,7 @@ fn bounding_end_inside(
 	mut walk: BoundsWalk,
 	len: i64,
 	index: ref Expr,
+	at: i64?,
 	facts: ref BoundsFacts,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
@@ -2637,6 +2782,12 @@ fn bounding_end_inside(
 	let each = f"{key}.end()"
 	bounding_end_facts(walk, known, each, key)
 	let n = walk.arena.var(each)
+	// The value read here, where the walk has a term of it: what a test
+	// proved of it (`number[k] >= 0`) holds (#4802).
+	if at != null {
+		let same = walk.arena.equal(n, at ?? n)
+		bounding_push(walk, known, same)
+	}
 	let zero = walk.arena.int(0)
 	let low = walk.arena.ge(n, zero)
 	let high = walk.arena.lt(n, len)
@@ -10520,7 +10671,7 @@ fn bounding_inside(
 	if rules_element_inside(walk, len, index, facts, words, ask) {
 		return true
 	}
-	if bounding_end_inside(walk, len, index, facts, words, ask) {
+	if bounding_end_inside(walk, len, index, at, facts, words, ask) {
 		return true
 	}
 	// A position read out of a list whose values are bounded (ADR-prover-found-facts-v1
@@ -10902,6 +11053,11 @@ fn bounding_stmts(
 			return true
 		}
 		at += 1
+		// The loose rules stand among the facts, so what the cap let go may
+		// be theirs to answer for: fewer are checked at once then (#4802).
+		if walk.checking && facts.evicted > 0 && !walk.loose.is_empty() {
+			walk.rule_evicted = true
+		}
 	}
 	// A value whose cleanup can fail dies at the end of its block.
 	if settles && walk.checking {
@@ -10976,6 +11132,7 @@ fn bounding_stmt(
 			bounding_place(walk, target, facts, context, program, words, ask)
 			rules_pair_write(walk, facts, target, op, value, context, program, words, ask)
 			rules_span_write(walk, facts, target, op, value, context, program, words, ask)
+			rules_loose_write(walk, facts, target, op, value, context, program, words, ask)
 			rules_element_write(walk, facts, target, op, value, context, program, words, ask)
 			bounding_compound(walk, op, target, value, at, facts, context, program, words, ask)
 			if op == null {
@@ -11061,6 +11218,7 @@ fn bounding_stmt(
 			}
 			rules_pair_flush(walk, facts)
 			rules_span_flush(walk, facts, ask)
+			rules_loose_flush(walk, facts)
 			rules_span_arrive(walk, facts, target, ask)
 			return false
 		},
@@ -17829,6 +17987,7 @@ fn bounding_if_leaves(
 		bounding_flag_join(walk, facts, changed, then_facts, else_facts, ask)
 		rules_pair_join(walk, facts, then_facts, else_facts, ask)
 		rules_span_join(walk, facts, then_facts, else_facts, ask)
+		rules_loose_join(walk, facts, changed, [then_facts, else_facts], ask)
 	}
 	return false
 }
@@ -18224,6 +18383,9 @@ fn bounding_expr_walked(
 			}
 			bounding_after_change(walk, facts, changed)
 			bounding_match_join(walk, facts, changed, ends, bound, ask)
+			if ends.len() > 1 {
+				rules_loose_join(walk, facts, changed, ends, ask)
+			}
 		},
 		// **A value read as a whole is handed on**: whoever takes it reads the
 		// rules of its type as holding (`rules_handed_whole`). A field read
@@ -18953,6 +19115,9 @@ fn bounding_method_call(
 	let receiver_path = path_of(receiver, words)
 	rules_pair_call(walk, facts, receiver_path, method, args, context, program, words, ask)
 	rules_span_call(walk, facts, receiver_path, method, args, context, program, words, ask)
+	if frame == null {
+		rules_loose_call(walk, facts, receiver_path, method, args, context, program, words, ask)
+	}
 	if walk.checking {
 		let mut handed: Vec[String] = []
 		let mut hands: Vec[i64] = []
@@ -19095,6 +19260,7 @@ fn bounding_method_call(
 		}
 	}
 	rules_span_flush(walk, facts, ask)
+	rules_loose_flush(walk, facts)
 	rules_after_call(walk, facts, call, path_of(receiver, words), context, true, nothing_changed())
 }
 
@@ -22439,7 +22605,9 @@ fn bounding_returns_found(
 				held = false
 				break
 			}
-			if !ends.contains(param) || !bounding_end_list(walk, param, name) {
+			if !ends.contains(param)
+				|| walk.negative.contains(name)
+				|| !bounding_end_list(walk, param, name) {
 				held = false
 				break
 			}
