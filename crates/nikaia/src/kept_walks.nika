@@ -8,7 +8,9 @@
 
 use compiler
 use std::collections
+use std::env
 use std::fs
+use std::task
 use std::text
 
 /// Where the user cache keeps the walks.
@@ -85,6 +87,31 @@ pub fn kept_walks_named() -> String sync {
 	)
 }
 
+/// The stack of a worker that writes a file's tree out, which is as deep as
+/// the code is (`sysroot.rs`, `in_parallel_deep`).
+comptime KEPT_WALKS_STACK: i64 = 268435456
+
+/// **How many workers a `par_iter` of the compiler has**: `written`, what
+/// `NIKAIA_LOWER_THREADS` says, else one per core; at least one.
+fn kept_walks_workers(written: String?, cores: i64) -> i64 sync {
+	let said = text::parse_i64(written ?? return cores) ?? return cores
+	if said < 0 {
+		return cores
+	}
+	return if said == 0 { 1 } else { said }
+}
+
+/// What each file of a package says to its walks (`Parsed::walk_read`), in
+/// order, the files read side by side.
+pub fn kept_walks_trees(units: ref Vec[ref Parsed]) -> String sync {
+	let workers = kept_walks_workers(env::var("NIKAIA_LOWER_THREADS"), task::cores())
+	let said: Vec[String] = units
+		.par_iter(piece: 1, limit: workers, stack_bytes: KEPT_WALKS_STACK)
+		.map(fn(unit) { unit.walk_read() })
+		.collect()
+	return said.join("")
+}
+
 /// The key `lower-std` keeps a walk under for itself (`walker_own_key`): the
 /// plain `key` with what this run holds, `null` in every other run.
 pub fn kept_walks_own_key(
@@ -159,4 +186,11 @@ fn kept_walks_agreed(key: String, strict: bool) -> String? sync {
 		return null
 	}
 	return f"{text.before(at.start)}\n"
+}
+
+test "the compiler's walks take the threads they are told, else one per core" {
+	assert(kept_walks_workers(null, 4) == 4)
+	assert(kept_walks_workers("2", 4) == 2)
+	assert(kept_walks_workers("0", 4) == 1)
+	assert(kept_walks_workers("many", 4) == 4 && kept_walks_workers("-1", 4) == 4)
 }

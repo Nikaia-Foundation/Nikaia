@@ -32,6 +32,8 @@ use nikaia_std::raw::Address as _;
 #[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
+use nikaia_std::env;
+#[allow(unused_imports)]
 use nikaia_std::fs;
 #[allow(unused_imports)]
 use nikaia_std::hash;
@@ -39,6 +41,8 @@ use nikaia_std::hash;
 use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::process;
+#[allow(unused_imports)]
+use nikaia_std::task;
 #[allow(unused_imports)]
 use nikaia_std::text;
 
@@ -107,7 +111,7 @@ pub mod host {
 }
 pub mod kept_walks {
     #[allow(unused_imports)]
-    pub use super::{kept_walks_named, kept_walks_own_key, kept_walks_put, kept_walks_text};
+    pub use super::{kept_walks_named, kept_walks_trees, kept_walks_own_key, kept_walks_put, kept_walks_text};
 }
 pub mod ledger_columns {
     #[allow(unused_imports)]
@@ -120,7 +124,49 @@ pub mod parsed {
 #[allow(unused_imports)]
 pub use nikaia_compiler as compiler;
 
+/// **The `test` blocks of this package and of its dependencies** (#2082), by
+/// name, as `nikaia test --std` runs them.
+pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
+    all.extend(kept_walks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all
+}
+
+/// **Runs the `test` blocks whose name holds one of `filters`** (#2082), all of
+/// them with none, and prints one line each and a summary; `list` prints
+/// only the names; `more` are std's other packages' lists (ADR-403 D3), run
+/// with this one. Whether every test run passed and one was run at all.
+pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)>) -> bool {
+    let wanted: std::vec::Vec<_> = nikaia_tests().into_iter().chain(more).filter(|(name, _)| filters.is_empty() || filters.iter().any(|f| name.contains(f.as_str()))).collect();
+    if list {
+        for (name, _) in &wanted {
+            println!("{name}");
+        }
+        return !wanted.is_empty();
+    }
+    let (mut passed, mut failed) = (0usize, 0usize);
+    for (name, run) in &wanted {
+        match nikaia_std::rt::caught(*run) {
+            Ok(Ok(())) => {
+                passed += 1;
+                println!("test {name} ... ok");
+            }
+            Ok(Err(e)) => {
+                failed += 1;
+                println!("test {name} ... FAILED: {e}");
+            }
+            Err(_) => {
+                failed += 1;
+                println!("test {name} ... FAILED: it panicked");
+            }
+        }
+    }
+    let outcome = if failed == 0 { "ok" } else { "FAILED" };
+    println!("test result: {outcome}. {passed} passed; {failed} failed");
+    failed == 0 && !wanted.is_empty()
+}
+
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "76924c43e8c8f233645a2fee072b54122ba5b7948486349996c1b8c86505e885";
+pub const LOWERED_DIGEST: &str = "3b762361614b78f2204a1665acf26cec6b75fb32aeeca346980adb6fd1cc9e48";

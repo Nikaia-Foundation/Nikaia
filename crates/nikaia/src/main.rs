@@ -936,12 +936,14 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             let filters: std::vec::Vec<std::string::String> =
                 filters.iter().map(|f| std::format!("{f}")).collect();
             // Every std package's list (ADR-403 D3): `runtime` is no
-            // dependency of the compiler's package, so its list is handed in.
-            let runtime = nikaia_std::runtime::nikaia_tests()
+            // dependency of the compiler's package, so its list is handed in,
+            // and this crate's own.
+            let more = nikaia_std::runtime::nikaia_tests()
                 .into_iter()
                 .map(|(name, run)| (std::format!("runtime::{name}"), run))
+                .chain(nikaia::nikaia_tests())
                 .collect();
-            let passed = nikaia_compiler::nikaia_run_tests(&filters, *list, runtime);
+            let passed = nikaia_compiler::nikaia_run_tests(&filters, *list, more);
             std::process::exit(if passed { 0 } else { 1 });
         }
         Command::Test {
@@ -1366,6 +1368,10 @@ pub fn main() -> std::process::ExitCode {
     // `process::exit`s, none of them the runtime's end path, so nothing
     // is held where it could be lost.
     nikaia_std::io::out_set(Some(true));
+    // **The pool of the compiler's own `par_iter`s** (#646), stated as a
+    // generated `main` states it (`emit_entry.nika`); nothing starts here.
+    nikaia_std::rt::install_pool();
+    let _runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::Concurrent);
     let code = main_run();
     let _ = nikaia_std::io::out_flush();
     // What this run added to the user cache is held to its limit (#724).

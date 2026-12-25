@@ -8,6 +8,8 @@ use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost 
 
 
 
+
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn kept_walks_root() -> fs::Path { nikaia_std::fs::path::join(&(orchestrator::cache::Layout::user_cache_dir()), std::path::Path::new(&("walks"))) }
@@ -71,6 +73,24 @@ pub fn kept_walks_named() -> String {
     compiler::walker_name(&mut || { kept_walks_files(&fs::Root::Dir(nikaia_std::fs::path::clone(&(crates)))) }, &nikaia_std::block::Text::from(build_env::sources()), &nikaia_std::block::Text::from(build_env::lowered_digest()), &nikaia_std::block::Text::from(build_env::compiler_fingerprint()), &nikaia_std::block::Text::from(compiler_identity()), own.is_some(), &mut |key| { (sysroot::kept_get(&root, key)).map(|x0| nikaia_std::block::Text::from(x0)) }, &mut |key, text| { sysroot::kept_put(&root, key, text); })
 }
 
+pub(crate) const KEPT_WALKS_STACK: i64 = 268435456;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn kept_walks_workers(written: Option<&str>, cores: i64) -> i64 {
+    let said = match text::parse_i64(match written { Some(__nikaia_value) => __nikaia_value, None => return cores }) { Some(__nikaia_value) => __nikaia_value, None => return cores };
+    if said < 0 { return cores; }
+    if said == 0 { 1 } else { said }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn kept_walks_trees(units: &[&Parsed]) -> String {
+    let workers = kept_walks_workers((env::var("NIKAIA_LOWER_THREADS")).as_deref(), task::cores());
+    let said: Vec<String> = nikaia_std::par::gated(&units, Some(1), Some(workers), None, None::<nikaia_std::task::Adaptive>).stacked(KEPT_WALKS_STACK).map(|unit| { unit.walk_read() }).collect::<Vec<_>>();
+    nikaia_std::block::Text::from(said.join(""))
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn kept_walks_own_key(parsed: &Parsed, key: Option<&str>, trees: &mut impl ::core::ops::FnMut() -> String, facts: &compiler::CheckFacts) -> Option<String> {
@@ -104,3 +124,18 @@ pub(crate) fn kept_walks_agreed(key: &str, strict: bool) -> Option<String> {
     Some(format!("{}\n", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } }))
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    if !(kept_walks_workers(None, 4) == 4) { nikaia_std::abort::assertion_failed("assert(kept_walks_workers(null, 4) == 4)", None, &[("kept_walks_workers(null, 4)", (&&nikaia_std::abort::Operand(&(kept_walks_workers(None, 4)))).shown()), ]) };
+    if !(kept_walks_workers(Some("2"), 4) == 2) { nikaia_std::abort::assertion_failed("assert(kept_walks_workers(\"2\", 4) == 2)", None, &[("kept_walks_workers(\"2\", 4)", (&&nikaia_std::abort::Operand(&(kept_walks_workers(Some("2"), 4)))).shown()), ]) };
+    if !(kept_walks_workers(Some("0"), 4) == 1) { nikaia_std::abort::assertion_failed("assert(kept_walks_workers(\"0\", 4) == 1)", None, &[("kept_walks_workers(\"0\", 4)", (&&nikaia_std::abort::Operand(&(kept_walks_workers(Some("0"), 4)))).shown()), ]) };
+    if !(kept_walks_workers(Some("many"), 4) == 4 && kept_walks_workers(Some("-1"), 4) == 4) { nikaia_std::abort::assertion_failed("assert(kept_walks_workers(\"many\", 4) == 4 && kept_walks_workers(\"-1\", 4) == 4)", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn kept_walks_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("kept_walks::the_compiler_s_walks_take_the_threads_they_are_told_else_one_per_core", __nikaia_test_0),
+    ]
+}

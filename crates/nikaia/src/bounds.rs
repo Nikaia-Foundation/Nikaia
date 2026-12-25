@@ -38,7 +38,9 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::parser::Parsed;
-use crate::{kept_walks_named, kept_walks_own_key, kept_walks_put, kept_walks_text};
+use crate::{
+    kept_walks_named, kept_walks_own_key, kept_walks_put, kept_walks_text, kept_walks_trees,
+};
 
 /// What happens to an index or overflow check the walk proved (ADR-prover-checks-v2
 /// D9): `tools/emit_build.nika`. The default of both is `Kept`.
@@ -237,16 +239,6 @@ pub(crate) fn lower_std_of(crates: &std::path::Path) {
 /// What [`lower_std_of`] said.
 pub(crate) fn lowers_std() -> Option<std::path::PathBuf> {
     LOWERS_STD.get().cloned()
-}
-
-/// What each file of a package says to its walks (`Parsed::walk_read`), in
-/// order, each on a thread of its own. It moves with `in_parallel` (#4188): a
-/// `par_iter` of the compiler has one worker.
-fn trees(units: &[&Parsed]) -> String {
-    let order: Vec<usize> = (0..units.len()).collect();
-    crate::sysroot::in_parallel(&order, None, |at| units[at].walk_read())
-        .concat()
-        .into()
 }
 
 /// **The key a file's walk is kept under** (ADR-prover-loops-v1 D19): the
@@ -930,7 +922,7 @@ pub struct Hashed<'a> {
     /// What the walk reads of the layers from `ledger` on, by their
     /// addresses: each key's part and the sum ([`ledger_reads`]).
     reads: std::sync::OnceLock<ReadsHeld>,
-    /// The package's files as its walks read them, and their [`trees`].
+    /// The package's files as its walks read them, and their `kept_walks_trees`.
     units: &'a [&'a Parsed],
     trees: std::sync::OnceLock<String>,
 }
@@ -958,7 +950,9 @@ impl<'a> Hashed<'a> {
     }
 
     fn trees(&self) -> String {
-        self.trees.get_or_init(|| trees(self.units)).clone()
+        self.trees
+            .get_or_init(|| kept_walks_trees(self.units))
+            .clone()
     }
 }
 
