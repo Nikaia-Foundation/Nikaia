@@ -1,0 +1,197 @@
+// scripts/drive.nika --package NAME [LANE...] (#3826, #4838; owner,
+// 2026-12-24): the lanes merged with the newest develop, every check of a
+// package whatever files changed, and only when all of it was green on
+// HEAD's own commit the branch and its mark pushed as one. A red step, one
+// killed without a word, a file the check changed and a develop that moved
+// meanwhile push nothing. `cargo`, `rustup` and the compiler are stubs that
+// note what they were asked: `bin/red` names steps that fail, `bin/killed`
+// steps that die, `bin/during` what happens beside the check.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// SAID with each commit of the repository WORK named by its subject, and no
+// seconds.
+fn named(work: String, said: String) -> String throws {
+	let mut out = said.clone()
+	for line in sh(work, "git log --all --reflog --format='%H %s'").split("\n") {
+		let parts: Vec[String] = line.splitn(2, " ").collect()
+		if parts.len() == 2 {
+			out = out.replace(parts[0].clone(), f"<{parts[1]}>").replace(
+				parts[0].bytes[0..<8].text(),
+				f"<{parts[1]}>",
+			)
+		}
+	}
+	let mut words: Vec[String] = []
+	for w in out.split(" (") {
+		let cut: Vec[String] = w.splitn(2, " s)").collect()
+		words.push(if cut.len() == 2 && cut[0].bytes.len() < 6 {
+			cut[1].clone()
+		} else if words.len() == 0 { w.clone() } else {
+			" (" + w
+		})
+	}
+	return words.join("")
+}
+
+struct Bench {
+	work: String,
+	path: String,
+	cargo: String,
+}
+
+// One `--package-using` with ARGS: its lines, the steps run and what origin has.
+fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
+	let work = bench.work.clone()
+	println(f"== {title}")
+	sh(work, "rm -f bin/ran")
+	let mut all: Vec[String] = [
+		"run",
+		f"{root()}/scripts/drive.nika",
+		"--",
+		"--package-using",
+		"true",
+		"true",
+		"true",
+	]
+	for a in args { all.push(a.clone()) }
+	let out = process::command(toolchain(), all).dir(work).env(
+		"PATH",
+		f"{work}/bin:{bench.path}",
+	).env(
+		"CARGO",
+		bench.cargo,
+	).run()
+	for line in out.stdout.split("\n") {
+		if line.starts_with("PACKAGE")
+			|| line.starts_with("QUEUE-")
+			|| line.starts_with("QUEUE regenerated")
+			|| line.starts_with("LOCAL RED ") {
+			println(named(work, line))
+		}
+	}
+	sh(work, "git fetch -q --prune origin")
+	let on = sh(
+		work,
+		"git for-each-ref --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin/queue/24.12 refs/remotes/origin/checked refs/remotes/origin/checked-at | tr '\\n' ' '",
+	)
+	println(f"exit {out.code}, steps run: {sh(work, "cat bin/ran 2> /dev/null | wc -l || true")}, on origin: {if on == "" { "nothing" } else { named(work, named(work, on)) }}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let base = tmp.path().to_text()
+	let work = f"{base}/work"
+	sh(base, "git init -q --bare origin.git; mkdir work")
+	sh(
+		work,
+		"mkdir -p bin target/fast target/ledger-target/fast crates/nikaia/src/check docs scripts tests/compiler/tests tests/specification packages/logic packages/logic-sound packages/logic/competition packages/logic/rod assets/badges",
+	)
+	let real = if toolchain().starts_with("/") { toolchain() } else {
+		sh(".", f"realpath {toolchain()}")
+	}
+	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/bin/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo work > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in *--std*) . WORK/bin/during ;; esac\nfor w in $(cat WORK/bin/killed); do case \"$*\" in *$w*) kill -KILL $$ ;; esac; done\nfor w in $(cat WORK/bin/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
+	fs::write("work/bin/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
+	fs::write(
+		"work/bin/cargo",
+		tmp,
+		stub.replace("WORK/", f"{work}/")
+			+ "case \"$*\" in *specification*) echo expected ;; esac\n",
+	)
+	fs::write(
+		"work/bin/rustup",
+		tmp,
+		stub.replace("WORK/", f"{work}/")
+			+ "echo 'stable-x - Update available : 1.0.0 (a 2020-01-01) -> 999.0.1 (b 2020-01-02)'\n",
+	)
+	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
+	sh(
+		work,
+		f"touch bin/red bin/killed bin/during; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
+	)
+	sh(
+		work,
+		"git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nscripts/drive.nika\\n' > .git/info/exclude; for f in crates/nikaia/src/check/a.rs docs/notes packages/logic/a packages/logic-sound/a packages/logic/competition/a packages/logic/rod/a assets/badges/a; do echo base > $f; done; echo old > tests/specification/EXPECTED.txt; touch tests/compiler/tests/kept.asserts; git add -A; git commit -q -m base",
+	)
+	sh(
+		work,
+		"git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop; git clone -q ../origin.git ../other; cd ../other; git config user.email t@t; git config user.name t; git config commit.gpgsign false",
+	)
+	// The compiler of develop's own `crates/`, so nothing builds one.
+	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
+	let bench = Bench {
+		work: work.clone(),
+		path: sh(work, "echo $PATH"),
+		cargo: env::var("CARGO") ?? sh(work, "command -v cargo"),
+	}
+	// Lane NAME: FILE says WHAT.
+	let lane = "lane() { cd ../other; git checkout -q -B $1 origin/develop; echo \"$3\" > $2; git add -A; git commit -q -m \"lane $1\"; git push -q -f origin $1:queue/$1; cd ../work; }"
+	let beside = "cd ../other; git checkout -q -B develop origin/develop; echo x >> beside; git add -A; git commit -q -m \"beside $(git rev-list --count HEAD)\"; git push -q origin develop"
+	sh(work, f"{lane}; lane one docs/notes one")
+	sh(work, "git checkout -q -b package")
+
+	package(bench, "no package's name", ["24.12.other"])
+	sh(work, "echo x > left")
+	package(bench, "a file HEAD does not hold", ["24.12"])
+	sh(work, "rm left")
+	package(bench, "a document changed, green, --no-push", ["--no-push", "24.12", "one"])
+	for step in ["check-adr-refs", "fmt --all", "digests", "--filter 'kept'", "--test it", "test --std", "page-examples", "unproved", "logic-sound", "perfgate.nika -- --running", "--workspace", "clippy -q", "wasm32", "ledgers.nika -- --check", "workgate", "pre-push", "toolchain install 999.0.1"] {
+		println(f"  {step}: {sh(work, f"grep -c -F -e \"{step.replace("'", "")}\" bin/ran || true")}")
+	}
+	package(bench, "again, with the push", ["24.12", "one"])
+	println(f"the mark: {named(work, sh(work, "git log -1 --format=%s origin/checked-at/24.12"))}")
+
+	sh(work, "echo repair > docs/repair; git add -A; git commit -q -m repair")
+	fs::write("work/bin/red", tmp, "unproved")
+	package(bench, "a red step", ["24.12"])
+	fs::write("work/bin/red", tmp, "")
+	fs::write("work/bin/killed", tmp, "--filter")
+	package(bench, "a step killed without a word", ["24.12"])
+	fs::write("work/bin/killed", tmp, "")
+	fs::write("work/bin/during", tmp, "echo changed >> docs/notes\n")
+	package(bench, "the check changes a file", ["24.12"])
+	sh(work, "echo one > docs/notes")
+	// The second call names what it was told; the first goes on.
+	let second = f"'{real}' run '{drive}/scripts/drive.nika' -- --package 24.12 > bin/second || echo \"exit $?\" >> bin/second"
+	fs::write("work/bin/during", tmp, f"( {second} )\n( {beside} )\n")
+	package(bench, "a second call meanwhile, and develop moves", ["24.12"])
+	println(sh(work, "cat bin/second"))
+	fs::write("work/bin/during", tmp, "")
+	fs::write(
+		"origin.git/hooks/update",
+		tmp,
+		"#!/bin/sh\ncase $1 in refs/heads/checked-at/*) exit 1 ;; esac\n",
+	)
+	sh(base, "chmod +x origin.git/hooks/update")
+	package(bench, "the mark refused", ["24.12"])
+	sh(base, "rm origin.git/hooks/update")
+	package(bench, "again, green before", ["24.12"])
+
+	sh(work, f"{lane}; lane two docs/notes two; lane three packages/logic/a three")
+	package(bench, "a conflict in a source file", ["24.12", "two", "three"])
+	sh(
+		work,
+		"git merge -q origin/queue/two > /dev/null 2>&1 || true; echo both > docs/notes; git commit -q -am 'two by hand'",
+	)
+	package(bench, "merged by hand, the rest goes on", ["24.12", "two", "three"])
+	println(f"built: {sh(work, "grep -c '^nikaia build$' bin/ran || true")} packages, the expected output: {sh(work, "cat tests/specification/EXPECTED.txt")}")
+	sh(work, "git checkout -q -B package origin/develop")
+	package(bench, "the branch is not HEAD's", ["24.12"])
+}
