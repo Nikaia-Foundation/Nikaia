@@ -2,7 +2,10 @@
 // recursion that stays a call raises its stack: a cycle of calls, or a value
 // that can hold a further one of its type, whose end walks it. A self call
 // that is a loop, a value that ends such a walk, and a recursion nothing calls
-// leave the generated `main` as it was.
+// leave the generated `main` as it was. A loop that adds is the recursion again
+// where its sum overflows (ADR-tail-calls-v1 D5): it raises the first thread's
+// limit itself, and only a task's thread, whose stack is set when it starts,
+// needs the generated `main` to say so.
 use std::env
 use std::fs
 use std::process
@@ -16,7 +19,8 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	let down = "fn down(n: i64) -> i64 {\n\tif n == 0 { return 0 }\n\treturn 1 + down(n - 1)\n}\n"
+	let down = "fn down(n: i64) -> i64 {\n\tif n == 0 { return 0 }\n\tlet below = down(n - 1)\n\treturn 1 + below\n}\n"
+	let added = "fn down(n: i64) -> i64 {\n\tif n == 0 { return 0 }\n\treturn 1 + down(n - 1)\n}\n"
 	let json = "enum Json {\n\tNull,\n\tText(String),\n\tList(Vec[Json]),\n}\n"
 	let tree = "struct Tree {\n\tvalue: i64,\n\tbelow: Vec[Tree],\n}\n"
 	let mutual = "fn even(n: i64) -> bool {\n\tif n == 0 { return true }\n\treturn odd(n - 1)\n}\n\nfn odd(n: i64) -> bool {\n\tif n == 0 { return false }\n\treturn even(n - 1)\n}\n"
@@ -31,6 +35,8 @@ fn main() throws {
 		("a loop", looped, "println(count(4, 0))"),
 		("a recursion in a task", down, "let v = (async down(3), async down(4))\n\tprintln(v.0 + v.1)"),
 		("a loop in a task", looped, "let v = (async count(4, 0), async count(5, 0))\n\tprintln(v.0 + v.1)"),
+		("a loop that adds", added, "println(down(3))"),
+		("one in a task", added, "let v = (async down(3), async down(4))\n\tprintln(v.0 + v.1)"),
 		("a value that holds a further one", json, "let j = Json::List([Json::Null])\n\tprintln(j == j)"),
 		("a value that holds none", json, "let j = Json::Text(\"a\")\n\tprintln(j == j)"),
 		("a struct that holds itself", tree, "let t = Tree { value: 1, below: [] }\n\tprintln(t.value)"),

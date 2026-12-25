@@ -29,6 +29,7 @@ impl<'a> TailName<'a> {
 pub(crate) trait TailSites {
     fn found(&mut self, call: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
     fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
+    fn added(&mut self, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
     fn ended(&mut self, value: &Expr);
 }
 
@@ -47,6 +48,10 @@ impl TailSites for TailListed {
         let call = match tail_hole_part(cell, place) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.calls.push(node_key(call));
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    fn added(&mut self, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) { for side in check_visit_children(sum) { self.calls.push(node_key(side)); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn ended(&mut self, value: &Expr) { }
@@ -164,6 +169,10 @@ pub(crate) fn tail_last<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names
     let place = tail_hole_place(own, expr);
     if place >= 0 {
         to.filled(expr, place, names, held, loops);
+        return;
+    }
+    if tail_add_side(own, expr) >= 0 {
+        to.added(expr, names, held, loops);
         return;
     }
     to.ended(expr);
@@ -444,9 +453,13 @@ impl CheckState {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tail_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block, outer: TailWalk) {
     if state.flow.tails.on {
-        let (calls, holes) = state.tail_answers(world, key, name, receiver, args, config, params, body);
+        let (calls, holes, adds) = state.tail_answers(world, key, name, receiver, args, config, params, body);
         match holes {
             Some(found) => { state.facts.tail_holes.insert(nikaia_std::block::Text::from(key.to_string()), found); },
+            None => { },
+        }
+        match adds {
+            Some(found) => { state.facts.tail_adds.insert(nikaia_std::block::Text::from(key.to_string()), found); },
             None => { },
         }
         if !calls.is_empty() { state.facts.tail_calls.insert(nikaia_std::block::Text::from(key.to_string()), calls); }
@@ -466,7 +479,9 @@ pub(crate) struct TailJudge<'a, 'a1, 'a2, 'a3> {
     pub(crate) lent: Vec<bool>,
     pub(crate) judged: Vec<TailCall>,
     pub(crate) holes: Vec<TailHole>,
+    pub(crate) adds: Vec<TailAdd>,
     pub(crate) ends: Vec<TailEnd>,
+    pub(crate) values: Vec<String>,
     pub(crate) mutable: Vec<bool>,
 }
 impl<'a, 'a1, 'a2, 'a3> TailJudge<'a, 'a1, 'a2, 'a3> {
@@ -491,10 +506,23 @@ impl<'a> TailSites for TailJudge<'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
+    fn added(&mut self, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) {
+        let one = match self.state.tail_add_of(self, sum, names, held, loops) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.adds.push(one);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     fn ended(&mut self, value: &Expr) {
         match tail_end_of(self.world.words, value) {
             Some(end) => { self.ends.push(end); },
             None => { },
+        }
+        match value {
+            Expr::If { .. } => { },
+            Expr::Match { .. } => { },
+            Expr::Block(_, _) => { },
+            _ => { self.values.push(tail_add_alike(self.world, self.params, value)); },
         }
     }
 }
@@ -503,12 +531,12 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>) {
-        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return (vec![], None) };
+    pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>, Option<TailAdds>) {
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return (vec![], None, None) };
         let mut lent: Vec<bool> = vec![];
         lent.reserve(params.iter().size_hint().0); for param in params.iter() { lent.push(!nikaia_std::list::contains(&contract.keeps, &param) && !nikaia_std::list::contains(&contract.by_value, &param)); }
         if self.facts.by_value_self.contains(nikaia_std::index::as_text(&key)) { { let __nikaia_stored = false; (lent)[0usize] = __nikaia_stored; } }
-        for arg in args.iter() { if arg.is_comptime || arg.maybe_comptime { return (vec![], None); } }
+        for arg in args.iter() { if arg.is_comptime || arg.maybe_comptime { return (vec![], None, None); } }
         let mut mutable: Vec<bool> = vec![];
         match receiver {
             Some(on) => { mutable.push(on.is_mut); },
@@ -516,10 +544,11 @@ impl CheckState {
         }
         mutable.reserve(args.iter().size_hint().0); for arg in args.iter() { mutable.push(arg.mutable); }
         let own = TailFunction { key: nikaia_std::block::Text::from(key.to_string()), name: nikaia_std::block::Text::from(name.to_string()), method: receiver.is_some(), words: world.words };
-        let mut judge = TailJudge { state: self, world, key: nikaia_std::block::Text::from(key.to_string()), args: args.len() as i64, config, params, recv: if receiver.is_some() { 1 } else { 0 }, lent, judged: vec![], holes: vec![], ends: vec![], mutable };
+        let mut judge = TailJudge { state: self, world, key: nikaia_std::block::Text::from(key.to_string()), args: args.len() as i64, config, params, recv: if receiver.is_some() { 1 } else { 0 }, lent, judged: vec![], holes: vec![], adds: vec![], ends: vec![], values: vec![], mutable };
         tail_sites(&own, body, params, &mut judge);
         let holes = self.tail_holes_of(&judge, body);
-        (judge.judged, holes)
+        let adds = self.tail_adds_of(&judge, &own, body);
+        (judge.judged, holes, adds)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

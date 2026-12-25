@@ -45,6 +45,8 @@ pub struct RecFunction {
 	pub types: Vec[String],
 	pub fixed: Vec[bool],
 	pub pauses: bool,
+	/// It is a method that answers a trait.
+	pub answers: bool,
 	pub drops: String,
 	pub sites: Vec[RecSite],
 	pub opaque: Vec[RecOpaque],
@@ -325,6 +327,7 @@ fn rec_function(
 		types: [],
 		fixed: [],
 		pauses: false,
+		answers: !answers.is_empty(),
 		drops: "",
 		sites: [],
 		opaque: [],
@@ -2357,6 +2360,12 @@ fn rec_answer(
 	if smaller != null {
 		out.shown = rec_choice_shown(members[0], smaller ?? return out, forms)
 		out.ends = true
+	}
+	if members.len() == 1 && through.is_empty()
+		&& (own.functions.get(graph.functions[members[0]].key)?.adds_up ?? false) {
+		out.class = "C"
+		out.reason = "a loop: each call adds to its result or multiplies it; the recursion again where that overflows"
+		return out
 	}
 	if tail {
 		out.class = "C"

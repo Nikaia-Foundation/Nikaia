@@ -5,9 +5,9 @@
 // `reaches`. The emitter gives a program whose `main` names it a large stack;
 // every other program starts as before. Read from the graph of
 // `recursion.nika`: a cycle of calls, but for the self calls the emitter
-// writes as a loop (`tail_calls.nika`); a value of a type that holds itself,
-// whose drop, copy and comparison walk it call by call; a grammar's rules that
-// come round to themselves.
+// writes as a loop (`tail_calls.nika`, `tail_adds.nika`); a value of a type that
+// holds itself, whose drop, copy and comparison walk it call by call; a
+// grammar's rules that come round to themselves.
 //
 // Where the graph does not know, a program is taken to recurse: that costs it
 // a few system calls at its start. A package's function is not, where only code
@@ -18,10 +18,17 @@ use std::collections
 /// The name of the part in `reaches`. It installs nothing of the runtime.
 comptime RECURSION_STACK: String = "stack"
 
+/// The part of a function that reaches a loop which starts again as a
+/// recursion where its sum overflows (ADR-tail-calls-v1 D5) and no other one.
+/// The stack of the first thread is raised there; the threads that run a
+/// program's functions get theirs when they start, so its `main` asks for it.
+comptime RECURSION_AGAIN: String = "stack-again"
+
 /// **The `reaches` of `own` with the part `"stack"`**: `programs` are the
 /// package's files, each with its words and its check's facts, in the order
 /// `graph` was made from; `library` holds the parts of the other packages'
-/// functions already.
+/// functions already. Before it, which functions' self calls are the loop of a
+/// sum (`FnContract.adds_up`), which that part asks.
 pub fn recursion_reaches(
 	graph: ref RecGraph,
 	programs: ref Vec[ref Program],
@@ -31,6 +38,7 @@ pub fn recursion_reaches(
 	mut own: Ledger,
 	library: ref Ledger,
 ) {
+	depth_adds(graph, facts, own, library)
 	let mut holding: collections::BTreeMap[String, bool] = collections::BTreeMap()
 	let mut rules: Vec[DepthEntry] = []
 	let mut seeds: collections::BTreeSet[String] = collections::BTreeSet()
@@ -39,12 +47,15 @@ pub fn recursion_reaches(
 	let mut answers: collections::BTreeSet[String] = collections::BTreeSet()
 	// The functions that call each entry of a grammar.
 	let mut callers: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	// Those of `"stack-again"`, as `seeds` are of `"stack"`.
+	let mut again: collections::BTreeSet[String] = collections::BTreeSet()
 	for file in 0..<programs.len() {
 		let mut asking = DepthAsking {
 			aliases: aliases_of(programs[file].items, words[file]),
 			holding: holding,
 			calls: collections::BTreeSet(),
 			deep: false,
+			again: false,
 		}
 		for item in programs[file].items {
 			match item.node {
@@ -67,7 +78,7 @@ pub fn recursion_reaches(
 						own,
 						library,
 					)
-					depth_kept(asking, key, seeds, callers)
+					depth_kept(asking, key, seeds, again, callers)
 				},
 				Item::Impl { target, trait_name, methods: written, .. } => {
 					let mut foreign = false
@@ -90,7 +101,7 @@ pub fn recursion_reaches(
 								if foreign {
 									answers.insert(key.clone())
 								}
-								depth_kept(asking, key, seeds, callers)
+								depth_kept(asking, key, seeds, again, callers)
 							},
 							else => {},
 						}
@@ -102,9 +113,13 @@ pub fn recursion_reaches(
 		holding = asking.holding
 	}
 	for (key, calls) in methods {
-		if calls.resolved.iter().any(fn(callee) { depth_library(callee, library) })
-			|| calls.in_a_task.resolved.iter().any(fn(callee) { depth_library(callee, library) }) {
-			seeds.insert(key.clone())
+		for callee in calls.resolved.iter().chain(calls.in_a_task.resolved.iter()) {
+			if depth_library(callee, RECURSION_STACK, library) {
+				seeds.insert(key.clone())
+			}
+			if depth_library(callee, RECURSION_AGAIN, library) {
+				again.insert(key.clone())
+			}
 		}
 	}
 	// **An action calls functions, and functions call the entry**: asked again
@@ -130,11 +145,70 @@ pub fn recursion_reaches(
 		}
 	}
 	for key in entries {
-		depth_named(own, key)
+		depth_named(own, key, RECURSION_STACK)
 	}
 	for k in 0..<graph.functions.len() {
 		if deep[k] {
-			depth_named(own, graph.functions[k].key)
+			depth_named(own, graph.functions[k].key, RECURSION_STACK)
+		}
+	}
+	// **And what reaches a loop that may start again**, likewise.
+	for function in graph.functions {
+		if own.functions.get(function.key)?.adds_up ?? false {
+			again.insert(function.key.clone())
+		}
+	}
+	let mut starts: collections::BTreeSet[String] = collections::BTreeSet()
+	more = !again.is_empty() || rules.iter().any(fn(rule) { rule.again })
+	while more {
+		more = false
+		deep = depth_callers(graph, again, answers)
+		for rule in rules {
+			let reaches = rule.again || rule.calls.iter().any(fn(callee) {
+				let at = graph.index.get(callee) ?? -1
+				at >= 0 && deep[at]
+			})
+			if reaches && !starts.contains(rule.key) {
+				starts.insert(rule.key.clone())
+				for caller in callers.get(rule.key)?.clone() ?? [] {
+					more = true
+					again.insert(caller)
+				}
+			}
+		}
+	}
+	for key in starts {
+		depth_named(own, key, RECURSION_AGAIN)
+	}
+	for k in 0..<graph.functions.len() {
+		if deep[k] && !again.is_empty() {
+			depth_named(own, graph.functions[k].key, RECURSION_AGAIN)
+		}
+	}
+}
+
+/// **Which functions' self calls are the loop of a sum** (`tail_adds.nika`),
+/// into the ledger.
+fn depth_adds(
+	graph: ref RecGraph,
+	facts: ref Vec[ref CheckFacts],
+	mut own: Ledger,
+	library: ref Ledger,
+) {
+	for k in 0..<graph.functions.len() {
+		let function = graph.functions[k]
+		if !facts[function.unit].tail_adds.contains_key(function.key) {
+			continue
+		}
+		let mut around = 0
+		for group in graph.known {
+			if group == graph.known[k] {
+				around += 1
+			}
+		}
+		if tail_adds_taken(function, facts[function.unit], own, library, around == 1) {
+			let mut contract = own.functions.get(function.key) ?? continue
+			contract.adds_up = true
 		}
 	}
 }
@@ -144,18 +218,20 @@ pub fn recursion_reaches(
 struct DepthEntry {
 	key: String,
 	recurses: bool,
+	again: bool,
 	calls: collections::BTreeSet[String],
 }
 
 /// What is asked of the expressions of one body, in a file with `aliases`:
 /// `deep` where they make a value of a type that holds itself or call a
-/// library's function that can recurse; `calls` the package's own functions
-/// they name. `holding` keeps the answer for each type.
+/// library's function that can recurse, `again` where that one starts again;
+/// `calls` the package's own functions they name. `holding` keeps the answer for each type.
 struct DepthAsking {
 	aliases: collections::BTreeMap[String, String],
 	holding: collections::BTreeMap[String, bool],
 	calls: collections::BTreeSet[String],
 	deep: bool,
+	again: bool,
 }
 
 /// The answers of a function's body go to its key, and `asking` is empty again.
@@ -163,29 +239,75 @@ fn depth_kept(
 	mut asking: DepthAsking,
 	key: String,
 	mut seeds: collections::BTreeSet[String],
+	mut again: collections::BTreeSet[String],
 	mut callers: collections::BTreeMap[String, Vec[String]],
 ) {
 	if asking.deep {
 		seeds.insert(key.clone())
+	}
+	if asking.again {
+		again.insert(key.clone())
 	}
 	for callee in asking.calls {
 		rec_listed(callers, callee.clone(), key.clone())
 	}
 	asking.calls = collections::BTreeSet()
 	asking.deep = false
+	asking.again = false
 }
 
-/// `key`'s contract names the part.
-fn depth_named(mut own: Ledger, key: String) {
+/// `key`'s contract names the part; `"stack"` holds what `"stack-again"` asks.
+fn depth_named(mut own: Ledger, key: String, part: String) {
 	let mut contract = own.functions.remove(key) ?? return
-	if !contract.reaches.contains(RECURSION_STACK) {
-		contract.reaches.push(RECURSION_STACK.clone())
+	if !contract.reaches.contains(part) && !contract.reaches.contains(RECURSION_STACK) {
+		contract.reaches.push(part.clone())
 	}
 	own.functions.insert(key.clone(), contract)
 }
 
-fn depth_library(callee: String, library: ref Ledger) -> bool {
-	return library.functions.get(callee)?.reaches?.contains(RECURSION_STACK) ?? false
+fn depth_library(callee: String, part: String, library: ref Ledger) -> bool {
+	return library.functions.get(callee)?.reaches?.contains(part) ?? false
+}
+
+/// Of each node of the graph, whether a call of it can reach one of `seeds`.
+fn depth_callers(
+	graph: ref RecGraph,
+	seeds: ref collections::BTreeSet[String],
+	answers: ref collections::BTreeSet[String],
+) -> Vec[bool] {
+	let mut callers: Vec[Vec[i64]] = []
+	for _ in graph.edges {
+		callers.push([])
+	}
+	for from in 0..<graph.edges.len() {
+		for to in graph.edges[from] {
+			callers[to].push(from)
+		}
+	}
+	let mut found: Vec[bool] = [false; graph.edges.len()]
+	let mut todo: Vec[i64] = []
+	for k in 0..<graph.functions.len() {
+		if seeds.contains(graph.functions[k].key) {
+			found[k] = true
+			todo.push(k)
+		}
+	}
+	while !todo.is_empty() {
+		let at = todo.pop() ?? break
+		for from in callers[at] {
+			if !found[from] {
+				found[from] = true
+				todo.push(from)
+			}
+		}
+	}
+	let main = graph.index.get("main") ?? return found
+	for k in 0..<graph.functions.len() {
+		if found[k] && main < found.len() && answers.contains(graph.functions[k].key) {
+			found[main] = true
+		}
+	}
+	return found
 }
 
 /// Of each node of the graph, whether a call of it can reach a recursion:
@@ -257,12 +379,15 @@ fn depth_reached(
 }
 
 /// **Whether every call of itself in a function is written as a loop**: each is
-/// one `tail_calls.nika` allows, and the emitter takes it
+/// one of a sum (`tail_adds.nika`), or one `tail_calls.nika` allows, and the emitter takes it
 /// (`emit_tail_fits`, `emit_tail_planned`). Where a condition of the emitter's
 /// is about the text it writes, the answer is no as soon as that text could
 /// refuse. A call that fills a hole (`tail_holes.nika`) needs no answer: its
 /// value is of a type that holds itself.
 fn depth_loops(function: ref RecFunction, facts: ref CheckFacts, own: ref Ledger) -> bool {
+	if own.functions.get(function.key)?.adds_up ?? false {
+		return true
+	}
 	if facts.settle_fns.contains_key(function.key) {
 		return false
 	}
@@ -345,7 +470,8 @@ fn depth_asked(
 						asking.calls.insert(name.clone())
 					},
 					Callee::Library { key, .. } => {
-						asking.deep = asking.deep || depth_library(key, library)
+						asking.deep = asking.deep || depth_library(key, RECURSION_STACK, library)
+						asking.again = asking.again || depth_library(key, RECURSION_AGAIN, library)
 					},
 					// `Tree::Node(…)` builds a value and calls nothing.
 					null => {
@@ -419,6 +545,7 @@ fn depth_grammar(
 	}
 	let mut edges: Vec[Vec[i64]] = []
 	let mut deep: Vec[bool] = []
+	let mut again: Vec[bool] = []
 	let mut calls: Vec[collections::BTreeSet[String]] = []
 	for rule in definition.rules {
 		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
@@ -434,9 +561,11 @@ fn depth_grammar(
 		}
 		edges.push(to.iter().collect())
 		deep.push(asking.deep)
+		again.push(asking.again)
 		calls.push(asking.calls.clone())
 		asking.calls = collections::BTreeSet()
 		asking.deep = false
+		asking.again = false
 	}
 	let group = rec_components(edges, -1)
 	let cycle = rec_cycles(edges, group)
@@ -448,6 +577,7 @@ fn depth_grammar(
 		let mut entry = DepthEntry {
 			key: f"{owner}::{words.resolve(definition.rules[k].name)}",
 			recurses: false,
+			again: false,
 			calls: collections::BTreeSet(),
 		}
 		let mut seen: Vec[bool] = [false; edges.len()]
@@ -459,6 +589,7 @@ fn depth_grammar(
 			}
 			seen[at] = true
 			entry.recurses = entry.recurses || deep[at] || cycle[group[at]]
+			entry.again = entry.again || again[at]
 			entry.calls.extend(calls[at].clone())
 			todo.extend(edges[at].clone())
 		}

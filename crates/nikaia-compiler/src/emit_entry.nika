@@ -126,7 +126,15 @@ impl EmitState {
 			if tasks {
 				text = f"{text}    nikaia_std::rt::stack::install_threads();\n"
 			}
-		}
+		} else if self.own_contracts.functions.get("main")?.reaches?.contains(RECURSION_AGAIN)
+			?? false {
+				// The first thread's is raised where a loop starts again
+				// (`emit_tail_adds.nika`); a thread's is set when it starts.
+				let (_, tasks) = main_reaches(self.own_contracts)
+				if tasks {
+					text = f"{text}    nikaia_std::rt::stack::install_threads();\n"
+				}
+			}
 		// ADR-cli-v1 D4: the words are read and `main`'s preconditions checked
 		// before anything starts; a wrong word ends the program here.
 		text = f"{text}{reads}"
@@ -483,7 +491,7 @@ fn runtime_installs(own: ref Ledger, concurrent: bool) -> String {
 
 /// Whether `main` reaches any runtime part, and whether it reaches tasks
 /// (ADR-threads-v3 D9); both where the ledger does not describe `main`.
-/// `counts` and `stack` are no runtime parts: they install nothing.
+/// `counts` and the two of the stack are no runtime parts: they install nothing.
 fn main_reaches(own: ref Ledger) -> (bool, bool) {
 	let contract = own.functions.get("main") ?? return (true, true)
 	let mut any = false
@@ -492,7 +500,7 @@ fn main_reaches(own: ref Ledger) -> (bool, bool) {
 		if part == "tasks" {
 			tasks = true
 		}
-		if part != "counts" && part != RECURSION_STACK {
+		if part != "counts" && part != RECURSION_STACK && part != RECURSION_AGAIN {
 			any = true
 		}
 	}

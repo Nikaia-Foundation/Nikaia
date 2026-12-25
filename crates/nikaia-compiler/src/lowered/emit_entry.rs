@@ -55,6 +55,12 @@ impl EmitState {
             text = format!("{}    nikaia_std::rt::stack::raise();\n", text);
             let (_, tasks) = main_reaches(&self.own_contracts);
             if tasks { text = format!("{}    nikaia_std::rt::stack::install_threads();\n", text); }
+        } else if nikaia_std::index::or(match self.own_contracts.functions.get("main").map(|__nikaia_it| &__nikaia_it.reaches) {
+            Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, &RECURSION_AGAIN)),
+            None => None,
+        }, || false) {
+            let (_, tasks) = main_reaches(&self.own_contracts);
+            if tasks { text = format!("{}    nikaia_std::rt::stack::install_threads();\n", text); }
         }
         text = format!("{}{}", text, reads);
         let body: &'static str = "__nikaia_main";
@@ -268,7 +274,7 @@ pub(crate) fn main_reaches(own: &Ledger) -> (bool, bool) {
     let mut tasks = false;
     for part in contract.reaches.iter() {
         if part == "tasks" { tasks = true; }
-        if part != "counts" && part != RECURSION_STACK { any = true; }
+        if part != "counts" && part != RECURSION_STACK && part != RECURSION_AGAIN { any = true; }
     }
     (any, tasks)
 }

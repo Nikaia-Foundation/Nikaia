@@ -20,7 +20,8 @@ fn deep() -> String {
 		"",
 		"fn down(n: i64) -> i64 {",
 		"\tif n == 0 { return 0 }",
-		"\treturn 1 + down(n - 1)",
+		"\tlet below = down(n - 1)",
+		"\treturn 1 + below",
 		"}",
 		"",
 		"fn main(levels: i64) throws {",
@@ -41,7 +42,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
 	fs::write("deep.nika", tmp, deep())
-	fs::write("flat.nika", tmp, deep().replace("return 1 + down(n - 1)", "return n"))
+	fs::write("flat.nika", tmp, deep().replace("let below = down(n - 1)", "let below = n - 1"))
 	for (name, levels) in [("deep", 100_000), ("deep", 100_000_000), ("flat", 1)] {
 		let limits = "ulimit -Ss 4096; ulimit -Hs 65536"
 		let ran = process::command(

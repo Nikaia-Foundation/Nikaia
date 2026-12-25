@@ -985,6 +985,7 @@ impl EmitState {
                 }
                 walk.tail = self.emit_tail_planned(&walk, &key, &params, recv, &returned);
                 let beside = if checks.is_empty() && value_lets == "" && harness.is_none() && (params.len() as i64) == unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, recv) } { self.emit_tail_beside(world, walk, host, body, depth, throws_, &awaited, &key, &channel, &emitted, &declared, &signed, &ret, &returned, &pausing, here_twin, has_owner, has_declared_by, only_in_tests)? } else { EmitTailBeside { helper: EmitOut::empty(), front: EmitOut::empty() } };
+                let summed = if checks.is_empty() || !copy { self.emit_tail_summed(world, walk, host, body, depth, throws_, &awaited, &key, &channel, &emitted, &declared, &signed, &ret, &returned, here_twin, has_owner, only_in_tests)? } else { EmitTailSummed { body: None, helper: EmitOut::empty() } };
                 let fronted = beside.front.buf != "";
                 if fronted && hint.is_none() {
                     out.push("#[inline]\n");
@@ -1072,7 +1073,13 @@ impl EmitState {
                             out.push(&format!(", &{}){} }}", rust_string(origin), awaits));
                         } else { out.push(&format!("){} }}", awaits)); }
                     },
-                    None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, &pausing)?; },
+                    None => { match summed.body {
+                        Some(ref whole) => {
+                            out.append(whole);
+                            walk.tail = EmitTailLoop::nothing();
+                        },
+                        None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, &pausing)?; },
+                    }; },
                 }
                 walk.unpinned = outer_unpinned;
                 walk.returned_names = outer_returned;
@@ -1087,6 +1094,7 @@ impl EmitState {
                     None => { out.push("\n"); },
                 }
                 out.append(&beside.helper);
+                out.append(&summed.helper);
                 let mut unwound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 for at in kani_before..walk.kani_unwound.len() as i64 { unwound.push_in(nikaia_std::block::Text::from((*(&walk.kani_unwound[nikaia_std::index::at(at)])).to_string()), nikaia_std::block::place::Block); }
                 walk.kani_unwound.truncate(nikaia_std::count::of(kani_before));

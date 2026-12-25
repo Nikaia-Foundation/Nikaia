@@ -5,6 +5,8 @@ two that call each other: true
 a loop: false
 a recursion in a task: true, its threads too
 a loop in a task: false
+a loop that adds: false
+one in a task: false, its threads too
 a value that holds a further one: true
 a value that holds none: false
 a struct that holds itself: true

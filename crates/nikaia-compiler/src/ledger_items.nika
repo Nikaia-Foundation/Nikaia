@@ -1357,7 +1357,9 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// Beside `keeps`: it reads the checker's method answers and the entries
 	// the item loop wrote.
 	host.infer_locks(ledger)
-	// **Last of the columns, and it reads none of the above** (ADR-tether-v1 D5).
+	// **Last of the columns, and it reads none of the above** (ADR-tether-v1 D5);
+	// after it whether each function recurses (ADR-recursion-depth-v1 D6),
+	// which reads `keeps`, `touches` and the locks (ADR-tail-calls-v1 D5).
 	host.infer_tether(ledger)
 	// **What a result points into, written** (ADR-tether-v1 D25, #580), again, so
 	// a callee of another unit is read as written once its unit has been.

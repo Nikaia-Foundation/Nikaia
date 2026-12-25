@@ -3,14 +3,18 @@
 
 pub(crate) const RECURSION_STACK: &str = "stack";
 
+pub(crate) const RECURSION_AGAIN: &str = "stack-again";
+
 pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&winnow_grammar::InternerContext], facts: &[&CheckFacts], methods: &collections::BTreeMap<String, CheckMethodCalls>, own: &mut Ledger, library: &Ledger) {
+    depth_adds(graph, facts, own, library);
     let mut holding: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     let mut rules: Vec<DepthEntry> = vec![];
     let mut seeds: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut answers: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut callers: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    let mut again: collections::BTreeSet<String> = collections::BTreeSet::new();
     for file in 0..programs.len() as i64 {
-        let mut asking = DepthAsking { aliases: aliases_of(&unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items, *(&words[(file) as usize])), holding, calls: collections::BTreeSet::new(), deep: false };
+        let mut asking = DepthAsking { aliases: aliases_of(&unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items, *(&words[(file) as usize])), holding, calls: collections::BTreeSet::new(), deep: false, again: false };
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() {
             match &item.node {
                 Item::Grammar(definition) => { depth_grammar(&mut asking, definition, *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &own, library, &mut rules); },
@@ -18,7 +22,7 @@ pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&winn
                     let name = *name;
                     let key = key_of_function((name).as_ref(), "", *unsafe { nikaia_std::proven::read(&words, (file) as usize) });
                     depth_asked(&mut asking, &visited_in_block(body), *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &own, library);
-                    depth_kept(&mut asking, &key, &mut seeds, &mut callers);
+                    depth_kept(&mut asking, &key, &mut seeds, &mut again, &mut callers);
                 },
                 Item::Impl { target, trait_name, methods: written, .. } => {
                     let trait_name = *trait_name;
@@ -32,7 +36,7 @@ pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&winn
                                 let key = key_of_function((name).as_ref(), &owner, *unsafe { nikaia_std::proven::read(&words, (file) as usize) });
                                 depth_asked(&mut asking, &visited_in_block(body), *unsafe { nikaia_std::proven::read(&programs, (file) as usize) }, *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &own, library);
                                 if foreign { answers.insert(nikaia_std::block::Text::from(key.to_string())); }
-                                depth_kept(&mut asking, &key, &mut seeds, &mut callers);
+                                depth_kept(&mut asking, &key, &mut seeds, &mut again, &mut callers);
                             },
                             _ => { },
                         }
@@ -43,7 +47,12 @@ pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&winn
         }
         holding = asking.holding;
     }
-    for (key, calls) in methods.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match calls.resolved.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |callee| { depth_library(callee, library) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match calls.in_a_task.resolved.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |callee| { depth_library(callee, library) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { seeds.insert(nikaia_std::block::Text::from(key.to_string())); } }
+    for (key, calls) in methods.iter() {
+        for callee in calls.resolved.iter().chain(calls.in_a_task.resolved.iter()) {
+            if depth_library(callee, RECURSION_STACK, library) { seeds.insert(nikaia_std::block::Text::from(key.to_string())); }
+            if depth_library(callee, RECURSION_AGAIN, library) { again.insert(nikaia_std::block::Text::from(key.to_string())); }
+        }
+    }
     let mut entries: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut deep: Vec<bool> = vec![];
     let mut more = true;
@@ -67,14 +76,56 @@ pub fn recursion_reaches(graph: &RecGraph, programs: &[&Program], words: &[&winn
             }
         }
     }
-    for key in entries.iter() { depth_named(own, key); }
-    for k in 0..graph.functions.len() as i64 { if *(&deep[(k) as usize]) { depth_named(own, &unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key); } }
+    for key in entries.iter() { depth_named(own, key, RECURSION_STACK); }
+    for k in 0..graph.functions.len() as i64 { if *(&deep[(k) as usize]) { depth_named(own, &unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key, RECURSION_STACK); } }
+    for function in graph.functions.iter() { if nikaia_std::index::or(own.functions.get(nikaia_std::index::as_text(&function.key)).map(|__nikaia_it| __nikaia_it.adds_up), || false) { again.insert(nikaia_std::block::Text::from(function.key.to_string())); } }
+    let mut starts: collections::BTreeSet<String> = collections::BTreeSet::new();
+    more = !again.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |rule| { rule.again }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    while more {
+        more = false;
+        deep = depth_callers(graph, &again, &answers);
+        for rule in rules.iter() {
+            let reaches = rule.again || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.calls.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |callee| {
+                let at = nikaia_std::index::or(graph.index.get(nikaia_std::index::as_text(&callee)), || -1);
+                at >= 0 && *(&deep[nikaia_std::index::at(at)])
+            }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            if reaches && !starts.contains(nikaia_std::index::as_text(&rule.key)) {
+                starts.insert(nikaia_std::block::Text::from(rule.key.to_string()));
+                for caller in nikaia_std::index::or(match callers.get(nikaia_std::index::as_text(&rule.key)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into()) {
+                    more = true;
+                    again.insert(caller);
+                }
+            }
+        }
+    }
+    for key in starts.iter() { depth_named(own, key, RECURSION_AGAIN); }
+    for k in 0..graph.functions.len() as i64 { if *(&deep[(k) as usize]) && !again.is_empty() { depth_named(own, &unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key, RECURSION_AGAIN); } }
+}
+
+pub(crate) fn depth_adds(graph: &RecGraph, facts: &[&CheckFacts], own: &mut Ledger, library: &Ledger) {
+    for k in 0..graph.functions.len() as i64 {
+        let function = unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) };
+        if !(&facts[nikaia_std::index::at(function.unit)]).tail_adds.contains_key(nikaia_std::index::as_text(&function.key)) { continue; }
+        let mut around = 0;
+        for group in graph.known.iter() {
+            let group = *group;
+            if group == *(&graph.known[(k) as usize]) { around += 1; }
+        }
+        if tail_adds_taken(function, *unsafe { nikaia_std::proven::read(&facts, (function.unit) as usize) }, &own, library, around == 1) {
+            let contract = match own.functions.get_mut(nikaia_std::index::as_text(&function.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            contract.adds_up = true;
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct DepthEntry {
     pub(crate) key: String,
     pub(crate) recurses: bool,
+    pub(crate) again: bool,
     pub(crate) calls: collections::BTreeSet<String>,
 }
 
@@ -84,27 +135,62 @@ pub(crate) struct DepthAsking {
     pub(crate) holding: collections::BTreeMap<String, bool>,
     pub(crate) calls: collections::BTreeSet<String>,
     pub(crate) deep: bool,
+    pub(crate) again: bool,
 }
 
 #[inline(always)]
-pub(crate) fn depth_kept(asking: &mut DepthAsking, key: &str, seeds: &mut collections::BTreeSet<String>, callers: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn depth_kept(asking: &mut DepthAsking, key: &str, seeds: &mut collections::BTreeSet<String>, again: &mut collections::BTreeSet<String>, callers: &mut collections::BTreeMap<String, Vec<String>>) {
     if asking.deep { seeds.insert(nikaia_std::block::Text::from(key.to_string())); }
+    if asking.again { again.insert(nikaia_std::block::Text::from(key.to_string())); }
     for callee in asking.calls.iter() { rec_listed(callers, nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(key.to_string())); }
     asking.calls = collections::BTreeSet::new();
     asking.deep = false;
+    asking.again = false;
 }
 
-pub(crate) fn depth_named(own: &mut Ledger, key: &str) {
+pub(crate) fn depth_named(own: &mut Ledger, key: &str, part: &str) {
     let mut contract = match own.functions.remove(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if !nikaia_std::list::contains(&contract.reaches, &RECURSION_STACK) { contract.reaches.push(nikaia_std::block::Text::from(RECURSION_STACK.to_string())); }
+    if !nikaia_std::list::contains(&contract.reaches, &part) && !nikaia_std::list::contains(&contract.reaches, &RECURSION_STACK) { contract.reaches.push(nikaia_std::block::Text::from(part.to_string())); }
     own.functions.insert(nikaia_std::block::Text::from(key.to_string()), contract);
 }
 
-pub(crate) fn depth_library(callee: &str, library: &Ledger) -> bool {
+pub(crate) fn depth_library(callee: &str, part: &str, library: &Ledger) -> bool {
     nikaia_std::index::or(match library.functions.get(nikaia_std::index::as_text(&callee)).map(|__nikaia_it| &__nikaia_it.reaches) {
-        Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, &RECURSION_STACK)),
+        Some(__nikaia_it) => Some(nikaia_std::list::contains(&__nikaia_it, &part)),
         None => None,
     }, || false)
+}
+
+pub(crate) fn depth_callers(graph: &RecGraph, seeds: &collections::BTreeSet<String>, answers: &collections::BTreeSet<String>) -> Vec<bool> {
+    let mut callers: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    callers.reserve_in(graph.edges.iter().size_hint().0, nikaia_std::block::place::Block); for _ in graph.edges.iter() { callers.push_in(vec![], nikaia_std::block::place::Block); }
+    for from in 0..graph.edges.len() as i64 {
+        for to in (*unsafe { nikaia_std::proven::read(&graph.edges, (from) as usize) }).iter() {
+            let to = *to;
+            callers[nikaia_std::index::at(to)].push(from);
+        }
+    }
+    let mut found: Vec<bool> = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(graph.edges.len() as i64));
+    let mut todo: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for k in 0..graph.functions.len() as i64 {
+        if seeds.contains(nikaia_std::index::as_text(&unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key)) {
+            { let __nikaia_stored = true; (found)[(k) as usize] = __nikaia_stored; }
+            todo.push_in(k, nikaia_std::block::place::Block);
+        }
+    }
+    while !todo.is_empty() {
+        let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        for from in (*(&callers[nikaia_std::index::at(at)])).iter() {
+            let from = *from;
+            if !*(&found[nikaia_std::index::at(from)]) {
+                { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut found, (from) as usize, __nikaia_stored) }; }
+                todo.push_in(from, nikaia_std::block::place::Block);
+            }
+        }
+    }
+    let main = match graph.index.get("main") { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return found };
+    for k in 0..graph.functions.len() as i64 { if *(&found[(k) as usize]) && main < found.len() as i64 && answers.contains(nikaia_std::index::as_text(&unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key)) { { let __nikaia_stored = true; (found)[nikaia_std::index::at(main)] = __nikaia_stored; } } }
+    found
 }
 
 pub(crate) fn depth_reached(graph: &RecGraph, facts: &[&CheckFacts], own: &Ledger, seeds: &collections::BTreeSet<String>, answers: &collections::BTreeSet<String>) -> Vec<bool> {
@@ -156,6 +242,7 @@ pub(crate) fn depth_reached(graph: &RecGraph, facts: &[&CheckFacts], own: &Ledge
 }
 
 pub(crate) fn depth_loops(function: &RecFunction, facts: &CheckFacts, own: &Ledger) -> bool {
+    if nikaia_std::index::or(own.functions.get(nikaia_std::index::as_text(&function.key)).map(|__nikaia_it| __nikaia_it.adds_up), || false) { return true; }
     if facts.settle_fns.contains_key(nikaia_std::index::as_text(&function.key)) { return false; }
     let calls = match facts.tail_calls.get(nikaia_std::index::as_text(&function.key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let contract = match own.functions.get(nikaia_std::index::as_text(&function.key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -200,7 +287,10 @@ pub(crate) fn depth_asked(asking: &mut DepthAsking, exprs: &[&Expr], program: &P
                 let callee = callee_of(words, expr, own, library, &program.items);
                 match callee {
                     Some(Callee::Own(ref name)) => { asking.calls.insert(nikaia_std::block::Text::from(name.to_string())); },
-                    Some(Callee::Library { ref key, .. }) => { asking.deep = asking.deep || depth_library(key, library); },
+                    Some(Callee::Library { ref key, .. }) => {
+                        asking.deep = asking.deep || depth_library(key, RECURSION_STACK, library);
+                        asking.again = asking.again || depth_library(key, RECURSION_AGAIN, library);
+                    },
                     None => {
                         let written = match called_name(words, func) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         if written.contains("::") {
@@ -242,6 +332,7 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
     for k in 0..definition.rules.len() as i64 { index.insert(nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name).to_string()), k); }
     let mut edges: Vec<Vec<i64>> = vec![];
     let mut deep: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut again: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut calls: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for rule in definition.rules.iter() {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -255,9 +346,11 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
         for name in named.iter() { to.insert(match index.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue }); }
         edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match to.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
         deep.push_in(asking.deep, nikaia_std::block::place::Block);
+        again.push_in(asking.again, nikaia_std::block::place::Block);
         calls.push_in(asking.calls.copy_owned(), nikaia_std::block::place::Block);
         asking.calls = collections::BTreeSet::new();
         asking.deep = false;
+        asking.again = false;
     }
     let group = rec_components(&edges, -1);
     let cycle = rec_cycles(&edges, &group);
@@ -265,7 +358,7 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
     for k in 0..definition.rules.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if !unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.is_entry { continue; }
-        let mut entry = DepthEntry { key: format!("{}::{}", owner, words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name)), recurses: false, calls: collections::BTreeSet::new() };
+        let mut entry = DepthEntry { key: format!("{}::{}", owner, words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name)), recurses: false, again: false, calls: collections::BTreeSet::new() };
         let mut seen: Vec<bool> = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(edges.len() as i64));
         let mut todo: Vec<i64> = nikaia_std::block::List::from_array_in([k], nikaia_std::block::place::Turn);
         while !todo.is_empty() {
@@ -273,6 +366,7 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
             if *(&seen[nikaia_std::index::at(at)]) { continue; }
             { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut seen, (at) as usize, __nikaia_stored) }; }
             entry.recurses = entry.recurses || *(&deep[nikaia_std::index::at(at)]) || *(&cycle[nikaia_std::index::at(*(&group[nikaia_std::index::at(at)]))]);
+            entry.again = entry.again || *(&again[nikaia_std::index::at(at)]);
             entry.calls.extend((*(&calls[nikaia_std::index::at(at)])).iter().cloned());
             todo.extend((*unsafe { nikaia_std::proven::read(&edges, (at) as usize) }).iter().cloned());
         }

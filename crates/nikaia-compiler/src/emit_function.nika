@@ -2195,6 +2195,29 @@ impl EmitState {
 				} else {
 					EmitTailBeside { helper: EmitOut::empty(), front: EmitOut::empty() }
 				}
+				let summed = if checks.is_empty() || !copy {
+					self.emit_tail_summed(
+						world,
+						walk,
+						host,
+						body,
+						depth,
+						throws_,
+						awaited,
+						key,
+						channel,
+						emitted,
+						declared,
+						signed,
+						ret,
+						returned,
+						here_twin,
+						has_owner,
+						only_in_tests,
+					)
+				} else {
+					EmitTailSummed { body: null, helper: EmitOut::empty() }
+				}
 				let fronted = beside.front.buf != ""
 				if fronted && hint == null {
 					out.push("#[inline]\n")
@@ -2334,23 +2357,30 @@ impl EmitState {
 							out.push(f"){awaits} }}")
 						}
 					},
-					null => {
-						self.emit_function_grouped(
-							world,
-							walk,
-							out,
-							host,
-							body,
-							depth,
-							throws_,
-							returns_value,
-							awaited,
-							key,
-							channel,
-							ret,
-							returned,
-							pausing,
-						)
+					null => match summed.body {
+						// The loop of a sum (ADR-tail-calls-v1 D5).
+						whole => {
+							out.append(whole)
+							walk.tail = EmitTailLoop::nothing()
+						},
+						null => {
+							self.emit_function_grouped(
+								world,
+								walk,
+								out,
+								host,
+								body,
+								depth,
+								throws_,
+								returns_value,
+								awaited,
+								key,
+								channel,
+								ret,
+								returned,
+								pausing,
+							)
+						},
 					},
 				}
 				walk.unpinned = outer_unpinned
@@ -2369,6 +2399,7 @@ impl EmitState {
 					},
 				}
 				out.append(beside.helper)
+				out.append(summed.helper)
 				let mut unwound: Vec[String] = []
 				for at in kani_before..<walk.kani_unwound.len() {
 					unwound.push(walk.kani_unwound[at].clone())

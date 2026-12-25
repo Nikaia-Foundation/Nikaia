@@ -4,7 +4,8 @@
 // values come back in input order.
 fn depth(n: i64) -> i64 {
 	if n == 0 { return 0 }
-	return 1 + depth(n - 1)
+	let below = depth(n - 1)
+	return 1 + below
 }
 
 fn main() throws {

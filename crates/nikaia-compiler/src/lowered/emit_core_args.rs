@@ -1368,6 +1368,7 @@ impl EmitState {
         if routed.is_some() { if !nikaia_std::index::or(routed, || false) || walk.instance { out.push("__atomic"); } }
         let here_call = walk.here_block && routed.is_none() && read_into.is_none() && deadline.is_empty() && self.emit_here_callee(world, func);
         if here_call { out.push("__here"); }
+        if walk.tail.adds.calls != "" && walk.tail.adds.calls == self.emit_call_callee(world, func) { out.push("__calls"); }
         out.push(&path_types);
         let callee_name = nikaia_std::index::or(emit_callee_text(world, func), || "".into());
         let callee_parts: Vec<&str> = callee_name.split("::").collect::<Vec<_>>();

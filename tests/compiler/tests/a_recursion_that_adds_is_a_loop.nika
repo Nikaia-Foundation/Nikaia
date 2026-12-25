@@ -1,0 +1,136 @@
+// ADR-tail-calls-v1 D5 (#5195): a function whose calls of itself are each added
+// to, or multiplied, before the result is handed back runs as a loop. Ten
+// million calls deep, on the stack the program starts with (nothing in it asks
+// for a larger one), each shape hands back what the calls would.
+struct TooFar {
+	at: i64,
+}
+
+impl Error for TooFar {
+	fn message(ref self) -> String {
+		return f"too far at {self.at}"
+	}
+}
+
+fn triangle(n: i64) -> i64 {
+	if n == 0 { return 0 }
+	return n + triangle(n - 1)
+}
+
+fn after(n: i64) -> i64 {
+	if n == 0 { return 0 }
+	return after(n - 1) + n
+}
+
+fn product(n: i64) -> i64 {
+	if n == 0 { return 3 }
+	return (if n % 5_000_000 == 0 { 2 } else { 1 }) * product(n - 1)
+}
+
+fn paths(n: i64) -> i64 {
+	return match n % 3 {
+		0 => if n == 0 { 100 } else { n + paths(n - 1) },
+		1 => paths(n - 1) + 1,
+		else => paths(n - 1),
+	}
+}
+
+fn in_list(xs: ref Vec[i64], at: i64) -> i64 {
+	if at >= xs.len() { return 0 }
+	return xs[at] + in_list(xs, at + 1)
+}
+
+fn narrow(n: i64, by: i32) -> i32 {
+	if n == 0 { return 5 }
+	return by + narrow(n - 1, by)
+}
+
+fn unsigned(n: u64) -> u64 {
+	if n == 0 { return 0 }
+	return n + unsigned(n - 1)
+}
+
+fn failing(n: i64, limit: i64) -> i64 throws {
+	if n > limit { throw TooFar { at: n } }
+	if n == 0 { return 0 }
+	return 1 + failing(n - 1, limit)
+}
+
+fn failing_deep(n: i64) -> i64 throws {
+	if n == 0 { throw TooFar { at: n } }
+	return n + failing_deep(n - 1)
+}
+
+fn half(n: i64) -> i64 {
+	assert(n > 0)
+	return n / 2
+}
+
+fn halves(n: i64) -> i64 {
+	if n <= 0 { return 0 }
+	return half(n) + halves(n - 1)
+}
+
+fn two(n: i64, a: i64, b: i64) -> i64 {
+	if n == 0 { return a - b }
+	return a + two(n - 1, b, a)
+}
+
+fn shadowed(n: i64, by: i64) -> i64 {
+	if n == 0 { return by }
+	let by = by + 1
+	return by + shadowed(n - 1, by - 1)
+}
+
+fn swapped(n: i64, a: i64, b: i64) -> i64 {
+	if n == 0 { return a }
+	return a + swapped(n - 1, b, a)
+}
+
+fn doubled(n: i64) -> i64 {
+	if n < 2 { return 2 }
+	return 2 * doubled(n / 2)
+}
+
+struct Counter {
+	step: i64,
+}
+
+impl Counter {
+	fn up(ref self, n: i64) -> i64 {
+		if n == 0 { return 0 }
+		return self.step + self.up(n - 1)
+	}
+}
+
+fn long_first[T](xs: ref Vec[T], from: i64) -> i64 {
+	if from >= xs.len() { return 0 }
+	return 1 + long_first(xs, from + 1)
+}
+
+comptime BUILT: i64 = triangle(1000)
+
+fn main() throws {
+	let deep = 10_000_000
+	println(f"triangle {triangle(deep)}")
+	println(f"after {after(deep)}")
+	println(f"product {product(deep)}")
+	println(f"paths {paths(deep)}")
+	println(f"in a list {in_list([3; deep], 0)}")
+	println(f"narrow {narrow(deep, 200)} {narrow(deep, -200)}")
+	println(f"unsigned {unsigned(10_000_000)}")
+	println(f"failing {failing(deep, deep)}")
+	println(f"fails at once {failing(deep, 3) catch { else => -1 }}")
+	println(f"fails at the end {failing_deep(deep) catch { else => -2 }}")
+	println(f"halves {halves(deep)}")
+	println(f"two {two(deep, 3, 4)}")
+	println(f"swapped {swapped(deep, 3, 4)}")
+	println(f"doubled {doubled(deep)}")
+	println(f"shadowed {shadowed(deep, 2)}")
+	println(f"unchanged self {Counter { step: 7 }.up(deep)}")
+	println(f"generic {long_first(["a"; deep], 0)}")
+	println(f"while building {BUILT}")
+	for n in 0..3 {
+		println(f"{n}: {triangle(n)} {after(n)} {paths(n)} {narrow(n, 1)} {two(n, 1, 2)} {swapped(n, 1, 2)}")
+	}
+}

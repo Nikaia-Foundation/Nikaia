@@ -1,0 +1,545 @@
+// crates/nikaia-compiler/src/tail_adds.nika
+//
+// **Which self calls something is added to** (ADR-tail-calls-v1 D5, #5195): a
+// function that hands back `e + f(…)` or `f(…) + e`, or the same with `*`, on
+// every path that calls it again. The loop carries what was added so far; where
+// that overflows, the function starts again as the recursion it was, with its
+// first arguments. So a pass may do nothing that is seen twice: it writes
+// nothing outside it, touches no resource and no lock, does not pause, and
+// calls only what does the same.
+//
+// `tail_calls.nika` finds the calls and judges what ends after them; here is
+// what else has to hold. What a callee does, and whether it calls this
+// function, is known once the package's ledger is (`tail_adds_taken`, asked by
+// `recursion_depth.nika`), which writes the answer as `FnContract.adds_up`.
+// `emit_tail_adds.nika` writes the loop.
+
+use std::collections
+
+/// **A value handed back that calls the function again**: `node` is the sum or
+/// the product, or the call itself where nothing is added; `call` what the
+/// call is to the next pass. `site` is the place of the operator's expression,
+/// `-1` where nothing is added, `before` whether what is added is written
+/// before the call, `times` whether it is a product.
+pub struct TailAdd {
+	pub node: i64,
+	pub call: TailCall,
+	pub site: i64,
+	pub before: bool,
+	pub times: bool,
+	/// What is added, as `tail_add_alike` reads it.
+	pub added: String,
+}
+
+/// **The self calls of one function**, all of them. `times`: a product, else a
+/// sum. `calls` are the functions its body calls, by the ledger's key. `plain`:
+/// it makes no value and compares none but numbers and text, so nothing of a
+/// type's own (`Drop`, `Eq`) runs in it. `ahead`: a pass adds the same value
+/// on every path, the last one's too, so the loop adds it before it asks which
+/// path it is.
+pub struct TailAdds {
+	pub adds: Vec[TailAdd],
+	pub times: bool,
+	pub calls: Vec[String],
+	pub plain: bool,
+	pub ahead: bool,
+}
+
+/// The side of a sum or a product that is a self call: 0 the left, 1 the
+/// right; `-1` for any other expression, and where both are.
+fn tail_add_side(own: ref TailFunction, expr: ref Expr) -> i64 {
+	return match expr {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op != BinaryOp::Add && op != BinaryOp::Mul {
+				return -1
+			}
+			let left = tail_a_self_call(own, lhs)
+			if left == tail_a_self_call(own, rhs) {
+				return -1
+			}
+			if left { 0 } else { 1 }
+		},
+		else => -1,
+	}
+}
+
+/// How a value is written that costs nothing to read and cannot fail: a
+/// number, a parameter, or a field of one. Empty for any other.
+fn tail_add_alike(world: ref CheckWorld, params: ref Vec[String], value: ref Expr) -> String {
+	return match value {
+		Expr::LitInt { value: number, negative, .. } => if negative { f"-{number}" } else {
+			f"{number}"
+		},
+		else => {
+			let path = dotted_path(world, value) ?? return ""
+			if params.contains(path.split(".").next() ?? "") { path } else { "" }
+		},
+	}
+}
+
+/// What the walk of a body has seen of what it does.
+struct TailEffects {
+	calls: Vec[String],
+	/// The nodes of the calls of the function itself.
+	own: Vec[i64],
+	plain: bool,
+	/// The names bound in it, which hide a function of the same name.
+	bound: collections::BTreeSet[String],
+	/// The function's parameters, and whether one of `bound` hides one.
+	params: Vec[String],
+	hides: bool,
+}
+
+impl TailEffects {
+	fn binds(mut self, name: String) sync {
+		self.hides = self.hides || self.params.contains(name)
+		self.bound.insert(name)
+	}
+}
+
+/// Whether a comparison or an operator on this type runs no code of a program.
+fn tail_add_basic(ty: ref Ty) -> bool {
+	return copies_plainly(ty) || is_whole_number(ty.unseen().text())
+		|| ty.unseen().text() == "String"
+}
+
+impl CheckState {
+	/// The sum or the product whose call may be the next pass; `null` where the
+	/// call stays one.
+	fn tail_add_of(
+		ref self,
+		judge: ref TailJudge,
+		sum: ref Expr,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) -> TailAdd? sync {
+		let world = judge.world
+		let (added, call, site, before, times) = match sum {
+			Expr::Binary { op, lhs, rhs, span, .. } => {
+				let own = TailFunction {
+					key: judge.key.clone(),
+					name: (judge.key.rsplit("::").next() ?? "").clone(),
+					method: judge.recv == 1,
+					words: world.words,
+				}
+				if tail_a_self_call(own, lhs) {
+					(rhs, lhs, span.start as i64, false, op == BinaryOp::Mul)
+				} else {
+					(lhs, rhs, span.start as i64, true, op == BinaryOp::Mul)
+				}
+			},
+			else => return null,
+		}
+		// One whole-number type, the function's own: another would widen, and
+		// what is carried has to be what the function hands back.
+		let types = self.flow.tails.types
+		let whole = types.get(node_key(call)) ?? return null
+		let named = whole.text()
+		if whole.is_a_view() || !is_whole_number(named) {
+			return null
+		}
+		if (types.get(node_key(sum)) ?? return null).text() != named {
+			return null
+		}
+		let given = types.get(node_key(added)) ?? return null
+		let open = match given {
+			Ty::OpenInteger => true,
+			else => false,
+		}
+		if !open && given.unseen().text() != named {
+			return null
+		}
+		// **What is written after the call is read before it**: it cannot fail,
+		// and no pass changes it.
+		if !before && !self.tail_hole_compared(world, added) {
+			return null
+		}
+		let mut around = held.clone()
+		around.push(added)
+		let one = self.tail_answer_of(judge, call, names, around, loops) ?? return null
+		return TailAdd {
+			node: node_key(sum),
+			call: one,
+			site: site,
+			before: before,
+			times: times,
+			added: tail_add_alike(world, judge.params, added),
+		}
+	}
+
+	/// **The sums of a function**, once every value it hands back is known;
+	/// `null` where one of its self calls stays a call, or a pass does
+	/// something that is seen.
+	fn tail_adds_of(
+		ref self,
+		judge: ref TailJudge,
+		own: ref TailFunction,
+		body: ref Block,
+	) -> TailAdds? sync {
+		if judge.adds.len() == 0 || judge.mutable.contains(true) {
+			return null
+		}
+		let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+		for name in judge.params {
+			bound.insert(name.clone())
+		}
+		let mut effects = TailEffects {
+			calls: [],
+			own: [],
+			plain: true,
+			bound: bound,
+			params: judge.params.clone(),
+			hides: false,
+		}
+		if !self.tail_add_effects(judge.world, own, body, effects) {
+			return null
+		}
+		let mut adds: Vec[TailAdd] = []
+		let mut nodes: Vec[i64] = []
+		let times = judge.adds[0].times
+		for add in judge.adds {
+			// One operator for the whole loop: what it carries is one number.
+			if add.times != times {
+				return null
+			}
+			nodes.push(add.call.node)
+			adds.push(add.clone())
+		}
+		// A path that hands the call's value back as it is adds nothing (D1).
+		for call in judge.judged {
+			nodes.push(call.node)
+			adds.push(TailAdd {
+				node: call.node,
+				call: call.clone(),
+				site: -1,
+				before: true,
+				times: times,
+				added: "",
+			})
+		}
+		for node in effects.own {
+			if !nodes.contains(node) {
+				return null
+			}
+		}
+		let mut ahead = !effects.hides && judge.judged.len() == 0 && judge.values.len() > 0
+		for value in judge.values {
+			ahead = ahead && value != "" && value == judge.values[0]
+		}
+		for add in judge.adds {
+			ahead = ahead && add.added == judge.values[0]
+		}
+		return TailAdds {
+			ahead: ahead,
+			adds: adds,
+			times: times,
+			calls: effects.calls,
+			plain: effects.plain,
+		}
+	}
+
+	/// **What a pass does**, into `effects`. False for a body that does
+	/// something no walk of it can answer for.
+	fn tail_add_effects(
+		ref self,
+		world: ref CheckWorld,
+		own: ref TailFunction,
+		body: ref Block,
+		mut effects: TailEffects,
+	) -> bool sync {
+		let blocks = check_visit_blocks_within(body)
+		for block in blocks {
+			for stmt in block.stmts {
+				match stmt.node {
+					Stmt::Let { names, .. } => {
+						for name in names {
+							effects.binds(world.words.resolve(name).clone())
+						}
+					},
+					Stmt::For { bindings, handler, .. } => {
+						if handler != null {
+							return false
+						}
+						for name in bindings {
+							effects.binds(world.words.resolve(name).clone())
+						}
+						// A type's own `next` may run.
+						effects.plain = false
+					},
+					Stmt::Emit(_) => return false,
+					else => {},
+				}
+				for expr in check_visit_stmt(stmt.node) {
+					let mut patterns: Vec[winnow_grammar::Symbol] = []
+					match expr {
+						Expr::Match { arms, .. } => {
+							for arm in arms {
+								tail_pattern_names(arm.pattern, patterns)
+							}
+						},
+						Expr::Closure { params, .. } => patterns.extend(params.clone()),
+						else => {},
+					}
+					for name in patterns {
+						effects.binds(world.words.resolve(name).clone())
+					}
+				}
+			}
+		}
+		for block in blocks {
+			for stmt in block.stmts {
+				for expr in check_visit_stmt(stmt.node) {
+					if !self.tail_add_effect(world, own, expr, effects) {
+						return false
+					}
+				}
+			}
+		}
+		return true
+	}
+
+	/// One expression of it, without its parts.
+	fn tail_add_effect(
+		ref self,
+		world: ref CheckWorld,
+		own: ref TailFunction,
+		expr: ref Expr,
+		mut effects: TailEffects,
+	) -> bool sync {
+		let types = self.flow.tails.types
+		match expr {
+			Expr::Call { func, .. } => {
+				let name = match func {
+					Expr::Variable(name, _) => {
+						let written = world.words.resolve(name).clone()
+						if effects.bound.contains(written) {
+							return false
+						}
+						written
+					},
+					Expr::Path(segments, _) => {
+						let mut parts: Vec[String] = []
+						for segment in segments {
+							parts.push(world.words.resolve(segment).clone())
+						}
+						world.here.unaliased(parts.join("::"))
+					},
+					else => return false,
+				}
+				if name == own.key {
+					effects.own.push(node_key(expr))
+					return true
+				}
+				effects.plain = false
+				if self.tail_add_makes(world, name) {
+					return true
+				}
+				match resolve_call(world, name) {
+					found => {
+						effects.calls.push(found.key.clone())
+						return true
+					},
+					// It ends the program, and does nothing else.
+					null => return name == "panic",
+				}
+			},
+			Expr::MethodCall { receiver, .. } => {
+				let callee: String = self.facts.method_callees[node_key(receiver)]?.clone()
+					?? return false
+				if callee == own.key {
+					effects.own.push(node_key(expr))
+					return true
+				}
+				let found = resolve_method(world, callee) ?? return false
+				effects.plain = false
+				effects.calls.push(found.key.clone())
+				return true
+			},
+			Expr::Binary { lhs, rhs, .. } => {
+				for side in [lhs, rhs] {
+					let nothing = match side {
+						Expr::LitNull(_) => true,
+						else => false,
+					}
+					let known = match types.get(node_key(side)) {
+						ty => tail_add_basic(ty),
+						null => false,
+					}
+					effects.plain = effects.plain && (nothing || known)
+				}
+				return true
+			},
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr: hole, .. } => {
+							let ty = types.get(node_key(hole)) ?? return false
+							if !tail_hole_plain(hole) || !tail_add_basic(ty) {
+								return false
+							}
+						},
+						else => {},
+					}
+				}
+				return true
+			},
+			Expr::Path(segments, _) => {
+				// A type parameter's own (`T::fields`) is written once per type.
+				let first = world.words.resolve(segments[0])
+				return !self.type_parameters.contains_key(first)
+			},
+			Expr::Variable(name, _) => return true,
+			Expr::LitInt { .. } => return true,
+			Expr::LitStr { .. } => return true,
+			Expr::LitFloat(_, _) => return true,
+			Expr::LitChar(_, _) => return true,
+			Expr::LitBool(_, _) => return true,
+			Expr::LitNull(_) => return true,
+			Expr::Block(_, _) => return true,
+			Expr::If { .. } => return true,
+			Expr::Match { .. } => return true,
+			Expr::Coalesce { .. } => return true,
+			Expr::Return(_, _) => return true,
+			Expr::Break(_) => return true,
+			Expr::Continue(_) => return true,
+			Expr::Try(_, _) => return true,
+			Expr::Throw(_, _) => {
+				effects.plain = false
+				return true
+			},
+			Expr::Field { .. } => return true,
+			Expr::SafeField { .. } => return true,
+			Expr::Index { .. } => return true,
+			Expr::Range { .. } => return true,
+			Expr::Unary { .. } => return true,
+			Expr::Cast { .. } => return true,
+			Expr::Tuple(_, _) => {
+				effects.plain = false
+				return true
+			},
+			Expr::StructLit { .. } => {
+				effects.plain = false
+				return true
+			},
+			Expr::ListLit { .. } => {
+				effects.plain = false
+				return true
+			},
+			Expr::ListRepeat { .. } => {
+				effects.plain = false
+				return true
+			},
+			Expr::With { .. } => {
+				effects.plain = false
+				return true
+			},
+			else => return false,
+		}
+	}
+
+	/// Whether a call by this name only makes a value: a variant, or a hull.
+	fn tail_add_makes(ref self, world: ref CheckWorld, name: String) -> bool sync {
+		if self.variant_parts.contains_key(name) || is_hull(name) {
+			return true
+		}
+		let at = name.find("::") ?? return false
+		return self.is_variant(name.before(at.start).clone(), name.after(at.end).clone())
+	}
+}
+
+/// **Whether a function's self calls are the loop of a sum**, with the
+/// package's ledger known: every function a pass calls touches nothing and does
+/// not pause. `alone`: no other function on a cycle with it.
+fn tail_adds_taken(
+	function: ref RecFunction,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	alone: bool,
+) -> bool {
+	let found = facts.tail_adds.get(function.key) ?? return false
+	let contract = own.functions.get(function.key) ?? return false
+	if !alone
+		|| function.answers
+		|| function.pauses
+		|| facts.settle_fns.contains_key(function.key) {
+		return false
+	}
+	// It is written once, with one body, and takes no text of either kind.
+	if contract.sharing.len() > 0 || contract.mixed.len() > 0
+		|| facts.value_copies.keys().any(fn(copy) { copy.0 == function.key })
+		|| facts.field_copies.keys().any(fn(copy) { copy.0 == function.key }) {
+		return false
+	}
+	// **The first arguments are there for a second start**: each is lent, or a
+	// number.
+	for k in 0..<function.params.len() {
+		let name = function.params[k]
+		let given = contract.keeps.contains(name) || contract.by_value.contains(name)
+		if given && !rec_plain_type(function.types[k]) {
+			return false
+		}
+	}
+	if facts.narrows_by_kind.iter().any(fn(one) { one.0 == function.key })
+		|| facts.walks_fields.contains_key(function.key) {
+		return false
+	}
+	for add in found.adds {
+		if !depth_call_fits(function, contract, facts, add.call) {
+			return false
+		}
+	}
+	for callee in found.calls {
+		if !tail_add_quiet(own.functions.get(callee) ?? library.functions.get(callee) ?? return false) {
+			return false
+		}
+	}
+	return found.plain || (tail_add_types_quiet(own, false) && tail_add_types_quiet(library, true))
+}
+
+/// Whether a function does nothing that is seen: it does not pause, touches no
+/// resource, and takes no lock. It may fail, and may end the program.
+fn tail_add_quiet(contract: ref FnContract) -> bool {
+	return contract.sync_claim.is_sync()
+		&& contract.touches_known
+		&& contract.touches.len() == 0
+		&& !contract.touches_a_lock.holds()
+}
+
+/// **Whether nothing a program's types do of themselves is seen** (`Drop`,
+/// `Cleanup`, `Eq`, `Ord`, `Hash`, `Iterator`): a callee may make a value of
+/// any type, and no ledger says which. A `std` file is made only by a call that
+/// touches it.
+fn tail_add_types_quiet(ledger: ref Ledger, library: bool) -> bool {
+	for (named, methods) in [
+		("Drop", ["drop"]),
+		("Cleanup", ["cleanup"]),
+		("Eq", ["eq"]),
+		("Ord", ["compare"]),
+		("Hash", ["hash"]),
+		("Iterator", ["next", "next_back", "len"]),
+	] {
+		for ty in ledger.implementations.get(named)?.clone() ?? collections::BTreeSet() {
+			if library && (ty == "fs::File" || ty == "fs::Writer") {
+				continue
+			}
+			let ends = named == "Drop" || named == "Cleanup"
+			for method in methods {
+				match ledger.functions.get(f"{ty}::{method}") {
+					contract => {
+						if !tail_add_quiet(contract) {
+							return false
+						}
+					},
+					null => {
+						if ends {
+							return false
+						}
+					},
+				}
+			}
+		}
+	}
+	return true
+}

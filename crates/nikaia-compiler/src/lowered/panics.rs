@@ -266,7 +266,7 @@ pub fn panics_settle(graph: &PanicsGraph, ledger: &mut Ledger) {
     for (name, parts) in reaches_callees_first(graph, &ledger) {
         let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut listed: Vec<String> = vec![];
-        for part in parts.iter() { if part != RECURSION_STACK { listed.push(nikaia_std::block::Text::from(part.to_string())); } }
+        for part in parts.iter() { if part != RECURSION_STACK && part != RECURSION_AGAIN { listed.push(nikaia_std::block::Text::from(part.to_string())); } }
         contract.reaches = listed;
     }
     for (name, panics) in panics_callees_first(graph, &ledger) {

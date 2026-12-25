@@ -1,5 +1,5 @@
 // ADR-recursion-depth-v1 D6 (#4795): a walk of a one-sided tree of ten million
-// levels, whose addition comes after the call, so it is no loop. It fits on
+// levels that names the result of its call, so it is no loop. It fits on
 // `main` and in a task, at one user thread and at more, where it ended the
 // program at 8 MiB and 2 MiB before. The memory the calls took goes back to the
 // system once the thread waits. The tree's own end walks it call by call too.
@@ -14,7 +14,8 @@ struct Node {
 
 fn sum(of: ref Node) -> i64 {
 	let next = of.next ?? return of.value
-	return of.value + sum(next)
+	let below = sum(next)
+	return of.value + below
 }
 
 fn built(levels: i64) -> Node {
@@ -33,7 +34,8 @@ fn counted(levels: i64) -> i64 {
 	if levels == 0 {
 		return 0
 	}
-	return 1 + counted(levels - 1)
+	let below = counted(levels - 1)
+	return 1 + below
 }
 
 /// A line of the process's status, in MiB.

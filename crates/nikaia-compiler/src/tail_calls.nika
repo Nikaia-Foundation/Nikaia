@@ -65,7 +65,17 @@ trait TailSites {
 		loops: ref Vec[i64],
 	) sync
 
-	/// A value handed back that is none of the two.
+	/// A self call that something is added to, or that is multiplied, before
+	/// the result is handed back (`tail_adds.nika`).
+	fn added(
+		mut self,
+		sum: ref Expr,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync
+
+	/// A value handed back that is none of the three.
 	fn ended(mut self, value: ref Expr) sync
 }
 
@@ -95,6 +105,18 @@ impl TailSites for TailListed {
 	) sync {
 		let call = tail_hole_part(cell, place) ?? return
 		self.calls.push(node_key(call))
+	}
+
+	fn added(
+		mut self,
+		sum: ref Expr,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync {
+		for side in check_visit_children(sum) {
+			self.calls.push(node_key(side))
+		}
 	}
 
 	fn ended(mut self, value: ref Expr) sync {}
@@ -269,6 +291,10 @@ fn tail_last[S: TailSites](
 	let place = tail_hole_place(own, expr)
 	if place >= 0 {
 		to.filled(expr, place, names, held, loops)
+		return
+	}
+	if tail_add_side(own, expr) >= 0 {
+		to.added(expr, names, held, loops)
 		return
 	}
 	to.ended(expr)
@@ -768,7 +794,7 @@ fn tail_judged(
 	outer: TailWalk,
 ) sync {
 	if state.flow.tails.on {
-		let (calls, holes) = state.tail_answers(
+		let (calls, holes, adds) = state.tail_answers(
 			world,
 			key,
 			name,
@@ -782,6 +808,10 @@ fn tail_judged(
 			found => state.facts.tail_holes.insert(key.clone(), found),
 			null => {},
 		}
+		match adds {
+			found => state.facts.tail_adds.insert(key.clone(), found),
+			null => {},
+		}
 		if calls.len() > 0 {
 			state.facts.tail_calls.insert(key.clone(), calls)
 		}
@@ -790,8 +820,8 @@ fn tail_judged(
 }
 
 /// The judgement of the calls, one function's: `judged` are those that start
-/// the next pass, `holes` those that do from inside a value, and `ends` the
-/// empty values.
+/// the next pass, `holes` those that do from inside a value, `adds` those whose
+/// result something is added to, and `ends` the empty values.
 struct TailJudge {
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -803,7 +833,10 @@ struct TailJudge {
 	lent: Vec[bool],
 	judged: Vec[TailCall],
 	holes: Vec[TailHole],
+	adds: Vec[TailAdd],
 	ends: Vec[TailEnd],
+	/// The values handed back with no call, as `tail_add_alike` reads them.
+	values: Vec[String],
 	/// The parameters a pass may change for the caller, by their places.
 	mutable: Vec[bool],
 }
@@ -834,10 +867,28 @@ impl TailSites for TailJudge {
 		self.holes.push(hole)
 	}
 
+	fn added(
+		mut self,
+		sum: ref Expr,
+		names: ref Vec[TailName],
+		held: ref Vec[ref Expr],
+		loops: ref Vec[i64],
+	) sync {
+		let one = self.state.tail_add_of(self, sum, names, held, loops) ?? return
+		self.adds.push(one)
+	}
+
 	fn ended(mut self, value: ref Expr) sync {
 		match tail_end_of(self.world.words, value) {
 			end => self.ends.push(end),
 			null => {},
+		}
+		match value {
+			// Its branches are told of one by one.
+			Expr::If { .. } => {},
+			Expr::Match { .. } => {},
+			Expr::Block(_, _) => {},
+			else => self.values.push(tail_add_alike(self.world, self.params, value)),
 		}
 	}
 }
@@ -853,8 +904,8 @@ impl CheckState {
 		config: ref Vec[ConfigParam],
 		params: ref Vec[String],
 		body: ref Block,
-	) -> (Vec[TailCall], TailHoles?) sync {
-		let contract = world.own.functions.get(key) ?? return ([], null)
+	) -> (Vec[TailCall], TailHoles?, TailAdds?) sync {
+		let contract = world.own.functions.get(key) ?? return ([], null, null)
 		// **Which parameters are lent**: what ends with the function, not with
 		// this pass.
 		let mut lent: Vec[bool] = []
@@ -866,7 +917,7 @@ impl CheckState {
 		}
 		for arg in args {
 			if arg.is_comptime || arg.maybe_comptime {
-				return ([], null)
+				return ([], null, null)
 			}
 		}
 		let mut mutable: Vec[bool] = []
@@ -894,12 +945,15 @@ impl CheckState {
 			lent: lent,
 			judged: [],
 			holes: [],
+			adds: [],
 			ends: [],
+			values: [],
 			mutable: mutable,
 		}
 		tail_sites(own, body, params, judge)
 		let holes = self.tail_holes_of(judge, body)
-		return (judge.judged, holes)
+		let adds = self.tail_adds_of(judge, own, body)
+		return (judge.judged, holes, adds)
 	}
 
 	/// What one call is to the next pass; `null` where it stays a call.

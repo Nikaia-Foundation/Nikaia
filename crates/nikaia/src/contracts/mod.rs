@@ -1125,7 +1125,6 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
                 &self.checked.borrow(),
             )
         });
-        self.timed("recursion", || self.recursion(ledger));
     }
 
     fn preconditions(
@@ -1163,6 +1162,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         self.timed("tether", || {
             crate::ledger_columns::tether_infer(ledger, self.units, self.library)
         });
+        self.timed("recursion", || self.recursion(ledger));
     }
 
     fn known_default(&self, unit: i64, key: &str, at: i64) -> Option<String> {

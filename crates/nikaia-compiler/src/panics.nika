@@ -400,7 +400,7 @@ pub fn panics_settle(graph: ref PanicsGraph, mut ledger: Ledger) {
 		let mut listed: Vec[String] = []
 		for part in parts {
 			// Whether it recurses is asked on its own (`recursion_depth.nika`).
-			if part != RECURSION_STACK {
+			if part != RECURSION_STACK && part != RECURSION_AGAIN {
 				listed.push(part.clone())
 			}
 		}

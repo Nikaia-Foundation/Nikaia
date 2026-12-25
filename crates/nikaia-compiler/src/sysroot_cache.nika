@@ -965,8 +965,9 @@ pub struct SysrootKeptLedger {
 /// beside it say it (`ledger_text`, `derived_text`), then what the two do
 /// not hold, one entry a line: the parameters a function takes by value
 /// (`v`, `FnContract.by_value`), what it keeps in a parameter's place (`s`,
-/// `FnContract.stores`) and which parameters it holds whole (`h`,
-/// `FnContract.held_whole`), which the ledger's file does not say, a function
+/// `FnContract.stores`), which parameters it holds whole (`h`,
+/// `FnContract.held_whole`) and whether its self calls are a loop's sum (`a`,
+/// `FnContract.adds_up`), which the ledger's file does not say, a function
 /// field's lock (`l`, `code_locks`) and what it throws (`t`, `code_throws`);
 /// the three split by a NUL; then,
 /// after one more, what each function is found to return (`found`, #3840),
@@ -988,6 +989,9 @@ pub fn sysroot_ledger_text(
 		}
 		if !contract.held_whole.is_empty() {
 			by_value += f"h\t{name}\t{contract.held_whole.join(",")}\n"
+		}
+		if contract.adds_up {
+			by_value += f"a\t{name}\t\n"
 		}
 	}
 	for (name, lock) in ledger.code_locks {
@@ -1053,6 +1057,10 @@ pub fn sysroot_ledger_read(text: String) -> SysrootKeptLedger? {
 			"h" => {
 				let mut contract = ledger.functions[name] ?? return null
 				contract.held_whole = list
+			},
+			"a" => {
+				let mut contract = ledger.functions[name] ?? return null
+				contract.adds_up = true
 			},
 			"l" => {
 				let lock = match said {

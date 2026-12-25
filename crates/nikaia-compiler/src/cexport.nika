@@ -166,7 +166,9 @@ pub fn cx_export(
 	// **What runs a recursion runs it on a large stack** where the library
 	// starts the thread (ADR-recursion-depth-v1 D6): installed at its first
 	// call. A call itself runs on its host's thread.
-	if contracts.functions.values().any(fn(said) { said.reaches.contains(RECURSION_STACK) }) {
+	if contracts.functions.values().any(fn(said) {
+		said.reaches.contains(RECURSION_STACK) || said.reaches.contains(RECURSION_AGAIN)
+	}) {
 		rust = rust.replace("    Ok(())\n}", "    nikaia_std::rt::stack::install_threads();\n    Ok(())\n}")
 	}
 	rust.push_str(cx_library_functions(prefix, user_code, module))

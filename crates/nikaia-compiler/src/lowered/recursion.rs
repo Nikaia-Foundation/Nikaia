@@ -27,6 +27,7 @@ pub struct RecFunction {
     pub types: Vec<String>,
     pub fixed: Vec<bool>,
     pub pauses: bool,
+    pub answers: bool,
     pub drops: String,
     pub sites: Vec<RecSite>,
     pub opaque: Vec<RecOpaque>,
@@ -193,7 +194,7 @@ pub(crate) fn rec_plain_type(ty: &str) -> bool { is_whole_number(ty) || ty == "f
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, unit: i64, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, inner: &mut collections::BTreeSet<String>) -> RecFunction {
-    let mut out = RecFunction { key: String::from(""), unit, at: item.span.start as i64, public: false, params: vec![], types: vec![], fixed: vec![], pauses: false, drops: String::from(""), sites: vec![], opaque: vec![], loops: vec![] };
+    let mut out = RecFunction { key: String::from(""), unit, at: item.span.start as i64, public: false, params: vec![], types: vec![], fixed: vec![], pauses: false, answers: !answers.is_empty(), drops: String::from(""), sites: vec![], opaque: vec![], loops: vec![] };
     match &item.node {
         Item::Fn { name, receiver, args, config, body, is_public, .. } => {
             let is_public = *is_public; let name = *name;
@@ -1263,6 +1264,11 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
     if smaller.is_some() {
         out.shown = rec_choice_shown(*(&members[0]), &match smaller { Some(__nikaia_value) => __nikaia_value, None => return out }, &forms);
         out.ends = true;
+    }
+    if members.len() == 1 && through.is_empty() && nikaia_std::index::or(own.functions.get(nikaia_std::index::as_text(&unsafe { nikaia_std::proven::read(&graph.functions, (*nikaia_std::proven::read(&members, (0) as usize)) as usize) }.key)).map(|__nikaia_it| __nikaia_it.adds_up), || false) {
+        out.class = "C";
+        out.reason = String::from("a loop: each call adds to its result or multiplies it; the recursion again where that overflows");
+        return out;
     }
     if tail {
         out.class = "C";

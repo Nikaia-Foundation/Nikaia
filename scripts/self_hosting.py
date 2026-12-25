@@ -262,6 +262,8 @@ COMPILER_NIKA = {
     "emit_tail_calls.nika": "emit: a self call at a function's end written as a loop (#4761)",
     "tail_holes.nika": "check: which self calls inside the value handed back fill a hole (ADR-tail-calls-v1 D2)",
     "emit_tail_holes.nika": "emit: a self call inside the value handed back written as a loop (ADR-tail-calls-v1 D2)",
+    "tail_adds.nika": "check: which self calls something is added to, or that are multiplied (ADR-tail-calls-v1 D5)",
+    "emit_tail_adds.nika": "emit: a recursion that adds to its own result written as a loop (ADR-tail-calls-v1 D5)",
     "check_arguments.nika": "check: the count and the types of what a call passes (C-5h, arguments) (0.0.905)",
     "check_copies.nika": "check: which declared types derive Copy, what the types beside are made of (0.0.900)",
     "check_collect.nika": "check: the program's structs, enums and bounds collected before the walk (0.0.900)",

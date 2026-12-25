@@ -33,6 +33,8 @@ pub struct EmitTailLoop {
 	pub label: String,
 	/// The self calls inside the value handed back (`emit_tail_holes.nika`).
 	pub holes: EmitTailHoles,
+	/// Those whose result something is added to (`emit_tail_adds.nika`).
+	pub adds: EmitTailAdds,
 }
 
 impl EmitTailLoop {
@@ -46,6 +48,7 @@ impl EmitTailLoop {
 			typed: "",
 			label: "'__nikaia_again",
 			holes: EmitTailHoles::nothing(),
+			adds: EmitTailAdds::nothing(),
 		}
 	}
 }
@@ -299,6 +302,9 @@ impl EmitState {
 		// the call and the loop.
 		if flow.in_lambda || flow.caught || flow.returns_out || flow.breaks_to >= 0 {
 			return false
+		}
+		if walk.tail.adds.on {
+			return self.emit_tail_added(world, walk, out, host, node, depth, flow, scope)
 		}
 		let at = node_key(node)
 		let mut hole: TailHole? = null

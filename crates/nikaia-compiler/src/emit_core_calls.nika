@@ -4411,6 +4411,10 @@ impl EmitState {
 			if receiver != null && value_copy != null {
 				out.push(value_copy ?? "")
 			}
+			if walk.tail.adds.calls != ""
+				&& walk.tail.adds.calls == (self.facts.method_callees[on_node] ?? "") {
+				out.push("__calls")
+			}
 			// **A call that grows a list or a text the checker placed is told
 			// its place** (ADR-327 D19, `grown_in_block`): its `_in` form.
 			if written == name && kind == 0 {

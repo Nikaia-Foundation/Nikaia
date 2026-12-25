@@ -699,10 +699,14 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) -> bool sync throws {
-		if !walk.tail.holes.filling || flow.in_lambda {
+		let adding = walk.tail.adds.on && !walk.tail.adds.first
+		if !(walk.tail.holes.filling || adding) || flow.in_lambda {
 			return false
 		}
 		let value = given ?? return false
+		if adding {
+			return self.emit_tail_summed_up(world, walk, out, host, value, at, depth, flow, scope)
+		}
 		if flow.returns_out {
 			walk.tail.holes.broken = true
 			return false

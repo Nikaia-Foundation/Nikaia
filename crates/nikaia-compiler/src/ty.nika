@@ -2109,9 +2109,14 @@ pub struct FnContract {
 	/// `std::mem::allocations` or `usage`, which keeps the counting
 	/// allocator on (ADR-327 D9 as amended). Last `"stack"`, a recursion that
 	/// stays a call, which gives the program a large stack
-	/// (ADR-recursion-depth-v1 D6, `recursion_depth.nika`). Written only where
-	/// it holds.
+	/// (ADR-recursion-depth-v1 D6, `recursion_depth.nika`), or
+	/// `"stack-again"`, a loop that starts again as a recursion where its sum
+	/// overflows (ADR-tail-calls-v1 D5). Written only where it holds.
 	pub reaches: Vec[String],
+	/// **Its self calls are the loop of a sum or a product** (ADR-tail-calls-v1
+	/// D5, `tail_adds.nika`), which the emitter then writes. Worked out from
+	/// the body for this unit's own functions; not spelled.
+	pub adds_up: bool,
 	pub threads: Threads,
 	pub views: Vec[Held],
 	pub sharing: Vec[Class],
@@ -2222,6 +2227,7 @@ impl FnContract {
 			panics: Panics::Unknown,
 			places: false,
 			reaches: [],
+			adds_up: false,
 			threads: Threads::Undecided,
 			views: [],
 			sharing: [],
