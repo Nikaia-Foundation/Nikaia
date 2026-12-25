@@ -522,6 +522,9 @@ fn bp_proven_run(
 		}
 	}
 	out.derived = derived_rows(context.around)
+	for row in bounding_height_rows(program, context, words) {
+		out.derived.push(row)
+	}
 	out.gates = derived_gates(context.around.derived)
 	out.across = derived_across(context.around)
 	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
@@ -634,6 +637,9 @@ pub fn bounds_found_text(found: ref BoundsFound) -> String {
 		bf_numbers(out, "under", r.under)
 		bf_numbers(out, "scaled", r.scaled)
 		bf_numbers(out, "at_most", r.at_most)
+		for (k, limit, c) in r.ties {
+			out.push_str(f"tie {k} {limit} {c}\n")
+		}
 		bf_numbers(out, "listed", r.listed)
 		bf_numbers(out, "guards", r.guards)
 		bf_list(out, "wholes", r.wholes)
@@ -720,6 +726,9 @@ pub fn bounds_found_of_text(text: String) -> BoundsFound? {
 			r.scaled = bf_numbers_of(words, 1) ?? return null
 		} else if tag == "at_most" {
 			r.at_most = bf_numbers_of(words, 1) ?? return null
+		} else if tag == "tie" {
+			let tie = bf_numbers_in_order(words) ?? return null
+			r.ties.insert(tie)
 		} else if tag == "listed" {
 			r.listed = bf_numbers_of(words, 1) ?? return null
 		} else if tag == "guards" {
@@ -777,6 +786,7 @@ fn bf_returns_empty() -> BoundsReturns {
 		scaled: collections::BTreeSet(),
 		at_most: collections::BTreeSet(),
 		wholes: [],
+		ties: collections::BTreeSet(),
 		fields: [],
 		plain: false,
 		measures: [],
@@ -789,6 +799,17 @@ fn bf_returns_empty() -> BoundsReturns {
 		guards: collections::BTreeSet(),
 		projected: "",
 	}
+}
+
+/// The three numbers of a `tie` line.
+fn bf_numbers_in_order(words: ref Vec[String]) -> (i64, i64, i64)? {
+	if words.len() != 4 {
+		return null
+	}
+	let k = text::parse_i64(words[1]) ?? return null
+	let limit = text::parse_i64(words[2]) ?? return null
+	let c = text::parse_i64(words[3]) ?? return null
+	return (k, limit, c)
 }
 
 /// A bound as a word: the number, or `-` for none.
@@ -1023,6 +1044,11 @@ struct BpFacts {
 	whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
 	whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
 	null_calls: collections::BTreeSet[i64],
+	failure_leaves: collections::BTreeSet[i64],
+	/// The statements a failure nobody wrote leaves at, by their start: a loop
+	/// whose step can fail, a `let` whose value's cleanup can.
+	failing_loops: collections::BTreeSet[i64],
+	failing_lets: collections::BTreeSet[i64],
 	array_lengths: collections::BTreeMap[i64, i64],
 	/// The `comptime` values a walk reads ([`bp_comptimes_read`]).
 	comptimes: collections::BTreeMap[i64, (String, String)],
@@ -1072,6 +1098,13 @@ fn bp_facts(facts: ref CheckFacts, alike: bool) -> BpFacts {
 		whole_parts: facts.whole_parts.clone(),
 		whole_arms: facts.whole_arms.clone(),
 		null_calls: facts.null_calls.clone(),
+		failure_leaves: facts.failure_leaves.clone(),
+		failing_loops: facts.fallible_loops.clone(),
+		failing_lets: facts.settle_lets
+			.iter()
+			.filter(fn((_, fails)) { fails })
+			.map(fn((at, _)) { at })
+			.collect(),
 		array_lengths: facts.array_lengths.clone(),
 		comptimes: bp_comptimes_read(facts.comptime_values),
 		list_indices: facts.list_indices.clone(),
@@ -1167,6 +1200,9 @@ fn bp_context(
 		whole_parts: facts.whole_parts,
 		whole_arms: facts.whole_arms,
 		null_calls: facts.null_calls,
+		failure_leaves: facts.failure_leaves,
+		failing_loops: facts.failing_loops,
+		failing_lets: facts.failing_lets,
 		array_lengths: facts.array_lengths,
 		through_loops: through_loops,
 		kani: kani,
@@ -1177,6 +1213,7 @@ fn bp_context(
 		text_bytes: facts.text_bytes,
 		text_scalars: facts.text_scalars,
 		returns: collections::BTreeMap(),
+		tall: tall_types(program, words),
 		owner: "",
 		questions: [],
 	}

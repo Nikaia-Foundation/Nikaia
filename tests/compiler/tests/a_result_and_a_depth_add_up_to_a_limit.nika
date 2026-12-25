@@ -1,0 +1,48 @@
+// **A result and a depth handed down add up to at most a constant** (ADR-prover-found-facts-v1 D8, #4791):
+// the limit written as a number or as a `comptime`, one function or two that
+// call each other; and a result is at most the argument that counts down, with
+// what the last call hands back beside it.
+
+comptime LIMIT: i64 = 20
+
+fn levels(depth: i64) -> i64 {
+	if depth >= 512 { return 0 }
+	return 1 + levels(depth + 1)
+}
+
+fn asked(xs: ref Vec[i64], at: i64) -> i64 {
+	let d = xs[at]
+	if d < 0 || d > 512 { return 0 }
+	let n = levels(d)
+	assert(n <= 512 - d)
+	return n
+}
+
+fn even(depth: i64) -> i64 {
+	if depth >= LIMIT { return 0 }
+	return 1 + odd(depth + 1)
+}
+
+fn odd(depth: i64) -> i64 {
+	if depth >= LIMIT { return 0 }
+	return 1 + even(depth + 1)
+}
+
+fn down(left: i64) -> i64 {
+	if left <= 0 { return 1 }
+	return 1 + down(left - 1)
+}
+
+fn others(d: i64) -> i64 {
+	if d < 0 || d > LIMIT { return 0 }
+	let a = even(d)
+	assert(a <= LIMIT - d)
+	let b = down(d)
+	assert(b <= d + 1)
+	return a * 100 + b
+}
+
+fn main() throws {
+	println(asked([1, 2, 3], 2))
+	println(others(3))
+}

@@ -126,6 +126,11 @@ pub struct Around {
 	/// a proof walk tells the type of a value a body reads out of a list
 	/// (`rules_typed_loops`).
 	pub rule_types: collections::BTreeMap[String, String],
+	/// **The plain fields of each type**, name and type by the name of the
+	/// type that holds them: `rule_types` read once, so that a walk down
+	/// from a value asks the one type it stands at and not every field of
+	/// the package (`rules_places`).
+	pub rule_fields: collections::BTreeMap[String, Vec[(String, String)]],
 	/// **The rules that hold, by type**, found by the first body that
 	/// needs them and kept for the bodies after it that walk the same
 	/// context (#1581): a round of `bounds_fields` or `bounds_returns`, the
@@ -783,9 +788,15 @@ fn look_statement_here(
 				seen.binding = "other"
 				bind_name(words.resolve(name), seen)
 			},
-			Stmt::For { bindings, .. } => {
+			Stmt::For { bindings, handler, caught, .. } => {
 				seen.binding = "loop counter"
 				bind_all(bindings, words, seen)
+				if handler != null {
+					// As a `catch` names the failure.
+					seen.binding = "pattern binding"
+					bind_name("error", seen)
+					bind_all(caught_names(caught), words, seen)
+				}
 			},
 			else => {},
 		},
@@ -923,9 +934,12 @@ fn look_statement(
 ) {
 	look_statement_here(stmt, look, words, seen)
 	match stmt {
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			look_expr(iter, look, deferred, around, words, seen)
 			look_block(body, look, deferred, around, words, seen)
+			if handler != null {
+				look_block(handler ?? return, look, deferred, around, words, seen)
+			}
 		},
 		Stmt::While { cond, body } => {
 			look_expr(cond, look, deferred, around, words, seen)

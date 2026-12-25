@@ -355,6 +355,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		keep_plans: keep_plans,
 		structs: tables.structs,
 		structs_beside: emit_tables_structs_beside(beside),
+		phantoms: emit_tables_phantoms(units, beside),
 		prelude_taken: emit_tables_prelude_taken(units),
 		template_holes: collections::BTreeMap(),
 		template_errors: collections::BTreeMap(),
@@ -448,6 +449,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	state.sums_written = emit_sums_written(state.sums, units, state.sums_used_here(world))
 	let coalesced = vc_coalesced(state.facts)
 	let mut_viewed = vc_mut_viewed(state.facts)
+	let lent_args = vc_lent_args(state.facts)
 	let ask = VcAsk {
 		names: words,
 		items: items,
@@ -462,6 +464,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		cut_gives: state.facts.cut_gives,
 		positions: state.facts.pos_views,
 		lent_fields: state.facts.lent_fields,
+		lent_args: lent_args,
+		read_ahead: state.facts.read_ahead,
 	}
 	// The give-ups read the state, so they are worked out before it moves.
 	return EmitContractsMade {

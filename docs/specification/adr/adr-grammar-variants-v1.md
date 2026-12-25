@@ -13,8 +13,7 @@ compiler, not the grammar, declares); [ADR-grammar-syntax-v1](adr-grammar-syntax
 (Subject ; Config: an entry takes options by name after `;`);
 [ADR-stream-buffers-v1](adr-stream-buffers-v1.md) (a stream drops what it has parsed, so
 what an error needs of it must be kept as it goes); [ADR-258](adr-258.md) (the
-four weights); Part II 10.8 (`ParseError` carries the rendered message and
-nothing else)
+four weights); Part II 10.8 (what a `ParseError` carries)
 
 ## 1. Question
 
@@ -162,5 +161,3 @@ packages it builds before taking a name.
 
 * Which further build options there will be (a trace build, a check of the
   frames while parsing); each is its own decision against D1-D5.
-* Whether a `ParseError` carries its position as fields rather than only in
-  the message (Part II 10.8 says the message and nothing else).

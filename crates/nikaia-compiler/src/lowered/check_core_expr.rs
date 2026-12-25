@@ -65,10 +65,18 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     state.flow.reached = reaching;
     check_narrow_reads_of_the_maybe(state, expr);
     let said_before = state.flow.unknown_said;
+    let around = state.flow.expression;
+    let failures = state.flow.failures;
+    state.flow.expression = id_of(expr) as i64;
     let walked = match expr {
         Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
         _ => check_core_value_of(state, world, host, expr, span),
     };
+    match expr {
+        Expr::LitInterpolated { .. } => { if state.flow.failures > failures { state.a_failure_leaves(); } },
+        _ => { },
+    }
+    state.flow.expression = around;
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
     let flat = check_core_expr_flat_get(state, world, expr, opened);
@@ -696,7 +704,7 @@ pub(crate) fn check_core_expr_empty_list(state: &CheckState, name: &str) -> i64 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_another_part(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, field: winnow_grammar::Symbol) -> (i64, (String, Span)) {
-    let none = (-1, (String::new(), Span { start: 0, end: 0 }));
+    let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let name: String = match base {
         Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
         _ => return none,
@@ -902,6 +910,7 @@ pub(crate) fn check_core_expr_unary<H: CheckHost>(state: &mut CheckState, world:
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, inner: &Expr, span: &Span) -> Ty {
     let thrown = check_core_expr(state, world, host, inner, span);
+    state.narrowed_reads_given_back(inner);
     state.a_thrown_value_that_is_not_an_error(inner, &thrown, span);
     state.a_thrown_type_with_no_error(world, &thrown, span);
     match thrown {
@@ -1225,6 +1234,7 @@ pub(crate) fn check_core_walk_timed_out(state: &mut CheckState, span: &Span) {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error: &str, message: &str, note: &str, help: &str) {
     let fails: Vec<String> = vec![nikaia_std::block::Text::from(error.to_string())];
+    state.a_failure_leaves();
     if state.flow.guarded.is_some() {
         let held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

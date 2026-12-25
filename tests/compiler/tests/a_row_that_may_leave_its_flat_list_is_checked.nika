@@ -1,0 +1,712 @@
+// What does not keep the rows of a flat list inside it (ADR-369 D4, #4803):
+// each type has one method that may leave a row outside `lits`, so reading a
+// row keeps its check. A rule taken as found here would read outside the list.
+
+// A size past what the row holds.
+struct Long {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Long {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len() + 1)
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A row a `break` leaves short.
+struct Break {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Break {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			if l == 2 {
+				break
+			}
+			self.lits.push(l)
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A row made longer.
+struct Grow {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Grow {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn more(ref mut self, k: i64) {
+		if k >= 0 && k < self.size.len() {
+			self.size[k] += 1
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// The flat list made shorter.
+struct Pop {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Pop {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn cut(ref mut self) {
+		self.lits.pop()
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// Two of the three lists emptied.
+struct ClearTwo {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl ClearTwo {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn clear(ref mut self) {
+		self.lits.clear()
+		self.start.clear()
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A row moved in one branch.
+struct Move {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Move {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn move_to(ref mut self, k: i64, c: bool) {
+		if k >= 0 && k < self.start.len() {
+			if c {
+				self.start[k] = self.lits.len()
+			}
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A start pushed twice.
+struct Shift {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Shift {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		if row.len() == 1 {
+			self.start.push(0)
+		}
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// The rows copied with items left out.
+struct Copy {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Copy {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn gc(ref mut self) {
+		let mut start: Vec[i64] = []
+		let mut size: Vec[i64] = []
+		let mut lits: Vec[i64] = []
+		for k in 0..<self.start.len() {
+			let from = self.start[k]
+			start.push(lits.len())
+			for j in 0..<self.size[k] {
+				if j != 1 {
+					lits.push(self.lits[from + j])
+				}
+			}
+			size.push(self.size[k])
+		}
+		self.start = start
+		self.size = size
+		self.lits = lits
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// The flat list handed to a function that shortens it.
+struct Lend {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Lend {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn lend(ref mut self) {
+		cut_list(self.lits)
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// Each size set in a loop.
+struct Fill {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Fill {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn all(ref mut self) {
+		for k in 0..<self.size.len() {
+			self.size[k] = 5
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A size set in an arm.
+struct Match {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Match {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self, k: i64) {
+		if k < 0 || k >= self.size.len() {
+			return
+		}
+		match k {
+			0 => {
+				self.size[k] = 9
+			},
+			else => {},
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A size set before a `break`.
+struct Stop {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Stop {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		for k in 0..<self.size.len() {
+			self.size[k] = 0
+			if k == 1 {
+				self.size[k] = 9
+				break
+			}
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// Two sizes swapped.
+struct Swap {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Swap {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		if self.size.len() > 1 {
+			self.size.swap(0, 1)
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// Each size changed in place.
+struct Each {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Each {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		for mut x in self.size {
+			x += 3
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A row read before its items are there.
+struct Middle {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Middle {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		self.start.push(self.lits.len())
+		self.size.push(4)
+		let n = self.sum(2)
+		for i in 0..<4 {
+			self.lits.push(n)
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A size kept in a name that changes.
+struct Later {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Later {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		let mut n = 1
+		self.start.push(self.lits.len())
+		self.size.push(n)
+		n = 0
+		if n == 1 {
+			self.lits.push(1)
+		}
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// The flat list set to another.
+struct Whole {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Whole {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		self.lits = [1]
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// The three lists set to three that do not fit.
+struct Three {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Three {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		let start: Vec[i64] = [0]
+		let size: Vec[i64] = [2]
+		let lits: Vec[i64] = [1]
+		self.start = start
+		self.size = size
+		self.lits = lits
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+// A start below zero.
+struct Below {
+	start: Vec[i64],
+	size: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Below {
+	fn add(ref mut self, row: ref Vec[i64]) {
+		self.start.push(self.lits.len())
+		self.size.push(row.len())
+		for l in row {
+			self.lits.push(l)
+		}
+	}
+	fn bad(ref mut self) {
+		self.start.push(-2)
+		self.size.push(1)
+	}
+	fn sum(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		let from = self.start[k]
+		let mut out: i64 = 0
+		for j in 0..<self.size[k] {
+			out = out.saturating_add(self.lits[from + j])
+		}
+		return out
+	}
+}
+
+fn cut_list(mut xs: Vec[i64]) {
+	xs.pop()
+}
+
+fn main() throws {
+	let mut of_long = Long { start: [], size: [], lits: [] }
+	of_long.add([4])
+	println(f"{of_long.sum(5)}")
+	let mut of_break = Break { start: [], size: [], lits: [] }
+	of_break.add([4])
+	println(f"{of_break.sum(5)}")
+	let mut of_grow = Grow { start: [], size: [], lits: [] }
+	of_grow.add([4])
+	println(f"{of_grow.sum(5)}")
+	let mut of_pop = Pop { start: [], size: [], lits: [] }
+	of_pop.add([4])
+	println(f"{of_pop.sum(5)}")
+	let mut of_clear_two = ClearTwo { start: [], size: [], lits: [] }
+	of_clear_two.add([4])
+	println(f"{of_clear_two.sum(5)}")
+	let mut of_move = Move { start: [], size: [], lits: [] }
+	of_move.add([4])
+	println(f"{of_move.sum(5)}")
+	let mut of_shift = Shift { start: [], size: [], lits: [] }
+	of_shift.add([4])
+	println(f"{of_shift.sum(5)}")
+	let mut of_copy = Copy { start: [], size: [], lits: [] }
+	of_copy.add([4])
+	println(f"{of_copy.sum(5)}")
+	let mut of_lend = Lend { start: [], size: [], lits: [] }
+	of_lend.add([4])
+	println(f"{of_lend.sum(5)}")
+	let mut of_fill = Fill { start: [], size: [], lits: [] }
+	of_fill.add([4])
+	println(f"{of_fill.sum(5)}")
+	let mut of_match = Match { start: [], size: [], lits: [] }
+	of_match.add([4])
+	println(f"{of_match.sum(5)}")
+	let mut of_stop = Stop { start: [], size: [], lits: [] }
+	of_stop.add([4])
+	println(f"{of_stop.sum(5)}")
+	let mut of_swap = Swap { start: [], size: [], lits: [] }
+	of_swap.add([4])
+	println(f"{of_swap.sum(5)}")
+	let mut of_each = Each { start: [], size: [], lits: [] }
+	of_each.add([4])
+	println(f"{of_each.sum(5)}")
+	let mut of_middle = Middle { start: [], size: [], lits: [] }
+	of_middle.add([4])
+	println(f"{of_middle.sum(5)}")
+	let mut of_later = Later { start: [], size: [], lits: [] }
+	of_later.add([4])
+	println(f"{of_later.sum(5)}")
+	let mut of_whole = Whole { start: [], size: [], lits: [] }
+	of_whole.add([4])
+	println(f"{of_whole.sum(5)}")
+	let mut of_three = Three { start: [], size: [], lits: [] }
+	of_three.add([4])
+	println(f"{of_three.sum(5)}")
+	let mut of_below = Below { start: [], size: [], lits: [] }
+	of_below.add([4])
+	println(f"{of_below.sum(5)}")
+}

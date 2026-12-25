@@ -721,6 +721,7 @@ impl EmitState {
         if pointer == 0 {
             if changing_code == 3 { } else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { out.push("&mut &mut *"); } else if changing_code == 2 || change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else {
                 let keep = if lend && made_in_the_call(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
+                let either_keep = if !lend && self.a_mixed_choice_of_text(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
                 let slot = if keep != "" { nikaia_std::index::or(self.argument_slot(&walk, &scope.function, flow.statement, callee, i, node), || "".into()) } else { String::from("") };
                 if slot != "" {
                     out.push(&format!("{{ {} = ", slot));
@@ -728,6 +729,9 @@ impl EmitState {
                 } else if lend && keep != "" {
                     if self.facts.lent_text_views.contains(&node) { out.push("&"); }
                     out.push(&format!("({}).put(", keep));
+                    kept_here = true;
+                } else if either_keep != "" {
+                    out.push(&format!("nikaia_std::either_text::put_either({}, ", either_keep));
                     kept_here = true;
                 } else if self.facts.lent_arms.contains(&node) { out.push("&*"); } else if lend && !self.facts.views_handed_on.contains(&node) && !self.emit_stmt_a_kept_name(world, &walk, arg) {
                     if self.facts.unwalked_in_turn.contains(&node) && how == "" && !count {
@@ -745,7 +749,7 @@ impl EmitState {
         if held { out.push("("); }
         if pointer == 3 { out.push("&"); } else if pointer == 4 { out.push("&mut "); }
         if count {
-            out.push("nikaia_std::count::of(");
+            out.push(&if number_arms(arg) { String::from("nikaia_std::count::of::<i64>(") } else { String::from("nikaia_std::count::of(") });
             out.push(&before);
         }
         let mut inside = flow;
@@ -758,7 +762,10 @@ impl EmitState {
             out.push(&format!("|mut __nk_acc, __nk_x| {{ nikaia_std::par::in_place(&mut __nk_acc, {}, ", second));
         }
         let shared = emit_arg_a_shared_read(world, &walk, arg);
+        let ahead = self.facts.read_ahead.contains(&node) && vc_is_a_place(arg);
+        if ahead { out.push("{ "); }
         if shared != "" && (out.buf.as_bytes().len() as i64) == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(&node) { out.push(&emit_pending_read_caught(&shared, inside.breaks_to)); } else if future { self.emit_arg_future(world, walk, out, host, arg, i, depth, &inside, scope)?; } else { self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)?; }
+        if ahead { out.push(" }"); }
         if in_place > 0 { out.push("); __nk_acc }"); }
         if pointer == 1 { out.push(".as_ptr()"); } else if pointer == 2 { out.push(".as_mut_ptr()"); }
         if pointer == 6 { out.push(&if change { String::from(".lent_mut()") } else { String::from(".lent()") }); }

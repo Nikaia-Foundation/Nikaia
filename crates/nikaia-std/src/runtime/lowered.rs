@@ -288,6 +288,17 @@ mod node_ids_lowered {
 pub use node_ids_lowered::*;
 
 #[allow(unsafe_code)]
+mod parse_error_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/parse_error.rs");
+}
+#[allow(unused_imports)]
+pub use parse_error_lowered::*;
+
+#[allow(unsafe_code)]
 mod paths_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -520,6 +531,10 @@ pub mod node_ids {
     #[allow(unused_imports)]
     pub use super::{node_next, node_within};
 }
+pub mod parse_error {
+    #[allow(unused_imports)]
+    pub use super::{EngineFailure, Expected, ParseError, parse_failed};
+}
 pub mod paths {
     #[allow(unused_imports)]
     pub use super::{is_component, is_below, root_join, root_path, root_confined, tree_size};
@@ -634,4 +649,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "38bfef1e7883906b8f3827a3a5caba2e8a9d90e143d9dc1b1515627d005762bc";
+pub const LOWERED_DIGEST: &str = "8072ce2332c8a4800e29f481d93ef1fe6675264c4ba58bd6208325b5a9f8deb1";

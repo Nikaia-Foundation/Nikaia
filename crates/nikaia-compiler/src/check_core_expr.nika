@@ -114,10 +114,22 @@ fn check_core_expr[H: CheckHost](
 	state.flow.reached = reaching
 	check_narrow_reads_of_the_maybe(state, expr)
 	let said_before = state.flow.unknown_said
+	let around = state.flow.expression
+	let failures = state.flow.failures
+	state.flow.expression = id_of(expr) as i64
 	let walked = match expr {
 		Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
 		else => check_core_value_of(state, world, host, expr, span),
 	}
+	// **What fails in a hole of a text fails the text**: the walks over a body
+	// see the literal, not the holes' own nodes.
+	match expr {
+		Expr::LitInterpolated { .. } => if state.flow.failures > failures {
+			state.a_failure_leaves()
+		},
+		else => {},
+	}
+	state.flow.expression = around
 	let said_inside = state.flow.unknown_said > said_before
 	let opened = check_core_expr_open_receiver(state, expr, walked)
 	let flat = check_core_expr_flat_get(state, world, expr, opened)
@@ -1485,6 +1497,9 @@ fn check_core_expr_throw[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let thrown = check_core_expr(state, world, host, inner, span)
+	// **A proved error is thrown whole** (ADR-382, #4749), as `return` hands
+	// one back: `if failed != null { throw failed }`.
+	state.narrowed_reads_given_back(inner)
 	state.a_thrown_value_that_is_not_an_error(inner, thrown, span)
 	state.a_thrown_type_with_no_error(world, thrown, span)
 	// **The type it raises, for the error sets** (Part I 7.1, #3478): a
@@ -2164,6 +2179,7 @@ fn check_core_async_fails(
 	help: String,
 ) sync {
 	let fails: Vec[String] = [error.clone()]
+	state.a_failure_leaves()
 	if state.flow.guarded != null {
 		let held: CheckGuarded? = state.flow.guarded?.clone()
 		let mut guarded = held ?? CheckGuarded::nothing()

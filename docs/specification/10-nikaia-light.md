@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1811 (Draft)
-**Date:** 2026-12-24
+**Version:** 0.0.1819 (Draft)
+**Date:** 2026-12-25
 
 ---
 
@@ -1675,6 +1675,9 @@ replaces a `null` element.
 **`?.` takes nothing.** It reaches through a view of its receiver, so `user` is
 usable on the line after `user?.name`. What comes out is a copy where the
 member copies and a view of the receiver otherwise, as a field read is (6.6).
+A method that changes its receiver changes it in place, and the receiver is
+declared `mut` as for `.`: `v?.push("x")` pushes into the list `v` holds, and
+where `v` is absent nothing runs, the arguments included.
 A receiver that is a call's result is a temporary: a field reached through it
 is taken out of it, and a method that hands back a view of it keeps it, to the
 end of the block, in a binding the compiler writes on the line before. Where
@@ -3331,7 +3334,10 @@ A parameter the function changes in place says `mut` in the declaration,
 `fn fill(mut out: Vec[i64])` (D3); the call, `fill(xs)`, shows nothing, as
 `xs.push(1)` shows nothing. A parameter the body changes without `mut` is
 refused with `NK1138`. A `mut` parameter handed to another `mut` parameter is
-passed straight on. A `mut` parameter given away whole is `NK1131`: it stays
+passed straight on. While it is lent, no other argument of the call is a view
+into it (`NK2305`): `rename(c.name, c)` hands a copy, `c.name.clone()`, where
+`count(c.total, c)` needs none, since a value that copies by itself is read
+before the call. A `mut` parameter given away whole is `NK1131`: it stays
 the caller's, so the way out is `.clone()` or taking it `keep`. A callee that
 wants a changeable copy writes `let mut v = x` inside. **A `mut` parameter may
 receive views of another lent parameter**, `out.push(Event { value: n })`, as a

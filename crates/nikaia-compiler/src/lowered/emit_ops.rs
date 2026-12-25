@@ -84,6 +84,23 @@ pub(crate) fn block_jumps_at_the_end(block: &Block) -> bool {
     }
 }
 
+pub(crate) fn jumps_within(expr: &Expr) -> bool {
+    for inner in visited_in_expr(expr) { if jumps(inner) { return true; } }
+    for own in check_visit_expr_blocks(expr) {
+        for block in check_visit_blocks_within(own) {
+            for stmt in block.stmts.iter() {
+                match &stmt.node {
+                    Stmt::Return(_) => { return true; },
+                    Stmt::Break => { return true; },
+                    Stmt::Continue => { return true; },
+                    _ => { },
+                }
+            }
+        }
+    }
+    false
+}
+
 pub(crate) fn never_a_value(expr: &Expr) -> bool {
     match expr {
         Expr::Match { arms, .. } => {
@@ -141,6 +158,26 @@ pub(crate) fn only_literals(index: &Expr) -> bool {
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); only_literals(expr) },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); only_literals(lhs) && only_literals(rhs) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); only_literals(start) && only_literals(end) },
+        _ => false,
+    }
+}
+
+pub(crate) fn number_arms(expr: &Expr) -> bool {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => match else_branch {
+            None => false,
+            Some(other) => number_tail(then_branch) && number_tail(other),
+        },
+        Expr::Match { arms, .. } => !arms.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { number_arms(&arm.body) || only_literals(&arm.body) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Block(block, _) => number_tail(block),
+        _ => false,
+    }
+}
+
+pub(crate) fn number_tail(block: &Block) -> bool {
+    let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match &last.node {
+        Stmt::Expr(end) => number_arms(end) || only_literals(end),
         _ => false,
     }
 }

@@ -4,7 +4,9 @@
 // SAT core's input format and the run over it.
 //
 // * `p cnf VARS CLAUSES` heads the file; `c` lines are comments; a clause
-//   is its literals (`3`, `-7`) ended by `0`, and may span lines.
+//   is its literals (`3`, `-7`) ended by `0`, and may span lines. A `%`
+//   line ends the file, as SATLIB's files do: the lone `0` after it is no
+//   empty clause.
 // * An `x` line is one XOR constraint, the dialect CryptoMiniSat reads:
 //   `x1 -2 3 0` (or `x 1 -2 3 0`) says the XOR of the literals is true,
 //   so `x1 2 0` is `x1 ≠ x2` and `x-1 2 0` is `x1 = x2`. It stays an XOR
@@ -38,7 +40,10 @@ pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
 	for raw in source.lines() {
 		line_no += 1
 		let line = raw.replace("\t", " ").trim().clone()
-		if line.is_empty() || line.starts_with("c") || line.starts_with("%") {
+		if line.starts_with("%") {
+			break
+		}
+		if line.is_empty() || line.starts_with("c") {
 			continue
 		}
 		if line.starts_with("p") {
@@ -160,13 +165,34 @@ pub fn sv_dimacs_line_limited(
 	steps: i64,
 	stats: bool,
 ) -> String sync {
-	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, stats)
+	return sv_dimacs_line_set(
+		source,
+		budget,
+		max_rows,
+		gather,
+		concat,
+		steps,
+		true,
+		0,
+		0,
+		1,
+		SV_DIMACS_KEEP,
+		stats,
+	)
 }
+
+/// How many numbers of the proof log a DIMACS run gathers before it checks
+/// and drops them: 4 MB, a power of two so that the list never grows past
+/// it by doubling. A log that stays below it is checked at the end, and a
+/// satisfiable file that small pays for no check.
+pub comptime SV_DIMACS_KEEP: i64 = 1048576
 
 /// `sv_dimacs_line_limited` with learned-clause minimization on or off
 /// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
 /// #4448) and products of clauses replaced by fresh atoms within `bva`
-/// work (`0`: none, #4447).
+/// work (`0`: none, #4447) and variables eliminated between restarts
+/// (`elim`, `0`: none, #4435) and the proof log checked and dropped each time
+/// it holds `keep` numbers (`0`: kept whole and checked at the end, #4453).
 pub fn sv_dimacs_line_set(
 	source: String,
 	budget: i64,
@@ -177,6 +203,8 @@ pub fn sv_dimacs_line_set(
 	minimize: bool,
 	sym: i64,
 	bva: i64,
+	elim: i64,
+	keep: i64,
 	stats: bool,
 ) -> String sync {
 	let query = match sv_dimacs_read(source) {
@@ -187,15 +215,23 @@ pub fn sv_dimacs_line_set(
 		?? return "unknown (overflow)"
 	s.book.log.limit = steps
 	s.minimize = minimize
+	s.inproc.elim = elim
+	// Moved into the log, not copied: a big file's clauses are held once.
+	let mut whole: SvQuery? = null
+	if keep > 0 {
+		s.book.log.stream_to(query, keep)
+	} else {
+		whole = query
+	}
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
-			if sv_dimacs_model_holds(query, s) { "sat" } else {
+			if sv_dimacs_model_holds(whole, s) { "sat" } else {
 				"wrong (the model breaks a clause or an XOR)"
 			}
 		},
 		SvSatAnswer::Unsat => {
-			let v = sv_check(query, s.book.log.steps)
+			let v = sv_dimacs_verdict(whole, s)
 			if v.ok { "unsat" } else { f"wrong (the log is rejected at step {v.step}: {v.reason})" }
 		},
 		SvSatAnswer::Unknown => if s.book.log.over() { "unknown (steps)" } else { "unknown" },
@@ -204,13 +240,21 @@ pub fn sv_dimacs_line_set(
 		let a = s.stats
 		let g = s.gauss.stats
 		out = out
-			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}"
+			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, mode switches {a.mode_switches}, stable restarts {a.stable_restarts}, rephases {a.rephases}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.count()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}, shrinkable literals {a.shrinkable}, shrunken literals {a.shrunk}"
 		if a.breaks > 0 {
 			out = out + f"; symmetry breaks {a.breaks}"
 		}
 		if a.defined > 0 {
 			out = out
 				+ f"; bva definitions {a.defined}, clauses replaced {a.replaced}, clauses added {a.added}"
+		}
+		if s.inproc.rounds > 0 {
+			out = out
+				+ f"; inprocessing rounds {s.inproc.rounds}, satisfied clauses dropped {s.inproc.satisfied}"
+		}
+		if s.inproc.eliminated > 0 {
+			out = out
+				+ f"; variables eliminated {s.inproc.eliminated}, clauses removed {s.inproc.removed}, resolvents {s.inproc.resolvents}"
 		}
 		if g.switched_off > 0 {
 			out = out
@@ -236,8 +280,22 @@ pub fn sv_dimacs_check(source: String, log: String) -> String sync {
 	return f"rejected at step {v.step}: {v.reason}"
 }
 
-/// Whether the model of `s` holds every clause and XOR of `query`.
-fn sv_dimacs_model_holds(query: ref SvQuery, s: ref SvSat) -> bool {
+/// The checker's verdict on the log of `s`: the stream's, or that on the
+/// whole log against the query `whole`.
+fn sv_dimacs_verdict(whole: ref SvQuery?, mut s: SvSat) -> SvVerdict sync {
+	let streamed = s.book.log.stream_done()
+	if streamed != null {
+		return streamed
+	}
+	let query = whole
+		?? return SvVerdict { ok: false, step: -1, reason: "no query to check against" }
+	return sv_check(query, s.book.log.steps)
+}
+
+/// Whether the model of `s` holds every clause and XOR of the query, which
+/// is `whole` or lies in the stream of its log.
+fn sv_dimacs_model_holds(whole: ref SvQuery?, s: ref SvSat) -> bool {
+	let query = whole ?? s.book.log.stream?.query ?? return false
 	for clause in query.clauses {
 		let mut ok = false
 		for l in clause {

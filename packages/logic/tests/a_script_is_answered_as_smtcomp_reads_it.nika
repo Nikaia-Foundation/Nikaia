@@ -1,0 +1,15 @@
+// SMT-COMP's Single Query Track reads `sat`, `unsat` or `unknown`
+// (`sv_smtcomp_answer`), from a script as its scrambler writes it.
+use logic
+
+fn script(logic_name: String, body: String) -> String {
+    return f"(set-option :print-success false)\n(set-logic {logic_name})\n{body}\n(check-sat)\n(exit)\n"
+}
+
+fn main() throws {
+    println(logic::sv_smtcomp_answer(script("QF_LIA", "(declare-fun x () Int)\n(assert (and (< 0 x) (< x 2)))")))
+    println(logic::sv_smtcomp_answer(script("QF_LIA", "(declare-fun x () Int)\n(assert (and (< 0 x) (< x 1)))")))
+    println(logic::sv_smtcomp_answer(script("QF_LRA", "(declare-fun x () Real)\n(assert (and (< 0.0 x) (< x 1.0)))")))
+    println(logic::sv_smtcomp_answer(script("QF_BV", "(declare-fun x () (_ BitVec 8))\n(assert (bvult x x))")))
+    println(logic::sv_smtcomp_answer(script("LIA", "(assert (forall ((x Int)) (< x 0)))")))
+}

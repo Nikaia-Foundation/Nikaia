@@ -1,0 +1,93 @@
+// Known defect: `fn end(failed: Bad) throws { throw failed }`, a parameter thrown whole, is NK1343 (#5043)
+// A thrown value leaves the call with the error, so the parameter it was is
+// kept (ADR-views-v5 D2): alone, through a `let`, out of an option, by a
+// branch, as a part, and where the function's result is a view.
+
+struct Bad {
+	n: i64
+}
+
+impl Error for Bad {
+	fn message(self) -> String {
+		return f"bad {self.n}"
+	}
+}
+
+struct Named {
+	name: String
+}
+
+impl Error for Named {
+	fn message(self) -> String {
+		return f"named {self.name}"
+	}
+}
+
+struct Held {
+	inner: Named
+}
+
+fn named(n: i64) -> Named {
+	let mut name = String()
+	name.push_str(f"n{n}")
+	return Named { name: name }
+}
+
+fn copied(keep failed: Bad) throws {
+	throw failed
+}
+
+fn whole(keep failed: Named) throws {
+	throw failed
+}
+
+fn through_a_let(keep failed: Named, go: bool) -> i64 throws {
+	let e = failed
+	if go {
+		throw e
+	}
+	return 1
+}
+
+fn out_of_an_option(keep failed: Named?) -> i64 throws {
+	let e = failed ?? return 3
+	throw e
+}
+
+fn by_a_branch(keep a: Named, keep b: Named, first: bool) throws {
+	throw if first { a } else { b }
+}
+
+fn a_part(keep held: Held) throws {
+	throw held.inner
+}
+
+fn beside_a_view(held: Named, keep failed: Named, go: bool) -> String throws {
+	if go {
+		throw failed
+	}
+	return held.name.trim()
+}
+
+fn main() throws {
+	copied(Bad { n: 2 }) catch { println(f"{error}") }
+	whole(named(3)) catch { println(f"{error}") }
+	let let_out = through_a_let(named(4), true) catch {
+		println(f"{error}")
+		0
+	}
+	let option_out = out_of_an_option(named(5)) catch {
+		println(f"{error}")
+		0
+	}
+	println(f"{let_out} {option_out} {out_of_an_option(null)}")
+	by_a_branch(named(6), named(7), false) catch { println(f"{error}") }
+	a_part(Held { inner: named(8) }) catch { println(f"{error}") }
+	let held = named(9)
+	println(beside_a_view(held, named(1), false))
+	println(beside_a_view(held, named(10), true) catch {
+		println(f"{error}")
+		"caught"
+	})
+	println(held.name)
+}

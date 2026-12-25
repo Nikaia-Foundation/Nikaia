@@ -21,7 +21,7 @@ pub(crate) fn changing_fields(program: &Program, words: &winnow_grammar::Interne
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, ledgers: &[&Ledger], std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>, opened: bool, words: &winnow_grammar::InternerContext) -> Around {
-    let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_params: bm_changing_params(ledgers), changing_receivers: collections::BTreeSet::new(), lands: bm_lands(ledgers), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false };
+    let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_params: bm_changing_params(ledgers), changing_receivers: collections::BTreeSet::new(), lands: bm_lands(ledgers), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), rule_fields: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false };
     for (name, params) in changing_fields(program, words) {
         around.changing_methods.insert(nikaia_std::block::Text::from(name.to_string()));
         changing_params_join(&mut around.changing_params, nikaia_std::block::Text::from(name.to_string()), &params.copy_owned());
@@ -75,6 +75,7 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
     let rules = rules_candidates(program, beside, &context, opened, words);
     context.around.rules = rules.0;
     context.around.rules_unread = rules.1;
+    context.around.rule_fields = rules_plain_fields(&rules.2);
     context.around.rule_types = rules.2;
     context.around.rules_open = rules.3;
     let met = derived_met(program, beside, words);
@@ -85,7 +86,7 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
     context.around
 }
 
-pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), handed: None, char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), simd_lanes: collections::BTreeMap::new(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), null_calls: collections::BTreeSet::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, kani: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] } }
+pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), handed: None, char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), simd_lanes: collections::BTreeMap::new(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), conversions: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), whole_arms: collections::BTreeMap::new(), null_calls: collections::BTreeSet::new(), failure_leaves: collections::BTreeSet::new(), failing_loops: collections::BTreeSet::new(), failing_lets: collections::BTreeSet::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, kani: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), tall: no_tall_types(), owner: String::from(""), questions: vec![] } }
 
 pub(crate) fn frames_round(program: &Program, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, BoundsChanged> {
     let mut out: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
@@ -337,6 +338,7 @@ pub(crate) struct FieldsScan {
     pub(crate) typed: collections::BTreeMap<String, String>,
     pub(crate) calls: collections::BTreeMap<String, String>,
     pub(crate) items: collections::BTreeMap<String, String>,
+    pub(crate) each: String,
     pub(crate) field_types: collections::BTreeMap<String, String>,
     pub(crate) deep: collections::BTreeSet<String>,
     pub(crate) deep_handed: collections::BTreeSet<String>,
@@ -492,7 +494,7 @@ pub(crate) fn bounds_deep_changed(program: &Program, around: &Around, words: &wi
     out
 }
 
-pub(crate) fn fields_recording(program: &Program, words: &winnow_grammar::InternerContext) -> FieldsScan { FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), deep: collections::BTreeSet::new(), deep_handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: fields_types(program, words), tests: false } }
+pub(crate) fn fields_recording(program: &Program, words: &winnow_grammar::InternerContext) -> FieldsScan { FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), deep: collections::BTreeSet::new(), deep_handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), each: String::from(""), field_types: fields_types(program, words), tests: false } }
 
 pub(crate) fn bounds_tests_changed(program: &Program, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut scan = fields_recording(program, words);
@@ -515,14 +517,43 @@ pub(crate) fn bounds_tests_changed(program: &Program, around: &Around, words: &w
 }
 
 pub(crate) fn fields_plain(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
-    if !ty.generics.is_empty() || ty.is_nullable || ty.is_tuple { return String::from(""); }
+    if !ty.generics.is_empty() || ty.is_tuple { return String::from(""); }
     rules_last_name(words.resolve(ty.name))
 }
 
 pub(crate) fn fields_item_type(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
     let list = rules_last_name(words.resolve(ty.name));
-    if ty.generics.len() != 1 || ty.is_nullable || ty.is_tuple || list != "Vec" && list != "List" { return String::from(""); }
+    if ty.generics.len() != 1 || ty.is_tuple || unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.is_nullable || list != "Vec" && list != "List" { return String::from(""); }
     fields_plain(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, words)
+}
+
+pub(crate) fn fields_value_type(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
+    if ty.generics.len() != 2 || ty.is_tuple || !rules_last_name(words.resolve(ty.name)).ends_with("Map") { return String::from(""); }
+    fields_plain(unsafe { nikaia_std::proven::read(&ty.generics, (1) as usize) }, words)
+}
+
+pub(crate) fn fields_parameters(generics: &[GenericParam], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for g in generics.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(g.name).to_string())); }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn fields_handed_back(called: &str, ty: &Type, unknown: &collections::BTreeSet<String>, out: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) {
+    let plain = fields_plain(ty, words);
+    if !plain.is_empty() && !unknown.contains(nikaia_std::index::as_text(&plain)) { out.insert(nikaia_std::block::Text::from(called.to_string()), plain); }
+    if ty.is_tuple {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+            let of = fields_plain(part, words);
+            if !of.is_empty() && !unknown.contains(nikaia_std::index::as_text(&of)) { out.insert(fields_part(called, at), of); }
+        } } } }
+    }
+}
+
+pub(crate) fn fields_part(called: &str, at: i64) -> String {
+    let bare = called.strip_suffix("()");
+    if bare.is_none() { format!("{}#{}", called, at) } else { format!("{}#{}()", nikaia_std::index::or(bare, || ""), at) }
 }
 
 pub(crate) fn fields_types(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
@@ -531,18 +562,21 @@ pub(crate) fn fields_types(program: &Program, words: &winnow_grammar::InternerCo
         match &item.node {
             Item::Struct { name, generics, fields, .. } => {
                 let name = *name;
-                if !generics.is_empty() { continue; }
+                let unknown = fields_parameters(generics, words);
                 let owner = rules_last_name(words.resolve(name));
                 for field in fields.iter() {
                     let f = words.resolve(field.name);
                     let plain = fields_plain(&field.ty, words);
-                    if !plain.is_empty() { out.insert(format!("{}.{}", owner, f), plain); }
+                    if !plain.is_empty() && !unknown.contains(nikaia_std::index::as_text(&plain)) { out.insert(format!("{}.{}", owner, f), plain); }
                     let inner = fields_item_type(&field.ty, words);
-                    if !inner.is_empty() { out.insert(format!("{}.{}[]", owner, f), inner); }
+                    if !inner.is_empty() && !unknown.contains(nikaia_std::index::as_text(&inner)) { out.insert(format!("{}.{}[]", owner, f), inner); }
+                    let value = fields_value_type(&field.ty, words);
+                    if !value.is_empty() && !unknown.contains(nikaia_std::index::as_text(&value)) { out.insert(format!("{}.{}{{}}", owner, f), value); }
                 }
             },
-            Item::Impl { target, methods, .. } => {
-                if !target.generics.is_empty() { continue; }
+            Item::Impl { target, bounds, methods, .. } => {
+                let mut unknown = fields_parameters(bounds, words);
+                for g in target.generics.iter() { unknown.insert(rules_last_name(words.resolve(g.name))); }
                 let owner = rules_last_name(words.resolve(target.name));
                 for method in methods.iter() {
                     match &method.node {
@@ -550,8 +584,10 @@ pub(crate) fn fields_types(program: &Program, words: &winnow_grammar::InternerCo
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let plain = fields_plain(ty, words);
-                            if receiver.is_some() && generics.is_empty() && !plain.is_empty() { out.insert(format!("{}.{}()", owner, words.resolve(named)), plain); }
+                            if receiver.is_some() && generics.is_empty() {
+                                let called = format!("{}.{}()", owner, words.resolve(named));
+                                fields_handed_back(&called, ty, &unknown, &mut out, words);
+                            }
                         },
                         _ => { },
                     }
@@ -584,10 +620,36 @@ pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContex
                 None => None,
             }, || path.into());
         },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return fields_items_of(base, words, scan) },
-        Expr::MethodCall { receiver, method, args, .. } => {
+        Expr::SafeField { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let of = fields_type_of(base, words, scan);
+            if of.is_empty() { return String::from(""); }
+            let path = format!("{}.{}", of, words.resolve(name));
+            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&path)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || path.into());
+        },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            return match index {
+                Expr::Range { .. } => String::from(""),
+                _ => fields_element_type(base, words, scan),
+            };
+        },
+        Expr::SafeMethod { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if words.resolve(method) == "clone" && args.is_empty() { return fields_type_of(receiver, words, scan); }
+            return String::from("");
+        },
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let m = words.resolve(method);
+            if m == "clone" && args.is_empty() { return fields_type_of(receiver, words, scan); }
+            if fields_hands_out(m) {
+                let each = fields_element_type(receiver, words, scan);
+                if !each.is_empty() && !each.ends_with("[]") { return each; }
+            }
             let of = fields_type_of(receiver, words, scan);
             if of.is_empty() { return String::from(""); }
             let path = format!("{}.{}()", of, words.resolve(method));
@@ -596,18 +658,104 @@ pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContex
                 None => None,
             }, || path.into());
         },
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            match func {
+                Expr::Variable(f, _) => { let f = *f; return format!("{}()", words.resolve(f)) },
+                _ => return String::from(""),
+            }
+        },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return fields_type_of(value, words, scan) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return fields_type_of(inner, words, scan) },
+        Expr::TryCatch { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return fields_type_of(inner, words, scan) },
         Expr::If { then_branch, else_branch, .. } => {
             let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
             let mut ends = block_tail(then_branch);
             ends.extend(block_tail(other));
-            if ends.len() != 2 { return String::from(""); }
+            if ends.len() != 2 || then_branch.stmts.len() != 1 || other.stmts.len() != 1 { return String::from(""); }
             let of = fields_type_of(*unsafe { nikaia_std::proven::read(&ends, (0) as usize) }, words, scan);
             if of.is_empty() || fields_type_of(*unsafe { nikaia_std::proven::read(&ends, (1) as usize) }, words, scan) != of { return String::from(""); }
+            return of;
+        },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            let mut of: String = String::from("");
+            for arm in arms.iter() {
+                if fields_arm_leaves(&arm.body) { continue; }
+                let ends = fields_arm_ends(&arm.body);
+                if ends.len() != 1 { return String::from(""); }
+                let end = *unsafe { nikaia_std::proven::read(&ends, (0) as usize) }; ::core::mem::drop(ends);
+                if bounding_leaves(end) || fields_is_null(end) { continue; }
+                let ty = if fields_whole_name(&arm.pattern, end, words) { fields_type_of(value, words, scan) } else if fields_binds(&arm.pattern, words) { String::from("") } else { fields_type_of(end, words, scan) };
+                if ty.is_empty() || !of.is_empty() && ty != of { return String::from(""); }
+                of = ty;
+            }
             return of;
         },
         _ => return String::from(""),
     }
 }
+
+pub(crate) fn fields_arm_leaves(body: &Expr) -> bool {
+    match body {
+        Expr::Block(block, _) => check_texts_ends_in_a_jump(block),
+        _ => false,
+    }
+}
+
+pub(crate) fn fields_arm_ends(body: &Expr) -> Vec<&Expr> {
+    match body {
+        Expr::Block(block, _) => if block.stmts.len() == 1 { block_tail(block) } else { vec![] },
+        _ => vec![body],
+    }
+}
+
+pub(crate) fn fields_is_null(expr: &Expr) -> bool { matches!(expr, Expr::LitNull(_)) }
+
+pub(crate) fn fields_binds(pattern: &MatchPattern, words: &winnow_grammar::InternerContext) -> bool {
+    let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_a_pattern_binds(pattern, words, &mut bound);
+    !bound.is_empty()
+}
+
+pub(crate) fn fields_pattern_name(pattern: &MatchPattern, words: &winnow_grammar::InternerContext) -> String {
+    match pattern {
+        MatchPattern::Path(segments) => { if segments.len() == 1 && !names_a_type(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })) { return nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()); } },
+        _ => { },
+    }
+    String::from("")
+}
+
+pub(crate) fn fields_whole_name(pattern: &MatchPattern, end: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    let named = fields_pattern_name(pattern, words);
+    match end {
+        Expr::Variable(v, _) => { let v = *v; words.resolve(v) == named },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; words.resolve(method) == "clone" && fields_whole_name(pattern, receiver, words) },
+        _ => false,
+    }
+}
+
+pub(crate) fn fields_hands_out(m: &str) -> bool { m == "first" || m == "last" || m == "pop" || m == "get" || m == "remove" }
+
+pub(crate) fn fields_element_type(expr: &Expr, words: &winnow_grammar::InternerContext, scan: &FieldsScan) -> String {
+    match expr {
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let of = fields_type_of(base, words, scan);
+            let value = scan.field_types.get(nikaia_std::index::as_text(&(format!("{}.{}{{}}", of, words.resolve(name)))));
+            if value.is_some() {
+                return nikaia_std::index::or(match value {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }, || "".into());
+            }
+        },
+        _ => { },
+    }
+    fields_items_of(expr, words, scan)
+}
+
+pub(crate) fn fields_same_items(m: &str) -> bool { m == "clone" || m == "iter" || m == "filter" || m == "rev" || m == "skip" || m == "take" || m == "cloned" || m == "collect" }
 
 pub(crate) fn fields_items_of(expr: &Expr, words: &winnow_grammar::InternerContext, scan: &FieldsScan) -> String {
     match expr {
@@ -625,12 +773,20 @@ pub(crate) fn fields_items_of(expr: &Expr, words: &winnow_grammar::InternerConte
                 None => None,
             }, || path.into());
         },
-        Expr::MethodCall { receiver, method, args, .. } => {
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            return match index {
+                Expr::Range { .. } => fields_items_of(base, words, scan),
+                _ => String::from(""),
+            };
+        },
+        Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let m = words.resolve(method);
-            if (m == "clone" || m == "iter") && args.is_empty() { return fields_items_of(receiver, words, scan); }
+            if fields_same_items(words.resolve(method)) { return fields_items_of(receiver, words, scan); }
             return String::from("");
         },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return fields_items_of(value, words, scan) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return fields_items_of(inner, words, scan) },
         _ => return String::from(""),
     }
 }
@@ -643,8 +799,8 @@ pub(crate) fn fields_returns(program: &Program, words: &winnow_grammar::Interner
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let plain = fields_plain(ty, words);
-                if generics.is_empty() && !plain.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()), plain); }
+                let unknown = fields_parameters(generics, words);
+                fields_handed_back(words.resolve(named), ty, &unknown, &mut out, words);
             },
             _ => { },
         }
@@ -693,7 +849,7 @@ pub(crate) fn fields_let(name: &str, ty: Option<&Type>, value: &Expr, words: &wi
 }
 
 pub(crate) fn fields_seen(program: &Program, beside: &[&BoundsBeside], around: &Around, words: &winnow_grammar::InternerContext) -> FieldsSeen {
-    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: true, recording: false, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), deep: collections::BTreeSet::new(), deep_handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), tests: false };
+    let mut scan = FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: true, recording: false, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), deep: collections::BTreeSet::new(), deep_handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), each: String::from(""), field_types: collections::BTreeMap::new(), tests: false };
     let mut reached: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut a_program = fields_declared(program, words, true, &mut scan, &mut reached);
     for other in beside.iter() {
@@ -941,7 +1097,66 @@ pub(crate) fn fields_lose(name: &str, scan: &mut FieldsScan) {
     if nikaia_std::index::or(scan.live.get(nikaia_std::index::as_text(&name)), || false) { scan.live.insert(nikaia_std::block::Text::from(name.to_string()), false); }
 }
 
-pub(crate) fn fields_block(block: &Block, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) { for stmt in block.stmts.iter() { fields_stmt(&stmt.node, words, scan); } }
+pub(crate) fn fields_block(block: &Block, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
+    let mut again: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names, .. } => {
+                for n in names.iter() {
+                    let n = *n;
+                    again.insert(nikaia_std::block::Text::from(words.resolve(n).to_string()));
+                }
+            },
+            _ => { },
+        }
+    }
+    let was = fields_hidden(&again, &scan);
+    for stmt in block.stmts.iter() { fields_stmt(&stmt.node, words, scan); }
+    fields_shown(&again, &was, scan);
+}
+
+pub(crate) fn fields_hidden(names: &collections::BTreeSet<String>, scan: &FieldsScan) -> Vec<(String, String, String)> {
+    let mut out: Vec<(String, String, String)> = vec![];
+    out.reserve(names.iter().size_hint().0); for name in names.iter() {
+        out.push((nikaia_std::index::or(match scan.typed.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()), nikaia_std::index::or(match scan.calls.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()), nikaia_std::index::or(match scan.items.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into())));
+    }
+    out
+}
+
+pub(crate) fn fields_shown(names: &collections::BTreeSet<String>, was: &[(String, String, String)], scan: &mut FieldsScan) {
+    fields_forget(names, scan);
+    let mut at: i64 = 0;
+    for name in names.iter() {
+        if ((at) as usize) < was.len() {
+            let (ty, call, item) = (*unsafe { nikaia_std::proven::read(&was, (at) as usize) }).clone();
+            if !ty.is_empty() { scan.typed.insert(nikaia_std::block::Text::from(name.to_string()), ty); }
+            if !call.is_empty() { scan.calls.insert(nikaia_std::block::Text::from(name.to_string()), call); }
+            if !item.is_empty() { scan.items.insert(nikaia_std::block::Text::from(name.to_string()), item); }
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
+pub(crate) fn fields_asks_each(m: &str) -> bool { m == "map" || m == "filter" || m == "any" || m == "all" || m == "retain" || m == "position" || m == "sort_by_key" }
+
+pub(crate) fn fields_is_closure(expr: &Expr) -> bool { matches!(expr, Expr::Closure { .. }) }
+
+pub(crate) fn fields_forget(names: &collections::BTreeSet<String>, scan: &mut FieldsScan) {
+    for name in names.iter() {
+        scan.typed.remove(nikaia_std::index::as_text(&name));
+        scan.calls.remove(nikaia_std::index::as_text(&name));
+        scan.items.remove(nikaia_std::index::as_text(&name));
+    }
+}
 
 #[inline(always)]
 pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
@@ -954,7 +1169,15 @@ pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
                 scan.calls.remove(nikaia_std::index::as_text(&(words.resolve(n))));
                 scan.items.remove(nikaia_std::index::as_text(&(words.resolve(n))));
             }
-            if names.len() == 1 { fields_let(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), (ty).as_ref(), value, words, scan); }
+            if names.len() == 1 { fields_let(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), (ty).as_ref(), value, words, scan); } else {
+                let whole = fields_type_of(value, words, &scan);
+                if whole.ends_with("()") {
+                    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, n) = __nikaia_item; 
+                        scan.typed.insert(nikaia_std::block::Text::from(words.resolve(*n).to_string()), fields_part(&whole, at));
+                    } } } }
+                }
+            }
         },
         Stmt::Comptime { value, .. } => { fields_expr(value, words, scan); },
         Stmt::Assign { target, op, value } => {
@@ -986,7 +1209,7 @@ pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
                 _ => { fields_expr(target, words, scan); },
             }
         },
-        Stmt::For { bindings, iter, body, mutable, mut_names, .. } => {
+        Stmt::For { bindings, iter, body, handler, mutable, mut_names, .. } => {
             let mutable = *mutable;
             let writes = mutable || mut_names.contains(&true);
             if writes {
@@ -1018,11 +1241,22 @@ pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
                 scan.items.remove(nikaia_std::index::as_text(&(words.resolve(n))));
             }
             if bindings.len() == 1 && !inner.is_empty() { scan.typed.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()), inner); }
+            if bindings.len() == 2 {
+                match iter {
+                    Expr::MethodCall { receiver, method, .. } => {
+                        let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                        let each = fields_items_of(receiver, words, &scan);
+                        if words.resolve(method) == "enumerate" && !each.is_empty() { scan.typed.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (1) as usize) }).to_string()), each); }
+                    },
+                    _ => { },
+                }
+            }
             fields_block(body, words, scan);
             for n in bindings.iter() {
                 let n = *n;
                 scan.typed.remove(nikaia_std::index::as_text(&(words.resolve(n))));
             }
+            if handler.is_some() { fields_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, words, scan); }
         },
         Stmt::While { cond, body } => {
             fields_expr(cond, words, scan);
@@ -1100,7 +1334,11 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
             }
             fields_handed(args, words, scan);
             fields_elements_handed(&format!(".{}", called), args, words, scan);
-            fields_all(args, words, scan);
+            for arg in args.iter() {
+                scan.each = if fields_asks_each(called) && fields_is_closure(arg) { fields_items_of(receiver, words, &scan) } else { String::from("") };
+                fields_expr(arg, words, scan);
+                scan.each = String::from("");
+            }
         },
         Expr::SafeMethod { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1123,7 +1361,19 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::Block(block, _) => { fields_block(block, words, scan); },
         Expr::Unsafe(block, _) => { fields_block(block, words, scan); },
         Expr::AsyncGroup(block, _, _, _, _) => { fields_unwalked(block, words, scan); },
-        Expr::Closure { body, .. } => { fields_unwalked(body, words, scan); },
+        Expr::Closure { params, body, .. } => {
+            let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
+            for param in params.iter() {
+                let param = *param;
+                names.insert(nikaia_std::block::Text::from(words.resolve(param).to_string()));
+            }
+            let was = fields_hidden(&names, &scan);
+            fields_forget(&names, scan);
+            if params.len() == 1 && !scan.each.is_empty() { scan.typed.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()), nikaia_std::block::Text::from(scan.each.to_string())); }
+            scan.each = String::from("");
+            fields_unwalked(body, words, scan);
+            fields_shown(&names, &was, scan);
+        },
         Expr::Spawn { body, .. } => {
             let body = nikaia_std::boxed::open(body);
             let was = scan.walked;
@@ -1154,9 +1404,17 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             fields_expr(value, words, scan);
+            let matched = fields_type_of(value, words, &scan);
             for arm in arms.iter() {
+                let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
+                names_a_pattern_binds(&arm.pattern, words, &mut names);
+                let was = fields_hidden(&names, &scan);
+                fields_forget(&names, scan);
+                let whole = fields_pattern_name(&arm.pattern, words);
+                if !whole.is_empty() && !matched.is_empty() { scan.typed.insert(whole, nikaia_std::block::Text::from(matched.to_string())); }
                 fields_maybe((arm.guard).as_ref(), words, scan);
                 fields_expr(&arm.body, words, scan);
+                fields_shown(&names, &was, scan);
             }
         },
         Expr::Tuple(parts, _) => { fields_all(parts, words, scan); },
