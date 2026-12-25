@@ -1,0 +1,53 @@
+// #1258: a method that only reads its `T?` parameter lends it, so a map's or a
+// list's read goes in as it is, as it does for a function.
+
+use std::collections
+
+struct Point { x: i64, name: String }
+
+struct Pair { a: i64, b: i64 }
+
+struct Reader { prefix: String }
+
+impl Reader {
+	fn read(ref self, s: String?) -> String {
+		return f"{self.prefix}{s ?? "none"}"
+	}
+
+	fn there(ref self, s: String?) -> bool {
+		return s != null
+	}
+
+	fn across(ref self, p: Point?) -> i64 {
+		return p?.x ?? -1
+	}
+
+	fn sum(ref self, p: Pair?) -> i64 {
+		return p?.b ?? -1
+	}
+
+	fn number(ref self, n: i64?) -> i64 {
+		return n ?? -1
+	}
+}
+
+fn main() throws {
+	let reader = Reader { prefix: f"r{1} " }
+	let mut m: collections::HashMap[String, String] = collections::HashMap()
+	m.insert("a", f"b{1}")
+	println(f"{reader.read(m["a"])} {reader.read(m["z"])}")
+	println(f"{reader.read(m.get("a"))} {reader.read(m.get("z"))}")
+	println(f"{reader.there(m["a"])} {reader.there(m["z"])}")
+	let list: Vec[String] = [f"v{1}"]
+	println(f"{reader.read(list.get(0))} {reader.read(list.first())} {reader.read(list.get(1))}")
+	let mut points: collections::HashMap[String, Point] = collections::HashMap()
+	points.insert("a", Point { x: 3, name: f"p{1}" })
+	println(f"{reader.across(points["a"])} {reader.across(points.get("a"))} {reader.across(points["b"])}")
+	let mut pairs: collections::HashMap[String, Pair] = collections::HashMap()
+	pairs.insert("a", Pair { a: 1, b: 2 })
+	println(f"{reader.sum(pairs["a"])} {reader.sum(pairs.get("b"))}")
+	let mut counts: collections::HashMap[String, i64] = collections::HashMap()
+	counts.insert("a", 7)
+	println(f"{reader.number(counts["a"])} {reader.number(counts.get("b"))}")
+	println(m["a"] ?? "gone")
+}

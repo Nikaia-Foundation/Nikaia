@@ -1,0 +1,33 @@
+// Known defect: A list changed while a `ref` bound to one of its elements is still used is refused (#4922)
+// `let v = ref w[1]` is a view into `w` as `let v = w[1]` is, so a change of
+// `w` before its last use is NK2305 (ADR-views-v5 D9) and not rustc's NK1343.
+struct S {
+	a: Vec[i64],
+	n: i64,
+}
+
+fn grown(mut w: Vec[Vec[i64]]) throws {
+	let v = ref w[1]
+	w.push([3])
+	println(f"{v.len()}")
+}
+
+fn thinned(mut w: Vec[Vec[i64]]) {
+	let v = ref w[1]
+	w.retain fn(x) { x.len() != v.len() }
+}
+
+fn of_a_field(mut s: S) throws {
+	let v = ref s.a
+	s.a.push(3)
+	println(f"{v.len()}")
+}
+
+fn main() throws {
+	let mut w: Vec[Vec[i64]] = [[1], [2]]
+	grown(w)
+	thinned(w)
+	let mut s = S { a: [1], n: 1 }
+	of_a_field(s)
+	println(f"{w.len()} {s.n}")
+}

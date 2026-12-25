@@ -1,0 +1,21 @@
+// A `match` over a number that is a `mut` parameter, a `for mut` element or a
+// `let mut` view binds the number (Part I 3.4, #1138).
+fn next(mut n: i64) {
+	match n {
+		1 => { n = 4 },
+		k => { n = k + 1 },
+	}
+}
+
+fn main() throws {
+	let mut ns = [1, 6]
+	for mut n in ns {
+		next(n)
+		match n {
+			4 => { n = 40 },
+			k if k > 6 => { n = k * 10 },
+			else => {},
+		}
+	}
+	println(f"{ns[0]} {ns[1]}")
+}

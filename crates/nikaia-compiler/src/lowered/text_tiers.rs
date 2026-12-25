@@ -6425,7 +6425,7 @@ pub(crate) fn tier_scalar_field(base: &Expr, field: &str, ask: &TierAsk<'_, '_, 
 pub(crate) fn tier_scalar_type(ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     if !ty.generics.is_empty() || ty.is_view || ty.is_nullable || ty.is_tuple || ty.is_slice || (*ty.code).is_some() { return false; }
     let w = ask.names.resolve(ty.name);
-    w == "i8" || w == "i16" || w == "i32" || w == "i64" || w == "isize" || w == "u8" || w == "u16" || w == "u32" || w == "u64" || w == "usize" || w == "f32" || w == "f64" || w == "bool" || w == "char"
+    w == "int" || w == "i8" || w == "i16" || w == "i32" || w == "i64" || w == "isize" || w == "u8" || w == "u16" || w == "u32" || w == "u64" || w == "usize" || w == "f32" || w == "f64" || w == "bool" || w == "char" || w == "scalar"
 }
 
 pub(crate) fn viewed(received: &Kinds) -> Kinds {
@@ -7645,7 +7645,7 @@ pub(crate) fn tw_mark(ty: &mut Type, path: &[i64], from: i64, tier: &Tier) {
         }
         return;
     }
-    let arg = match ty.generics.get_mut(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&path, (from) as usize) })) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let arg = match ty.generics.get_mut::<usize>(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&path, (from) as usize) })) { Some(__nikaia_value) => __nikaia_value, None => return };
     tw_mark(&mut *arg, path, unsafe { nikaia_std::proven::add::<i64>(from, 1) }, &tier);
 }
 
@@ -7831,7 +7831,7 @@ pub(crate) fn tw_mark_field(item: &mut Item, words: &winnow_grammar::InternerCon
             let name = *name;
             if words.resolve(name) != of { return; }
             let j = match fields.iter().position(|f| { words.resolve(f.name) == field }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let declared = match fields.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let declared = match fields.get_mut::<usize>(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
             tw_mark(&mut declared.ty, path, 0, &tier);
         },
         Item::Enum { name, variants, .. } => {
@@ -7850,7 +7850,7 @@ pub(crate) fn tw_mark_named(fields: &mut VariantFields, words: &winnow_grammar::
     match fields {
         VariantFields::Named(named) => {
             let j = match named.iter().position(|f| { words.resolve(f.name) == field }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let declared = match named.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let declared = match named.get_mut::<usize>(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
             tw_mark(&mut declared.ty, path, 0, &tier);
         },
         _ => { },
@@ -7861,7 +7861,7 @@ pub(crate) fn tw_mark_fn(item: &mut Item, returned: bool, at: i64, path: &[i64],
     match item {
         Item::Fn { args, ret_type, .. } => {
             if returned { tw_mark_maybe(&mut *ret_type, path, &tier); } else {
-                let arg = match args.get_mut(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+                let arg = match args.get_mut::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
                 tw_mark(&mut arg.ty, path, 0, &tier);
             }
         },
@@ -7883,7 +7883,7 @@ pub(crate) fn tw_mark_callable(item: &mut Item, words: &winnow_grammar::Interner
         Item::Impl { target: of, methods, .. } => {
             if words.resolve(of.name) != wanted { return; }
             let j = match methods.iter().position(|m| { tw_fn_name(&m.node, words) == own }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let method = match methods.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let method = match methods.get_mut::<usize>(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
             tw_mark_fn(&mut method.node, returned, at, path, &tier);
         },
         _ => { },
@@ -7893,7 +7893,7 @@ pub(crate) fn tw_mark_callable(item: &mut Item, words: &winnow_grammar::Interner
 pub(crate) fn tw_mark_rule(item: &mut Item, j: i64, path: &[i64], tier: &Tier) {
     match item {
         Item::Grammar(def) => {
-            let rule = match def.rules.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let rule = match def.rules.get_mut::<usize>(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
             tw_mark_maybe(&mut rule.ret_type, path, &tier);
         },
         _ => { },
@@ -7915,7 +7915,7 @@ pub(crate) fn tw_mark_variant(item: &mut Item, words: &winnow_grammar::InternerC
 pub(crate) fn tw_mark_payload(fields: &mut VariantFields, at: i64, path: &[i64], tier: &Tier) {
     match fields {
         VariantFields::Tuple(parts) => {
-            let part = match parts.get_mut(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let part = match parts.get_mut::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
             tw_mark(&mut *part, path, 0, &tier);
         },
         _ => { },
@@ -7955,7 +7955,7 @@ pub fn tier_write(program: &mut Program, words: &winnow_grammar::InternerContext
         let tier = *tier;
         if key.0 == 0 { for item in program.items.iter_mut() { tw_mark_field(&mut (*item).node, words, &key.1, &key.2, &key.4, &tier); } } else if key.0 == 1 && rule_keys.contains_key(nikaia_std::index::as_text(&key.1)) {
             let (at, j) = match rule_keys.get(nikaia_std::index::as_text(&key.1)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let at = nikaia_std::num::value(at); let j = nikaia_std::num::value(j);
-            let item = match program.items.get_mut(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let item = match program.items.get_mut::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             tw_mark_rule(&mut item.node, j, &key.4, &tier);
         } else if key.0 == 1 || key.0 == 2 {
             let mut target: Option<String> = None;
@@ -9009,7 +9009,7 @@ pub(crate) fn hb_private_fields(items: &[Spanned<Item>], words: &winnow_grammar:
 pub(crate) fn hb_private_field(key: String, ty: &Type, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, bool>) { if hb_plain_text(ty, words) { out.insert(key, true); } else if hb_copied_scalar(ty, words) { out.insert(key, false); } }
 
 pub(crate) fn hb_copied_scalar(t: &Type, words: &winnow_grammar::InternerContext) -> bool {
-    let scalars = vec!["i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char"];
+    let scalars = vec!["int", "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "bool", "char", "scalar"];
     let word = words.resolve(t.name); #[allow(clippy::redundant_locals)] let scalars = scalars;
     t.generics.is_empty() && !t.is_view && !t.is_mut && !t.is_slice && (*t.code).is_none() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match scalars.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |s| { ::core::convert::AsRef::<str>::as_ref(&(s)) == ::core::convert::AsRef::<str>::as_ref(&(word)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
@@ -9222,7 +9222,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_490201 = nikaia_std::tether::Keep::new();
+    let __keep_490257 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

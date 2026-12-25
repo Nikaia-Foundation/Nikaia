@@ -677,7 +677,7 @@ impl EmitState {
         if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {
             if self.facts.mut_view_reads.contains_key(&node_key(node)) {
                 match value {
-                    Expr::Field { .. } => {
+                    Expr::Field { .. } | Expr::Variable(..) => {
                         out.push("match ");
                         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
                         out.push(".as_mut() { Some(__nikaia_value) => __nikaia_value, None => ");
@@ -1528,8 +1528,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple110190| {
-        let (name, spelled) = __nikaia_tuple110190;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple110278| {
+        let (name, spelled) = __nikaia_tuple110278;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

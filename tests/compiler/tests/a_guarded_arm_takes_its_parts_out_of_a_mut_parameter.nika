@@ -1,0 +1,81 @@
+// An arm with a guard takes its parts out of a `mut` place as one without does
+// (ADR-views-v5 D33, #1136): the guard reads them where they are, before the
+// taking, and where it says no the next arm finds the value whole.
+enum Node { Pair { a: Vec[i64], b: String }, Num(i64), Empty }
+
+struct Slot { node: Node }
+
+fn join(keep a: Vec[i64], keep b: String) -> Node {
+	let mut c = a
+	c.push(1)
+	return Node::Pair { a: c, b: b }
+}
+
+fn filled(xs: ref Vec[i64], s: String) -> bool {
+	return xs.len() > 0 && s != ""
+}
+
+fn say(n: ref Node) -> String {
+	return match n {
+		Node::Pair { a, b } => f"{a.len()} {b}",
+		Node::Num(k) => f"n{k}",
+		Node::Empty => "e",
+	}
+}
+
+fn step(mut n: Node, go: bool) {
+	match n {
+		Node::Pair { a, b } if go => { n = join(a, b) },
+		else => {},
+	}
+}
+
+fn chosen(mut n: Node, at: i64) {
+	match n {
+		Node::Num(k) if k > 3 => { n = Node::Num(k * 2) },
+		Node::Pair { a, b } if a.len() as i64 == at && filled(a, b) => { n = join(a, b) },
+		Node::Pair { a, b } if b == "x1" => { n = join(a, "only the guard read it") },
+		Node::Pair { a, .. } => a.push(7),
+		else => {},
+	}
+}
+
+fn in_a_field(mut s: Slot, at: i64) {
+	match s.node {
+		Node::Num(k) if k > 3 => { s.node = Node::Num(k * 2) },
+		Node::Pair { a, b } if a.len() as i64 == at && b != "" => { s.node = join(a, b) },
+		Node::Pair { a, .. } => a.push(7),
+		else => {},
+	}
+}
+
+fn main() throws {
+	let mut n = Node::Pair { a: [1], b: f"x{1}" }
+	step(n, true)
+	println(say(n))
+	step(n, false)
+	println(say(n))
+	chosen(n, 2)
+	println(say(n))
+	chosen(n, 0)
+	println(say(n))
+	chosen(n, 0)
+	println(say(n))
+	let mut k = Node::Num(4)
+	chosen(k, 0)
+	println(say(k))
+
+	let mut s = Slot { node: Node::Pair { a: [1], b: f"y{1}" } }
+	in_a_field(s, 1)
+	in_a_field(s, 0)
+	println(say(s.node))
+
+	let mut all = [Node::Pair { a: [1], b: f"z{1}" }, Node::Pair { a: [], b: f"z{2}" }]
+	for mut each in all {
+		match each {
+			Node::Pair { a, b } if filled(a, b) => { each = join(a, b) },
+			else => {},
+		}
+	}
+	println(f"{say(all[0])}, {say(all[1])}")
+}

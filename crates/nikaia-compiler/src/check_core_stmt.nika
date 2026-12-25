@@ -361,6 +361,63 @@ fn check_core_stmt_a_field_jump(
 	}
 }
 
+/// An optional `mut` parameter read past a jump: `ty ?? return`. The parameter
+/// is the caller's place, so a `let mut` over it is a view of it, as one over
+/// its field is (ADR-views-v5 D18, D21, #3017).
+fn check_core_stmt_a_parameter_jump(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Coalesce { value: read, fallback, .. } => check_core_stmt_a_mut_parameter(
+			state,
+			world,
+			read,
+		)
+			&& state.leaves(world, fallback),
+		else => false,
+	}
+}
+
+/// The bare name of a `mut` parameter.
+fn check_core_stmt_a_mut_parameter(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Variable(name, _) => state.binding(world.words.resolve(name))?.changing ?? false,
+		else => false,
+	}
+}
+
+/// **A `let mut` past a jump over a `String?` field of a `mut` place, or over
+/// a `String?` that is a `mut` parameter, is a view of the text's slot**
+/// (ADR-views-v5 D18, #3017): what grows it grows the place's text, as `let
+/// mut t = o.s` and `let mut t = m[k] ?? return` (#1388) do.
+fn check_core_stmt_a_text_slot_jump(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	if !check_core_stmt_a_parameter_jump(state, world, value)
+		&& !check_core_stmt_a_field_jump(state, world, value) {
+		return false
+	}
+	let read = check_core_stmt_slot_read(value)
+	let path = dotted_path(world, read) ?? return false
+	let local = state.binding(a_root_segment(path)) ?? return false
+	if local.without_mut != null {
+		return false
+	}
+	let held = check_core_ops_place_type(state, world, read) ?? return false
+	return match held {
+		Ty::Nullable(inner) => check_core_ops_plain_text(inner),
+		else => false,
+	}
+}
+
 fn check_core_stmt_a_field(value: ref Expr) -> bool sync {
 	return match value {
 		Expr::Field { .. } => true,
@@ -451,6 +508,12 @@ fn check_core_stmt_mut_view(
 								span.clone(),
 							)
 						}
+					}
+				},
+				// The option is a `mut` parameter itself (#3017): `as_mut`.
+				Expr::Variable(_, _) => {
+					if !copies && check_core_stmt_a_mut_parameter(state, world, read) {
+						state.facts.mut_view_reads.insert(id_of(value) as i64, "")
 					}
 				},
 				// The same entry read by a `std` list's or map's `get` (#952,
@@ -1958,6 +2021,14 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	state.flow.lending_let = !mutable
 	let found = check_core_expr(state, world, host, value, span)
+	// **The view of a `String?` place is one of the text's slot** (#3017).
+	if mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_stmt_a_text_slot_jump(state, world, value) {
+		state.flow.text_slot_views.insert(id_of(check_core_stmt_slot_read(value)) as i64)
+	}
 	state.flow.lending_let = false
 	state.flow.lambda_expected = null
 	state.flow.views_wanted = outer_views
@@ -2085,7 +2156,8 @@ fn check_core_stmt_let[H: CheckHost](
 	if check_core_stmt_a_name_or_field(value) && ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let want = written_ty(world.words, world.here.aliases, t)
-		seen_through = !found.fits(want) && state.fits_through_deref(world, found, want)
+		seen_through = !check_steps_fits(state, found, want)
+			&& state.fits_through_deref(world, found, want)
 		// **A whole list or array under a `let` declared a view of a run is
 		// lent** (ADR-views-v5 D11, #1362): `let c: Array[T] = v` cannot own,
 		// having no length, so it looks at what `v` holds and `v` stays.
@@ -2520,8 +2592,10 @@ fn check_core_stmt_let[H: CheckHost](
 					}
 				}
 				// **A `let` of a map's read of views binds the view itself** (#996):
-				// the read is a view of what the map holds, copied out.
-				if state.flow.view_reads.contains(id_of(value) as i64) {
+				// the read is a view of what the map holds, copied out. A list's
+				// `get` of such a view is copied out already (`copied_walks`).
+				if state.flow.view_reads.contains(id_of(value) as i64)
+					&& !state.facts.copied_walks.contains(id_of(value) as i64) {
 					let viewed = state.facts.copied_reads.insert(id_of(value) as i64)
 				}
 			}
@@ -3018,6 +3092,17 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		bound = kept
 		state.flow.map_views.insert(id)
+		state.facts.held_reads.insert(id, id_of(value) as i64)
+	}
+	// **A list's end is the option of a view that its `get` is.**
+	let read: String = match value {
+		Expr::MethodCall { receiver, .. } => {
+			(state.facts.method_callees.get(id_of(receiver) as i64) ?? "").clone()
+		},
+		else => "",
+	}
+	if ty == null && (read == "Vec::first" || read == "Vec::last") {
+		state.facts.held_reads.insert(id, id_of(value) as i64)
 	}
 	// **A read through the brackets that jumps where nothing is there binds
 	// what the container holds**, unless it reads a number, a `bool` or a
@@ -3063,7 +3148,7 @@ fn check_core_stmt_let[H: CheckHost](
 			state,
 			world,
 			value,
-		)) {
+		) || check_core_stmt_a_parameter_jump(state, world, value)) {
 			check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(bound))
 			// **Bound as the `&mut` of its place, the name is lent** (#3929):
 			// the lowering writes the `&mut` itself, so the emitter lends
@@ -6052,6 +6137,9 @@ fn check_core_stmt[H: CheckHost](
 	state.flow.literal_receivers.clear()
 	return match stmt {
 		Stmt::Let { names, shape, mutable, mut_names, deep, ty, value } => {
+			if mutable {
+				state.flow.changed_let = id_of(value) as i64
+			}
 			let typed = check_core_stmt_let(
 				state,
 				world,

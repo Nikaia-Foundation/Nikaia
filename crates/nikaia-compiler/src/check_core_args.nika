@@ -528,7 +528,7 @@ fn check_core_args_other[H: CheckHost](
 			let seen = through ?? return found
 			lends = !seen.is_open()
 				&& state.a_view_that_copies(world, seen)
-				&& unviewed_type(seen).fits(expected[at])
+				&& check_steps_fits(state, unviewed_type(seen), expected[at])
 		}
 	}
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
@@ -864,7 +864,9 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 			return
 		}
 	}
-	if found.is_open() || found.fits(want) || unviewed_type(found).fits(unviewed_type(want)) {
+	if found.is_open()
+		|| check_steps_fits(state, found, want)
+		|| check_steps_fits(state, unviewed_type(found), unviewed_type(want)) {
 		return
 	}
 	let both_code = match found {
@@ -1023,7 +1025,7 @@ fn check_core_fold_form(
 	let at = check_span_at(world, part, span)
 	let wanted = acc.text()
 	if back != Ty::Tuple([]) {
-		if back.fits(acc) {
+		if check_steps_fits(state, back, acc) {
 			return
 		}
 		let written = back.text()
@@ -1610,7 +1612,7 @@ fn check_core_list_literal[H: CheckHost](
 				continue
 			}
 		}
-		if !found.fits(agreed) && !said {
+		if !check_steps_fits(state, found, agreed) && !said {
 			said = true
 			let first = agreed.clone()
 			let kind: String = (element_kind(item, first) ?? "a value").clone()
@@ -1943,7 +1945,7 @@ fn check_core_fold_option(
 		return
 	}
 	let expected = Ty::Named { name: wanted.clone(), args: [], view: false }
-	if found.fits(expected) {
+	if check_steps_fits(state, found, expected) {
 		return
 	}
 	let written_ty = found.text()

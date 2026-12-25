@@ -66,7 +66,7 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
             if most.is_some() { held.push(format!("{}", nikaia_std::index::or(most, || 0))); }
             held.reserve(of.at_most.iter().size_hint().0); for k in of.at_most.iter() {
                 let k = *k;
-                let (param, _) = &match signature.params.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let (param, _) = &match signature.params.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 held.push(nikaia_std::block::Text::from(param.to_string()));
             }
             contract.height = held;
@@ -81,7 +81,7 @@ pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsB
     let mut finding: Vec<i64> = vec![];
     for at in 0..n {
         let read = n > 1 && (*unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(free, besides, at));
-        if read || nikaia_std::index::or(tall.get(nikaia_std::count::of(at)).copied(), || false) { finding.push(at); }
+        if read || nikaia_std::index::or(tall.get::<usize>(nikaia_std::count::of(at)).copied(), || false) { finding.push(at); }
     }
     finding.sort_by_key(|&at| { (0 as i64).wrapping_sub(*(&sizes[nikaia_std::index::at(at)])) });
     let mut proved: Vec<i64> = vec![];

@@ -336,21 +336,26 @@ impl CheckState {
     pub(crate) fn place_path(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> { dotted_path(world, expr) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_place_matched_in_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &Expr) -> Option<String> {
-        let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
-        let in_place = self.a_changing_view(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) || self.changing_self && *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == "self" && parts.len() > 1; ::core::mem::drop(parts);
-        if in_place { return Some(path); }
-        self.a_mut_parameter_place(world, subject)
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn a_mut_parameter_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &Expr) -> Option<String> {
         let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
         let found = match self.binding(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }; ::core::mem::drop(parts);
         if found.changing { return Some(path); }
         None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_changed_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &Expr) -> Option<String> {
+        let given = self.a_mut_parameter_place(world, subject);
+        if given.is_some() { return std::convert::identity(given); }
+        let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let root = a_root_segment(&path);
+        if self.changing_self && root == "self" && path != root { return Some(path); }
+        let found = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !self.a_changing_view(&root) || found.ty.is_a_view() { return None; }
+        let bound = self.frame_of(&root);
+        for repeat in self.repeats.iter() { if repeat.what == "lambda" && bound < repeat.frame { return None; } }
+        Some(path)
     }
 }
 

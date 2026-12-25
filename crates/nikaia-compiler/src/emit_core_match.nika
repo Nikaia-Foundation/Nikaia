@@ -279,9 +279,26 @@ fn emit_match_subject[H: EmitHost](
 	} else {
 		out.push(deref)
 	}
-	let start = out.mark()
-	state.emit_expr(world, walk, out, host, value, depth, flow, scope)
-	out.unwrap_deref_from(start)
+	let reference = if copied { "" } else { state.emit_match_reference(world, value) }
+	if reference != "" {
+		// **An arm that binds the whole value** would move the name into its
+		// own, and the body may still change it: the reference is lent on.
+		for arm in arms {
+			let whole = match arm.pattern {
+				MatchPattern::Path(path) => path.len() == 1,
+				else => false,
+			}
+			if whole {
+				out.push("&mut *")
+				break
+			}
+		}
+		out.push(reference)
+	} else {
+		let start = out.mark()
+		state.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		out.unwrap_deref_from(start)
+	}
 	if list {
 		out.push(")[..]")
 	} else if copied {
@@ -358,6 +375,29 @@ impl EmitState {
 			return "*"
 		}
 		return ""
+	}
+
+	/// **The name of a `&mut` a `match` is over, as it is** (#1138), where any
+	/// other mention writes `*name`: over `*name` the arms would move the parts
+	/// out from behind it. Empty for any other subject.
+	fn emit_match_reference(ref self, world: ref EmitWorld, value: ref Expr) -> String {
+		if !self.facts.matched_references.contains(node_key(value)) {
+			return ""
+		}
+		return match value {
+			Expr::Variable(name, _) => self.emit_expr_read_name(world, name, value),
+			else => "",
+		}
+	}
+
+	/// How a boxed part looked into is bound: `ref mut` in a field of a `mut`
+	/// place (`lent_key` is the arm's body, `-1` where the value was taken out).
+	fn emit_match_box_kept(ref self, lent_key: i64) -> String {
+		return if lent_key >= 0 && self.facts.in_place_boxes.contains(lent_key) {
+			"ref mut "
+		} else {
+			""
+		}
 	}
 
 	/// A name a pattern binds, as it is written: `_` where the names are not
@@ -500,7 +540,7 @@ impl EmitState {
 					let nests = collect && self.boxed_part(world, path, i) && !binds_a_part(part)
 					i += 1
 					if nests {
-						out.push(f"__nikaia_box{n}")
+						out.push(f"{self.emit_match_box_kept(lent_key)}__nikaia_box{n}")
 						n += 1
 						continue
 					}
@@ -546,7 +586,7 @@ impl EmitState {
 						path,
 						field.name) && !binds_a_part(field.pat) {
 							// A boxed field looked into, as a boxed part (#3075).
-							out.push(f"{escaped_name(emit_text(world, field.name))}: __nikaia_box{n}")
+							out.push(f"{escaped_name(emit_text(world, field.name))}: {self.emit_match_box_kept(lent_key)}__nikaia_box{n}")
 							n += 1
 						} else {
 							out.push(f"{escaped_name(emit_text(world, field.name))}: ")
@@ -752,7 +792,7 @@ impl EmitState {
 						&& collect
 						&& self.boxed_part(world, path, i)
 						&& !binds_a_part(part) {
-						out.push(f"__nikaia_box{n}")
+						out.push(f"{self.emit_match_box_kept(lent_key)}__nikaia_box{n}")
 						n += 1
 						i += 1
 						continue
@@ -811,7 +851,7 @@ impl EmitState {
 						&& collect
 						&& self.boxed_field(world, path, field.name)
 						&& !binds_a_part(field.pat) {
-						out.push(f"{escaped_name(emit_text(world, field.name))}: __nikaia_box{n}")
+						out.push(f"{escaped_name(emit_text(world, field.name))}: {self.emit_match_box_kept(lent_key)}__nikaia_box{n}")
 						n += 1
 						continue
 					}
@@ -1227,6 +1267,17 @@ impl EmitState {
 		self.facts.copied_bindings.iter().filter(fn(copied) { copied.0 == at }).map(fn(copied) {
 			copied.1.clone()
 		}).collect()
+	}
+
+	/// The same for the guard of an arm that takes its parts out of a `mut`
+	/// place (`check::Checked::taking_guard_copies`), asked before they are.
+	fn emit_guard_copied(ref self, at: i64) -> Vec[String] sync {
+		let mut names = self.emit_copied_bindings(at)
+		match self.facts.taking_guard_copies.get(at) {
+			null => {},
+			more => names.extend(more.iter().map(fn(name) { name.clone() })),
+		}
+		return names
 	}
 
 	/// The names a guard reads inside a box that an arm copies out
@@ -1921,6 +1972,114 @@ impl EmitState {
 		}
 	}
 
+	/// **What an arm asks beside its pattern**, from the ` if ` on: that each
+	/// boxed part looked into has its shape (ADR-246 D5; the next arm is tried
+	/// where it does not, as for any pattern), and the guard (ADR-291 D2),
+	/// written with the same word below.
+	fn emit_match_guard[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		arm: ref MatchArm,
+		nests: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if nests == 0 && arm.guard == null {
+			return
+		}
+		let key = node_key(arm.body)
+		// **A guard that reads a name bound in there** (ADR-246 D5 item 2): the
+		// shape is asked by a `match` through the box that binds the names - by
+		// reference, and a number copied out - and answers the guard where it
+		// fits and `false` where it does not.
+		let inside = arm.guard != null
+			&& nests > 0
+			&& self.facts.guards_inside_boxes.contains_key(key)
+		out.push(" if ")
+		for at in 0..<nests {
+			if at > 0 && !inside {
+				out.push(" && ")
+			}
+			out.push(if inside { "match " } else { "matches!(" })
+			out.push(f"nikaia_std::boxed::peek(&__nikaia_box{at})")
+			out.push(if inside { " { " } else { ", " })
+			self.emit_core_nest_written(
+				world,
+				walk,
+				out,
+				host,
+				arm.pattern,
+				at,
+				0,
+				!inside,
+				depth + 1,
+				flow,
+				scope,
+			)
+			out.push(if inside { " => " } else { ")" })
+		}
+		if arm.guard == null {
+			return
+		}
+		let guard = arm.guard ?? return
+		// **A number bound out of a lent value is copied out for the guard as
+		// well** (#622): `[a, ..] if a > 3` over a slice binds a `&i64`, and the
+		// guard compares it with a number.
+		let read = self.emit_holes_names_read(world, host, guard)
+		let mut copies: Vec[String] = []
+		for name in self.emit_guard_copied(key) {
+			if read.contains(name) && !copies.contains(name) {
+				copies.push(name)
+			}
+		}
+		if inside {
+			for name in self.emit_guard_copies(key) {
+				if !copies.contains(name) {
+					copies.push(name)
+				}
+			}
+		}
+		// In parentheses only beside the conditions above, where an `||` in it
+		// would otherwise bind wider.
+		let beside = nests > 0 && !inside
+		if beside {
+			out.push(" && (")
+		}
+		if inside || copies.len() > 0 {
+			out.push("{ ")
+		}
+		for name in copies {
+			let escaped = escaped_name(name)
+			out.push(f"let {escaped} = *{escaped}; ")
+		}
+		self.emit_core_guard_written(
+			world,
+			walk,
+			out,
+			host,
+			arm.pattern,
+			guard,
+			depth + 1,
+			flow,
+			scope,
+		)
+		if inside || copies.len() > 0 {
+			out.push(" }")
+		}
+		if beside {
+			out.push(")")
+		}
+		if inside {
+			for _ in 0..<nests {
+				out.push(", _ => false }")
+			}
+		}
+	}
+
 	/// **A `match`** (Part I 3.4): the arms as Rust's own, each with its pattern,
 	/// guard and body; a `match` that only answers `true` or `false` as a
 	/// `matches!` (0.0.249); one over the error a `catch` binds, where that
@@ -2072,9 +2231,7 @@ impl EmitState {
 		// (`check::Checked::lent_scrutinees`).
 		let text = self.facts.text_scrutinees.contains(node_key(value))
 		if self.facts.lent_scrutinees.contains(node_key(value)) && !text {
-			out.push(if self.facts.changed_scrutinees.contains(node_key(value)) { "&mut " } else {
-				"&"
-			})
+			out.push("&")
 		} else if self.emit_owned_subject(world, walk, value) {
 			// An owned version looks at its tree, as the lent one does, and an arm
 			// that works in its boxes takes it apart (ADR-views-v5 D36, #577).
@@ -2133,56 +2290,68 @@ impl EmitState {
 			// #3252): the first `match` names each boxed part looked into and its
 			// guard asks the shape, and the value taken out binds them by value,
 			// to be opened and taken apart as in any arm of D5.
-			if arm.guard == null && self.facts.taking_arms.contains_key(key) {
+			// **Its guard is asked before the taking** (#1136), so that `match`
+			// binds what the guard reads, through the reference, and nothing else.
+			if self.facts.taking_arms.contains_key(key) {
 				let stand_in = (self.facts.taking_arms.get(key) ?? "").clone()
 				let boxed = self.looks_inside_a_box(world, arm.pattern)
 				let inner = depth + 1
+				let mut asked: Vec[String] = []
+				match arm.guard {
+					null => {},
+					guard => asked.extend(self.emit_holes_names_read(world, host, guard)),
+				}
+				let chosen = MatchArm {
+					pattern: emit_match_binding_only(world, arm.pattern, asked, true),
+					guard: arm.guard?.clone(),
+					body: arm.body.clone(),
+				}
 				let nests = self.emit_core_arm_pattern_written(
 					world,
 					walk,
 					out,
 					host,
-					arm,
-					true,
-					-1,
+					chosen,
+					asked.is_empty(),
+					key,
 					boxed,
 					inner,
 					flow,
 					scope,
 				)
-				for at in 0..<nests {
-					out.push(if at == 0 { " if " } else { " && " })
-					out.push(f"matches!(nikaia_std::boxed::peek(&__nikaia_box{at}), ")
-					self.emit_core_nest_written(
-						world,
-						walk,
-						out,
-						host,
-						arm.pattern,
-						at,
-						0,
-						true,
-						inner,
-						flow,
-						scope,
-					)
-					out.push(")")
-				}
+				self.emit_match_guard(world, walk, out, host, arm, nests, depth, flow, scope)
 				out.push(" => ")
-				let mut place = EmitOut::empty()
-				self.emit_expr(world, walk, place, host, value, depth, flow, scope)
-				let mut place_text = place.buf.clone()
-				// The element of a `for mut` is the place `*k` (#4969).
-				if !emit_match_is_variable(value) || place.buf.starts_with("*") {
-					place_text = f"&mut {place.buf}"
+				let mut place_text = self.emit_match_reference(world, value)
+				if place_text == "" {
+					let mut place = EmitOut::empty()
+					self.emit_expr(world, walk, place, host, value, depth, flow, scope)
+					// The element of a `for mut` is the place `*k` (#4969).
+					let named = emit_match_is_variable(value) && !place.buf.starts_with("*")
+					place_text = if named { place.buf.clone() } else {
+						f"&mut {place.buf}"
+					}
 				}
+				// **A name the guard alone reads is not taken out**: the body has
+				// no use for it, and the program did use it.
+				let mut wanted = arm.pattern.clone()
+				if !asked.is_empty() {
+					let read = self.emit_holes_names_read(world, host, arm.body)
+					let mut names: Vec[String] = []
+					for name in asked {
+						if !read.contains(name) {
+							names.push(name.clone())
+						}
+					}
+					wanted = emit_match_binding_only(world, arm.pattern, names, false)
+				}
+				let opened = MatchArm { pattern: wanted, guard: null, body: arm.body.clone() }
 				let mut bound = EmitOut::empty()
 				self.emit_core_arm_pattern_written(
 					world,
 					walk,
 					bound,
 					host,
-					arm,
+					opened,
 					false,
 					-1,
 					boxed,
@@ -2239,152 +2408,7 @@ impl EmitState {
 			if wrapped {
 				out.push(")")
 			}
-			// **A guard that reads a name bound in there** (ADR-246 D5 item 2): the
-			// shape is asked by a `match` through the box that binds the names - by
-			// reference, and a number copied out - and answers the guard where it
-			// fits and `false` where it does not.
-			if arm.guard != null && nests > 0 && self.facts.guards_inside_boxes.contains_key(key) {
-				let guard = arm.guard ?? return
-				out.push(" if ")
-				for at in 0..<nests {
-					out.push(f"match nikaia_std::boxed::peek(&__nikaia_box{at}) {{ ")
-					self.emit_core_nest_written(
-						world,
-						walk,
-						out,
-						host,
-						arm.pattern,
-						at,
-						0,
-						false,
-						depth + 1,
-						flow,
-						scope,
-					)
-					out.push(" => ")
-				}
-				out.push("{ ")
-				for name in self.emit_guard_copies(key) {
-					let escaped = escaped_name(name)
-					out.push(f"let {escaped} = *{escaped}; ")
-				}
-				self.emit_core_guard_written(
-					world,
-					walk,
-					out,
-					host,
-					arm.pattern,
-					guard,
-					depth + 1,
-					flow,
-					scope,
-				)
-				out.push(" }")
-				for _ in 0..<nests {
-					out.push(", _ => false }")
-				}
-				out.push(" => ")
-				self.emit_core_arm_body_led(
-					world,
-					walk,
-					out,
-					host,
-					arm.pattern,
-					nests,
-					arm.body,
-					depth + 1,
-					flow,
-					scope,
-					"",
-				)
-				out.push(",\n")
-				continue
-			}
-			for at in 0..<nests {
-				if at == 0 {
-					out.push(" if ")
-				} else {
-					out.push(" && ")
-				}
-				out.push(f"matches!(nikaia_std::boxed::peek(&__nikaia_box{at}), ")
-				self.emit_core_nest_written(
-					world,
-					walk,
-					out,
-					host,
-					arm.pattern,
-					at,
-					0,
-					true,
-					depth + 1,
-					flow,
-					scope,
-				)
-				out.push(")")
-			}
-			// **The guard is Rust's own** (ADR-291 D2), written with the same word,
-			// so this is a transcription like everything else about a pattern.
-			if arm.guard != null {
-				let guard = arm.guard ?? return
-				// In parentheses only beside the conditions above, where an `||` in
-				// it would otherwise bind wider.
-				// **A number bound out of a lent value is copied out for the
-				// guard as well** (#622): `[a, ..] if a > 3` over a slice binds
-				// a `&i64`, and the guard compares it with a number.
-				let guard_read = self.emit_holes_names_read(world, host, guard)
-				let mut guard_copied: Vec[String] = []
-				for name in self.emit_copied_bindings(node_key(arm.body)) {
-					if guard_read.contains(name) {
-						guard_copied.push(name)
-					}
-				}
-				if nests == 0 && guard_copied.len() > 0 {
-					out.push(" if { ")
-					for name in guard_copied {
-						let escaped = escaped_name(name)
-						out.push(f"let {escaped} = *{escaped}; ")
-					}
-					self.emit_core_guard_written(
-						world,
-						walk,
-						out,
-						host,
-						arm.pattern,
-						guard,
-						depth + 1,
-						flow,
-						scope,
-					)
-					out.push(" }")
-				} else if nests == 0 {
-					out.push(" if ")
-					self.emit_core_guard_written(
-						world,
-						walk,
-						out,
-						host,
-						arm.pattern,
-						guard,
-						depth + 1,
-						flow,
-						scope,
-					)
-				} else {
-					out.push(" && (")
-					self.emit_core_guard_written(
-						world,
-						walk,
-						out,
-						host,
-						arm.pattern,
-						guard,
-						depth + 1,
-						flow,
-						scope,
-					)
-					out.push(")")
-				}
-			}
+			self.emit_match_guard(world, walk, out, host, arm, nests, depth, flow, scope)
 			out.push(" => ")
 			self.emit_core_arm_body_led(
 				world,
@@ -2558,4 +2582,55 @@ fn emit_pattern_names_whole(
 		else => {},
 	}
 	return false
+}
+
+/// **The pattern binding only the names in `names`** (or, not `only`, every
+/// other), each it does not bind written `_`: what an arm that takes its parts out binds before the taking, for its
+/// guard (#1136).
+fn emit_match_binding_only(
+	world: ref EmitWorld,
+	pattern: ref MatchPattern,
+	names: ref Vec[String],
+	only: bool,
+) -> MatchPattern {
+	return match pattern {
+		MatchPattern::Path(one) => if one.len() == 1
+			&& names.contains(emit_text(world, one[0])) != only {
+			MatchPattern::Otherwise
+		} else {
+			pattern.clone()
+		},
+		MatchPattern::RestNamed(name) => if names.contains(emit_text(world, name)) == only {
+			pattern.clone()
+		} else {
+			MatchPattern::Rest
+		},
+		MatchPattern::Tuple { path, parts } => MatchPattern::Tuple {
+			path: path.clone(),
+			parts: parts.iter().map(fn(part) {
+				emit_match_binding_only(world, part, names, only)
+			}).collect(),
+		},
+		MatchPattern::List(parts) => MatchPattern::List(
+			parts.iter().map(fn(part) {
+				emit_match_binding_only(world, part, names, only)
+			}).collect(),
+		),
+		MatchPattern::Named { path, fields, rest } => MatchPattern::Named {
+			path: path.clone(),
+			fields: fields.iter().map(fn(field) {
+				PatternField {
+					name: field.name,
+					pat: emit_match_binding_only(world, field.pat, names, only),
+				}
+			}).collect(),
+			rest: rest,
+		},
+		MatchPattern::Or(parts) => MatchPattern::Or(
+			parts.iter().map(fn(part) {
+				emit_match_binding_only(world, part, names, only)
+			}).collect(),
+		),
+		else => pattern.clone(),
+	}
 }

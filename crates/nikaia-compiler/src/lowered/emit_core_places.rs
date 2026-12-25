@@ -382,7 +382,7 @@ impl EmitState {
             },
             _ => { },
         }
-        if !through { self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?; }
+        if !through { self.emit_core_dotted_base(world, walk, out, host, base, depth, flow, scope)?; }
         out.push(&format!(".{}", escaped_name(&emit_text(world, name))));
         if boxed { out.push(")"); }
         if taken.is_some() {

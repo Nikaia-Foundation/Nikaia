@@ -798,7 +798,11 @@ fn check_core_ops_binary[H: CheckHost](
 				at,
 			)
 			if lanes != null {
-				return lanes ?? Ty::Unknown
+				let found = lanes ?? Ty::Unknown
+				if state.facts.walk.on {
+					check_steps_operator(state, op, left, right, found)
+				}
+				return found
 			}
 		}
 	state.divisor_is_not_zero(world, op, rhs, span)
@@ -883,7 +887,10 @@ fn check_core_ops_binary[H: CheckHost](
 		outcome = check_core_ops_named((common ?? "").clone())
 	}
 	if stamped {
-		return Ty::Named { name: SEEN.clone(), args: [outcome.unseen()], view: false }
+		outcome = Ty::Named { name: SEEN.clone(), args: [outcome.unseen()], view: false }
+	}
+	if state.facts.walk.on {
+		check_steps_operator(state, op, left, right, outcome)
 	}
 	return outcome
 }
@@ -1410,9 +1417,15 @@ fn check_core_ops_coalesce[H: CheckHost](
 			// the reference.
 			return a_view_of_type(inner) ?? inner
 		}
-	// **A loan on the left and a jump on the right is a view** (ADR-279 D10).
+	// **A number a `mut` parameter holds is read out of it** (#3017): the
+	// parameter is the `&mut` of the option, so its name is dereferenced.
+	if nullable && a_copy_by_value(inner) && check_core_stmt_a_mut_parameter(state, world, value) {
+		state.facts.view_derefs.insert(node_key(value))
+	}
+	// **A loan on the left and a jump on the right is a view** (ADR-279 D10),
+	// a block that ends in the jump as well (#3017).
 	if place
-		&& state.jumps(world, fallback)
+		&& (state.jumps(world, fallback) || jumps_at_the_end(fallback))
 		&& nullable
 		&& state.takes_away(world, inner.unseen())
 		&& (check_core_ops_lent_root(
@@ -2031,7 +2044,7 @@ fn check_core_ops_written_fits(
 	given: ref Ty,
 	span: ref Span,
 ) sync {
-	if !wholly_known(given) || !wholly_known(written) || given.fits(written) {
+	if !wholly_known(given) || !wholly_known(written) || check_steps_fits(state, given, written) {
 		return
 	}
 	let was = written.text()

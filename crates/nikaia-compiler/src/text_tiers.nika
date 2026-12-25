@@ -10472,7 +10472,8 @@ fn tier_scalar_type(ask: ref TierAsk, ty: ref Type) -> bool {
 			return false
 		}
 	let w = ask.names.resolve(ty.name)
-	return w == "i8"
+	return w == "int"
+		|| w == "i8"
 		|| w == "i16"
 		|| w == "i32"
 		|| w == "i64"
@@ -10486,6 +10487,7 @@ fn tier_scalar_type(ask: ref TierAsk, ty: ref Type) -> bool {
 		|| w == "f64"
 		|| w == "bool"
 		|| w == "char"
+		|| w == "scalar"
 }
 
 /// **A view of static text is static text, but no literal** (#3190): a cut
@@ -14612,6 +14614,7 @@ fn hb_private_field(
 /// A number, `bool` or `char`, or an option of one: copied at a read.
 fn hb_copied_scalar(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
 	let scalars = [
+		"int",
 		"i8",
 		"i16",
 		"i32",
@@ -14626,6 +14629,7 @@ fn hb_copied_scalar(t: ref Type, words: ref winnow_grammar::InternerContext) -> 
 		"f64",
 		"bool",
 		"char",
+		"scalar",
 	]
 	let word = words.resolve(t.name)
 	return t.generics.is_empty()

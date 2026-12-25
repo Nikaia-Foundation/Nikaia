@@ -420,7 +420,11 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     if value_of_a_copy(&left.unseen()) == byte && state.text_literal(world, &byte, rhs, false).is_some() { right = byte; }
     if !check_simd_kind(&value_of_a_copy(&left.unseen())).is_empty() || !check_simd_kind(&value_of_a_copy(&right.unseen())).is_empty() {
         let lanes = state.a_lane_operation(&op, &value_of_a_copy(&left.unseen()), rhs, &value_of_a_copy(&right.unseen()), at);
-        if lanes.is_some() { return nikaia_std::index::or(lanes, || Ty::Unknown); }
+        if lanes.is_some() {
+            let found = nikaia_std::index::or(lanes, || Ty::Unknown);
+            if state.facts.walk.on { check_steps_operator(state, &op, &left, &right, &found); }
+            return found;
+        }
     }
     state.divisor_is_not_zero(world, &op, rhs, span);
     state.shift_count_fits(world, &op, lhs, &value_of_a_copy(&left.unseen()), rhs, span);
@@ -461,7 +465,8 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     }
     let mut outcome = check_core_ops_outcome(state, world, host, &op, lhs, &left, rhs, &right, at, span);
     if common.is_some() { outcome = check_core_ops_named(&nikaia_std::block::Text::from(nikaia_std::index::or(common.as_deref(), || "").to_string())); }
-    if stamped { return Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![outcome.unseen()], view: false }; }
+    if stamped { outcome = { let __nikaia_value = Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![outcome.unseen()], view: false }; __nikaia_value }; }
+    if state.facts.walk.on { check_steps_operator(state, &op, &left, &right, &outcome); }
     outcome
 }
 
@@ -783,7 +788,8 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
-    if place && state.jumps(world, fallback) && nullable && state.takes_away(world, &inner.unseen()) && (check_core_ops_lent_root(&state, world, value) || check_core_ops_behind_a_view(&state, world, value) || check_core_ops_field_of_a_lent_parameter(&state, world, value)) {
+    if nullable && a_copy_by_value(&inner) && check_core_stmt_a_mut_parameter(&state, world, value) { state.facts.view_derefs.insert(node_key(value)); }
+    if place && (state.jumps(world, fallback) || jumps_at_the_end(fallback)) && nullable && state.takes_away(world, &inner.unseen()) && (check_core_ops_lent_root(&state, world, value) || check_core_ops_behind_a_view(&state, world, value) || check_core_ops_field_of_a_lent_parameter(&state, world, value)) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
@@ -1031,7 +1037,7 @@ pub(crate) fn check_core_ops_all_written(written: &[Option<Ty>]) -> Option<Vec<T
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_written_fits(state: &mut CheckState, name: &str, written: &Ty, given: &Ty, span: &Span) {
-    if !wholly_known(given) || !wholly_known(written) || given.fits(written) { return; }
+    if !wholly_known(given) || !wholly_known(written) || check_steps_fits(state, given, written) { return; }
     let was = written.text();
     let wanted = given.text();
     state.findings.push(check_refusal("NK1102", span, format!("This lambda's `{}` is written `{}`, but the place it is handed to gives it `{}`.", name, was, wanted), vec![String::from("A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).")], Some(format!("Write `{}: {}`, or leave the type out and let the place say it.", name, wanted))));

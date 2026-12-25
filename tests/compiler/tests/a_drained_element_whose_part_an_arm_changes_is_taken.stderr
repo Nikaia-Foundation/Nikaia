@@ -1,0 +1,10 @@
+error[NK2105]: You're using `it` again, but it was taken apart by `match`.
+   --> tests/a_drained_element_whose_part_an_arm_changes_is_taken.nika:24:3
+    |
+ 24 | 		whole(it)
+    |   ^
+    |
+    = note: `it` is an `Item`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `it.clone()`.
+

@@ -902,6 +902,33 @@ impl EmitState {
 		}
 	}
 
+	/// **The receiver a `.` follows** (#1113), apart from a `&` written
+	/// before the call, as `emit_core_dotted_base` writes a field's base:
+	/// `&held.as_ref().unwrap().clone()` lends the copy.
+	fn emit_core_dotted_receiver[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		receiver: ref Expr?,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let proved = match receiver {
+			null => false,
+			on => self.facts.narrowed_reads.contains_key(node_key(on)),
+		}
+		if !proved {
+			self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+			return
+		}
+		let mut base = EmitOut::empty()
+		self.emit_core_receiver(world, walk, base, host, receiver, depth, flow, scope, false)
+		out.append(base)
+	}
+
 	/// **A receiver written as a function's first argument** (#2103):
 	/// the function an entry's block declares (`__nikaia_map_list(..)`) needs no parentheses around a range
 	/// or an operator, which rustc warns about, so it is written bare.

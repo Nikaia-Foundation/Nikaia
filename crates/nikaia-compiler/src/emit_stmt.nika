@@ -4645,6 +4645,9 @@ impl EmitState {
 			EmitTail::Statement => true,
 			else => false,
 		}
+		if is_statement {
+			walk.dropped_value = node_key(expr)
+		}
 		// An `if` in *statement* position is not a value: emitting its branches
 		// as tails would stop a `return` at the end of a branch returning.
 		match expr {
