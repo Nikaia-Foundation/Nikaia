@@ -6,19 +6,15 @@
 //   new values       a pond at the foot of its mountain; it is large when what
 //                    the function builds grows with the input
 //
-// For this trial the table is read by hand from examples/json/src/main.nika.
+// The loops come with the tree. How much a function builds is read by hand.
 import { fractal } from "./terrain.js";
 
-const WEIGHT = {
-  show: { loops: [102, 139], bulk: 1, water: 1.7 }, // the indents and the printed pieces
-  unescape: { loops: [169], bulk: 0.6, water: 3.1 }, // `out` grows with `raw`
-  longest: { loops: [225, 238], bulk: 1, water: 0 }, // only reads
-  main: { loops: [], bulk: 0, water: 3.3 }, // the text of the file
-  read: { loops: [], bulk: 0, water: 2 },
-  total: { loops: [10005], bulk: 0.6, water: 0 },
-  render: { loops: [], bulk: 0, water: 2 },
-  Stock: { loops: [], bulk: 0, water: 3 },
-  Json_: { loops: [32, 44], bulk: 0.6, water: 4.1 }, // the whole tree
+const WATER = {
+  show: 1.7, // the indents and the printed pieces
+  unescape: 3.1, // `out` grows with `raw`
+  main: 3.3, // the text of the file
+  read: 2, render: 2, Stock: 3,
+  Json_: 4.1, // the whole tree
 };
 const RING = 2.9, SHORE = 8.2, STONES = 11;
 
@@ -26,15 +22,20 @@ export function weigh(map) {
   map.rings = [];
   map.ponds = [];
   for (const foot of map.feet) {
-    const w = WEIGHT[foot.name] || { loops: [], bulk: 0, water: 0 };
-    foot.bulk = w.bulk;
-    for (const id of w.loops) {
-      const node = map.order.find((n) => n.id === id);
-      if (node) map.rings.push({ x: node.x, z: node.z, node, r: foot.name === "Json_" ? 2.2 : RING });
+    const loops = map.points.filter((node) => node.loop && node.fn === foot.fn);
+    foot.bulk = Math.min(1, loops.length * 0.6);
+    for (const loop of loops) {
+      // The first of the checker's stops inside the loop.
+      const node = map.order.find((one) => {
+        while (one && one !== loop) one = one.parent;
+        return one;
+      });
+      if (node) map.rings.push({ x: loop.x, z: loop.z, loop, node, r: RING });
     }
-    if (w.water) {
+    const water = WATER[foot.name];
+    if (water) {
       const a = Math.atan2(foot.x, foot.z);
-      map.ponds.push({ x: Math.sin(a) * SHORE, z: Math.cos(a) * SHORE, r: w.water, foot });
+      map.ponds.push({ x: Math.sin(a) * SHORE, z: Math.cos(a) * SHORE, r: water, foot });
     }
   }
 }
