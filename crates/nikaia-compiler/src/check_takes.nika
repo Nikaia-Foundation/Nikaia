@@ -52,7 +52,6 @@ impl CheckState {
 			to: to.clone(),
 			binding: binding,
 			copy_at: -1,
-			node: -1,
 		}
 	}
 
@@ -251,33 +250,6 @@ impl CheckState {
 	/// (`NK2108`). Not inside a lambda: its `return` leaves the lambda, and what
 	/// it calls is the lambda's.
 	fn a_way_out(ref mut self, how: String, word: String, span: ref Span) sync {
-		self.a_way_out_at(how, word, span, span.start as i64)
-	}
-
-	/// **A `return` leaves once its value is there** (#5075): of a `match`, an
-	/// `if` or a block, where that ends, after what its arms assign.
-	fn a_return_out(ref mut self, world: ref CheckWorld, value: ref Expr?, span: ref Span) sync {
-		let mut at = span.start as i64
-		if value != null {
-			let given = value ?? return
-			if is_a_choice(given) || check_arm_leaves_a_block(given) {
-				let stands = world.here.spans.get(id_of(given))
-				if stands != null {
-					at = ((stands?.end ?? 0) as i64).saturating_sub(1)
-				}
-			}
-		}
-		self.a_way_out_at("return", "", span, at)
-	}
-
-	/// A way out that leaves at `leaves`.
-	fn a_way_out_at(
-		ref mut self,
-		how: String,
-		word: String,
-		span: ref Span,
-		leaves: i64,
-	) sync {
 		for around in self.repeats {
 			if around.what == "lambda" {
 				return
@@ -298,7 +270,7 @@ impl CheckState {
 		self.ways_out.push(CheckWayOut {
 			how: how.clone(),
 			word: word.clone(),
-			at: leaves,
+			at: span.start as i64,
 			seq: self.read_seq,
 			choices: self.branch.clone(),
 			span: span.clone(),
@@ -602,10 +574,7 @@ impl CheckState {
 	/// it reads. **Only an assignment to the binding that was taken** (#4806): a
 	/// `let` of the same name makes another one. One in another arm of a choice
 	/// than the taking (#3985), `else { n = null }` beside `then { keep(n ?? d) }`,
-	/// gives `n` a value only on the path that did not take it. **A read where
-	/// the taking ends is after it only where it was made after it** (#5052): the
-	/// facts of a literal's rules stand at the literal's end, and so does the end
-	/// of the `let` that takes it.
+	/// gives `n` a value only on the path that did not take it.
 	fn first_read_after(ref self, taken: ref CheckTaken) -> CheckUse? sync {
 		let mut best: i64 = -1
 		let mut at = 0
@@ -620,8 +589,7 @@ impl CheckState {
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
 				&& !self.flow.landed_reads.contains(at)
-				&& (read.at > taken.at
-					|| ((read.at == taken.at || read.at == taken.from) && read.seq > taken.seq)) {
+				&& (read.at >= taken.at || (read.at == taken.from && read.seq > taken.seq)) {
 					if best < 0 {
 						best = at
 					} else {
@@ -862,8 +830,7 @@ impl CheckState {
 				self.a_part_of_a_loan_handed_over(path, root, ty, to, span)
 				return
 			}
-		let mut taken = self.taken(path.clone(), ty.clone(), seq, to, span)
-		taken.node = node
+		let taken = self.taken(path.clone(), ty.clone(), seq, to, span)
 		self.handed.push(taken)
 		if stand_in != null {
 			self.facts.taken_parts.insert(node, (stand_in ?? "").clone())
@@ -1095,7 +1062,6 @@ impl CheckState {
 			ends: -1,
 			from: -1,
 			choices: [],
-			whole: false,
 		})
 	}
 
@@ -1205,7 +1171,6 @@ impl CheckState {
 			to: "",
 			binding: read.binding,
 			copy_at: -1,
-			node: -1,
 		}
 		self.a_handle_pending(name, node, "", false, false, taken)
 	}
@@ -1230,7 +1195,6 @@ impl CheckState {
 			to: "",
 			binding: read.binding,
 			copy_at: -1,
-			node: -1,
 		}
 		self.facts.texts_read_again.insert(node)
 		self.a_handle_pending(name, node, "", false, true, taken)
@@ -1256,7 +1220,6 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
-			node: -1,
 		}
 		self.a_handle_pending(name, node, name, false, false, taken)
 	}
@@ -1282,7 +1245,6 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
-			node: -1,
 		}
 		self.a_handle_pending(name, task, name, true, false, taken)
 	}
@@ -1302,7 +1264,6 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
-			node: -1,
 		}
 		self.a_handle_pending(name, lambda, name, true, true, taken)
 	}
@@ -1759,8 +1720,7 @@ impl CheckState {
 						&& give.at < position.0
 						&& ((give.binding == out.subject_binding
 							&& a_path_revives(give.path, out.subject))
-							|| (!out.whole
-								&& a_path_revives(give.path, out.part)
+							|| (give.path == out.part
 								&& (give.binding ?? -1) == out.binding)) {
 							held.push(give.choices.clone())
 						}
@@ -1931,14 +1891,7 @@ impl CheckState {
 			}
 			tail = f" and move the {kind} out from between"
 		}
-		// Where the arm works on the value taken out, a part assigned does not
-		// reach the place: only the whole gives it back.
-		let part_assigned = out.whole
-			&& self.gives.iter().any(fn(give) {
-				(give.binding ?? -1) == out.binding && a_path_revives(give.path, out.part)
-			})
-		let back = if part_assigned { "" } else { " (or the part)" }
-		let mut help: String = f"Assign `{subject}`{back} before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
+		let mut help: String = f"Assign `{subject}` (or the part) before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
 		if of_self {
 			let back = if subject == "self" { part.clone() } else { f"`{subject}`" }
 			help = f"Assign {back} before the method is left{tail}, or take `keep self` and hand the value back."

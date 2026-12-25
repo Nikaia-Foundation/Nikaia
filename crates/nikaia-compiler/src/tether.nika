@@ -609,15 +609,6 @@ fn lives_in_a_local_keep(keep: ref KeepAt) -> bool {
 	}
 }
 
-// Whether a key of the keep plan names a value made where it stands, not a
-// callee: an argument, a copy, a call bound first, a field's text (#5180).
-fn a_value_made_here(key: String) -> bool {
-	return key.contains("#")
-		|| key.starts_with("clone@")
-		|| key.starts_with("held@")
-		|| key.starts_with("field@")
-}
-
 /// How `--tethers` names an argument made in a call (ADR-tether-v1 D24), from the
 /// key the keep plan files it under: `e#0` is *the argument made for `e`*.
 fn an_argument(key: String) -> String {
@@ -627,9 +618,6 @@ fn an_argument(key: String) -> String {
 		return "the copy `.clone()` makes of a struct of views"
 	}
 	// **A call bound first for the views cut from it** (#1922).
-	if key.starts_with("field@") {
-		return "the text made for a field that views it"
-	}
 	if key.starts_with("held@") {
 		return "the value a call hands back, bound for the views cut from it"
 	}
@@ -762,7 +750,7 @@ pub fn tethers_report(
 		// **An argument it made in a call** (D24) is there too.
 		for (id, keep) in plan.calls {
 			let (_, callee) = id
-			if a_value_made_here(callee)
+			if (callee.contains("#") || callee.starts_with("clone@") || callee.starts_with("held@"))
 				&& goes_in_the_callers_keep(keep) {
 				names.push(an_argument(callee))
 			}
@@ -777,7 +765,7 @@ pub fn tethers_report(
 		}
 		for (id, keep) in plan.calls {
 			let (_, callee) = id
-			if a_value_made_here(callee) {
+			if callee.contains("#") || callee.starts_with("clone@") || callee.starts_with("held@") {
 				said.push(f"    {an_argument(callee)} lives {keep_words(keep)}\n")
 				continue
 			}
@@ -985,6 +973,7 @@ test "the per-function tether entry gives the whole-package column" {
 	let arms: collections::BTreeSet[i64] = collections::BTreeSet()
 	let pushes: collections::BTreeSet[i64] = collections::BTreeSet()
 	let weights: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+	let origin = source_nowhere()
 	let spreads: collections::BTreeMap[i64, SpreadCall] = collections::BTreeMap()
 	let units: Vec[ParsedView] = [ParsedView {
 		words: words,
@@ -995,6 +984,7 @@ test "the per-function tether entry gives the whole-package column" {
 		viewed_arms: arms,
 		given_pushes: pushes,
 		weights: weights,
+		origin: origin,
 		spreads: spreads,
 		copied_from: null,
 	}]

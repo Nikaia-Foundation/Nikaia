@@ -8,6 +8,34 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1831] — 2026-12-25
+
+**A function lists its parameters and a struct its functions while building, and HTTP/1.1 is a package**
+- `[F: Fn]` takes a function, and `F::params` lists its parameters while the program is built: `p.default` is the default or `null`, `p.attribute(X)` and `p.attributes(X)` read its attributes. `F::result` is the type it returns, and `T::kind` of a function type is `Fn(F)`. A function with defaulted parameters can be handed on by its name. (#4654)
+- `S::functions` lists the public functions of a struct; `f.call(service) fn(p) { .. }` calls one with an argument per parameter, and `f.changes` says whether it writes. One that takes `mut self` or `keep self`, or has type parameters of its own, is listed and its call is NK1180. (#4657)
+- A function walks the shape of every type parameter it bounds by `Struct`, `Enum` or `Fn`, several in one function, in free functions and in methods; a method was refused with NK1171 before. (#4711)
+- A function that walks a type works when another package calls it with a type of its own, also where its copy reaches a package that only its own package names. (#5012, #5085)
+- A method handed over by its path, `call(Counter::add)`, is adapted as a free function is, with its receiver as first parameter, instead of an internal compiler error. (#4653)
+- The HTTP server is the package `packages/http` and the HTTP/1.1 parser the package `packages/http1`; `std::http1` is gone. A field read through a loan, and one after `?? return`, is handed back as a view. A package that depends on another can hand on the views its methods return. (#4656)
+- The HTTP/1.1 parser answers 400 to a head two servers could read differently, and `Expect: 100-continue` is answered. (#4626) An answer keeps its status, a file body that ends early closes the connection, and a line break in `content_type` is a logged 500. (#4625)
+- `tools/registry` reads and writes a package's index file: `format FILE` prints it in its one spelling, `add FILE ENTRY` prints it with a version added; both refuse what ADR-registry-1 D1 does not allow. (#4609)
+- A document value of the wrong type is refused naming only what could stand there, not the compiler's own guards (`i == 1`). (#5379)
+
+## [0.0.1829] — 2026-12-25
+
+**a program names the place it stands at, build-time code reaches into other files and packages, and the home page follows Nik through the compiler**
+- A `comptime` may call a `sync` function that may `panic()`; a run that panics is refused with NK1244 in the words of the panic. A task that calls a function that may panic is checked against what runs beside it (NK2104) instead of warned about (NK2127).
+- `show[C]()` of a function that walks `T::fields` hands on its failure and waits for its pause; a failure in statement position was dropped before.
+- A `comptime` with a lower-case name no longer prints a naming warning of rustc.
+- A function that takes a `meta::Field`, or a walk over the shape of a type, can stand in another file of the package than the loop that calls it, and a walk can hand its type parameter on, `inner[T]()`.
+- Build-time code uses the types and traits of a dependency: a `name:` function or a `comptime` reads a text attribute declared in another package, walks a struct of a dependency, and calls a method of its trait.
+- `meta::here()` and `meta::package()`: a program names the place it stands at (file, line, column, function, module, package) and the name and version of its package. As the whole default of an option, `meta::here()` is the place of the call.
+- The default of an option or a field is checked against its type where it stands (NK1166, NK1116, NK1103). A nullable option takes a written default (`at: i64? = 4`).
+- A function, method or constructor with options, used as a value, takes the defaults of the options.
+- A copy that a call hands back as a view is the value where the value is wanted: `comptime D: time::Duration = same(3.seconds())` compiles.
+- `comptime Y = XS[7]` past the end of an array is NK1244 in the words the program would stop with; NK1165 is retired. `comptime(steps: -5)` and `comptime(ram: 0)` are refused with NK1102.
+- Website: the home page follows Nik through the compiler, from the source to the program.
+
 ## [0.0.1828] — 2026-12-25
 
 **A call may spread a tuple, a `dsl` block names its entry, and a grammar action may return early**

@@ -84,6 +84,23 @@ pub(crate) fn block_jumps_at_the_end(block: &Block) -> bool {
     }
 }
 
+pub(crate) fn jumps_within(expr: &Expr) -> bool {
+    for inner in visited_in_expr(expr) { if jumps(inner) { return true; } }
+    for own in check_visit_expr_blocks(expr) {
+        for block in check_visit_blocks_within(own) {
+            for stmt in block.stmts.iter() {
+                match &stmt.node {
+                    Stmt::Return(_) => { return true; },
+                    Stmt::Break => { return true; },
+                    Stmt::Continue => { return true; },
+                    _ => { },
+                }
+            }
+        }
+    }
+    false
+}
+
 pub(crate) fn never_a_value(expr: &Expr) -> bool {
     match expr {
         Expr::Match { arms, .. } => {

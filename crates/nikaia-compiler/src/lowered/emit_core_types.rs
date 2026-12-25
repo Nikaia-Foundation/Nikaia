@@ -58,7 +58,7 @@ impl EmitState {
             Some(ref given) => format!("{} {}", guard, given),
         })
     }
-    pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
+    pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
         let name = world.words.resolve(ty.name);
         if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) && !ty.is_view && !ty.is_slice {
             let release = nikaia_std::index::or(self.opaque_handles.get(nikaia_std::index::as_text(&name)), || "");
@@ -67,9 +67,9 @@ impl EmitState {
         if self.writes_a_run(world, ty) { return Some(EmitPointer::Run { mutable: ty.is_mut }); }
         emit_pointer_for(ty)
     }
-    pub fn emit_core_ty(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes) -> String { self.emit_core_ty_counted(world, walk, crossings, overlaps, ty, &lifetimes, &Count::Atomic) }
+    pub fn emit_core_ty(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes) -> String { self.emit_core_ty_counted(world, walk, crossings, overlaps, ty, &lifetimes, &Count::Atomic) }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_ty_counted(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
+    pub(crate) fn emit_core_ty_counted(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let written = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
         let mut name = if written == "int" { String::from("i64") } else { written };
         if name.contains('.') && ty.generics.is_empty() && !ty.is_tuple && (*ty.code).is_none() {
@@ -82,7 +82,7 @@ impl EmitState {
         self.emit_core_ty_named(world, walk, crossings, overlaps, ty, &name, &lifetimes, &count)
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_code_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
+    pub(crate) fn emit_code_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let inside = walk.in_parameter;
         walk.in_parameter = false;
         if ty.is_mut && !ty.is_view && !ty.is_slice {
@@ -97,12 +97,12 @@ impl EmitState {
         walk.in_parameter = inside;
         written
     }
-    pub(crate) fn emit_code_part_read(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Ty) -> String {
+    pub(crate) fn emit_code_part_read(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Ty) -> String {
         let part = match emit_type_read(world.words, ty) { Some(__nikaia_value) => __nikaia_value, None => return String::from("_") };
         a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, &part, &EmitLifetimes::Elided, &Count::Atomic))
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_ty_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, name: &str, lifetimes: &EmitLifetimes, count: &Count) -> String {
+    pub(crate) fn emit_core_ty_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, name: &str, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let mut out: String = String::from("");
         if code_lends_unmarked(world.words, ty) { return self.emit_core_ty_named(world, walk, crossings, overlaps, &code_as_read(world.words, ty), name, &lifetimes, &count); }
         if (*ty.code).is_none() && (ty.is_tuple || !ty.generics.is_empty()) && walk.in_parameter {
@@ -118,9 +118,9 @@ impl EmitState {
             if ty.is_nullable { return format!("{}<({})>", self.rust_option(), nikaia_std::block::Text::from(parts.join(", "))); }
             return format!("({})", nikaia_std::block::Text::from(parts.join(", ")));
         }
-        let parameter = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
-        if walk.specialising.is_some() && ty.generics.is_empty() && (*ty.code).is_none() && name == parameter && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
-            let on = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string());
+        let stands_for: Option<String> = if walk.specialising.is_some() && ty.generics.is_empty() && (*ty.code).is_none() { walk.specialised_for(name) } else { None };
+        if stands_for.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(stands_for.as_deref(), || "").to_string()))) {
+            let on = self.copy_type_path(nikaia_std::index::or(stands_for.as_deref(), || ""));
             if on.contains('[') || on.contains('?') || on.contains('(') { return self.copy_type_spelled(&parse(&on)); }
             let held = match walk.specialising.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -300,7 +300,7 @@ impl EmitState {
         }
         out
     }
-    pub(crate) fn emit_core_tether_wrapper(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type) -> String {
+    pub(crate) fn emit_core_tether_wrapper(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type) -> String {
         let any = self.emit_core_ty(world, walk, crossings, overlaps, ty, &EmitLifetimes::Named);
         let long = self.emit_core_ty(world, walk, crossings, overlaps, ty, &EmitLifetimes::Long);
         let shortened = self.emit_core_ty(world, walk, crossings, overlaps, ty, &EmitLifetimes::Shortened);
@@ -315,7 +315,35 @@ impl EmitState {
     }
 }
 
+pub(crate) fn emit_type_path_in(ty: &Ty, last: &str) -> Option<String> {
+    let parts = match ty {
+        Ty::Named { name, args, .. } => {
+            if name.ends_with(::core::convert::AsRef::<str>::as_ref(last)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+            args
+        },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return emit_type_path_in(inner, last) },
+        Ty::Tuple(parts) => parts,
+        _ => return None,
+    };
+    for part in parts.iter() {
+        let found = match emit_type_path_in(part, last) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return Some(found);
+    }
+    None
+}
+
 impl EmitState {
+    #[inline(always)]
+    pub(crate) fn copy_type_path(&self, name: &str) -> String {
+        let last = format!("::{}", name);
+        for (_, fields) in self.facts.type_fields.iter() {
+            for field in fields.iter() {
+                let found = match emit_type_path_in(&field.ty, &last) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                return found;
+            }
+        }
+        nikaia_std::block::Text::from(name.to_string())
+    }
     pub(crate) fn copy_type_spelled(&self, ty: &Ty) -> String {
         let mut texts: Vec<String> = vec![];
         self.copy_type_within(ty, false, &mut texts)
@@ -365,7 +393,7 @@ impl EmitState {
                 let mut head: String = match ::core::convert::AsRef::<str>::as_ref(&name) {
                     "scalar" => String::from("char"),
                     "str" => String::from("String"),
-                    _ => nikaia_std::block::Text::from(name.to_string()),
+                    _ => self.copy_type_path(name),
                 }; #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
                 if nikaia_std::list::contains(&vec!["HashMap", "HashSet", "BTreeMap", "BTreeSet"], &name) { head = format!("collections::{}", self.map_name(false, name)); }
                 if spelled.is_empty() { return head; }

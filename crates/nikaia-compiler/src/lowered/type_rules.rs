@@ -927,7 +927,7 @@ pub(crate) fn tr_at(spans: &collections::BTreeMap<u32, Span>, id: u32, span: &Sp
 }
 
 pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl ::core::ops::FnMut(&Expr) -> Expr, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) -> Option<TrRefusal> {
-    named_steps_expand(words, &mut *intern, items);
+    named_steps_expand(words, &mut *intern, items, spans);
     let sized = tr_sized_of(words, &items);
     if sized.refusal.is_some() { return std::convert::identity(sized.refusal); }
     let found = tr_collect(words, &mut *intern, &mut *renew, &items, &sized.lens);
@@ -1018,7 +1018,11 @@ pub(crate) fn tr_rewrite_leaving(words: &winnow_grammar::InternerContext, intern
             Some(ref last) => !matches!(last.node, Stmt::Return(_)),
         };
         if !returns && falls_through {
-            let end = if span.end > span.start { Span { start: unsafe { nikaia_std::proven::sub::<u32>(span.end, 1u32) }, end: span.end } } else { tr_span(span) };
+            let at = match body.stmts.last() {
+                None => tr_span(span),
+                Some(ref last) => tr_span(&last.span),
+            };
+            let end = Span { start: at.end, end: at.end };
             body.stmts.extend(tr_leaving_asserts(words, &mut *intern, &mut *renew, &checked, &kept, type_name, &base, &end));
         }
         if returns {

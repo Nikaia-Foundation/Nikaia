@@ -1,0 +1,40 @@
+// A line that moves while every byte keeps its offset - a space that becomes
+// a newline - moves the place of what is below it, in the code and in a
+// `comptime` a run computed and the cache kept (#4753).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn ran(tmp: fs::Root) throws {
+    let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
+    print(out.stdout)
+    if out.code != 0 { print(out.stderr.replace(tmp.path().to_text(), "TMP")) }
+    println(f"exit {out.code}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+    let source = "use std::meta
+
+fn same(n: i64) -> i64 sync { return n }
+
+/* above */ comptime KEPT: i64 = same(meta::here().line)
+
+fn main() throws {
+    let at = meta::here().line
+    println(f\"{KEPT}, {at}\")
+}
+"
+    fs::write("app/src/main.nika", tmp, source)
+    ran(tmp)
+    fs::write("app/src/main.nika", tmp, source.replace("above */ ", "above */\n"))
+    ran(tmp)
+}

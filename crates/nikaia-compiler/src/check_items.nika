@@ -732,22 +732,8 @@ fn item_variant_names(view: ref ParsedView, variants: ref Vec[EnumVariant]) -> V
 
 impl CheckState {
 	/// The text that stands for a value of `subject` where one is needed and
-	/// none was written: an enum's simplest variant, or a struct's fields; the
-	/// nothing of a `T?`, and a tuple's parts one by one (#5075).
+	/// none was written: an enum's simplest variant, or a struct's fields.
 	fn a_placeholder(ref self, world: ref CheckWorld, subject: ref Ty) -> String? {
-		match subject {
-			Ty::Nullable(_) => return "None",
-			Ty::Tuple(parts) => {
-				let mut held: Vec[String] = []
-				for part in parts {
-					let one = self.a_stand_in(world, part) ?? return null
-					held.push(if one == "" { "Default::default()" } else { one })
-				}
-				let joined = held.join(", ")
-				return f"({joined})"
-			},
-			else => {},
-		}
 		let name = item_plain_name(subject) ?? return null
 		let declared = item_enum_placeholder_in(world.here, name)
 		if declared != null {
@@ -916,7 +902,7 @@ impl CheckState {
 			return
 		}
 		let suffix = f"::{written}"
-		let shape = written == "Struct" || written == "Enum"
+		let shape = written == "Struct" || written == "Enum" || written == "Fn"
 		let mut declared = !shape
 			&& (written == "Error" || written == "Drop" || written == "Cleanup" || written == "Fatal" || written == "Eq" || written == "Ord" || written == "Hash" || written == "Iterator")
 		declared = declared
@@ -937,6 +923,9 @@ impl CheckState {
 		let mut help: String = f"Declare `trait {written}`, or name the package that declares it: `package::{written}`."
 		if shape {
 			because = f"A type is a `{written}` by how it's declared, not by an `impl`: every `struct` is already a `Struct` and every `enum` an `Enum`."
+			if written == "Fn" {
+				because = "`Fn` is what every function is, and nothing else: an `impl` can't make a type one."
+			}
 			help = "Leave the `impl` out: that's already covered."
 		}
 		self.findings.push(check_refusal(

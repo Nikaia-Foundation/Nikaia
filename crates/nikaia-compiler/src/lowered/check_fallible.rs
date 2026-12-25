@@ -13,7 +13,7 @@ pub(crate) fn check_base(name: &str) -> String { nikaia_std::block::Text::from(a
 #[inline(always)]
 pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -> bool {
     let types = match *nikaia_std::index::get(&ledger.implementations, teardown) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    for one in types.iter() { if check_base(one) == base { return true; } }
+    for one in types.iter() { if one.ends_with(::core::convert::AsRef::<str>::as_ref(base)) && check_base(one) == base { return true; } }
     false
 }
 
@@ -22,7 +22,7 @@ pub(crate) fn check_teardown_in(ledger: &Ledger, teardown: &str, name: &str, bas
     for one in types.iter() {
         let tail = format!("::{}", one);
         let mut hit = false;
-        if qualified { hit = one == name || name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)); } else { hit = check_base(one) == base; }
+        if qualified { hit = one == name || name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)); } else { hit = one.ends_with(::core::convert::AsRef::<str>::as_ref(base)) && check_base(one) == base; }
         if hit { return Some(nikaia_std::block::Text::from(one.to_string())); }
     }
     None
@@ -55,19 +55,11 @@ impl CheckState {
         if signature.config.is_empty() { return; }
         #[allow(unused_mut)] let mut options: Vec<(String, String)> = vec![];
         for option in lowered_options(contract) {
-            if option.default.starts_with("\"") && a_plain_string(&option.ty) {
-                options.push((nikaia_std::block::Text::from(option.name.to_string()), format!("String::from({})", option.default)));
-                continue;
-            }
             if option.default.ends_with(".start()") && a_text_pos(&option.ty) {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("nikaia_std::text::Pos::START")));
                 continue;
             }
-            if option.default == "null" {
-                options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("None")));
-                continue;
-            }
-            options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));
+            options.push((nikaia_std::block::Text::from(option.name.to_string()), option_left_out(&option.default, &option.ty)));
         }
         if options.is_empty() { return; }
         let key = (on, nikaia_std::block::Text::from(world.words.resolve(method).to_string())); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;

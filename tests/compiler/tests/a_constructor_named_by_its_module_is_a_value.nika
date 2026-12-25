@@ -1,0 +1,11 @@
+// A type reached through its module is its constructor where a function value
+// is wanted, as its bare name is (#4816): it was written below without `new`.
+use std::collections
+use std::collections as c
+
+fn main() throws {
+	let mut held: collections::HashMap[i64, collections::BTreeMap[i64, i64]] = collections::HashMap()
+	held.entry(1).or_insert_with(collections::BTreeMap).insert(3, 4)
+	held.entry(1).or_insert_with(c::BTreeMap).insert(5, 6)
+	println(held[1]?.len() ?? 0)
+}

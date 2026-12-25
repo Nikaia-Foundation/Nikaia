@@ -1,0 +1,16 @@
+// A turn of an unrolled `for` that returns is a block of its own: rustc's
+// "unnecessary braces" on it reaches nobody (#1110).
+struct Contact { name: String, age: i64 = 7, }
+
+fn turn[T: Struct]() -> String sync {
+	for f in T::fields {
+		if f.name == "age" { return f"{f.name}" }
+	}
+	panic("no field age")
+}
+
+fn main() throws {
+	let c = Contact { name: "Ada" }
+	println(f"{c.name} {c.age}")
+	println(turn[Contact]())
+}

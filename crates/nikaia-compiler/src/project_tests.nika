@@ -315,7 +315,7 @@ pub fn project_tests_program_manifest(
 	keys.sort()
 	paths.sort()
 	return ProjectMembersManifest {
-		name: "program_test",
+		name: MODULES_PROGRAM_TEST.clone(),
 		keys: keys,
 		paths: paths,
 		versions: versions,
@@ -1639,7 +1639,8 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 	if wanted.len() < project_tests_batch_least() {
 		return found
 	}
-	let manifest = project_tests_program_toml(root, host.manifest(root))
+	let file = host.manifest(root)
+	let manifest = project_tests_program_toml(root, file)
 	let mut chunks: Vec[Vec[ProgramTest]] = [wanted]
 	let mut made: i64 = 0
 	while !chunks.is_empty() {
@@ -1665,7 +1666,11 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 		for program in chunk {
 			let at: fs::Path = program.name.clone()
 			fs::create_dir(at.join("src"), programs; recursive: true)
-			fs::write(at.join("nikaia.toml"), programs, manifest.clone())
+			fs::write(
+				at.join("nikaia.toml"),
+				programs,
+				project_tests_stands(file, program.name) + manifest,
+			)
 			project_tests_contracts_copied(root, dir.join("programs").join(at))
 			let entry = dir.join("programs").join(at).join("src").join("main.nika")
 			let source = program.dir.join(f"{program.name}.nika")
@@ -1901,13 +1906,23 @@ fn project_tests_prepared[H: ProjectTestsProgramHost](
 	fs::write(entry, fs::Root::Anywhere, text) catch {
 		throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 	}
+	let file = host.manifest(root)
 	fs::write(
 		project.join("nikaia.toml"),
 		fs::Root::Anywhere,
-		project_tests_program_toml(root, host.manifest(root)),
+		project_tests_stands(file, program.name) + project_tests_program_toml(root, file),
 	)
 	project_tests_contracts_copied(root, project)
 	return entry
+}
+
+/// **Where the test program `name` stands** (ADR-source-place-v1 D2), the head
+/// of the manifest of the copy that is built: its file from the root of the
+/// package `file` describes, and that package's name and version, a comment
+/// line each (`modules_stands`). The copy is `src/main.nika` of a package no
+/// reader has.
+fn project_tests_stands(file: ref ManifestFile, name: String) -> String {
+	return f"{MODULES_STANDS}\n# tests/{name}.nika\n# {file.name ?? ""}\n# {file.version}\n"
 }
 
 /// **The package's descriptions of its Rust crates, beside a test program's
@@ -2255,8 +2270,8 @@ fn project_tests_bless_program(
 		&& !refused
 		&& !stops
 		&& first.stderr.starts_with("the program does not compile") {
-			return ProjectTestsBlessed::Refused("the program does not compile")
-		}
+		return ProjectTestsBlessed::Refused("the program does not compile")
+	}
 	if !first.ended_well && !refused && !stops {
 		return ProjectTestsBlessed::Refused("the program did not end successfully")
 	}

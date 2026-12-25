@@ -1,0 +1,54 @@
+// What a head says that has arrived whole: its method, its target and the two
+// parts of it, its length and its headers (ADR-http-v1 D19).
+use http1
+
+fn read(asked: String) -> http1::Head throws {
+	let mut buffer = http1::Buffer()
+	buffer.take(asked.bytes)
+	return buffer.head()
+}
+
+fn main() throws {
+	let mut buffer = http1::Buffer()
+	buffer.take("POST /a/b?c=1 HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\nabcd".bytes)
+	let end = buffer.head_end(16_384)
+	let posted = buffer.head()
+	println(f"{posted.method()} {posted.path()} {posted.target()} {posted.query("c") ?? "none"} {posted.length()}")
+	println(f"the head ends where its size says: {posted.size() == end}")
+	println(f"body {buffer.text_from(posted.size())}")
+
+	// A header's name has no case, and the blanks around its value are not
+	// part of it. HTTP/1.0 stays open only where it is told to.
+	let cased = read("GET / HTTP/1.0\r\ncOnTeNt-LeNgTh:   7  \r\nCONNECTION: Keep-Alive\r\n\r\n")
+	println(f"length {cased.length()}, stays open {cased.keep_alive()}")
+
+	// No `Content-Length` promised no body: `0`, not an absence.
+	let mut plain = http1::Buffer()
+	plain.take("GET / HTTP/1.1\r\nHost: x\r\n\r\n".bytes)
+	let got = plain.head()
+	println(f"length {got.length()}, stays open {got.keep_alive()}, body \"{plain.text_from(got.size())}\"")
+
+	// Found whatever case either side wrote; `null` for a name nobody sent.
+	let traced = read("GET / HTTP/1.1\r\nHost: example.org\r\nX-Trace: 7\r\n\r\n")
+	println(f"{traced.header("host") ?? "none"} {traced.header("HOST") ?? "none"} {traced.header("x-trace") ?? "none"}")
+	println(f"authorization {traced.header("authorization") ?? "none"}, {traced.headers()} headers")
+
+	// The first, where a client sent the same name twice.
+	let twice = read("GET / HTTP/1.1\r\nHost: x\r\nAccept: a\r\nAccept: b\r\n\r\n")
+	println(f"accept {twice.header("accept") ?? "none"}")
+
+	// A name with no `=` has an empty value, which is not being absent.
+	let asked = read("GET /a/b?name=ada&debug HTTP/1.1\r\nHost: x\r\n\r\n")
+	println(f"{asked.path()} {asked.target()} {asked.query("name") ?? "none"}")
+	println(f"debug \"{asked.query("debug") ?? "none"}\", missing {asked.query("missing") ?? "none"}")
+
+	// Nothing is decoded: a `%20` stays `%20` and a `+` stays a `+`.
+	let coded = read("GET /?q=a%20b+c HTTP/1.1\r\nHost: x\r\n\r\n")
+	println(coded.query("q") ?? "none")
+
+	let bare = read("GET /plain HTTP/1.1\r\nHost: x\r\n\r\n")
+	println(f"{bare.path()} {bare.target()} {bare.query("q") ?? "none"}")
+
+	let blanks = read("GET /a?b=1 HTTP/1.1\r\nHost:  x \r\n\r\n")
+	println(f"{blanks.target()} {blanks.path()} [{blanks.header("HOST") ?? "none"}]")
+}

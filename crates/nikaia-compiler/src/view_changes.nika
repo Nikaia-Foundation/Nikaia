@@ -98,6 +98,9 @@ pub struct VcAsk {
 	/// (`handed_as`, #5153), by the argument's node; the ledger's entry of the
 	/// callee's name is asked where a call has none.
 	pub handed_as: ref collections::BTreeMap[i64, HandedAs],
+	/// The names and calls read as a copy that holds no view, by their
+	/// nodes (`copied_apart`, ADR-387 D1, #4817): no view of their source.
+	pub copied: ref collections::BTreeSet[i64],
 }
 
 struct VcView {
@@ -286,8 +289,8 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 /// **The `??`s whose answer is a view of their left side** (#739): the
 /// checker's facts, by the id of the `??` (`lent_coalesces`,
 /// `view_coalesces`, `text_view_fallbacks`, `lent_list_reads`,
-/// `lent_map_fallbacks`, `slot_fallbacks`, `jump_lefts`, `map_read_views`) or of
-/// its fallback (`view_fallbacks`). A `let` bound to one lends the place it reads.
+/// `lent_map_fallbacks`, `slot_fallbacks`, `map_read_views`) or of its fallback
+/// (`view_fallbacks`). A `let` bound to one lends the place it reads.
 fn vc_coalesced(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 	let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()
 	ids.extend(facts.lent_coalesces.keys())
@@ -296,7 +299,6 @@ fn vc_coalesced(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 	ids.extend(facts.lent_list_reads.clone())
 	ids.extend(facts.lent_map_fallbacks.clone())
 	ids.extend(facts.slot_fallbacks.keys())
-	ids.extend(facts.jump_lefts.keys())
 	ids.extend(facts.view_fallbacks.clone())
 	ids.extend(facts.map_read_views.clone())
 	return ids
@@ -987,6 +989,7 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 	}
 }
 
+/// Whether an expression names the variable `name`.
 fn vc_names_in(
 	expr: ref Expr,
 	name: String,
@@ -1688,10 +1691,10 @@ fn vc_view_beside_mut(
 			if emit_arg_is_closure(call.lent_args[j]) {
 				let runs = vc_takes_by_reference(callee, call.method, call.taken, j, ask)
 					|| if call.method {
-					vc_method_runs(callee, j, ask)
-				} else {
-					vc_fn_runs(callee, j, ask)
-				}
+						vc_method_runs(callee, j, ask)
+					} else {
+						vc_fn_runs(callee, j, ask)
+					}
 				if (runs || j > i)
 					&& vc_reads_path(call.lent_args[j], path, ask.names, holes_of) {
 					vc_lambda_reads(callee, root, null, at, walk)
@@ -2369,6 +2372,9 @@ fn vc_view_of(
 		Expr::StructLit { fields, .. } => {
 			let mut held: VcView? = null
 			for field in fields {
+				if field.value != null && ask.copied.contains(node_key(field.value ?? continue)) {
+					continue
+				}
 				let mut part = match field.value {
 					// `Line { text }` takes the variable `text`.
 					null => {
@@ -2637,10 +2643,9 @@ fn vc_kept_in_places(
 			continue
 		}
 		let place = pieces[0].clone()
-		let written = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch {
+		let source = entry.bytes[place.bytes.len() + 1..<entry.bytes.len()].text() catch {
 			continue
 		}
-		let (source, through) = store_source(written)
 		let held_at = vc_param_index(signature, place)
 		let source_at = vc_param_index(signature, source)
 		// A value storing its own views (`v:v`) holds no view of another.
@@ -2652,16 +2657,9 @@ fn vc_kept_in_places(
 			continue
 		}
 		let holder = root_of(ask.names, args[held_at]) ?? continue
+		let root = root_of(ask.names, args[source_at]) ?? continue
 		let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
-		// **Only what the struct's views point into is kept** (`v:*s`, #5070).
-		if through {
-			roots = vc_viewed_by(args[source_at], views, ask)
-			roots.remove(holder)
-		}
-		let root = if through { (roots.first() ?? continue).clone() } else {
-			(root_of(ask.names, args[source_at]) ?? continue).clone()
-		}
-		if !through && vc_stores_its_elements(signature, held_at, source_at) {
+		if vc_stores_its_elements(signature, held_at, source_at) {
 			for view in views {
 				if view.name == root {
 					for inner in view.roots {
@@ -2669,7 +2667,7 @@ fn vc_kept_in_places(
 					}
 				}
 			}
-		} else if !through {
+		} else {
 			roots.insert(root.clone())
 		}
 		if roots.is_empty() {
@@ -2679,11 +2677,7 @@ fn vc_kept_in_places(
 		for each in roots {
 			way_out.insert(
 				each.clone(),
-				if through {
-					f"`{callee}` keeps what the views in `{source}` point into in `{place}`."
-				} else {
-					f"`{callee}` keeps views of what it was given as `{source}` in `{place}`."
-				},
+				f"`{callee}` keeps views of what it was given as `{source}` in `{place}`.",
 			)
 		}
 		out.push(VcView {
@@ -2707,30 +2701,6 @@ fn vc_kept_in_places(
 			writes: false,
 			reference: false,
 		})
-	}
-	return out
-}
-
-/// What the views in a struct handed to a call point into (#5070): what a
-/// literal's lent parts are read from, or what a local's own views do.
-fn vc_viewed_by(
-	value: ref Expr,
-	views: ref Vec[VcView],
-	ask: ref VcAsk,
-) -> collections::BTreeSet[String] {
-	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut parts: Vec[Expr] = []
-	vc_lent_parts(value, ask, parts)
-	for part in parts {
-		let base = root_of(ask.names, part) ?? continue
-		let (roots, _) = vc_through(base, vc_path_of(part, ask.names), views)
-		out.extend(roots)
-	}
-	let root = root_of(ask.names, value) ?? return out
-	for view in views {
-		if view.name == root {
-			out.extend(view.roots.clone())
-		}
 	}
 	return out
 }
@@ -2994,16 +2964,6 @@ fn vc_stored_in(
 	}
 }
 
-/// What a field is given, where it is lent there; else what it lends itself.
-fn vc_lent_part(given: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
-	if ask.lent_fields.contains(node_key(given)) {
-		out.push(given.clone())
-	} else {
-		vc_lent_ways(given, ask, out)
-		vc_lent_parts(given, ask, out)
-	}
-}
-
 /// The parts of a literal lent into a `ref` field, through the literals
 /// nested in it: `E { v: n.raw }`, `[E { v: n.raw }]`, `(E { v: n.raw }, 1)`.
 fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
@@ -3020,19 +2980,10 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 					}
 					v => v,
 				}
-				vc_lent_part(given, ask, out)
-			}
-		}
-		Expr::With { fields, .. } => {
-			for field in fields {
-				vc_lent_part(field.value ?? continue, ask, out)
-			}
-		}
-		// A variant's parts (#5180): no other argument is a lent field.
-		Expr::Call { args, .. } => {
-			for arg in args {
-				if ask.lent_fields.contains(node_key(arg)) {
-					out.push(arg.clone())
+				if ask.lent_fields.contains(node_key(given)) {
+					out.push(given.clone())
+				} else {
+					vc_lent_parts(given, ask, out)
 				}
 			}
 		}
@@ -3048,35 +2999,6 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 		}
 		else => {}
 	}
-}
-
-/// The places a field's choice is lent from, one for each way it comes out
-/// (`lent_choice_viewed`, #5055): `E { v: if c { a } else { b } }`.
-fn vc_lent_ways(given: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
-	match given {
-		Expr::If { then_branch, else_branch, .. } => {
-			vc_lent_tail(then_branch, ask, out)
-			let otherwise = else_branch ?? return
-			vc_lent_tail(otherwise, ask, out)
-		}
-		Expr::Match { arms, .. } => {
-			for arm in arms {
-				vc_lent_ways(arm.body, ask, out)
-			}
-		}
-		Expr::Block(block, _) => vc_lent_tail(block, ask, out),
-		else => {
-			if ask.lent_fields.contains(node_key(given)) {
-				out.push(given.clone())
-			}
-		},
-	}
-}
-
-/// `vc_lent_ways` of a block's value.
-fn vc_lent_tail(block: ref Block, ask: ref VcAsk, mut out: Vec[Expr]) sync {
-	let tail = tail_value_of(block) ?? return
-	vc_lent_ways(tail, ask, out)
 }
 
 fn vc_block_from(
@@ -3519,6 +3441,11 @@ fn vc_let(
 			}
 		}
 	}
+	// **A copy that holds no view reads nothing of its source** (ADR-387 D1,
+	// #4817): `let d: P = same(r)` leaves `r` free to change.
+	if ask.copied.contains(node_key(value)) {
+		return
+	}
 	match vc_view_of(at, name, value, views, ask) {
 		null => {}
 		view => {
@@ -3621,16 +3548,10 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 			for field in fields {
 				let label = ask.names.resolve(field.name).clone()
 				match field.value {
-					null => {
-						if !ask.lent_fields.contains(field_key(value, fields, field)) {
-							out.push((label.clone(), f"{name}.{label}", -1))
-						}
-					},
+					null => out.push((label.clone(), f"{name}.{label}", -1)),
 					given => {
 						let item = given
-						// **A name lent into a `ref` field is not moved there**:
-						// the literal views it (`vc_stored_views`).
-						if ask.lent_fields.contains(node_key(item)) {
+						if ask.copied.contains(node_key(item)) {
 							continue
 						}
 						out.push((
@@ -3644,11 +3565,17 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 		}
 		Expr::Tuple(items, _) => {
 			for item in items {
+				if ask.copied.contains(node_key(item)) {
+					continue
+				}
 				out.push((vc_variable(item, ask) ?? continue, name.clone(), node_key(item)))
 			}
 		}
 		Expr::ListLit { items, .. } => {
 			for item in items {
+				if ask.copied.contains(node_key(item)) {
+					continue
+				}
 				out.push((vc_variable(item, ask) ?? continue, name.clone(), node_key(item)))
 			}
 		}

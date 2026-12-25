@@ -1,0 +1,30 @@
+// A field whose type is owned text takes a copy of what it is given, so the
+// struct views only what its other fields view (ADR-tether-v1 D27).
+
+struct Named { word: String, name: String, file: String }
+struct Page { all: Vec[Named] }
+
+fn text_of(said: String) -> String { return f"{said}::b" }
+
+fn owner(said: String, plain: bool, file: String) -> Named {
+    let name = text_of(said)
+    if plain { return Named { word: "fn", name, file } }
+    let parts: Vec[String] = name.split("::").collect()
+    return Named { word: "grammar", name: parts[0].clone(), file }
+}
+
+fn put(mut page: Page, one: Named) -> i64 {
+    page.all.push(one)
+    return page.all.len()
+}
+
+fn add(mut page: Page, list: Vec[String], file: String) {
+    for said in list { put(page, owner(said, said == "a", file)) }
+}
+
+fn main() throws {
+    let mut page = Page { all: [] }
+    let list = ["a", "x"]
+    for f in ["f", "g"] { add(page, list, f"{f}!") }
+    for one in page.all { println(f"{one.word} {one.name} {one.file}") }
+}
