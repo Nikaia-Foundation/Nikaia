@@ -1198,7 +1198,7 @@ fn check_core_expr_variable[H: CheckHost](
 	let name = world.words.resolve(symbol).clone()
 	// `NK2101`: where this name is read, for the question a `spawn` asks
 	// about what comes after it.
-	state.read_at.push((name.clone(), span.start as i64))
+	state.read_at.push((name.clone(), span.start as i64, state.binding_id(name) ?? -1))
 	// **D2's question, answered where every name is read** (ADR-135): an
 	// empty list takes its element type from its first use.
 	let at = check_core_expr_empty_list(state, name)

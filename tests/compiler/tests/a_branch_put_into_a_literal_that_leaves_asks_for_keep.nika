@@ -1,0 +1,32 @@
+// In a file that writes `keep`, a parameter an `if` or a `match` gives into a
+// literal is asked to say `keep` only where the literal leaves the function
+// (ADR-views-v5 D2, D5, #4968).
+struct Item {
+	name: String,
+	n: Vec[i64],
+}
+
+struct Held {
+	item: Item,
+}
+
+fn kept(keep item: Item, mut all: Vec[Item]) {
+	all.push(item)
+}
+
+fn stays(c: bool, a: Item, b: Item) -> i64 {
+	let pair = (if c { a } else { b }, 1)
+	return pair.0.n.len()
+}
+
+fn stays_in_a_struct(c: bool, a: Item, b: Item) -> i64 {
+	let held = Held { item: match c { true => a, false => b } }
+	return held.item.n.len()
+}
+
+fn leaves(c: bool, a: Item, b: Item) -> (Item, i64) {
+	let pair = (if c { a } else { b }, 1)
+	return pair
+}
+
+fn main() {}

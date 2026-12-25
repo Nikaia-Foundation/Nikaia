@@ -612,6 +612,17 @@ pub struct CheckFlow {
 	/// The leaves of a function's last value that are a place of a borrowed
 	/// parameter, found while its scope stands (#738), by their nodes.
 	pub lent_tail_leaves: collections::BTreeSet[i64],
+	/// **The parts an arm bound out of a place it changes in place** (a `mut`
+	/// parameter, a `let mut` view, or a part of one an outer arm bound), by
+	/// their ids (#4969).
+	pub in_place_parts: collections::BTreeSet[i64],
+	/// The values a function hands back out of an `if`, a `match` or a block,
+	/// by their nodes, known before they are walked (#4969).
+	pub returned_leaves: collections::BTreeSet[i64],
+	/// **Those parts the function hands back, or reads once their place has
+	/// a new value** (#4969): each is taken out of the place, as one handed
+	/// to a keeper is.
+	pub parts_given_out: Vec[CheckTaken],
 	/// The bindings a `let` bound to an element of a list this body made,
 	/// read whole (`let e = xs[0]`), by their ids (#1368).
 	pub made_elements: collections::BTreeSet[i64],
@@ -1008,6 +1019,9 @@ impl CheckFlow {
 			lambda_tail: null,
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),
+			in_place_parts: collections::BTreeSet(),
+			returned_leaves: collections::BTreeSet(),
+			parts_given_out: [],
 			made_elements: collections::BTreeSet(),
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),

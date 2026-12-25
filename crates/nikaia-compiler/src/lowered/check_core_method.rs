@@ -1063,6 +1063,7 @@ pub(crate) fn check_core_method_cloned(state: &mut CheckState, expr: &Expr, on: 
     let lent = match item {
         Ty::Named { view, .. } => view && !copies_as_a_view(&item),
         Ty::Tuple(_) => lent_walk,
+        Ty::Nullable(_) => lent_walk,
         _ => false,
     };
     if !lent && !item.is_unknown() && !state.facts.copied_walks.contains(&(id_of(expr) as i64)) { state.facts.owned_clones.insert(id_of(expr) as i64); }
