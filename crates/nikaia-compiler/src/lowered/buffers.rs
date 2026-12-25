@@ -3987,7 +3987,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
             Escape::Outer(name) => { outer.push(nikaia_std::block::Text::from(name.to_string())); },
         }
     }
-    if ways.is_empty() && walk.either_args.contains(&id) && !walk.either_bound.contains(&id) { return; }
+    if ways.is_empty() && walk.either_args.contains(id) && !walk.either_bound.contains(id) { return; }
     let mut shedding: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut outer = outer;
     for keeper in outer.iter() { if sheds_across(keeper, path, walk) && !walk.lent_mut.contains(nikaia_std::index::as_text(&keeper)) { shedding.push(nikaia_std::block::Text::from(keeper.to_string())); } }
     if bound_first && !shedding.is_empty() { return; }
