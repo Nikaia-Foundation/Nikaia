@@ -960,6 +960,8 @@ pub(crate) struct Carried {
     defaults: Option<std::sync::Arc<crate::grammar_run::BuildTimeDir>>,
     known: Option<crate::contracts::Ledger>,
     ahead: BTreeSet<String>,
+    /// The grammars the parent is running: a run on a worker is inside them.
+    running: Vec<String>,
 }
 
 /// This thread's [`Carried`].
@@ -968,6 +970,7 @@ pub(crate) fn carried() -> Carried {
         defaults: DEFAULTS.with(|held| held.borrow().clone()),
         known: KNOWN.with(|held| held.borrow().clone()),
         ahead: AHEAD.with(|held| held.borrow().clone()),
+        running: crate::grammar_run::RUNNING.with(|held| held.borrow().clone()),
     }
 }
 
@@ -981,7 +984,10 @@ impl Carried {
             KNOWN.with(|held| std::mem::replace(&mut *held.borrow_mut(), self.known.clone()));
         let ahead =
             AHEAD.with(|held| std::mem::replace(&mut *held.borrow_mut(), self.ahead.clone()));
+        let running = crate::grammar_run::RUNNING
+            .with(|held| std::mem::replace(&mut *held.borrow_mut(), self.running.clone()));
         let out = run();
+        crate::grammar_run::RUNNING.with(|held| *held.borrow_mut() = running);
         DEFAULTS.with(|held| *held.borrow_mut() = defaults);
         KNOWN.with(|held| *held.borrow_mut() = known);
         AHEAD.with(|held| *held.borrow_mut() = ahead);

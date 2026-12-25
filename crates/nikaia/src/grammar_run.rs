@@ -59,7 +59,14 @@ pub struct Ask<'a> {
     pub units: &'a [&'a Parsed],
 }
 
-/// Where a build compiles the parsers it runs, and the guard against nesting.
+thread_local! {
+    /// The grammars this thread is running, innermost last — a ring rather
+    /// than a depth, because the message names what it found. A worker starts
+    /// with its parent's ([`crate::comptime_run::Carried`]).
+    pub(crate) static RUNNING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Where a build compiles the parsers it runs.
 ///
 /// **One per build**, carried with the rest of what a build may do while it
 /// builds. A check handed none builds in the shared one, `user_cache_dir()/
@@ -68,9 +75,6 @@ pub struct Ask<'a> {
 #[derive(Debug, Default)]
 pub struct BuildTimeDir {
     at: Option<PathBuf>,
-    /// The grammars being run, innermost last — a ring rather than a depth,
-    /// because the message names what it found.
-    running: std::sync::Mutex<Vec<String>>,
     /// **The library build-time code links against**
     /// ([ADR-321](../../../docs/specification/adr/adr-321.md) D3), built the
     /// first time a `comptime` needs it and kept for the rest of the build.
@@ -97,7 +101,6 @@ impl BuildTimeDir {
         let at = at.into();
         BuildTimeDir {
             at: Some(std::path::absolute(&at).unwrap_or(at)),
-            running: std::sync::Mutex::new(Vec::new()),
             bundle: std::sync::OnceLock::new(),
             bounds: crate::comptime_run::Bounds::default(),
         }
@@ -159,26 +162,19 @@ impl BuildTimeDir {
         // **A grammar run inside a grammar run is refused**, because the inner
         // one would compile a compiler. The sub-project carries no item-level
         // `comptime`, so what reaches here is one inside a body.
-        {
-            let mut running = self.running.lock().map_err(|_| Wall::DidNotBuild {
-                detail: "the build-time directory's lock was poisoned".to_text(),
-            })?;
-            if let Some(outer) = running.first() {
-                return Err(Wall::InsideAnother {
-                    outer: outer.clone(),
-                });
-            }
-            running.push(ask.grammar.to_text());
+        // **This thread's runs only**: the units of a program are proved on
+        // every core, and two of them running a grammar at once are no nest.
+        if let Some(outer) = RUNNING.with(|held| held.borrow().first().cloned()) {
+            return Err(Wall::InsideAnother { outer });
         }
+        RUNNING.with(|held| held.borrow_mut().push(ask.grammar.to_text()));
         let host = Host {
             parsed,
             ask,
             refused: RefCell::new(None),
         };
         let outcome = block_on(grammar_run_compile_and_run(&host, at, ask.input));
-        if let Ok(mut running) = self.running.lock() {
-            running.pop();
-        }
+        RUNNING.with(|held| held.borrow_mut().pop());
         // **The driver's own refusal comes back as it was**: the lowered
         // function sees only that the driver threw, and the host kept why.
         match (host.refused.into_inner(), outcome) {
