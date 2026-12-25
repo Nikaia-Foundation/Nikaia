@@ -104,16 +104,19 @@ export function bridges(THREE, map, field, shared, LIT) {
     fragmentShader: `varying vec3 vW,vN; varying float vA,vT,vL; uniform float time; ${LIT}
       vec3 hue(float b){
         vec3 c=vec3(.9,.055,.07);
-        c=mix(c,vec3(1.,.27,.02),smoothstep(.12,.2,b)); c=mix(c,vec3(1.,.72,.06),smoothstep(.29,.37,b));
-        c=mix(c,vec3(.13,.62,.14),smoothstep(.46,.54,b)); c=mix(c,vec3(.05,.33,.9),smoothstep(.63,.71,b));
-        return mix(c,vec3(.33,.09,.68),smoothstep(.8,.88,b));}
+        c=mix(c,vec3(1.,.27,.02),smoothstep(.08,.24,b)); c=mix(c,vec3(1.,.72,.06),smoothstep(.25,.41,b));
+        c=mix(c,vec3(.13,.62,.14),smoothstep(.42,.58,b)); c=mix(c,vec3(.05,.33,.9),smoothstep(.59,.75,b));
+        return mix(c,vec3(.33,.09,.68),smoothstep(.76,.92,b));}
       void main(){
       vec3 c=hue(abs(vA));
-      float light=.62+.38*max(dot(normalize(vN),toSun),0.);
-      c=c*(light*(sunColour*.5+skyLight*.45)+.3);
-      c+=.16*pow(.5+.5*sin(vL*1.3-time*1.6),14.);
-      float ends=smoothstep(0.,.035,vT)*smoothstep(1.,.965,vT);
-      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),mix(.25,.9,ends));
+      vec3 N=normalize(vN),V=normalize(cameraPosition-vW);float side=abs(vA),rim=pow(1.-abs(dot(N,V)),2.);
+      // Light in fine drops: it glows by itself, one sees through it, and the drops glitter.
+      vec2 p=vec2(vL*9.,vA*14.);vec2 i=floor(p);float h=fract(sin(dot(i,vec2(127.1,311.7)))*43758.5),drop=smoothstep(.42,.0,length(fract(p)-.5))*step(.86,h)*pow(.5+.5*sin(time*(1.5+h*3.)+h*40.),6.);
+      float flow=pow(.5+.5*sin(vL*.9-time*1.4+side*2.),10.);
+      c=c*(.62+.5*dot(sunColour,vec3(.2))+.55*rim+.35*flow)+vec3(.9,.95,1.)*(.10*rim+drop*.9*smoothstep(40.,12.,length(vW-cameraPosition)));
+      float ends=smoothstep(0.,.10,vT)*smoothstep(1.,.90,vT);
+      float a=mix(.60,.90,rim)+.12*flow+drop*.4;
+      gl_FragColor=vec4(mix(c,withHaze(c,vW,cameraPosition),.6),min(a,.95)*smoothstep(1.,.90,side)*mix(.12,1.,ends));
       #include <colorspace_fragment>
       }`,
   }); }

@@ -70,7 +70,7 @@ void main(){
   c=mix(c,vec3(.95),smoothstep(e,-e,length(n.xy-vec2(.30,-.34))-.095));
   float g=mix(1.15,-1.1,closed)-o.x*o.x*.12*closed;
   float d=o.y-g;
-  c=mix(c,lid*(.55+.55*max(n.y*.5+n.z*.6,0.)),smoothstep(-.01,.01,d));
+  c=mix(c,lid*(.42+.75*max(n.y*.6+n.z*.55,0.))*(.86+.28*noise(q*90.+w*3.,90.)),smoothstep(-.01,.01,d));
   c=mix(c,vec3(.02,.012,.01),(1.-smoothstep(.0,.05,abs(d)))*step(.02,closed));
   gl_FragColor=vec4(c*mix(vec3(1.),tint,.6),1.);
   #include <colorspace_fragment>

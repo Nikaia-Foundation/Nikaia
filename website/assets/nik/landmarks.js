@@ -3,26 +3,43 @@
 // lies grey under snow; then the snow falls off, its colours come out, and it
 // starts to work: smoke, turning sails, a balance that comes to rest.
 
+import { NOISE } from "./terrain.js";
+
 const WOOD = [0.42, 0.24, 0.13], PLANK = [0.62, 0.38, 0.2], DARK = [0.2, 0.12, 0.09], STONE = [0.42, 0.4, 0.4], PALE = [0.72, 0.68, 0.62];
 const ROOF = [0.62, 0.16, 0.1], RED = [0.76, 0.13, 0.09], GOLD = [0.86, 0.52, 0.12], BLUE = [0.1, 0.32, 0.55], GREEN = [0.16, 0.42, 0.24], WHITE = [0.86, 0.87, 0.88], IRON = [0.2, 0.22, 0.26];
 const LIGHT = [1, 0.62, 0.22];
 
 // How a part moves once it is awake.
-const STILL = 0, GLOW = 1, SAIL = 2, BEAM = 3, CLOTH = 4, SMOKE = 5, PAN = 6;
+const STILL = 0, GLOW = 1, SAIL = 2, BEAM = 3, CLOTH = 4, SMOKE = 5, PAN = 6, CAP = 7;
 
-// Collects flat-shaded triangles.
+// What a thing is made of follows from its colour.
+const PAINT = 0, TIMBER = 1, MASONRY = 2, SHINGLE = 3, METAL = 4, PLASTER = 5;
+const STUFF = new Map([[WOOD, TIMBER], [PLANK, TIMBER], [DARK, TIMBER], [STONE, MASONRY], [PALE, MASONRY], [ROOF, SHINGLE], [GOLD, METAL], [IRON, METAL], [WHITE, PLASTER]]);
+
+// Collects triangles. Each corner also knows where it lies in its own box or
+// round body: from that the shader works out boards, stones and worn edges.
 class Shape {
-  at = []; normal = []; tone = []; part = []; pivot = [];
-  tri(a, b, c, tone, part, pivot) {
+  at = []; normal = []; tone = []; part = []; pivot = []; inside = []; size = [];
+  frame = null;
+  tri(a, b, c, tone, part = STILL, pivot = [0, 0, 0]) {
     const u = b.map((v, i) => v - a[i]), v = c.map((w, i) => w - a[i]);
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
     for (const p of [a, b, c]) {
       this.at.push(...p);
-      this.normal.push(n[0] / l, n[1] / l, n[2] / l);
+      const f = this.frame;
+      this.normal.push(...(f?.smooth?.(p, n, l) ?? n.map((v) => v / l)));
+      this.inside.push(...(f ? f.at(p) : p), f?.lean ?? 0);
+      this.size.push(...(f?.size ?? [0, 0, 0]), f?.stuff ?? STUFF.get(tone) ?? PAINT);
       this.tone.push(...tone);
       this.part.push(part);
       this.pivot.push(...pivot);
     }
+  }
+  within(frame, build) {
+    this.frame = frame;
+    build();
+    this.frame = null;
+    return this;
   }
   // Two rings of the same number of corners, joined and closed.
   loft(low, high, tone, part = STILL, pivot = [0, 0, 0]) {
@@ -42,26 +59,50 @@ class Shape {
   box(x, y, z, w, h, d, tone, part, pivot, lean = 0) {
     const c = Math.cos(lean), s = Math.sin(lean);
     const ring = (v) => [[-w, -d], [w, -d], [w, d], [-w, d]].map(([a, b]) => [x + (a * c - v * s) / 2, y + (a * s + v * c) / 2, z + b / 2]);
-    return this.loft(ring(-h), ring(h), tone, part, pivot);
+    const at = ([p, q, r]) => [(p - x) * c + (q - y) * s, (q - y) * c - (p - x) * s, r - z];
+    return this.within({ at, lean, size: [w, h, d], stuff: part === CAP ? PLASTER : undefined }, () => this.loft(ring(-h), ring(h), tone, part, pivot));
   }
   // A round post or cone.
   post(x, y, z, r, top, h, tone, sides = 7, part, pivot) {
+    // Few corners are meant as corners, everything else is round.
+    const round = sides > 4;
+    if (round) sides = r < 0.12 ? 10 : 18;
     const ring = (q, v) => Array.from({ length: sides }, (_, i) => [x + q * Math.sin((-i / sides) * 2 * Math.PI), v, z + q * Math.cos((-i / sides) * 2 * Math.PI)]);
-    return this.loft(ring(r, y), ring(Math.max(top, 0.001), y + h), tone, part, pivot);
+    const smooth = (p, n, l) => {
+      if (!round || Math.abs(n[1] / l) > 0.97) return null;
+      const a = Math.atan2(p[0] - x, p[2] - z), k = Math.hypot(h, r - top) || 1;
+      return [(Math.sin(a) * h) / k, (r - top) / k, (Math.cos(a) * h) / k];
+    };
+    const roof = r > 0.3 && top < 0.05;
+    return this.within({ at: (p) => [p[0] - x, p[1] - y, p[2] - z], lean: 9, size: [r * 2, h, r * 2], smooth, stuff: roof ? SHINGLE : undefined },
+      () => this.loft(ring(r, y), ring(Math.max(top, 0.001), y + h), tone, part, pivot));
   }
   ball(x, y, z, r, tone, part, pivot) {
-    const ring = (q, v) => Array.from({ length: 8 }, (_, i) => [x + q * r * Math.sin((-i / 8) * 2 * Math.PI), y + v * r, z + q * r * Math.cos((-i / 8) * 2 * Math.PI)]);
-    const levels = [[0.02, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [0.02, 1]];
-    for (let i = 0; i < 4; i++) this.loft(ring(...levels[i]), ring(...levels[i + 1]), tone, part, pivot);
-    return this;
+    const sides = r < 0.12 ? 10 : 18, rows = r < 0.12 ? 6 : 11;
+    const ring = (q, v) => Array.from({ length: sides }, (_, i) => [x + q * r * Math.sin((-i / sides) * 2 * Math.PI), y + v * r, z + q * r * Math.cos((-i / sides) * 2 * Math.PI)]);
+    const levels = Array.from({ length: rows + 1 }, (_, i) => [Math.max(0.01, Math.sin((i / rows) * Math.PI)), -Math.cos((i / rows) * Math.PI)]);
+    const smooth = (p) => { const n = [p[0] - x, p[1] - y, p[2] - z], l = Math.hypot(...n); return n.map((v) => v / l); };
+    return this.within({ at: (p) => [p[0] - x, p[1] - y, p[2] - z], lean: 9, size: [r * 2, r * 2, r * 2], smooth }, () => {
+      for (let i = 0; i < rows; i++) for (let k = 0; k < sides; k++) {
+        const low = ring(...levels[i]), high = ring(...levels[i + 1]), j = (k + 1) % sides;
+        this.tri(low[k], high[k], high[j], tone, part, pivot);
+        this.tri(low[k], high[j], low[j], tone, part, pivot);
+      }
+    });
   }
   // A gable roof with its ridge along x.
   roof(x, y, z, w, h, d, tone, thick = 0.09) {
     for (const side of [1, -1]) {
       const a = (v) => [[x - w / 2, y + h + v, z], [x - w / 2, y + v, z + (side * d) / 2], [x + w / 2, y + v, z + (side * d) / 2], [x + w / 2, y + h + v, z]];
       const low = a(0), high = a(thick);
-      if (side > 0) this.loft(low, high, tone);
-      else this.loft(low.reverse(), high.reverse(), tone);
+      const long = Math.hypot(h, d / 2), c = d / 2 / long, s = h / long;
+      // Along the ridge, up the slope, out of the roof.
+      const at = (p) => { const u = side * (p[2] - z), v = p[1] - y; return [p[0] - x, v * s - u * c, v * c + u * s]; };
+      const put = (a, b, ...more) => (side > 0 ? this.loft(a, b, ...more) : this.loft(a.reverse(), b.reverse(), ...more));
+      this.within({ at, size: [0, 0, 0] }, () => put(low, high, tone));
+      // The snow on it, which slides down once the building wakes.
+      const q = 0.05, cap = (up, o) => [[x - w / 2 - o, y + h + thick + up, z], [x - w / 2 - o, y + thick + up - 0.03, z + side * (d / 2 + q)], [x + w / 2 + o, y + thick + up - 0.03, z + side * (d / 2 + q)], [x + w / 2 + o, y + h + thick + up, z]];
+      this.within({ at, size: [0, 0, 0], stuff: PLASTER }, () => { put(cap(-0.02, 0.03), cap(0.075, 0.03), WHITE, CAP, [side * s, side * c, 0]); put(cap(0.075, 0.0), cap(0.13, -0.06), WHITE, CAP, [side * s, side * c, 0]); });
     }
     return this;
   }
@@ -225,57 +266,138 @@ export function landmarks(THREE, map, field, shared, lit) {
   });
   const material = new THREE.ShaderMaterial({
     uniforms: shared,
-    vertexShader: `attribute vec3 tone,pivot; attribute float part,order; uniform float time; ${PICK}
-      varying vec3 vW,vN,vTone; varying float vOn,vGlow,vSmoke,vY;
+    vertexShader: `attribute vec3 tone,pivot; attribute vec4 inside,size; attribute float part,order; uniform float time; ${PICK}
+      varying vec3 vW,vN,vTone; varying float vOn,vSmoke; flat varying float vGlow,vPart; varying vec4 vIn; flat varying vec4 vSize; varying vec3 vX,vZ;
       mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
       void main(){
         float done=pick(reached,order), new_=pick(since,order), latest=step(order+.98,done)*step(done,order+1.95);
         float on=step(order+.98,done)*mix(1.,smoothstep(0.,.7,new_),latest);
-        float age=mix(9.,new_,latest), t=time+order*1.7; vec3 p=position,n=normal; vSmoke=0.;
+        float age=mix(9.,new_,latest), t=time+order*1.7; vec3 p=position,n=normal; vSmoke=0.; float lean=inside.w>8.?0.:inside.w; vec2 ax=vec2(cos(lean),sin(lean));
         float swing=.3*(1.-on)+on*.26*exp(-age*.9)*cos(age*4.5)+on*.03*sin(t*1.3);
-        if(part==${SAIL}.){mat2 r=rot(on*t*1.1+order);p.xy=pivot.xy+r*(p.xy-pivot.xy);n.xy=r*n.xy;}
-        if(part==${BEAM}.){mat2 r=rot(swing);p.xy=pivot.xy+r*(p.xy-pivot.xy);n.xy=r*n.xy;}
+        if(part==${SAIL}.){mat2 r=rot(on*t*1.1+order);p.xy=pivot.xy+r*(p.xy-pivot.xy);n.xy=r*n.xy;ax=r*ax;}
+        if(part==${BEAM}.){mat2 r=rot(swing);p.xy=pivot.xy+r*(p.xy-pivot.xy);n.xy=r*n.xy;ax=r*ax;}
         if(part==${PAN}.){vec2 e=rot(swing)*vec2(pivot.x,0.);p.xy+=e-vec2(pivot.x,0.);}
         if(part==${CLOTH}.){float hang=pivot.z>.5?(pivot.y-p.y):p.x;float w=on*hang*sin(t*3.2-p.x*5.+p.y*2.)*.24;p.z+=w;n=normalize(n+vec3(w*2.,0.,0.));p.y-=(1.-on)*(pivot.z>.5?0.:p.x*.75);}
-        if(part==${SMOKE}.){float k=fract(time*.22+pivot.z+order*.37);vec3 c=vec3(pivot.xy,-.2);p=c+(p-c)*on*(.45+1.5*k)*(1.-k*k*k)+vec3(k*.55,k*1.5,k*.2);vSmoke=1.;}
+        if(part==${SMOKE}.){float k=fract(time*.22+pivot.z+order*.37);vec3 c=vec3(pivot.xy,-.2);p=c+(p-c)*on*(.45+1.5*k)*(1.-k*k*k)+vec3(k*.55,k*1.5,k*.2);vSmoke=1.-k*k;}
+        if(part==7.){p+=on*(vec3(0.,-abs(pivot.x),pivot.y)*1.1-vec3(0.,on*.7,0.));if(on>.97)p=vec3(0.);}
         p*=1.+.16*on*exp(-age*3.5)*sin(age*13.)*step(0.,p.y);
         vec4 w=instanceMatrix*vec4(p,1.);
-        vW=w.xyz;vN=normalize(mat3(instanceMatrix)*n);vTone=tone;vOn=on;vGlow=part==${GLOW}.?1.:0.;vY=p.y;
+        vW=w.xyz;vN=normalize(mat3(instanceMatrix)*n);vTone=tone;vOn=on;vGlow=part==${GLOW}.?1.:0.;vPart=part;vIn=inside;vSize=size;vX=mat3(instanceMatrix)*vec3(ax,0.);vZ=mat3(instanceMatrix)*vec3(0.,0.,1.);
         gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: `varying vec3 vW,vN,vTone; varying float vOn,vGlow,vSmoke,vY; uniform vec3 rock,lamp,nik; ${lit}
+    alphaToCoverage: true,
+    fragmentShader: `varying vec3 vW,vN,vTone; varying float vOn,vSmoke; flat varying float vGlow,vPart; varying vec4 vIn; flat varying vec4 vSize; varying vec3 vX,vZ; uniform float time; uniform vec3 rock,lamp,nik; ${NOISE} ${lit}
       // A building between the camera and Nik thins out, so that he is always seen.
-      void clearView(){vec3 way=nik+vec3(0.,.6,0.)-cameraPosition;float far=length(way);way/=far;
-        float along=dot(vW-cameraPosition,way);if(along>far-.35)return;
-        float off=length(vW-cameraPosition-way*along);
-        float grain=fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584))));
-        if(smoothstep(.75,1.5,off)<grain+.02)discard;}
-      void main(){clearView();vec3 N=normalize(vN);
-      float speckle=.05*sin(vW.x*23.)*sin(vW.z*19.);
-      float cover=mix(smoothstep(-.1,.55,N.y+speckle),smoothstep(.62,.9,N.y+speckle)*.75,vOn);
-      vec3 asleep=mix(rock*.8,vec3(dot(vTone,vec3(.3,.6,.1))),.4);
-      vec3 c=mix(mix(asleep,vTone,vOn),snow,cover*(1.-vSmoke));
-      c*=sunColour*max(dot(N,toSun),0.)+skyLight*(.62+.3*N.y);
-      vec3 hot=mix(lamp,vec3(1.,.86,.52),.35)*1.12;
-      c=mix(c,hot,vGlow*vOn);
-      if(vSmoke>.5)c=mix(c,skyLight+.12,.35);
-      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),1.);
+      float seen(){vec3 way=nik+vec3(0.,.6,0.)-cameraPosition;float far=length(way);way/=far;
+        float along=dot(vW-cameraPosition,way);if(along>far-.35)return 1.;
+        return smoothstep(.85,1.2,length(vW-cameraPosition-way*along));}
+      // Stones of a dry wall: how far from the joint, and which stone.
+      vec2 stones(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;
+        for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(hash(i+g),hash(i+g+7.7))*.7+.15;float d=length((g+o-f)*vec2(.8,1.15));if(d<a){b=a;a=d;id=hash(i+g+3.1);}else b=min(b,d);}
+        return vec2(b-a,id);}
+      void main(){
+      float grain=fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584)))), alpha=seen();
+      vec3 eye=cameraPosition-vW; float far=length(eye); vec3 V=eye/far, N=normalize(vN), X=normalize(vX), Z=normalize(vZ), Y=cross(Z,X);
+      if(vSmoke>0.){float f=max(dot(N,V),0.);
+        gl_FragColor=vec4(withHaze(mix(skyLight*.75+.1,sunColour*.55+skyLight*.35,.5+.5*dot(N,toSun)),vW,cameraPosition),f*f*.5*vSmoke*alpha);
+      }else{
+      float stuff=vSize.w, dot_=length(fwidth(vIn.xyz)), close=smoothstep(.055,.014,dot_), fine=smoothstep(.016,.004,dot_), H=0., rough=.8, shine=.05;
+      vec3 q=vIn.xyz, s=vSize.xyz, face=abs(vec3(dot(N,X),dot(N,Y),dot(N,Z))), flat_=vec3(0.); bool round_=vIn.w>8.;
+      if(round_&&s.x<.25&&stuff==${MASONRY}.)stuff=${TIMBER}.;
+      if(vPart==${CLOTH}.)stuff=9.;
+      // Where on the surface: along the boards and across them.
+      vec2 at; float wide=1.;
+      if(round_)at=face.y>.9?q.xz:vec2(q.y,atan(q.x,q.z)*s.x*.5);
+      else if(s.x>0.){vec3 f=step(face.yzx,face)*step(face.zxy,face), m=step(s.yzx,s)*step(s.zxy,s);
+        if(dot(m,f)>.5)m=f.x>.5?vec3(0,0,1):vec3(1,0,0); vec3 c=clamp(1.-m-f,0.,1.);flat_=f;at=vec2(dot(q,m),dot(q,c));wide=dot(s,c);
+        // Worn edges: the light runs round them.
+        float bevel=min(.045,.24*min(s.x,min(s.y,s.z))); vec3 k=(1.-smoothstep(vec3(0.),vec3(bevel),s*.5-abs(q)))*(1.-f)*sign(q);
+        N=normalize(N+(X*k.x+Y*k.y+Z*k.z)*.75);
+      }else at=stuff==${SHINGLE}.||vPart==7.?q.xy:q.yx;
+      float cloudy=vnoise(q.xy*5.+q.z*3.7);
+      vec3 tone=vTone;
+      if(stuff==${TIMBER}.||stuff==${PAINT}.){
+        float board=wide>.3&&!round_?.143:9., id=floor(at.y/board+.5), gap=wide>.3&&!round_?abs(fract(at.y/board)-.5)*board:1.;
+        gap=smoothstep(.001,.011,gap); float line=mix(.5,vnoise(vec2(at.x*3.1+id*9.,at.y*70.+vnoise(at*vec2(3.,9.)+id)*5.)),fine), ring_=vnoise(vec2(at.x*1.3+id*5.,at.y*22.+cloudy*2.));
+        if(stuff==${TIMBER}.){tone*=mix(1.,(.55+.5*line+.4*ring_)*(.78+.45*hash(vec2(id,2.))),close*.85+.15);tone=mix(tone,vec3(dot(tone,vec3(.33)))*vec3(1.05,1.,.93),.28*cloudy);}
+        else{float worn=smoothstep(.62,.78,line*.6+cloudy*.55);tone=mix(tone*(.82+.28*ring_),vec3(.36,.27,.2)*(.6+.7*line),worn*.55*close);shine=.18;}
+        tone*=mix(1.,gap,.75*close);H+=(line*.004*fine+ring_*.004*fine+gap*.010*close)*fine;
+      }else if(stuff==${MASONRY}.){vec2 p=round_&&face.y<.9?at.yx:at;vec2 k=stones(p*vec2(4.2,5.4)+3.);float joint=smoothstep(.03,.17,k.x), rough_=mix(.5,vnoise(p*31.)*.6+vnoise(p*77.)*.4,fine);
+        tone*=mix(1.,mix(.34,(.72+.5*k.y)*(.68+.6*rough_),joint),.25+.75*close);tone*=mix(vec3(1.),mix(vec3(1.08,1.,.9),vec3(.88,.97,1.08),fract(k.y*7.3)),.8);
+        tone=mix(tone,vec3(.20,.26,.10)*(.6+.7*rough_),smoothstep(.55,.8,cloudy+.25*N.y)*.55);H+=(joint*.022+rough_*.006)*fine;
+      }else if(stuff==${SHINGLE}.){vec2 p=round_?vec2(atan(q.x,q.z)*.42,q.y):at;float row=floor(p.y/.105), up=fract(p.y/.105);p.x+=mod(row,2.)*.055+hash(vec2(row,4.))*.03;float n=floor(p.x/.11), id=hash(vec2(row,n));
+        float gap=smoothstep(.050,.044,abs(fract(p.x/.11)-.5)*.11), lip=smoothstep(0.,.14,up);
+        tone*=mix(.8,(.58+.62*id)*mix(.35,1.,gap)*mix(.30,1.,lip)*(.75+.4*mix(.5,vnoise(vec2(p.x*60.,p.y*6.)),fine)),.2+.8*close);H+=((1.-up)*.020+gap*.012)*fine;
+      }else if(stuff==${METAL}.){tone*=.72+.4*cloudy;rough=.3;shine=.9;H+=vnoise(at*26.)*.002*fine;}
+      else if(vPart!=${CLOTH}.){float k=mix(.5,vnoise(q.xy*17.+q.z*13.)*.6+vnoise(q.xz*41.+q.y*23.)*.4,close);tone*=.84+.24*k;H+=k*.008*fine;}
+      if(vPart==${CLOTH}.){float weave=sin(q.x*260.)*sin(q.y*260.);tone*=(.93+.07*weave*fine)*(.86+.2*vnoise(q.xy*vec2(5.,1.7)+q.z));H=0.;}
+      // The relief turns the surface.
+      vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);
+      vec3 g=sign(det)*(dFdx(H)*r1+dFdy(H)*r2);N=normalize(abs(det)*N-clamp(g,-abs(det)*.9,abs(det)*.9));
+      if(dot(N,V)<0.&&vPart==${CLOTH}.)N=-N;
+
+      float high=vW.y-landAt(vW.xz).r, sun=sunOn(vW+N*.04+toSun*(vPart==${CLOTH}.?.22:.05)), open=mix(.42,1.,smoothstep(-.02,.5,high))*(.8+.2*N.y);
+      // Asleep: rime on everything, snow where it can lie, no fire inside.
+      float flakes=vnoise(vW.xz*7.+vW.y*3.), rime=(1.-vOn)*(vPart==${CLOTH}.?.22:.24+.34*smoothstep(.35,.75,vnoise(q.xy*5.+q.z*4.)));
+      vec3 c=mix(mix(tone*.62,vec3(dot(tone,vec3(.3,.6,.1)))*vec3(.62,.70,.80),.45),tone,vOn);
+      c=mix(c,snow*.8,rime*.62);
+      float cover=smoothstep(.42,.78,normalize(vN).y+(flakes-.5)*.5)*mix(1.,.0,smoothstep(.0,.9,vOn+.35*flakes*vOn));
+      cover=max(cover,smoothstep(.17,.03,high+(flakes-.5)*.16)*mix(1.,.55,vOn)*step(1.,stuff));
+      if(vPart==${CLOTH}.)cover=0.;
+      if(vPart==${CAP}.)cover=1.;
+      c=mix(c,snow*(.9+.12*flakes),cover); shine*=1.-cover;
+      float lit_=max(dot(N,toSun),0.);
+      if(vPart==${CLOTH}.)lit_=max(lit_,.55*max(-dot(N,toSun),0.)+.12);
+      if(cover>0.)lit_=mix(lit_,(lit_+.18)/1.18,cover);
+      vec3 half_=normalize(V+toSun);float edge_=pow(1.-max(dot(N,V),0.),4.);
+      vec3 light=c*(sunColour*lit_*sun+(skyLight*(.55+.38*N.y)+vec3(.10,.085,.06)*sunColour*max(-N.y+.3,0.))*open);
+      vec3 mirror=air(reflect(-V,N));
+      vec3 glint=sunColour*pow(max(dot(N,half_),0.),mix(90.,14.,rough))*lit_*sun;
+      light=stuff==${METAL}.?mix(light,mix(vec3(.04),c,1.-cover)*(mirror*1.1+glint*3.)*open+light*.35,shine*.8):light+glint*shine*.6+mirror*edge_*.10*open;
+      if(vGlow>.5){
+        // A pane with the sky in it; awake, a room full of lamplight.
+        float deep=vnoise(q.xy*vec2(9.,6.)+q.z*8.);
+        vec3 pane=mix(vec3(.025,.035,.05),mirror,.18+.6*edge_)+snow*.25*rime;
+        float flicker=.94+.06*sin(time*7.3+vW.x*9.)*sin(time*4.1+vW.z*5.);
+        vec3 warm=mix(lamp,vec3(1.,.80,.42),.45*deep+.15)*(1.05+1.1*deep+.35*max(dot(N,V),0.))*flicker;
+        // Window bars, and a frame of wood around them.
+        vec3 in_=1.-flat_, rim=s*.5-abs(q); float bar=9.;
+        if(!round_&&s.x>0.&&dot(in_*step(.1,s),vec3(1.))>1.5){vec3 r=rim*in_+flat_*9., b=abs(q)*in_+flat_*9.+step(s,vec3(.2))*9.;
+          bar=min(min(r.x,min(r.y,r.z))-.022,min(b.x,min(b.y,b.z))-.011);}
+        float wood_=smoothstep(dot_*.7,-dot_*.7,bar);
+        vec3 beam_=mix(vec3(.16,.085,.045),vec3(.42,.46,.5),rime)*(sunColour*lit_*sun+skyLight*.6*open);
+        light=mix(mix(pane,warm*(.72+.28*smoothstep(0.,.05,bar)),vOn),beam_+warm*.05*vOn,wood_);}
+      gl_FragColor=vec4(withHaze(light,vW,cameraPosition),clamp(alpha+(grain-.5)*.24*step(.01,alpha)*step(alpha,.99),0.,1.));
+      }
       #include <colorspace_fragment>
       }`,
   });
-  const things = [];
+  // Smoke and what glows throw no shadow.
+  material.userData.cut = "varying float vSmoke; flat varying float vGlow; void main(){if(vGlow>.5)discard;gl_FragColor=vec4(1.);}";
+  const things = [], smoke = material.clone();
+  Object.assign(smoke, { uniforms: shared, transparent: true, depthWrite: false, alphaToCoverage: false });
   for (const [name, places] of groups) {
-    const shape = BUILDINGS[name](), geometry = new THREE.BufferGeometry();
-    const give = (key, list, size) => geometry.setAttribute(key, new THREE.BufferAttribute(new Float32Array(list), size));
-    give("position", shape.at, 3);
-    give("normal", shape.normal, 3);
-    give("tone", shape.tone, 3);
-    give("part", shape.part, 1);
-    give("pivot", shape.pivot, 3);
-    geometry.setAttribute("order", new THREE.InstancedBufferAttribute(new Float32Array(places.map((p) => p.number)), 1));
-    const all = new THREE.InstancedMesh(geometry, material, places.length);
-    places.forEach((p, i) => all.setMatrixAt(i, p.matrix));
-    all.frustumCulled = false;
-    things.push(all);
+    const shape = BUILDINGS[name](), order = new THREE.InstancedBufferAttribute(new Float32Array(places.map((p) => p.number)), 1);
+    // Smoke is drawn after everything else, as it lets it through.
+    for (const airy of [false, true]) {
+      const which = shape.part.flatMap((p, i) => ((p === SMOKE) === airy ? [i] : []));
+      if (!which.length) continue;
+      const geometry = new THREE.BufferGeometry();
+      const give = (key, list, size) => geometry.setAttribute(key, new THREE.BufferAttribute(new Float32Array(which.flatMap((i) => list.slice(i * size, (i + 1) * size))), size));
+      give("position", shape.at, 3);
+      give("normal", shape.normal, 3);
+      give("tone", shape.tone, 3);
+      give("part", shape.part, 1);
+      give("pivot", shape.pivot, 3);
+      give("inside", shape.inside, 4);
+      give("size", shape.size, 4);
+      geometry.setAttribute("order", order);
+      const all = new THREE.InstancedMesh(geometry, airy ? smoke : material, places.length);
+      places.forEach((p, i) => all.setMatrixAt(i, p.matrix));
+      all.frustumCulled = false;
+      all.userData.casts = !airy;
+      if (airy) all.renderOrder = 3;
+      things.push(all);
+    }
   }
   return { things, tops };
 }
@@ -295,7 +417,9 @@ export function typeBoard(THREE, shared) {
       vUv=vec2(.5+position.x*wide,uv.y);gl_Position=projectionMatrix*v;
       vec4 nearer=projectionMatrix*vec4(v.xy,min(v.z+1.6,-.2),1.);gl_Position.z=nearer.z/nearer.w*gl_Position.w;}`,
     fragmentShader: `uniform sampler2D words; uniform float clear; varying vec2 vUv; varying float vD;
-      void main(){vec4 c=texture2D(words,vUv);c.rgb/=max(c.a,.001);gl_FragColor=vec4(c.rgb,c.a*clear*(1.-smoothstep(28.,45.,vD)));}`,
+      void main(){vec4 c=texture2D(words,vUv);c.rgb/=max(c.a,.001);gl_FragColor=vec4(pow(c.rgb,vec3(2.2)),c.a*clear*(1.-smoothstep(28.,45.,vD)));
+      #include <colorspace_fragment>
+      }`,
   }));
   board.frustumCulled = false;
   board.renderOrder = 2;
