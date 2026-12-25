@@ -32,9 +32,13 @@ fn main() throws {
 	sh(work, "mkdir -p bin target/fast crates/nikaia/src/check tests/compiler/tests packages/logic packages/logic-sound; touch red")
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
+	// The driver sizes the user's cache with `du` for its cache limit
+	// (drive_cache_limit): the machine's own is no part of this test, and
+	// sizing 2 million files took each round 50 s.
+	fs::write("bin/du", tmp, "#!/bin/sh\necho 0\n")
 	sh(
 		work,
-		"chmod +x bin/cargo target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nran\\nred\\n' > .git/info/exclude; git commit -q --allow-empty -m base; echo a > crates/nikaia/src/check/a.rs; git add -A; git commit -q -m change",
+		"chmod +x bin/cargo bin/du target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nran\\nred\\n' > .git/info/exclude; git commit -q --allow-empty -m base; echo a > crates/nikaia/src/check/a.rs; git add -A; git commit -q -m change",
 	)
 	let path = sh(work, "echo $PATH")
 	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")

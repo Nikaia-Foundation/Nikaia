@@ -233,7 +233,7 @@ fn unproved_walk(exe: String, dir: String) -> Census? throws {
 	}
 	// A check that failed without a refusal (it could not start, or broke).
 	if !out.ok && census.total[0] + census.total[1] + census.total[2] + census.total[3] == 0 {
-		println(f"{dir}: nikaia check failed: {out.stderr.trim()}")
+		println(f"{dir}: nikaia check failed, exit {out.code}: {out.stderr.trim()}")
 		return null
 	}
 	return census
