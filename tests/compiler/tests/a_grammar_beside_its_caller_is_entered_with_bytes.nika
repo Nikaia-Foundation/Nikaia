@@ -2,8 +2,12 @@
 
 // `here` is a `u32` and `span(p)` a `text::Span` over a `Bytes`
 // (ADR-text-positions-v3 D7), whichever file of the package enters the
-// grammar.
-use compiler_tests
+// grammar. `../grammar_beside` enters one from another file; a grammar in
+// `../src` would keep every returned tree of this package's programs outside
+// the task (ADR-327 D17).
+use std::env
+use std::fs
+use std::process
 use std::winnow_grammar
 
 grammar MarksHere {
@@ -14,7 +18,23 @@ grammar MarksHere {
 	rule piece -> String = at:here range:span("a"+) -> { f"{at:?} {range:?}" } | any -> { "-" }
 }
 
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
 fn main() throws {
 	println(f"{MarksHere::marks(Bytes("xaab".bytes().collect())):?}")
-	println(f"{compiler_tests::marks_beside("xaab"):?}")
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::command("cp", ["-r", f"{root()}/tests/compiler/grammar_beside", dir.clone()]).run()
+	process::command("rm", ["-rf", f"{dir}/grammar_beside/target"]).run()
+	let ran = process::command(toolchain(), ["run", "--", "marks"]).dir(f"{dir}/grammar_beside").run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
 }

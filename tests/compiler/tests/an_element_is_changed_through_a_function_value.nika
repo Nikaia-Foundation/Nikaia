@@ -1,0 +1,60 @@
+// An element of a list, or a field of one, handed to a function value that
+// takes it `mut` is changed in the list, through a field and through a `let`
+// alike, as a named function changes it (#814, #4963).
+struct Point {
+	n: i64,
+}
+
+struct Num {
+	bump: fn(mut i64) sync,
+}
+
+struct Text {
+	grow: fn(mut String) sync,
+}
+
+struct Bag {
+	bump: fn(mut i64) sync,
+	xs: Vec[i64],
+}
+
+impl Bag {
+	fn go(ref mut self) {
+		self.bump(self.xs[1])
+	}
+}
+
+fn through_a_parameter(s: Num, mut xs: Vec[i64]) {
+	s.bump(xs[1])
+}
+
+fn main() throws {
+	let s = Num { bump: fn(mut t) { t += 5 } }
+	let mut xs = [1, 2]
+	for i in 0..<xs.len() {
+		s.bump(xs[i])
+	}
+	through_a_parameter(s, xs)
+	println(f"{xs[0]} {xs[1]}")
+
+	let bound: fn(mut i64) = fn(mut t) { t += 100 }
+	bound(xs[0])
+	println(xs[0])
+
+	let mut nested = [[1, 2], [3]]
+	s.bump(nested[0][1])
+	println(nested[0][1])
+
+	let mut points = [Point { n: 1 }]
+	s.bump(points[0].n)
+	println(points[0].n)
+
+	let grower = Text { grow: fn(mut t) { t.push_str("xyz") } }
+	let mut names: Vec[String] = ["ab", "cd"]
+	grower.grow(names[0])
+	println(f"{names[0]} {names[1]}")
+
+	let mut bag = Bag { bump: fn(mut t) { t += 5 }, xs: [1, 2] }
+	bag.go()
+	println(bag.xs[1])
+}
