@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1823 (Draft)
+**Version:** 0.0.1825 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -142,8 +142,13 @@ is a comment wherever it stands, including `/** … */` and `/*! … */`.
 
 **A run of `///` lines immediately before an item is that item's
 documentation.** An item is a `fn`, a `struct`, an `enum`, a `trait`, a field or
-a variant. Anywhere else `///` is an ordinary comment. An ordinary comment
-standing between the run and the item does not end it; a statement does. A doc
+a variant. Before another declaration of a file (`comptime`, `extern`,
+`grammar`, `impl`, `test`, `use`) `///` is an ordinary comment. **A `///` that
+none of these follows is refused**: at the end of a file or a block, before a
+statement or before a parameter it documents nothing
+([ADR-grammar-syntax-v1](adr/adr-grammar-syntax-v1.md) D19). A note there is
+written `//`; `////` is an ordinary comment everywhere. An ordinary comment
+standing between the run and the item does not end it. A doc
 comment is prose: the compiler reads no directive, no `@param` and no link out
 of it. The compiler does not copy it into
 `nikaia.contracts` (Part III, 13.5; [ADR-251](adr/adr-251.md) D2).
@@ -225,9 +230,12 @@ bound and says that the value is ignored on purpose: a position of a
 destructured tuple (`let (name, _) = pair()`), a parameter a shape dictates
 (`fn handle(event: Event, _: Context)`, `fn(_, value) { … }`), and a part of a
 `match` pattern (`(0, _)`, `Shape::Circle(_)`). The arm taken when nothing else
-matched is `else`, not `_` (3.4). `let _ = expr` is refused: a call made for its effect is written as the
-call, and a resource is closed by name. `_` is never a value. What `_` ignores
-is not moved, so a `let` over a place stays a view of it (6.5).
+matched is `else`, not `_` (3.4). `let _ = expr` ignores a whole value: a name
+on its right is read and not moved, and a value the line made ends with the line.
+Where that value has a `Drop` or a `Cleanup` (6.4), as an open file has, it is a
+warning (`NK1144`), since only a name holds it until the end of the block; a name
+that holds such a value is never reported as unused. `_` is never a value. What
+`_` ignores is not moved, so a `let` over a place stays a view of it (6.5).
 
 **`with` is reserved for its construct**: a copy of a value with named fields
 changed, `p with { x: 1 }` (4.2).
@@ -2744,6 +2752,12 @@ fn main(a: int; times: int = 4, verbose: bool = false) throws {
   required subject and before a last `Vec[T]`. Another type, a required subject after a `T?` one, and a parameter of `main` on
   a target with no command line (`wasm32-unknown`) are refused (`NK1273`); so
   is an option named `help` (`NK1274`).
+* **A parameter of `main` that nothing reads is a warning** (`NK1430`), since
+  the program accepts a word and does nothing with it: read it, remove it, or
+  ignore it with `let _ = stats` in the body, which leaves `--stats` and
+  `--help` as they are (2.1). A parameter whose name starts with `_` is refused
+  (`NK1431`): the name is what the program's user sees, and `_stats` would be
+  `---stats`.
 * **`main`'s preconditions are derived as every function's are** (Part III
   14.2): a claim carried back to `main`'s entry that reads only its parameters,
   subjects or options, at least one of them; one that reads none the prover

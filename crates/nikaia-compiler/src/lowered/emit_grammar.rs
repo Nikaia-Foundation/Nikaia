@@ -276,7 +276,7 @@ impl EmitState {
         }
         let readers = emit_stream_readers(def, self.offered_to_rust);
         for rule in readers.iter() { self.emit_stream_reader(world, walk, out, host, &name, rule)?; }
-        for rule in emit_stream_walks(def, self.offered_to_rust, self.a_copy) { self.emit_stream_walk(world, walk, out, host, &name, &rule)?; }
+        for rule in emit_stream_walks(def, self.offered_to_rust, self.a_copy || self.facts.grammars_entered_beside.contains(nikaia_std::index::as_text(&name))) { self.emit_stream_walk(world, walk, out, host, &name, &rule, def.public)?; }
         if !readers.is_empty() {
             out.push(&format!("\n#[allow(non_snake_case)]\npub mod {} {{\n    #[allow(unused_imports)]\n    pub use super::{}::{}::*;\n", name, emit_stream_grammar_module(&name), name));
             for rule in readers.iter() {
@@ -302,13 +302,15 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     #[inline(always)]
-    pub(crate) fn emit_stream_walk<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: &str, rule: &GrammarRule) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_stream_walk<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: &str, rule: &GrammarRule, public: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let rule_name = emit_text(world, rule.name);
         let ty = match rule.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let item = host.ty_named(walk, ty)?;
         let viewing = self.emit_stream_item_views(&emit_text(world, ty.name));
-        let shown = if self.a_copy { "pub(crate)" } else { "pub" };
+        let own = self.a_copy || self.offered_to_rust || !public;
+        let shown = if own { "pub(crate)" } else { "pub" };
         let mut params = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
         let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
         for i in 0..rule.args.len() as i64 {
@@ -899,9 +901,9 @@ pub(crate) fn emit_stream_readers(def: &GrammarDef, offered_to_rust: bool) -> Ve
     found
 }
 
-pub(crate) fn emit_stream_walks(def: &GrammarDef, offered_to_rust: bool, a_copy: bool) -> Vec<GrammarRule> {
+pub(crate) fn emit_stream_walks(def: &GrammarDef, offered_to_rust: bool, beside: bool) -> Vec<GrammarRule> {
     let mut found: Vec<GrammarRule> = vec![];
-    if !a_copy && (offered_to_rust || !def.public) { return found; }
+    if !beside && (offered_to_rust || !def.public) { return found; }
     for rule in def.rules.iter() { if rule.stream && rule.is_entry && rule.ret_type.is_some() { found.push(rule.clone()); } }
     found
 }
@@ -922,6 +924,11 @@ impl EmitState {
 pub(crate) fn emit_stream_over(text: bool) -> (String, String) {
     if text { return (String::from("str"), String::from("str_each")); }
     (String::from("[u8]"), String::from("slice_each"))
+}
+
+pub(crate) fn emit_walk_opened(caught: bool) -> String {
+    if caught { return String::from("Ok::<_, nikaia_std::grammar::ParseError>("); }
+    String::from("(")
 }
 
 pub(crate) fn emit_stream_walk_name(book: &str, rule: &str) -> String { format!("__nikaia_walk_{}__{}", book, rule) }

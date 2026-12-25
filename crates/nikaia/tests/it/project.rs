@@ -44,11 +44,15 @@ fn a_project(purpose: &str, manifest: &str, entry: &str) -> PathBuf {
 const HELLO: &str = "fn main() throws {\n    println(\"Hallo Welt, Nikaia!\")\n}\n";
 
 fn nikaia(args: &[&str], dir: &Path) -> std::process::Output {
+    nikaia_with_cache(args, dir, &shared_cache_dir())
+}
+
+fn nikaia_with_cache(args: &[&str], dir: &Path, cache: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_nikaia"))
         .args(args)
         .arg("--project")
         .arg(dir)
-        .env("NIKAIA_CACHE_DIR", shared_cache_dir())
+        .env("NIKAIA_CACHE_DIR", cache)
         // **The cache these tests check is the one a user gets**, so the
         // variable that overrides it is not handed on from whoever runs the
         // suite. `scripts/check-floor.sh` sets it for its own build, and a
@@ -779,23 +783,24 @@ fn the_single_file_verbs_lower_and_interpret() {
 /// says Cargo was quiet; an unmoved mtime says the file was not written.
 #[test]
 fn a_second_project_links_the_std_the_first_one_built() {
+    // A cache of its own: the shared one is held to `NIKAIA_CACHE_LIMIT`, and
+    // the tests running beside this one evicted the compiled `std` between the
+    // two builds.
+    let cache = common::scratch_dir("project-std-cache");
+
     let first = a_project(
         "project-std-cache-first",
         "[package]\nname = \"first\"\nversion = \"0.1.0\"\n",
         HELLO,
     );
-    let built = nikaia(&["build"], &first);
+    let built = nikaia_with_cache(&["build"], &first, &cache);
     assert!(built.status.success(), "{}", said(&built));
 
-    // Not "this build created it" - the tests in this file run in parallel and
-    // share the cache on purpose, so by now any of them may have been the one to
-    // compile it. That is the decision working, and what is left to check is that
-    // the *next* build does not write over it.
-    let after_first = compiled_stds(&shared_cache_dir());
+    let after_first = compiled_stds(&cache);
     assert!(
         !after_first.is_empty(),
         "a project build leaves a compiled std in the cache, under {}",
-        shared_cache_dir().display()
+        cache.display()
     );
 
     let second = a_project(
@@ -803,28 +808,14 @@ fn a_second_project_links_the_std_the_first_one_built() {
         "[package]\nname = \"second\"\nversion = \"0.1.0\"\n",
         HELLO,
     );
-    let built = nikaia(&["build"], &second);
+    let built = nikaia_with_cache(&["build"], &second, &cache);
     assert!(built.status.success(), "{}", said(&built));
 
-    // Entries only may have been added meanwhile: the other tests of this binary
-    // share the cache and build under other settings, each its own key. What this
-    // build must not do is move one that was there, so every file seen after the
-    // first build is checked for the same write time.
-    // An entry may also have gone whole: the cache is held to its limit, and
-    // any build of the suite prunes the entries used longest ago, an older
-    // toolchain's std among them. That is no write. A file gone or moved
-    // inside an entry that is still there is one.
-    let now = compiled_stds(&shared_cache_dir());
-    let entries = shared_cache_dir().join("rlib");
+    // Entries may have been added: what this build must not do is move one that
+    // was there, so every file seen after the first build is checked for the
+    // same write time.
+    let now = compiled_stds(&cache);
     for (path, when) in &after_first {
-        let evicted = path
-            .strip_prefix(&entries)
-            .ok()
-            .and_then(|inside| inside.components().next())
-            .is_some_and(|key| !entries.join(key).exists());
-        if evicted {
-            continue;
-        }
         assert_eq!(
             now.get(path),
             Some(when),
@@ -847,6 +838,7 @@ fn a_second_project_links_the_std_the_first_one_built() {
 
     std::fs::remove_dir_all(&first).ok();
     std::fs::remove_dir_all(&second).ok();
+    std::fs::remove_dir_all(&cache).ok();
 }
 
 /// Every compiled `std` under a cache directory, and when it was written.

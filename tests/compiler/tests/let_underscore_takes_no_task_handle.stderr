@@ -1,0 +1,9 @@
+error[NK2109]: The task handle `handle` is never joined, cancelled or detached.
+  --> tests/let_underscore_takes_no_task_handle.nika:8:2
+   |
+ 8 | 	let handle = starts()
+   |  ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: An error of a task nobody waits for would be lost, so a bound handle is used up before its scope ends.
+   = help: Write `handle.join()` to wait for the task, or `handle.detach()` if nobody waits for it.
+

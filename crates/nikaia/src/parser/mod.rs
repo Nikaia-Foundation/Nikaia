@@ -3607,9 +3607,8 @@ grammar! {
         //
         // **`_` is a position of a destructured tuple**
         // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D6), and the
-        // single-name form takes it too - so that `let _ = f()` reaches the
-        // checker and gets `NK1144`'s sentence rather than a parse error at a
-        // character. Two `_` in one list are fine: nothing is bound.
+        // single-name form takes it too - and `let _ = f()`
+        // ignores a whole value (D7). Two `_` in one list are fine: nothing is bound.
         //
         // **Each name says whether `mut` stood in front of it** (ADR-views-v5
         // D24, section 6, #1133): `let (a, mut b) = …` is `let mut` on `b` alone.
@@ -3668,7 +3667,7 @@ grammar! {
         rule tuple_pattern_tail -> (Vec<Symbol>, Vec<i64>, Vec<Option<usize>>) = "," p:tuple_name_part -> { p }
 
         // The ignore pattern carries the symbol `_`, which is what the emitter
-        // writes below and what `NK1144` looks for. It is a symbol no `NAME` can
+        // writes below and what the checker looks for (`NK1144`). It is a symbol no `NAME` can
         // produce any more, so nothing else in the compiler can mistake a name
         // for it.
         rule let_name -> Symbol =

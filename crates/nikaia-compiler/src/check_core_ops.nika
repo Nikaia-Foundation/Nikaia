@@ -2046,8 +2046,14 @@ fn check_core_ops_written_fits(
 	if !wholly_known(given) || !wholly_known(written) || given.fits(written) {
 		return
 	}
+	// **One lent `mut` is written as a function's `mut` parameter is**
+	// (Part I 5.4 C): `fn(mut t: String)` fits `fn(mut String)`.
+	let place: Ty = lent_mut(given) ?? given.clone()
+	if place.fits(written) {
+		return
+	}
 	let was = written.text()
-	let wanted = given.text()
+	let wanted = place.text()
 	state.findings.push(check_refusal(
 		"NK1102",
 		span,

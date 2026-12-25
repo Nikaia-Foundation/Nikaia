@@ -1,0 +1,127 @@
+// **A lambda kept as a value changes the caller's own value through its `mut`
+// parameter** (Part I 5.4 C): it assigns the whole of it, changes a part and
+// hands it on, held in a field, by a typed `let`, by an untyped one, handed
+// back by a function and kept by one, where it pauses and where it may fail.
+// One whose type hands it a value of its own changes only that. Its parameter
+// may be written with its type, as a function's `mut` parameter is.
+struct Held {
+	pub run: fn(mut i64) sync,
+}
+
+struct Lists {
+	pub run: fn(mut Vec[i64], i64) sync,
+}
+
+struct Texts {
+	pub run: fn(mut String) sync,
+}
+
+struct Pausing {
+	pub run: fn(mut i64),
+}
+
+struct Failing {
+	pub run: fn(mut i64) throws,
+}
+
+fn bump(mut n: i64) sync {
+	n += 1
+}
+
+fn slow(mut n: i64) {
+	n += 1
+}
+
+fn call(run: fn(mut i64) sync) throws {
+	let mut n = 1
+	run(n)
+	println(f"call {n}")
+}
+
+fn made() -> fn(mut i64) sync {
+	return fn(mut t) { t += 5 }
+}
+
+fn stored(keep run: fn(mut i64) sync) -> Held {
+	return Held { run }
+}
+
+fn main() throws {
+	let mut n = 1
+	let field = Held {
+		run: fn(mut t) {
+			t += 5
+			bump(t)
+		},
+	}
+	field.run(n)
+	println(f"field {n}")
+
+	let mut xs = [1, 2, 3]
+	let lists = Lists {
+		run: fn(mut xs, x) {
+			xs = [x]
+			xs.push(x + 1)
+		},
+	}
+	lists.run(xs, 8)
+	println(f"list {xs[0]} {xs[1]} {xs.len()}")
+
+	let mut text = f"a{1}"
+	let texts = Texts {
+		run: fn(mut t) {
+			t = f"{t}b"
+			t.push_str("c")
+		},
+	}
+	texts.run(text)
+	println(f"text {text}")
+
+	let typed: fn(mut i64) sync = fn(mut t) { t += 5 }
+	typed(n)
+	println(f"typed {n}")
+
+	let named = fn(mut t) { t += 5 }
+	let by_name = Held { run: named }
+	by_name.run(n)
+	println(f"named {n}")
+
+	let once = fn(mut t) { t += 5 }
+	call(once)
+
+	let back = made()
+	back(n)
+	println(f"made {n}")
+
+	let kept = stored(fn(mut t) { t += 5 })
+	kept.run(n)
+	println(f"kept {n}")
+
+	let pausing = Pausing {
+		run: fn(mut t) {
+			slow(t)
+			t += 5
+		},
+	}
+	pausing.run(n)
+	println(f"pausing {n}")
+
+	let failing = Failing {
+		run: fn(mut t) {
+			t += 5
+			println(f"failing {t}")
+		},
+	}
+	failing.run(n)
+
+	let own: fn(i64) -> i64 sync = fn(mut t) {
+		t += 5
+		t
+	}
+	println(f"own {own(n)} {n}")
+
+	let written = Held { run: fn(mut t: i64) { t += 5 } }
+	written.run(n)
+	println(f"written {n}")
+	call(fn(mut t: i64) { t += 5 })
+}

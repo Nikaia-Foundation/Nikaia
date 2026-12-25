@@ -1,0 +1,86 @@
+// `let _ = expr` ignores the value (ADR-291 D7, Part I 2.1): a value the
+// line made is not kept, and a place on the right is read and not moved, so
+// it is there afterwards. An unread parameter written this way draws no
+// warning (the empty `.stderr`).
+use std::collections
+
+struct Guard {
+	name: String,
+}
+
+impl Drop for Guard {
+	fn drop(mut self) {
+		println(f"free {self.name}") catch {}
+	}
+}
+
+struct Held {
+	guard: Guard,
+	names: Vec[String],
+	count: i64,
+}
+
+impl Held {
+	fn looks(ref self) -> i64 {
+		let _ = self.names
+		let _ = self.guard
+		return self.count
+	}
+}
+
+fn owned(a: String, b: String) -> String {
+	let mut out = String()
+	out.push_str(a)
+	out.push_str(b)
+	return out
+}
+
+fn guard(name: String) -> Guard {
+	return Guard { name: name.clone() }
+}
+
+fn unread(xs: Vec[i64], text: String, stats: bool) -> i64 {
+	let _ = xs
+	let _ = text
+	let _ = stats
+	return 1
+}
+
+fn doubled(n: i64) -> i64 {
+	println(f"doubled {n}") catch {}
+	return n * 2
+}
+
+fn main() throws {
+	let _ = 5
+	let _ = -1.5
+	let _ = 1 + 2
+	let _ = "text"
+	let _: i64 = 7
+	let _ = doubled(4)
+	let _ = if doubled(1) > 1 { 1 } else { 2 }
+
+	let name = owned("a", "b")
+	let _ = name
+	println(name)
+
+	let xs = [1, 2, 3]
+	println(f"{unread(xs, name, true)} {xs.len()}")
+
+	let held = Held { guard: guard("held"), names: [owned("c", "d")], count: 3 }
+	let _ = held.guard
+	let _ = held.names[0]
+	let _ = held
+	println(f"{held.looks()} {held.names[0]} {held.guard.name}")
+
+	let mut by_name: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	by_name.insert(owned("k", ""), [1, 2])
+	let _ = by_name["k"]
+	let _ = by_name.get("k")
+	println(f"{by_name.len()}")
+
+	let maybe: String? = owned("e", "f")
+	let _ = maybe
+	println(maybe ?? "none")
+	println("end")
+}

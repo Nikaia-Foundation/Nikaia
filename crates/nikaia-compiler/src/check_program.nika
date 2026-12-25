@@ -215,7 +215,9 @@ fn check_program_program[H: CheckHost](
 		}
 	}
 	// **A grammar after the bodies that enter it** (ADR-text-positions-v3 D7): its `here`
-	// and `span(p)` take the kind of the input they hand it.
+	// and `span(p)` take the kind of the input they hand it, in this file or
+	// in another of the package.
+	check_program_grammars_beside(state, world, host)
 	for item in world.here.items {
 		match item.node {
 			Item::Grammar(gram) => check_function_grammar(state, world, host, gram),
@@ -309,13 +311,22 @@ fn check_program_instantiations_beside[H: CheckHost](
 	// **This unit's own calls win**, because they were typed by the walk that
 	// also holds the spans: the two agree, and a harvest that disagreed would
 	// be a second answer to a question already answered.
-	for (key, fields) in host.instantiations_beside(state.modules, asked) {
-		pending.push(key.clone())
-		if mine.contains(key.0) {
-			// **The type's kind and parts too** (ADR-type-kinds-v1 D2, #4619), which
-			// the call's own file knows: the copy's `match T::kind` is decided here.
-			check_program_record(state, world, key.1)
-			state.facts.unrolled.entry(key).or_insert(fields)
+	for at in 0..<world.beside.len() as i64 {
+		if at == world.here_at {
+			continue
+		}
+		for (key, fields) in host.instantiations_beside(at, state.modules) {
+			if !asked.contains(key.0) {
+				continue
+			}
+			pending.push(key.clone())
+			if mine.contains(key.0) {
+				// **The type's kind and parts too** (ADR-type-kinds-v1 D2, #4619),
+				// which the call's own file knows: the copy's `match T::kind` is
+				// decided here.
+				check_program_record(state, world, key.1)
+				state.facts.unrolled.entry(key).or_insert(fields)
+			}
 		}
 	}
 	let mut seen: collections::BTreeSet[(String, String)] = collections::BTreeSet()
@@ -348,6 +359,83 @@ fn check_program_instantiations_beside[H: CheckHost](
 					}
 				}
 			}
+		}
+	}
+}
+
+/// **What the package's other files enter this file's grammars with**
+/// (ADR-grammar-input-v1 D1, #4977): the copies of a grammar are written by
+/// the file that declares it, and which there are is decided at the call; so
+/// are the walks of its `@stream` entries (#5073).
+/// Only a file that names one of the grammars is walked for it. Two files that
+/// enter a grammar with `here` or `span(p)` with both kinds are refused at the
+/// grammar (ADR-text-positions-v3 D7), since neither call sees the other; a
+/// file that does so alone says it at its own call.
+fn check_program_grammars_beside[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	if state.flow.harvesting || world.beside.len() == 0 {
+		return
+	}
+	let mut mine: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in world.here.items {
+		match item.node {
+			Item::Grammar(def) => { mine.insert(world.here.text(def.name)) },
+			else => {},
+		}
+	}
+	if mine.len() == 0 {
+		return
+	}
+	// The grammars one file enters with both kinds.
+	let mut said: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in mine {
+		if state.facts.bytes_grammars.contains(name) && state.facts.text_grammars.contains(name) {
+			said.insert(name.clone())
+		}
+	}
+	for at in 0..<world.beside.len() as i64 {
+		if at == world.here_at || !check_core_names_any(world.beside[at], mine) {
+			continue
+		}
+		let mut bytes: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut text: collections::BTreeSet[String] = collections::BTreeSet()
+		for ((name, kind), _) in host.instantiations_beside(at, state.modules) {
+			if mine.contains(name) {
+				state.facts.grammars_entered_beside.insert(name.clone())
+				if kind == "Bytes" {
+					bytes.insert(name)
+				} else if kind == "String" {
+					text.insert(name)
+				}
+			}
+		}
+		for name in bytes {
+			if text.contains(name) {
+				said.insert(name.clone())
+			}
+			state.facts.bytes_grammars.insert(name.clone())
+		}
+		for name in text {
+			state.facts.text_grammars.insert(name.clone())
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Grammar(def) => {
+				let name = world.here.text(def.name)
+				if state.facts.bytes_grammars.contains(name)
+					&& state.facts.text_grammars.contains(name)
+					&& !said.contains(name) {
+					match grammar_positions_over_both(world, name, name, item.span) {
+						refused => state.findings.push(refused),
+						null => {},
+					}
+				}
+			},
+			else => {},
 		}
 	}
 }

@@ -133,6 +133,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             _ => { },
         }
     }
+    check_program_grammars_beside(state, world, host);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Grammar(gram) => { check_function_grammar(state, world, host, gram); },
@@ -203,11 +204,15 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
     }
     #[allow(unused_mut)] let mut pending: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (key, _) in state.facts.unrolled.iter() { if asked.contains(nikaia_std::index::as_text(&key.0)) { pending.push_in(key.clone(), nikaia_std::block::place::Block); } }
-    for (key, fields) in host.instantiations_beside(&state.modules, &asked) {
-        pending.push_in(key.clone(), nikaia_std::block::place::Block);
-        if mine.contains(nikaia_std::index::as_text(&key.0)) {
-            check_program_record(state, world, &key.1);
-            state.facts.unrolled.entry(key).or_insert(fields);
+    for at in 0..world.beside.len() as i64 {
+        if at == world.here_at { continue; }
+        for (key, fields) in host.instantiations_beside(at, &state.modules) {
+            if !asked.contains(nikaia_std::index::as_text(&key.0)) { continue; }
+            pending.push_in(key.clone(), nikaia_std::block::place::Block);
+            if mine.contains(nikaia_std::index::as_text(&key.0)) {
+                check_program_record(state, world, &key.1);
+                state.facts.unrolled.entry(key).or_insert(fields);
+            }
         }
     }
     let mut seen: collections::BTreeSet<(String, String)> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut pending = pending;
@@ -229,6 +234,52 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
                     }
                 }
             }
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+    if state.flow.harvesting || world.beside.is_empty() { return; }
+    let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => { mine.insert(world.here.text(def.name)); },
+            _ => { },
+        }
+    }
+    if mine.is_empty() { return; }
+    let mut said: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for name in mine.iter() { if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) && state.facts.text_grammars.contains(nikaia_std::index::as_text(&name)) { said.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for at in 0..world.beside.len() as i64 {
+        if at == world.here_at || !check_core_names_any(unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }, &mine) { continue; }
+        let mut bytes: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut text: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for ((name, kind), _) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&name)) {
+                state.facts.grammars_entered_beside.insert(nikaia_std::block::Text::from(name.to_string()));
+                if kind == "Bytes" { bytes.insert(name); } else if kind == "String" { text.insert(name); }
+            }
+        }
+        for name in bytes.iter() {
+            if text.contains(nikaia_std::index::as_text(&name)) { said.insert(nikaia_std::block::Text::from(name.to_string())); }
+            state.facts.bytes_grammars.insert(nikaia_std::block::Text::from(name.to_string()));
+        }
+        for name in text.iter() { state.facts.text_grammars.insert(nikaia_std::block::Text::from(name.to_string())); }
+    }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => {
+                let name = world.here.text(def.name);
+                if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) && state.facts.text_grammars.contains(nikaia_std::index::as_text(&name)) && !said.contains(nikaia_std::index::as_text(&name)) {
+                    match grammar_positions_over_both(world, &name, &name, &item.span) {
+                        Some(refused) => { state.findings.push(refused); },
+                        None => { },
+                    }
+                }
+            },
+            _ => { },
         }
     }
 }
