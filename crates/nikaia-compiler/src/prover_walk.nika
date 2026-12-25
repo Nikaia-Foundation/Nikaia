@@ -11126,7 +11126,9 @@ fn raw_sink_call_start(
 /// to a list literal starts it, judged by its elements as the sink judges
 /// them; a `push` of a value from outside whose start is not proved opens
 /// it (a literal `"--"` before it does not prove it, D18 item 6); any other changing call
-/// handed a value from outside opens it, and an assignment forgets it.
+/// handed a value from outside opens it, and an assignment forgets it. A
+/// `let` of one name to a followed list takes over what is known of it, and
+/// an `extend` by a list whose every value starts proved keeps it proved.
 fn raw_sink_option_list(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
@@ -11139,6 +11141,10 @@ fn raw_sink_option_list(
 ) {
 	match stmt {
 		Stmt::Let { names, value, .. } => {
+			// Read before the names are forgotten: `let files = files` too.
+			let source = raw_sink_name(value, words) ?? ""
+			let taken = walk.state.option_lists[source]
+			let carried = walk.state.option_carried[source]?.clone() ?? []
 			for name in names {
 				walk.state.option_lists.remove(words.resolve(name))
 				walk.state.option_carried.remove(words.resolve(name))
@@ -11173,6 +11179,12 @@ fn raw_sink_option_list(
 				// A call of a function that hands back a list whose
 				// every element starts proved (`OutsideProof::lists`).
 				walk.state.option_lists.insert(words.resolve(names[0]).clone(), 0)
+			} else if taken != null {
+				// The same list under another name, or a copy of it.
+				walk.state.option_lists.insert(words.resolve(names[0]).clone(), taken ?? 2)
+				if !carried.is_empty() {
+					walk.state.option_carried.insert(words.resolve(names[0]).clone(), carried)
+				}
 			}
 		},
 		Stmt::Assign { target, op, value, .. } => {
@@ -11236,6 +11248,18 @@ fn raw_sink_option_list(
 							written_of,
 						)
 						walk.state.option_lists.insert(name, pushed)
+					} else if words.resolve(method) == "extend"
+						&& args.len() == 1
+						&& raw_sink_proved_list(walk, args[0], words) {
+						// Every value of the other list starts proved, or
+						// with a parameter that goes along to the sink.
+						let from = raw_sink_name(args[0], words) ?? ""
+						let added = walk.state.option_carried[from]?.clone() ?? []
+						if !added.is_empty() {
+							let mut kept = walk.state.option_carried.remove(name) ?? []
+							kept.extend(added)
+							walk.state.option_carried.insert(name, kept)
+						}
 					} else if any_from_outside(args,
 						scope.tainted,
 						words,
