@@ -333,6 +333,7 @@ pub(crate) fn keep_plans_on(parsed: &Parsed, context: &compiler::KeepContext, gi
 
 pub fn tether_makes_a_buffer(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Buffer {
     let asked = compiler::Asked { names: &parsed.interner, own, library };
+    if compiler::a_mixed_call(expr, &asked, &mut |name| { parsed.unaliased(name) }) { return compiler::Buffer::None; }
     compiler::makes_a_buffer(expr, &asked, &mut |name| { parsed.unaliased(name) })
 }
 

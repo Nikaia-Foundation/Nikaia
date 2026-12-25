@@ -2146,6 +2146,11 @@ fn check_core_call_named_call[H: CheckHost](
 			span,
 		)
 	}
+	// **A grammar of another file of the package, entered** (#4977): what it
+	// is handed decides its copy, as in its own file.
+	if declared_here && args.len() > 0 && found.len() > 0 && key.contains("::") {
+		check_core_grammar_entered_beside(state, world, key, args[0], found[0], span)
+	}
 	// **A name of code handed to a `mut` parameter may be changed there**
 	// (ADR-351 D3): what it holds afterwards is not seen here.
 	let mut seen_key: String = ""

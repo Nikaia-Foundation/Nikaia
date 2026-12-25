@@ -668,16 +668,28 @@ fn check_attributes_cold_written(
 	return false
 }
 
-/// **Whether grammar `name` of this file is marked `@text`**
+/// **Whether grammar `name` of this file or one beside it is marked `@text`**
 /// (ADR-grammar-input-v1 D14): a `Bytes` entering it is checked once and
 /// parsed as text.
 pub fn check_attributes_grammar_text(world: ref CheckWorld, name: String) -> bool sync {
-	for item in world.here.items {
+	if check_attributes_grammar_text_in(world.here, name) {
+		return true
+	}
+	for view in world.beside {
+		if check_attributes_grammar_text_in(view, name) {
+			return true
+		}
+	}
+	return false
+}
+
+fn check_attributes_grammar_text_in(view: ref ParsedView, name: String) -> bool sync {
+	for item in view.items {
 		match item.node {
 			Item::Grammar(def) => {
-				if world.here.text(def.name) == name {
+				if view.text(def.name) == name {
 					for attribute in item.attributes {
-						if world.here.text(attribute.name) == check_attributes_text_name() {
+						if view.text(attribute.name) == check_attributes_text_name() {
 							return true
 						}
 					}

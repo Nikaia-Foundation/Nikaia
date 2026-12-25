@@ -34,4 +34,4 @@ warning: Unused variable: `group`.
  36 | 	for (group, path) in files {
     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: If this is intentional, prefix it with an underscore.
+    = help: Read it, remove it, or ignore the value with `_`.

@@ -2135,6 +2135,31 @@ pub(crate) fn choice_ends_of<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) {
     }
 }
 
+#[inline(always)]
+pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    if a_jumping_block(block) { return false; }
+    let mut ends: Vec<&Expr> = vec![];
+    choice_ends_of(block, &mut ends);
+    for end in ends.iter() {
+        let end = *end;
+        let made = match end {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let __keep_122573 = nikaia_std::tether::Keep::new();
+                let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let mut values: Vec<&Expr> = vec![];
+                choice_ends(bound, &mut values);
+                ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { !a_place(value) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+            },
+            _ => !a_place(end),
+        };
+        if !made { return false; }
+    }
+    !ends.is_empty()
+}
+
+pub(crate) fn a_place(value: &Expr) -> bool { matches!(value, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. }) }
+
 pub(crate) fn literal_let_at(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> i64 {
     let name = match literal_let_named(value, ask) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let local = match tier_local(&name, &walk) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
@@ -5477,9 +5502,11 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
         Expr::TryCatch { expr: guarded, handler, .. } => {
             let guarded = nikaia_std::boxed::open(guarded);
             let first = tier_expr(guarded, ask, walk);
-            let out = kinds_joined(&first, &tier_block(handler, ask, walk));
+            let second = tier_block(handler, ask, walk);
+            let out = kinds_joined(&first, &second);
             kept_beside_text(expr, &out, ask, walk);
-            out
+            let copied = only_own_text(&second) && !first.lasting && !first.still && ends_in_made_text(handler, ask);
+            if copied { owned_kinds() } else { out }
         },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tier_expr(inner, ask, walk) },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tier_expr(inner, ask, walk) },
@@ -9256,7 +9283,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_493067 = nikaia_std::tether::Keep::new();
+    let __keep_494513 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -9353,7 +9380,6 @@ pub(crate) fn hb_root_within(way: &Expr, body: &Block, args: &[FnArg], plain_sel
     Some(root)
 }
 
-#[inline(always)]
 pub(crate) fn hb_let_value<'r>(body: &'r Block, name: &str, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
     let mut found: Option<&Expr> = None;
     let mut lets = 0;
