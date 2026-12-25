@@ -3140,3 +3140,53 @@ fn emit_flow_typed_names(names: ref Vec[String], types: ref Vec[String]) -> Vec[
 		if spelled == "_" { name.clone() } else { f"{name}: {spelled}" }
 	}).collect()
 }
+
+impl EmitState {
+	/// **The bound a `let`'s lambda is written under where it hands back a view
+	/// of what it is lent** (#4704), `""` for any other: a Rust closure cannot
+	/// say that its result lives as long as its argument, only the bound of a
+	/// function it is handed to can. `Fn`, since such a lambda changes nothing
+	/// it captures (`NK2101`).
+	fn emit_flow_lending[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		node: ref Expr,
+	) -> String {
+		let ty: ref Ty = self.facts.lending_let_lambdas.get(node_key(node)) ?? return ""
+		if self.facts.kept_lambdas.contains_key(node_key(node)) || ty.holds_unknown() {
+			return ""
+		}
+		let mut code = emit_type_read(world.words, ty) ?? return ""
+		match ty {
+			Ty::Fn { params, result, is_sync, can_throw, .. } => {
+				let back: ref Ty = result ?? return ""
+				code.code = Code {
+					result: emit_type_read(world.words, back) ?? return "",
+					is_sync: is_sync,
+					can_throw: can_throw,
+					param_names: [],
+					result_from: [],
+					param_keeps: params.iter().map(fn(param) { !param.is_a_view() }).collect(),
+				}
+			},
+			else => return "",
+		}
+		let inside = walk.in_parameter
+		let runs = walk.code_parameter_runs
+		walk.in_parameter = true
+		walk.code_parameter_runs = true
+		let spelled = self.emit_core_ty(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			code,
+			EmitLifetimes::Elided,
+		)
+		walk.in_parameter = inside
+		walk.code_parameter_runs = runs
+		return (spelled.strip_prefix("impl ") ?? "").clone()
+	}
+}

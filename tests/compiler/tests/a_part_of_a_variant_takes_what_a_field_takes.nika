@@ -1,0 +1,177 @@
+// What a part of a variant keeps taking beside the refusal of #4807: a clone
+// of a lent value, a view where the part holds one, a value that copies, a
+// literal, a number, text, code and a shared value.
+use std::fs
+
+struct Part { text: String }
+struct Point { x: i64, y: i64 }
+struct Slot { point: Point?, number: i64? }
+enum Kind { A, B }
+enum Tree { Leaf(i64), Node(Tree, Tree) }
+enum Seen { None, One(ref Part) }
+enum Held {
+	None,
+	One(Part),
+	At(Point),
+	Number(i64),
+	Of(Kind),
+	MaybePart(Part?),
+	MaybeAt(Point?),
+	MaybeNumber(i64?),
+	Small(u8),
+	Wide(u64),
+	Half(f32),
+	Code(fn(i64) -> i64 sync),
+	List(Vec[i64]),
+	Gaps(Vec[i64?]),
+	Pair((String, i64)),
+	Kept(Shared[Part]),
+	File(fs::Path),
+	Raw(Bytes),
+	Word(String?),
+	Four(Array[u8, 4]),
+}
+
+fn clone_of(parts: Vec[Part]) -> Held sync {
+	for one in parts {
+		return Held::One(one.clone())
+	}
+	return Held::None
+}
+
+fn clone_of_got(parts: Vec[Part]) -> Held sync {
+	return Held::MaybePart(parts.get(0)?.clone())
+}
+
+fn clone_of_parameter(part: ref Part) -> Held sync {
+	return Held::One(part.clone())
+}
+
+fn view_of(parts: Vec[Part]) -> Seen sync {
+	for one in parts {
+		return Seen::One(one)
+	}
+	return Seen::None
+}
+
+fn joined(trees: Vec[Tree]) -> Tree sync {
+	for one in trees {
+		return Tree::Node(one.clone(), Tree::Leaf(2))
+	}
+	return Tree::Leaf(0)
+}
+
+fn sum(tree: Tree) -> i64 sync {
+	return match tree {
+		Tree::Leaf(n) => n,
+		Tree::Node(a, b) => sum(a) + sum(b),
+	}
+}
+
+fn copied(points: Vec[Point], numbers: Vec[i64], kinds: Vec[Kind], which: i64) -> Held sync {
+	for p in points {
+		if which == 0 {
+			return Held::At(p)
+		}
+		if which == 1 {
+			return Held::MaybeAt(p)
+		}
+	}
+	for n in numbers {
+		if which == 2 {
+			return Held::Number(n)
+		}
+		if which == 3 {
+			return Held::MaybeNumber(n)
+		}
+	}
+	for k in kinds {
+		if which == 4 {
+			return Held::Of(k)
+		}
+	}
+	if which == 5 {
+		return Held::MaybeAt(points.get(0))
+	}
+	return Held::MaybeNumber(numbers.get(0))
+}
+
+fn copied_field(points: Vec[Point], numbers: Vec[i64]) -> Slot sync {
+	return Slot { point: points.get(0), number: numbers.get(0) }
+}
+
+fn look(part: Part?) -> bool sync {
+	return part != null
+}
+
+fn keep(point: Point?) -> Slot sync {
+	return Slot { point: point, number: null }
+}
+
+fn twice(n: i64) -> i64 sync {
+	return n * 2
+}
+
+fn show(held: Held) throws {
+	match held {
+		Held::None => { println("none") }
+		Held::One(p) => { println(f"part {p.text}") }
+		Held::At(p) => { println(f"point {p.x} {p.y}") }
+		Held::Number(n) => { println(f"number {n}") }
+		Held::Of(k) => { println(if k == Kind::A { "a" } else { "b" }) }
+		Held::MaybePart(p) => { println(f"part? {p?.text ?? "null"}") }
+		Held::MaybeAt(p) => { println(f"point? {p?.x ?? 0}") }
+		Held::MaybeNumber(n) => { println(f"number? {n ?? 0}") }
+		Held::Small(n) => { println(f"small {n}") }
+		Held::Wide(n) => { println(f"wide {n}") }
+		Held::Half(n) => { println(f"half {n}") }
+		Held::Code(g) => { println(f"code {g(4)}") }
+		Held::List(l) => { println(f"list {l.len()}") }
+		Held::Gaps(l) => { println(f"gaps {l.len()}") }
+		Held::Pair(p) => { println(f"pair {p.0} {p.1}") }
+		Held::Kept(p) => { println(f"shared {p.text}") }
+		Held::File(_) => { println("file") }
+		Held::Raw(b) => { println(f"bytes {b.len()}") }
+		Held::Word(w) => { println(f"word {w ?? "null"}") }
+		Held::Four(a) => { println(f"four {a[3]}") }
+	}
+}
+
+fn main() throws {
+	let parts = [Part { text: "a" }]
+	show(clone_of(parts))
+	show(clone_of_got(parts))
+	show(clone_of_parameter(parts[0]))
+	match view_of(parts) {
+		Seen::None => { println("none") }
+		Seen::One(p) => { println(p.text) }
+	}
+	println(sum(joined([Tree::Leaf(1)])))
+	for which in 0..<8 {
+		show(copied([Point { x: 1, y: 2 }], [7], [Kind::B], which))
+	}
+	let slot = copied_field([Point { x: 1, y: 2 }], [7])
+	println(f"{slot.point?.y ?? 0} {slot.number ?? 0}")
+	for one in parts {
+		println(look(one))
+	}
+	for p in [Point { x: 8, y: 9 }] {
+		println(keep(p).point?.y ?? 0)
+	}
+	let small: u8 = 4
+	show(Held::Small(200))
+	show(Held::Wide(small))
+	show(Held::Half(1.5))
+	show(Held::Code(twice))
+	show(Held::Code(fn(n) { n + 1 }))
+	show(Held::List([]))
+	show(Held::List([1, 2]))
+	show(Held::Gaps([1, null]))
+	show(Held::Pair(("p", 1)))
+	show(Held::Kept(Shared(Part { text: "s" })))
+	show(Held::File("x"))
+	show(Held::Raw(Bytes([1, 2])))
+	show(Held::Word("w"))
+	show(Held::Word(null))
+	show(Held::Four([1, 2, 3, 4]))
+}
