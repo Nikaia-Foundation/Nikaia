@@ -2725,6 +2725,11 @@ impl Ty {
 	/// * nullables, and a plain value into a nullable slot;
 	/// * two names written the same, with arguments that fit.
 	pub fn fits(ref self, expected: ref Ty) -> bool {
+		// **A jump fits every type** (Part I 7.1, ADR-276 D20), an integer
+		// whose type is still open too (#5255): its value is never there.
+		if self.is_never() {
+			return true
+		}
 		// **An integer literal goes where an integer goes** (Part I 2.2),
 		// whichever side it stands on, and nowhere else: it is a claim.
 		if self.is_open_integer() {
@@ -2736,11 +2741,7 @@ impl Ty {
 		if self.is_unknown() || expected.is_unknown() {
 			return true
 		}
-		// **A jump fits every type** (Part I 7.1, ADR-276 D20): its value
-		// is never there. Where `never` is asked for, only a jump fits.
-		if self.is_never() {
-			return true
-		}
+		// Where `never` is asked for, only a jump fits.
 		if expected.is_never() {
 			return false
 		}

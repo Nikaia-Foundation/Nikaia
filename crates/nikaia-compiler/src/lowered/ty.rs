@@ -1317,10 +1317,10 @@ impl Ty {
         }
     }
     pub fn fits(&self, expected: &Ty) -> bool {
+        if self.is_never() { return true; }
         if self.is_open_integer() { return open_integer_fits(&expected.unseen()); }
         if expected.is_open_integer() { return open_integer_fits(&self.unseen()); }
         if self.is_unknown() || expected.is_unknown() { return true; }
-        if self.is_never() { return true; }
         if expected.is_never() { return false; }
         if self.is_seen() || expected.is_seen() { return self.unseen().fits(&expected.unseen()); }
         match self {
