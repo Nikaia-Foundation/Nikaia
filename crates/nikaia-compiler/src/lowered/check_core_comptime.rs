@@ -530,7 +530,7 @@ pub(crate) fn check_core_dsl_named<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into()));
-    let first = match package { Some(__nikaia_value) => __nikaia_value, None => return check_core_dsl_grammar(world, own, vec![target], None) };
+    let first = match package { Some(__nikaia_value) => __nikaia_value, None => return check_core_dsl_grammar(world, own, vec![target], None, __keep) };
     if entry.is_none() {
         let named: Option<String> = Some(nikaia_std::block::Text::from(world.words.resolve(target).to_string()));
         let here = check_core_dsl_grammar(world, own, vec![first], named, __keep);
