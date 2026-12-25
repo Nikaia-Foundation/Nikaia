@@ -557,6 +557,9 @@ pub trait CheckWalkedPasses {
 		facts: ref CheckFacts,
 		nodes: ref collections::BTreeSet[i64],
 	) -> collections::BTreeSet[i64] sync
+	/// Which indices the bounds walk proves (`bounds::proven`), by the node
+	/// of the list each reads.
+	fn indices(ref self, facts: ref CheckFacts) -> collections::BTreeSet[i64] sync
 	/// The prover's answer for every claim the walk kept (ADR-269 D4), a call
 	/// an open claim reads run as a `comptime` is where the build can
 	/// (ADR-359 D11-D13).
@@ -616,8 +619,50 @@ fn check_walked_prove[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 		proved.held,
 		proved.outside,
 	)
+	check_walked_outside_ranges(state, passes)
 	state.facts.summaries = proved.summaries
 	state.facts.raw_paths = proved.raw_paths
+}
+
+/// **An index from outside the bounds walk proves is not refused**
+/// (ADR-prover-refusals-v1 D3, D6, D7, #3629): the prover refuses an index data from outside
+/// reaches where it cannot state its bound (a list it reads no length of, an
+/// index it reads no whole number of) or leaves it open; the bounds walk,
+/// which runs apart from it, may prove it by ranges (`j % 4` after `j >=
+/// 0`, a byte `/ 64`). Such an index is proved: its `NK1302` is dropped and
+/// `--bounds` says the walk proved it. The walk is asked only where an index
+/// from outside is left unproved, which a program that builds has none of.
+fn check_walked_outside_ranges[P: CheckWalkedPasses](mut state: CheckState, passes: ref P) sync {
+	let mut open: Vec[(i64, String)] = []
+	for (key, found) in state.facts.outside_indices {
+		if !found.proved && !found.operation && found.base >= 0 {
+			open.push(key.clone())
+		}
+	}
+	if open.len() == 0 {
+		return
+	}
+	let walked = passes.indices(state.facts)
+	let mut cleared: collections::BTreeSet[i64] = collections::BTreeSet()
+	for key in open {
+		let mut found = state.facts.outside_indices.get(key) ?? continue
+		if walked.contains(found.base) {
+			found.proved = true
+			found.by_ranges = true
+			cleared.insert(found.at)
+		}
+	}
+	if cleared.is_empty() {
+		return
+	}
+	let mut kept: Vec[CheckFinding] = []
+	for f in state.findings.clone() {
+		if f.code == "NK1302" && cleared.contains(f.span.start as i64) {
+			continue
+		}
+		kept.push(f)
+	}
+	state.findings = kept
 }
 
 /// **Every way into a function with a precondition proves it or is

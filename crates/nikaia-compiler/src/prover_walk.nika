@@ -230,10 +230,42 @@ fn prover_bodies(
 			},
 			else => {},
 		}
+		raw_sink_publish(walk)
 	}
 	if !walk.state.collecting {
 		raw_sink_carried_checks(walk)
 	}
+}
+
+/// **The sinks found so far are known to the items walked next**, in a
+/// collecting pass: a chain of calls written callee first is then followed
+/// in one pass, not in one pass per call level. The passes stop where a
+/// walk finds what the walk before it found.
+fn raw_sink_publish(mut walk: ProverWalk) sync {
+	if !walk.state.collecting {
+		return
+	}
+	for (function, found) in walk.state.sinks {
+		if walk.state.sinks_read.contains(function)
+			&& !same_found(walk.state.known_sinks.get(function), found) {
+			walk.state.sinks_stale = true
+		}
+		walk.state.known_sinks.insert(function.clone(), found.clone())
+	}
+}
+
+/// Whether a function's published sinks are the ones found.
+fn same_found(known: ref Vec[ParamSink]?, found: ref Vec[ParamSink]) -> bool sync {
+	let earlier = known ?? return false
+	if earlier.len() != found.len() {
+		return false
+	}
+	for (one, other) in found.iter().zip(earlier.iter()) {
+		if !one.same(other) {
+			return false
+		}
+	}
+	return true
 }
 
 /// **A part from outside that reaches a value sink through a parameter is
@@ -902,6 +934,8 @@ fn prover_function(
 			walk.state.unsummed = was_a_test || of_a_trait || key == null || !prover_summable(body)
 			walk.state.option_lists.clear()
 			walk.state.option_carried.clear()
+			walk.state.option_carried_from.clear()
+			walk.state.option_carried_each.clear()
 			walk.state.code_params = prover_code_params(args, body, words)
 			raw_sink_mut_starts(walk, key ?? "", body, args, config, program, words, written_of)
 			let leaves = prover_block(
@@ -8373,6 +8407,7 @@ fn prover_outside_index(
 			true,
 			"",
 			-1,
+			id_of(base) as i64,
 		)
 		return
 	}
@@ -8388,6 +8423,7 @@ fn prover_outside_index(
 		goal != null,
 		"",
 		-1,
+		id_of(base) as i64,
 	)
 	let mut notes: Vec[String] = [outside_note(first, source)]
 	if goal != null {
@@ -8831,6 +8867,7 @@ fn raw_sink_through(
 	if scope.locals.contains(callee) {
 		return
 	}
+	walk.state.sinks_read.insert(callee.clone())
 	let sinks = walk.state.known_sinks[callee]?.clone() ?? return
 	let function = free_function(program, words, callee) ?? return
 	let all = arguments_in_order(function, args, config, words)
@@ -9443,6 +9480,9 @@ fn raw_sink_carried_param(
 	let function = free_function(program, words, owner) ?? return null
 	for (k, name) in function.params.iter().enumerate() {
 		if name == from {
+			if raw_sink_carried_each(walk, kind, function.texts.get(k) ?? false, part) {
+				return (owner, k, "options")
+			}
 			if raw_sink_picked_element(kind, function.texts.get(k) ?? false, part, scope, words) {
 				return (owner, k, "element")
 			}
@@ -9450,6 +9490,21 @@ fn raw_sink_carried_param(
 		}
 	}
 	return null
+}
+
+/// **The start of a value put into a followed list that is an element a
+/// `for` binds from a list parameter** (#3612, `ProverState::option_carried_each`):
+/// carried as the whole list, judged at the call item by item (`options`);
+/// a check at the push would also refuse the caller's own literals. A text
+/// parameter (`text`) a `for` reaches through a call it is handed to stays
+/// that text (`for a in lines(dir)`).
+fn raw_sink_carried_each(
+	walk: ref ProverWalk,
+	kind: ref String,
+	text: bool,
+	part: ref Expr,
+) -> bool {
+	return kind == "option" && !text && walk.state.option_carried_each.contains(node_key(part))
 }
 
 /// **The start of one argument that picks an element of a list
@@ -9621,7 +9676,10 @@ fn raw_sink_part(
 	// (`raw_sink_carried_checks`), never on the caller's whole list.
 	let mut kind = sink.kind.clone()
 	let mut shown = sink.sink.clone()
-	if raw_sink_picked_element(
+	if raw_sink_carried_each(walk, sink.kind, function.texts.get(index) ?? false, part) {
+		kind = "options"
+		shown = "the arguments of `process::run`, each of which the program may read as an option"
+	} else if raw_sink_picked_element(
 		sink.kind,
 		function.texts.get(index) ?? false,
 		part,
@@ -9733,6 +9791,12 @@ fn carried_param(
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> String? {
+	// The start of a value put into a followed list reads the parameter it
+	// read where it was put in (`ProverState::option_carried_from`, #3612).
+	match state.option_carried_from[node_key(expr)] {
+		from => return from.clone(),
+		null => {},
+	}
 	if scope.carried.is_empty()
 		|| !from_outside(expr, scope.carried, words, library, state, holes_of) {
 		return null
@@ -10156,10 +10220,11 @@ fn raw_sink_element_carried(
 	return walk.state.option_carried[name]?.clone() ?? []
 }
 
-/// **A value put into a followed list that starts with a text parameter**
-/// of the function walked (#3131): one that starts with an element of a
-/// list parameter would be checked at the call as that whole list, the
-/// elements it never puts in too (`FreeFunction::texts`), so it is left out.
+/// **A value put into a followed list that starts with a parameter** of
+/// the function walked (#3131, #3612): a text parameter, or an element of a
+/// list parameter, which `raw_sink_part` carries as that element where it
+/// is picked (`args[i]`, checked here where it runs, #3353) and as the
+/// whole list where a `for` binds it (`ProverScope::carried_each`).
 fn raw_sink_text_param_item(
 	walk: ref ProverWalk,
 	item: ref Expr,
@@ -10175,12 +10240,7 @@ fn raw_sink_text_param_item(
 	let from = carried_param(first, scope, words, library, walk.state, holes_of) ?? return false
 	let owner = carrying_function(at.function) ?? return false
 	let function = free_function(program, words, owner) ?? return false
-	for (k, name) in function.params.iter().enumerate() {
-		if name == from {
-			return function.texts.get(k) ?? false
-		}
-	}
-	return false
+	return function.params.contains(from)
 }
 
 /// **The part an argument starts with** (ADR-raw-sinks-1 D18 item 1): the
@@ -11066,7 +11126,9 @@ fn raw_sink_call_start(
 /// to a list literal starts it, judged by its elements as the sink judges
 /// them; a `push` of a value from outside whose start is not proved opens
 /// it (a literal `"--"` before it does not prove it, D18 item 6); any other changing call
-/// handed a value from outside opens it, and an assignment forgets it.
+/// handed a value from outside opens it, and an assignment forgets it. A
+/// `let` of one name to a followed list takes over what is known of it, and
+/// an `extend` by a list whose every value starts proved keeps it proved.
 fn raw_sink_option_list(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
@@ -11079,6 +11141,11 @@ fn raw_sink_option_list(
 ) {
 	match stmt {
 		Stmt::Let { names, value, .. } => {
+			// Read before the names are forgotten: `let files = files` too.
+			let source = raw_sink_name(value, words) ?? ""
+			let followed = walk.state.option_lists.contains_key(source)
+			let taken = walk.state.option_lists[source] ?? 2
+			let carried = walk.state.option_carried[source]?.clone() ?? []
 			for name in names {
 				walk.state.option_lists.remove(words.resolve(name))
 				walk.state.option_carried.remove(words.resolve(name))
@@ -11113,6 +11180,12 @@ fn raw_sink_option_list(
 				// A call of a function that hands back a list whose
 				// every element starts proved (`OutsideProof::lists`).
 				walk.state.option_lists.insert(words.resolve(names[0]).clone(), 0)
+			} else if followed {
+				// The same list under another name, or a copy of it.
+				walk.state.option_lists.insert(words.resolve(names[0]).clone(), taken)
+				if !carried.is_empty() {
+					walk.state.option_carried.insert(words.resolve(names[0]).clone(), carried)
+				}
 			}
 		},
 		Stmt::Assign { target, op, value, .. } => {
@@ -11176,14 +11249,26 @@ fn raw_sink_option_list(
 							written_of,
 						)
 						walk.state.option_lists.insert(name, pushed)
-					} else if any_from_outside(args,
-						scope.tainted,
-						words,
-						library,
-						walk.state,
-						holes_of) {
-							walk.state.option_lists.insert(name, 2)
-						}
+					} else if words.resolve(method) == "extend"
+						&& args.len() == 1
+						&& raw_sink_proved_list(walk, args[0], words) {
+							// Every value of the other list starts proved, or
+							// with a parameter that goes along to the sink.
+							let from = raw_sink_name(args[0], words) ?? ""
+							let added = walk.state.option_carried[from]?.clone() ?? []
+							if !added.is_empty() {
+								let mut kept = walk.state.option_carried.remove(name) ?? []
+								kept.extend(added)
+								walk.state.option_carried.insert(name, kept)
+							}
+						} else if any_from_outside(args,
+							scope.tainted,
+							words,
+							library,
+							walk.state,
+							holes_of) {
+								walk.state.option_lists.insert(name, 2)
+							}
 				},
 				else => {},
 			}
@@ -11213,10 +11298,22 @@ fn raw_sink_option_pushed(
 		&& !raw_sink_passes(walk, "process::is_operand", first, scope, words, ask) {
 		return 2
 	}
-	if carried_param(first, scope, words, library, walk.state, holes_of) != null {
-		let mut kept = walk.state.option_carried.remove(list) ?? []
-		kept.push(item.clone())
-		walk.state.option_carried.insert(list.clone(), kept)
+	match carried_param(first, scope, words, library, walk.state, holes_of) {
+		from => {
+			// A start the guard proves here stays proved (#3612): a `for`
+			// that checks each element before it puts it in.
+			if raw_sink_passes(walk, "process::is_operand", first, scope, words, ask) {
+				return 0
+			}
+			walk.state.option_carried_from.insert(node_key(first), from)
+			if scope.carried_each.contains(raw_sink_name(first, words) ?? "") {
+				walk.state.option_carried_each.insert(node_key(first))
+			}
+			let mut kept = walk.state.option_carried.remove(list) ?? []
+			kept.push(item.clone())
+			walk.state.option_carried.insert(list.clone(), kept)
+		},
+		null => {},
 	}
 	return 0
 }
@@ -11821,7 +11918,8 @@ fn raw_sink_anywhere(
 /// (ADR-prover-refusals-v1 D10): where it stands, the name and its source, and whether it
 /// is proved, by the guard `guard` where one proves it; an `operation` (a
 /// `/`, `%`, `+`, `-` or `*`, D7) likewise, and whether its goal was
-/// `stated` at all.
+/// `stated` at all. `base` is the node of the list an index reads, for
+/// the bounds walk (`check_walked_outside_ranges`), -1 for an operation.
 fn prover_outside_record(
 	mut walk: ProverWalk,
 	span: Span,
@@ -11834,6 +11932,7 @@ fn prover_outside_record(
 	stated: bool,
 	within: String,
 	site: i64,
+	base: i64,
 ) {
 	let mut guard_at: i64 = -1
 	let mut condition: String = ""
@@ -11859,6 +11958,8 @@ fn prover_outside_record(
 			stated: stated,
 			within: within.clone(),
 			site: site,
+			base: base,
+			by_ranges: false,
 		},
 	)
 }
@@ -11905,6 +12006,7 @@ fn prover_outside_operation(
 			true,
 			"",
 			site,
+			-1,
 		)
 		return
 	}
@@ -11924,6 +12026,7 @@ fn prover_outside_operation(
 		goal != null,
 		within,
 		site,
+		-1,
 	)
 }
 

@@ -303,8 +303,8 @@ fn check_core_ops_constant_division(lhs: ref Expr, left: ref Ty, rhs: ref Expr) 
 	}
 	if check_core_ops_lit_int(lhs)
 		|| (name != "i8" && name != "i16" && name != "i32" && name != "i64" && name != "isize") {
-			return ""
-		}
+		return ""
+	}
 	return name
 }
 
@@ -320,8 +320,8 @@ fn check_core_ops_division(
 	if check_core_ops_lit_int(rhs)
 		|| !check_core_ops_whole(lhs, left)
 		|| !check_core_ops_whole(rhs, right) {
-			return ""
-		}
+		return ""
+	}
 	let a = check_core_ops_whole_name(lhs, left)
 	let b = check_core_ops_whole_name(rhs, right)
 	if a == "" {
@@ -388,18 +388,18 @@ fn check_core_ops_same(
 	if check_core_ops_unchecked(op)
 		&& check_core_ops_whole(lhs, left)
 		&& check_core_ops_whole(rhs, right) {
-			let a = check_core_ops_whole_name(lhs, left)
-			let b = check_core_ops_whole_name(rhs, right)
-			if a != "" && b != "" {
-				if a == b {
-					named = a
-				}
-			} else if a != "" {
+		let a = check_core_ops_whole_name(lhs, left)
+		let b = check_core_ops_whole_name(rhs, right)
+		if a != "" && b != "" {
+			if a == b {
 				named = a
-			} else if b != "" {
-				named = b
 			}
+		} else if a != "" {
+			named = a
+		} else if b != "" {
+			named = b
 		}
+	}
 	if left.is_open() {
 		return (value_of_a_copy(right), named)
 	}
@@ -780,27 +780,27 @@ fn check_core_ops_binary[H: CheckHost](
 	let mut left: Ty = walked_left
 	if value_of_a_copy(walked_right.unseen()) == byte
 		&& state.text_literal(world, byte, lhs, false) != null {
-			left = byte.clone()
-		}
+		left = byte.clone()
+	}
 	let mut right: Ty = walked_right
 	if value_of_a_copy(left.unseen()) == byte
 		&& state.text_literal(world, byte, rhs, false) != null {
-			right = byte
-		}
+		right = byte
+	}
 	// **An operator on a vector or a mask** (ADR-377 D3, D4).
 	if !check_simd_kind(value_of_a_copy(left.unseen())).is_empty()
 		|| !check_simd_kind(value_of_a_copy(right.unseen())).is_empty() {
-			let lanes = state.a_lane_operation(
-				op,
-				value_of_a_copy(left.unseen()),
-				rhs,
-				value_of_a_copy(right.unseen()),
-				at,
-			)
-			if lanes != null {
-				return lanes ?? Ty::Unknown
-			}
+		let lanes = state.a_lane_operation(
+			op,
+			value_of_a_copy(left.unseen()),
+			rhs,
+			value_of_a_copy(right.unseen()),
+			at,
+		)
+		if lanes != null {
+			return lanes ?? Ty::Unknown
 		}
+	}
 	state.divisor_is_not_zero(world, op, rhs, span)
 	state.shift_count_fits(world, op, lhs, value_of_a_copy(left.unseen()), rhs, span)
 	state.an_operation_that_overflows(world, op, lhs, rhs, reach, span)
@@ -1329,15 +1329,15 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !(inner.is_open_integer() && other.is_open_integer())
 		&& !state.jumps(world, fallback)
 		&& !state.number_shaped(world, fallback) {
-			let shown = arith_shown(written_expression(world.words, value))
-			state.findings.push(check_refusal(
-				"NK1342",
-				span,
-				f"The compiler can't tell what type `{shown}` holds, so it can't tell what the fallback of this `??` becomes.",
-				["What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7)."],
-				"Write the type down where the value is made, such as `let x: T? = …`.",
-			))
-		}
+		let shown = arith_shown(written_expression(world.words, value))
+		state.findings.push(check_refusal(
+			"NK1342",
+			span,
+			f"The compiler can't tell what type `{shown}` holds, so it can't tell what the fallback of this `??` becomes.",
+			["What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7)."],
+			"Write the type down where the value is made, such as `let x: T? = …`.",
+		))
+	}
 	// **A fallback that hands back nothing is no value of the held type**
 	// (Part I 3.5, #3662): `parse_i64(s) ?? stop("no")` with `fn stop(said:
 	// String) {}` comes back with nothing where an `i64` stands. One that never
@@ -1350,16 +1350,16 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !inner.is_open()
 		&& !leaves
 		&& !state.jumps(world, fallback) {
-			let held = inner.shown()
-			state.findings.push(check_refusal(
-				"NK1103",
-				span,
-				f"The fallback of this `??` hands back nothing, but the left side holds `{held}`.",
-				["`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value."],
-				f"Write a `{held}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.",
-			))
-			return inner
-		}
+		let held = inner.shown()
+		state.findings.push(check_refusal(
+			"NK1103",
+			span,
+			f"The fallback of this `??` hands back nothing, but the left side holds `{held}`.",
+			["`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value."],
+			f"Write a `{held}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.",
+		))
+		return inner
+	}
 	// **A map read past a jump is a view of the map** (ADR-collections-v4 D38, #739),
 	// unless it holds a word by its kind (ADR-279 D8, #1842).
 	let a_word_held = state.a_word_by_its_kind(world, unviewed_type(inner))
@@ -1376,8 +1376,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& a_word_held
 		&& !a_copy_by_value(unviewed_type(inner))
 		&& check_core_stmt_an_index(value) {
-			state.facts.copied_reads.insert(id_of(value) as i64)
-		}
+		state.facts.copied_reads.insert(id_of(value) as i64)
+	}
 	// **A number read through brackets past a jump is the number, wherever
 	// the `??` stands** (#456): each arm of the `match` it lowers to hands back
 	// the number and not a view of it, as under a `let`, also as an index or
@@ -1386,8 +1386,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& leaves
 		&& check_core_ops_a_word(inner)
 		&& (check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
-			state.facts.copied_jump_reads.insert(id_of(expr) as i64)
-		}
+		state.facts.copied_jump_reads.insert(id_of(expr) as i64)
+	}
 	// **A list element past a jump, bound by a `let`, is a view of it** (#819,
 	// ADR-text-representation-v2 D7): neither moved out of the list nor copied.
 	// A block that ends in a jump is one (`?? { found = false; break }`), as
@@ -1400,15 +1400,15 @@ fn check_core_ops_coalesce[H: CheckHost](
 				|| state.facts.lent_coalesces.contains_key(id_of(fallback) as i64))
 		&& nullable
 		&& state.takes_away(world, inner.unseen()) {
-			if check_core_ops_plain_text(inner) {
-				state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_deref()")
-			} else {
-				state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_ref()")
-			}
-			// A tuple has no view and stays the tuple (#3561), read through
-			// the reference.
-			return a_view_of_type(inner) ?? inner
+		if check_core_ops_plain_text(inner) {
+			state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_deref()")
+		} else {
+			state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_ref()")
 		}
+		// A tuple has no view and stays the tuple (#3561), read through
+		// the reference.
+		return a_view_of_type(inner) ?? inner
+	}
 	// **A loan on the left and a jump on the right is a view** (ADR-279 D10).
 	if place
 		&& state.jumps(world, fallback)
@@ -1487,7 +1487,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 			// **Part of a list's element is moved only past a fallback that
 			// comes to a value** (#4597): past a jump, and past a call that
 			// fails or pauses, the lowering's `match` copies it.
-			let refused: Vec[CheckFinding] = if leaves || check_core_ops_calls(fallback) { [] } else {
+			let refused: Vec[CheckFinding] = if leaves || check_core_ops_calls(fallback) {
+				[]
+			} else {
 				state.elements_given_to_a_coalesce(world, value, left, fallback, other, span)
 			}
 			if refused.is_empty() {
@@ -1500,7 +1502,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		// **A line a kept stream found is text of its own** (#2975, Part I
 		// 3.5): `nth` and `next` of a stream or a chain over one kept in a
 		// name hand the line back owned, so the literal is made text too.
-		if inner == check_core_ops_view("str") && check_core_ops_a_kept_stream_answer(state, world, value) {
+		if inner == check_core_ops_view("str")
+			&& check_core_ops_a_kept_stream_answer(state, world, value) {
 			state.facts.owned_stream_answers.insert(id_of(expr) as i64)
 			return check_core_ops_named("String")
 		}
@@ -1516,9 +1519,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		// it finds is the list's, never copied behind your back.
 		if inner == check_core_ops_named("String")
 			&& state.flow.list_ends.contains(id_of(value) as i64) {
-				state.facts.view_fallbacks.insert(id_of(fallback) as i64)
-				return check_core_ops_view("str")
-			}
+			state.facts.view_fallbacks.insert(id_of(fallback) as i64)
+			return check_core_ops_view("str")
+		}
 		// **And a list's** (#342, ADR-279 D12).
 		if inner == check_core_ops_named("String") && !from_a_map && check_core_ops_index(value) {
 			state.facts.view_fallbacks.insert(id_of(fallback) as i64)
@@ -1532,9 +1535,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !from_a_map
 		&& check_core_ops_view_of_a_list(inner)
 		&& check_core_ops_empty_list(fallback) {
-			state.facts.view_fallbacks.insert(id_of(fallback) as i64)
-			return inner
-		}
+		state.facts.view_fallbacks.insert(id_of(fallback) as i64)
+		return inner
+	}
 	// **And a name that is a view of text beside it** (#297).
 	if nullable
 		&& inner == check_core_ops_named("String")
@@ -1542,9 +1545,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& other.is_a_view()
 		&& check_core_ops_place(fallback)
 		&& check_core_ops_text_base(other) {
-			state.facts.view_coalesces.insert(id_of(expr) as i64)
-			return check_core_ops_view("str")
-		}
+		state.facts.view_coalesces.insert(id_of(expr) as i64)
+		return check_core_ops_view("str")
+	}
 	// **And a `??` beside it that came to a view of text** (#1720): `m[a] ??
 	// m[b] ?? ""` reads each map as `m[b] ?? ""` alone does, and is a view.
 	if nullable
@@ -1552,9 +1555,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& from_a_map
 		&& check_core_ops_a_coalesce(fallback)
 		&& other == check_core_ops_view("str") {
-			state.facts.view_coalesces.insert(id_of(expr) as i64)
-			return check_core_ops_view("str")
-		}
+		state.facts.view_coalesces.insert(id_of(expr) as i64)
+		return check_core_ops_view("str")
+	}
 	// **A name that is a view of text beside a view of text** (#719): a
 	// `ref String` loop variable is `&String` below, and the answer `&str`.
 	if nullable
@@ -1564,8 +1567,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_variable(fallback)
 		&& other.is_a_view()
 		&& check_core_ops_text_base(other) {
-			state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
-		}
+		state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
+	}
 	// **A name that is a view of text beside text** (#752): the left may be
 	// `Option<String>` or a list's `Option<&String>` below, and the fallback
 	// `&str` or `&String`; each is made the `String` the answer is. A name on
@@ -1578,8 +1581,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_variable(fallback)
 		&& other.is_a_view()
 		&& check_core_ops_text_base(other) {
-			state.facts.text_owned_fallbacks.insert(id_of(expr) as i64)
-		}
+		state.facts.text_owned_fallbacks.insert(id_of(expr) as i64)
+	}
 	// **And a name of the type the map holds** (ADR-279 D7), one that is not
 	// a word by its kind, which is copied (D8, #1842).
 	if nullable
@@ -1589,9 +1592,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_held_matches(inner, other)
 		&& moves(other)
 		&& !a_word_held {
-			state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
-			return view_of_type(other)
-		}
+		state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
+		return view_of_type(other)
+	}
 	// **And a name of text of its own beside the text a map holds** (ADR-279
 	// D7, ADR-collections-v4 D38, #1324): the name is viewed where it stands, so
 	// `m[k] ?? k` is a view of text, as `m[k] ?? "z"` is, and `k` is not
@@ -1602,9 +1605,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& from_a_map
 		&& check_core_ops_variable(fallback)
 		&& (check_core_ops_plain_text(inner) && check_core_ops_plain_text(other) || inner == check_core_ops_view("str") && other == check_core_ops_view("str")) {
-			state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
-			return check_core_ops_view("str")
-		}
+		state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
+		return check_core_ops_view("str")
+	}
 	// **A name of the word the left side holds is that word** (Part I 3.5,
 	// #1841): `m[k] ?? zero` over a map of `f64` passes `zero` as it is, and
 	// `index::or` copies the `f64` out of the `Option<&f64>`. So is a name of
@@ -1616,8 +1619,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_variable(fallback)
 		&& (a_copy_by_value(held_word) || a_word_held)
 		&& (held_word == other || other.is_open() && check_core_ops_a_number(held_word)) {
-			state.facts.word_fallbacks.insert(id_of(expr) as i64)
-		}
+		state.facts.word_fallbacks.insert(id_of(expr) as i64)
+	}
 	// **And so is any value of the copy type the left side holds** (#1302):
 	// `m.get(k) ?? zero()` over a map of a struct that copies passes `zero()`
 	// as it is, and `index::or` copies the struct out of the `Option<&R>`;
@@ -1628,9 +1631,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !other.is_a_view()
 		&& held_word == other
 		&& state.a_package_copy(world, held_word) {
-			state.facts.word_fallbacks.insert(id_of(expr) as i64)
-			return held_word
-		}
+		state.facts.word_fallbacks.insert(id_of(expr) as i64)
+		return held_word
+	}
 	// **A value written out beside a view of a word is the word** (ADR-279
 	// D8): `index::or` copies a `T: Copy` out of `&Option<T>` and
 	// `Option<&T>` alike, so `op ?? BinaryOp::Mul` is a `BinaryOp` on both
@@ -1641,8 +1644,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !other.is_a_view()
 		&& state.a_package_copy(world, unviewed_type(inner))
 		&& state.a_value_written_out(world, fallback) {
-			return unviewed_type(inner)
-		}
+		return unviewed_type(inner)
+	}
 	// **A value written out beside a view of a type of the program's own**
 	// (#574).
 	if nullable
@@ -1651,15 +1654,15 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !other.is_a_view()
 		&& check_core_ops_not_plain(inner)
 		&& state.a_value_written_out(world, fallback) {
-			// **One made here goes into a slot** (#1256): `&Zone::Options(vec![])`
-			// is a temporary the answer cannot point into.
-			if made_in_the_call(fallback) {
-				state.facts.slot_fallbacks.insert(id_of(expr) as i64, false)
-			} else {
-				state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
-			}
-			return inner
+		// **One made here goes into a slot** (#1256): `&Zone::Options(vec![])`
+		// is a temporary the answer cannot point into.
+		if made_in_the_call(fallback) {
+			state.facts.slot_fallbacks.insert(id_of(expr) as i64, false)
+		} else {
+			state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
 		}
+		return inner
+	}
 	// **A value made here beside a lent view of what it is** (#1256): the
 	// answer is the view, and the fallback goes into a slot declared before the
 	// statement, filled only on `null`: it runs only then and is not copied.
@@ -1691,9 +1694,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_plain_text(other)
 		&& made_in_the_call(fallback)
 		&& !state.jumps(world, fallback) {
-			state.facts.slot_fallbacks.insert(id_of(expr) as i64, true)
-			return check_core_ops_view("str")
-		}
+		state.facts.slot_fallbacks.insert(id_of(expr) as i64, true)
+		return check_core_ops_view("str")
+	}
 	if nullable {
 		if from_a_map {
 			// **What a map holds has its own sentence** (#297).
@@ -1810,8 +1813,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !state.jumps(world, fallback)
 		&& a_name_or_a_field(fallback)
 		&& !state.facts.view_fallbacks.contains(id_of(fallback) as i64) {
-			state.hands_over(world, fallback, other, "given to `??` as its fallback", span)
-		}
+		state.hands_over(world, fallback, other, "given to `??` as its fallback", span)
+	}
 	// **A tuple or list written out as the fallback holds its `T?` parts as
 	// `T?`** (Part I 3.5, #1570): `x ?? (5, 5)` for an `(i64, i64?)?` is
 	// `(5, Some(5))`, as the same tuple returned or bound by a `let` is.
@@ -2063,6 +2066,58 @@ fn check_core_ops_written_against(
 /// **A lambda** (ADR-277): its arguments are the ones it names, of the types
 /// the place it stands in says (#497), or of the ones written for them
 /// (Part I 5.3, #2950).
+/// **The code parameters a lambda's type lends** (ADR-views-v5 D2, #2428):
+/// a function type's parameter says `keep`, as a signature's does, and one
+/// that does not is lent. Each such parameter of the lambda is filed with
+/// the type as it would read with `keep` written there, for
+/// `keep_marks_check`, which refuses a body that keeps it.
+fn check_core_ops_lent_code(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	declared: ref Ty?,
+	params: ref Vec[winnow_grammar::Symbol],
+	id: i64,
+) sync {
+	let expected = declared ?? return
+	let (parts, result, is_sync, can_throw, spelled) = match expected {
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => (
+			params.clone(),
+			result?.clone(),
+			is_sync,
+			can_throw,
+			spelled.clone(),
+		),
+		else => return,
+	}
+	if spelled.keeps.len() != parts.len() {
+		return
+	}
+	let mut lent: Vec[(String, String)] = []
+	let mut at = 0
+	for p in params {
+		if at < parts.len() && !spelled.keeps[at] && a_code_part(parts[at]) {
+			let mut keeps = spelled.keeps.clone()
+			keeps[at] = true
+			let marked = Ty::Fn {
+				params: parts.clone(),
+				result: result?.clone(),
+				is_sync: is_sync,
+				can_throw: can_throw,
+				spelled: CodeNames {
+					params: spelled.params.clone(),
+					from: spelled.from.clone(),
+					keeps: keeps,
+				},
+			}
+			lent.push((world.words.resolve(p).clone(), marked.shown()))
+		}
+		at += 1
+	}
+	if !lent.is_empty() {
+		state.facts.lambda_lent_code.insert(id, lent)
+	}
+}
+
 fn check_core_ops_closure[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2081,6 +2136,7 @@ fn check_core_ops_closure[H: CheckHost](
 	check_core_ops_a_pair_split(state, world, declared, params, span)
 	check_core_ops_none_named(state, declared, params, span)
 	check_core_ops_written_against(state, world, params, types, given, span)
+	check_core_ops_lent_code(state, world, declared, params, id)
 	let mut frame: Vec[CheckLocal] = []
 	let mut names: Vec[String] = []
 	let mut at = 0
@@ -2361,10 +2417,10 @@ fn check_core_ops_number_name(ty: ref Ty) -> String {
 	return match ty {
 		Ty::Named { name, args, .. } => if args.len() == 0
 			&& a_written_number_type(name) {
-				name.clone()
-			} else {
-				""
-			},
+			name.clone()
+		} else {
+			""
+		},
 		else => "",
 	}
 }

@@ -65,8 +65,11 @@ pub fn prover_passes(
 	for _ in 0..<bound {
 		walk.state.known = preconditions
 		walk.state.known_unwritten = unwritten
-		walk.state.known_sinks = sinks
+		// Its own copy: the walk adds to it (`raw_sink_publish`).
+		walk.state.known_sinks = sinks.clone()
 		walk.state.sinks.clear()
+		walk.state.sinks_read.clear()
+		walk.state.sinks_stale = false
 		walk.state.preconditions.clear()
 		walk.state.candidates.clear()
 		walk.state.unwritten.clear()
@@ -87,12 +90,20 @@ pub fn prover_passes(
 		)
 		preconditions = walk.state.preconditions.clone()
 		unwritten = walk.state.unwritten.clone()
+		// The sinks the next pass would be handed are the ones this pass read
+		// where it found what the last one did, or where no call asked for
+		// one before it was published (`raw_sink_publish`). The second holds
+		// only without preconditions, which a sink's guard also leaves out of
+		// (`raw_sink_unstated`) and which are read by value.
+		let sinks_settled = same_sinks(walk.state.sinks, sinks)
+			|| !walk.state.sinks_stale && preconditions.is_empty() && walk.state.known.is_empty()
+			&& same_sinks(walk.state.sinks, walk.state.known_sinks)
 		sinks = walk.state.sinks.clone()
 		if same_preconditions(walk.arena, preconditions, walk.state.known)
 			&& same_unwritten(unwritten, walk.state.known_unwritten)
-			&& same_sinks(sinks, walk.state.known_sinks) {
-				break
-			}
+			&& sinks_settled {
+			break
+		}
 	}
 	walk.state.known_unwritten.clear()
 	// Pass 2 asks the sinks the last pass found at each call (#2354).
@@ -163,8 +174,8 @@ fn same_unwritten(
 			if one.written != other.written
 				|| one.within != other.within
 				|| one.holds != other.holds {
-					return false
-				}
+				return false
+			}
 		}
 	}
 	return true

@@ -28,9 +28,13 @@ pub fn keep_marks_check(
 	indexes: KeepsIndexes,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	lent_code: ref collections::BTreeMap[i64, Vec[(String, String)]],
 ) -> Vec[CheckFinding] {
 	let mut out: Vec[CheckFinding] = []
 	let opted = keep_marks_opted_in(view)
+	if !lent_code.is_empty() {
+		keep_marks_of_lambdas_in(view, lent_code, own, library, indexes, resolved, holes_of, out)
+	}
 	let traits = keep_marks_of_traits(view, beside)
 	for item in view.items {
 		match item.node {
@@ -92,6 +96,254 @@ pub fn keep_marks_check(
 		}
 	}
 	return out
+}
+
+/// **A lambda keeps no code parameter its type lends** (ADR-views-v5 D2,
+/// #2428): a function type's parameter says `keep` as a signature's does,
+/// so a lambda whose body keeps a code parameter the type does not mark is
+/// refused as a body that keeps an unmarked parameter is (`NK2302`). Every
+/// file, written `keep` or not: a function type's code parameter had no way
+/// to be kept before the word.
+fn keep_marks_of_lambdas_in(
+	view: ref ParsedView,
+	lent_code: ref collections::BTreeMap[i64, Vec[(String, String)]],
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: Vec[CheckFinding],
+) {
+	for item in view.items {
+		match item.node {
+			Item::Fn { .. } => keep_marks_of_lambdas(
+				view,
+				item,
+				null,
+				lent_code,
+				own,
+				library,
+				indexes,
+				resolved,
+				holes_of,
+				out,
+			),
+			Item::Impl { target, methods, .. } => {
+				let target_name = view.text(target.name)
+				for method in methods {
+					keep_marks_of_lambdas(
+						view,
+						method,
+						target_name.clone(),
+						lent_code,
+						own,
+						library,
+						indexes,
+						resolved,
+						holes_of,
+						out,
+					)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// The lambdas of one function's body, at any depth, each walked as a body
+/// of its own whose parameters are the code its type lends: the function's
+/// name and receiver stay, so its calls resolve as they did.
+fn keep_marks_of_lambdas(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	target: String?,
+	lent_code: ref collections::BTreeMap[i64, Vec[(String, String)]],
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: Vec[CheckFinding],
+) {
+	match item.node {
+		Item::Fn { body, is_extern, .. } => {
+			if is_extern {
+				return
+			}
+			for block in check_visit_blocks_within(body) {
+				for stmt in block.stmts {
+					for node in check_visit_stmt(stmt.node) {
+						keep_marks_of_closure(
+							view,
+							item,
+							node,
+							stmt.span,
+							target?.clone(),
+							lent_code,
+							own,
+							library,
+							indexes,
+							resolved,
+							holes_of,
+							out,
+						)
+						if check_visit_has_holes(node) {
+							for hole in holes_of(node) {
+								for part in check_visit_preorder(hole) {
+									keep_marks_of_closure(
+										view,
+										item,
+										part,
+										stmt.span,
+										target?.clone(),
+										lent_code,
+										own,
+										library,
+										indexes,
+										resolved,
+										holes_of,
+										out,
+									)
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// One lambda of `item`'s body, `node`, against the lent code parameters its
+/// type gives it (`lent_code`, by lambda id): NK2302 where its body keeps one
+/// (ADR-views-v5 D2, #2428). `fallback` is the statement's span.
+fn keep_marks_of_closure(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	node: ref Expr,
+	fallback: ref Span,
+	target: String?,
+	lent_code: ref collections::BTreeMap[i64, Vec[(String, String)]],
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: Vec[CheckFinding],
+) {
+	let (params, inner, id) = match node {
+		Expr::Closure { params, body, id, .. } => (params, body, id),
+		else => return,
+	}
+	match item.node {
+		Item::Fn { name, generics, receiver, spread, is_sync, sync_by, is_public, can_throw, ret_from, .. } => {
+			let lent = lent_code[id.get() as i64] ?? return
+			for (parameter, marked) in lent {
+				let symbol = params.iter().find(fn(p) { view.text(p) == parameter }) ?? continue
+				let code = Type {
+					name: symbol,
+					generics: [],
+					is_view: false,
+					is_tuple: false,
+					is_nullable: false,
+					code: Code {
+						result: null,
+						is_sync: true,
+						can_throw: false,
+						param_names: [],
+						result_from: [],
+						param_keeps: [],
+					},
+					count: null,
+					is_mut: false,
+					is_slice: false,
+					either: false,
+					lasting: false,
+				}
+				let handed = Type {
+					name: symbol,
+					generics: [],
+					is_view: false,
+					is_tuple: false,
+					is_nullable: false,
+					code: null,
+					count: null,
+					is_mut: false,
+					is_slice: false,
+					either: false,
+					lasting: false,
+				}
+				let lambda = Spanned(
+					Item::Fn {
+						name: name,
+						generics: generics.clone(),
+						receiver: receiver?.clone(),
+						args: [
+							FnArg {
+								name: symbol,
+								ty: code,
+								mutable: false,
+								keep: false,
+								is_ref: false,
+								is_comptime: false,
+								maybe_comptime: false,
+								from_param: null,
+								span: item.span.clone(),
+								attributes: [],
+							},
+						],
+						config: [],
+						spread: spread,
+						ret_type: handed,
+						body: inner.clone(),
+						is_sync: is_sync,
+						sync_by: sync_by.clone(),
+						is_public: is_public,
+						can_throw: can_throw,
+						is_extern: false,
+						ret_from: ret_from.clone(),
+					},
+					item.span.clone(),
+				)
+				if !keep_marks_body_keeps(
+					view,
+					lambda,
+					target?.clone(),
+					parameter,
+					own,
+					library,
+					indexes,
+					resolved,
+					holes_of,
+				) {
+					continue
+				}
+				let at = keep_marks_keeping_statement(
+					view,
+					lambda,
+					target?.clone(),
+					parameter,
+					own,
+					library,
+					indexes,
+					resolved,
+					holes_of,
+				)
+					?? fallback.clone()
+				out.push(check_refusal(
+					"NK2302",
+					at,
+					f"The lambda keeps `{parameter}`, but its type does not mark `{parameter}` `keep`.",
+					[
+						"A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so; a function type's parameter says it as a signature's does, and a plain one is lent (ADR-views-v5 D2).",
+					],
+					f"Write `keep` before that parameter in the type: `{marked}`.",
+				))
+			}
+		},
+		else => {},
+	}
 }
 
 /// **The file has opted into views-3**: it writes `keep` before a parameter
@@ -525,8 +777,8 @@ fn keep_marks_changed_cut(
 					&& names.len() == 1
 					&& grown.contains(view.words.resolve(names[0]))
 					&& (given_cut_source(value, view.words) ?? "") == parameter {
-						return view.words.resolve(names[0]).clone()
-					}
+					return view.words.resolve(names[0]).clone()
+				}
 			},
 			else => {},
 		}

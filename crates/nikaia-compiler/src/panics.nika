@@ -1079,3 +1079,115 @@ test "the per-function panics entry gives the whole-package column" {
 	let placed = places_of_unit(alone, graph, placing, placing, own)
 	assert(placed.contains("a"))
 }
+
+/// The functions whose `requires`, and the `assert`s it came `from`, differ
+/// between the ledger a proof read and the one of now; null where anything
+/// else a proof reads does. `lands` is the bounds walk's, which the ledger's
+/// proof does not ask.
+pub fn only_requires_changed(
+	before: ref Ledger,
+	now: ref Ledger,
+) -> collections::BTreeSet[String]? {
+	if before.types != now.types || before.functions.len() != now.functions.len() {
+		return null
+	}
+	let mut changed: collections::BTreeSet[String] = collections::BTreeSet()
+	for (key, new) in now.functions {
+		let old = before.functions.get(key) ?? return null
+		if old == new {
+			continue
+		}
+		let mut same = old.clone()
+		same.lands = new.lands.clone()
+		same.requires = new.requires.clone()
+		same.from = new.from.clone()
+		if same != new {
+			return null
+		}
+		if old.requires != new.requires || old.from != new.from {
+			changed.insert(key.clone())
+		}
+	}
+	return changed
+}
+
+/// Whether the functions whose result comes from outside are the same before
+/// and now, as far as a unit can ask for one: the prover looks one up by the
+/// method the check resolved a call to (`methods`), or by the name of a call,
+/// whose every part is a word of the unit (`words`, asked only where the two
+/// differ). The maps themselves are the whole package's.
+pub fn outside_alike_where_named(
+	before: ref collections::BTreeMap[String, String],
+	now: ref collections::BTreeMap[String, String],
+	methods: ref collections::BTreeMap[i64, String],
+	words: fn() -> collections::BTreeSet[String] sync,
+) -> bool {
+	let mut other: Vec[String] = []
+	for (key, source) in before {
+		if (now.get(key) ?? "") != source || !now.contains_key(key) {
+			other.push(key.clone())
+		}
+	}
+	for key in now.keys() {
+		if !before.contains_key(key) {
+			other.push(key.clone())
+		}
+	}
+	if other.is_empty() {
+		return true
+	}
+	let called: collections::BTreeSet[String] = methods.values().cloned().collect()
+	let known = words()
+	return !other.iter().any(fn(key) {
+		called.contains(key) || key.split("::").all(fn(part) { known.contains(part) })
+	})
+}
+
+test "a kept proof stands where only a precondition changed" {
+	let mut before = Ledger::blank()
+	before.functions.insert("a", FnContract::empty())
+	before.functions.insert("b", FnContract::empty())
+	let nothing = only_requires_changed(before, before)?.len() ?? -1
+	assert(nothing == 0)
+	let mut now = before.clone()
+	let mut stated = FnContract::empty()
+	stated.requires = ["n > 0"]
+	now.functions.insert("a", stated.clone())
+	let changed = only_requires_changed(before, now) ?? collections::BTreeSet()
+	assert(changed.len() == 1)
+	assert(changed.contains("a"))
+	stated.ensures = ["result > 0"]
+	now.functions.insert("a", stated)
+	assert(only_requires_changed(before, now) == null)
+	let mut more = before.clone()
+	more.functions.insert("c", FnContract::empty())
+	assert(only_requires_changed(before, more) == null)
+}
+
+test "a result from outside counts where the unit can name it" {
+	let mut before: collections::BTreeMap[String, String] = collections::BTreeMap()
+	before.insert("Row::read", "io")
+	let mut now = before.clone()
+	now.insert("Row::next", "io")
+	let mut methods: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let mut next: collections::BTreeSet[String] = collections::BTreeSet()
+	next.insert("Row")
+	next.insert("next")
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	read.insert("Row")
+	read.insert("read")
+	let same = outside_alike_where_named(before, before, methods, fn() { next.clone() })
+	assert(same)
+	let unnamed = outside_alike_where_named(before, now, methods, fn() { read.clone() })
+	assert(unnamed)
+	let named = outside_alike_where_named(before, now, methods, fn() { next.clone() })
+	assert(!named)
+	let gone = outside_alike_where_named(now, before, methods, fn() { next.clone() })
+	assert(!gone)
+	now.insert("Row::read", "env")
+	let other = outside_alike_where_named(before, now, methods, fn() { read.clone() })
+	assert(!other)
+	methods.insert(1, "Row::next")
+	let called = outside_alike_where_named(before, now, methods, fn() { collections::BTreeSet() })
+	assert(!called)
+}

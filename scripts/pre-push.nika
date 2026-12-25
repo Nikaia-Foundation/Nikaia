@@ -117,35 +117,38 @@ use std::text
 // runs of this machine share: of 2236 kept walks and 40 MB of `lower-std`'s
 // results one run left 201 and 1 MB, and the next `lower-std` made them again.
 fn cache_limit() -> String throws {
-    let given = env::var("NIKAIA_CACHE_LIMIT") ?? ""
-    if given != "" { return given.clone() }
-    let held = process::command(
-        "sh",
-        ["-c", "du -sm \"${NIKAIA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nikaia}\" 2>/dev/null | cut -f1"],
-    ).run().stdout
-    let free = (fs::free_space("/", fs::Root::Anywhere) catch { 0 }) / 1048576
-    return cache_limit_for(free, text::parse_i64(held.trim()) ?? 0)
+	let given = env::var("NIKAIA_CACHE_LIMIT") ?? ""
+	if given != "" { return given.clone() }
+	let held = process::command(
+		"sh",
+		[
+			"-c",
+			"du -sm \"${NIKAIA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nikaia}\" 2>/dev/null | cut -f1",
+		],
+	).run().stdout
+	let free = (fs::free_space("/", fs::Root::Anywhere) catch { 0 }) / 1048576
+	return cache_limit_for(free, text::parse_i64(held.trim()) ?? 0)
 }
 
 // The limit for so many MB free and so many the cache holds, by their sum, as
 // the driver's `drive_cache_limit_for`: 16G from 40 GB on, the compiler's own
 // 8G from 24 GB on, else 2G.
 fn cache_limit_for(free: i64, held: i64) -> String {
-    let room = free + held
-    if room >= 40 * 1024 { return "16G" }
-    return if room >= 24 * 1024 { "8G" } else { "2G" }
+	let room = free + held
+	if room >= 40 * 1024 { return "16G" }
+	return if room >= 24 * 1024 { "8G" } else { "2G" }
 }
 
 fn check(name: String, cmd: String, args: Vec[String], dir: String) -> bool throws {
-    let out = process::command(cmd, args).dir(dir).run()
-    if out.code == 0 {
-        println(f"{name} green")
-        return true
-    }
-    println(f"{name} red")
-    println(out.stdout.trim_end())
-    println(out.stderr.trim_end())
-    return false
+	let out = process::command(cmd, args).dir(dir).run()
+	if out.code == 0 {
+		println(f"{name} green")
+		return true
+	}
+	println(f"{name} red")
+	println(out.stdout.trim_end())
+	println(out.stderr.trim_end())
+	return false
 }
 
 // The part of NAMED below the working directory HERE: the slot
@@ -153,71 +156,81 @@ fn check(name: String, cmd: String, args: Vec[String], dir: String) -> bool thro
 // reads as an option (ADR-raw-sinks-1 D14, D18); joined under a root of HERE
 // again, it is a path the program made.
 fn pre_push_below(here: String, named: String) -> String throws {
-    let rel = named.strip_prefix(here + "/") ?? ""
-    if !path::is_below(rel) || !process::is_operand(rel) {
-        eprintln(f"refused: {named} is not a slot below {here}")
-        process::exit(2)
-    }
-    return rel
+	let rel = named.strip_prefix(here + "/") ?? ""
+	if !path::is_below(rel) || !process::is_operand(rel) {
+		eprintln(f"refused: {named} is not a slot below {here}")
+		process::exit(2)
+	}
+	return rel
 }
 
 // The pages' examples, only when a staged path can change them.
 fn page_examples(copy: String, staged: ref Vec[String]) -> bool throws {
-    let mut touched = false
-    for line in staged {
-        if line.starts_with("guide/") || line.starts_with("website/") || line.starts_with("tests/page-examples/") {
-            touched = true
-        }
-    }
-    if !touched {
-        println("page-examples skipped")
-        return true
-    }
-    let dir = f"{copy}/tests/page-examples"
-    process::command("cp", ["-r", "tests/page-examples/target", f"{dir}/"]).run()
-    let bin = pre_push_bin()
-    let path = env::var("PATH") ?? ""
-    // Started from the working directory, so that the literal relative path
-    // names the build (ADR-raw-sinks-1 D11); the package goes by `--project`.
-    let out = process::command(pre_push_exe(), ["test", "--project", dir]).env("PATH", f"{bin}:{path}").run()
-    if out.code == 0 {
-        println("page-examples green")
-        return true
-    }
-    println("page-examples red")
-    println(out.stdout.trim_end())
-    println(out.stderr.trim_end())
-    return false
+	let mut touched = false
+	for line in staged {
+		if line.starts_with("guide/")
+			|| line.starts_with("website/")
+			|| line.starts_with("tests/page-examples/") {
+			touched = true
+		}
+	}
+	if !touched {
+		println("page-examples skipped")
+		return true
+	}
+	let dir = f"{copy}/tests/page-examples"
+	process::command("cp", ["-r", "tests/page-examples/target", f"{dir}/"]).run()
+	let bin = pre_push_bin()
+	let path = env::var("PATH") ?? ""
+	// Started from the working directory, so that the literal relative path
+	// names the build (ADR-raw-sinks-1 D11); the package goes by `--project`.
+	let out = process::command(pre_push_exe(), ["test", "--project", dir]).env(
+		"PATH",
+		f"{bin}:{path}",
+	).run()
+	if out.code == 0 {
+		println("page-examples green")
+		return true
+	}
+	println("page-examples red")
+	println(out.stdout.trim_end())
+	println(out.stderr.trim_end())
+	return false
 }
 
 // The staged paths, one per line.
 fn staged_paths() -> Vec[String] throws {
-    let mut out: Vec[String] = []
-    for line in process::command("git", ["diff", "--cached", "--name-only"]).run().stdout.lines() {
-        out.push(line.clone())
-    }
-    return out
+	let mut out: Vec[String] = []
+	for line in process::command("git", ["diff", "--cached", "--name-only"]).run().stdout.lines() {
+		out.push(line.clone())
+	}
+	return out
 }
 
 // The paths changed since REV in what is staged (`git diff --cached
 // --name-only REV`), for `--since REV`: on a merge commit before a hand push
 // nothing is staged, and the checks below judge what the push brings.
 fn changed_since(rev: String) -> Vec[String] throws {
-    if !process::is_operand(rev) {
-        eprintln(f"refused: --since {rev} reads as an option")
-        process::exit(2)
-    }
-    let mut out: Vec[String] = []
-    for line in process::command("git", ["diff", "--cached", "--name-only", rev]).run().stdout.lines() {
-        out.push(line.clone())
-    }
-    return out
+	if !process::is_operand(rev) {
+		eprintln(f"refused: --since {rev} reads as an option")
+		process::exit(2)
+	}
+	let mut out: Vec[String] = []
+	for line in process::command(
+		"git",
+		["diff", "--cached", "--name-only", rev],
+	).run().stdout.lines() {
+		out.push(line.clone())
+	}
+	return out
 }
 
 // Whether a path is a compiler source: of the compiler's Rust, its `.nika`
 // and their lowered output, or the `std` a test program links.
 fn expectations_source(path: String) -> bool {
-    return path.starts_with("crates/nikaia/src/") || path.starts_with("crates/nikaia-compiler/src/") || path.starts_with("crates/nikaia-std/src/")
+	return path.starts_with("crates/nikaia/src/")
+		|| path.starts_with("crates/nikaia-compiler/src/")
+		|| path.starts_with("crates/nikaia-std/src/")
 }
 
 // The test programs of the copy's tests/compiler whose expected compiler
@@ -228,44 +241,44 @@ fn expectations_source(path: String) -> bool {
 // stderr is run: one that loses a line goes red, and so does an empty one
 // that gains a line. A `.stdout` holds the program's own output.
 fn expectations_tests(copy: String) -> Vec[String] throws {
-    let mut out: Vec[String] = []
-    for name in fs::read_dir(f"{copy}/tests/compiler/tests", fs::Root::Anywhere) {
-        let file = name.display()
-        let stem = file.strip_suffix(".stderr") ?? file.strip_suffix(".stops") ?? ""
-        if stem != "" && process::is_operand(stem) && !out.contains(stem) { out.push(stem.clone()) }
-    }
-    return out
+	let mut out: Vec[String] = []
+	for name in fs::read_dir("tests/compiler/tests", fs::Root::Dir(copy.clone())) {
+		let file = name.display()
+		let stem = file.strip_suffix(".stderr") ?? file.strip_suffix(".stops") ?? ""
+		if stem != "" && process::is_operand(stem) && !out.contains(stem) { out.push(stem.clone()) }
+	}
+	return out
 }
 
 // The tests of tests/compiler whose expected compiler output a staged
 // compiler source can alter, run with the repository's built compiler on the
 // copy's (staged) expectations (#3590).
 fn expectations(copy: String, staged: ref Vec[String]) -> bool throws {
-    let mut touched = false
-    for line in staged {
-        if expectations_source(line) { touched = true }
-    }
-    if !touched {
-        println("expectations skipped")
-        return true
-    }
-    let names = expectations_tests(copy)
-    let out = copy_tests(copy, names)
-    let count = match names.len() == 1 {
-        true => "1 test",
-        false => f"{names.len()} tests",
-    }
-    if out.code == 0 {
-        println(f"expectations green ({count})")
-        return true
-    }
-    println(f"expectations red ({count})")
-    for line in out.stdout.lines() {
-        if !line.ends_with(" ... ok") { println(line) }
-    }
-    println(out.stderr.trim_end())
-    println("fix each expectation the change turned red in the same commit")
-    return false
+	let mut touched = false
+	for line in staged {
+		if expectations_source(line) { touched = true }
+	}
+	if !touched {
+		println("expectations skipped")
+		return true
+	}
+	let names = expectations_tests(copy)
+	let out = copy_tests(copy, names)
+	let count = match names.len() == 1 {
+		true => "1 test",
+		false => f"{names.len()} tests",
+	}
+	if out.code == 0 {
+		println(f"expectations green ({count})")
+		return true
+	}
+	println(f"expectations red ({count})")
+	for line in out.stdout.lines() {
+		if !line.ends_with(" ... ok") { println(line) }
+	}
+	println(out.stderr.trim_end())
+	println("fix each expectation the change turned red in the same commit")
+	return false
 }
 
 // The tests named by `filters` run with the repository's built compiler on
@@ -276,29 +289,29 @@ fn expectations(copy: String, staged: ref Vec[String]) -> bool throws {
 // of scripts/slot.nika (ADR-raw-sinks-1 D11). The tests' cache is copied
 // once per copy, for `expectations` and `area-tests` alike.
 fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws {
-    let dir = f"{copy}/tests/compiler"
-    if !fs::exists("tests/compiler/target", fs::Root::Dir(copy.clone())) {
-        process::command("cp", ["-r", "tests/compiler/target", f"{dir}/"]).run()
-    }
-    let exe = match copy.rsplit("/").next() ?? "" {
-        "1" => "target/pre-push/1/expectations-nikaia",
-        "2" => "target/pre-push/2/expectations-nikaia",
-        "3" => "target/pre-push/3/expectations-nikaia",
-        else => "target/pre-push/0/expectations-nikaia",
-    }
-    // No build to copy (`nikaia` on PATH): that compiler itself runs.
-    let built = pre_push_exe()
-    let run = match process::command("cp", [built.clone(), exe.clone()]).run().ok {
-        true => exe,
-        false => built,
-    }
-    solver_program_built(copy, run, filters)
-    let mut args: Vec[String] = ["test", "--project", dir]
-    for name in filters {
-        args.push("--filter")
-        args.push(name.clone())
-    }
-    return process::command(run, args).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
+	let dir = f"{copy}/tests/compiler"
+	if !fs::exists("tests/compiler/target", fs::Root::Dir(copy.clone())) {
+		process::command("cp", ["-r", "tests/compiler/target", f"{dir}/"]).run()
+	}
+	let exe = match copy.rsplit("/").next() ?? "" {
+		"1" => "target/pre-push/1/expectations-nikaia",
+		"2" => "target/pre-push/2/expectations-nikaia",
+		"3" => "target/pre-push/3/expectations-nikaia",
+		else => "target/pre-push/0/expectations-nikaia",
+	}
+	// No build to copy (`nikaia` on PATH): that compiler itself runs.
+	let built = pre_push_exe()
+	let run = match process::command("cp", [built.clone(), exe.clone()]).run().ok {
+		true => exe,
+		false => built,
+	}
+	solver_program_built(copy, run, filters)
+	let mut args: Vec[String] = ["test", "--project", dir]
+	for name in filters {
+		args.push("--filter")
+		args.push(name.clone())
+	}
+	return process::command(run, args).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
 }
 
 // **The solver program built before the tests that run it**, as CI's build
@@ -310,62 +323,67 @@ fn copy_tests(copy: String, filters: ref Vec[String]) -> process::Output throws 
 // the repository's, so the next run with the same two builds nothing. A
 // program that does not build fails its tests, which say why.
 fn solver_program_built(copy: String, exe: String, filters: ref Vec[String]) throws {
-    let mut asked = false
-    for name in filters { if name.starts_with("solver_") { asked = true } }
-    if !asked { return }
-    process::command("mkdir", ["-p", "target/solver-rod", f"{copy}/target"]).run()
-    let kept = fs::canonical("target/solver-rod", fs::Root::Dir(".")).display()
-    process::command("ln", ["-sfn", kept, f"{copy}/target/solver-rod"]).run()
-    let named = fs::canonical(exe, fs::Root::Dir(".")).display()
-    process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([("NIKAIA_CACHE_LIMIT", cache_limit())]).run()
+	let mut asked = false
+	for name in filters { if name.starts_with("solver_") { asked = true } }
+	if !asked { return }
+	process::command("mkdir", ["-p", "target/solver-rod", f"{copy}/target"]).run()
+	let kept = fs::canonical("target/solver-rod", fs::Root::Dir(".")).display()
+	process::command("ln", ["-sfn", kept, f"{copy}/target/solver-rod"]).run()
+	let named = fs::canonical(exe, fs::Root::Dir(".")).display()
+	process::command(named, ["run", "scripts/solver.nika", "--", "build"]).dir(copy).envs([(
+		"NIKAIA_CACHE_LIMIT",
+		cache_limit(),
+	)]).run()
 }
 
 // The `nikaia test --filter`s of the areas a staged path lies in, by the
 // copy's scripts/area-tests.txt (#4112): one area per line, a path prefix
 // and its filters; `#` starts a comment line. Each filter once.
 fn area_filters(copy: String, paths: ref Vec[String]) -> Vec[String] throws {
-    let list = fs::read_to_string("scripts/area-tests.txt", fs::Root::Dir(copy.clone())) catch { "" }
-    let mut out: Vec[String] = []
-    for line in list.lines() {
-        let words: Vec[String] = line.split_whitespace().collect()
-        if words.len() < 2 || words[0].starts_with("#") { continue }
-        let mut hit = false
-        for path in paths {
-            if path.starts_with(words[0]) { hit = true }
-        }
-        if !hit { continue }
-        let mut i = 1
-        while i < words.len() {
-            let f = words[i].clone()
-            if process::is_operand(f) && !out.contains(f) { out.push(f) }
-            i += 1
-        }
-    }
-    return out
+	let list = fs::read_to_string("scripts/area-tests.txt", fs::Root::Dir(copy.clone())) catch {
+		""
+	}
+	let mut out: Vec[String] = []
+	for line in list.lines() {
+		let words: Vec[String] = line.split_whitespace().collect()
+		if words.len() < 2 || words[0].starts_with("#") { continue }
+		let mut hit = false
+		for path in paths {
+			if path.starts_with(words[0]) { hit = true }
+		}
+		if !hit { continue }
+		let mut i = 1
+		while i < words.len() {
+			let f = words[i].clone()
+			if process::is_operand(f) && !out.contains(f) { out.push(f) }
+			i += 1
+		}
+	}
+	return out
 }
 
 // The tests of the areas the staged paths touch (scripts/area-tests.txt,
 // #4112): the solver, prover and bounds tests hold `.stdout`s that only the
 // full suite ran, and a change there turned develop red after its push.
 fn area_tests(copy: String, staged: ref Vec[String]) -> bool throws {
-    let filters = area_filters(copy, staged)
-    if filters.len() == 0 {
-        println("area-tests skipped")
-        return true
-    }
-    let named = filters.join(" ")
-    let out = copy_tests(copy, filters)
-    if out.code == 0 {
-        println(f"area-tests green ({named})")
-        return true
-    }
-    println(f"area-tests red ({named})")
-    for line in out.stdout.lines() {
-        if !line.ends_with(" ... ok") { println(line) }
-    }
-    println(out.stderr.trim_end())
-    println("fix each test the change turned red in the same commit")
-    return false
+	let filters = area_filters(copy, staged)
+	if filters.len() == 0 {
+		println("area-tests skipped")
+		return true
+	}
+	let named = filters.join(" ")
+	let out = copy_tests(copy, filters)
+	if out.code == 0 {
+		println(f"area-tests green ({named})")
+		return true
+	}
+	println(f"area-tests red ({named})")
+	for line in out.stdout.lines() {
+		if !line.ends_with(" ... ok") { println(line) }
+	}
+	println(out.stderr.trim_end())
+	println("fix each test the change turned red in the same commit")
+	return false
 }
 
 // The lowered set's digest in the copy against the one `lowered.rs` names,
@@ -374,49 +392,49 @@ fn area_tests(copy: String, staged: ref Vec[String]) -> bool throws {
 // digest line, then each file under `lowered/` by path with its own SHA-256,
 // sorted by path.
 fn lowered_digest(copy: String, staged: ref Vec[String]) -> bool throws {
-    let mut touched = false
-    for line in staged {
-        if line.starts_with("crates/nikaia-compiler/src/") { touched = true }
-    }
-    if !touched {
-        println("lowered-digest skipped")
-        return true
-    }
-    let dir = f"{copy}/crates/nikaia-compiler/src"
-    let index = fs::read_to_string("lowered.rs", fs::Root::Dir(dir.clone())) catch { "" }
-    let marker = "\n/// **The digest of this lowered set**"
-    let at = index.find(marker)?.start ?? index.end()
-    let line = "pub const LOWERED_DIGEST: &str = \""
-    let mut named: String = ""
-    for each in index.lines() {
-        if each.starts_with(line) {
-            named = each.trim_start_matches(line).trim_end_matches("\";").clone()
-        }
-    }
-    let mut all: String = ""
-    all.push_str(hash::sha256_hex(index.before(at).bytes().collect()))
-    all.push_str("\n")
-    let mut listed: Vec[String] = []
-    for name in fs::walk("lowered", fs::Root::Dir(dir.clone())) {
-        if name.display().ends_with(".rs") { listed.push(f"lowered/{name.display()}") }
-    }
-    listed.sort()
-    for path in listed {
-        let text = fs::read_to_string(path, fs::Root::Dir(dir.clone())) catch { "" }
-        all.push_str(path)
-        all.push_str("\n")
-        all.push_str(hash::sha256_hex(text.bytes().collect()))
-        all.push_str("\n")
-    }
-    let digest = hash::sha256_hex(all.bytes().collect())
-    if named == digest {
-        println("lowered-digest green")
-        return true
-    }
-    println("lowered-digest red")
-    println(f"crates/nikaia-compiler/src/lowered.rs names LOWERED_DIGEST {named}, the staged lowered set hashes to {digest}")
-    println("run `nikaia lower-std` and stage what it writes")
-    return false
+	let mut touched = false
+	for line in staged {
+		if line.starts_with("crates/nikaia-compiler/src/") { touched = true }
+	}
+	if !touched {
+		println("lowered-digest skipped")
+		return true
+	}
+	let dir = f"{copy}/crates/nikaia-compiler/src"
+	let index = fs::read_to_string("lowered.rs", fs::Root::Dir(dir.clone())) catch { "" }
+	let marker = "\n/// **The digest of this lowered set**"
+	let at = index.find(marker)?.start ?? index.end()
+	let line = "pub const LOWERED_DIGEST: &str = \""
+	let mut named: String = ""
+	for each in index.lines() {
+		if each.starts_with(line) {
+			named = each.trim_start_matches(line).trim_end_matches("\";").clone()
+		}
+	}
+	let mut all: String = ""
+	all.push_str(hash::sha256_hex(index.before(at).bytes().collect()))
+	all.push_str("\n")
+	let mut listed: Vec[String] = []
+	for name in fs::walk("lowered", fs::Root::Dir(dir.clone())) {
+		if name.display().ends_with(".rs") { listed.push(f"lowered/{name.display()}") }
+	}
+	listed.sort()
+	for path in listed {
+		let text = fs::read_to_string(path, fs::Root::Dir(dir.clone())) catch { "" }
+		all.push_str(path)
+		all.push_str("\n")
+		all.push_str(hash::sha256_hex(text.bytes().collect()))
+		all.push_str("\n")
+	}
+	let digest = hash::sha256_hex(all.bytes().collect())
+	if named == digest {
+		println("lowered-digest green")
+		return true
+	}
+	println("lowered-digest red")
+	println(f"crates/nikaia-compiler/src/lowered.rs names LOWERED_DIGEST {named}, the staged lowered set hashes to {digest}")
+	println("run `nikaia lower-std` and stage what it writes")
+	return false
 }
 
 // The projects whose sources or `nikaia.derived` are staged: the directory
@@ -424,278 +442,305 @@ fn lowered_digest(copy: String, staged: ref Vec[String]) -> bool throws {
 // `nikaia.derived`, where the copy holds both `nikaia.toml` and
 // `nikaia.derived`.
 fn derived_projects(copy: String, staged: ref Vec[String]) -> Vec[String] throws {
-    let mut out: Vec[String] = []
-    for line in staged {
-        let mut dirs: Vec[String] = []
-        let parts: Vec[String] = line.split("/src/").map(fn(p) { p.clone() }).collect()
-        let mut k = 1
-        while k < parts.len() {
-            let mut head: Vec[String] = []
-            let mut j = 0
-            while j < k {
-                head.push(parts[j].clone())
-                j += 1
-            }
-            dirs.push(head.join("/src/"))
-            k += 1
-        }
-        if line.ends_with("/nikaia.derived") {
-            dirs.push(line.strip_suffix("/nikaia.derived") ?? "")
-        }
-        for dir in dirs {
-            let root = fs::Root::Dir(copy.clone())
-            if fs::exists(f"{dir}/nikaia.toml", root) && fs::exists(f"{dir}/nikaia.derived", root) && !out.contains(dir) {
-                out.push(dir.clone())
-            }
-        }
-    }
-    return out
+	let mut out: Vec[String] = []
+	for line in staged {
+		let mut dirs: Vec[String] = []
+		let parts: Vec[String] = line.split("/src/").map(fn(p) { p.clone() }).collect()
+		let mut k = 1
+		while k < parts.len() {
+			let mut head: Vec[String] = []
+			let mut j = 0
+			while j < k {
+				head.push(parts[j].clone())
+				j += 1
+			}
+			dirs.push(head.join("/src/"))
+			k += 1
+		}
+		if line.ends_with("/nikaia.derived") {
+			dirs.push(line.strip_suffix("/nikaia.derived") ?? "")
+		}
+		for dir in dirs {
+			let root = fs::Root::Dir(copy.clone())
+			if fs::exists(f"{dir}/nikaia.toml", root)
+				&& fs::exists(f"{dir}/nikaia.derived", root)
+				&& !out.contains(dir) {
+				out.push(dir.clone())
+			}
+		}
+	}
+	return out
 }
 
 // The `[sources]` of a project's `nikaia.derived` in the copy against its
 // `src/*.nika`: what differs, one line each, empty where it is current.
 fn derived_stale(copy: String, project: String) -> Vec[String] throws {
-    let dir = f"{copy}/{project}"
-    let text = fs::read_to_string("nikaia.derived", fs::Root::Dir(dir.clone())) catch { "" }
-    let mut recorded: Vec[(String, String)] = []
-    let mut inside = false
-    for line in text.lines() {
-        if line.starts_with("[") {
-            inside = line == "[sources]"
-            continue
-        }
-        if !inside || !line.starts_with("\"") { continue }
-        let parts: Vec[String] = line.split("\" = \"").map(fn(p) { p.trim_start_matches("\"").trim_end_matches("\"").clone() }).collect()
-        if parts.len() == 2 { recorded.push((parts[0].clone(), parts[1].clone())) }
-    }
-    let mut out: Vec[String] = []
-    let mut listed: Vec[String] = []
-    for name in fs::walk(".", fs::Root::Dir(f"{dir}/src")) {
-        if name.display().ends_with(".nika") { listed.push(name.display()) }
-    }
-    listed.sort()
-    for file in listed.iter() {
-        let source = fs::read_to_string(file, fs::Root::Dir(f"{dir}/src")) catch { "" }
-        let now = hash::sha256_hex(source.bytes().collect())
-        let mut was: String = ""
-        for (name, hash) in recorded {
-            if name == file { was = hash.clone() }
-        }
-        if was == "" {
-            out.push(f"{project}/src/{file}: not in [sources]")
-        } else if was != now {
-            out.push(f"{project}/src/{file}: hashes {now}, recorded {was}")
-        }
-    }
-    for (name, _) in recorded {
-        if !listed.contains(name) {
-            out.push(f"{project}/src/{name}: recorded, not a source")
-        }
-    }
-    return out
+	let dir = f"{copy}/{project}"
+	let text = fs::read_to_string("nikaia.derived", fs::Root::Dir(dir.clone())) catch { "" }
+	let mut recorded: Vec[(String, String)] = []
+	let mut inside = false
+	for line in text.lines() {
+		if line.starts_with("[") {
+			inside = line == "[sources]"
+			continue
+		}
+		if !inside || !line.starts_with("\"") { continue }
+		let parts: Vec[String] = line.split("\" = \"").map(fn(p) {
+			p.trim_start_matches("\"").trim_end_matches("\"").clone()
+		}).collect()
+		if parts.len() == 2 { recorded.push((parts[0].clone(), parts[1].clone())) }
+	}
+	let mut out: Vec[String] = []
+	let mut listed: Vec[String] = []
+	for name in fs::walk(".", fs::Root::Dir(f"{dir}/src")) {
+		if name.display().ends_with(".nika") { listed.push(name.display()) }
+	}
+	listed.sort()
+	for file in listed.iter() {
+		let source = fs::read_to_string(file, fs::Root::Dir(f"{dir}/src")) catch { "" }
+		let now = hash::sha256_hex(source.bytes().collect())
+		let mut was: String = ""
+		for (name, hash) in recorded {
+			if name == file { was = hash.clone() }
+		}
+		if was == "" {
+			out.push(f"{project}/src/{file}: not in [sources]")
+		} else if was != now {
+			out.push(f"{project}/src/{file}: hashes {now}, recorded {was}")
+		}
+	}
+	for (name, _) in recorded {
+		if !listed.contains(name) {
+			out.push(f"{project}/src/{name}: recorded, not a source")
+		}
+	}
+	return out
 }
 
 // The derived records of the projects whose sources are staged.
 fn derived_current(copy: String, staged: ref Vec[String]) -> bool throws {
-    let projects = derived_projects(copy, staged)
-    if projects.len() == 0 {
-        println("derived skipped")
-        return true
-    }
-    let mut said: Vec[String] = []
-    for project in projects {
-        let stale = derived_stale(copy, project)
-        if stale.len() > 0 {
-            for line in stale { said.push(line.clone()) }
-            said.push(f"run `cd {project} && nikaia build` and stage the ledgers it writes ({project}/nikaia.derived is stale)")
-        }
-    }
-    if said.len() == 0 {
-        println("derived green")
-        return true
-    }
-    println("derived red")
-    for line in said { println(line) }
-    return false
+	let projects = derived_projects(copy, staged)
+	if projects.len() == 0 {
+		println("derived skipped")
+		return true
+	}
+	let mut said: Vec[String] = []
+	for project in projects {
+		let stale = derived_stale(copy, project)
+		if stale.len() > 0 {
+			for line in stale { said.push(line.clone()) }
+			said.push(f"run `cd {project} && nikaia build` and stage the ledgers it writes ({project}/nikaia.derived is stale)")
+		}
+	}
+	if said.len() == 0 {
+		println("derived green")
+		return true
+	}
+	println("derived red")
+	for line in said { println(line) }
+	return false
 }
 
 // The repository's built compiler by its literal path, the order of
 // `pre_push_bin`; `nikaia` on PATH when neither is built.
 fn pre_push_exe() -> String throws {
-    return match fs::exists("target/fast/nikaia", fs::Root::Anywhere) {
-        true => "target/fast/nikaia",
-        false => match fs::exists("target/release/nikaia", fs::Root::Anywhere) {
-            true => "target/release/nikaia",
-            false => "nikaia",
-        },
-    }
+	return match fs::exists("target/fast/nikaia", fs::Root::Anywhere) {
+		true => "target/fast/nikaia",
+		false => match fs::exists("target/release/nikaia", fs::Root::Anywhere) {
+			true => "target/release/nikaia",
+			false => "nikaia",
+		},
+	}
 }
 
 // The directory of the repository's built compiler, absolute; "" when
 // neither build exists (PATH is then searched as it is).
 fn pre_push_bin() -> String throws {
-    for dir in ["target/fast", "target/release"] {
-        if fs::exists(f"{dir}/nikaia", fs::Root::Anywhere) {
-            return process::command("realpath", [dir.clone()]).run().stdout.trim().clone()
-        }
-    }
-    return ""
+	for dir in ["target/fast", "target/release"] {
+		if fs::exists(f"{dir}/nikaia", fs::Root::Anywhere) {
+			return process::command("realpath", [dir.clone()]).run().stdout.trim().clone()
+		}
+	}
+	return ""
 }
 
 // Runs this script again in a slot of target/pre-push (scripts/slot.nika,
 // ADR-021 D14), with `--in <slot>` before its arguments, and ends with its
-// exit code.
+// exit code. The options it reads go on as its own literals; any other
+// argument that starts an option is refused where it is put in
+// (ADR-raw-sinks-1 D18, #3612).
 fn pre_push_in_slot(args: Vec[String]) throws {
-    let exe = env::current_exe()?.display() ?? "nikaia"
-    let main = env::current_main()?.display() ?? "scripts/pre-push.nika"
-    let mut again: Vec[String] = ["run", "scripts/slot.nika", "--", "target/pre-push", exe.clone(), "run", main, "--", "--in", "{slot}"]
-    let mut i = 1
-    while i < args.len() {
-        again.push(args[i].clone())
-        i += 1
-    }
-    let ran = process::command(exe, again).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()
-    process::exit(ran.code)
+	let exe = env::current_exe()?.display() ?? "nikaia"
+	let main = env::current_main()?.display() ?? "scripts/pre-push.nika"
+	let mut again: Vec[String] = [
+		"run",
+		"scripts/slot.nika",
+		"--",
+		"target/pre-push",
+		exe.clone(),
+		"run",
+		main,
+		"--",
+		"--in",
+		"{slot}",
+	]
+	let mut i = 1
+	while i < args.len() {
+		if args[i] == "--since" {
+			again.push("--since")
+		} else if args[i] == "--only" {
+			again.push("--only")
+		} else {
+			again.push(args[i].clone())
+		}
+		i += 1
+	}
+	let ran = process::command(
+		exe,
+		again,
+	).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()
+	process::exit(ran.code)
 }
 
 // The Nikaia warnings of the trees the staged `.nika` files belong to,
 // counted in the copy against its census (scripts/warnings.nika, #4361).
 fn warnings(copy: String, staged: ref Vec[String]) -> bool throws {
-    let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
-    for line in staged {
-        if line.ends_with(".nika") && process::is_operand(line) { args.push(line.clone()) }
-    }
-    if args.len() == 3 {
-        println("warnings skipped")
-        return true
-    }
-    let exe = env::current_exe()?.display() ?? "nikaia"
-    let out = process::command(exe, args).dir(copy).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
-    if out.code == 0 {
-        println(out.stdout.lines().next() ?? "warnings green")
-        return true
-    }
-    println("warnings red")
-    println(out.stdout.trim_end())
-    println(out.stderr.trim_end())
-    return false
+	let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
+	for line in staged {
+		if line.ends_with(".nika") && process::is_operand(line) { args.push(line.clone()) }
+	}
+	if args.len() == 3 {
+		println("warnings skipped")
+		return true
+	}
+	let exe = env::current_exe()?.display() ?? "nikaia"
+	let out = process::command(exe, args).dir(copy).env("NIKAIA_CACHE_LIMIT", cache_limit()).run()
+	if out.code == 0 {
+		println(out.stdout.lines().next() ?? "warnings green")
+		return true
+	}
+	println("warnings red")
+	println(out.stdout.trim_end())
+	println(out.stderr.trim_end())
+	return false
 }
 
 // Whether a path is one of the walk's files (ADR-prover-loops-v1 D19).
 fn walk_file(path: String) -> bool {
-    if path == "crates/nikaia/src/bounds.rs" { return true }
-    let name = path.strip_prefix("crates/nikaia-compiler/src/") ?? return false
-    if name.contains("/") || !name.ends_with(".nika") { return false }
-    return name.starts_with("bounds_") || name.starts_with("prove")
-        || name.starts_with("fold_bound") || name.starts_with("emit_locals")
+	if path == "crates/nikaia/src/bounds.rs" { return true }
+	let name = path.strip_prefix("crates/nikaia-compiler/src/") ?? return false
+	if name.contains("/") || !name.ends_with(".nika") { return false }
+	return name.starts_with("bounds_") || name.starts_with("prove")
+		|| name.starts_with("fold_bound") || name.starts_with("emit_locals")
 }
 
 // A change to the walk raises its version (ADR-prover-loops-v1 D19).
 fn walk_version(staged: ref Vec[String], since: String) -> bool throws {
-    let mut touched: Vec[String] = []
-    for line in staged {
-        if walk_file(line) { touched.push(line.clone()) }
-    }
-    if touched.is_empty() {
-        println("walk-version skipped")
-        return true
-    }
-    let mut args: Vec[String] = ["diff", "--cached", "-U0"]
-    if since != "" {
-        if !process::is_operand(since) { process::exit(2) }
-        args.push(since)
-    }
-    args.push("--")
-    args.push("crates/nikaia-compiler/src/bounds_proven.nika")
-    for line in process::command("git", args).run().stdout.lines() {
-        if line.starts_with("+pub comptime WALK_VERSION") {
-            println("walk-version green")
-            return true
-        }
-    }
-    println("walk-version red")
-    println(f"the walk's files changed ({touched.join(", ")}), WALK_VERSION did not")
-    println("raise x in crates/nikaia-compiler/src/bounds_proven.nika where a kept walk may hold what is not so, y where the walk only proves more")
-    return false
+	let mut touched: Vec[String] = []
+	for line in staged {
+		if walk_file(line) { touched.push(line.clone()) }
+	}
+	if touched.is_empty() {
+		println("walk-version skipped")
+		return true
+	}
+	let mut args: Vec[String] = ["diff", "--cached", "-U0"]
+	if since != "" {
+		if !process::is_operand(since) { process::exit(2) }
+		args.push(since)
+	}
+	args.push("--")
+	args.push("crates/nikaia-compiler/src/bounds_proven.nika")
+	for line in process::command("git", args).run().stdout.lines() {
+		if line.starts_with("+pub comptime WALK_VERSION") {
+			println("walk-version green")
+			return true
+		}
+	}
+	println("walk-version red")
+	println(f"the walk's files changed ({touched.join(", ")}), WALK_VERSION did not")
+	println("raise x in crates/nikaia-compiler/src/bounds_proven.nika where a kept walk may hold what is not so, y where the walk only proves more")
+	return false
 }
 
 fn main() throws {
-    let mut args: Vec[String] = []
-    for a in cli::args() { args.push(a) }
-    if args.len() == 4 && args[1] == "--cache-limit" {
-        println(cache_limit_for(text::parse_i64(args[2]) ?? 0, text::parse_i64(args[3]) ?? 0))
-        return
-    }
-    let mut given: String = ""
-    let mut since: String = ""
-    let mut only: Vec[String] = []
-    let mut i = 1
-    while i + 1 < args.len() {
-        if args[i] == "--in" { given = args[i + 1].clone() }
-        if args[i] == "--since" { since = args[i + 1].clone() }
-        if args[i] == "--only" {
-            for name in args[i + 1].split(",") { only.push(name.clone()) }
-        }
-        i += 1
-    }
-    if given == "" {
-        pre_push_in_slot(args)
-        return
-    }
-    let here = fs::canonical(".", fs::Root::Dir(".")).display()
-    let copy = fs::Root::Dir(here.clone()).join(pre_push_below(here, given)).path().to_text()
-    let mut ok = check("index", "git", ["checkout-index", "-a", f"--prefix={copy}/"], ".")
-    if ok {
-        let all = only.len() == 0
-        if all || only.contains("fmt") {
-            ok = check("fmt", "cargo", ["fmt", "--all", "--", "--check"], copy)
-        }
-        if all || only.contains("adr-refs") {
-            let exe = env::current_exe()?.display() ?? "nikaia"
-            ok = check("adr-refs", exe, ["run", "scripts/check-adr-refs.nika"], copy) && ok
-        }
-        let mut strict = false
-        for a in args { if a == "push" { strict = true } }
-        let mut bump: Vec[String] = ["scripts/bump.py", "check"]
-        if !strict { bump.push("--no-badges") }
-        let badges = all || only.contains("badges")
-        if badges && strict {
-            ok = check("badges", "python3", ["scripts/badges.py", "--check"], copy) && ok
-        } else if badges {
-            if process::command("python3", ["scripts/badges.py", "--check"]).dir(copy).run().code == 0 {
-                println("badges green")
-            } else {
-                println("badges stale (the driver's)")
-            }
-        }
-        if all || only.contains("version") {
-            ok = check("version", "python3", bump, copy) && ok
-        }
-        let staged = match since == "" {
-            true => staged_paths(),
-            false => changed_since(since.clone()),
-        }
-        if all || only.contains("lowered-digest") {
-            ok = lowered_digest(copy, staged) && ok
-        }
-        if all || only.contains("derived") {
-            ok = derived_current(copy, staged) && ok
-        }
-        if all || only.contains("page-examples") {
-            ok = page_examples(copy, staged) && ok
-        }
-        if all || only.contains("expectations") {
-            ok = expectations(copy, staged) && ok
-        }
-        if all || only.contains("area-tests") {
-            ok = area_tests(copy, staged) && ok
-        }
-        if all || only.contains("walk-version") {
-            ok = walk_version(staged, since) && ok
-        }
-        if all || only.contains("warnings") {
-            ok = warnings(copy, staged) && ok
-        }
-    }
-    if !ok { process::exit(1) }
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	if args.len() == 4 && args[1] == "--cache-limit" {
+		println(cache_limit_for(text::parse_i64(args[2]) ?? 0, text::parse_i64(args[3]) ?? 0))
+		return
+	}
+	let mut given: String = ""
+	let mut since: String = ""
+	let mut only: Vec[String] = []
+	let mut i = 1
+	while i + 1 < args.len() {
+		if args[i] == "--in" { given = args[i + 1].clone() }
+		if args[i] == "--since" { since = args[i + 1].clone() }
+		if args[i] == "--only" {
+			for name in args[i + 1].split(",") { only.push(name.clone()) }
+		}
+		i += 1
+	}
+	if given == "" {
+		pre_push_in_slot(args)
+		return
+	}
+	let here = fs::canonical(".", fs::Root::Dir(".")).display()
+	let copy = fs::Root::Dir(here.clone()).join(pre_push_below(here, given)).path().to_text()
+	let mut ok = check("index", "git", ["checkout-index", "-a", f"--prefix={copy}/"], ".")
+	if ok {
+		let all = only.len() == 0
+		if all || only.contains("fmt") {
+			ok = check("fmt", "cargo", ["fmt", "--all", "--", "--check"], copy)
+		}
+		if all || only.contains("adr-refs") {
+			let exe = env::current_exe()?.display() ?? "nikaia"
+			ok = check("adr-refs", exe, ["run", "scripts/check-adr-refs.nika"], copy) && ok
+		}
+		let mut strict = false
+		for a in args { if a == "push" { strict = true } }
+		let mut bump: Vec[String] = ["scripts/bump.py", "check"]
+		if !strict { bump.push("--no-badges") }
+		let badges = all || only.contains("badges")
+		if badges && strict {
+			ok = check("badges", "python3", ["scripts/badges.py", "--check"], copy) && ok
+		} else if badges {
+			if process::command("python3", ["scripts/badges.py", "--check"]).dir(copy).run().code
+				== 0 {
+				println("badges green")
+			} else {
+				println("badges stale (the driver's)")
+			}
+		}
+		if all || only.contains("version") {
+			ok = check("version", "python3", bump, copy) && ok
+		}
+		let staged = match since == "" {
+			true => staged_paths(),
+			false => changed_since(since.clone()),
+		}
+		if all || only.contains("lowered-digest") {
+			ok = lowered_digest(copy, staged) && ok
+		}
+		if all || only.contains("derived") {
+			ok = derived_current(copy, staged) && ok
+		}
+		if all || only.contains("page-examples") {
+			ok = page_examples(copy, staged) && ok
+		}
+		if all || only.contains("expectations") {
+			ok = expectations(copy, staged) && ok
+		}
+		if all || only.contains("area-tests") {
+			ok = area_tests(copy, staged) && ok
+		}
+		if all || only.contains("walk-version") {
+			ok = walk_version(staged, since) && ok
+		}
+		if all || only.contains("warnings") {
+			ok = warnings(copy, staged) && ok
+		}
+	}
+	if !ok { process::exit(1) }
 }

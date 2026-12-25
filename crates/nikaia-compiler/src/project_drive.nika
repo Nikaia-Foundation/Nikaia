@@ -1574,13 +1574,18 @@ fn project_drive_cargo_resolved[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
 ) -> i32 throws {
-	let mut args: Vec[String] = ["metadata", "--format-version", "1", "--manifest-path", cargo.manifest.to_text()]
-	for config in cargo.config {
-		args.push("--config")
-		args.push(config.clone())
-	}
+	let mut args: Vec[String] = [
+		"metadata",
+		"--format-version",
+		"1",
+		f"--manifest-path={cargo.manifest.to_text()}",
+	]
+	for config in cargo.config { args.push(f"--config={config}") }
 	let more: Vec[(String, String)] = []
-	let ran = process::command(project_drive_cargo_program(), args).dir(host.where_tools_start().display()).envs(project_drive_cargo_vars(
+	let ran = process::command(
+		project_drive_cargo_program(),
+		args,
+	).dir(host.where_tools_start().display()).envs(project_drive_cargo_vars(
 		cargo,
 		more,
 	)).env_removes(cargo.unset.clone()).stderr(process::Stream::Inherited).run() catch {
@@ -1646,10 +1651,8 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	host.write_if_changed(build.join("kani-crate").join("cbmc-args"), said)
 	let mut args: Vec[String] = [
 		"kani",
-		"--manifest-path",
-		crate_manifest.to_text(),
-		"--target-dir",
-		target.to_text(),
+		f"--manifest-path={crate_manifest.to_text()}",
+		f"--target-dir={target.to_text()}",
 		"--output-format",
 		"terse",
 		"-Z",

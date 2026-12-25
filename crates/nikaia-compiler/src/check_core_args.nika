@@ -168,7 +168,12 @@ fn check_core_args_a_run_parameter(
 /// recorded as kept, run or boxed into a future (ADR-277 D11, D12).
 /// **A lambda handed to `fn(mut S)` says `mut` where the type does**
 /// (#1134): `fn(S)` and `fn(mut S)` are different types, so a parameter the
-/// type lends `mut` is written `mut` in the lambda too.
+/// type lends `mut` is written `mut` in the lambda too. **And the other
+/// way** (#3523): handed to a program's own `fn(S)`, a lambda that says
+/// `mut b` asks for a parameter it may change, which `fn(S)` does not give.
+/// `std`'s own signatures are left out (`own` false): a lock's `update`
+/// hands its block the value in place and `serve` its handler an owned
+/// connection, both written `fn(T)`.
 fn check_core_args_lambda_says_mut(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -177,6 +182,7 @@ fn check_core_args_lambda_says_mut(
 	mutable: ref Vec[winnow_grammar::Symbol],
 	given: ref Vec[Ty],
 	code: ref Ty,
+	own: bool,
 	span: ref Span,
 ) sync {
 	let mut at = 0
@@ -191,6 +197,17 @@ fn check_core_args_lambda_says_mut(
 				f"This lambda takes `{name}` without `mut`, but `{wanted}` lends parameter {position} as `mut`.",
 				["`fn(S)` and `fn(mut S)` are different types: the code a `fn(mut S)` stands for changes that argument in place."],
 				f"Write `mut {name}`.",
+			))
+		} else if own && at < given.len() && lent_mut(given[at]) == null && mutable.contains(p) {
+			let name = world.words.resolve(p).clone()
+			let wanted = code.shown()
+			let position = at + 1
+			state.findings.push(check_refusal(
+				"NK1102",
+				check_span_at(world, arg, span),
+				f"This lambda takes `mut {name}`, but `{wanted}` lends parameter {position} without `mut`.",
+				["`fn(S)` and `fn(mut S)` are different types: the code a `fn(S)` stands for may not change that argument."],
+				f"Write `{name}`; to change a copy, write `let mut c = {name}.clone()` in the body.",
 			))
 		}
 		at += 1
@@ -259,6 +276,7 @@ fn check_core_args_lambda[H: CheckHost](
 			match code {
 				Ty::Fn { params: given, result, is_sync, can_throw, .. } => {
 					check_core_ops_written_against(state, world, params, types, given, span)
+					check_core_ops_lent_code(state, world, code, params, id)
 					let pauses: bool = !is_sync
 					let fails: bool = can_throw
 					// `fn(T)` hands back nothing, in `std`'s signatures as in
@@ -274,6 +292,7 @@ fn check_core_args_lambda[H: CheckHost](
 						mutable,
 						given,
 						code,
+						declared_here || callee == null,
 						span,
 					)
 					if pauses && declared_here {
@@ -426,10 +445,10 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 		Ty::Seq { item, .. } => item.clone(),
 		Ty::Named { name, args, .. } => if (name == "Vec" && args.len() == 1)
 			|| (name == ARRAY && args.len() >= 1) {
-				args[0].clone()
-			} else {
-				return null
-			},
+			args[0].clone()
+		} else {
+			return null
+		},
 		else => return null,
 	}
 	if element.is_unknown() {
@@ -534,15 +553,15 @@ fn check_core_args_other[H: CheckHost](
 			&& !wants_fn
 			&& !expected[at].is_open()
 			&& !check_core_args_changes(callee, at) {
-				check_core_a_lent_place_passed(
-					state,
-					world,
-					host,
-					arg,
-					!check_core_args_runs(callee, at),
-					span,
-				)
-			}
+			check_core_a_lent_place_passed(
+				state,
+				world,
+				host,
+				arg,
+				!check_core_args_runs(callee, at),
+				span,
+			)
+		}
 	}
 	// **A list element past a jump, handed as an argument, is a view of it**
 	// (#827, ADR-text-representation-v2 D7), as a `let` binds it (#819).
@@ -553,9 +572,9 @@ fn check_core_args_other[H: CheckHost](
 	// lends past its receiver (`b.eat(Res { .. })`, #2867).
 	if (lends || check_core_args_lent_past_a_receiver(world, callee, at, declared_here))
 		&& check_core_expr_makes_a_value(check_peeled(arg)) {
-			state.discarded.insert(id_of(arg) as i64)
-			state.discarded.insert(id_of(check_peeled(arg)) as i64)
-		}
+		state.discarded.insert(id_of(arg) as i64)
+		state.discarded.insert(id_of(check_peeled(arg)) as i64)
+	}
 	let found = check_core_expr(state, world, host, arg, span)
 	if a_child_handle(found) {
 		state.a_child_handle_leaving_its_group(
@@ -618,14 +637,14 @@ fn check_core_args_other[H: CheckHost](
 		&& runs
 		&& !check_core_args_a_run_parameter(state, world, arg)
 		&& !named {
-			state.facts.kept_args.insert(id_of(arg) as i64)
-			// **One that pauses, run by a parameter that may pause** (#832): the
-			// value is a `dyn Fn` returning a boxed future and the parameter an
-			// `AsyncFn`, so an `async` closure awaits it.
-			if wants_pausing_fn && !found_sync {
-				state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity)
-			}
+		state.facts.kept_args.insert(id_of(arg) as i64)
+		// **One that pauses, run by a parameter that may pause** (#832): the
+		// value is a `dyn Fn` returning a boxed future and the parameter an
+		// `AsyncFn`, so an `async` closure awaits it.
+		if wants_pausing_fn && !found_sync {
+			state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity)
 		}
+	}
 	// **A function of this program, named where the callee keeps the value**,
 	// is the closure that calls it, as a lambda handed there is (ADR-277 D11,
 	// #601); a lambda an untyped `let` bound is kept as that `let`'s (#1043).
@@ -1394,10 +1413,10 @@ fn check_core_args_array_element(declared: ref Ty?) -> Ty? {
 		Ty::Named { name, args, .. } => if name == "Array"
 			&& args.len() == 2
 			&& holds_an_array(args[0]) {
-				args[0].clone()
-			} else {
-				null
-			},
+			args[0].clone()
+		} else {
+			null
+		},
 		else => null,
 	}
 }

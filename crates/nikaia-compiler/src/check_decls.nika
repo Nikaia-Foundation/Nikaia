@@ -232,8 +232,8 @@ impl CheckState {
 			|| base == "Box"
 			|| base == "Shared"
 			|| base == "SharedMut" {
-				return true
-			}
+			return true
+		}
 		if base == "Array" {
 			if args.len() == 2 {
 				return match args[1] {
@@ -459,19 +459,19 @@ impl CheckState {
 	) -> bool sync {
 		if (trait_name == "Struct" || trait_name == "Enum")
 			&& !world.own.traits.contains_key(trait_name) {
-				if self.type_parameters.contains_key(ty) {
-					return self.declares_bound(ty, trait_name)
-				}
-				let is_struct = self.structs.contains_key(ty)
-				let is_enum = self.enums.contains_key(ty)
-				if !is_struct && !is_enum && !a_part_one_type(ty) {
-					return true
-				}
-				if trait_name == "Struct" {
-					return is_struct
-				}
-				return is_enum
+			if self.type_parameters.contains_key(ty) {
+				return self.declares_bound(ty, trait_name)
 			}
+			let is_struct = self.structs.contains_key(ty)
+			let is_enum = self.enums.contains_key(ty)
+			if !is_struct && !is_enum && !a_part_one_type(ty) {
+				return true
+			}
+			if trait_name == "Struct" {
+				return is_struct
+			}
+			return is_enum
+		}
 		// **A described Rust trait is asked as a Nikaia one** (ADR-rust-traits-v1
 		// D5): met by this package's `impl` of it or by a Rust impl the
 		// description records, `[impl."shapes::Area for shapes::Circle"]`.
@@ -532,8 +532,8 @@ impl CheckState {
 			|| into == "i8"
 			|| into == "i16"
 			|| into == "i128" {
-				help = "Lengths and indexes are `i64`, and the compiler converts them for the machine itself, so just remove the cast. To cut a number down to a narrower type, use `truncating_i32`."
-			}
+			help = "Lengths and indexes are `i64`, and the compiler converts them for the machine itself, so just remove the cast. To cut a number down to a narrower type, use `truncating_i32`."
+		}
 		self.findings.push(check_refusal(
 			"NK1122",
 			span,
@@ -580,14 +580,14 @@ impl CheckState {
 		for (entry_name, entry_value) in world.own.types {
 			if (entry_name == name || entry_name.ends_with(ref suffix))
 				&& entry_value.iterates_fallibly {
-					return true
-				}
+				return true
+			}
 		}
 		for (entry_name, entry_value) in world.library.types {
 			if (entry_name == name || entry_name.ends_with(ref suffix))
 				&& entry_value.iterates_fallibly {
-					return true
-				}
+				return true
+			}
 		}
 		return false
 	}
@@ -620,6 +620,10 @@ impl CheckState {
 		let mut spelled = CodeNames::none()
 		for param in signature.params {
 			spelled.params.push(param.0.clone())
+			// **What it keeps, written or inferred** (ADR-views-v5 D2, #2428):
+			// code that keeps its code parameter fits only a type that says
+			// `keep` there.
+			spelled.keeps.push(contract.keeps.contains(param.0))
 			// **A `mut` parameter is lent `mut`** (#1134): the value is a
 			// `fn(mut S)`, which a `fn(S)` is not.
 			if signature.mutable.contains(param.0) {

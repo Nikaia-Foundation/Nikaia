@@ -1,0 +1,108 @@
+// A text a block makes, looks at and ends with is moved out of the block, as
+// the call that made it would be: beside a copy, a literal or another call in
+// the other arm, through a `?? continue`, and out of a plain block. It was
+// put in the function's keep and handed on as a view, which rustc refused.
+use std::collections
+
+fn sure(s: String) -> String {
+	return f"{s}.x"
+}
+
+fn made(s: String) -> String? {
+	return if s == "" { null } else { f"{s}.y" }
+}
+
+fn root_of(p: String) -> String {
+	return p.split(".").next() ?? p
+}
+
+fn beside_a_copy(xs: ref Vec[String], kept: collections::BTreeSet[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for x in xs {
+		let left = if x.starts_with("self.") {
+			x.clone()
+		} else {
+			let put = made(x) ?? continue
+			if !kept.contains(root_of(put)) {
+				continue
+			}
+			put
+		}
+		out.push(left)
+	}
+	return out
+}
+
+fn beside_a_literal(xs: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for x in xs {
+		let left = if x == "a" {
+			"lit"
+		} else {
+			let put = sure(x)
+			if put.is_empty() {
+				continue
+			}
+			put
+		}
+		out.push(left)
+	}
+	return out
+}
+
+fn in_a_match(xs: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for x in xs {
+		let left = match x.bytes.len() {
+			1 => sure(x),
+			else => {
+				let put = made(x) ?? continue
+				put
+			},
+		}
+		out.push(left)
+	}
+	return out
+}
+
+fn plain_block(xs: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for x in xs {
+		let left = {
+			let put = sure(x)
+			if put.bytes.len() > 5 {
+				continue
+			}
+			put
+		}
+		out.push(left)
+	}
+	return out
+}
+
+// The inner name hides the outer one: the block's own text goes out.
+fn hidden(xs: ref Vec[String]) -> Vec[String] {
+	let put = sure("outer")
+	let mut out: Vec[String] = []
+	for x in xs {
+		let left = if x == "b" {
+			let put = sure(x)
+			put
+		} else {
+			put.clone()
+		}
+		out.push(left)
+	}
+	return out
+}
+
+fn main() throws {
+	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+	kept.insert("a")
+	let xs = ["self.q", "a", "", "b"]
+	println(beside_a_copy(xs, kept).join(" "))
+	println(beside_a_literal(xs).join(" "))
+	println(in_a_match(xs).join(" "))
+	println(plain_block(xs).join(" "))
+	println(hidden(xs).join(" "))
+}

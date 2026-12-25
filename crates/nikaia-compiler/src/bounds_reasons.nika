@@ -204,10 +204,10 @@ fn from_the_end(index: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 		Expr::Binary { op, lhs, rhs, .. } => op == BinaryOp::Sub
 			&& is_int_literal(rhs)
 			&& match lhs {
-				Expr::MethodCall { method, args, .. } => args.is_empty()
-					&& words.resolve(method) == "len",
-				else => false,
-			},
+			Expr::MethodCall { method, args, .. } => args.is_empty()
+				&& words.resolve(method) == "len",
+			else => false,
+		},
 		else => false,
 	}
 }
@@ -355,8 +355,8 @@ fn binding_named(
 			if callers
 				&& found.starts_with(counter_words())
 				&& counter_to_parameter(body, body, name, args, words) {
-					return not_proved_by_callers()
-				}
+				return not_proved_by_callers()
+			}
 			return found
 		}
 		if !index.bound.contains(name) {
@@ -687,7 +687,7 @@ fn reason_call() -> String {
 }
 
 fn reason_optional() -> String {
-	return "a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)"
+	return "a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)"
 }
 
 fn reason_pattern() -> String {
@@ -1367,10 +1367,10 @@ fn reason_bound_to_call(
 			Stmt::Let { names, value, .. } => names.len() == 1
 				&& words.resolve(names[0]) == name
 				&& match value {
-					Expr::Call { .. } => true,
-					Expr::MethodCall { method, .. } => words.resolve(method) != "clone",
-					else => false,
-				},
+				Expr::Call { .. } => true,
+				Expr::MethodCall { method, .. } => words.resolve(method) != "clone",
+				else => false,
+			},
 			else => false,
 		}
 		if here {
