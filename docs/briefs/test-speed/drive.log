@@ -1,0 +1,15 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 5203
+STOP-HOOK watch 2026-12-25T20:57:01Z: emptied in /root, written 917 s ago, container up 918 s
+STOP-HOOK start 2026-12-25T20:57:01Z: emptied in /root, written 0 s ago, container up 918 s
+BACKUP e845c4a2 and docs/briefs/test-speed pushed to drive-backup/test-speed
+QUEUED #5402 test-speed
+QUEUED #5403 test-speed
+QUEUED-FLAG +#5402
+QUEUED-FLAG +#5403
+MERGE timing generated from theirs, badges 4s, total 4s
+MERGE 201a7272 took generated from theirs nothing changed
+MERGE 201a7272 pulled 83 commits
+RESTART drive: the merge brought scripts/drive.nika scripts/release.nika
+STOP-HOOK start 2026-12-25T21:25:08Z: already empty in /root
+RESUME e845c4a2 from drive-backup/test-speed: 0 commits, 0 lane files
