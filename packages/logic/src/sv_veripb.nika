@@ -187,7 +187,7 @@ impl SvVeriPb {
 			zeros.push_str(f"1 ~x{v + 1} ")
 		}
 		let mut defined = ""
-		for j in 1..half {
+		for j in 1..half { // the end included
 			let y = f"y{self.fresh + j}"
 			let least = b + 2 * j
 			let lower = self.rule(out, f"red {least} ~{y} {ones}>= {least} : {y} -> 0")
@@ -195,11 +195,11 @@ impl SvVeriPb {
 			let upper = self.rule(out, f"red {rest} {y} {zeros}>= {rest} : {y} -> 1")
 			defined.push_str(f" {lower} {upper}")
 		}
-		for j in 1..half {
+		for j in 1..half { // the end included
 			minus.push_str(f"2 y{self.fresh + j} ")
 		}
 		let mut plus = ones
-		for j in 1..half {
+		for j in 1..half { // the end included
 			plus.push_str(f"-2 y{self.fresh + j} ")
 		}
 		self.fresh += half
