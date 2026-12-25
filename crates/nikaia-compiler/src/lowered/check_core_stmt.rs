@@ -4176,9 +4176,11 @@ pub(crate) fn check_core_view_lists_end(state: &mut CheckState, world: &CheckWor
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_viewed_through(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, sources: &mut collections::BTreeSet<String>) {
+    let count = block.stmts.len() as i64;
+    if at < 0 || at > count { return; }
     let mut i = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-    while i >= 0 {
-        match &(&block.stmts[nikaia_std::index::at(i)]).node {
+    while i >= 0 && i < count {
+        match &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node {
             Stmt::Let { names, value, .. } => {
                 if names.len() == 1 {
                     let name = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));

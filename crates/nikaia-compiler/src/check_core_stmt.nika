@@ -7512,8 +7512,12 @@ fn check_core_viewed_through(
 	at: i64,
 	mut sources: collections::BTreeSet[String],
 ) sync {
+	let count = block.stmts.len() as i64
+	if at < 0 || at > count {
+		return
+	}
 	let mut i = at - 1
-	while i >= 0 {
+	while i >= 0 && i < count {
 		match block.stmts[i].node {
 			Stmt::Let { names, value, .. } => {
 				if names.len() == 1 {

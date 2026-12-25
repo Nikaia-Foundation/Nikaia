@@ -832,7 +832,7 @@ impl EmitState {
         let then_tail = if else_block.is_none() { EmitTail::Statement } else { tail.clone() };
         self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, &then_tail)?;
         if else_block.is_none() {
-            let ended = -1 - node_key(condition);
+            let ended = view_ends_else_key(condition);
             if self.facts.view_list_ends_at.contains_key(&ended) {
                 out.push(" else { ");
                 self.emit_view_lists_ended_at(out, ended);
