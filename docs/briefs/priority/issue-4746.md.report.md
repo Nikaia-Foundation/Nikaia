@@ -1,0 +1,20 @@
+Result: done
+Files: crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-compiler/src/text_tiers.nika crates/nikaia-compiler/src/lowered/text_tiers.rs crates/nikaia-compiler/src/lowered.rs tests/compiler/tests/a_catch_that_copies_a_view_beside_made_text_hands_back_owned_text.nika tests/compiler/tests/a_catch_that_copies_a_view_beside_made_text_hands_back_owned_text.stdout
+Commit: A catch that copies its view beside a handler's own text hands back owned text
+Body: The checker already copies the guarded view of `b.text() catch { b.text_lossy() }` (owned_catches, ADR-text-representation-v2 D4), but the tier walk (text_tiers.nika, tier_expr, TryCatch) still joined view and own text to "mixed", so `name_of` was lowered to EitherText<'_>. The catch now counts as own text where every value its handler ends with is made there (ends_in_made_text, a_place), so `name_of` is lowered to String and nothing of `b` is kept. No new copy: the arm was copied before. A handler that hands on a parameter, a field or an element, or leaves, stays as it was.
+Fixes: #4746
+Tests: the issue's probe builds without `.clone()` under `--deny-warnings` and prints its count, in rustc NK1343 before; the new test program passes under both settings and is refused by $NIKAIA_OLD (NK2302, NK2105); `nikaia test --both-settings` filters catch 79, text 404, view 461 passed; `it` filters tiers/either/catch/text 235 passed; clippy, fmt, lower-std fixpoint and pre-push (expectations 1095) green. `text_push_is_inlined_into_a_loop` and `..._into_the_json_package` failed once (`the settings disagree`) while probes compiled beside them, then passed four runs in a row; cause unknown
+Gate: green
+Deviation: none
+Found: a String result that is a view on one path and own text on the other, bound by a `let` and pushed into a parameter's list, fails with NK1343 "the trait bound `EitherText<'_>: Viewed` is not satisfied" at `let name = name_of(b)` (`nikaia run`): `fn name_of(b: String) -> String { if b.starts_with("a") { return b.trim() }; return f"<{b}>" }` `fn remember(b: String, mut n: Vec[String]) { let name = name_of(b); n.push(name) }` `fn main() throws { let mut n: Vec[String] = []; remember("ab ", n); remember("b", n); println(n.join(",")) }` (one statement per line, no `;`). Expected `ab,<b>` (ADR-tether-v1 D27, a view of a parameter kept in a `mut` parameter's place). Traced: a_call_buffer (tether.nika) takes the callee's `String` for a buffer though its contract lists `<result>` as mixed, and emit_stmt.nika writes `__keep.put_viewed(name_of(b))`; suspected remedy: `either_text::put_either`, with `b` lent for the keep's lifetime.
+Found: a view of a `Bytes` parameter handed back by a function and pushed into a parameter's list fails with NK1343 "`b` does not live long enough" (`nikaia run`): `fn name_of(b: Bytes) -> String { return b.text() catch { "none" } }` `fn remember(b: Bytes, mut n: Vec[String]) { n.push(name_of(b)) }` `fn main() throws { let mut n: Vec[String] = []; remember(Bytes([97, 98]), n); println(n.join(",")) }` (one statement per line, no `;`). Expected `ab` (ADR-tether-v1 D27: the parameter is lent and the argument lives as long as the place). It is lowered `fn remember<'a>(b: Bytes, n: &mut Vec<&'a str>)`, the parameter by value; suspected: keeps.nika infers `keep b` for a `Bytes` where a `String` is lent (check: the `keeps = ["b"]` line of the probe's nikaia.contracts).
+Needs: none
+Changelog: Fixed: `b.text() catch { b.text_lossy() }`, and any `catch` that guards a view and whose handler makes its own text, hands back owned text, so the result goes into a set, map, list or struct without `.clone()` (was rustc NK1343).
+Issue: complete
+Friction: a one-function change to text_tiers.nika cost about 14 minutes per build cycle, twice.
+Disk freed: none (nikaia-project-tests 3.4G, 35G free; one new cache entry over 100 MB: rlib/e0a2677149d0, 408 MB)
+Reviewed: f7c79d9da4910698609d9622f7230018eae290a07f2d126496827ffd38d83e15
+Pushed: local 8d205fbcfba1ac5e32804adf13d83384e5666e40
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhgfVHvTvK1rSAvcPZH
