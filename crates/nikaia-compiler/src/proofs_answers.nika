@@ -335,6 +335,9 @@ pub struct ProofsThread {
 	/// **What the book had marked when a walk's trial run started**
 	/// (ADR-369 D4 as amended on 2026-12-16): the run is taken back to it.
 	pub marked: ProofsMark?,
+	/// Whether `SV_ASK_COUNT` was set when the thread was made: read once,
+	/// since the environment is otherwise read for every question.
+	pub counting: bool,
 }
 
 /// **What a build's book has marked so far**: the keys asked, the
@@ -367,6 +370,7 @@ pub fn proofs_thread() -> ProofsThread {
 		normals: collections::BTreeMap(),
 		unrecorded: collections::BTreeMap(),
 		marked: null,
+		counting: env::var(logic::SV_ASK_COUNT) != null,
 	}
 }
 
@@ -872,12 +876,16 @@ fn proofs_ask_as(
 	if naming {
 		let again = proofs_named_again(t, written)
 		if again != null {
-			logic::sv_count("book.named")
+			if t.counting {
+				logic::sv_count("book.named")
+			}
 			return again ?? ProofsAsked::Unknown
 		}
 	}
 	if normal == null {
-		logic::sv_count("book.normalised")
+		if t.counting {
+			logic::sv_count("book.normalised")
+		}
 	}
 	let held = normal ?? proofs_normal(arena, facts, goal)
 	if naming {
@@ -1055,7 +1063,9 @@ fn proofs_ask_normal(
 		// thread found is answered again by its normal form (#1590).
 		let again = proofs_answered(t, normal, key)
 		if again != null {
-			logic::sv_count("book.thread")
+			if t.counting {
+				logic::sv_count("book.thread")
+			}
 			return again ?? ProofsAsked::Unknown
 		}
 		logic::sv_count("book.search")
@@ -1084,7 +1094,9 @@ fn proofs_ask_normal(
 		let held = recorded?.clone() ?? ProofsEntry::Unknown("")
 		let asked = proofs_read(normal, held)
 		if asked != null {
-			logic::sv_count("book.entry")
+			if t.counting {
+				logic::sv_count("book.entry")
+			}
 			t.known.insert(
 				written.clone(),
 				ProofsKnown { key: key.clone(), entry: held.clone(), asked: asked.clone() },
@@ -1109,7 +1121,9 @@ fn proofs_ask_normal(
 			if walk {
 				t.trail.remove(written)
 			}
-			logic::sv_count("book.cheap")
+			if t.counting {
+				logic::sv_count("book.cheap")
+			}
 			return cheap ?? ProofsAsked::Unknown
 		}
 	}
@@ -1195,7 +1209,7 @@ fn proofs_cheap(
 	// The key is written only where the counters are on: the test of #3399
 	// tells a question solved twice by it, and a build without them does not
 	// format it.
-	if env::var(logic::SV_ASK_COUNT) != null {
+	if t.counting {
 		logic::sv_count(f"book.cheap.solved {key}")
 	}
 	let found = proofs_solved(normal, true)

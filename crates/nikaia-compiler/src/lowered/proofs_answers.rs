@@ -154,6 +154,7 @@ pub struct ProofsThread {
     pub normals: collections::BTreeMap<String, ProofsNormal>,
     pub unrecorded: collections::BTreeMap<String, String>,
     pub marked: Option<ProofsMark>,
+    pub counting: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -171,7 +172,7 @@ pub struct ProofsNormal {
     pub key: String,
 }
 
-pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: collections::BTreeMap::new(), answered: collections::BTreeMap::new(), at: proofs_nowhere(), function: None, function_at: 0, trail: collections::BTreeMap::new(), missing: 0, normals: collections::BTreeMap::new(), unrecorded: collections::BTreeMap::new(), marked: None } }
+pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: collections::BTreeMap::new(), answered: collections::BTreeMap::new(), at: proofs_nowhere(), function: None, function_at: 0, trail: collections::BTreeMap::new(), missing: 0, normals: collections::BTreeMap::new(), unrecorded: collections::BTreeMap::new(), marked: None, counting: env::var(logic::SV_ASK_COUNT).is_some() } }
 
 pub(crate) fn proofs_here(t: &ProofsThread) -> (Option<String>, Option<i64>, Option<String>) {
     let mut line: Option<i64> = None;
@@ -517,11 +518,11 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
     if naming {
         let again = proofs_named_again(t, &written);
         if again.is_some() {
-            logic::sv_count("book.named");
+            if t.counting { logic::sv_count("book.named"); }
             return nikaia_std::index::or(again, || ProofsAsked::Unknown);
         }
     }
-    if normal.is_none() { logic::sv_count("book.normalised"); }
+    if normal.is_none() { if t.counting { logic::sv_count("book.normalised"); } }
     let held = nikaia_std::index::or(normal, || proofs_normal(arena, facts, goal).into());
     if naming { proofs_named_keep(t, &written, &held.key); }
     let asked = proofs_ask_normal(t, &written, &held.normal, &held.key, walk, search).await;
@@ -626,7 +627,7 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
     if t.book.is_none() {
         let again = proofs_answered(&t, normal, key);
         if again.is_some() {
-            logic::sv_count("book.thread");
+            if t.counting { logic::sv_count("book.thread"); }
             return nikaia_std::index::or(again, || ProofsAsked::Unknown);
         }
         logic::sv_count("book.search");
@@ -651,7 +652,7 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
         }, || ProofsEntry::Unknown(String::from("")));
         let asked = proofs_read(normal, &held);
         if asked.is_some() {
-            logic::sv_count("book.entry");
+            if t.counting { logic::sv_count("book.entry"); }
             t.known.insert(nikaia_std::block::Text::from(written.to_string()), ProofsKnown { key: nikaia_std::block::Text::from(key.to_string()), entry: held.clone(), asked: asked.as_ref().unwrap().clone() });
             proofs_dump(normal, asked.as_ref().unwrap());
             proofs_remember(t, key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
@@ -663,7 +664,7 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
         let cheap = proofs_cheap(t, normal, key);
         if cheap.is_some() {
             if walk { t.trail.remove(nikaia_std::index::as_text(&written)); }
-            logic::sv_count("book.cheap");
+            if t.counting { logic::sv_count("book.cheap"); }
             return nikaia_std::index::or(cheap, || ProofsAsked::Unknown);
         }
     };
@@ -715,7 +716,7 @@ pub(crate) fn proofs_cheap(t: &mut ProofsThread, normal: &logic::LgNormal, key: 
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if book.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     if book.beneath.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.beneath.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-    if env::var(logic::SV_ASK_COUNT).is_some() { logic::sv_count(&format!("book.cheap.solved {}", key)); }
+    if t.counting { logic::sv_count(&format!("book.cheap.solved {}", key)); }
     let found = proofs_solved(normal, true);
     if (book.cheap.len() as i64) >= PROOFS_ANSWERED { book.cheap.clear(); }
     book.cheap.insert(nikaia_std::block::Text::from(key.to_string()), proofs_kept(&found.asked, (found.entry).as_ref()));
