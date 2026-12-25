@@ -1,0 +1,83 @@
+error[NK1138]: You're changing the parameter `n`, but it wasn't declared as mutable.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:28:8
+    |
+ 27 | fn through_a_field(s: Step, n: String) {
+    |                             - declared here without `mut`
+ 28 | 	s.run(n)
+    |        ^ handed to a `mut` parameter here
+    |
+    = note: A parameter declared `mut n` is changed in place, so the caller sees the change too.
+    = help: Write `mut n` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut n_own = n`.
+error[NK1138]: You're changing the parameter `n`, but it wasn't declared as mutable.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:32:10
+    |
+ 31 | fn through_an_option_field(s: Step, n: String?) {
+    |                                     - declared here without `mut`
+ 32 | 	s.clear(n)
+    |          ^ handed to a `mut` parameter here
+    |
+    = note: A parameter declared `mut n` is changed in place, so the caller sees the change too.
+    = help: Write `mut n` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut n_own = n`.
+error[NK1138]: You're changing the parameter `n`, but it wasn't declared as mutable.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:36:6
+    |
+ 35 | fn through_code(run: fn(mut String?), n: String?) {
+    |                                       - declared here without `mut`
+ 36 | 	run(n)
+    |      ^ handed to a `mut` parameter here
+    |
+    = note: A parameter declared `mut n` is changed in place, so the caller sees the change too.
+    = help: Write `mut n` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut n_own = n`.
+error[NK1138]: You're changing the parameter `n`, but it wasn't declared as mutable.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:40:7
+    |
+ 39 | fn through_a_name(n: String) {
+    |                   - declared here without `mut`
+ 40 | 	grow(n)
+    |       ^ handed to a `mut` parameter here
+    |
+    = note: A parameter declared `mut n` is changed in place, so the caller sees the change too.
+    = help: Write `mut n` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut n_own = n`.
+error[NK1138]: You're changing the parameter `n`, but it wasn't declared as mutable.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:44:9
+    |
+ 43 | fn through_a_method(p: Pen, n: String) {
+    |                             - declared here without `mut`
+ 44 | 	p.sign(n)
+    |         ^ handed to a `mut` parameter here
+    |
+    = note: A parameter declared `mut n` is changed in place, so the caller sees the change too.
+    = help: Write `mut n` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut n_own = n`.
+error[NK1138]: You're changing the parameter `n`, but it wasn't declared as mutable.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:48:10
+    |
+ 47 | fn an_option(n: String?) {
+    |              - declared here without `mut`
+ 48 | 	drop_it(n)
+    |          ^ handed to a `mut` parameter here
+    |
+    = note: A parameter declared `mut n` is changed in place, so the caller sees the change too.
+    = help: Write `mut n` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut n_own = n`.
+error[NK1138]: You're changing the parameter `n`, but it wasn't declared as mutable.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:53:8
+    |
+ 51 | fn a_proved_option(n: String?) {
+    |                    - declared here without `mut`
+    ...
+ 53 | 		grow(n)
+    |        ^ handed to a `mut` parameter here
+    |
+    = note: A parameter declared `mut n` is changed in place, so the caller sees the change too.
+    = help: Write `mut n` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut n_own = n`.
+error[NK1102]: `grow` expects `t` to be a `String` of its own, but you're passing a view of a `String`.
+   --> tests/a_text_parameter_without_mut_handed_to_a_mut_one_is_refused.nika:58:7
+    |
+ 58 | 	grow(n.trim())
+    |       ^^^^^^^^
+    |
+    = note: It's declared as `grow(mut t: String)`.
+    = note: This is a view: it points into text that something else owns.
+    = note: `grow` changes its `t` in place, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+8 type errors
