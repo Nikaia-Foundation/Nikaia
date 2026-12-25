@@ -449,9 +449,15 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_gramm
                 seen.binding = "other";
                 bind_name(words.resolve(name), seen);
             },
-            Stmt::For { bindings, .. } => {
+            Stmt::For { bindings, handler, caught, .. } => {
+                let caught = *caught;
                 seen.binding = "loop counter";
                 bind_all(bindings, words, seen);
+                if handler.is_some() {
+                    seen.binding = "pattern binding";
+                    bind_name("error", seen);
+                    bind_all(&caught_names((caught).as_ref()), words, seen);
+                }
             },
             _ => { },
         }; },
@@ -535,9 +541,10 @@ pub(crate) fn look_block(block: &Block, look: &Look, deferred: bool, around: &Ar
 pub(crate) fn look_statement(stmt: &Stmt, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     look_statement_here(stmt, &look, words, seen);
     match stmt {
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             look_expr(iter, &look, deferred, around, words, seen);
             look_block(body, &look, deferred, around, words, seen);
+            if handler.is_some() { look_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, &look, deferred, around, words, seen); }
         },
         Stmt::While { cond, body } => {
             look_expr(cond, &look, deferred, around, words, seen);

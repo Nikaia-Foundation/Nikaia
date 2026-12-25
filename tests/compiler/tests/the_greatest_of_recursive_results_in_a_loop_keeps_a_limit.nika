@@ -1,0 +1,25 @@
+// **One more than the greatest of the results a loop collects** (ADR-prover-found-facts-v1 D8, #4791):
+// what is asked past the loop is asked of each of its turns.
+
+fn deepest(xs: ref Vec[i64], depth: i64) -> i64 {
+	if depth >= 6 { return 0 }
+	let mut most = 0
+	for x in xs {
+		if x > depth {
+			let one = deepest(xs, depth + 1)
+			if one > most { most = one }
+		}
+	}
+	return most + 1
+}
+
+fn asked(xs: ref Vec[i64], d: i64) -> i64 {
+	if d < 0 || d > 6 { return 0 }
+	let n = deepest(xs, d)
+	assert(n <= 6 - d)
+	return n
+}
+
+fn main() throws {
+	println(asked([1, 2, 3], 1))
+}

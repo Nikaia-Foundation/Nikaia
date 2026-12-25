@@ -482,9 +482,13 @@ pub(crate) fn panics_stmt(stmt: &Stmt, span: &Span, items: &[Spanned<Item>], nam
             panics_expr(target, items, names, &mut &mut *holes_of, facts, own, library, reach);
             panics_expr(value, items, names, &mut &mut *holes_of, facts, own, library, reach);
         },
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             panics_expr(iter, items, names, &mut &mut *holes_of, facts, own, library, reach);
             panics_block(body, items, names, &mut &mut *holes_of, facts, own, library, reach);
+            match handler {
+                None => { },
+                Some(inner) => { panics_block(inner, items, names, &mut &mut *holes_of, facts, own, library, reach); },
+            }
         },
         Stmt::While { cond, body, .. } => {
             panics_expr(cond, items, names, &mut &mut *holes_of, facts, own, library, reach);

@@ -324,9 +324,10 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTr
         },
     }
     match stmt {
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             tally_expr(iter, ask, readers, deferred, words, tally);
             tally_block(body, ask, readers, deferred, words, tally);
+            if handler.is_some() { tally_block(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, ask, readers, deferred, words, tally); }
         },
         Stmt::While { cond, body } => {
             tally_expr(cond, ask, readers, deferred, words, tally);

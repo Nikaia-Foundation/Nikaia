@@ -201,7 +201,7 @@ impl CheckState {
         let mut written: String = format!("{}", count.value.magnitude);
         if count.value.negative { written = format!("-{}", count.value.magnitude); }
         let article = if an_or_a(ty) == "an" { "an" } else { "a" };
-        let last = width - 1u64;
+        let last = unsafe { nikaia_std::proven::sub::<u64>(width, 1u64) };
         self.findings.push(check_refusal("NK1116", span, format!("This shifts {} `{}` by {} places, and it has {} bits.", article, ty, written, width), vec![String::from("A shift by a negative count, or by as many places as the type has bits or more, would stop the program, and here it's certain to happen.")], Some(nikaia_std::block::Text::from(format!("Shift by 0 to {} places.", last).to_string()))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,0 +1,44 @@
+// **A name a pattern binds may be a word Rust keeps for itself**: `loop`,
+// `static` and `move` are plain names in Nikaia, in a catch-all, a part, a
+// field, a field renamed and a list's rest, as they are in a `let`.
+
+struct P {
+	loop: i64,
+	move: i64,
+}
+
+enum E {
+	One(i64),
+	Two { static: i64 },
+}
+
+fn of(e: ref E) -> i64 {
+	return match e {
+		E::One(static) => static,
+		E::Two { static } => static,
+	}
+}
+
+fn first(xs: Vec[String]) -> String {
+	return match xs {
+		[loop, ..] => loop,
+		else => "none",
+	}
+}
+
+fn main() throws {
+	let whole = match 5 {
+		0 => 0,
+		loop => loop + 1,
+	}
+	let p = P { loop: 1, move: 2 }
+	let fields = match p {
+		P { loop, move: static } => loop * 10 + static,
+	}
+	let rest = match [1, 2, 3] {
+		[move, ..loop] => move + loop.len(),
+		else => 0,
+	}
+	let two = E::Two { static: 4 }
+	println(f"{whole} {fields} {rest} {of(E::One(3))} {of(two)} {first(["a", "b"])}")
+}

@@ -895,7 +895,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                     _ => { },
                 }
             },
-            Stmt::For { bindings, iter, body, .. } => {
+            Stmt::For { bindings, iter, body, handler, .. } => {
                 match iter {
                     Expr::Variable(name, _) => {
                         let name = *name;
@@ -917,6 +917,10 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                 }
                 tm_walk_block(body, words, library, env, classes, walk);
                 walk.scopes.pop();
+                match handler {
+                    None => { },
+                    Some(inner) => { tm_walk_block(inner, words, library, env, classes, walk); },
+                }
             },
             Stmt::While { cond, body } => {
                 tm_walk_expr(cond, words, library, env, classes, walk);

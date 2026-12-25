@@ -293,7 +293,7 @@ pub fn bounds_found_or_kept(parsed: &Parsed, beside: &[&Parsed], facts: &compile
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn bounds_found_walked(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> compiler::BoundsFound {
+pub fn bounds_found_walked(parsed: &Parsed, beside: &[&Parsed], facts: &compiler::CheckFacts, ledgers: &[&compiler::Ledger]) -> compiler::BoundsFound {
     let across = bounds_across_of(parsed);
     compiler::bounds_found(&parsed.program, &parsed.interner, &bounds_others(parsed, beside), &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match across.foreign.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &across.taken, &across.returns, facts, ledgers, &proofs::rules_here(), &mut |text, names| { nikaia_std::block::List::from(prove::condition_nodes(text, names)) }, &mut |function, at, how, arena, known, goal| { proofs::in_function(function, at, || { proofs::ask_walk(arena, known, goal, how) == compiler::ProofsAsked::Proved }) }, &mut |function, at, texts, how| { proofs::in_function(function, at, || { proofs::walked(texts, how) }) })
 }

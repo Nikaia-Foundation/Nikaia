@@ -172,6 +172,10 @@ impl CheckState {
     pub(crate) fn a_tuple_over_a_lent_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         match value {
             Expr::Variable(name, _) => { let name = *name; self.lent_here(world.words.resolve(name)) },
+            Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); match read {
+                Expr::Variable(name, _) => { let name = *name; (self.lent_here(world.words.resolve(name)) || self.a_lent_parameter(world, read)) && self.jumps(world, fallback) },
+                _ => false,
+            } },
             _ => false,
         }
     }
