@@ -4179,7 +4179,7 @@ pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk
             let mut kinds = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone();
             if a_keeping_target(&function, at, ask) && tier_keeping_read(position_word(&owner, &no_path()), walk) {
                 let only_owned = kinds.owned && !kinds.view && !kinds.either && !kinds.still;
-                if only_owned && walk.late_args.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (at) as usize) })) && lendable_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk).is_none() && !outlived_by_a_keeper(key, at, args, ask, &walk) {
+                if (only_owned || tier_a_name(Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) })) && mixed(&tier_of_kinds(&kinds))) && walk.late_args.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (at) as usize) })) && lendable_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk).is_none() && !outlived_by_a_keeper(key, at, args, ask, &walk) {
                     walk.flows.viewed_arms.insert(node_key(unsafe { nikaia_std::proven::read(&args, (at) as usize) }));
                     kinds = view_kinds();
                 }
@@ -9082,7 +9082,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_480220 = nikaia_std::tether::Keep::new();
+    let __keep_480410 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

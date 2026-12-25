@@ -1,0 +1,44 @@
+// A name that holds a view or text of its own, per value, is lent to a
+// parameter that is handed back when the name is read after the call (#716,
+// #5253), as a name of text of its own is: `push`, which `pick` hands back a
+// view or text of its own for, was NK2105 at every read after `short(push)`.
+fn pick(word: String, n: i64) -> String {
+	if n == 0 { return word }
+	return f"{n}{n + 1}{n + 2}"
+}
+
+fn short(sha: String) -> String throws {
+	if sha.bytes.len() <= 8 { return sha }
+	return sha.bytes[0..<8].text().clone()
+}
+
+struct Held {
+	text: String,
+}
+
+fn held(text: String) -> i64 {
+	let h = Held { text: text }
+	return h.text.bytes.len()
+}
+
+fn main() throws {
+	for start in ["a view, which is long", "", "abc"] {
+		for n in 0..<2 {
+			let push = pick(start, n * 4567)
+			// In a hole, bound to a name, and in a later turn of a loop.
+			println(f"SUITE {short(push)}")
+			let cut = short(push)
+			println(f"{cut} of {push}")
+			for turn in 0..<2 { println(f"{turn} {short(push)}") }
+			// Into a struct that stays in the callee.
+			println(f"{held(push)} {push}")
+			// The last use hands the text itself over.
+			println(short(push))
+		}
+	}
+	// Changed after it was lent.
+	let mut name = pick("first", 0)
+	println(short(name))
+	name = pick("second", 7)
+	println(f"{short(name)} {name}")
+}

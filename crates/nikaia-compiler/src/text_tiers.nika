@@ -6775,8 +6775,10 @@ fn flow_args(
 			// is one too - the position takes both kinds (`EitherText`).
 			if a_keeping_target(function, at, ask)
 				&& tier_keeping_read(position_word(owner, no_path()), walk) {
+					// So is a name of either kind (#5253): a local a call gave a
+					// view or text of its own is lent as text of its own is.
 					let only_owned = kinds.owned && !kinds.view && !kinds.either && !kinds.still
-					if only_owned
+					if (only_owned || (tier_a_name(args[at]) && mixed(tier_of_kinds(kinds))))
 						&& walk.late_args.contains(node_key(args[at]))
 						&& lendable_parameter(args[at], ask, walk) == null
 						&& !outlived_by_a_keeper(key, at, args, ask, walk) {
