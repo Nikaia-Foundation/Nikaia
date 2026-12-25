@@ -150,6 +150,13 @@ pub trait ProjectLowerHost {
 	/// (ADR-rust-boundary-1 D26, #2297), each refused once at its line;
 	/// `null` where nothing is refused.
 	fn check_package(ref self) -> UnitSaid? sync
+	/// Whether `check --walk` asked for the way the checker went
+	/// (ADR-check-walk-v1).
+	fn walk_asked(ref self) -> bool sync
+	/// Every walk the checker made so far in this command, given up.
+	fn walks(ref self) -> CheckWalks sync
+	/// The number the walks name unit `at` by (`CheckWalk::unit`).
+	fn unit_number(ref self, at: i64) -> i64 sync
 	/// **Closes the check**: the host keeps the book and the check's facts for
 	/// the emitter. `refused` joined is the refusal of the whole program.
 	fn check_close(ref self, refused: ref Vec[String]) sync throws
@@ -307,14 +314,21 @@ fn project_lower_made[H: ProjectLowerHost](host: ref H) -> ProjectLowerArtifacts
 	let mut lost = host.sync_lost()
 	let keepers = host.keepers()
 	let theirs = host.theirs()
-	let mut warnings = project_lower_check(host)
+	let units = host.check_open()
+	let mut warnings = project_lower_check_units(host, units)
 	// **How each `par_iter` call runs** (ADR-async-v7 D32), as the check of
 	// each unit found it: into the ledger, and `NK2119` beside `NK2211`.
 	let sites = host.par_sites()
 	for each in host.pieces_lost() {
 		lost.push(each)
 	}
-	let rust = host.emit()
+	// The lowering walks a file again where the check's facts do not serve
+	// it, so `check --walk`'s document waits for it, refused or not.
+	let rust = host.emit() catch {
+		project_lower_walks(host, units)
+		throw error
+	}
+	project_lower_walks(host, units)
 	// **The contract the `assert`s make** (ADR-269 D18): the prover decided
 	// it while the program was checked, and the ledger publishes it.
 	let mut ledger = project_lower_published(host.contracts(), host.published())
@@ -360,6 +374,12 @@ fn project_lower_made[H: ProjectLowerHost](host: ref H) -> ProjectLowerArtifacts
 	return made
 }
 
+/// The check of the program alone, with no lowering after it.
+pub fn project_lower_check[H: ProjectLowerHost](host: ref H) -> String throws {
+	let units = host.check_open()
+	return project_lower_check_units(host, units)
+}
+
 /// **Checks every unit** of the program (ADR-286): the warnings they said.
 /// **A refused unit does not stop the others** (#1508): the file next door
 /// may hold the refusal this one's follows from (an `NK1171` in a callee
@@ -375,8 +395,10 @@ fn project_lower_made[H: ProjectLowerHost](host: ref H) -> ProjectLowerArtifacts
 /// **Alone, the files are checked ahead** (#1949), on every core
 /// (`check_ahead`): the dependencies' and the package's own (#3112); each
 /// still says what it found in its place in the program's order.
-pub fn project_lower_check[H: ProjectLowerHost](host: ref H) -> String throws {
-	let units = host.check_open()
+fn project_lower_check_units[H: ProjectLowerHost](
+	host: ref H,
+	units: ref Vec[CheckUnit],
+) -> String throws {
 	let mut digest = String()
 	let batch = host.in_a_batch()
 	if !batch {
@@ -428,8 +450,32 @@ pub fn project_lower_check[H: ProjectLowerHost](host: ref H) -> String throws {
 		},
 		else => {},
 	}
+	// **A refused program's walks are shown too** (ADR-check-walk-v1 D1), so
+	// before the check is closed with its refusal.
+	if !refused.is_empty() {
+		project_lower_walks(host, units)
+	}
 	host.check_close(refused)
 	return warnings
+}
+
+/// **`check --walk`'s document** (ADR-check-walk-v1 D1): every walk made so
+/// far over the program's files, where the command asked for it.
+fn project_lower_walks[H: ProjectLowerHost](host: ref H, units: ref Vec[CheckUnit]) throws {
+	return if !host.walk_asked()
+	let all = host.walks()
+	let mut files: Vec[String] = []
+	for (at, unit) in units.iter().enumerate() {
+		let at = at as i64
+		files.push(check_steps_file(
+			unit.path,
+			host.unit_source(at),
+			[host.unit_number(at)],
+			all,
+			true,
+		) ?? continue)
+	}
+	print(check_steps_document(files))
 }
 
 /// **`ledger` with what the prover `published`** (ADR-269 D18): each

@@ -59,11 +59,11 @@ pub(crate) fn sv_cnf_units(arena: &TermArena, facts: &[i64], goal: i64, why: &mu
 #[inline(always)]
 pub(crate) fn sv_cnf_fast_so_far(t: &SvTseitin, from: i64) -> bool {
     for at in from..t.clauses.len() as i64 {
-        let clause = match t.clauses.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let clause = match t.clauses.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if clause.len() != 1 { return false; }
         let place = (*unsafe { nikaia_std::proven::read(&clause, (0) as usize) } / 2u32) as i64;
-        if nikaia_std::index::or(t.definition.get(nikaia_std::count::of(place)).copied(), || false) { return false; }
-        let atom = match t.atoms.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if nikaia_std::index::or(t.definition.get::<usize>(nikaia_std::count::of(place)).copied(), || false) { return false; }
+        let atom = match t.atoms.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if atom.row.cols.len() > 2 { return false; }
         match atom.rel {
             SvRel::Le => { },

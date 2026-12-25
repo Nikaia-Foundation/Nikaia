@@ -1,0 +1,166 @@
+// ADR-check-walk-v1 D7 (#5023): each walk of `nikaia check --walk` says who
+// made it and where it began and ended in the command's one count. The three
+// numbers differ from run to run, so what holds of them is checked here and
+// none is printed.
+use std::env
+use std::fs
+use std::process
+use std::text
+use std::collections
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The part of `line` between `before` and the next `after`.
+fn between(line: String, before: String, after: String) -> String? {
+	let start = line.find(before) ?? return null
+	let rest = line.after(start.end)
+	let stop = rest.find(after) ?? return null
+	return rest.before(stop.start).clone()
+}
+
+struct Walk {
+	file: i64,
+	made_for: String,
+	worker: i64,
+	began: i64,
+	ended: i64,
+}
+
+/// The number in the field `name`, -1 where there is none.
+fn number(line: String, name: String) -> i64 {
+	return text::parse_i64(between(line, f"\"{name}\": ", ",") ?? "") ?? -1
+}
+
+/// Every walk of the document, as it lists them.
+fn walks_of(document: String) -> Vec[Walk] {
+	let mut walks: Vec[Walk] = []
+	let mut files = 0
+	for line in document.lines() {
+		if line.starts_with("{\"file\": ") {
+			files += 1
+		}
+		let made_for = between(line, "{\"for\": \"", "\"") ?? continue
+		walks.push(Walk {
+			file: files,
+			made_for: made_for,
+			worker: number(line, "worker"),
+			began: number(line, "began"),
+			ended: number(line, "ended"),
+		})
+	}
+	return walks
+}
+
+/// The document without the three fields.
+fn without_numbers(document: String) -> String {
+	let mut out = ""
+	for line in document.lines() {
+		let numbers = between(line, "\"worker\": ", "\"steps\"") ?? ""
+		out.push_str(line.replace(f"\"worker\": {numbers}", ""))
+		out.push_str("\n")
+	}
+	return out
+}
+
+/// What must hold of the numbers, said once for the program.
+fn numbered(all: ref Vec[Walk]) throws {
+	let mut forward = true
+	let mut in_order = true
+	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut numbers = 0
+	let mut file = 0
+	let mut before = -1
+	for walk in all {
+		if walk.file != file {
+			file = walk.file
+			before = -1
+		}
+		forward = forward && walk.began >= 0 && walk.worker >= 0 && walk.began < walk.ended
+		in_order = in_order && before < walk.began
+		before = walk.began
+		seen.insert(walk.began)
+		seen.insert(walk.ended)
+		numbers += 2
+	}
+	println(f"files: {file}, walks: {all.len()}")
+	println(f"each began before it ended: {forward}")
+	println(f"a file's walks stand by where they began: {in_order}")
+	println(f"no number twice: {seen.len() == numbers}")
+	let mut apart = true
+	let mut inside = 0
+	for one in all {
+		for other in all {
+			if one.worker != other.worker || one.began >= other.began || other.began > one.ended {
+				continue
+			}
+			// `other` began while `one` was made, by the same worker: only
+			// the question which types a function is used with is asked in
+			// the middle of a walk, and it is answered before that goes on.
+			if other.made_for == "instantiations" && other.ended < one.ended {
+				inside += 1
+			} else {
+				apart = false
+			}
+		}
+	}
+	println(f"no worker made two at once: {apart}, asked inside another: {inside}")
+}
+
+fn checked(tmp: String, nikaia: String, entry: String) -> String throws {
+	return process::command(nikaia, ["check", "--walk", entry]).dir(tmp).run().stdout
+}
+
+fn package(scratch: fs::Root, name: String) throws {
+	fs::create_dir(name, scratch)
+	fs::create_dir(f"{name}/src", scratch)
+	fs::write(
+		f"{name}/nikaia.toml",
+		scratch,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n",
+	)
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	package(scratch, "four")
+	fs::write(
+		"four/src/main.nika",
+		scratch,
+		"fn main() throws {\n\tprintln(one(1) + two(2) + three(3))\n}\n",
+	)
+	for name in ["one", "two", "three"] {
+		fs::write(
+			f"four/src/{name}.nika",
+			scratch,
+			f"fn {name}(n: i64) -> i64 {{\n\tlet m = n * 2\n\treturn m + n\n}}\n",
+		)
+	}
+	let first = checked(tmp, nikaia, "four/src/main.nika")
+	numbered(walks_of(first))
+	let second = checked(tmp, nikaia, "four/src/main.nika")
+	println(f"the same but for the numbers: {without_numbers(first) == without_numbers(second)}")
+
+	// One file asks the others which types its function is used with.
+	package(scratch, "shape")
+	fs::write(
+		"shape/src/main.nika",
+		scratch,
+		"struct Point {\n\tx: i64,\n}\n\nfn main() throws {\n\tdescribe(Point { x: 1 })\n\tother()\n}\n",
+	)
+	fs::write("shape/src/other.nika", scratch, "fn other() throws {\n\tprintln(\"o\")\n}\n")
+	fs::write(
+		"shape/src/shape.nika",
+		scratch,
+		"fn describe[T: Struct](value: T) throws {\n\tfor field in T::fields {\n\t\tprintln(f\"{field.name} = {field.of(value)}\")\n\t}\n}\n",
+	)
+	numbered(walks_of(checked(tmp, nikaia, "shape/src/main.nika")))
+}

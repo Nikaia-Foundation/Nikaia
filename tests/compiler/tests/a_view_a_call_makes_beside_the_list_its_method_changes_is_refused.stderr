@@ -1,0 +1,100 @@
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:28:2
+    |
+ 28 | 	w[0].push_str(w[1].trim())
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:29:2
+    |
+ 29 | 	w[0].push_str(w[1].trim().trim_start())
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:30:2
+    |
+ 30 | 	w[0].push_str(cut(w[1].trim()))
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:31:2
+    |
+ 31 | 	w[0].push_str(w[1].strip_suffix("b") ?? "")
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:32:2
+    |
+ 32 | 	w[0].push_str(w.get(1) ?? "")
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:36:2
+    |
+ 36 | 	w[0].push_str(if n == 0 { w[1].trim() } else { "x" })
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:37:2
+    |
+ 37 | 	w[0].push_str(match n {
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy of what it reads, with `.clone()`.
+error[NK2305]: `r` is read here, but `take_in` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:44:2
+    |
+ 44 | 	r.take_in(r.t[0].trim())
+    |  ^ `take_in` changes `r` and is handed a view into it
+    |
+    = note: `take_in` changes `r`, which it is called on, for the whole call, so no argument it borrows reads `r`.
+    = help: Hand `take_in` a copy of what it reads, with `.clone()`.
+error[NK2305]: `r` is read here, but `take_in` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:45:2
+    |
+ 45 | 	r.take_in(r.m.get(1) ?? "")
+    |  ^ `take_in` changes `r` and is handed a view into it
+    |
+    = note: `take_in` changes `r`, which it is called on, for the whole call, so no argument it borrows reads `r`.
+    = help: Hand `take_in` a copy of what it reads, with `.clone()`.
+error[NK2305]: `r` is read here, but `take_in` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:46:2
+    |
+ 46 | 	r.take_in(r.head())
+    |  ^ `take_in` changes `r` and is handed a view into it
+    |
+    = note: `take_in` changes `r`, which it is called on, for the whole call, so no argument it borrows reads `r`.
+    = help: Hand `take_in` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is changed here, but `e` may point into its data and is used later.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:51:2
+    |
+ 50 | 	let e = if n == 0 { w[1].trim() } else { "x" }
+    |      - `e` is a view into `w`
+ 51 | 	w[0].push_str("y")
+    |  ^ `w` changes here
+ 52 | 	println(e)
+    |          - `e` is used here, after the change
+    |
+    = help: Use `e` before this change, or take a copy of it with `e.clone()` before the change.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_view_a_call_makes_beside_the_list_its_method_changes_is_refused.nika:54:2
+    |
+ 54 | 	w[0].push_str(f)
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `push_str` a copy: `f.clone()`.
+12 changes to data a view still to be used may point into

@@ -1,0 +1,65 @@
+// Known defect: A lambda handed to a method that reads the list the method changes is refused (#4922)
+// The method lends the list `mut` while it runs the lambda, so what the lambda
+// reads of it, by name or through a view, is NK2305 (ADR-views-v5 D11) and not
+// rustc's NK1343.
+use std::collections
+
+struct S {
+	a: Vec[i64],
+	n: i64,
+}
+
+impl S {
+	fn has(self, x: i64) -> bool {
+		return x == self.n
+	}
+
+	fn thin(mut self) {
+		self.a.retain fn(x) { x != self.a[0] }
+		self.a.retain fn(x) { self.has(x) }
+	}
+}
+
+fn bump(f: fn(i64) -> i64, mut v: Vec[Vec[i64]], g: fn(i64) -> i64) {
+	v.push([f(1), g(1)])
+}
+
+fn listed(mut w: Vec[i64], k: ref Vec[i64]) {
+	w.retain fn(x) { x != w[0] }
+	w.retain fn(x) { x != w.len() }
+	w.retain fn(x) { f"{x}" != f"{w[0]}" }
+	w.retain fn(x) { k.iter().any(fn(y) { y == w[0] && x == y }) }
+	w.sort_by_key fn(x) { x + w[0] }
+	w.retain fn(x) {
+		let k = w[0]
+		let w = 1
+		x != w + k
+	}
+}
+
+fn nested(mut w: Vec[Vec[i64]]) {
+	w[0].retain fn(x) { x != w[1][0] }
+	let v = w[1]
+	w.retain fn(x) { x.len() != v.len() }
+	bump(fn(x) { x + w.len() }, w, fn(x) { x })
+	let e = w[0]
+	bump(fn(x) { x }, w, fn(x) { x + e.len() })
+}
+
+fn mapped(mut m: collections::HashMap[i64, i64]) {
+	m.retain fn(_, v) { v != m.len() }
+	m.entry(3).or_insert_with fn() { m.len() }
+	m.entry(3).and_modify(fn(mut v) { v += 1 }).or_insert_with fn() { m.len() }
+}
+
+fn main() throws {
+	let mut w: Vec[i64] = [1, 2]
+	listed(w, [1])
+	let mut n: Vec[Vec[i64]] = [[1], [2]]
+	nested(n)
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	mapped(m)
+	let mut s = S { a: [1, 2], n: 1 }
+	s.thin()
+	println(f"{w.len()} {n.len()} {m.len()} {s.a.len()}")
+}
