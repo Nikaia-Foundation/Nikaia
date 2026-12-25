@@ -811,7 +811,7 @@
     "dsl-generic": {
       "comment": "An unknown target's body is foreign syntax and gets no Nikaia colouring at all — only the `:name` deferred parameters, which the compiler reads off the text whatever the grammar is.",
       "name": "meta.embedded.block.nika",
-      "begin": "\\b(dsl)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(dsl)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*){0,2})\\s*(\\{)",
       "beginCaptures": {
         "1": { "name": "keyword.control.dsl.nika" },
         "2": { "name": "entity.name.type.dsl-target.nika" },

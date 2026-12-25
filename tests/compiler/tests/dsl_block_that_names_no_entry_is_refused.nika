@@ -1,0 +1,12 @@
+// #518, ADR-database-v2 D21: a block that names a rule which is no entry is
+// refused as the call `Two::Digits("1")` is.
+grammar Two {
+	main entry rule plus -> i64 = a:Digits "+" b:Digits -> { a + b }
+	entry rule one -> i64 = a:Digits -> { a }
+	rule Digits -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn main() throws {
+	let x = dsl Two::Digits { 1 } eod
+	println(f"{x}")
+}

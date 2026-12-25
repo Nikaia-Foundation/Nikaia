@@ -506,11 +506,31 @@ next section shows how an action reports such a case as a parse error instead.
 ### Left recursion
 
 Many grammar books write the sum as `expr = expr "+" term | term`, a rule that
-begins with itself. The specification does not describe what such a rule means
-yet, so this chapter, and the calculator, write a head and a list of tails
-instead. That form is specified, and its action states the order of evaluation
-in plain code. Left recursion through a rule that takes values is listed as not
-decided in [ADR-grammar-syntax-v1](../docs/specification/adr/adr-grammar-syntax-v1.md).
+begins with itself. That works too, and it groups to the left:
+
+```nika
+grammar Minus {
+    entry rule expr -> i64 =
+        a:expr "-" b:NUM -> { a - b }
+        | n:NUM -> { n }
+    rule NUM -> i64 = n:dec[i64](digit+) -> { n }
+}
+
+fn main() throws {
+    println(f"{Minus::expr("10 - 3 - 2")}")
+}
+```
+
+```text
+5
+```
+
+The alternatives that do not begin with the rule start the value, so there has
+to be one; those that do are then tried again and again on what follows. Only a
+rule that names itself may do this: where `a` begins with `b` and `b` with `a`,
+the grammar is refused. Left recursion through a rule that takes values is
+listed as not decided in
+[ADR-grammar-syntax-v1](../docs/specification/adr/adr-grammar-syntax-v1.md).
 
 **Specification:** [Part II, §10.6 Advanced parser features](../docs/specification/20-nikaia-advance.md#106-advanced-parser-features),
 [§10.8](../docs/specification/20-nikaia-advance.md#108-the-grammars-vocabulary)

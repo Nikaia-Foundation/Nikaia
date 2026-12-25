@@ -396,15 +396,25 @@ fn bt_call_expr[H: BtHost](
 		// #178), or a variant with a payload, which is written the same way.
 		// Anything else called is code, which the folder does not run.
 		Expr::Path(path, _) => {
-			if config.len() > 0 || path.len() != 2 {
+			// A package's grammar has the package in front (Part I 9.2).
+			let theirs = path.len() == 3
+			if config.len() > 0 || (path.len() != 2 && !theirs) {
 				throw bt_not_folded("a call")
 			}
-			let parser = units[state.unit].text(path[0])
-			let rule = units[state.unit].text(path[1])
+			let here = units[state.unit]
+			let mut package: String = here.package?.clone() ?? ""
+			let mut parser = here.text(path[0])
+			let rule = here.text(path[path.len() - 1])
+			if theirs {
+				parser = here.text(path[1])
+				let called = here.unaliased(f"{here.text(path[0])}::{parser}")
+				let at = called.find("::") ?? throw bt_not_folded("a call")
+				package = called.before(at.start).clone()
+			}
 			// An `enum` this program declares wins, because a grammar and an
 			// `enum` under one name is a name declared twice and `NK1148`'s to
 			// refuse, not this walk's.
-			if bt_variant_of(units, state.unit, parser, rule) {
+			if !theirs && bt_variant_of(units, state.unit, parser, rule) {
 				let mut payload: Vec[BuildValue] = []
 				for arg in args {
 					payload.push(bt_expr(arg, host, units, state))
@@ -420,7 +430,7 @@ fn bt_call_expr[H: BtHost](
 					throw BtRefusal::Unevaluable
 				},
 			}
-			let (at, result) = bt_rule_of(units, state.unit, parser, rule)
+			let (at, result) = bt_rule_of(units, state.unit, package, parser, rule)
 				?? throw bt_not_folded(f"{parser}::{rule}(…)")
 			let ran = host.run_grammar(at, parser, rule, result, input)
 			if !ran.found {
@@ -431,7 +441,11 @@ fn bt_call_expr[H: BtHost](
 				let why = ran.wall?.clone() ?? throw BtRefusal::Unevaluable
 				throw BtRefusal::GrammarWall { owner: parser, rule: rule, why: why }
 			}
-			value ?? BuildValue::Bool(false)
+			let came = value ?? BuildValue::Bool(false)
+			if !theirs {
+				return came
+			}
+			bt_named_with(came, package, bt_declared_in(units, package))
 		},
 		Expr::Variable(symbol, _) => {
 			let name = units[state.unit].text(symbol)
@@ -713,19 +727,89 @@ fn bt_declares_variant(file: ref ParsedView, ty: String, variant: String) -> boo
 }
 
 /// **The file a grammar was declared in, and what its entry rule hands back**:
-/// the first file in reach whose grammar `which` has an entry rule `rule`
-/// with a result type.
+/// the first file of `package` (`""` for the program's own) in reach whose
+/// grammar `which` has an entry rule `rule` with a result type.
 fn bt_rule_of(
 	units: ref Vec[ParsedView],
 	unit: i64,
+	package: String,
 	which: String,
 	rule: String,
 ) -> (i64, Ty)? {
 	for at in bt_reach(units, unit) {
+		let from: String = units[at].package?.clone() ?? ""
+		if from != package {
+			continue
+		}
 		let result = bt_entry_result(units[at], which, rule) ?? continue
 		return (at, result)
 	}
 	return null
+}
+
+/// The names the files of `package` declare.
+fn bt_declared_in(units: ref Vec[ParsedView], package: String) -> collections::BTreeSet[String] {
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in units {
+		let from: String = file.package?.clone() ?? ""
+		if from != package {
+			continue
+		}
+		for (name, _) in declared_at(file.words, file.items) {
+			declared.insert(name.clone())
+		}
+	}
+	return declared
+}
+
+/// **A value of a package's grammar as another package names it**: a type the
+/// package declares, `Tag` in its own files, is `package::Tag` here
+/// (Part I 9.2).
+fn bt_named_with(
+	value: ref BuildValue,
+	package: String,
+	declared: ref collections::BTreeSet[String],
+) -> BuildValue sync {
+	return match value {
+		BuildValue::List(items) => BuildValue::List(bt_all_named_with(items, package, declared)),
+		BuildValue::Tuple(items) => BuildValue::Tuple(bt_all_named_with(items, package, declared)),
+		BuildValue::Variant { ty, variant, payload } => BuildValue::Variant {
+			ty: bt_name_with(ty, package, declared),
+			variant: variant.clone(),
+			payload: bt_all_named_with(payload, package, declared),
+		},
+		BuildValue::Struct { name, fields } => {
+			let mut held: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
+			for (field, inner) in fields {
+				held.insert(field.clone(), bt_named_with(inner, package, declared))
+			}
+			BuildValue::Struct { name: bt_name_with(name, package, declared), fields: held }
+		},
+		BuildValue::Constant { constructor, parts } => BuildValue::Constant {
+			constructor: constructor.clone(),
+			parts: bt_all_named_with(parts, package, declared),
+		},
+		else => value.clone(),
+	}
+}
+
+fn bt_name_with(
+	name: String,
+	package: String,
+	declared: ref collections::BTreeSet[String],
+) -> String {
+	if declared.contains(name) {
+		return f"{package}::{name}"
+	}
+	return name.clone()
+}
+
+fn bt_all_named_with(
+	values: ref Vec[BuildValue],
+	package: String,
+	declared: ref collections::BTreeSet[String],
+) -> Vec[BuildValue] sync {
+	return values.iter().map(fn(value) { bt_named_with(value, package, declared) }).collect()
 }
 
 /// What the entry rule `rule` of the grammar `which` in file `file` hands

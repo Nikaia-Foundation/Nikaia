@@ -1,0 +1,9 @@
+error[NK1355]: `..u` is a second spread before the `;`: a call takes one there.
+  --> tests/call_spread_two_in_one_zone.nika:9:15
+   |
+ 9 |     show(..t, ..u)
+   |               ^^^
+   |
+   = note: A tuple's values are passed at the place of its spread (Part I 5.1).
+   = help: Write the values of one of the two out, `t.0, t.1`.
+1 type error
