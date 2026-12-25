@@ -3555,7 +3555,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -3831,7 +3831,7 @@ pub mod emit_reach {
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_flowing, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
+    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
 }
 pub mod emit_state {
     #[allow(unused_imports)]
@@ -3963,7 +3963,7 @@ pub mod manifest {
 }
 pub mod maps {
     #[allow(unused_imports)]
-    pub use super::{MpHeld, MpShape, MpFnMaps, mp_analyse};
+    pub use super::{MpHeld, MpShape, MpFnMaps, mp_joins, mp_analyse};
 }
 pub mod migrate_print_throws {
     #[allow(unused_imports)]
@@ -4003,7 +4003,7 @@ pub mod package_graph {
 }
 pub mod package_plan {
     #[allow(unused_imports)]
-    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_plan, bounds_package_handed, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
+    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_publishes_height, bounds_package_heights, bounds_package_plan, bounds_package_handed, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4250,7 +4250,7 @@ pub mod trust {
 }
 pub mod ty {
     #[allow(unused_imports)]
-    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, MethodIndex, method_index};
+    pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, after_last_path, MethodIndex, method_index};
 }
 pub mod type_rules {
     #[allow(unused_imports)]
@@ -4361,4 +4361,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "588bc8383393ee2177434ff62917edd3611187dab9ab1cd5c4c5c06547af8d4b";
+pub const LOWERED_DIGEST: &str = "7c88f439672cfb28bbd2ce830481c1d3c6b093a86a8269fb6f0e54dea455569c";

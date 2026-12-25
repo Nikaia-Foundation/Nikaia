@@ -1,0 +1,9 @@
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+  --> tests/a_lists_first_kept_as_a_string_of_its_own_is_refused_with_the_copy_to_write.nika:7:2
+   |
+ 7 | 	let f: String? = ys.first()
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+   = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+1 type error

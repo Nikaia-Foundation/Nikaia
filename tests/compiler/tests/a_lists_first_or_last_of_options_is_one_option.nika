@@ -1,0 +1,23 @@
+// Known defect: A list's `first()` or `last()` of a `Vec[T?]` is a `T??` (#4563)
+// A list's end is read as its `get` is (#1731): over a `Vec[T?]` it is one
+// `T?` (Part I 2.3, ADR-278: there is no `T??`), copied out where a `T?` of
+// its own is wanted and the element copies (ADR-collections-v4 D26), and lent
+// as it is to a nullable view.
+fn shown(s: String?) -> String {
+	return s ?? "-"
+}
+
+fn main() throws {
+	let xs: Vec[String?] = ["a", null]
+	let first = xs.first()
+	println(first ?? "-")
+	println(xs.last() ?? "none")
+	let ns: Vec[i64?] = [null, 7]
+	let n: i64? = ns.last()
+	println(n ?? 0)
+	println(ns.first() ?? -1)
+	let ys: Vec[String] = [f"{1}", f"{2}"]
+	println(shown(ys.last()))
+	let kept: String? = ys.first()?.clone()
+	println(kept ?? "-")
+}

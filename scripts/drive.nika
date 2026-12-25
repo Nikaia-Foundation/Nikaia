@@ -3315,6 +3315,10 @@ fn drive_repin(dir: String) -> bool throws {
 		return false
 	}
 	let parent = drive_parent(bin)
+	if !process::is_operand(parent) || !process::is_operand(bin) {
+		drive_pin_log(dir, f"PIN repin red: {bin} is no relative path, kept {old}")
+		return false
+	}
 	let fresh_dir = parent + "/new"
 	let fresh = fresh_dir.clone() + "/nikaia"
 	process::command("mkdir", ["-p", fresh_dir.clone()]).run()

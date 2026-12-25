@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1819 (Draft)
+**Version:** 0.0.1822 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -1860,8 +1860,9 @@ afterwards, the refusal names the copy to write. Across a package, `with` names
 A field the type does not have is `NK1107` and a private one `NK1110`, both the
 literal's own refusals. A field named twice is `NK1172`, here and in a plain
 literal. A `with` that names none is `NK1174`. `NK1173` refuses the operand: an
-`enum`, a **view** (there is nothing to move out of one), a type with no
-fields, or a value whose type the compiler did not work out.
+`enum`, a **view** of a type that does not copy (there is nothing to move out of
+one; a type that copies is copied out), a type with no fields, or a value whose
+type the compiler did not work out.
 
 **Usage Example**
 Another package reaches `User` through its constructor.
@@ -2143,7 +2144,8 @@ in number literals are one number without a type, decided as a `let`'s is
 not fit an `i32`. An item a walk of the list hands a lambda is that number too, and a use of it inside the lambda is a use of the list's number: `xs.iter().filter(fn(v) { byte(v) })` makes `xs` a `Vec[u8]`. `[]` is the empty
 list and **takes its element type from the first use that says one**:
 `let xs: Vec[i64] = []`, or a `push`. Where nothing ever says the type, `[]` is
-refused with `NK1153`, asking for the type. A `[` at the **start of a line**
+refused with `NK1153`, asking for the type, and so are `Vec()` and
+`Shared([])`. A `[` at the **start of a line**
 begins a literal and never an index of the line above it, so an index is always
 written where its subject is. The list *type* is written `Vec[T]`; there is no
 second spelling `[User]`.

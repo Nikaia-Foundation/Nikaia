@@ -716,6 +716,371 @@ fn check_function_kept_names(
 	return out
 }
 
+/// **Where a body puts its names** (#5120, ADR-views-v5 D5): what it returns,
+/// what goes into a container, a struct literal, a typed `let` or an assigned
+/// place, and the arguments a callee keeps or hands back. Syntactic, as
+/// `check_function_kept_names` is, because it is asked at the `let`, before
+/// the uses have been walked. `result` is what the body hands back.
+fn check_function_homes(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	result: ref Ty?,
+) sync {
+	state.flow.homes = collections::BTreeMap()
+	state.flow.home_types = collections::BTreeMap()
+	// Only a value that copies is asked for its homes.
+	if state.copies_in_the_package.is_empty() {
+		return
+	}
+	let words = world.here.words
+	let stays = check_function_copies_that_stay(state, world, body, result)
+	let mut leaving: Vec[(ref Expr, CheckHome)] = []
+	let mut renamed: Vec[(String, String)] = []
+	check_function_homes_in(state, world, body, result, leaving, renamed)
+	if result != null {
+		check_function_home_tail(body, CheckHome::Typed(result?.clone() ?? Ty::Unknown), leaving)
+	}
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Return(value, _) => {
+				if value != null && result != null {
+					leaving.push((
+						value ?? continue,
+						CheckHome::Typed(result?.clone() ?? Ty::Unknown),
+					))
+				}
+			},
+			Expr::StructLit { name, fields, .. } => {
+				for field in fields {
+					let home = CheckHome::Field(
+						words.resolve(name).clone(),
+						words.resolve(field.name).clone(),
+					)
+					match field.value {
+						null => check_function_home_of(
+							state,
+							words.resolve(field.name).clone(),
+							home,
+						),
+						given => leaving.push((given, home)),
+					}
+				}
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let path = check_function_home_path(world, receiver) ?? continue
+				let called = words.resolve(method)
+				let puts = puts_its_argument(called)
+				let mut at = 0
+				for arg in args {
+					if !puts && check_function_copy_stays(world, stays, arg, [receiver]) {
+						at += 1
+						continue
+					}
+					let home = if puts { CheckHome::Place(path.clone()) } else {
+						CheckHome::Argument(path.clone(), called.clone(), at)
+					}
+					leaving.push((arg, home))
+					at += 1
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(callee, _) => words.resolve(callee),
+					else => continue,
+				}
+				let keepers = check_function_changed_args(world, callee, args)
+				let mut at = 0
+				for arg in args {
+					let wanted = check_function_held_param(world, callee, at)
+					at += 1
+					if check_function_copy_stays(world, stays, arg, keepers) {
+						continue
+					}
+					leaving.push((arg, CheckHome::Typed(wanted ?? continue)))
+				}
+			},
+			else => {},
+		}
+	}
+	while leaving.len() > 0 {
+		let (value, home) = leaving.pop() ?? break
+		match value {
+			Expr::Variable(name, _) => check_function_home_of(
+				state,
+				words.resolve(name).clone(),
+				home,
+			),
+			Expr::ListLit { items, .. } => {
+				for item in items {
+					leaving.push((item, home.clone()))
+				}
+			},
+			Expr::Tuple(parts, _) => {
+				for part in parts {
+					leaving.push((part, home.clone()))
+				}
+			},
+			Expr::Coalesce { value, fallback, .. } => {
+				leaving.push((value, home.clone()))
+				leaving.push((fallback, home))
+			},
+			// A choice comes to the last value of each of its arms.
+			Expr::If { then_branch, else_branch, .. } => {
+				check_function_home_tail(then_branch, home, leaving)
+				match else_branch {
+					null => {},
+					other => check_function_home_tail(other, home, leaving),
+				}
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					let comes_to = arm.body
+					leaving.push((comes_to, home.clone()))
+				}
+			},
+			Expr::Block(block, _) => check_function_home_tail(block, home, leaving),
+			else => {},
+		}
+	}
+	// **A second name for the view** (ADR-387 D2): what `two` of `let two =
+	// one` goes into, `one` does. Read from the last, so a chain is followed.
+	while renamed.len() > 0 {
+		let (to, from) = renamed.pop() ?? break
+		for home in state.flow.homes.get(to)?.clone() ?? [] {
+			check_function_home_of(state, from.clone(), home)
+		}
+	}
+}
+
+/// **The names whose copy may outlive all that a call can keep it in**
+/// (#5120): those a body binds at its own level, where it neither hands a
+/// value back that could hold a view nor has a `mut` parameter to put one
+/// into. Each with its place among the statements, and whether it is a list.
+fn check_function_copies_that_stay(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	result: ref Ty?,
+) -> collections::BTreeMap[String, (i64, bool)] sync {
+	let mut out: collections::BTreeMap[String, (i64, bool)] = collections::BTreeMap()
+	if result != null && !a_copy_by_value(result ?? Ty::Unknown) {
+		return out
+	}
+	if state.scope.iter().any(fn(frame) { frame.iter().any(fn(local) { local.changing }) }) {
+		return out
+	}
+	let mut at = 0
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, ty, value, .. } => {
+				let listed = check_function_binds_a_list(world, ty, value)
+				for name in names {
+					out.insert(world.words.resolve(name).clone(), (at, listed))
+				}
+			},
+			else => {},
+		}
+		at += 1
+	}
+	return out
+}
+
+/// Whether a `let` binds a `Vec`: by its type, its literal, or the result of
+/// the function it calls.
+fn check_function_binds_a_list(
+	world: ref CheckWorld,
+	written: ref Type?,
+	value: ref Expr,
+) -> bool sync {
+	if written != null {
+		let ty = written_ty(world.words, world.here.aliases, written ?? return false)
+		return check_function_is_a_list(ty)
+	}
+	return match value {
+		Expr::ListLit { .. } => true,
+		Expr::Call { func, .. } => {
+			let callee = match func {
+				Expr::Variable(name, _) => world.words.resolve(name),
+				else => return false,
+			}
+			let contract = world.own.functions.get(callee) ?? return false
+			let signature = contract.signature ?? return false
+			check_function_is_a_list(signature.result ?? return false)
+		},
+		else => false,
+	}
+}
+
+fn check_function_is_a_list(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => name == "Vec",
+		else => false,
+	}
+}
+
+/// The arguments a function may change, and so may keep another one in.
+fn check_function_changed_args(
+	world: ref CheckWorld,
+	key: String,
+	args: ref Vec[Expr],
+) -> Vec[ref Expr] sync {
+	let mut out: Vec[ref Expr] = []
+	let contract = world.own.functions.get(key) ?? return out
+	let signature = contract.signature ?? return out
+	let mut at = 0
+	for (name, _) in signature.params {
+		if at < args.len() && signature.mutable.contains(name) {
+			out.push(args[at])
+		}
+		at += 1
+	}
+	return out
+}
+
+/// **Whether the copy a name holds is enough for a call that keeps it**: it is
+/// among `stays`, and each keeper is a list by its own name, or bound after
+/// it. A keeper bound before is dropped after the copy is, which only the
+/// view the place gives outlives.
+fn check_function_copy_stays(
+	world: ref CheckWorld,
+	stays: ref collections::BTreeMap[String, (i64, bool)],
+	value: ref Expr,
+	keepers: ref Vec[ref Expr],
+) -> bool sync {
+	let (bound, _) = match value {
+		Expr::Variable(name, _) => stays.get(world.words.resolve(name)) ?? return false,
+		else => return false,
+	}
+	for keeper in keepers {
+		let path = check_function_home_path(world, keeper) ?? continue
+		let root = path.split(".").next() ?? continue
+		let (at, listed) = stays.get(root) ?? continue
+		// An element of a list has a drop of its own, so only a name counts.
+		let whole = match keeper {
+			Expr::Variable(_, _) => true,
+			else => false,
+		}
+		if at < bound && !(listed && whole) {
+			return false
+		}
+	}
+	return true
+}
+
+/// The value a block comes to goes where the block does.
+fn check_function_home_tail(
+	block: ref Block,
+	home: ref CheckHome,
+	mut leaving: Vec[(ref Expr, CheckHome)],
+) {
+	if block.stmts.len() > 0 {
+		match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => leaving.push((value, home.clone())),
+			else => {},
+		}
+	}
+}
+
+fn check_function_home_of(mut state: CheckState, name: String, home: CheckHome) sync {
+	state.flow.homes.entry(name).or_insert([]).push(home)
+}
+
+/// The homes a block's statements are, and those of the blocks inside it.
+fn check_function_homes_in(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	result: ref Ty?,
+	mut out: Vec[(ref Expr, CheckHome)],
+	mut renamed: Vec[(String, String)],
+) sync {
+	let words = world.here.words
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Return(value) => {
+				if value != null && result != null {
+					out.push((value ?? continue, CheckHome::Typed(result?.clone() ?? Ty::Unknown)))
+				}
+			},
+			Stmt::Assign { target, value, .. } => {
+				let path = check_function_home_path(world, target)
+				if path != null {
+					out.push((value, CheckHome::Place(path ?? continue)))
+				}
+			},
+			Stmt::Let { names, ty, value, .. } => {
+				if ty != null {
+					let written = written_ty(words, world.here.aliases, ty ?? continue)
+					if names.len() == 1 {
+						state.flow.home_types.insert(
+							words.resolve(names[0]).clone(),
+							written.clone(),
+						)
+					}
+					out.push((value, CheckHome::Typed(written)))
+				} else if names.len() == 1 {
+					match value {
+						Expr::Variable(from, _) => renamed.push((
+							words.resolve(names[0]).clone(),
+							words.resolve(from).clone(),
+						)),
+						Expr::StructLit { name, .. } => {
+							state.flow.home_types.insert(
+								words.resolve(names[0]).clone(),
+								check_core_method_named(words.resolve(name)),
+							)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			check_function_homes_in(state, world, inner, result, out, renamed)
+		}
+	}
+}
+
+/// The path of the place an expression changes, its indices and the calls on
+/// the way left out: `bag.items` for `bag.items[0]`.
+fn check_function_home_path(world: ref CheckWorld, place: ref Expr) -> String? {
+	return match place {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		Expr::Field { base, name, .. } => {
+			let held = check_function_home_path(world, base) ?? return null
+			f"{held}.{world.words.resolve(name)}"
+		},
+		Expr::Index { base, .. } => check_function_home_path(world, base),
+		Expr::MethodCall { receiver, .. } => check_function_home_path(world, receiver),
+		else => null,
+	}
+}
+
+/// The type of the parameter at `at`, not counting `self`, where the callee
+/// keeps it or its result is `from` it (D8, D23).
+fn check_function_held_param(world: ref CheckWorld, key: String, at: i64) -> Ty? {
+	let contract = world.own.functions.get(key) ?? return null
+	let signature = contract.signature ?? return null
+	let mut seen = 0
+	for (name, ty) in signature.params {
+		if name == "self" {
+			continue
+		}
+		if seen == at {
+			if contract.keeps.contains(name)
+				|| contract.borrows.contains(name)
+				|| written_from_of(world, key).contains(name) {
+				return ty.clone()
+			}
+			return null
+		}
+		seen += 1
+	}
+	return null
+}
+
 /// The positions of the parameters a function keeps (D23).
 fn check_function_kept_params(world: ref CheckWorld, key: String) -> Vec[i64] {
 	let contract = world.own.functions.get(key) ?? return []
@@ -1955,6 +2320,9 @@ fn check_function_fn[H: CheckHost](
 	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
 	state.flow.kept_names = check_function_kept_names(world, body)
+	let outer_homes = state.flow.homes.clone()
+	let outer_home_types = state.flow.home_types.clone()
+	check_function_homes(state, world, body, expected)
 	let outer_mixed = state.flow.mixed_text.clone()
 	state.flow.mixed_text = check_function_mixed_text(world.here, body, state.flow.grown_text)
 	let outer_lone = state.flow.lone_texts.clone()
@@ -1968,6 +2336,8 @@ fn check_function_fn[H: CheckHost](
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
+	state.flow.homes = outer_homes
+	state.flow.home_types = outer_home_types
 	state.flow.mixed_text = outer_mixed
 	let (tail_lent, tail_view) = check_function_handed_back(
 		state,

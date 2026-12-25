@@ -909,6 +909,18 @@ impl EmitState {
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
 		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		// **A seeded call written as an argument its callee joins with a
+		// parameter's maps** (#4929): filled from those.
+		if walk.unpinned && !walk.returned_names.is_empty() {
+			for value in emit_seeds_joined(
+				self.seeds,
+				world.words,
+				check_visit_stmt(node),
+				walk.returned_names,
+			) {
+				self.emit_stmt_open_calls(world, value, out)
+			}
+		}
 		match node {
 			Stmt::Let { names, ty, value, .. } => {
 				let one = names.len() == 1
@@ -1567,7 +1579,12 @@ impl EmitState {
 	) -> String {
 		if ty == null {
 			let found = self.facts.number_lets.get(at) ?? return ""
-			return f": {found}"
+			// A `Shared` over an empty list its walk typed (#3774) is written
+			// as a declared one is, by what counts it (ADR-281 D2).
+			let shared = found.strip_prefix("Shared<") ?? return f": {found}"
+			let crossings = host.crossings_are_possible()
+			let hull = self.written_name(world, crossings, walk.trusting, "Shared", count)
+			return f": {hull}<{shared}"
 		}
 		if kept || self.facts.text_bytes_typed_lets.contains(at) {
 			return ""
