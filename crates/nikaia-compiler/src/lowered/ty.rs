@@ -1179,6 +1179,7 @@ pub struct FnContract {
     pub ends_by_length: bool,
     pub pieces: bool,
     pub interns: bool,
+    pub height: Vec<String>,
     pub streams: bool,
     pub step_throws: Vec<String>,
     pub throws_sum: Vec<String>,
@@ -1193,7 +1194,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], rebuilds: vec![], lands: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], rebuilds: vec![], lands: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, height: vec![], streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1269,6 +1270,21 @@ pub fn a_seen_ty(inner: Ty) -> Ty { Ty::Named { name: nikaia_std::block::Text::f
 impl Ty {
     pub fn is_unknown(&self) -> bool { matches!(self, Ty::Unknown) }
     pub fn is_open(&self) -> bool { matches!(self, Ty::Unknown | Ty::OpenInteger) }
+    pub fn holds_unknown(&self) -> bool {
+        match self {
+            Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } => true,
+            Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); item.holds_unknown() },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.holds_unknown() },
+            Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); item.holds_unknown() },
+            Ty::Fn { params, result, .. } => { let result = nikaia_std::boxed::open(result); ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }) || nikaia_std::index::or(match result {
+                Some(__nikaia_it) => Some(__nikaia_it.holds_unknown()),
+                None => None,
+            }, || false) },
+            _ => false,
+        }
+    }
     pub fn is_never(&self) -> bool { matches!(self, Ty::Never) }
     pub fn is_open_integer(&self) -> bool { matches!(self, Ty::OpenInteger) }
     pub(crate) fn as_a_view(&self) -> Ty {
