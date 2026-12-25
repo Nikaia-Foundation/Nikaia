@@ -968,6 +968,9 @@ own driver run:
   lowering issues no lane had queued (a program the checker passes and rustc
   refuses, a false refusal, a missing refusal). Its
   `NK` block is NK1420 to NK1429. No version raise (`--no-bump`).
+* **Memory lane, `docs/briefs/memory-gaps/`** (owner, 2026-12-25): the issues
+  labelled `memory-gaps`: the defects of what a value keeps, lends, reuses and
+  frees, taken over with #5348. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
