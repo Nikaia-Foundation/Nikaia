@@ -1,0 +1,14 @@
+1. **Most cost:** tracing the cause. I built three instrumented binaries by patching `lowered/bounds_rules.rs` and `proofs.rs` and restoring them each time, and each cold `lower-std` probe took 4–5 minutes. That was needed to show that the issue's suspected cause (batch halving) costs nothing today: 0 of 5,208 rule walks were evicted.
+2. **Looked up:** how rule seeds reach a settle (`rules_here` → `proofs_rules_here` needs `t.at.file`), where `with_units` and `in_unit` live, and that `modules.rs` wraps the ledger pass in them while `sysroot.rs` does not. I also had to find which check pins a book's rows: `it::sysroot::the_committed_rust_is_what_this_compiler_lowers` checks book drift.
+3. **Checks run:** the cold probe 5 times, the instrumented probe 4 times, the lower-std cycle and its fixpoint, clippy, `--lib sysroot::`, the sysroot drift test (5 minutes), and pre-push. Pre-push skipped everything because nothing was staged. Wasted: the wall-time probes under load 3, which vary by about 20 %, and searching `gate.nika` and the CI workflows for a book check.
+4. **One change:** the brief could say "when a cost is in a settle or a seed, first check that `rules_here()` and `t.at.file` are set on that path". That would have saved about 30 turns.
+5. **What the issue lacked:**
+   - `wrong I7`: it blamed batch halving and new keys from it. Today there are no halvings; the real cause was that seeds were never read in lower-std.
+   - `broke I5`: the target is given only as wall seconds from a loaded machine, not as an Ir figure for `bounds::proven_for_lowering`, so "a fifth" cannot be checked reliably.
+   - The fix is only partial: logic is at 43.7 s against a target of about 7.7 s. The remaining ~40 s outside `rules_settle` is not traced. I added no `tests/compiler/tests/` test; the pin is the 20 committed seed rows plus the sysroot drift test.
+6. `Fact: Ledger and bounds proofs | a pass that asks questions per unit must run under proofs::with_units, else in_unit places nothing, rule seeds are neither read nor kept, and walk_key_asked is None.`
+   `Fact: Core | pre-push.nika checks only what is staged; run it after staging, or it skips every check.`
+7. `Fact: Ledger and bounds proofs | measure: NIKAIA_LOWER_TIMES=1 NIKAIA_LOWER_CACHE_SALT=<fresh> nikaia lower-std --sysroot <git archive copy>/crates, then grep 'ledger panics'.`
+   `Fact: Ledger and bounds proofs | 2026-12-19 at 46d4d5fdc: ledger panics 111.5 s logic / 56.4 s std (wall, load about 3), of which 77 s were rule walks (SvSimplex 73.7 s).`
+   `Fact: Ledger and bounds proofs | 2026-12-19 at b91ad113e: 43.7 s / 39.7 s, rule walks 4.3 s; the remaining ~40 s is untraced and the next step is callgrind on proven_for_lowering.`
+   `Fact: Ledger and bounds proofs | the book drift of the tools and runtime packages is checked by it::sysroot::the_committed_rust_is_what_this_compiler_lowers (about 5 minutes).`
