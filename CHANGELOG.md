@@ -25,6 +25,36 @@ has no heading here; `CLAUDE.md` draws the line.
 - Checking a loop that adds up `a.max(b)`, `a.min(b)` or a function's result takes seconds where it took half a minute. (#4576)
 - `io::stdout().whole fn { ... }` writes what its block prints as one piece, also where the block throws; a `std` method written in Nikaia takes a lambda that changes what it captures or throws. (#3837)
 
+## [0.0.1829] — 2026-12-25
+
+**a program names the place it stands at, build-time code reaches into other files and packages, and the home page follows Nik through the compiler**
+- A `comptime` may call a `sync` function that may `panic()`; a run that panics is refused with NK1244 in the words of the panic. A task that calls a function that may panic is checked against what runs beside it (NK2104) instead of warned about (NK2127).
+- `show[C]()` of a function that walks `T::fields` hands on its failure and waits for its pause; a failure in statement position was dropped before.
+- A `comptime` with a lower-case name no longer prints a naming warning of rustc.
+- A function that takes a `meta::Field`, or a walk over the shape of a type, can stand in another file of the package than the loop that calls it, and a walk can hand its type parameter on, `inner[T]()`.
+- Build-time code uses the types and traits of a dependency: a `name:` function or a `comptime` reads a text attribute declared in another package, walks a struct of a dependency, and calls a method of its trait.
+- `meta::here()` and `meta::package()`: a program names the place it stands at (file, line, column, function, module, package) and the name and version of its package. As the whole default of an option, `meta::here()` is the place of the call.
+- The default of an option or a field is checked against its type where it stands (NK1166, NK1116, NK1103). A nullable option takes a written default (`at: i64? = 4`).
+- A function, method or constructor with options, used as a value, takes the defaults of the options.
+- A copy that a call hands back as a view is the value where the value is wanted: `comptime D: time::Duration = same(3.seconds())` compiles.
+- `comptime Y = XS[7]` past the end of an array is NK1244 in the words the program would stop with; NK1165 is retired. `comptime(steps: -5)` and `comptime(ram: 0)` are refused with NK1102.
+- Website: the home page follows Nik through the compiler, from the source to the program.
+
+## [0.0.1828] — 2026-12-25
+
+**A call may spread a tuple, a `dsl` block names its entry, and a grammar action may return early**
+- A `dsl` block names the entry it runs, `dsl Json::value { .. } eod` or `dsl json::Json::value { .. } eod`. A grammar with several entries may mark one `main entry rule`, which a block that names none runs; without one the block is NK1242, and two `main` entries are NK1243. A block also runs a grammar of a package or of another file of the program. (#518)
+- `comptime X = lib::Num::n("4")` runs a `pub grammar` of a package while the program is built; it was NK1127. (#518)
+- `a ?? return made(k)` and a `match` arm that returns a call keep the call's text for the caller (was NK1343). (#518)
+- `[[0; 2]; 3]` is a `Vec[Array[i64, 2]]` or an `Array[Array[i64, 2], 3]` where one is asked for. A list literal is also the `Array[T, N]` asked for where a function ends in it, where it is assigned and where a method is handed it; one of the wrong length there is NK1157. (#643)
+- `return e` in a grammar's action ends the action with the rule's value, and the parse goes on. A value returned where a function or a rule declares no result is NK1104. An action may end in the bytes of a text where its rule returns `Bytes`, and in a view of the input where its rule returns `String?`. (#1040)
+- A call of a grammar's entry in a function that neither says `throws` nor handles the failure is NK2605; it reached rustc before. Direct left recursion in a grammar is specified: it groups to the left. (#1216)
+- A call may spread a tuple into its positional arguments: `f(..t)`, `f(x, ..t)`, `f(..t, y)`. A second spread before the `;`, or a spread of a value that is not a tuple, is NK1355. The struct spread after the `;` is not built yet. (#2636)
+- A list a C function hands back is followed when it is bound or assigned to another name, without a copy; a `return` or an assignment of such a list inside a branch is NK2509 instead of an internal compiler error. (#4489)
+- The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
+- Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
+
+
 ## [0.0.1827] — 2026-12-25
 
 **An arm of an assigned `if` hands its text over whole**

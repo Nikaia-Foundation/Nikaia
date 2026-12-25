@@ -1,0 +1,12 @@
+// `NK1242` (#518, ADR-database-v2 D21): the grammar has several entries, none
+// is marked `main`, and the block names none; the compiler picks none.
+grammar Two {
+	entry rule plus -> i64 = a:Digits "+" b:Digits -> { a + b }
+	entry rule one -> i64 = a:Digits -> { a }
+	rule Digits -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn main() throws {
+	let x = dsl Two { 1 } eod
+	println(f"{x}")
+}

@@ -39,16 +39,18 @@ fn main() throws {
 	println(f"rebuilt at once: {first(cache)} ({a})")
 	let b = async spoil(cache) catch { 0 }
 	println("the second task runs")
+	println(f"poisoned again: {b}")
 	let c = async first(cache) catch { -1 }
 	println("the third task runs")
-	println(f"a door during the delay panics: {c == -1} ({b})")
+	println(f"a door during the delay panics: {c == -1}")
 	time::sleep(150.millis())
 	println(f"rebuilt after the delay: {first(cache)}")
 	let d = async spoil(kept) catch { 0 }
 	println("the fourth task runs")
+	println(f"poisoned: {d}")
 	let e = async first(kept) catch { -1 }
 	println("the fifth task runs")
-	println(f"gave up: {e == -1} ({d})")
+	println(f"gave up: {e == -1}")
 	let f = async first(kept) catch { -1 }
 	println("the sixth task runs")
 	println(f"stays poisoned: {f == -1}")

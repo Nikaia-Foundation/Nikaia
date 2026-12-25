@@ -1,0 +1,10 @@
+error[NK2202]: `pick` is `sync`, but it calls `panic`, which can pause.
+  --> tests/a_sync_function_runs_a_pausing_code_parameter_named_panic.nika:5:9
+   |
+ 5 | 	return panic(n)
+   |         ^^^^^ this can pause
+   |
+   = note: A `sync` function promises that it never pauses and does no I/O.
+   = note: `panic` isn't declared `sync` in this program.
+   = help: Remove `sync` from `pick`, or move the call out of it.
+1 call a `sync` function may not make

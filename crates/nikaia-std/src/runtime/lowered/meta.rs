@@ -8,3 +8,37 @@ pub enum Access {
     SharedMut,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub file: text::Fixed,
+    pub line: i64,
+    pub column: i64,
+    pub function: text::Fixed,
+    pub module: text::Fixed,
+    pub package: text::Fixed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Package {
+    pub name: text::Fixed,
+    pub version: text::Fixed,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn text_part(text: &str) -> String {
+    let mut out: String = String::from("(s \"");
+    for c in text.chars() {
+        match c {
+            '\\' => { out.push_str("\\\\"); },
+            '"' => { out.push_str("\\\""); },
+            '\n' => { out.push_str("\\n"); },
+            '\r' => { out.push_str("\\r"); },
+            '\t' => { out.push_str("\\t"); },
+            _ => { out.push(c); },
+        }
+    }
+    out.push_str("\")");
+    out
+}
+

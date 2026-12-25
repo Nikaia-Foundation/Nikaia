@@ -1,0 +1,14 @@
+# The mountains on the home page (#5098): joins what `nikaia check --tree` and
+# `nikaia check --walk` say about a program into the data that
+# `website/assets/nik/land.js` reads. A project because it takes in the
+# package `json`.
+[package]
+name = "nik_route"
+version = "0.1.0"
+
+[dependencies]
+json = { path = "../../packages/json" }
+
+# The files it reads and writes are the ones named on its command line.
+[allow]
+untrusted-paths-read = ["args"]
