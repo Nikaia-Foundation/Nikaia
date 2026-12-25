@@ -994,7 +994,7 @@ impl CheckState {
         let mut same: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for leaf in nikaia_std::index::or(number_branches_of_value(value), || vec![].into()) {
             let node = self.walk_node(world, leaf);
-            let number = nikaia_std::index::or_maybe(*nikaia_std::index::get(&self.flow.open_walks, &node), || (*nikaia_std::index::get(&self.flow.open_slice_walks, &node)).copied());
+            let number = nikaia_std::index::or_maybe((*nikaia_std::index::get(&self.flow.open_walks, &node)).copied(), || (*nikaia_std::index::get(&self.flow.open_slice_walks, &node)).copied());
             let mut parts = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.open_pair_walks, &node) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
