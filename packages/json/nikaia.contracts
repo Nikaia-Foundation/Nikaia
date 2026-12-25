@@ -127,6 +127,7 @@ throws = ["Error"]
 panics = true
 touches = []
 views = ["text: borrowed"]
+height = ["512"]
 signature = "(text: String) -> Value"
 
 [fn."peek"]

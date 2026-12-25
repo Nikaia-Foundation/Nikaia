@@ -1,0 +1,98 @@
+// #4806: a `get`, a `first` or a `last` hands out a view of what the list or
+// the map keeps. A `match` written on the read itself, with an arm for `null`,
+// binds a number inside a variant or a struct as the number, as one on a name
+// bound to the read does.
+use std::collections
+
+enum What {
+	Bound(i64),
+	Named(String),
+}
+
+enum Plain {
+	Bound(i64),
+	Off,
+}
+
+struct Rec {
+	n: i64,
+	on: bool,
+	s: String,
+}
+
+fn next(id: i64) -> i64 {
+	return id + 1
+}
+
+fn of_map(m: ref collections::BTreeMap[i64, What], k: i64) -> i64 {
+	return match m.get(k) {
+		null => -1,
+		What::Bound(id) if id == 7 => 70,
+		What::Bound(id) => next(id),
+		What::Named(name) => name.bytes.len(),
+	}
+}
+
+fn of_hash(m: ref collections::HashMap[String, What], k: String) -> i64 {
+	return match m.get(k) {
+		null => -1,
+		What::Bound(id) => next(id),
+		else => 0,
+	}
+}
+
+fn of_list(v: ref Vec[What], at: i64) -> i64 {
+	return match v.get(at) {
+		null => -1,
+		What::Bound(id) => next(id),
+		else => 0,
+	}
+}
+
+fn of_ends(v: ref Vec[What]) -> i64 {
+	let first = match v.first() {
+		null => -1,
+		What::Bound(id) => next(id),
+		else => 0,
+	}
+	return match v.last() {
+		null => -1,
+		What::Bound(id) => first * 100 + next(id),
+		else => 0,
+	}
+}
+
+fn of_plain(v: ref Vec[Plain]) -> i64 {
+	let got = match v.get(0) {
+		null => -1,
+		Plain::Bound(id) => next(id),
+		Plain::Off => 0,
+	}
+	return match v.first() {
+		null => -1,
+		Plain::Bound(id) => got * 100 + next(id),
+		Plain::Off => 0,
+	}
+}
+
+fn of_struct(v: ref Vec[Rec]) -> i64 {
+	return match v.get(0) {
+		null => -1,
+		Rec { n, on, s } => if on { next(n) + s.bytes.len() } else { n },
+	}
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[i64, What] = collections::BTreeMap()
+	m.insert(1, What::Bound(7))
+	m.insert(2, What::Bound(8))
+	m.insert(3, What::Named("abc"))
+	println(f"{of_map(m, 1)} {of_map(m, 2)} {of_map(m, 3)} {of_map(m, 4)}")
+	let mut h: collections::HashMap[String, What] = collections::HashMap()
+	h.insert("a", What::Bound(1))
+	println(f"{of_hash(h, "a")} {of_hash(h, "b")}")
+	let v = [What::Bound(3), What::Named("x"), What::Bound(4)]
+	println(f"{of_list(v, 0)} {of_list(v, 1)} {of_list(v, 9)} {of_ends(v)}")
+	println(f"{of_plain([Plain::Bound(5), Plain::Off])}")
+	println(f"{of_struct([Rec { n: 6, on: true, s: "yz" }])}")
+}

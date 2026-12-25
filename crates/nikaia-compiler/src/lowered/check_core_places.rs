@@ -555,7 +555,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return true };
         state.facts.nullable_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())), wrap);
-        if views_into_nullable_text(&found, &want) {
+        if check_core_places_a_view_into_an_option(&state, world, &found, &want) {
             state.flow.field_either = either_field(&world.here, name, field) || a_mixed_field_of_the_ledger(world, name, field);
             state.expect_kept_asked(world, &found, &want, value, &keeper, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
         }
@@ -564,6 +564,16 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     state.flow.field_either = either_field(&world.here, name, field) || a_mixed_field_of_the_ledger(world, name, field);
     state.expect_kept_asked(world, &found, &want, value, &keeper, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
     true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_a_view_into_an_option(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
+    if views_into_nullable_text(found, want) { return true; }
+    match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); found.is_a_view() && !inner.is_a_view() && unviewed_type(found) == *inner && !state.a_view_that_copies(world, found) },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -679,7 +689,7 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, base: &Expr, fields: &[FieldInit], span: &Span) -> Ty {
-    let found = check_core_expr(state, world, host, base, span);
+    let mut found = check_core_expr(state, world, host, base, span);
     let mut written: String = String::from("");
     let mut view = false;
     match found {
@@ -696,6 +706,11 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
     if state.enums.contains_key(nikaia_std::index::as_text(&name)) {
         state.a_with_over_something_else(&name, &CheckCopyable::AnEnum, span);
         return found;
+    }
+    let named: Option<Expr> = Some(base.clone());
+    if view && state.a_view_copied_out(world, &found, &unviewed_type(&found), (named).as_ref()) {
+        found = unviewed_type(&found);
+        view = false;
     }
     if view {
         state.a_with_over_something_else(&name, &CheckCopyable::AView, span);
