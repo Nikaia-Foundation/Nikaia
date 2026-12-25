@@ -1,0 +1,14 @@
+1. **What cost the most:** the report and `--bounds-trace` disagreed about the same site (proved against checked). A walk from an older compiler, cached in `~/.cache/nikaia/walks`, was being reused because its key holds only `WALK_VERSION`'s major part. Finding that took about 15 turns: splitting the probe by function, a fresh `XDG_CACHE_HOME`, comparing cache entries. The 10+ minute `lower-std` re-proving after each `bounds_*.nika` change came second.
+2. **What I looked up:** the walk-cache key (`bounds.rs` `walk_key`) and the bump rule for `WALK_VERSION` (`bounds_proven.nika:50`). I also looked up how #2833 handles nullable values (the `x.null#` flag, `bounding_present`), and that `bounding_declared_whole` ignores `is_nullable`.
+3. **Checks:** the probes (p, t, v, c), three blesses, the #2833 test, pre-push and its expectations run. Wasted: the first two `--bounds` probes after a build, which read the stale walk cache. Two pre-push expectation failures were already red on HEAD and cost a run of the old binary to confirm.
+4. **One change:** builder.md should say: "after a prover change, probe with `NIKAIA_FRESH_WALKS=1` (or `--search-unproved`), and raise `WALK_VERSION`'s major for any change that proves less".
+5. **What the issue lacked:**
+   - `wrong I7`: the probe already passed on develop (#2833 had fixed it), so `rules_read_base` was not the cause.
+   - `rules-gap`: the issue did not say whether the unguarded `known ?? 0` should prove. It was proved unsoundly (segfault), and I found that myself.
+   - `knowledge: Lowering | a nullable call result under a declared `T?` passes bounding_declared_whole, which ignores is_nullable`.
+6. Traps:
+   - Fact: Core | `nikaia check --bounds` reuses walks kept in `~/.cache/nikaia/walks` under `WALK_VERSION`'s major only, so after a prover change probe with `NIKAIA_FRESH_WALKS=1`, or the old verdicts come back.
+   - Fact: Core | any `--bounds-trace` switches that reuse off, so a trace that disagrees with the report means a stale kept walk.
+   - Fact: Ledger and bounds proofs | a change that makes the walk prove less (a soundness fix) raises `WALK_VERSION`'s major in `bounds_proven.nika`, else kept walks report sites proved that no longer are.
+7. Fact: Ledger and bounds proofs | nullable facts are in `bounds_walk.nika`: `bounding_nullness`, `bounding_present`, `bounding_left_present` and `bounding_held_only` (which wraps facts as `x.null# > 0 || fact`), and the `Coalesce` arm of `bounding_lin`. The tests are `a_map_value_held_under_a_nullable_name_keeps_its_bound` and `a_value_taken_out_of_an_optional_keeps_its_facts_only_where_it_holds_one`; 2026-12-20, cda009c84.
+   Fact: Ledger and bounds proofs | on 2026-12-20 (HEAD 055a87d31) the tests `let_moved_read_again` and `a_moving_field_taken_out_of_a_parameter_still_keeps_it` already fail in pre-push's `--only expectations`.
