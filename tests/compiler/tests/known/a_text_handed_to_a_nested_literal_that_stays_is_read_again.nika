@@ -1,0 +1,44 @@
+// Known defect: A text moved into a nested struct literal that stays in the function is refused as stored (#3919)
+//
+// ADR-views-v5 D5: a struct literal built in a function lends a parameter
+// while the value stays there. `main` reads `t` again, so the text is lent and
+// `Inner.s` is a view of it; nothing of it outlives the call, one struct deep
+// or two, or inside a list that stays.
+struct Inner {
+	s: String,
+	n: i64,
+}
+
+struct Outer {
+	r: Inner,
+}
+
+fn nested(text: String) -> i64 {
+	let o = Outer { r: Inner { s: text, n: 0 } }
+	return o.r.s.bytes.len()
+}
+
+fn changed(text: String) -> i64 {
+	let mut o = Outer { r: Inner { s: text, n: 0 } }
+	o.r.n = 4
+	return o.r.n
+}
+
+fn listed(text: String) -> i64 {
+	let l = [Outer { r: Inner { s: text, n: 0 } }]
+	return l[0].r.s.bytes.len()
+}
+
+fn make() -> String {
+	let mut g = String()
+	g.push_str("abc")
+	return g
+}
+
+fn main() throws {
+	let t = make()
+	println(nested(t))
+	println(changed(t))
+	println(listed(t))
+	println(t)
+}
