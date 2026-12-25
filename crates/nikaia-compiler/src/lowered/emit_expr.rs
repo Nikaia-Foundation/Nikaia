@@ -692,8 +692,9 @@ impl EmitState {
     pub(crate) fn emit_expr_variable<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         let text = emit_text(world, name);
-        if scope.changed.contains(&name) && !self.facts.relent_args.contains(&at) {
-            out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
+        if scope.changed.contains(&name) {
+            let read = self.emit_expr_read_name(world, name, node);
+            out.push(&*if self.facts.relent_args.contains(&at) { nikaia_std::either_text::either(&read) } else { nikaia_std::either_text::either(format!("*{}", read)) });
             return Ok(());
         }
         if self.facts.view_derefs.contains(&at) && !self.facts.reborrowed_args.contains(&at) {

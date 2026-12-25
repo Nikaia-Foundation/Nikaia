@@ -9,6 +9,7 @@ pub struct DiagnosticsRead {
     pub level: String,
     pub message: String,
     pub code: Option<String>,
+    pub manifest: Option<String>,
     pub generated_line: Option<i64>,
     pub label: Option<String>,
     pub byte_start: Option<i64>,
@@ -36,9 +37,17 @@ pub fn diagnostics_read_json(json: &str) -> Vec<DiagnosticsRead> {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         };
-        read.push(DiagnosticsRead { level: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "level")).as_ref()), || "".into()), message: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "message")).as_ref()), || "".into()), code: cargo_json_text((cargo_json_member((cargo_json_member(Some(&value), "code")).as_ref(), "code")).as_ref()), generated_line: cargo_json_number((cargo_json_member((primary).as_ref(), "line_start")).as_ref()), label: cargo_json_text((cargo_json_member((primary).as_ref(), "label")).as_ref()), byte_start: cargo_json_number((cargo_json_member((primary).as_ref(), "byte_start")).as_ref()), located: false, unit: 0, span: Span { start: 0u32, end: 0u32 }, children: cargo_json_items((cargo_json_member(Some(&value), "children")).as_ref()).iter().map(|child| { DiagnosticsChild { level: cargo_json_text((cargo_json_member(Some(child), "level")).as_ref()), message: cargo_json_text((cargo_json_member(Some(child), "message")).as_ref()) } }).collect::<Vec<_>>() });
+        read.push(DiagnosticsRead { level: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "level")).as_ref()), || "".into()), message: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "message")).as_ref()), || "".into()), code: cargo_json_text((cargo_json_member((cargo_json_member(Some(&value), "code")).as_ref(), "code")).as_ref()), manifest: cargo_json_text((cargo_json_member(Some(&line), "manifest_path")).as_ref()), generated_line: cargo_json_number((cargo_json_member((primary).as_ref(), "line_start")).as_ref()), label: cargo_json_text((cargo_json_member((primary).as_ref(), "label")).as_ref()), byte_start: cargo_json_number((cargo_json_member((primary).as_ref(), "byte_start")).as_ref()), located: false, unit: 0, span: Span { start: 0u32, end: 0u32 }, children: cargo_json_items((cargo_json_member(Some(&value), "children")).as_ref()).iter().map(|child| { DiagnosticsChild { level: cargo_json_text((cargo_json_member(Some(child), "level")).as_ref()), message: cargo_json_text((cargo_json_member(Some(child), "message")).as_ref()) } }).collect::<Vec<_>>() });
     }
     read
+}
+
+pub fn diagnostics_of_entry(one: &DiagnosticsRead, entry: &str) -> bool {
+    let manifest = match match one.manifest.as_ref() {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.replace("\\", "/"))),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return true };
+    ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(manifest)), ::core::convert::AsRef::<str>::as_ref(&(entry)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("/Cargo.toml").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix("/build/")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(manifest)), ::core::convert::AsRef::<str>::as_ref(&(project_drive_rust_crate(entry))), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("/Cargo.toml").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix("/rust-library/")).is_some() })
 }
 
 pub(crate) fn diagnostics_libraries_in(messages: &str) -> Vec<fs::Path> {
@@ -81,8 +90,11 @@ pub fn diagnostics_placed(read: &[DiagnosticsRead], sources: &[&str]) -> Vec<Dia
             None => None,
             Some(written) => Some(in_this_language(written)),
         };
-        let notes: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match one.children.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&c| { diagnostics_a_note(c) }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { in_this_language(nikaia_std::index::or(c.message.as_deref(), || "")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let unused = nikaia_std::index::or(one.code.as_deref(), || "") == "unused_variables";
+        let notes: Vec<String> = if unused { vec![String::from("help: Read it, remove it, or ignore the value with `_`.")] } else {
+            ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match one.children.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&c| { diagnostics_a_note(c) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { in_this_language(nikaia_std::index::or(c.message.as_deref(), || "")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+        };
         let mut placed = DiagnosticsPlaced { level: nikaia_std::block::Text::from(one.level.to_string()), message, located: false, line: 0, column: 0, span: Span::nowhere(), unit: 0, generated_line: one.generated_line, notes, internal, label, about_the_program: false };
         if one.located && one.unit >= 0 && one.unit < starts.len() as i64 {
             let at = one.span.start as i64;

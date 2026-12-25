@@ -515,6 +515,31 @@ fn a_call_buffer(
 	return Buffer::None
 }
 
+/// **Whether a call hands back text of either kind** (#5128,
+/// ADR-text-representation-v2 D12): its contract lists the `String` result as
+/// mixed, a view of an argument on one path and text of its own on another.
+/// The text of its own is a buffer the views of it need kept, and the view
+/// still points into the argument.
+pub fn a_mixed_call(
+	expr: ref Expr,
+	asked: ref Asked,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	let func = match expr {
+		Expr::Try(inner, _) => return a_mixed_call(inner, asked, unaliased),
+		Expr::Call { func, .. } => func,
+		else => return false,
+	}
+	let name = match func {
+		Expr::Variable(name, _) => asked.names.resolve(name).clone(),
+		Expr::Path(segments, _) => unaliased(joined_segments(segments, asked.names)),
+		else => return false,
+	}
+	let contract = an_entry(name, asked) ?? return false
+	let signature = contract.signature ?? return false
+	return contract.mixed.contains("<result>") && is_a_buffer(signature.result ?? return false)
+}
+
 // The program's entry by this key, else `std`'s.
 fn an_entry(key: String, asked: ref Asked) -> FnContract? {
 	let mine: FnContract? = asked.own.functions[key]?.clone()

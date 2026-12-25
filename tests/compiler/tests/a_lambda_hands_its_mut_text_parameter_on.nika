@@ -1,4 +1,4 @@
-// Known defect: A lambda passed for a `fn(mut String)` parameter that hands its `mut` parameter on is refused by rustc (#4964)
+// Known defect: A lambda passed for a `fn(mut String)` parameter that hands its `mut` parameter on to a function is refused by rustc (NK1343) (#4964)
 fn grow(mut t: String) sync {
 	t.push_str("xyz")
 }

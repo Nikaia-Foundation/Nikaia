@@ -776,7 +776,7 @@ pub fn bounds_work_again(line: &str) { nikaia_std::cleanup::settle_with_sync::<n
             };
             return;
         },
-    };
+    }; let _ = &out;
     match out.write(format!("{}\n", line)) {
         Ok(_) => {},
         Err(error) => {

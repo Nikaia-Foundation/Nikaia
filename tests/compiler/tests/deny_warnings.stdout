@@ -5,6 +5,13 @@ check --deny-warnings:
 exit 1
 error[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
 = note: `--deny-warnings` makes this warning an error.
+run, warnings allowed:
+exit 0
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+run --deny-warnings after it:
+exit 1
+error[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+= note: `--deny-warnings` makes this warning an error.
 pinned.stderr names NK1261: true
 test, warnings allowed:
 exit 0

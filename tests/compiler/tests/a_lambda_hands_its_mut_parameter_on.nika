@@ -1,74 +1,142 @@
-// #4964: a lambda handed to a `fn(mut T)` parameter hands its own `mut`
-// parameter on to a function, a method and other code, and what they change
-// is the caller's value; for a struct, a list, text and a number.
-struct Tally {
-	n: i64,
+// **A lambda's `mut` parameter goes on to a `mut` parameter as the address it
+// is** (ADR-views-v5 D3, #4964): to a function, a method, an associated
+// function, a generic one and another code parameter, of every kind of type,
+// where the code pauses or fails, and from a lambda inside the lambda.
+struct S {
+	pub n: i64,
+	pub t: String,
 }
 
-impl Tally {
-	fn take(ref mut self, mut from: Tally) {
-		self.n += from.n
-		from.n = 0
+impl S {
+	fn text(ref self, mut t: String) sync {
+		t.push_str(f"m{self.n}")
+	}
+
+	fn stat(mut t: String) sync {
+		t.push_str("s")
 	}
 }
 
-fn raise(mut tally: Tally) {
-	tally.n += 1
+fn grow(mut t: String) sync {
+	t.push_str("g")
 }
 
-fn append(mut xs: Vec[i64]) {
-	xs.push(9)
+fn add(mut xs: Vec[i64]) sync {
+	xs.push(7)
 }
 
-fn grow(mut t: String) {
-	t.push_str("xyz")
+fn bump(mut n: i64) sync {
+	n += 7
 }
 
-fn twice(mut n: i64) {
-	n *= 2
+fn all(mut s: S) sync {
+	bump(s.n)
+	grow(s.t)
 }
 
-fn on_tally(change: fn(mut Tally) sync) throws {
-	let mut tally = Tally { n: 1 }
-	change(tally)
-	println(tally.n)
+fn fill(mut t: String?) sync {
+	t = f"n{1}"
 }
 
-fn on_list(change: fn(mut Vec[i64]) sync) throws {
+fn put[X](mut t: X, x: X) sync {
+	t = x
+}
+
+fn longer(n: i64, mut t: String) sync {
+	t.push_str(f"{n}")
+}
+
+fn pausing(mut t: String) {
+	t.push_str("!")
+}
+
+fn failing(mut t: String) throws {
+	println("in failing")
+	t.push_str("?")
+}
+
+fn call(run: fn(mut String) sync) throws {
+	let mut own = f"a{1}"
+	run(own)
+	println(own)
+}
+
+fn call_list(run: fn(mut Vec[i64]) sync) throws {
 	let mut xs = [1]
-	change(xs)
-	println(f"{xs:?}")
+	run(xs)
+	println(f"{xs.len()} {xs.last() ?? 0}")
 }
 
-fn on_text(change: fn(mut String) sync) throws {
-	let one = 1
-	let mut t = f"a{one}"
-	change(t)
-	println(t)
+fn call_number(run: fn(mut i64) sync) throws {
+	let mut n = 1
+	run(n)
+	println(f"{n}")
 }
 
-fn on_number(change: fn(mut i64) sync) throws {
-	let mut n = 21
-	change(n)
-	println(n)
+fn call_struct(run: fn(mut S) sync) throws {
+	let mut s = S { n: 1, t: f"a{1}" }
+	run(s)
+	println(f"{s.n} {s.t}")
 }
 
-/// The code it is handed, run by code of its own that changes more.
-fn wrapped(change: fn(mut Tally) sync) throws {
-	on_tally(fn(mut tally) {
-		tally.n += 10
-		change(tally)
-		change(tally)
-	})
+fn call_option(run: fn(mut String?) sync) throws {
+	let mut a: String? = null
+	run(a)
+	println(a ?? "none")
+}
+
+fn call_two(run: fn(mut String, mut String) sync) throws {
+	let mut a = f"a{1}"
+	let mut b = f"b{1}"
+	run(a, b)
+	println(f"{a} {b}")
+}
+
+fn call_pausing(run: fn(mut String)) throws {
+	let mut a = f"a{1}"
+	run(a)
+	println(a)
+}
+
+fn call_failing(run: fn(mut String) throws) throws {
+	let mut a = f"a{1}"
+	run(a)
+	println(a)
+}
+
+fn outer(g: fn(mut String) sync) throws {
+	call(fn(mut t) { g(t) })
 }
 
 fn main() throws {
-	on_tally(fn(mut tally) { raise(tally) })
-	on_list(fn(mut xs) { append(xs) })
-	on_text(fn(mut t) { grow(t) })
-	on_number(fn(mut n) { twice(n) })
-	wrapped(fn(mut tally) { raise(tally) })
-	let mut sum = Tally { n: 0 }
-	on_tally(fn(mut tally) { sum.take(tally) })
-	println(sum.n)
+	let s = S { n: 1, t: "" }
+	call(fn(mut t) { grow(t) })
+	call_list(fn(mut t) { add(t) })
+	call_number(fn(mut t) { bump(t) })
+	call_struct(fn(mut t) {
+		bump(t.n)
+		all(t)
+		t.n += 10
+	})
+	call_option(fn(mut t) { fill(t) })
+	call(fn(mut t) { s.text(t) })
+	call(fn(mut t) { S::stat(t) })
+	call(fn(mut t) { put(t, f"{s.n}x") })
+	call(fn(mut t) { longer(t.bytes.len(), t) })
+	outer(grow)
+	call(fn(mut t) {
+		for i in 0..<3 {
+			if i > 0 {
+				grow(t)
+			}
+		}
+		t.push_str(".")
+	})
+	call_two(fn(mut t, mut u) { longer(u.bytes.len(), t) })
+	call_two(fn(mut t, mut u) {
+		[1, 2].iter().for_each fn(p) { longer(p, t) }
+		grow(u)
+	})
+	call_pausing(fn(mut t) { pausing(t) })
+	call_failing(fn(mut t) { failing(t) })
 }

@@ -104,6 +104,9 @@ fn main() throws {
 	let script = f"{repo}/scripts/drive.nika"
 	let at = fs::scratch()
 	let dir = at.path().to_text()
+	// A clone of its own, and whole: the watch fetches a shallow one whole
+	// first, and the scratch directory may lie in CI's shallow checkout.
+	process::command("git", ["init", "-q", dir.clone()]).run()
 	fs::create_dir("target/fast", at; recursive: true)
 	fs::write("target/fast/nikaia", at, stub())
 	process::command("chmod", ["+x", f"{dir}/target/fast/nikaia"]).run()

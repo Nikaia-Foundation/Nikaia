@@ -17,8 +17,8 @@ pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -
     false
 }
 
-pub(crate) fn check_cleanup_in(ledger: &Ledger, name: &str, base: &str, qualified: bool) -> Option<String> {
-    let types = match *nikaia_std::index::get(&ledger.implementations, "Cleanup") { Some(__nikaia_value) => __nikaia_value, None => return None };
+pub(crate) fn check_teardown_in(ledger: &Ledger, teardown: &str, name: &str, base: &str, qualified: bool) -> Option<String> {
+    let types = match *nikaia_std::index::get(&ledger.implementations, teardown) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for one in types.iter() {
         let tail = format!("::{}", one);
         let mut hit = false;
@@ -87,22 +87,41 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: winnow_grammar::Symbol, span: &Span) {
+    pub(crate) fn a_walk_of_a_failing_sequence(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, method: winnow_grammar::Symbol, span: &Span) {
+        self.a_way_out("fails", world.words.resolve(method), span);
         self.a_failure_leaves();
-        if self.flow.guarded.is_some() {
-            let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            };
-            let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
-            guarded.fallible = true;
-            guarded.unanswered = true;
-            self.flow.guarded = Some(guarded);
-        }
-        if self.flow.throwing || self.flow.caught || self.inside_an_action.is_some() { return; }
+        self.a_step_reaches_the_guard(over);
+        if self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.caught || self.inside_an_action.is_some() { return; }
         let function = nikaia_std::block::Text::from(match self.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
         let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
         self.findings.push(check_refusal("NK2701", span, format!("This function can fail, because a step of what `{}` walks can fail.", name), vec![format!("`{}` asks the sequence for every element, and this sequence reads as it goes, so a read can fail.", name)], Some(format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_step_reaches_the_guard(&mut self, over: &Ty) {
+        let mut guarded: CheckGuarded = match match self.flow.guarded.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        guarded.fallible = true;
+        match over {
+            Ty::Seq { fails, .. } if !fails.is_empty() => { guarded.thrown.extend(fails.iter().cloned()); },
+            _ => { guarded.unanswered = true; },
+        }
+        self.flow.guarded = Some(guarded);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_step_fails_its_lambda(&mut self) -> bool {
+        let mut handed = match match self.handed_over.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if handed.caught { return false; }
+        handed.fails = true;
+        let may_fail = handed.promised.may_fail;
+        self.handed_over = Some(handed);
+        !may_fail
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -179,8 +198,14 @@ impl CheckState {
             Ty::Seq { fails, .. } => { if fails.len() == 1 { self.facts.single_step_errors.insert(span.start as i64, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&fails, (0) as usize) }).to_string())); } },
             _ => { },
         }
-        if !handled { self.a_walked_failure(over); }
-        if self.flow.throwing || handled { return; }
+        if !handled {
+            self.a_way_out("fails", "for", span);
+            self.a_failure_leaves();
+            self.a_step_reaches_the_guard(over);
+            self.a_walked_failure(over);
+            if self.flow.caught { self.facts.caught_steps.insert(self.flow.expression); }
+        }
+        if handled || self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.caught { return; }
         self.findings.push(check_refusal("NK2701", span, String::from("This function can fail, because a turn of this loop can fail."), vec![format!("{} reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.", capitalised(&name))], Some(String::from("Add `throws` to this function, or handle the failure inside the loop."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -241,8 +266,8 @@ impl CheckState {
                 if !seen.insert(nikaia_std::block::Text::from(base.to_string())) { return None; }
                 let qualified = name.contains("::");
                 let declared_here = !qualified && world.own.types.contains_key(nikaia_std::index::as_text(&name));
-                let mut owner = check_cleanup_in(world.own, name, &base, qualified);
-                if owner.is_none() && !declared_here { owner = check_cleanup_in(world.library, name, &base, qualified); }
+                let mut owner = check_teardown_in(world.own, "Cleanup", name, &base, qualified);
+                if owner.is_none() && !declared_here { owner = check_teardown_in(world.library, "Cleanup", name, &base, qualified); }
                 if owner.is_some() {
                     let found = match owner { Some(__nikaia_value) => __nikaia_value, None => return None };
                     let fails = check_cleanup_fails(world.own, &found) || check_cleanup_fails(world.library, &found);
@@ -277,6 +302,59 @@ impl CheckState {
         }
         if !any { return None; }
         Some(CheckCleanup { owner, fails, pauses })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn has_an_end(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+        let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let plain = match ty {
+            Ty::Named { name, args, view } => {
+                let view = *view;
+                if view { return false; }
+                if args.is_empty() { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") }
+            },
+            _ => String::from(""),
+        };
+        if plain == "" { return self.has_an_end_within(world, ty, &mut seen); }
+        let known = self.flow.types_with_an_end.get(nikaia_std::index::as_text(&plain));
+        if known.is_some() { return nikaia_std::index::or(known, || false); }
+        let ends = self.has_an_end_within(world, ty, &mut seen);
+        self.flow.types_with_an_end.insert(plain, ends);
+        ends
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn has_an_end_within(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, seen: &mut collections::BTreeSet<String>) -> bool {
+        let mut held: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        match ty.unseen() {
+            Ty::Named { ref name, ref args, view } => {
+                if view { return false; }
+                held = args.copy_owned();
+                let base = check_base(name);
+                if seen.insert(nikaia_std::block::Text::from(base.to_string())) {
+                    let qualified = name.contains("::");
+                    let declared_here = !qualified && world.own.types.contains_key(nikaia_std::index::as_text(&name));
+                    for teardown in ["Drop", "Cleanup"] {
+                        if world.own.traits.contains_key(nikaia_std::index::as_text(&teardown)) { continue; }
+                        let own = check_teardown_in(world.own, teardown, name, &base, qualified);
+                        if own.is_some() { return true; }
+                        if !declared_here {
+                            let theirs = check_teardown_in(world.library, teardown, name, &base, qualified);
+                            if theirs.is_some() { return true; }
+                        }
+                    }
+                    for field in self.fields_of_base(world, &base) { held.push_in(field, nikaia_std::block::place::Block); }
+                }
+            },
+            Ty::Nullable(ref inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                held.push_in(inner.clone(), nikaia_std::block::place::Block);
+            },
+            Ty::Tuple(ref parts) => { held = parts.copy_owned(); },
+            _ => { return false; },
+        }
+        for inner in held.iter() { if self.has_an_end_within(world, inner, seen) { return true; } }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

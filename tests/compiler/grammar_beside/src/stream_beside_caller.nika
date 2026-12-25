@@ -1,0 +1,70 @@
+// The file that walks `LinesBeside`, declared in `stream_beside.nika`: over
+// text and over a `Bytes`, by the parser's own `for` (`sizes_beside`,
+// `first_long_beside`, `rows_beside`), collected (`sizes_doubled_beside`,
+// #5148), and on the walk's thread, in a `for` with a `catch`, which needs no
+// `throws` around it (#5147): called in the head, held first, in a lambda.
+
+pub fn sizes_beside(text: String) -> Vec[i64] throws {
+	let mut found: Vec[i64] = []
+	for n in LinesBeside::sizes(text) {
+		found.push(n)
+	}
+	for n in LinesBeside::sizes(Bytes(text.bytes().collect())) {
+		found.push(n)
+	}
+	return found
+}
+
+pub fn first_long_beside(text: String) -> i64 throws {
+	for n in LinesBeside::sizes(text) {
+		if n > 1 {
+			return n
+		}
+	}
+	return 0
+}
+
+pub fn rows_beside(text: String) -> Vec[String] throws {
+	let mut found: Vec[String] = []
+	for row in LinesBeside::rows(text) {
+		found.push(f"{row.name} {row.size}")
+	}
+	return found
+}
+
+pub fn sizes_doubled_beside(text: String) -> Vec[i64] throws {
+	return LinesBeside::sizes(text).map(fn(n) { n * 2 }).collect()
+}
+
+pub fn sizes_until_broken_beside(text: String) -> Vec[i64] {
+	let mut found: Vec[i64] = []
+	for n in LinesBeside::sizes(text) {
+		found.push(n)
+	} catch {
+		found.push(-1)
+	}
+	return found
+}
+
+pub fn sizes_held_beside(text: String) -> Vec[i64] {
+	let sizes = LinesBeside::sizes(text)
+	let mut found: Vec[i64] = []
+	for n in sizes {
+		found.push(n)
+	} catch {
+		found.push(-1)
+	}
+	return found
+}
+
+pub fn sums_beside(texts: Vec[String]) -> Vec[i64] {
+	return texts.iter().map(fn(text) {
+		let mut total = 0
+		for n in LinesBeside::sizes(text) {
+			total += n
+		} catch {
+			total = -1
+		}
+		total
+	}).collect()
+}

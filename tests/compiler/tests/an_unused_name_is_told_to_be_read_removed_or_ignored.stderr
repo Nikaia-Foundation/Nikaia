@@ -1,0 +1,28 @@
+warning: Unused variable: `count`.
+   --> tests/an_unused_name_is_told_to_be_read_removed_or_ignored.nika:15:1
+    |
+ 15 | fn given(count: i64) -> i64 {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Read it, remove it, or ignore the value with `_`.
+warning: Unused variable: `n`.
+   --> tests/an_unused_name_is_told_to_be_read_removed_or_ignored.nika:20:2
+    |
+ 20 | 	let n = 5
+    |  ^^^^^^^^^
+    |
+    = help: Read it, remove it, or ignore the value with `_`.
+warning: Unused variable: `a`.
+   --> tests/an_unused_name_is_told_to_be_read_removed_or_ignored.nika:21:2
+    |
+ 21 | 	let (a, b) = (1, 2)
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Read it, remove it, or ignore the value with `_`.
+warning: Unused variable: `first`.
+   --> tests/an_unused_name_is_told_to_be_read_removed_or_ignored.nika:23:2
+    |
+ 23 | 	let first = guards[0]
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Read it, remove it, or ignore the value with `_`.

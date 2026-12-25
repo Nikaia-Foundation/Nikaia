@@ -1,0 +1,54 @@
+// Known defect: A function with a parameter named `input` that hands it to a grammar is called as if it were a grammar entry (NK1343) (#5072)
+//
+// A function that hands its own parameter named `input` to a grammar fails
+// with the grammar's error alone, as an entry rule does, but it is a function
+// of the program: it is called by its own name, a `catch` around it reads its
+// failure, and text made in the call is lent to it as to any other.
+grammar G {
+	entry rule top -> i64 = "a"* -> { 7 }
+}
+
+struct Reader {
+	n: i64,
+}
+
+impl Reader {
+	fn read(input: String) -> i64 throws {
+		return G::top(input)
+	}
+
+	fn plus(input: String, n: i64) -> i64 throws {
+		return G::top(input) + n
+	}
+
+	fn words(input: String) -> Vec[String] throws {
+		G::top("aaa")
+		return input.split(" ").collect()
+	}
+}
+
+fn read(input: String) -> i64 throws {
+	return G::top(input)
+}
+
+fn made() -> String {
+	let mut s = String()
+	s.push_str("x y")
+	return s
+}
+
+fn main() throws {
+	println(G::top("aaa"))
+	println(Reader::read("aaa"))
+	println(Reader::plus("aaa", 2))
+	println(read("aaa"))
+	for w in Reader::words(made() + " z") {
+		println(w)
+	}
+	println(Reader::read("aab") catch { -1 })
+	let failed = read("aab") catch {
+		println(f"{error.message()}".contains("column 3"))
+			-2
+	}
+	println(failed)
+}
