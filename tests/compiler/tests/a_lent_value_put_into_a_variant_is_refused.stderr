@@ -1,0 +1,87 @@
+error[NK1106]: `Held::One` holds a `Part` of its own, but you're giving it a view of a `Part`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:11:19
+    |
+ 11 | 	return Held::One(part)
+    |                   ^^^^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1106]: `Tree::Node` holds a `Tree` of its own, but you're giving it a view of a `Tree`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:16:36
+    |
+ 16 | 		return Tree::Node(Tree::Leaf(2), one)
+    |                                    ^^^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1106]: `Held::Maybe` holds `Part?`, but you're giving it a view of a `Part`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:23:22
+    |
+ 23 | 		return Held::Maybe(one)
+    |                      ^^^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1106]: `Slot.one` holds `Part?`, but you're giving it a view of a `Part`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:30:22
+    |
+ 30 | 		return Slot { one: one }
+    |                      ^^^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1102]: This keeps a `Part?` of its own, and a list's `get` is a view of what the list keeps.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:36:2
+    |
+ 36 | 	return Held::Maybe(parts.get(0))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.get(i)?.clone()`.
+error[NK1102]: This keeps a `Part?` of its own, and a list's `get` is a view of what the list keeps.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:40:2
+    |
+ 40 | 	return Slot { one: parts.get(0) }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.get(i)?.clone()`.
+error[NK1106]: `Held::Rows` holds a `Vec[i64]` of its own, but you're giving it a view of a `Vec[i64]`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:45:21
+    |
+ 45 | 		return Held::Rows(row)
+    |                     ^^^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1106]: `Held::Two` holds a `Part` of its own, but you're giving it a view of a `Part`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:52:29
+    |
+ 52 | 		Held::One(p) => Held::Two(p, 1),
+    |                             ^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1106]: `Held::One` holds a `Part` of its own, but you're giving it a view of a `Part`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:58:44
+    |
+ 58 | 	return parts.iter().map(fn(p) { Held::One(p) }).collect()
+    |                                            ^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1106]: `Held::One` holds `Part`, but you're giving it `Other`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:62:19
+    |
+ 62 | 	return Held::One(Other { n: 1 })
+    |                   ^^^^^^^^^^^^^^
+    |
+    = help: Make it a `Part`, or change the declaration to `Other`.
+error[NK1102]: `keep` expects `part` to be `Part?`, but you're passing a view of a `Part`.
+   --> tests/a_lent_value_put_into_a_variant_is_refused.nika:71:15
+    |
+ 66 | 	return Slot { one: part }
+    |  ------------------------- `keep` keeps `part` here
+    ...
+ 71 | 		return keep(one)
+    |               ^^^
+    |
+    = note: It's declared as `keep(part: Part?) -> Slot`.
+    = note: `part` is not written `keep`: `keep` keeps it because of the line marked `-`.
+    = note: This is a view: it points into a `Part` that something else owns.
+    = note: `keep` keeps its `part` after the call returns, so it needs one of its own.
+    = help: Write `.clone()` to hand `keep` a copy of its own.
+11 type errors

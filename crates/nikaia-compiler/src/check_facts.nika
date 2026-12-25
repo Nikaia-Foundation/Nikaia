@@ -967,6 +967,10 @@ pub struct CheckFacts {
 	/// (#997), by the lambda: the types of its parameters, written on them
 	/// below, where nothing else says them.
 	pub lambda_params_by_use: collections::BTreeMap[i64, Vec[Ty]],
+	/// **A lambda bound by `let` that hands back a view of what it is lent**
+	/// (#4704), by the lambda: the `fn` type of its first use, which says the
+	/// result lives as long as the argument, as no written closure can.
+	pub lending_let_lambdas: collections::BTreeMap[i64, Ty],
 	/// **A lambda bound by `let` without a type**, by the binding (#1043): the
 	/// lambda, made a kept one where the name is handed to something that
 	/// keeps a function value, as a typed `let`'s is.
@@ -1593,11 +1597,15 @@ pub struct CheckFacts {
 	pub keep_plans: Vec[BufferPlan]?,
 	/// **What each name a use names** (#1396), by the use's node: what
 	/// `nikaia lsp` answers "go to definition" from (`check_declared.nika`).
-	/// Nothing in a build reads it.
+	/// The emitter asks it which binding a name reads.
 	pub declared: collections::BTreeMap[i64, CheckDeclared],
 	/// **Where each local was bound** (#1396), by its binding's id
 	/// (`CheckLocal::id`): its `let`, `for`, `match` or parameter.
 	pub bound_at: collections::BTreeMap[i64, (Span, String)],
+	/// **The bindings that are `mut` parameters** (`CheckLocal::id`, #4971): a
+	/// `let`, a pattern or a lambda's parameter of the same name is none. With
+	/// each, whether it is a plain copy, not a view.
+	pub mut_parameters: collections::BTreeMap[i64, bool],
 	/// **Where a use stands whose node the grammar gave no span** (#1396):
 	/// a callee, from its call's start, as wide as the name written.
 	pub declared_at: collections::BTreeMap[i64, Span],
@@ -1864,6 +1872,7 @@ impl CheckFacts {
 			outside: ProverOutside::nothing(),
 			declared: collections::BTreeMap(),
 			bound_at: collections::BTreeMap(),
+			mut_parameters: collections::BTreeMap(),
 			declared_at: collections::BTreeMap(),
 			simd_loads: collections::BTreeMap(),
 			simd_lanes: collections::BTreeMap(),
@@ -1985,6 +1994,7 @@ impl CheckFacts {
 			copied_mut_item_params: collections::BTreeSet(),
 			copied_entry_lambdas: collections::BTreeSet(),
 			lambda_params_by_use: collections::BTreeMap(),
+			lending_let_lambdas: collections::BTreeMap(),
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
 			pos_texts: collections::BTreeMap(),

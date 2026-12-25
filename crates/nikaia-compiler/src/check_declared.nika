@@ -3,10 +3,11 @@
 // **Where a name is declared** (#1396, "go to definition" in `nikaia lsp`,
 // #103). While it resolves a name, the checker notes what the use names
 // (`CheckFacts::declared`) and where each local was bound
-// (`CheckFacts::bound_at`); nothing in a build reads either. Asked for a
-// place in a file, `declared_site` takes the innermost use there and finds the
-// declaration it names, in that file or in one beside it: a local's binding, a
-// function's or a method's item, a field, a type, a variant. Only the item is
+// (`CheckFacts::bound_at`); the emitter asks which binding a name reads.
+// Asked for a place in a file, `declared_site` takes the innermost use there
+// and finds the declaration it names, in that file or in one beside it: a
+// local's binding, a function's or a method's item, a field, a type, a
+// variant. Only the item is
 // looked up by the name the checker resolved; no scope is decided here.
 
 /// **What a use names**, as the checker resolved it.
