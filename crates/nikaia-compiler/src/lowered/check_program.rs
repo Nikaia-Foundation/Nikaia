@@ -16,6 +16,9 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     state.flow.grown_only_text = grown_only_text_of(world.here.words, body);
     let outer_kept = state.flow.kept_names.copy_owned();
     state.flow.kept_names = check_function_kept_names(world, body);
+    let outer_homes = state.flow.homes.copy_owned();
+    let outer_home_types = state.flow.home_types.copy_owned();
+    check_function_homes(state, world, body, None);
     let outer_mixed = state.flow.mixed_text.copy_owned();
     state.flow.mixed_text = check_function_mixed_text(&world.here, body, &state.flow.grown_text);
     let outer_lone = state.flow.lone_texts.copy_owned();
@@ -24,6 +27,8 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
     state.flow.kept_names = outer_kept;
+    state.flow.homes = outer_homes;
+    state.flow.home_types = outer_home_types;
     state.flow.mixed_text = outer_mixed;
     state.flow.lone_texts = outer_lone;
     state.scope.pop();

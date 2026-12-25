@@ -1278,6 +1278,19 @@ fn check_core_stmt_viewed(ty: ref Ty) -> Ty sync {
 	}
 }
 
+/// What the innermost task binds for itself: `name`, of type `bound`, at `at`.
+fn check_core_stmt_bound_in_a_task(
+	mut state: CheckState,
+	name: ref String,
+	bound: ref Ty,
+	at: i64,
+) sync {
+	let tasks = state.task_bindings.len()
+	if tasks > 0 {
+		state.task_bindings[tasks - 1].push((name.clone(), bound.clone(), at))
+	}
+}
+
 /// A name nothing typed bound to `bound`.
 fn check_core_stmt_lent_let(
 	mut state: CheckState,
@@ -1304,6 +1317,139 @@ fn check_core_stmt_lent_names(
 		}
 		state.lent_lets.insert((name, depth))
 	}
+}
+
+/// **Whether a name bound to a value that copies goes where a view of it is
+/// held** (#5120): `one` of `let one = all[i]` over a struct of numbers, put
+/// into a `Vec[ref One]`. Such a name is the view the place gives (ADR-views-v5
+/// D5), and is copied out where the value is wanted (ADR-387 D1). A name no
+/// view is asked of stays the copy: nothing can tell the two apart then.
+fn check_core_stmt_a_view_home(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+	found: ref Ty,
+) -> bool sync {
+	match found {
+		Ty::Named { view, .. } => {
+			if view || state.takes_away(world, found) {
+				return false
+			}
+		},
+		else => return false,
+	}
+	let homes = state.flow.homes.get(name) ?? return false
+	for home in homes {
+		let holds = match home {
+			CheckHome::Typed(ty) => check_core_stmt_holds_view_of(ty, found),
+			CheckHome::Place(path) => check_core_stmt_path_holds(state, world, path, found),
+			CheckHome::Field(owner, field) => check_core_stmt_path_step_holds(
+				state,
+				world,
+				check_core_method_named(owner),
+				field,
+				found,
+			),
+			CheckHome::Argument(path, method, at) => {
+				let on = check_core_stmt_path_type(state, world, path)
+				match on {
+					Ty::Named { name: owner, .. } => {
+						let wanted = check_function_held_param(world, f"{owner}::{method}", at)
+						wanted != null
+							&& check_core_stmt_holds_view_of(wanted ?? Ty::Unknown, found)
+					},
+					else => false,
+				}
+			},
+		}
+		if holds {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a type is a view of `found` or holds one: `Vec[(i64, ref One)]`.
+fn check_core_stmt_holds_view_of(ty: ref Ty, found: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { args, view, .. } => (view && unviewed_type(ty) == found)
+			|| args.iter().any(fn(arg) { check_core_stmt_holds_view_of(arg, found) }),
+		Ty::Nullable(inner) => check_core_stmt_holds_view_of(inner, found),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) {
+			check_core_stmt_holds_view_of(part, found)
+		}),
+		else => false,
+	}
+}
+
+/// The type at the end of a home's path, or `Unknown`.
+fn check_core_stmt_path_type(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	path: String,
+) -> Ty sync {
+	let mut on = Ty::Unknown
+	let mut first = true
+	for step in path.split(".") {
+		if first {
+			on = match state.binding(step) {
+				null => state.flow.home_types.get(step)?.clone() ?? Ty::Unknown,
+				local => local.ty.clone(),
+			}
+			first = false
+		} else {
+			on = check_core_stmt_path_field(state, world, on, step) ?? return Ty::Unknown
+		}
+	}
+	return on
+}
+
+fn check_core_stmt_path_holds(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	path: String,
+	found: ref Ty,
+) -> bool sync {
+	return check_core_stmt_holds_view_of(check_core_stmt_path_type(state, world, path), found)
+}
+
+fn check_core_stmt_path_step_holds(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: Ty,
+	field: String,
+	found: ref Ty,
+) -> bool sync {
+	let ty = check_core_stmt_path_field(state, world, on, field) ?? return false
+	return check_core_stmt_holds_view_of(ty, found)
+}
+
+/// The type of a field of `on`, or of what a container `on` holds: a path
+/// leaves its indices out.
+fn check_core_stmt_path_field(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	member: String,
+) -> Ty? sync {
+	match on {
+		Ty::Named { name, args, .. } => {
+			for field in state.fields_of(world, name) ?? [] {
+				if field.name == member {
+					return field.ty.clone()
+				}
+			}
+			for arg in args {
+				let inside = check_core_stmt_path_field(state, world, arg, member)
+				if inside != null {
+					return inside
+				}
+			}
+		},
+		Ty::Nullable(inner) => return check_core_stmt_path_field(state, world, inner, member),
+		else => {},
+	}
+	return null
 }
 
 /// **An element or a field read off a place, under a `let` that declares a
@@ -2100,13 +2246,21 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	// **A `let` over a place is a view of it** (ADR-views-v5 D5).
 	// **Moved out of its owner, it is no view** (#665): the name owns what it holds.
+	// **So is one of a value that copies, put where a view of it is held**
+	// (#5120): else the name is the copy, which nothing can tell from it.
+	let view_home = !mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_stmt_a_place(state, value)
+		&& bound_names.iter().any fn(n) { check_core_stmt_a_view_home(state, world, n, found) }
 	// **So does a `let mut` over a cut of bytes** (ADR-320 D11, ADR-373 D1,
 	// #4744): it keeps the cut, which is a `Bytes` of its own below, as every
 	// value assigned to the name later is.
 	if !moved_out
 		&& !(mutable && state.facts.kept_text_bytes.contains(node_key(value)))
 		&& check_core_stmt_a_place(state, value)
-		&& state.takes_away(world, found)
+		&& (view_home || state.takes_away(world, found))
 		&& !state.facts.text_bytes.contains(node_key(value)) {
 		check_core_stmt_lent_let(state, world, names, span)
 	}
@@ -2337,7 +2491,7 @@ fn check_core_stmt_let[H: CheckHost](
 						&& shape.len() == 0
 						&& check_core_stmt_a_place(state, value)
 						&& state.facts.lent_lets.contains(span.start as i64)
-						&& state.takes_away(world, found)
+						&& (view_home || state.takes_away(world, found))
 					if lent_place || lent_choice {
 						match found {
 							Ty::Named { name: n, args: a, view: v } => {
@@ -2681,10 +2835,7 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 	}
 	// **What a task binds for itself** (ADR-055 D6).
-	let tasks = state.task_bindings.len()
-	if tasks > 0 {
-		state.task_bindings[tasks - 1].push((name.clone(), bound.clone(), span.start as i64))
-	}
+	check_core_stmt_bound_in_a_task(state, name, bound, span.start as i64)
 	let id = state.a_new_binding()
 	if state.facts.cut_gives.contains(node_key(value)) {
 		state.facts.given_names.insert(id)
@@ -5180,6 +5331,8 @@ fn check_core_stmt_for[H: CheckHost](
 			&& !copied
 			&& !element.is_a_view()
 			&& (parts_copy || check_core_stmt_a_view_copies(state, world, element))
+			// Put where a view of it is held, it is the view the walk lends (#5120).
+			&& !(lent && check_core_stmt_a_view_home(state, world, name, element))
 		// **An element `T?` of a type that copies is the option** (#1254): a
 		// number's or a `Symbol`'s option is read out of the view, so `x ??
 		// continue` binds the value and not a view of it.
@@ -11456,7 +11609,12 @@ fn check_core_scalar_bound(
 						bound += 1
 					}
 				}
-				bound = bound.wrapping_add(check_core_scalar_in(state, world, body, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_in(
+					state,
+					world,
+					body,
+					name,
+				) ?? return null)
 				return bound
 			},
 			else => {},
@@ -11484,7 +11642,12 @@ fn check_core_scalar_in(
 				}
 			},
 			Expr::Block(inner, _) => {
-				bound = bound.wrapping_add(check_core_scalar_lets(state, world, inner, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_lets(
+					state,
+					world,
+					inner,
+					name,
+				) ?? return null)
 			},
 			Expr::If { then_branch, else_branch, .. } => {
 				let then = check_core_scalar_lets(state, world, then_branch, name) ?? return null
@@ -11545,10 +11708,20 @@ fn check_core_scalar_lets(
 						else => return null,
 					}
 				}
-				bound = bound.wrapping_add(check_core_scalar_lets(state, world, body, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_lets(
+					state,
+					world,
+					body,
+					name,
+				) ?? return null)
 			},
 			Stmt::While { body, .. } => {
-				bound = bound.wrapping_add(check_core_scalar_lets(state, world, body, name) ?? return null)
+				bound = bound.wrapping_add(check_core_scalar_lets(
+					state,
+					world,
+					body,
+					name,
+				) ?? return null)
 			},
 			else => {},
 		}

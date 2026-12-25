@@ -91,6 +91,24 @@ fn through(all: ref Vec[One]) -> ref One {
 	return same(one)
 }
 
+// One of two names, chosen by an `if` and by a `match`.
+fn either(all: ref Vec[One], first: bool) -> ref One {
+	let one = all[0]
+	let two = all[1]
+	return if first { one } else { two }
+}
+
+fn chosen(all: ref Vec[One], at: i64) -> Vec[ref One] {
+	let mut out: Vec[ref One] = []
+	let one = all[0]
+	let two = all[1]
+	out.push(match at {
+		0 => one,
+		else => two,
+	})
+	return out
+}
+
 // The view is copied where the value is wanted (ADR-387 D1).
 fn both(all: ref Vec[One]) -> i64 {
 	let mut views: Vec[ref One] = []
@@ -127,6 +145,7 @@ fn main() throws {
 	println(alone(all).n)
 	println(listed(all)[0].n)
 	println(through(all).n)
+	println(f"{either(all, true).n} {chosen(all, 1)[0].n}")
 	println(both(all))
 	println(swapped())
 }
