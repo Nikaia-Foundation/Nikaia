@@ -448,12 +448,15 @@ impl EmitState {
                     }
                 }
                 let mut stores: Vec<EmitPair> = vec![];
+                let mut loaned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+                let mut viewed_only: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if emit_is_elided(&lifetimes) {
                     for entry in self.emit_fn_stores(&key) {
                         match entry.split_once(':') {
                             Some(pair) => {
                                 let stored = nikaia_std::block::Text::from(pair.0.to_string());
-                                let source = nikaia_std::block::Text::from(pair.1.to_string());
+                                let (source, only_viewed) = store_source(pair.1);
+                                if only_viewed { viewed_only.insert(nikaia_std::block::Text::from(source.to_string())); } else { loaned.insert(nikaia_std::block::Text::from(source.to_string())); }
                                 if !carries_input.contains(nikaia_std::index::as_text(&source)) {
                                     for each in args.iter() {
                                         if emit_text(world, each.name) == stored {
@@ -472,7 +475,8 @@ impl EmitState {
                         match entry.split_once(':') {
                             Some(pair) => {
                                 let stored = nikaia_std::block::Text::from(pair.0.to_string());
-                                let source = nikaia_std::block::Text::from(pair.1.to_string());
+                                let (source, only_viewed) = store_source(pair.1);
+                                if only_viewed { viewed_only.insert(nikaia_std::block::Text::from(source.to_string())); } else { loaned.insert(nikaia_std::block::Text::from(source.to_string())); }
                                 if !carries_input.contains(nikaia_std::index::as_text(&source)) {
                                     if stored == "self" { stores.push(EmitPair { first: nikaia_std::block::Text::from(stored.to_string()), second: nikaia_std::block::Text::from(source.to_string()) }); }
                                     for each in args.iter() {
@@ -663,12 +667,13 @@ impl EmitState {
                     }
                     let lifted = is_source && shared && !source_nested && !elements_at.contains(&k);
                     let mut reference: String = String::from("");
-                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
-                    if lifted && emit_store_source(&stores, &pname) { source_stored = true; }
+                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) && loaned.contains(nikaia_std::index::as_text(&pname)) { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
+                    if is_source && shared && emit_store_source(&stores, &pname) { source_stored = true; }
                     let read_only = changes || self.emit_fn_lends(world, &key, at) && !handed;
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
                     let mut how = self.emit_how(&sig, each.name, &pname, viewed, read_only);
                     if ty.is_view && self.emit_store_nested(world, &args, &stores, each) { how = EmitLifetimes::Inner; }
+                    if !changes && (read_only || ty.is_view) && (emit_store_source(&stores, &pname) || carries_input.contains(nikaia_std::index::as_text(&pname))) && viewed_only.contains(nikaia_std::index::as_text(&pname)) && !loaned.contains(nikaia_std::index::as_text(&pname)) && !is_source { how = EmitLifetimes::Inner; }
                     if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }
                     let mut spelled: String = String::from("");
                     if *unsafe { nikaia_std::proven::read(&lengths, (k) as usize) } != "" || *unsafe { nikaia_std::proven::read(&runs, (k) as usize) } {
@@ -711,10 +716,10 @@ impl EmitState {
                         walk.code_parameter_runs = held;
                     }
                     let type_name = emit_text(world, each.ty.name);
-                    let copied_text = walk.slotted && walk.specialised_for(&type_name).is_some() && spelled == "String";
+                    let copied_text = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "String";
                     let plain_text = (type_name == "String" || copied_text) && each.ty.generics.is_empty() && (!each.ty.is_view || each.ty.either) && !each.ty.is_nullable && !each.ty.is_slice;
                     let plain_list = type_name == "Vec" && each.ty.generics.len() == 1 && !each.ty.is_nullable && !each.ty.is_slice && spelled.ends_with('>');
-                    let copied_bytes = walk.slotted && walk.specialised_for(&type_name).is_some() && spelled == "Bytes";
+                    let copied_bytes = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "Bytes";
                     let plain_bytes = (type_name == "Bytes" || copied_bytes) && each.ty.generics.is_empty() && !each.ty.is_nullable && !each.ty.is_slice;
                     let by_four = reference == "&" || reference == "&'r " || reference == "&'k " || reference == "&'a ";
                     let by_three = reference == "&" || reference == "&'r " || reference == "&'k ";
@@ -766,28 +771,31 @@ impl EmitState {
                     None => { },
                 }
                 if has_kept { params.push(format!("__keep: {}nikaia_std::tether::Keep", kept_lt.reference())); }
-                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
-                let mut projected_bounds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                let substitutes = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
-                declared.reserve(generics.iter().size_hint().0); for each in generics.iter() {
-                    if substitutes && walk.specialised_for(&emit_parameter_head(emit_text(world, each.name))).is_some() { continue; }
-                    let mut bounded = self.emit_item_bounded(world, walk, host, each);
-                    let parameter = emit_text(world, each.name);
-                    if parameter.contains('.') {
-                        let projected = nikaia_std::index::or(match *nikaia_std::index::get(&walk.projections, &parameter) {
-                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                            None => None,
-                        }, || nikaia_std::block::Text::from(parameter.replace('.', "::")).into());
-                        let rest = nikaia_std::index::or(bounded.strip_prefix(&*parameter), || "");
-                        if rest != "" { projected_bounds.push(format!("{}{}", projected, rest)); }
-                        continue;
+                #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
+                let mut projected_bounds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                if walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
+                    if has_dsl { declared.push(String::from("NikaiaDsl")); }
+                    declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
+                } else {
+                    declared.reserve(generics.iter().size_hint().0); for each in generics.iter() {
+                        let mut bounded = self.emit_item_bounded(world, walk, host, each);
+                        let parameter = emit_text(world, each.name);
+                        if parameter.contains('.') {
+                            let projected = nikaia_std::index::or(match *nikaia_std::index::get(&walk.projections, &parameter) {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            }, || nikaia_std::block::Text::from(parameter.replace('.', "::")).into());
+                            let rest = nikaia_std::index::or(bounded.strip_prefix(&*parameter), || "");
+                            if rest != "" { projected_bounds.push(format!("{}{}", projected, rest)); }
+                            continue;
+                        }
+                        if walk.specialising.is_some() && self.facts.constructs_by_kind.contains(&(nikaia_std::block::Text::from(key.to_string()), emit_text(world, each.name))) { if bounded.contains(": ") { bounded = format!("{} + ::core::default::Default", bounded); } else { bounded = format!("{}: ::core::default::Default", bounded); } }
+                        if walk.specialising.is_none() && self.emit_kind_tested_by_ref(world, &emit_text(world, each.name), &args, (ret_type).as_ref(), body) { if bounded.contains(": ") { bounded = format!("{} + ?::core::marker::Sized", bounded); } else { bounded = format!("{}: ?::core::marker::Sized", bounded); } }
+                        declared.push(bounded);
                     }
-                    if walk.specialising.is_some() && self.facts.constructs_by_kind.contains(&(nikaia_std::block::Text::from(key.to_string()), emit_text(world, each.name))) { if bounded.contains(": ") { bounded = format!("{} + ::core::default::Default", bounded); } else { bounded = format!("{}: ::core::default::Default", bounded); } }
-                    if walk.specialising.is_none() && self.emit_kind_tested_by_ref(world, &emit_text(world, each.name), &args, (ret_type).as_ref(), body) { if bounded.contains(": ") { bounded = format!("{} + ?::core::marker::Sized", bounded); } else { bounded = format!("{}: ?::core::marker::Sized", bounded); } }
-                    declared.push(bounded);
+                    if has_dsl { declared.push(String::from("NikaiaDsl")); }
+                    declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 }
-                if has_dsl { declared.push(String::from("NikaiaDsl")); }
-                declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 if has_kept && emit_is_kept(&kept_lt) {
                     let both = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match stores.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { self.tethered_position(&key, &pair.first) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                     declared.insert(0, if both { String::from("'k: 'a") } else { String::from("'k") });
@@ -902,9 +910,10 @@ impl EmitState {
                 }
                 let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if throws_ { ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, channel); } else if ret_type.is_some() { ret = format!(" -> {}", returned); }
+                let a_copy = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
                 let weighed = self.facts.weighed_of(&key);
                 let mut clauses: Vec<String> = projected_bounds;
-                for each in weighed.iter() { if !substitutes || walk.specialised_for(each).is_none() { clauses.push(format!("{}: nikaia_std::block::DeepSize", each)); } }
+                if !a_copy { clauses.reserve(weighed.iter().size_hint().0); for each in weighed.iter() { clauses.push(format!("{}: nikaia_std::block::DeepSize", each)); } }
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = format!("{} where {}", ret, joined);
@@ -950,7 +959,7 @@ impl EmitState {
                 let mut copy = false;
                 match walk.specialising {
                     Some(ref pair) => {
-                        if !has_owner || self.copies_by_its_own(&format!("{}::{}", target, own_name)) { emitted = check_specialised(&emitted, &pair.second); }
+                        if !has_owner { emitted = check_specialised(&emitted, &pair.second); }
                         copy = true;
                     },
                     None => { },
@@ -977,13 +986,10 @@ impl EmitState {
                     out.push("#[cfg(test)]\n");
                     out.push(&pad);
                 }
-                if walk.specialising.is_some() || walk.slotted {
-                    out.push("#[allow(non_snake_case, dead_code, unreachable_code, unused_variables, unused_mut, private_interfaces)]\n");
+                if walk.slotted {
+                    out.push("#[allow(non_snake_case, dead_code, unused_mut)]\n");
                     out.push(&pad);
-                } else if self.a_copy {
-                    out.push("#[allow(non_snake_case, dead_code)]\n");
-                    out.push(&pad);
-                } else if walk.instance || walk.value_copy.is_some() || owned_version {
+                } else if walk.specialising.is_some() || walk.instance || walk.value_copy.is_some() || owned_version {
                     out.push("#[allow(non_snake_case)]\n");
                     out.push(&pad);
                 } else if own_name.trim_start_matches('_').contains("__") {

@@ -442,7 +442,21 @@ pub(crate) fn item_variant_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 impl CheckState {
+    #[inline(always)]
     pub(crate) fn a_placeholder(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &Ty) -> Option<String> {
+        match subject {
+            Ty::Nullable(_) => { return Some(String::from("None")); },
+            Ty::Tuple(parts) => {
+                let mut held: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                held.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
+                    let one = match self.a_stand_in(world, part) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    held.push_in(if one == "" { String::from("Default::default()") } else { one }, nikaia_std::block::place::Block);
+                }
+                let joined = nikaia_std::block::Text::from(held.join(", "));
+                return Some(format!("({})", joined));
+            },
+            _ => { },
+        }
         let name = match item_plain_name(subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let declared = item_enum_placeholder_in(&world.here, &name);
         if declared.is_some() { return Some(match declared { Some(__nikaia_value) => __nikaia_value, None => return None }); }
@@ -516,7 +530,7 @@ impl CheckState {
             return;
         }
         let suffix = format!("::{}", written);
-        let shape = written == "Struct" || written == "Enum" || written == "Fn";
+        let shape = written == "Struct" || written == "Enum";
         let mut declared = !shape && (written == "Error" || written == "Drop" || written == "Cleanup" || written == "Fatal" || written == "Eq" || written == "Ord" || written == "Hash" || written == "Iterator");
         declared = declared || item_has_trait(world.own, written, &suffix) || item_has_trait(world.library, written, &suffix) || declares_a_type(view, written) || imports_a_package(view, written) || self.foreign_names.contains(nikaia_std::index::as_text(&written));
         for other in world.beside.iter() { if declares_a_type(other, written) { declared = true; } }
@@ -525,7 +539,6 @@ impl CheckState {
         let mut help: String = format!("Declare `trait {}`, or name the package that declares it: `package::{}`.", written, written);
         if shape {
             because = format!("A type is a `{}` by how it's declared, not by an `impl`: every `struct` is already a `Struct` and every `enum` an `Enum`.", written);
-            if written == "Fn" { because = String::from("`Fn` is what every function is, and nothing else: an `impl` can't make a type one."); }
             help = String::from("Leave the `impl` out: that's already covered.");
         }
         self.findings.push(check_refusal("NK1117", span, format!("There's no trait called `{}`.", written), vec![because], Some(help)));

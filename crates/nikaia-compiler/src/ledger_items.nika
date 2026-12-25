@@ -663,9 +663,6 @@ fn declare_items(
 	}
 	let mut defaults: Vec[ComputedAt] = []
 	let mut entries: Vec[String] = []
-	// What `S::functions` lists: an `impl` may stand before its struct, or in
-	// another file of the package.
-	let mut listed: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (u, view) in units.iter().enumerate() {
 		for (i, item) in view.items.iter().enumerate() {
 			match item.node {
@@ -752,12 +749,6 @@ fn declare_items(
 							?? continue
 						entry.contract.twin_of = ledger_items_twin_of(view, method.attributes)
 						computed_defaults(defaults, entry.key, u, i, m, view, method.node)
-						if trait_name == null && ledger_items_is_listed(entry.contract) {
-							listed
-								.entry(target.clone())
-								.or_default()
-								.push(ledger_items_fn_name(view, method.node))
-						}
 						ledger.functions.insert(entry.key, entry.contract)
 					}
 				},
@@ -896,12 +887,6 @@ fn declare_items(
 			}
 		}
 	}
-	for (owner, names) in listed {
-		let mut contract = ledger.types[owner] ?? continue
-		if contract.variants.is_empty() {
-			contract.functions = names.clone()
-		}
-	}
 	// **A package's own `ParseError` is its own** (the specification does
 	// not reserve the name): its entries then fail with the grammar's error
 	// under the name no declaration can take, so the two stay apart in every
@@ -918,16 +903,6 @@ fn declare_items(
 		}
 	}
 	return defaults
-}
-
-/// **Whether `S::functions` lists a method of an `impl` of the struct's own**
-/// (ADR-function-reflection-v1 D2): it is `pub` and takes `self`.
-fn ledger_items_is_listed(contract: ref FnContract) -> bool {
-	let signature = contract.signature ?? return false
-	if !contract.public || !contract.twin_of.is_empty() || signature.params.is_empty() {
-		return false
-	}
-	return signature.params[0].0 == "self"
 }
 
 /// The name a grammar's entry fails with (ADR-grammar-actions-v1 D4).
@@ -1060,62 +1035,8 @@ pub fn attribute_values(
 	// Where each value goes, as `apply_attribute` takes it: the type itself
 	// (0), a field (1) or a variant (2), and its place.
 	let mut found: Vec[(String, i64, i64, String)] = []
-	// A function's, by its name: `parameter: value`.
-	let mut of_parameters: Vec[(String, String)] = []
-	// The function's own.
-	let mut of_functions: Vec[(String, String)] = []
 	for (u, view) in units.iter().enumerate() {
 		for item in view.items {
-			match item.node {
-				Item::Fn { .. } => {
-					for text in parameter_attribute_texts(
-						ledger,
-						library,
-						view,
-						u,
-						item.node,
-						computed,
-					) {
-						of_parameters.push((ledger_items_fn_name(view, item.node), text))
-					}
-					for text in attribute_texts(
-						ledger,
-						library,
-						view,
-						u,
-						item.attributes,
-						computed,
-					) {
-						of_functions.push((ledger_items_fn_name(view, item.node), text))
-					}
-				},
-				Item::Impl { target, methods, .. } => {
-					for method in methods {
-						let key = f"{view.text(target.name)}::{ledger_items_fn_name(view, method.node)}"
-						for text in parameter_attribute_texts(
-							ledger,
-							library,
-							view,
-							u,
-							method.node,
-							computed,
-						) {
-							of_parameters.push((key.clone(), text))
-						}
-						for text in attribute_texts(
-							ledger,
-							library,
-							view,
-							u,
-							method.attributes,
-							computed,
-						) {
-							of_functions.push((key.clone(), text))
-						}
-					}
-				},
-				else => {},
-			}
 			let owner = match item.node {
 				Item::Struct { name, .. } => view.text(name),
 				Item::Enum { name, .. } => view.text(name),
@@ -1160,52 +1081,6 @@ pub fn attribute_values(
 	for (owner, kind, place, text) in found {
 		apply_attribute(ledger, owner, kind, place, text)
 	}
-	for (key, text) in of_parameters {
-		let mut contract = ledger.functions[key] ?? continue
-		contract.parameter_attributes.push(text)
-	}
-	for (key, text) in of_functions {
-		let mut contract = ledger.functions[key] ?? continue
-		contract.attributes.push(text)
-	}
-}
-
-/// The name a function is declared with, `""` for any other item.
-fn ledger_items_fn_name(view: ref ParsedView, item: ref Item) -> String {
-	match item {
-		Item::Fn { name, .. } => {
-			let written = name ?? return ""
-			return view.text(written)
-		},
-		else => return "",
-	}
-}
-
-/// **What a function's parameters' attributes come to**
-/// (ADR-function-reflection-v1 D1), each with its parameter in front.
-fn parameter_attribute_texts(
-	ledger: ref Ledger,
-	library: ref Ledger,
-	view: ref ParsedView,
-	unit: i64,
-	item: ref Item,
-	computed: fn(i64, ref Ty, ref Expr) -> String? sync,
-) -> Vec[String] {
-	let mut out: Vec[String] = []
-	match item {
-		Item::Fn { args, .. } => {
-			for arg in args {
-				if arg.attributes.is_empty() {
-					continue
-				}
-				for text in attribute_texts(ledger, library, view, unit, arg.attributes, computed) {
-					out.push(f"{view.text(arg.name)}: {text}")
-				}
-			}
-		},
-		else => {},
-	}
-	return out
 }
 
 /// The values of one item's attributes, the mark left out.

@@ -118,9 +118,9 @@ impl EmitState {
             if ty.is_nullable { return format!("{}<({})>", self.rust_option(), nikaia_std::block::Text::from(parts.join(", "))); }
             return format!("({})", nikaia_std::block::Text::from(parts.join(", ")));
         }
-        let stands_for: Option<String> = if walk.specialising.is_some() && ty.generics.is_empty() && (*ty.code).is_none() { walk.specialised_for(name) } else { None };
-        if stands_for.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(stands_for.as_deref(), || "").to_string()))) {
-            let on = self.copy_type_path(nikaia_std::index::or(stands_for.as_deref(), || ""));
+        let parameter = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
+        if walk.specialising.is_some() && ty.generics.is_empty() && (*ty.code).is_none() && name == parameter && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
+            let on = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string());
             if on.contains('[') || on.contains('?') || on.contains('(') { return self.copy_type_spelled(&parse(&on)); }
             let held = match walk.specialising.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -315,35 +315,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_type_path_in(ty: &Ty, last: &str) -> Option<String> {
-    let parts = match ty {
-        Ty::Named { name, args, .. } => {
-            if name.ends_with(::core::convert::AsRef::<str>::as_ref(last)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
-            args
-        },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return emit_type_path_in(inner, last) },
-        Ty::Tuple(parts) => parts,
-        _ => return None,
-    };
-    for part in parts.iter() {
-        let found = match emit_type_path_in(part, last) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        return Some(found);
-    }
-    None
-}
-
 impl EmitState {
-    #[inline(always)]
-    pub(crate) fn copy_type_path(&self, name: &str) -> String {
-        let last = format!("::{}", name);
-        for (_, fields) in self.facts.type_fields.iter() {
-            for field in fields.iter() {
-                let found = match emit_type_path_in(&field.ty, &last) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                return found;
-            }
-        }
-        nikaia_std::block::Text::from(name.to_string())
-    }
     pub(crate) fn copy_type_spelled(&self, ty: &Ty) -> String {
         let mut texts: Vec<String> = vec![];
         self.copy_type_within(ty, false, &mut texts)
@@ -393,7 +365,7 @@ impl EmitState {
                 let mut head: String = match ::core::convert::AsRef::<str>::as_ref(&name) {
                     "scalar" => String::from("char"),
                     "str" => String::from("String"),
-                    _ => self.copy_type_path(name),
+                    _ => nikaia_std::block::Text::from(name.to_string()),
                 }; #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
                 if nikaia_std::list::contains(&vec!["HashMap", "HashSet", "BTreeMap", "BTreeSet"], &name) { head = format!("collections::{}", self.map_name(false, name)); }
                 if spelled.is_empty() { return head; }

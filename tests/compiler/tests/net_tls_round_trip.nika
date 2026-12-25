@@ -26,7 +26,7 @@ fn main() throws {
 		tmp,
 		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nhttp = { path = \""
 			+ repo
-			+ "/packages/http\" }\n",
+			+ "/examples/http\" }\n",
 	)
 	fs::write(
 		"app/src/main.nika",

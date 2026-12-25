@@ -33,7 +33,8 @@ def source(name):
     return path if path.exists() else LOGIC / name
 
 # The toolchain's Nikaia, and the Rust module each one took the place of or
-# serves.
+# serves. `http1.nika` is not here: it is `std`'s HTTP server, which a program
+# runs, and not a piece of the compiler, so it lives in `src/runtime` (#723).
 COMPILER_NIKA = {
     "spelling.nika": "check: *did you mean* (0.0.238)",
     "dsl.nika": "dsl: a body's parameters, the shadow types, the drivers and the check of a call (0.0.248, 0.0.335)",
@@ -290,7 +291,6 @@ COMPILER_NIKA = {
     "migrate_print_throws.nika": "migrate: print-throws writes throws on every function that prints and its callers (ADR-392) (0.0.1357)",
     "spread.nika": "a tuple spread in a call: the call written out with the widths the checker found, its value bound once (0.0.1828)",
     "check_spread.nika": "check: how wide the tuple of a spread is, and NK1355 for a spread that has none or stands beside another (0.0.1828)",
-    "check_reflect_fn.nika": "check: a function handed to `[F: Fn]`, the copy made per function and what it knows of its parameters and result (0.0.1831)",
 }
 
 

@@ -714,6 +714,45 @@ fn check_core_a_kept_lambda[H: CheckHost](
 	}
 }
 
+/// **A choice is kept as the value it comes to** (#5056): where code goes into
+/// a place of type `want`, each value an `if`, a `match` or a block comes to
+/// is a lambda, a named function or a list of them as if it stood there alone.
+/// Asked before the choice is walked; `check_core_expr` keeps each value where
+/// it meets it. A value that is no choice is the caller's.
+fn check_core_kept_choice(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
+		return
+	}
+	check_core_kept_values(state, world, want, value, span)
+}
+
+/// The values `value` comes to, noted as kept in a place of type `want`:
+/// `value` itself where it is no choice.
+fn check_core_kept_values(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	let place: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	if !check_core_stmt_holds_code(place) {
+		return
+	}
+	for leaf in state.value_leaves(world, value) {
+		state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone()))
+	}
+}
+
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
 /// lambda, once, as a typed `let`'s is: named as a value (`H { f: g }`) or
 /// by a field's shorthand (`H { g }`, #3248). Whether it was code run in
@@ -1424,23 +1463,6 @@ fn check_core_returned_for_nothing(mut state: CheckState, found: ref Ty, span: r
 	))
 }
 
-/// **What a `return` lends is marked where its `&` is written**: a statement
-/// at its own position; a `return` inside an expression (`?? return
-/// self.name`, #4656) by its value, since `span` there is the statement around
-/// it, which is no `return` or another one.
-fn check_core_a_return_lent(
-	mut state: CheckState,
-	given: ref Expr,
-	span: ref Span,
-	in_an_expression: bool,
-) sync {
-	if in_an_expression {
-		state.facts.lent_reads.insert(node_key(given))
-	} else {
-		state.facts.lent_returns.insert(span.start as i64)
-	}
-}
-
 /// **A `return`**: what it hands back is checked against what the function
 /// declares, after the refusals of giving away what is only borrowed
 /// (ADR-083), and a view of the subject is lent rather than given (D1).
@@ -1474,7 +1496,7 @@ fn check_core_returns[H: CheckHost](
 				lending = ty == a_string_type()
 			}
 		if lending {
-			check_core_a_return_lent(state, given, span, in_an_expression)
+			state.facts.lent_returns.insert(span.start as i64)
 		}
 		match given {
 			Expr::Unary { op, expr, .. } => {
@@ -1523,11 +1545,15 @@ fn check_core_returns[H: CheckHost](
 	let gives_out = state.flow.lambda_returns.len() == 0
 		&& !(state.expected?.is_a_view() ?? true)
 	if value != null && gives_out && !lending && !refused {
-		state.leaves_handed_back(world, value ?? return)
+		state.leaves_given_out(world, value ?? return, "handed back to the caller")
 	}
 	let mut found: Ty = Ty::Tuple([])
 	if value != null {
 		let given = value ?? return
+		if state.flow.lambda_returns.len() == 0 {
+			let place: Ty = state.expected?.clone() ?? Ty::Unknown
+			check_core_kept_choice(state, world, place, given, span)
+		}
 		found = check_core_expr(state, world, host, given, span)
 		if gives_out && !lending && !refused {
 			state.parts_handed_back(world, given, found, span)
@@ -1543,7 +1569,7 @@ fn check_core_returns[H: CheckHost](
 		if !lending
 			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
 				lending = true
-				check_core_a_return_lent(state, given, span, in_an_expression)
+				state.facts.lent_returns.insert(span.start as i64)
 			}
 		// **A `T?` lent into a `ref T?` result is the option of a view**
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
@@ -1554,11 +1580,7 @@ fn check_core_returns[H: CheckHost](
 			&& !found.is_a_view()
 			&& check_core_a_nullable(state.expected?.clone() ?? Ty::Unknown) {
 				if !check_core_an_element_read(state, given) {
-					if in_an_expression {
-						state.facts.lent_reads.remove(node_key(given))
-					} else {
-						state.facts.lent_returns.remove(span.start as i64)
-					}
+					state.facts.lent_returns.remove(span.start as i64)
 				}
 				state.facts.lent_option_results.insert(node_key(given))
 			}
@@ -1685,6 +1707,10 @@ fn check_core_returns[H: CheckHost](
 	// type is the reason it was refused, not a second fault.
 	if refused {
 		return
+	}
+	// **A view of a slot does not leave the function** (#5178).
+	if value != null {
+		found = check_core_ops_past_its_slot(state, value ?? return, found, expected)
 	}
 	let declares = if state.inside_an_action != null {
 		"the rule returns"

@@ -46,8 +46,14 @@ const DIRECTORIES_CHECKED_ELSEWHERE: &[(&str, &str)] = &[
     // The Rust-passthrough arm and the experiment ADR-303 D7 put there. Its
     // own test builds each program in it and checks more than the output.
     ("foreign-runtime", "tests/it/foreign_runtime.rs"),
-    // The program that builds `packages/http`. It is a directory rather than
-    // a file because reaching a package by a path needs a manifest.
+    // A package has no output of its own; it is built by the program that
+    // depends on it.
+    (
+        "http",
+        "tests/it/project.rs: the_http_package_serves_its_example",
+    ),
+    // That program. It is a directory rather than a file because reaching a
+    // package by a path needs a manifest.
     (
         "hello-http",
         "tests/it/project.rs: the_http_package_serves_its_example",

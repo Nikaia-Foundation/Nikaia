@@ -29,11 +29,6 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
 
-* **A test that breaks a list's type rule to reach the run time check changes the list with `insert`**: `push`, `pop`, `clear`, `resize` and `truncate` are followed by the checker, so it is refused with NK1207 before it runs. (qa http)
-* After rewording a diagnostic, grep the `.stdout` tests that print the compiler's own help: pre-push's expectations step does not cover them. (qa http)
-* A `.nika` fix changes nothing until `lower-std` ran, so a fails-before run needs the old lowered set too. (qa http)
-* `cargo test --lib` with `ledger::` or `types::` matches 0 tests; the ledger tests run with `cargo test --test it -- ledger_spelling:: ledger_determinism:: map_ledger:: function_types::`. (issue-4654)
-* Run `scripts/warnings.nika` and `nikaia fmt` on new tests and changed `.nika` files before the last build cycle, not first in pre-push. (issue-4654)
 * **One program alone**: `nikaia test --project tests/compiler --filter NAME`
   (several `--filter`s allowed, #1238). Without `--filter` it runs everything:
   write the output to a file and grep it, never `| tail` (b933).
@@ -143,9 +138,6 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
 * A shell started in the background by `process::command(..).run()` must redirect all of its output before any open that blocks, as in `( exec > fifo; … ) </dev/null >/dev/null 2>&1 &`, or run waits for ever on the pipe it still holds. (issue-3433)
 * `nikaia test` feeds `.stdin` all at once; input with pauses goes through a FIFO opened with `io::Stream::file`, which uses the same reader path as `stdin()`. (issue-3433)
 * A `.asserts` pin of a precondition proof needs a caller whose list has an unknown length (e.g. filled from `cli::args()`), or "derived from the callers" proves it and the test pins nothing. (issue-3430)
-* **`scripts/warnings.nika` with no path counts 0 files and prints green**: give it the batch's `.nika` files. (qa http)
-* **`lowered_digest_names_its_set` is a program in `tests/compiler`**: run it with `nikaia test --project tests/compiler --filter`, not with `cargo test`. (qa http)
-* **`nikaia test --project packages/logic` or `packages/logic-sound` writes the test functions into checked-in ledgers** (`nikaia.contracts`, `nikaia.proofs`, `nikaia.lock`): restore those files before the commit. (qa http)
 
 ### Probes
 
@@ -278,13 +270,11 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 * A local is put into a keep (`put_viewed`) only when a view of it leaves the function, e.g. `let v = parse(text); return v`; a plain user program with a map lookup never gets a keep frame. (issue-1073)
 * The emitter's `walk.kept_names` maps each kept name to its `let`'s start, and `emit_stmt_block_plain` restores it at the end of each block; a new binder that shadows a name needs no special handling, because the checker's `declared`/`bound_at` facts resolve each use. (issue-1073)
 * `CheckFacts.declared` and `bound_at` (#1396) are filled on every build, so the emitter can resolve a variable use to its binding's span through them. (issue-1073)
-* **An `assert` on a call that reaches `Vec::sort_by_key` draws NK1194** (it has no `touches` line in `std.contracts`): bind the result with `let` first. (qa http)
 
 ### Lowering and lower-std
 
 Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 
-* `LOWERED_DIGEST` covers the whole source set: independent `.nika` fixes need one `lower-std` per commit, so commit each before starting the next. (issue-4654)
 * nikaia-std is `#![deny(unsafe_code)]`: a raw-pointer buffer goes in a new `crates/unsafe/<crate>` with its README, the four checks (miri among them) and a row in ADR-218 D4. (issue-3838)
 * **Check lowered tools code with `cargo check --profile fast -p
   nikaia-compiler --message-format short`** right after the first
@@ -416,29 +406,6 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A pausing task with no borrowed arguments is emitted as `nikaia_std::task::moved(...)` and polled on a pool thread, where the starter's thread-locals (the task record `CURRENT`) are not set: anything per task travels in `Polled` (`task/moved.rs`). (issue-3748)
 * A new `[build]` key is edited along: `manifest` -> `project_settings` (words, cache key, env) -> `project_drive` (`PROJECT_DRIVE_RAN_VARS` and its array size, else NK1157) -> `emit_host`/`EmitWalk` -> `project.rs` `std_features` and `runtime_dependencies`. (issue-3748)
 * **A read-only `self` of a small copy is taken by value** (supervisor decision 2026-12-16, #3939, one rule since #3995): in a type's own `impl` (no trait), on a copy of at most 16 bytes (`CheckState::copy_layout`), the checker's `lent_by_value` (`check_copies.nika`) records the method in `facts.by_value_self` and the body reads `self` as an owned copy; `emit_function.nika` writes `self`. Not where the result holds a view (`copy_holds_a_view`), nor a result that does not copy on a copy that holds views, nor with a `mut` parameter `from self`. There is no `__lent` twin any more. (issue-3939, issue-3995)
-* **`packages/logic` is lowered into the compiler**: a change under `packages/logic/src` needs the `lower-std` cycle too. (qa http)
-
-### Function values
-
-Paths: `function value`, `emit_core_args.nika`, `function_as_a_value`, `emit_arg_lent_params`, `keeps_by_value`
-
-* Key files: `emit_core_args.nika` (`emit_arg_lent_params`, `emit_arg_called`, `emit_arg_params`), `check_decls.nika` (`function_as_a_value`), `check_arguments.nika` (`lends_where_a_function_type_reads`), `keeps.nika` (`keeps_by_value`); test with `nikaia test --both-settings --project tests/compiler --filter function_value`. (issue-4653)
-* A method named as a function value keeps its parameters by value only where a grammar's `fold`/`par_fold` names it or it holds a view (`keeps.nika`). (issue-4653)
-
-### Function reflection
-
-Paths: `reflection`, `F::result`, `F::params`, `check_reflect_fn.nika`, `check_core_pilot.nika`, `parameter_attributes`
-
-* Key files: `check_reflect_fn.nika` (function keys, `F::result`), `check_core_pilot.nika` (walks, kinds), `emit_misc.nika` (`type_asked`), `comptime_tree.nika`, `ledger_items.nika` (`parameter_attributes`). (issue-4654)
-* A function that walks a shape is copied per type: `check_function.nika` finds the walks, `check_core_pilot.nika` records the copies, `check_program.nika` checks them turn by turn, `emit_core_calls.nika` names the call. Test with `nikaia test --both-settings --project tests/compiler --filter reflect --filter walk`. (issue-4711)
-* Several bound type parameters are walked, in methods too, but not in a trait's method (#4903). `check_program_turns` walks one parameter's turn at a time, so a `comptime` over two nested walks gets a wrong value or none (#4900, #4901). (issue-4711)
-* A probe matrix for a walk names the shapes that hand a type on: the receiver, swapped arguments, a field's `.ty`, a trait's method, nested walks. (issue-4711)
-* A checker fact about code inside an unrolled loop is kept by node and turn (`turn_calls`, `turn_errors`; `check_turn_named`, in the emitter `turn_named`), never by node alone: the last turn's answer would hold for every turn. Probe with two functions of different result types and errors, one that can't fail, and a literal argument. (issue-4657)
-* Turns are made in `check_program.nika` and `check_core_pilot.nika`; `f.call` is checked in `check_core_method.nika` (`check_core_method_a_listed_call`) and written in `emit_core_calls.nika` (`emit_core_a_listed_call`). Tests: `--filter listed`, `--filter fields`, `--filter catch`. (issue-4657)
-* A function over `S::fields`, `S::functions` or `T::kind` is written only as copies; another package's copy goes into the calling package (ADR-specialization-1 D9). Start at `grammar_types.nika`, `grammar_packages.nika`, `check_program_copies_called` (`check_program.nika`) and `complete_packages` (`parser/mod.rs`). Still open: a package of a package (#5085), methods (#5086). (issue-5012)
-* `Host.beside` holds the files of the whole program, dependencies included; a harvest for one package filters on the package. (issue-5012)
-* `EmitWorld.items` holds only the current file; for a function of another file ask `self.own_contracts`. (issue-5012)
-* Another package's function without `sync` counts as able to pause, so `assert` and grammar actions refuse it (NK1194, NK2209). (issue-5012)
 
 ### Grammar
 
@@ -487,7 +454,6 @@ Paths: `grammar`, `parser`
 
 Paths: `nikaia.toml`, `nikaia.lock`, `nikaia.proofs`, `ledgers`, `packages/`, `examples/`, `artifact`, `nikaia build`
 
-* `nikaia test --project tests/compiler` rewrites the toolchain line of `tests/compiler/nikaia.lock` when the local rustc differs; put it back before committing. (issue-4653)
 * **A test that reads another package's type**: `tests/compiler` is the package
   `compiler_tests`; its `pub` items in `src/main.nika` are reached with `use
   compiler_tests` (#1037).
@@ -663,7 +629,6 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
 
 Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
 
-* **A merge can start in the shared checkout while QA runs**: wait until `.git/MERGE_HEAD` is gone and commit nothing meanwhile. (qa http)
 * **An uncommitted edit of yours gone from the tree mid-cycle is in the driver's merge** (`git merge --no-commit --autostash`, by design, #1333): `.git/MERGE_HEAD` exists and `git stash list` shows the autostash. Never type the edit again (the autostash pop then conflicts); wait in one call for the merge to end (Monitor until `.git/MERGE_HEAD` is gone), check the edit is back, then run the cycle again (#1830). Meanwhile `commit.nika` refuses (`a merge is in progress`, #1901). An edit still missing after the merge ended is in an autostash git could not put back: `git stash list`, then `git stash show -p stash@{N}` (#1901). Where the merge also changed a lowered file of yours, the driver gives that file HEAD's copy and prints `MERGE autostash conflicted in ...`: run `lower-std` again; a conflict in a source escalates, and the stash keeps your side (#1862).
 * A build that shows none of your edits may have run during a driver rebase: check `git status` and your file, then rebuild; name others' `UU` files under `Needs:` (BT, b1043).
 * **A file another agent also edits** goes under the report's `Partial:`,
@@ -705,7 +670,6 @@ Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
 
 Paths: `callgrind`, `measure`, `instructions`, `cost`, `bench`, `valgrind`
 
-* **`target/bins/<sha>/nikaia` is a fast-profile build**: its callgrind counts are not comparable with the gate's figures, which come from a release build; compare two of the same kind. Loading std's ledger is about 30 M instructions of any `check`. (qa http)
 * **A Nikaia program that reads standard input hangs under callgrind, silently, unless it runs with `io-method = "blocking"`** (#1874's `io_uring_enter` wait, `docs/measuring.md`): a game-bench binary counted by hand, outside `benches/game/game.nika`, runs as `NIKAIA_RUNTIME_CONFIG=target/game-bench/io-blocking.toml valgrind --tool=callgrind BIN < target/game-bench/out/NAME.input` (the file `game.nika`'s `nikaia_env` writes; elsewhere a file holding that one line), and with `timeout -s KILL`, since a plain `timeout` does not end the hang. (#2072, #2361)
 * A whole `lower-std` under callgrind takes hours; an A/B of it is user time with the bash `time` keyword, two interleaved rounds, twin binaries built from the same source. Uncached: set `NIKAIA_LOWER_CACHE_SALT` and pass `--sysroot` a copy laid out as `X/crates` with `X/packages` beside it. To profile one phase, run it with `NIKAIA_LOWER_TIMES=1`: each phase and ledger pass prints a `lower-std~ NAME ended` line the moment it ends, so `callgrind_control -d` then dumps the phase so far (`--dump-after=` misses them, the phase functions are inlined). A criterion in instructions over a whole `lower-std` (ADR-prover-loops-v1 D15) is counted on its parts as `docs/measuring.md` says. (issue-1473, #1979, #1980)
 * **Who calls a function, and how often**: `valgrind --tool=callgrind --separate-callers3='*list::grown*' target/fast/nikaia check --bounds scripts/gate.nika`, then `callgrind_annotate --tree=caller` (one function split by its callers). For a whole picture, `callgrind_annotate --tree=both --inclusive=yes --threshold=100`: a function's block lists its callers on its `<` lines, with call counts. The default threshold cuts small blocks off. (issue-3324, issue-3323)
@@ -751,13 +715,6 @@ Paths: `ledger`, `bounds_walk`, `bounds_proven`, `proven_taken`, `panics::infer`
 
 A topic section as above: files, measure, latest figures with date and commit.
 
-* When `ledgers.nika` says a `--locked` build failed, its 40-line head can cut off the reason, the last `Error:` block: run `nikaia build --locked` in a copy of the project. (qa http)
-* Worker entries reach the book through `proofs_book_found` / `proofs_book_merge`; a regression test of that needs two source files. (qa http)
-* A proved `st:` log stops replaying when the CNF encoding changes; print `sv_check_trimmed`'s reason in `sv_trimmed_verified` to see it. (qa http)
-* A test that needs an entry in `nikaia.proofs` needs a check the cheap tier cannot decide (for example the parity of numbers that are plus or minus 1). (qa http)
-* **Build a package both alone and as a dependency of a dependency**: the two can answer differently (NK1104 alone, an ICE NK1343 beneath another). (#4656)
-* **Deleting a test program deletes its `.stdout`, `.stderr` and `.bounds` too**: an orphan `.stdout` fails the run. (#4656)
-* **The HTTP packages**: `packages/http1/src/main.nika` frames, `packages/http/src/main.nika` serves, `examples/hello-http` uses them; check with `nikaia test --both-settings --project packages/http1` and the same for `packages/http`. A value is marked as from outside by the accessors of `http::Request`, not by `http1`. (#4656)
 * Files: `crates/nikaia-compiler/src/ledger*.nika` (the ledger and its first search), `panics.nika` (`panics::infer`, asks `bounds::proven_for_lowering`), `bounds_*.nika` (the proof; `bounds_proven.nika` keeps a unit's `Proven` with a digest, `bounds::proven_taken` reuses it when the digest matches). There is no `compiler/contracts/` directory. (5651724e)
 * Measure: callgrind of `nikaia check src/main.nika` on a copy of `packages/logic` with `target/` removed; the corpus tests (`crates/nikaia/tests/it/bytes.rs`, `contracts.rs`, `tethers.rs`, `sharing.rs`) run only the ledger over the whole corpus. (5651724e, #2474)
 * Figures (2026-11-21, 5651724e, ADR-prover-loops-v1 D16): `packages/logic` ledger parallel first search 179.9 G -> 493.9 G Ir (through loops), lowering's second proof 352.2 G -> 45.1 G, total 554.5 G -> 565.0 G. (#2451)

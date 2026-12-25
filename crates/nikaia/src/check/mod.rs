@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assets::Reads;
 use crate::ast::{Expr, Item};
-use crate::contracts::Ledger;
+use crate::contracts::{FieldContract, Ledger};
 use crate::fold::Constant;
 use crate::parser::Parsed;
 use nikaia_compiler::check_flow::{CheckConstant, CheckFlow};
@@ -377,7 +377,7 @@ fn instantiations_in<'a>(
     // and an instantiation it misses is a copy nobody writes.
     modules: &BTreeSet<String>,
     reads: &'a Reads,
-) -> CheckFacts {
+) -> BTreeMap<(String, String), Vec<FieldContract>> {
     walked(
         parsed,
         beside,
@@ -393,6 +393,7 @@ fn instantiations_in<'a>(
         "instantiations",
     )
     .facts
+    .unrolled
 }
 
 /// The walk both entry points above share.

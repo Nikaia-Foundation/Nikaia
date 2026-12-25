@@ -176,42 +176,27 @@ pub(crate) fn check_program_trait_methods(world: &CheckWorld<'_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     if state.flow.harvesting || world.beside.is_empty() { return; }
-    let mut writes = false;
+    let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
                 let name = *name;
                 let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let spelled = world.here.text(written);
-                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) { writes = true; }
-            },
-            Item::Impl { trait_name, target, methods, .. } if { let trait_name = *trait_name; trait_name.is_none() } => {
-                for method in methods.iter() {
-                    match &method.node {
-                        Item::Fn { name, .. } => {
-                            let name = *name;
-                            let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let key = format!("{}::{}", world.here.text(target.name), world.here.text(written));
-                            if state.walks_fields.contains_key(nikaia_std::index::as_text(&key)) { writes = true; }
-                        },
-                        _ => { },
-                    }
-                }
+                if state.walks_fields.contains_key(nikaia_std::index::as_text(&spelled)) { mine.insert(spelled); }
             },
             _ => { },
         }
     }
-    if !writes { return; }
+    if mine.is_empty() { return; }
     for at in 0..world.beside.len() as i64 {
-        if at == world.here_at || unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }.package != world.here.package { continue; }
-        let said = host.instantiations_beside(at, &state.modules);
-        for (key, fields) in said.unrolled.iter() {
-            if check_core_grammar_beside(world, &key.0) { continue; }
-            for one in key.1.split(" & ") { if !check_fn_is_key(one) { check_core_part(state, world, &parse(one), false); } }
-            state.facts.unrolled.entry(key.clone()).or_insert(fields.copy_owned());
+        if at == world.here_at { continue; }
+        for (key, fields) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&key.0)) {
+                check_core_instantiate(state, world, &key.0, -1, &parse(&key.1), false);
+                state.facts.unrolled.entry(key).or_insert(fields);
+            }
         }
-        state.facts.copies_through.extend(said.copies_through.iter().cloned());
-        state.facts.slot_calls.extend(said.slot_calls.iter().map(|(key, value)| (key.clone(), value.clone())));
     }
 }
 
@@ -233,11 +218,10 @@ pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState
         if at == world.here_at || !check_core_names_any(unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }, &mine) { continue; }
         let mut bytes: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut text: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let entered = host.instantiations_beside(at, &state.modules);
-        for ((name, kind), _) in entered.unrolled.iter() {
+        for ((name, kind), _) in host.instantiations_beside(at, &state.modules) {
             if mine.contains(nikaia_std::index::as_text(&name)) {
                 state.facts.grammars_entered_beside.insert(nikaia_std::block::Text::from(name.to_string()));
-                if kind == "Bytes" { bytes.insert(nikaia_std::block::Text::from(name.to_string())); } else if kind == "String" { text.insert(nikaia_std::block::Text::from(name.to_string())); }
+                if kind == "Bytes" { bytes.insert(name); } else if kind == "String" { text.insert(name); }
             }
         }
         for name in bytes.iter() {
@@ -264,83 +248,17 @@ pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_slot_calls_said(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
-    for item in world.here.items.iter() {
-        match &item.node {
-            Item::Fn { name, .. } => {
-                let name = *name;
-                let written = world.here.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
-                if !state.walks_fields.contains_key(nikaia_std::index::as_text(&written)) { continue; }
-                let said = check_program_slot_calls(&state, world, &written);
-                if !said.is_empty() { state.facts.slot_calls.insert(nikaia_std::block::Text::from(written.to_string()), said); }
-            },
-            _ => { },
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct CheckWalkHome {
-    pub(crate) target: Option<Type>,
-    pub(crate) generics: Vec<GenericParam>,
-    pub(crate) bounds: Vec<GenericParam>,
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_program_walk_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, home: &CheckWalkHome, item: &Item, span: &Span) {
-    match &home.target {
-        None => { check_function_function(state, world, host, item, span, None, false); },
-        Some(target) => { check_program_impl(state, world, host, &home.generics, target, &vec![Spanned::attributed(item.clone(), span.clone(), None, vec![])], &home.bounds, target.generics.is_empty()); },
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, home: &CheckWalkHome, item: &Item, span: &Span, name: &str, on: &str, fields: &[FieldContract]) {
-    let handed = check_fn_walked(&state, world, name);
-    let outer_copy: Option<String> = match state.flow.fn_copy.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    };
-    let parts = check_walk_parts(state, world, name, on, fields); #[allow(clippy::redundant_locals)] let handed = handed;
-    let mut item = item.clone();
-    if !handed.is_empty() {
-        state.flow.fn_copy = Some(nikaia_std::block::Text::from(on.to_string()));
-        for (walker, one_type, _) in parts.iter() { if nikaia_std::list::contains(&handed, &walker) { item = check_fn_copy_item(world.words, &item, walker, one_type, true); } }
-        let before = state.findings.len() as i64;
-        check_program_walk_copy(state, world, host, home, &item, span);
-        check_program_findings_since(state, before, &format!("This happened in the copy of `{}` made for `{}`.", name, on));
-    }
-    let mut turns: Vec<CheckUnrolling> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let listing = check_functions_listed(&state, name);
-    let beside = check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$beside {}", name)))) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || "".into())); #[allow(clippy::redundant_locals)] let listing = listing;
-    for (walker, one_type, own) in parts.iter() {
-        turns.reserve_in(own.iter().size_hint().0, nikaia_std::block::place::Block); for field in own.iter() {
-            if nikaia_std::list::contains(&listing, &walker) && !nikaia_std::list::contains(&beside, &walker) { break; }
-            turns.push_in(CheckUnrolling { walks: nikaia_std::block::Text::from(walker.to_string()), on: nikaia_std::block::Text::from(one_type.to_string()), field: field.clone(), inner: None }, nikaia_std::block::place::Block);
-        }
-        if nikaia_std::list::contains(&listing, &walker) { turns.extend_in(check_functions_turns(&state, walker, one_type), nikaia_std::block::place::Block); }
-    }
-    for turn in turns.iter() {
+pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, name: &str, on: &str, fields: &[FieldContract]) {
+    for field in fields.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        let (walker, one_type) = (nikaia_std::block::Text::from(turn.walks.to_string()), nikaia_std::block::Text::from(turn.on.to_string()));
-        let field = turn.field.clone();
-        let inner: String = nikaia_std::index::or(match turn.inner.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
-            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
-            None => None,
-        }, || "".into());
         let before = state.findings.len() as i64;
         let outer: Option<CheckUnrolling> = match state.flow.unrolling.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        state.flow.unrolling = Some(turn.clone());
-        check_program_walk_copy(state, world, host, home, &item, span);
+        state.flow.unrolling = Some(CheckUnrolling { on: nikaia_std::block::Text::from(on.to_string()), field: field.clone() });
+        check_function_function(state, world, host, item, span, None, false);
         state.flow.unrolling = outer;
         let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
         let mut at: i64 = 0;
@@ -348,22 +266,18 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             already.insert((nikaia_std::block::Text::from((&state.findings[(at) as usize]).code.to_string()), unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.span.start));
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
-        let isenum = state.enums.contains_key(nikaia_std::index::as_text(&one_type));
+        let isenum = state.enums.contains_key(nikaia_std::index::as_text(&on));
         let mut member = "fields";
         let mut one = "field";
         if isenum {
             member = "variants";
             one = "variant";
         }
-        if nikaia_std::list::contains(&handed, &walker) {
-            member = "params";
-            one = "parameter";
-        }
-        let mut said = format!("This happened while going through `{}::{}` for `{}`, at the {} `{}`.", walker, member, one_type, one, field.name);
-        if walker.ends_with("::functions") {
-            said = format!("This happened while going through `{}` for `{}`, at the function `{}`.", walker, one_type, field.name);
-            if inner != "" { said = format!("This happened while going through `{}` for `{}`, at the function `{}` and its parameter `{}`.", walker, one_type, field.name, inner); }
-        }
+        let walker = nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "T".into());
+        let said = format!("This happened while going through `{}::{}` for `{}`, at the {} `{}`.", walker, member, on, one, field.name);
         let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut next = before;
         while next < state.findings.len() as i64 {
@@ -377,7 +291,6 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         state.findings.truncate(nikaia_std::count::of(before));
         for found in fresh.iter() { state.findings.push(found.clone()); }
     }
-    state.flow.fn_copy = outer_copy;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -387,34 +300,14 @@ pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: 
     let mut instantiations: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     instantiations.reserve_in(state.facts.unrolled.iter().size_hint().0, nikaia_std::block::place::Block); for ((name, on), fields) in state.facts.unrolled.iter() { instantiations.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Block); }
     for (name, on, fields) in instantiations.iter() {
-        let handed = check_fn_walked(&state, world, name);
-        if handed.is_empty() { continue; }
-        for (walker, one, own) in check_walk_parts(state, world, name, on, fields) { if nikaia_std::list::contains(&handed, &walker) { check_fn_record(state, world, host, &one, &own); } }
-    }
-    for (name, on, fields) in instantiations.iter() {
         for item in world.here.items.iter() {
             match &item.node {
                 Item::Fn { name: written, .. } => {
                     let written = *written;
                     let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if world.here.text(called) == *name {
-                        let home = CheckWalkHome { target: None, generics: vec![], bounds: vec![] };
-                        check_program_turns(state, world, host, &home, &item.node, &item.span, name, on, fields);
+                        check_program_turns(state, world, host, &item.node, &item.span, name, on, fields);
                         break;
-                    }
-                },
-                Item::Impl { trait_name, target, methods, bounds, generics, .. } if { let trait_name = *trait_name; trait_name.is_none() } => {
-                    let owner = world.here.text(target.name);
-                    for method in methods.iter() {
-                        let named: Option<winnow_grammar::Symbol> = match &method.node {
-                            Item::Fn { name: written, .. } => { let written = *written; written },
-                            _ => None,
-                        };
-                        let called = match named { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(owner)), ::core::convert::AsRef::<str>::as_ref(&(world.here.text(called))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) {
-                            let home = CheckWalkHome { target: Some(target.clone()), generics: generics.copy_owned(), bounds: impl_head_bounds(generics, bounds) };
-                            check_program_turns(state, world, host, &home, &method.node, &method.span, name, on, fields);
-                        }
                     }
                 },
                 _ => { },
@@ -502,6 +395,13 @@ pub(crate) fn check_program_a_value_copy<H: CheckHost>(state: &mut CheckState, w
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, copy: &CheckValueCopy) {
+    let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
+    let mut at: i64 = 0;
+    while at < before {
+        let found = match state.findings.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
     let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     values.reserve_in(copy.values.iter().size_hint().0, nikaia_std::block::place::Block); for (parameter, value) in copy.values.iter() {
         let shown = match value {
@@ -511,20 +411,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
         };
         values.push_in(format!("`{}` = {}", parameter, shown), nikaia_std::block::place::Block);
     }
-    check_program_findings_since(state, before, &format!("This happened in the copy of `{}` made for {}.", copy.function, nikaia_std::block::Text::from(values.join(", "))));
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn check_program_findings_since(state: &mut CheckState, before: i64, said: &str) {
-    let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
-    let mut at: i64 = 0;
-    while at < before {
-        let found = match state.findings.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
-        already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
+    let said = format!("This happened in the copy of `{}` made for {}.", copy.function, nikaia_std::block::Text::from(values.join(", ")));
     let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut next = before;
     while next < state.findings.len() as i64 {
@@ -557,7 +444,7 @@ pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, w
                         let written = *written;
                         let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
                         if world.here.text(called) == *name {
-                            check_program_turns(state, world, host, &CheckWalkHome { target: None, generics: vec![], bounds: vec![] }, &item.node, &item.span, name, on, fields);
+                            check_program_turns(state, world, host, &item.node, &item.span, name, on, fields);
                             break;
                         }
                     },
@@ -576,48 +463,19 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
     while !pending.is_empty() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let next = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        check_functions_record_for(state, world, &next.0, &next.1);
-        let mut through: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for (caller, callee, open) in state.facts.copies_through.iter() { if *caller == next.0 { through.push_in((nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(open.to_string())), nikaia_std::block::place::Block); } }
-        let walked = nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&next.0)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
-        let held = nikaia_std::index::or(match state.facts.unrolled.get(&next) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || vec![].into());
-        for (callee, open) in through.iter() {
-            let on = check_walk_filled(open, &walked, &next.1);
-            let key: (String, String) = (nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(on.to_string()));
+        let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for (caller, callee) in state.facts.copies_through.iter() { if *caller == next.0 { through.push_in(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::place::Block); } }
+        for callee in through.iter() {
+            let key: (String, String) = (nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(next.1.to_string()));
             if !state.facts.unrolled.contains_key(&key) {
-                let own = check_walk_parts(state, world, &next.0, &next.1, &held);
-                let mut fields: Vec<FieldContract> = vec![];
-                for one in on.split(" & ") { fields.extend(check_program_part_fields(&state, world, one, &own)); }
+                let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, &next.1), || vec![].into());
                 state.facts.unrolled.insert(key.clone(), fields);
                 pending.push_in(key, nikaia_std::block::place::Block);
             }
         }
-        #[allow(unused_mut)] let mut reached: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        let mut held_types: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reached = reached;
-        for one in next.1.split(" & ") {
-            let (types, of_fields) = check_program_reached(&state, one);
-            for on in types.iter() { if !nikaia_std::list::contains(&reached, &on) { reached.push_in(nikaia_std::block::Text::from(on.to_string()), nikaia_std::block::place::Block); } }
-            held_types.extend(of_fields);
-        }
-        let mut handed_on = check_program_slot_calls(&state, world, &next.0); #[allow(unused_mut, clippy::redundant_locals)] let mut reached = reached;
-        handed_on.extend(nikaia_std::index::or(match state.facts.slot_calls.get(nikaia_std::index::as_text(&next.0)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || collections::BTreeMap::new().into()));
-        for (called, by_a_binding) in handed_on.iter() {
-            let by_a_binding = *by_a_binding;
-            if check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&called)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || "".into())).len() > 1 { continue; }
+        let reached = check_program_reached(&state, &next.1);
+        for called in check_program_slot_calls(&state, world, &next.0) {
             for on in reached.iter() {
-                if by_a_binding && !held_types.contains(nikaia_std::index::as_text(&on)) { continue; }
                 let key = (nikaia_std::block::Text::from(called.to_string()), nikaia_std::block::Text::from(on.to_string()));
                 if !state.facts.unrolled.contains_key(&key) {
                     let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, on), || vec![].into());
@@ -629,22 +487,7 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
     }
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn check_program_part_fields(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &str, own: &[(String, String, Vec<FieldContract>)]) -> Vec<FieldContract> {
-    if check_fn_is_key(one) {
-        for (_, on, fields) in own.iter() { if on == one { return fields.copy_owned(); } }
-        return nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&one)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || vec![].into());
-    }
-    nikaia_std::index::or(state.shape_of(&world.here, world, one), || vec![].into())
-}
-
-pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> (Vec<String>, collections::BTreeSet<String>) {
-    let mut of_fields: collections::BTreeSet<String> = collections::BTreeSet::new();
+pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> Vec<String> {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     #[allow(unused_mut)] let mut queue: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(on.to_string())], nikaia_std::block::place::Block);
     let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
@@ -652,16 +495,7 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> (Vec<String
         let next = match queue.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if next == "" || seen.contains(nikaia_std::index::as_text(&next)) { continue; }
         seen.insert(nikaia_std::block::Text::from(next.to_string()));
-        let listed: Option<&str> = next.strip_suffix("::functions");
-        if listed.is_some() {
-            for one in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&next)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || vec![].into()) { queue.push_in(check_functions_params(nikaia_std::index::or(listed, || ""), &one.name), nikaia_std::block::place::Block); }
-        } else if !check_functions_is_params(&next) {
-            out.push(nikaia_std::block::Text::from(next.to_string()));
-            queue.push_in(format!("{}::functions", next), nikaia_std::block::place::Block);
-        }
+        out.push(nikaia_std::block::Text::from(next.to_string()));
         for part in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&next)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -669,28 +503,15 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> (Vec<String
         for field in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&next)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || vec![].into()) {
-            let written = check_reflect_written(&field.ty);
-            of_fields.insert(nikaia_std::block::Text::from(written.to_string()));
-            queue.push_in(written, nikaia_std::block::place::Block);
-        }
-        for result in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&(format!("{}::result", next)))) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || vec![].into()) { queue.push_in(result, nikaia_std::block::place::Block); }
+        }, || vec![].into()) { queue.push_in(check_reflect_written(&field.ty), nikaia_std::block::place::Block); }
     }
-    (out, of_fields)
-}
-
-pub(crate) fn check_program_slot_call(out: &mut collections::BTreeMap<String, bool>, callee: &str, binding: bool) {
-    let so_far = nikaia_std::index::or(out.get(nikaia_std::index::as_text(&callee)), || true);
-    out.insert(nikaia_std::block::Text::from(callee.to_string()), so_far && binding);
+    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> collections::BTreeMap<String, bool> {
-    let mut out: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
+pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name: written, body, .. } => {
@@ -703,35 +524,20 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
                             let func = nikaia_std::boxed::open(func);
                             let callee: String = match func {
                                 Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.here.text(symbol).to_string()) },
-                                Expr::Index { base, index, .. } => {
-                                    let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                                    let called = match base {
-                                        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.here.text(symbol).to_string()) },
-                                        _ => continue,
-                                    };
-                                    if check_core_a_held_type(world, index) && state.walks_fields.contains_key(nikaia_std::index::as_text(&called)) { check_program_slot_call(&mut out, &called, true); }
-                                    continue;
-                                },
                                 _ => continue,
                             };
-                            if !state.walks_fields.contains_key(nikaia_std::index::as_text(&callee)) && !check_program_declares(world, &callee) { continue; }
-                            for slot in check_core_slots(world, &callee) {
-                                if slot >= args.len() as i64 { continue; }
-                                let held = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
-                                    Expr::Variable(symbol, _) => {
-                                        let symbol = *symbol;
-                                        let ty = world.here.text(symbol);
-                                        !(state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || check_reflect_named_kind(state, &ty, &vec![]) != "Opaque")
-                                    },
-                                    Expr::Field { .. } => true,
-                                    Expr::Path(segments, _) => { segments.len() == 2 && world.here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" },
-                                    _ => false,
-                                };
-                                if held {
-                                    let binding = check_core_a_held_type(world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) });
-                                    check_program_slot_call(&mut out, &callee, binding);
-                                }
-                            }
+                            let slot = check_core_slot_index(world, &callee);
+                            if slot < 0 || slot >= args.len() as i64 || nikaia_std::list::contains(&out, &callee) || !check_program_declares(world, &callee) { continue; }
+                            let held = match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
+                                Expr::Variable(symbol, _) => {
+                                    let symbol = *symbol;
+                                    let ty = world.here.text(symbol);
+                                    !(state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || check_reflect_named_kind(state, &ty, &vec![]) != "Opaque")
+                                },
+                                Expr::Field { .. } => true,
+                                _ => false,
+                            };
+                            if held { out.push(callee); }
                         },
                         _ => { },
                     }
@@ -759,15 +565,7 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 }
 
 pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
-    let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-    let walks_fields = check_program_walks(files, &none);
-    let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    item_contain_themselves(files, &mut boxed_members);
-    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, callees: check_package_callees(files) }
-}
-
-pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], beside: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, String> {
-    let mut walks_fields = beside.copy_owned();
+    let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
     let mut changed = true;
     while changed {
@@ -777,6 +575,8 @@ pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>],
             changed = check_function_methods_through(file, &mut walks_fields) || changed;
         }
     }
-    walks_fields
+    let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    item_contain_themselves(files, &mut boxed_members);
+    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, callees: check_package_callees(files) }
 }
 

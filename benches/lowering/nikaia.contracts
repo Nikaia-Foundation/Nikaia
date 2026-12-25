@@ -1372,4 +1372,3 @@ fields = ["out: String", "column: i64", "indent: i64", "indents: Vec[i64]", "whi
 compares = true
 equates = true
 hashes = true
-functions = ["document", "end"]

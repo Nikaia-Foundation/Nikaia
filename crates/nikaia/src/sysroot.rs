@@ -665,7 +665,7 @@ fn read_tools_package(
     // D17, #956): a file reads the published fields of the others.
     let beside = {
         let read: Vec<&crate::parser::Parsed> = parsed.iter().collect();
-        crate::text_tiers::beside_fields(&read, BTreeMap::new())
+        crate::text_tiers::beside_fields(&read)
     };
     for (at, one) in parsed.iter_mut().enumerate() {
         nikaia_std::node_id::within(ids(paths.len() + at), || {
@@ -1065,7 +1065,7 @@ fn lower_package_in_book(
         .collect();
     let refined = has_tests
         .contains(&true)
-        .then(|| crate::text_tiers::beside_fields(&units, BTreeMap::new()));
+        .then(|| crate::text_tiers::beside_fields(&units));
     let tested: Vec<Option<Result<TestedParse>>> = paths
         .iter()
         .zip(has_tests.iter().zip(&parsed))

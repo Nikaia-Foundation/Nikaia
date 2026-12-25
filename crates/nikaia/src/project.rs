@@ -613,10 +613,6 @@ impl ProjectMembersHost for Manifests {
     fn shipped(&self) -> PathBuf {
         Sysroot::resolve().packages_dir()
     }
-
-    fn offers_copies(&self, root: &Path) -> bool {
-        modules::offers_typed_rules(root)
-    }
 }
 
 impl Manifests {
@@ -1603,11 +1599,6 @@ struct Checking {
     newly: check::Newly,
     promised: Ledger,
     facts_reusable: bool,
-    /// **What a copied file of the program is checked against, where it
-    /// reads packages its manifest does not name** (#5085): every package's
-    /// name, and what each promised. `modules` and `promised` are then without
-    /// those, which no file the program wrote may name.
-    copied: Option<(BTreeSet<String>, Ledger)>,
 }
 
 type HostResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -1640,26 +1631,12 @@ fn check_unit_of(
     facts: Option<&mut Option<check::CheckFacts>>,
     before: Option<check::Checked>,
 ) -> Result<String> {
-    // A dependency's file and a copy of one name packages the program's own
-    // files do not (#5085).
-    let taken = unit.package.is_some() || unit.parsed.copied_from.is_some();
-    let (modules, promised, around) = match &checking.copied {
-        Some((modules, promised)) if taken => (
-            modules,
-            promised,
-            Around {
-                package: None,
-                ..around
-            },
-        ),
-        _ => (&checking.modules, &checking.promised, around),
-    };
     // Which ledger (issue #159) is Nikaia's (`project_check.nika`).
     let contracts = nikaia_compiler::project_check::project_check_contracts_of(
         unit.package.as_deref(),
         &program.as_its_own,
         &program.contracts,
-        promised,
+        &checking.promised,
     );
     let today = unit
         .parsed
@@ -1671,7 +1648,7 @@ fn check_unit_of(
         check(
             &unit.parsed,
             contracts,
-            modules,
+            &checking.modules,
             around,
             &unit.path,
             &unit.source,
@@ -1688,12 +1665,6 @@ fn check_unit_of(
             facts,
             before,
         )
-    })
-    // What a library's copied file warns of (#5012), the library's own check
-    // says already, under the names it writes.
-    .map(|warned| match unit.parsed.copied_from {
-        Some(_) => String::new(),
-        None => warned,
     })
 }
 
@@ -2227,15 +2198,6 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // promised** (ADR-288 D28), not what its body happens to be: an
         // `"inferred"` `sync` reads as *may pause* across the boundary.
         let promised = program.contracts_as_promised();
-        // **Nor against a package their manifest does not name** (#5085).
-        let (modules, promised, copied) = match program.beneath.is_empty() {
-            true => (modules, promised, None),
-            false => (
-                modules.difference(&program.beneath).cloned().collect(),
-                nikaia_compiler::modules::contracts_without(&promised, &program.beneath),
-                Some((modules, promised)),
-            ),
-        };
         // **The check's facts are the emitter's** where the check asked
         // exactly what `check::propagation_against` asks: the unit's own
         // ledger the emitter's, no module and no contract that moved
@@ -2268,7 +2230,6 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             newly,
             promised,
             facts_reusable,
-            copied,
         });
         *self.checked_facts.borrow_mut() = BTreeMap::new();
         *self.par_sites.borrow_mut() = Vec::new();

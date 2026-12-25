@@ -682,7 +682,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_shape_walk_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, target: &Type, head_parts: &[String], lifetimes: EmitLifetimes, borrows: bool, hidden: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item_shape_walk_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, target: &Type, head_parts: &[String], lifetimes: EmitLifetimes, borrows: bool, hidden: i64) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let target_name = emit_text(world, target.name);
         let parameter = self.emit_item_method_walks(world, &target_name, &method.node);
         let key: String = match &method.node {
@@ -695,11 +695,7 @@ impl EmitState {
         let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for ((written, on), _) in self.facts.unrolled.iter() { if *written == key { copies.push_in(nikaia_std::block::Text::from(on.to_string()), nikaia_std::block::place::Block); } }
         let mut declares: Vec<String> = vec![];
-        for part in head_parts.iter() {
-            let mut taken = false;
-            for one in check_walk_names(&parameter) { if *part == one || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(part)), ::core::convert::AsRef::<str>::as_ref(&(one)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(":")).is_some() }) { taken = true; } }
-            if !taken { declares.push(nikaia_std::block::Text::from(part.to_string())); }
-        }
+        for part in head_parts.iter() { if *part != parameter && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(part)), ::core::convert::AsRef::<str>::as_ref(&(parameter)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(":")).is_some() }) { declares.push(nikaia_std::block::Text::from(part.to_string())); } }
         for on in copies.iter() {
             walk.specialising = Some(EmitPair { first: nikaia_std::block::Text::from(parameter.to_string()), second: nikaia_std::block::Text::from(on.to_string()) });
             walk.slotted = true;
@@ -709,9 +705,7 @@ impl EmitState {
             for s in emit_seeds_applied(0, hidden) { applied.push(s); }
             if hidden > 0 { emit_seeds_enter(&mut walk.place, &target_name, &emit_seeds_applied(0, hidden)); }
             out.push(&format!("impl{} {}{} {{\n", emit_angled(&declares), target_name, emit_angled(&applied)));
-            let copy = self.copied_item(world, method, &key, &parameter, on);
-            host.refuse_unwritten_item(&copy)?;
-            self.emit_item_method(world, walk, out, host, &copy, lifetimes, &target_name, None, None)?;
+            self.emit_item_method(world, walk, out, host, method, lifetimes, &target_name, None, None)?;
             if hidden > 0 { emit_seeds_leave(&mut walk.place); }
             out.push("}\n");
             walk.specialising = None;

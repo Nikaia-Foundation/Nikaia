@@ -470,16 +470,15 @@ impl EmitState {
             },
             Expr::Path(segments, _) => {
                 if !segments.is_empty() && self.facts.reflected_names.contains(&at) {
-                    let named = self.type_asked(world, &walk, segments);
-                    out.push(&check_fn_shown_text(&named).quoted());
+                    out.push(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })).quoted());
                     return Ok(());
                 }
                 if !segments.is_empty() && self.facts.reflected_docs.contains(&at) {
-                    out.push(&self.doc_text(&self.type_asked(world, &walk, segments)));
+                    out.push(&self.doc_text(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))));
                     return Ok(());
                 }
                 if !segments.is_empty() && self.facts.reflected_accesses.contains(&at) {
-                    let access = emit_access_of(&self.type_asked(world, &walk, segments));
+                    let access = emit_access_of(&self.type_named(world, &walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) })));
                     out.push(&format!("nikaia_std::meta::Access::{}", access));
                     return Ok(());
                 }
@@ -703,6 +702,18 @@ impl EmitState {
         if scope.changed.contains(&name) {
             let read = self.emit_expr_read_name(world, name, node);
             out.push(&*if self.facts.relent_args.contains(&at) { nikaia_std::either_text::either(&read) } else { nikaia_std::either_text::either(format!("*{}", read)) });
+            return Ok(());
+        }
+        let taken: Option<String> = if flow.in_a_place { None } else {
+            match self.facts.taken_parts.get(&at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        };
+        if taken.is_some() {
+            let written = self.emit_expr_read_name(world, name, node);
+            let stand_in = nikaia_std::index::or(taken, || "".into());
+            out.push(&if stand_in == "" { format!("std::mem::take(&mut *{})", written) } else { format!("std::mem::replace(&mut *{}, {})", written, stand_in) });
             return Ok(());
         }
         if self.facts.view_derefs.contains(&at) && !self.facts.reborrowed_args.contains(&at) {

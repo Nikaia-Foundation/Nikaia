@@ -1,0 +1,25 @@
+// **A lambda a choice comes to is kept as one that stands alone** (#5056): a
+// change it makes reaches only its own copy, and a text it takes is gone
+// afterwards.
+
+fn main() throws {
+	let mut n = 0
+	let c = true
+	let f: fn(i64) -> i64 = if c {
+		fn(x) {
+			n += x
+			n
+		}
+	} else {
+		fn(x) { x }
+	}
+	println(f(1))
+	let mut s = String()
+	s.push_str("b")
+	let g: fn(String) -> String = match n {
+		0 => fn(x) { x + s },
+		else => fn(x) { x + "!" },
+	}
+	println(g("a"))
+	println(s)
+}

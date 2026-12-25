@@ -487,7 +487,7 @@ fn a_read_only_parameter_of_a_borrowing_impl_has_its_own_lifetime() {
 /// **A call says which of its arguments its result may point into**, and a
 /// parameter that is none of them does not escape through it.
 ///
-/// `packages/http`'s `Request::query` is what found this: `http1::Head::query`
+/// `examples/http`'s `Request::query` is what found this: `http1::Head::query`
 /// is written `returns = "borrows(self)"`, so its result points into the head
 /// and never into the name it was asked about — and the refusal still landed on
 /// the name, because the walk read *a call took it* and stopped there. The
@@ -497,23 +497,9 @@ fn a_name_a_borrowing_call_only_reads_does_not_escape_through_its_result() {
     assert!(
         findings(
             r#"
-struct Head { names: Vec[String], values: Vec[String] }
+use std::http1
 
-impl Head {
-    pub fn query(ref self, name: ref String) -> ref String? {
-        for at in 0..<self.names.len() {
-            if self.names[at] == name {
-                return self.values[at]
-            }
-        }
-        return null
-    }
-    pub fn header(ref self, name: ref String) -> ref String? {
-        return self.query(name)
-    }
-}
-
-struct Request { head: Head }
+struct Request { head: http1::Head }
 
 impl Request {
     pub fn query(ref self, name: ref String) -> ref String? {
@@ -523,7 +509,7 @@ impl Request {
 "#
         )
         .is_empty(),
-        "`Head::query` borrows its receiver, not its argument"
+        "`http1::Head::query` borrows its receiver, not its argument"
     );
 }
 
@@ -537,23 +523,9 @@ impl Request {
 fn a_wrapper_that_keeps_the_name_it_wraps_still_reads_the_callees_column() {
     let refused = findings(
         r#"
-struct Head { names: Vec[String], values: Vec[String] }
+use std::http1
 
-impl Head {
-    pub fn query(ref self, name: ref String) -> ref String? {
-        for at in 0..<self.names.len() {
-            if self.names[at] == name {
-                return self.values[at]
-            }
-        }
-        return null
-    }
-    pub fn header(ref self, name: ref String) -> ref String? {
-        return self.query(name)
-    }
-}
-
-struct Request { head: Head }
+struct Request { head: http1::Head }
 
 impl Request {
     pub fn header(ref self, header: ref String) -> ref String? {

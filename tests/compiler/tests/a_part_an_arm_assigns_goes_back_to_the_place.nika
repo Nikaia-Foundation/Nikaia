@@ -1,0 +1,142 @@
+/// **A part an arm assigns goes back where it was** (Part I 6.5,
+/// ADR-views-v5 D18, D33, #5075): the arm keeps its parts in place, a
+/// hand-over takes one out, and the assignment writes through. Beside a new
+/// whole, on one branch each, of a field, in `mut self`, in an arm of an arm.
+enum Kind { Text(Vec[i64]), Both(Vec[i64], String), Num(i64), None }
+struct Held { kind: Kind, n: i64 }
+fn size(k: Kind) -> i64 {
+	return match k {
+		Kind::Text(l) => l.len(),
+		Kind::Both(l, s) => l.len() * 10 + s.bytes.len(),
+		Kind::Num(n) => n,
+		Kind::None => 0,
+	}
+}
+
+fn grown(keep v: Vec[i64], mut all: Vec[Vec[i64]]) -> Vec[i64] {
+	all.push(v)
+	return [1, 1, 1]
+}
+
+fn plain(mut k: Kind) {
+	match k {
+		Kind::Text(list) => { list = [1, 1, 1] },
+		Kind::Both(list, s) => {
+			s = f"abc{list.len()}"
+			list = []
+		},
+		else => return,
+	}
+}
+
+fn swapped(mut k: Kind, mut all: Vec[Vec[i64]]) {
+	match k {
+		Kind::Text(list) => { list = grown(list, all) },
+		else => return,
+	}
+}
+
+fn taken(mut k: Kind) -> Vec[i64] {
+	match k {
+		Kind::Text(list) => {
+			let mine = list
+			list = [5]
+			return mine
+		},
+		Kind::Both(list, s) => {
+			let mine = list
+			s += "!"
+			list = []
+			return mine
+		},
+		else => return [],
+	}
+}
+
+fn then_whole(mut k: Kind, mut all: Vec[Vec[i64]]) {
+	match k {
+		Kind::Text(list) => {
+			list = grown(list, all)
+			k = Kind::Both(list, f"x{1}")
+		},
+		else => return,
+	}
+}
+
+fn then_read(mut k: Kind, mut all: Vec[Vec[i64]]) -> i64 {
+	match k {
+		Kind::Text(list) => {
+			list = grown(list, all)
+			k = Kind::None
+			return list.len()
+		},
+		else => return 0,
+	}
+}
+
+fn of_a_field(mut h: Held) -> Vec[i64] {
+	match h.kind {
+		Kind::Text(list) => {
+			let mine = list
+			list = [1, 2, 3, 4]
+			return mine
+		},
+		else => return [],
+	}
+}
+
+fn on_branches(mut k: Kind, c: bool) -> Vec[i64] {
+	match k {
+		Kind::Text(list) => {
+			let mine = list
+			if c {
+				list = [1, 2, 3, 4]
+			} else {
+				k = Kind::Num(9)
+			}
+			return mine
+		},
+		else => return [],
+	}
+}
+
+impl Held {
+	fn change(mut self) -> Vec[i64] {
+		match self.kind {
+			Kind::Text(list) => {
+				let mine = list
+				list = [1, 2]
+				return mine
+			},
+			else => return [],
+		}
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[Vec[i64]] = []
+	let mut k = Kind::Text([3])
+	plain(k)
+	println(size(k))
+	k = Kind::Both([3], "")
+	plain(k)
+	println(size(k))
+	k = Kind::Text([3])
+	swapped(k, all)
+	println(f"{size(k)} {all.len()}")
+	k = Kind::Text([3, 4])
+	println(f"{taken(k).len()} {size(k)}")
+	k = Kind::Both([3, 4], "ab")
+	println(f"{taken(k).len()} {size(k)}")
+	k = Kind::Text([3, 4])
+	then_whole(k, all)
+	println(f"{size(k)} {all.len()}")
+	k = Kind::Text([3, 4])
+	println(f"{then_read(k, all)} {size(k)} {all.len()}")
+	let mut h = Held { kind: Kind::Text([3, 4]), n: 1 }
+	println(f"{of_a_field(h).len()} {size(h.kind)}")
+	println(f"{h.change().len()} {size(h.kind)}")
+	k = Kind::Text([3, 4])
+	println(f"{on_branches(k, true).len()} {size(k)}")
+	println(f"{on_branches(k, false).len()} {size(k)}")
+}

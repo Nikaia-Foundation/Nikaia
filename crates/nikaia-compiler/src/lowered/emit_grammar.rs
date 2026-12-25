@@ -1201,7 +1201,7 @@ impl EmitState {
                         Some(named) => {
                             let mut one = nothing.copy_owned();
                             { let __nikaia_stored = String::from("Some(None)"); unsafe { nikaia_std::proven::write(&mut one, (i) as usize, __nikaia_stored) }; }
-                            out.push(&format!("        {}not(if(i != {})) {}\n", separator, i, emit_text(world, named)));
+                            out.push(&format!("        {}if(i == {}) {}\n", separator, i, emit_text(world, named)));
                             out.push(&format!("            -> {{ Some({}) }}\n", emit_members_tuple(&one)));
                             separator = "| ";
                         },
@@ -1213,17 +1213,17 @@ impl EmitState {
                         None => None,
                     }, || false);
                     { let __nikaia_stored = format!("Some(Some({}))", self.member_into(world, walk, host, &unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty, "v", from_either)?); unsafe { nikaia_std::proven::write(&mut one, (i) as usize, __nikaia_stored) }; }
-                    out.push(&format!("        {}not(if(i != {})) v:{}\n", separator, i, emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.value)));
+                    out.push(&format!("        {}if(i == {}) v:{}\n", separator, i, emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.value)));
                     out.push(&format!("            -> {{ Some({}) }}\n", emit_members_tuple(&one)));
                     separator = "| ";
                 }
                 match on_unknown {
                     Some(named) => {
-                        out.push(&format!("        {}not(if(i != {})) {}\n", separator, fields.len() as i64, emit_text(world, named)));
+                        out.push(&format!("        {}if(i == {}) {}\n", separator, fields.len() as i64, emit_text(world, named)));
                         out.push(&format!("            -> {{ Some({}) }}\n", emit_members_tuple(&nothing)));
                     },
                     None => {
-                        out.push(&format!("        {}not(if(i != {})) \"\"\n", separator, fields.len() as i64));
+                        out.push(&format!("        {}if(i == {}) \"\"\n", separator, fields.len() as i64));
                         out.push("            -> { None }\n");
                     },
                 }
