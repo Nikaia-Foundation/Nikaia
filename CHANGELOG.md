@@ -25,6 +25,7 @@ has no heading here; `CLAUDE.md` draws the line.
 - After `let q = skip(data, pos)`, where the compiler finds the result within `data.len()`, it forgot that a length is at most 2^60 for the whole function, so sums like `q + 4` or `n + i` kept their overflow check and the callee lost the lower bounds its callers prove. It now keeps that bound; a name that may stand for a list of elements that take no space still gets none. (#4974)
 - An operation left open is asked once more with the 48 nearest facts, as an index already was, so `at_column += 1` beside `at_column = 1` needs no overflow check. (#4881)
 - `NK1207` said an index, a division or an overflow fails every time it is reached, also where the callee may return or throw before it, as past `find(xs, 3) ?? return 0`. Such a check no longer refuses the call; data from outside is still asked (`NK1302`). (#4876)
+- Faster build of a package with many functions that keep views: the index of methods the tether analysis reads is built once, not per function (-0.15 % instructions on a cold check of `packages/parser-generator`).
 
 ## [0.0.1821] — 2026-12-25
 
