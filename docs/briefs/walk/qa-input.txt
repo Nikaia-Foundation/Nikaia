@@ -1,0 +1,67 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/walk/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 3 more than the census in 313 files counted
+  scripts/drive.nika NK1308: 16, the census says 13
+    scripts/drive.nika:3245  NK1308  `exe.clone()` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+    scripts/drive.nika:3247  NK1308  `exe` reaches the program `process::command` names, and it comes from outside the program.
+    scripts/drive.nika:3320  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3321  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3325  NK1308  `drive_abs(fresh)` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+    scripts/drive.nika:3327  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3331  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3331  NK1308  `bin.clone()` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:3332  NK1308  `parent` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    scripts/drive.nika:7048  NK1308  `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    scripts/drive.nika:7049  NK1308  `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    scripts/drive.nika:7050  NK1308  `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    scripts/drive.nika:9545  NK1308  `waits` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_queue_plan`, and it comes from outside the program.
+    scripts/drive.nika:10304  NK1308  `open` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_queue_plan`, and it comes from outside the program.
+    scripts/drive.nika:10310  NK1308  `open` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_issue_check`, and it comes from outside the program.
+    scripts/drive.nika:10484  NK1308  `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+44f15dd80a ADR-check-walk-v1 D9: the prover's walks stand beside the checker's
+b26475e36e Merge origin/develop into the walk lane
+21210e4f17 The check reads its own tree's std, not the one an inherited NIKAIA_SYSROOT names
+1525268612 The check's merge of develop builds into the tree target, not the check tree's
+6a910f0657 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+6a0cc35663 The ledger refresh reads its worktree's crates/, and a failed one names its directory
+1f2238071d badges: regenerate for the tree under test
+ead94fca23 Merge origin/develop into the walk lane
+a7fe243d43 Merge origin/develop into the walk lane
+594de4eec6 A view of text out of a `String?` keeps the text past its block (ADR-tether-v1 D9)
+4a90dfa6c6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7ccab2c753 Known defect: a view of text out of a `String?` that outlives its block ends in an internal compiler error (#5131)
+2b6ac353d6 A check's merge lowers with their compiler when it regenerates with their emitter
+fa0439af35 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+692967589f `nikaia lower-std --walk` prints the checker's way through the compiler's own package (ADR-check-walk-v1 D8)
+0449e4f2c9 `check --walk` shows each comparison that decides about a program, those that did not fit too (ADR-check-walk-v1 D3)
+f44a350b60 `check --walk` shows what each type variable of a call was filled with (ADR-check-walk-v1 D3)
+e87923629e `check --walk` shows how the branches of an `if` and the arms of a `match` meet (ADR-check-walk-v1 D3)
+dda2e7438c `check --walk` shows each operator, field and text it worked out (ADR-check-walk-v1 D3)
+0121542760 ADR-check-walk-v1 D7 says that a walk can lie inside another walk of the same worker
+d87f6022cb Record the `ledger` pass in the three tests of a node's own place
+43abb4e46a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+65f91b65f5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+423e39905f `check --walk` lists every pass the checker makes over a file, with its worker and its place in the command's order (ADR-check-walk-v1 D2, D7)
+bf59441f96 Every inner node of a cast chain has its own place in the span table
+b47763fede Every inner node of an operator chain has its own place in the span table
+5091b9e82a Known defect: an inner node of an operator chain has the place of the whole statement (#5042)
+c2ef7bdc19 Guard the three checks of `check_steps.nika` the prover does not prove
+89d3ef38b8 The lambda after `async`, and the block of `async(on: s) { … }`, has its own place in the span table
+5365a60c48 Known defect: the lambda after `async` has no place of its own (#5038)
+7e3e6d2376 `nikaia check --walk FILE` prints the checker's way through a program as JSON (ADR-check-walk-v1 D1, D2, D4, D5)
+c09357df22 `check --walk` says what each pass was for and which ran at the same time
+
+Briefs and reports of this batch (docs/briefs/walk/unpushed.txt, untracked working files):
+docs/briefs/walk/qa/qa-task.md
+docs/briefs/walk/qa/qa-task.md.report.md
+docs/briefs/walk/qa/qa-task.md
+docs/briefs/walk/qa/qa-task.md.report.md
