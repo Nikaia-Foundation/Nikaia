@@ -6681,7 +6681,7 @@ fn written_view_fields(
 	let mut written = false
 	let mut found = false
 	for (name, field_ty) in declared.fields {
-		let carries = ask.context.carries(ask.names, field_ty)
+		let carries = ask.context.carries(declared.names, field_ty)
 		if carries {
 			views += 1
 		}
@@ -7037,7 +7037,7 @@ fn element_refusals(walk: ref BufferWalk, ask: ref BufferAsk, mut plan: BufferPl
 		if walk.struct_puts.contains_key(keeper) {
 			let mut seen: Vec[String] = []
 			let named = walk.struct_puts[keeper] ?? ""
-			let why = ask.context.struct_not_held(ask.names, named, seen)
+			let why = ask.context.struct_not_held(named, seen)
 			if why != null {
 				whys.push(why ?? "")
 			}

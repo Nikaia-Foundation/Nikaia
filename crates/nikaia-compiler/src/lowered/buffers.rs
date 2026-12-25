@@ -3960,7 +3960,7 @@ pub(crate) fn written_view_fields(keeper: &str, field: winnow_grammar::Symbol, a
     let mut written = false;
     let mut found = false;
     for (name, field_ty) in declared.fields.iter() {
-        let carries = ask.context.carries(ask.names, field_ty);
+        let carries = ask.context.carries(&declared.names, field_ty);
         if carries { views = unsafe { nikaia_std::proven::add::<i64>(views, 1) }; }
         if name == wanted {
             found = true;
@@ -4208,7 +4208,7 @@ pub(crate) fn element_refusals(walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_
         if walk.struct_puts.contains_key(nikaia_std::index::as_text(&keeper)) {
             #[allow(unused_mut)] let mut seen: Vec<String> = vec![];
             let named = nikaia_std::index::or(*nikaia_std::index::get(&walk.struct_puts, keeper), || ""); #[allow(unused_mut, clippy::redundant_locals)] let mut seen = seen;
-            let why = ask.context.struct_not_held(ask.names, named, &mut seen);
+            let why = ask.context.struct_not_held(named, &mut seen);
             if why.is_some() { whys.push_in(nikaia_std::index::or(why, || "".into()), nikaia_std::block::place::Turn); }
         }
         let sequence = a_sequence_container((written).as_ref(), ask);
