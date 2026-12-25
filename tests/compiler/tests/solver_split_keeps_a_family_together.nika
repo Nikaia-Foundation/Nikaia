@@ -1,0 +1,48 @@
+// The tuned values are judged on families they never saw (#4997): `split`
+// puts every file of a family on one side, and `--swap` turns the sides, so
+// two runs judge each file once. In a set without directories a family is the
+// name up to its first `-`.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia`: the nearest ancestor whose executable has that name
+// (`nikaia run` replaces itself with its program, #1305).
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	let here = tmp.path().to_text()
+	let deep = tmp.join("deep")
+	let flat = tmp.join("flat")
+	process::command(
+		"mkdir",
+		["-p", f"{here}/deep/big/part", f"{here}/deep/mid", f"{here}/deep/small", f"{here}/flat"],
+	).run()
+	for name in ["big/a.smt2", "big/b.smt2", "big/part/c.smt2", "mid/a.smt2", "mid/b.smt2", "small/a.smt2"] {
+		fs::write(name, deep, "(check-sat)\n")
+	}
+	for name in ["one-a.smt2", "one-b.smt2", "two-a.smt2"] {
+		fs::write(name, flat, "(check-sat)\n")
+	}
+	for args in [["deep"], ["deep", "--swap"], ["flat"]] {
+		let mut run: Vec[String] = ["run", f"{repo}/scripts/solver.nika", "--", "split"]
+		for a in args { run.push(f"{a}") }
+		let out = process::command(nikaia, run).dir(here).run()
+		println(f"exit {out.code}")
+		print(out.stdout)
+	}
+}

@@ -113,6 +113,8 @@ is normative and nothing may depend on it to know what a program means.
   83 % of them bounds on single variables or differences, 4.2 µs each, and
   the one pattern - an equality with a coefficient - behind every query it
   cannot answer. The numbers [ADR-270](specification/adr/adr-270.md) D9 rests on.
+* [`solver-competitions.md`](solver-competitions.md) — what SAT Competition
+  and SMT-COMP ask of an entrant, and which of it the solver has.
 * [`mutex-floor.md`](mutex-floor.md) — what an always-`Mutex` floor for
   `Locked` would cost against Part II 12.2's no-pausing rule: why blocking is
   not pausing in this language, the one ledger line the answer turns on, and

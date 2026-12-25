@@ -302,7 +302,12 @@ impl TermArena {
         if known != null {
             return self.var_nodes[known ?? 0]
         }
-        return self.push(SolverTerm::Var(name.clone()))
+        let at = self.nodes.len()
+        self.var_ids.insert(name.clone(), self.var_nodes.len())
+        self.var_nodes.push(at)
+        self.nodes.push(SolverTerm::Var(name.clone()))
+        self.reads.push(lock::Once())
+        return at
     }
 
     pub fn add(ref mut self, a: i64, b: i64) -> i64 sync {

@@ -1,0 +1,217 @@
+// packages/logic/src/sv_drat.nika
+//
+// **A CNF answered as the SAT Competition asks for it**
+// (<https://satcompetition.github.io/2026/output.html>, read 2026-12-23):
+// the solution line `s SATISFIABLE`, `s UNSATISFIABLE` or `s UNKNOWN`, the
+// model in value lines `v ...` ended by `0`, and a refutation as a DRAT
+// proof any checker outside this package reads (`dpr-trim`, `drat-trim`,
+// `gratgen`).
+//
+// The proof is an export at the edge (ADR-270 D5, D6): what is trusted here
+// stays `sv_check`, which replays the log before the answer is given. A step
+// DRAT cannot say (an XOR sum, a witness substitution, a polynomial, a
+// theory step) makes the export refuse the log by the step's name; the
+// VeriPB export (`sv_veripb.nika`) says more of them.
+
+/// How many steps one part of a proof holds: the proof is written part by
+/// part, so its text is never whole in memory.
+comptime SV_PROOF_PART: i64 = 20000
+
+/// The most characters of a value line before it is ended; the format
+/// allows 4096.
+comptime SV_VALUE_LINE: i64 = 1000
+
+/// A CNF solved: the query as read, the answer, the model where it is
+/// `sat`, the proof log where it is `unsat`.
+pub struct SvCnfRun {
+	/// `sat` (the model holds in every clause), `unsat` (the log passed
+	/// `sv_check`) or `unknown`.
+	pub answer: String,
+	/// Why the answer is `unknown`, else empty.
+	pub why: String,
+	/// Per variable of the file, from 1, whether it is true.
+	pub model: Vec[bool],
+	/// What the search did: its conflicts, and the rounds of inprocessing
+	/// and the variables they eliminated (`sv_inproc.nika`).
+	pub conflicts: i64,
+	pub rounds: i64,
+	pub eliminated: i64,
+	query: SvQuery,
+	steps: SvSteps,
+}
+
+/// The run that answers nothing, for `why`.
+fn sv_cnf_unknown(why: String) -> SvCnfRun {
+	return SvCnfRun {
+		answer: "unknown",
+		why: why,
+		model: [],
+		conflicts: 0,
+		rounds: 0,
+		eliminated: 0,
+		query: SvQuery { atoms: [], clauses: [], columns: 0, reals: [], xors: [], apps: [] },
+		steps: sv_steps(),
+	}
+}
+
+/// **Solves the DIMACS CNF `source`** within `budget` conflicts. `xor` lets
+/// the search eliminate the XORs the clauses spell out (`sv_dimacs_line`'s
+/// settings), `sym` is the work it may spend on symmetries (`0`: none);
+/// without both, a refutation is one DRAT can say. A model that breaks a
+/// clause or a log `sv_check` rejects is answered `unknown`, never given out:
+/// one wrong answer disqualifies a solver.
+pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64) -> SvCnfRun sync {
+	let query = match sv_dimacs_read(source) {
+		SvDimacsRead::Query(q) => q,
+		SvDimacsRead::Failed(why) => return sv_cnf_unknown(f"malformed ({why})"),
+	}
+	if query.xors.len() > 0 {
+		return sv_cnf_unknown("an XOR line is no clause of a CNF")
+	}
+	let rows: i64 = if xor { 300 } else { 0 }
+	let gather: i64 = if xor { 5 } else { 0 }
+	let concat: i64 = if xor { 12 } else { 0 }
+	let mut s = sv_sat_xor_sym(query, rows, gather, concat, sym)
+		?? return sv_cnf_unknown("overflow")
+	return match s.solve(budget) {
+		SvSatAnswer::Sat => {
+			if !sv_dimacs_model_holds(query, s) {
+				return sv_cnf_unknown("the model breaks a clause")
+			}
+			SvCnfRun {
+				answer: "sat",
+				why: "",
+				model: s.model(),
+				conflicts: s.stats.conflicts,
+				rounds: s.inproc.rounds,
+				eliminated: s.inproc.eliminated,
+				query: query,
+				steps: sv_steps(),
+			}
+		},
+		SvSatAnswer::Unsat => {
+			let v = sv_check(query, s.book.log.steps)
+			if !v.ok {
+				return sv_cnf_unknown(f"the log is rejected at step {v.step}: {v.reason}")
+			}
+			SvCnfRun {
+				answer: "unsat",
+				why: "",
+				model: [],
+				conflicts: s.stats.conflicts,
+				rounds: s.inproc.rounds,
+				eliminated: s.inproc.eliminated,
+				query: query,
+				steps: s.book.log.steps,
+			}
+		},
+		SvSatAnswer::Unknown => sv_cnf_unknown("the budget is spent"),
+	}
+}
+
+/// The solution line of `run`.
+pub fn sv_solution_line(run: ref SvCnfRun) -> String sync {
+	if run.answer == "sat" {
+		return "s SATISFIABLE"
+	}
+	if run.answer == "unsat" {
+		return "s UNSATISFIABLE"
+	}
+	return "s UNKNOWN"
+}
+
+/// The value lines of `run`'s model: every variable of the file as its
+/// literal, over lines of at most about `SV_VALUE_LINE` characters, the last
+/// one ended by `0`; none where the answer is not `sat`.
+pub fn sv_value_lines(run: ref SvCnfRun) -> Vec[String] sync {
+	let mut lines: Vec[String] = []
+	if run.answer != "sat" {
+		return lines
+	}
+	let mut line = "v"
+	let mut v = 0
+	for truth in run.model {
+		v += 1
+		line.push_str(if truth { f" {v}" } else { f" -{v}" })
+		if line.bytes.len() >= SV_VALUE_LINE {
+			lines.push(line.clone())
+			line = "v"
+		}
+	}
+	line.push_str(" 0")
+	lines.push(line)
+	return lines
+}
+
+/// The DRAT proof of a refutation, written part by part (`next`).
+pub struct SvDrat {
+	/// The next step of the log to write.
+	at: i64,
+	/// Per entry of the log, the step that made it: a deletion names an
+	/// entry, DRAT the clause's literals.
+	made_by: Vec[i64],
+	/// Whether the empty clause is written, which ends the proof.
+	done: bool,
+	/// The step DRAT cannot say, else empty.
+	pub refused: String,
+}
+
+/// The proof of a run, from its start.
+pub fn sv_drat() -> SvDrat sync {
+	return SvDrat { at: 0, made_by: [], done: false, refused: "" }
+}
+
+/// The literals `lits` in DIMACS's numbers, ended by `0` and the line's end.
+fn sv_drat_clause(mut out: String, lits: ref Vec[u32]) sync {
+	for l in lits {
+		let v = (l / 2) as i64 + 1
+		out.push_str(if l % 2 == 0 { f"{v} " } else { f"-{v} " })
+	}
+	out.push_str("0\n")
+}
+
+impl SvDrat {
+	/// **The next part of the proof of `run`**, `null` once it is whole or
+	/// refused: a learned clause is its literals, a deletion `d` and the
+	/// literals of the clause it names. The part that holds the empty clause
+	/// is the last.
+	pub fn next(ref mut self, run: ref SvCnfRun) -> String? sync {
+		if self.done || self.refused != "" || run.answer != "unsat" {
+			return null
+		}
+		let mut out = ""
+		let end = self.at + SV_PROOF_PART
+		while self.at < end && self.at < run.steps.len() {
+			match run.steps.at(self.at) {
+				SvStep::Input(_) => self.made_by.push(self.at),
+				SvStep::Learn(lits, _) => {
+					self.made_by.push(self.at)
+					sv_drat_clause(out, lits)
+					if lits.len() == 0 {
+						self.done = true
+						return out
+					}
+				},
+				SvStep::Delete(id) => {
+					out.push_str("d ")
+					match run.steps.at(self.made_by[id]) {
+						SvStep::Input(c) => sv_drat_clause(out, run.query.clauses[c]),
+						SvStep::Learn(lits, _) => sv_drat_clause(out, lits),
+						else => {},
+					}
+				},
+				step => {
+					self.refused = sv_step_kind(step)
+					return null
+				},
+			}
+			self.at += 1
+		}
+		if self.at >= run.steps.len() {
+			// A file that holds the empty clause is refuted by no step.
+			out.push_str("0\n")
+			self.done = true
+		}
+		return out
+	}
+}

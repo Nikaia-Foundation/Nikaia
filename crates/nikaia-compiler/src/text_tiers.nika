@@ -4567,10 +4567,12 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					return no_kinds()
 				}
 			// **And any other view it grows is copied** (#3135): text of its own.
+			// An untyped `""` that a later statement gives text made here is one
+			// too, so the keep takes it as it takes `let mut why: String = ""`.
 			if mutable
 				&& names.len() == 1
 				&& walk.grown_texts.contains(ask.names.resolve(names[0]))
-				&& !a_literal_text(value) {
+				&& (ty == null || !a_literal_text(value)) {
 					let name = ask.names.resolve(names[0]).clone()
 					let mut local = tier_local(name, walk) ?? return no_kinds()
 					if local.kinds.view

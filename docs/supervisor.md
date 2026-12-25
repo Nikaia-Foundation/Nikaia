@@ -996,16 +996,17 @@ own driver run:
   topic (ADR-decision-records-v2, #904), the rename tool and the citation check
   in Nikaia. The steps run strictly in the order of #904, each `Needs` the one
   before.
-* **Solver lane** (owner, 2026-11-16): the issues labelled `solver`: proving.
-  The solver (ADR-270), the bounds walk and the prover behind `--bounds`
-  (indexes, divisors, overflow, relations between values, summaries), the
-  ledger's facts. The lane owns the solver and the prover alike (owner,
-  2026-11-22).
+* **Solver lane** (owner, 2026-11-16): the issues labelled `solver`: the
+  solver in `packages/logic` (ADR-270), its speed and completeness against
+  other solvers, and the solver competitions. The bounds walk and the prover
+  behind `--bounds` are the prover lanes'. The solver lane and the prover
+  lanes work and hand over independently: no shared branch, and neither waits
+  for the other (owner, 2026-12-24).
 * **EUF lane, `docs/briefs/euf/`** (owner, 2026-12-20): the issues labelled
   `euf`: the solver's uninterpreted functions by an e-graph and its arrays by
   read-over-write and extensionality lemmas (ADR-270 D13), in their own files
   (`sv_egraph*`). Pinned like the solver lane; LIA, PB and SAT stay the
-  solver lane's.
+  solver lane's. No session runs it now; the solver lane holds its issues.
 * **Prover lane, `docs/briefs/prover/`** (owner, 2026-12-18): the issues
   labelled `prover`: the bounds walk behind `--bounds` and how its facts are
   gathered, kept and reach a site (the phase structure of #4012, its
@@ -1115,17 +1116,19 @@ own driver run:
 * **Bit-vector lane, `docs/briefs/bv/`** (solver lane, 2026-12-20): the
   issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
   D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
-  solver file is its own small commit, announced to the solver lane first.
+  solver file is its own small commit, announced to the solver lane first. No
+  session runs it now; the solver lane holds its issues.
 * **SAT core lane, `docs/briefs/sat-core/`** (solver lane, 2026-12-20): the
   issues labelled `sat-core`: the SAT core's propagation, watch lists, clause
   arena and compaction in `sv_sat.nika`, and the memory of reading and
   preprocessing, against kissat (#4432, #4433); search heuristics and
-  inprocessing are the sat-search lane's (#4074), a shared layout change is
-  agreed with it first.
+  inprocessing are the sat-search lane's (#4074). No session runs it now; the
+  sat-search lane holds its files and #4432.
 * **SAT search lane, `docs/briefs/sat-search/`** (solver lane, 2026-12-20):
   the issues labelled `sat-search`: the search of the SAT core (#4074):
   modes and phases, minimisation, inprocessing in `sv_inproc.nika`,
-  chronological backtracking; propagation and the arena stay sat-core's.
+  chronological backtracking; and, while no session runs the SAT core lane,
+  propagation and the clause arena in `sv_sat.nika`.
 * **Alethe lane, `docs/briefs/alethe/`** (owner, 2026-12-20): the issues
   labelled `alethe`: every certificate of the proof books exported as Alethe
   and checked by Carcara once a week (`certificates.yml`, ADR-270 D5, D6), first the `R` and `S`
@@ -1152,6 +1155,10 @@ own driver run:
   file, `nikaia registry check`, `nikaia publish`, the index repository's
   workflows, the pages on packages.nikaia-lang.org), in the order of their
   `Needs`. The secrets and the write access are the owner's to plug in.
+* **Nik lane, `docs/briefs/nik/`** (owner, 2026-12-24): the issues labelled
+  `nik`: the mascot's landscape on the home page (`website/assets/nik/`,
+  `website/assets/js/nik.js`) and the data it is drawn from, which comes from
+  `nikaia check --tree` and `--walk`. No version raise (`--no-bump`).
 * **Walk lane, `docs/briefs/walk/`** (owner, 2026-12-24): the issues
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
   way through a program as JSON, for the website's landscape. It raises no
