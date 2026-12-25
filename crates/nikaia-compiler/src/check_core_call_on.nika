@@ -2937,7 +2937,7 @@ fn check_core_call_on_described[H: CheckHost](
 		passed,
 		span,
 	)
-	check_core_call_read_ahead(state, world, contract, receiver, args, found)
+	check_core_call_read_ahead(state, world, contract, key, receiver, on, args, found)
 	state.flow.call_expected = []
 	state.flow.option_values = []
 	state.flow.option_literals = []

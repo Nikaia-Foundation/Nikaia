@@ -145,6 +145,12 @@ touches = []
 views = ["word: borrowed"]
 signature = "(ref self, word: String) -> bool"
 
+[fn."beside_grow"]
+sync = true
+panics = false
+touches = []
+signature = "(mut t: String)"
+
 [fn."code_beside_each"]
 pub = true
 locks = "?"
@@ -276,6 +282,14 @@ locks = true
 panics = true
 places = true
 signature = "(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64)"
+
+[fn."function_field_beside"]
+pub = true
+sync = "inferred"
+throws = ["?"]
+reaches = ["readiness", "tasks", "timers"]
+touches = []
+signature = "() -> String"
 
 [fn."keeps_beside_flag"]
 pub = true
@@ -702,6 +716,14 @@ types = ["Item"]
 
 [impl."Tally for TallyMarks"]
 types = ["Item = i64"]
+
+[type."BesideHolder"]
+pub = true
+fields = ["pub held: $T", "pub change: fn(mut String) sync"]
+
+[type."BesideStep"]
+pub = true
+fields = ["pub change: fn(mut String) sync"]
 
 [type."Branching"]
 pub = true
