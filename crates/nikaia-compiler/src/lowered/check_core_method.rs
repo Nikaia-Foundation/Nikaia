@@ -111,8 +111,7 @@ pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &Ch
     };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let at: i64 = match local.empty_list { Some(__nikaia_value) => __nikaia_value, None => return -1 };
-    if state.flow.empty_maps.contains(&at) { return if part.is_none() { at } else { -1 }; }
-    if !counts { return -1; }
+    if !counts && !state.flow.empty_maps.contains(&at) { return -1; }
     let held: String = match match (*nikaia_std::index::get(&state.flow.empty_lists, &at)).as_ref().map(|__nikaia_it| __nikaia_it.0.as_str()) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
@@ -899,12 +898,18 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     let held: Option<Ty> = if an_end { check_core_method_held_by_a_flat_end(&value) } else { None };
     if held.is_some() {
         let element: Ty = nikaia_std::index::or(held, || Ty::Unknown);
-        if a_copy_by_value(&element) || state.a_word_by_its_kind(world, &element) || state.a_tuple_of_copies(world, &element) || element.is_a_view() && is_text_type(&element) { let added = state.facts.copied_reads.insert(id_of(expr) as i64); }
+        if a_copy_by_value(&element) || state.a_word_by_its_kind(world, &element) || state.a_tuple_of_copies(world, &element) || element.is_a_view() && is_text_type(&element) { let added = state.facts.copied_reads.insert(id_of(expr) as i64); } else {
+            let ended = state.flow.list_ends.insert(id_of(expr) as i64);
+            let lent = state.facts.map_gets.insert(id_of(expr) as i64);
+        }
     } else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
         match value {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if a_copy_by_value(inner) || inner.is_unknown() && state.open_items_of(world, receiver).is_some() || state.a_word_by_its_kind(world, inner) || state.a_tuple_of_copies(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" { let ended = state.flow.list_ends.insert(id_of(expr) as i64); }
+                if a_copy_by_value(inner) || inner.is_unknown() && state.open_items_of(world, receiver).is_some() || state.a_word_by_its_kind(world, inner) || state.a_tuple_of_copies(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" {
+                    let ended = state.flow.list_ends.insert(id_of(expr) as i64);
+                    state.facts.map_gets.insert(id_of(expr) as i64);
+                }
             },
             _ => { },
         }
@@ -1507,7 +1512,10 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     let bare = args.is_empty() && config.is_empty();
     if (name == "into_either" || name == "into_either_maybe") && on.is_unknown() && bare { on = nikaia_std::index::or(state.views_meet_owned_text(world, check_peeled(receiver)), || Ty::Unknown); }
     if bare {
-        if name == "into_either" { return check_core_method_own(on); }
+        if name == "into_either" {
+            if on == a_string_type() && state.a_place_of_a_lent_parameter(world, receiver) { state.facts.lent_reads.insert(node_key(receiver)); }
+            return check_core_method_own(on);
+        }
         if name == "into_either_maybe" {
             let owned = check_core_method_own(on);
             let nullable = matches!(owned, Ty::Nullable(_));

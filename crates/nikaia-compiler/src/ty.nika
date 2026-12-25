@@ -3595,6 +3595,18 @@ fn renamed_result(result: ref Ty?, renames: ref collections::BTreeMap[String, St
 	return result?.renamed_by(renames)
 }
 
+/// **What stands after the last `::` of a name**, the whole name without
+/// one. A search for the one `:` reads the name from its end; a search for
+/// the pair prepares itself for a longer text than a name is, at several
+/// times the cost, and this is asked for every key of every ledger.
+pub fn after_last_path(name: String) -> String {
+	let (before, last) = name.rsplit_once(":") ?? return name
+	if before.ends_with(":") {
+		return last
+	}
+	return name.rsplit("::").next() ?? ""
+}
+
 /// **A ledger's functions by a method's name** (#727): the key's last `::`
 /// segment to every key that ends in it, in the ledger's key order. Built from
 /// a ledger no one changes while it is asked, so it never goes stale.
