@@ -1267,7 +1267,25 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
-        if at < given.len() as i64 { ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone(); } else if own.is_some() { ty = nikaia_std::index::or(own, || Ty::Unknown); }
+        if at < given.len() as i64 {
+            ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone();
+            if own.is_some() && (!wholly_known(&ty) || check_arguments_names_a_var(&ty)) {
+                ty = nikaia_std::index::or(match own.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || Ty::Unknown);
+                if state.facts.lambda_params_by_use.contains_key(&id) {
+                    let mut by_use: Vec<Ty> = nikaia_std::index::or(match state.facts.lambda_params_by_use.get(&id) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    if at < by_use.len() as i64 {
+                        { let __nikaia_stored = ty.clone(); unsafe { nikaia_std::proven::write(&mut by_use, (at) as usize, __nikaia_stored) }; }
+                        state.facts.lambda_params_by_use.insert(id, by_use);
+                    }
+                }
+            }
+        } else if own.is_some() { ty = nikaia_std::index::or(own, || Ty::Unknown); }
         let local = state.lambda_parameter(world, p, mutable, ty, span);
         if local.ty.is_unknown() { state.flow.unknown_bound.insert(local.id); }
         names.push_in(nikaia_std::block::Text::from(local.name.to_string()), nikaia_std::block::place::Block);

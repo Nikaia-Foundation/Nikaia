@@ -477,6 +477,7 @@ impl CheckState {
 		// asks nothing itself (#5106), so its parts are asked here.
 		if !to_a_fallback && !into_a_literal {
 			if self.an_element_of_a_loan(world, element)
+				&& self.ended_binding_read(element) == null
 				&& (!kept || (root != "self" && plain && peeled < 2)) {
 				return null
 			}
@@ -590,7 +591,10 @@ impl CheckState {
 	/// arm of a choice the taking stood in; not past a branch that left the
 	/// function; and touching what was taken. Nothing where an assignment gave it
 	/// back first - in the same statement too, since `name = f(name)` writes after
-	/// it reads.
+	/// it reads. **Only an assignment to the binding that was taken** (#4806): a
+	/// `let` of the same name makes another one. One in another arm of a choice
+	/// than the taking (#3985), `else { n = null }` beside `then { keep(n ?? d) }`,
+	/// gives `n` a value only on the path that did not take it.
 	fn first_read_after(ref self, taken: ref CheckTaken) -> CheckUse? sync {
 		let mut best: i64 = -1
 		let mut at = 0
@@ -621,11 +625,12 @@ impl CheckState {
 			return null
 		}
 		let used = self.reads_on_paths[best].at
-		for written in self.written_at {
-			if a_path_revives(written.0, taken.path)
-				&& written.1 >= taken.from
-				&& written.1 <= used
-				&& !self.given_on_another_path(written.0, written.1, taken) {
+		for give in self.gives {
+			if a_path_revives(give.path, taken.path)
+				&& give.binding == taken.binding
+				&& give.at >= taken.from
+				&& give.at <= used
+				&& !choices_apart(give.choices, taken.choices) {
 					return null
 				}
 		}
@@ -700,6 +705,23 @@ impl CheckState {
 	fn binding_id(ref self, name: String) -> i64? {
 		let found = self.binding_view(name) ?? return null
 		return found.id
+	}
+
+	// The same, around the innermost frame: what an arm matched, whatever
+	// names its pattern binds.
+	fn binding_id_around(ref self, name: String) -> i64? {
+		let mut frame_at = self.scope.len() - 1
+		while frame_at > 0 {
+			frame_at = frame_at - 1
+			let mut at = self.scope[frame_at].len()
+			while at > 0 {
+				at = at - 1
+				if self.scope[frame_at][at].name == name {
+					return self.scope[frame_at][at].id
+				}
+			}
+		}
+		return null
 	}
 
 	// The frame the innermost binding of a name was made in, or -1. **A
@@ -1051,7 +1073,10 @@ impl CheckState {
 			subject: root.clone(),
 			part: path.clone(),
 			binding: local.id,
+			subject_binding: local.id,
 			handed: handed,
+			given_out: null,
+			until: null,
 			view: view,
 			frame: frame,
 			ends: -1,
@@ -1344,19 +1369,6 @@ impl CheckState {
 		return false
 	}
 
-	/// **An assignment in another arm of a choice than the taking** (#3985):
-	/// `else { n = null }` beside `then { keep(n ?? d) }` gives `n` a value
-	/// only on the path that did not take it, so after the choice it is
-	/// still taken on the other.
-	fn given_on_another_path(ref self, path: String, at: i64, taken: ref CheckTaken) -> bool sync {
-		for give in self.gives {
-			if give.at == at && give.path == path {
-				return choices_apart(give.choices, taken.choices)
-			}
-		}
-		return false
-	}
-
 	/// The `seq` of the read an assignment at `taken`'s statement makes of the
 	/// place it writes, the first read of it there; `-1` where none writes it.
 	fn assigned_read(ref self, taken: ref CheckTaken) -> i64 sync {
@@ -1588,7 +1600,8 @@ impl CheckState {
 	///
 	/// An **assignment** between the two clears it, and that is not a leniency:
 	/// `message = "other"` gives the name a value again, Rust accepts it, and
-	/// refusing it would refuse a correct program (C.4).
+	/// refusing it would refuse a correct program (C.4). Reads and assignments
+	/// of another variable of the same name are not this one's (#4806).
 	fn a_task_took_what_is_used_again(ref mut self) sync {
 		let moved = self.moved_into_a_task.clone()
 		let read = self.read_at.clone()
@@ -1597,7 +1610,7 @@ impl CheckState {
 		self.read_at = []
 		self.written_at = []
 		let mut found: Vec[CheckFinding] = []
-		for (name, ty, at, who) in moved {
+		for (name, ty, at, who, binding) in moved {
 			// At or after the byte the `spawn` statement **ends** on. The reads
 			// inside the task's own body are the move itself and lie inside
 			// that statement's span, so they are excluded; a statement span
@@ -1605,7 +1618,10 @@ impl CheckState {
 			// starts exactly *at* the end and the comparison is not strict.
 			let mut used: i64 = -1
 			for seen in read {
-				if seen.0 == name && seen.1 >= at && (used < 0 || seen.1 < used) {
+				if seen.0 == name
+					&& seen.2 == binding
+					&& seen.1 >= at
+					&& (used < 0 || seen.1 < used) {
 					used = seen.1
 				}
 			}
@@ -1614,7 +1630,7 @@ impl CheckState {
 			}
 			let mut given_back = false
 			for when in written {
-				if when.0 == name && when.1 >= at && when.1 <= used {
+				if when.0 == name && when.2 == binding && when.1 >= at && when.1 <= used {
 					given_back = true
 				}
 			}
@@ -1665,10 +1681,7 @@ impl CheckState {
 		let mut reports: Vec[CheckMissing] = []
 		for index in 0..<outs.len() {
 			let out = outs[index].clone()
-			if out.handed < 0 || out.handed >= self.handed.len() {
-				continue
-			}
-			let taken = self.handed[out.handed].clone()
+			let taken = self.what_took(out) ?? continue
 			if (taken.binding ?? -1) != out.binding {
 				continue
 			}
@@ -1677,9 +1690,13 @@ impl CheckState {
 			let mut from = taken.from
 			let mut seq = taken.seq
 			let mut taking_choices = taken.choices.clone()
+			let mut until = taken.until
 			if out.from >= 0 {
 				from = out.from
 				seq = 0
+				// Nor does the part come back where the branch that handed it
+				// on ends (#4969): the other branches run without it.
+				until = out.until
 				taking_choices = out.choices.clone()
 			}
 			// The ways out after the taking, as (at, seq, index in `ways`), and
@@ -1694,7 +1711,7 @@ impl CheckState {
 			for at in 0..<ways.len() {
 				let way = ways[at].clone()
 				let after = way.at > from || (way.at == from && way.seq >= seq)
-				let before_the_end = (taken.until == null || way.at < (taken.until ?? 0))
+				let before_the_end = (until == null || way.at < (until ?? 0))
 					&& way.at < ends
 				let a_jump = way.how == "break" || way.how == "continue"
 				let leaves = !a_jump
@@ -1706,7 +1723,7 @@ impl CheckState {
 						ahead.push((way.at, way.seq, at))
 					}
 			}
-			if taken.until == null {
+			if until == null {
 				ahead.push((ends, 0, -1))
 			}
 			let places = by_position(ahead)
@@ -1721,7 +1738,10 @@ impl CheckState {
 				for give in gives {
 					if give.at >= from
 						&& give.at < position.0
-						&& (a_path_revives(give.path, out.subject) || give.path == out.part) {
+						&& ((give.binding == out.subject_binding
+							&& a_path_revives(give.path, out.subject))
+							|| (give.path == out.part
+								&& (give.binding ?? -1) == out.binding)) {
 							held.push(give.choices.clone())
 						}
 				}
@@ -1765,6 +1785,18 @@ impl CheckState {
 		}
 	}
 
+	/// What took a part out: the hand-over, or the `return` or late read an
+	/// arm gave it out by (#4969).
+	fn what_took(ref self, out: ref CheckPartOut) -> CheckTaken? sync {
+		if out.given_out != null {
+			return out.given_out?.clone()
+		}
+		if out.handed < 0 || out.handed >= self.handed.len() {
+			return null
+		}
+		return self.handed[out.handed].clone()
+	}
+
 	// The report of one place the parts are missing at (`NK2108`).
 	fn a_part_is_missing(
 		ref self,
@@ -1774,7 +1806,8 @@ impl CheckState {
 	) -> CheckFinding {
 		assert(report.parts.len() > 0)
 		let out = outs[report.parts[0]]
-		let taken = self.handed[out.handed]
+		let taken = self.what_took(out)
+			?? return check_refusal("NK2108", Span { start: 0, end: 0 }, "", [], "")
 		let subject = out.subject.clone()
 		let mut names: Vec[String] = []
 		for index in report.parts {
@@ -1855,7 +1888,8 @@ impl CheckState {
 		}
 		let mut kept: String = f"`{subject}` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `{out.part}` was {taken.to}, and nothing has put it back."
 		// **`mut self` is the caller's too** (ADR-views-v5 D3, #1208).
-		let of_self = !a_view && subject == "self"
+		// So is a place in it (#4969).
+		let of_self = !a_view && a_root_segment(subject) == "self"
 		if of_self {
 			kept = f"The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `{out.part}` was {taken.to}, and nothing has put it back."
 		}
@@ -1875,7 +1909,8 @@ impl CheckState {
 		}
 		let mut help: String = f"Assign `{subject}` (or the part) before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
 		if of_self {
-			help = f"Assign {part} before the method is left{tail}, or take `keep self` and hand the value back."
+			let back = if subject == "self" { part.clone() } else { f"`{subject}`" }
+			help = f"Assign {back} before the method is left{tail}, or take `keep self` and hand the value back."
 		}
 		if a_view {
 			help = f"Assign {part} (or the whole `{subject}`) before its block is left{tail}."
