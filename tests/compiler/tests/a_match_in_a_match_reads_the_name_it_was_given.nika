@@ -1,0 +1,91 @@
+// A part taken by an inner `match` belongs to the name bound there, also where that name or the subject is hidden or was changed (#4875).
+
+struct Cell { value: i64, next: Cell? }
+
+fn list() -> Cell {
+	return Cell { value: 1, next: Cell { value: 2, next: Cell { value: 3, next: null } } }
+}
+
+fn the_same_name_twice() throws {
+	let mut c = Cell { value: 1, next: Cell { value: 2, next: Cell { value: 3, next: null } } }
+	match c {
+		Cell { next, .. } => {
+			match next {
+				null => {},
+				Cell { value, next } => {
+					match next {
+						null => { println(f"short {value}") },
+						rest => { c = rest },
+					}
+				},
+			}
+		},
+	}
+	println(f"{c.value}")
+}
+
+fn the_subject_changed_between() throws {
+	let mut c = list()
+	match c {
+		Cell { next, .. } => {
+			match next {
+				null => {},
+				Cell { next: deeper, .. } => {
+					c = Cell { value: 7, next: Cell { value: 8, next: Cell { value: 9, next: null } } }
+					match deeper {
+						null => {},
+						last => { c = last },
+					}
+				},
+			}
+		},
+	}
+	println(f"{c.value}")
+}
+
+fn the_subject_hidden() throws {
+	let mut c = list()
+	let mut out = 0
+	match c {
+		Cell { next, .. } => {
+			let c = Cell { value: 7, next: Cell { value: 8, next: null } }
+			match next {
+				null => {},
+				rest => {
+					let kept = [rest]
+					out = kept[0].value + c.value
+				},
+			}
+		},
+	}
+	println(f"{out}")
+}
+
+fn the_subject_hidden_by_a_pattern() throws {
+	let mut c = list()
+	let mut out = 0
+	match c {
+		Cell { next, .. } => {
+			match next {
+				null => {},
+				Cell { value: c, next: deeper } => {
+					match deeper {
+						null => {},
+						last => {
+							let kept = [last]
+							out = kept[0].value + c
+						},
+					}
+				},
+			}
+		},
+	}
+	println(f"{out}")
+}
+
+fn main() throws {
+	the_same_name_twice()
+	the_subject_changed_between()
+	the_subject_hidden()
+	the_subject_hidden_by_a_pattern()
+}

@@ -1,4 +1,4 @@
-// Known defect: A step along a list of a recursive type by a `match` ends in an internal compiler error (#4875)
+// A `match` on a list takes its rest through a struct pattern and writes it back (#4875).
 
 struct Cell { value: i64, next: Cell? }
 

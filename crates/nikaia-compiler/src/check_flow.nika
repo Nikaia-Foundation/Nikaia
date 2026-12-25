@@ -126,6 +126,24 @@ pub struct CheckLambdaReturn {
 	pub value: Vec[Expr],
 }
 
+/// A `match` over a name an enclosing arm bound (#4875): where it stands.
+pub struct CheckPartMatch {
+	/// The body of the arm that bound the name.
+	pub arm: i64,
+	/// The name.
+	pub name: String,
+	/// The subject, as the expression read.
+	pub value: i64,
+	/// How many arms the `match` has.
+	pub arms: i64,
+	/// How many bodies that may run again it stands in.
+	pub repeats: i64,
+	/// How many changes were noted before its arms.
+	pub changed: i64,
+	/// The names bound between that arm's pattern and the `match`.
+	pub inside: collections::BTreeSet[String],
+}
+
 /// **What the walk of a body keeps beside the scope**: see the Rust `Checker`'s
 /// history for each field's reason; the comments here say what it is.
 pub struct CheckFlow {
@@ -318,6 +336,12 @@ pub struct CheckFlow {
 	/// how many branches (#1140). A `match`, and an `if` with an `else`; an
 	/// `if` without one is not here, its other way is to go past it.
 	pub choice_arms: collections::BTreeMap[i64, i64],
+	/// **The `match`es over a name an enclosing arm bound** (#4875), for the
+	/// arm that has to know whether every arm in there takes the part.
+	pub part_matches: Vec[CheckPartMatch],
+	/// The arms of such a `match` that take its subject: the subject's id, the
+	/// arm's body, and the names of the parts taken.
+	pub part_takers: Vec[(i64, i64, collections::BTreeSet[String])],
 	/// Which read an expression is, by the expression's id (ADR-collections-v4 D12).
 	pub read_index: collections::BTreeMap[(i64, i64), i64],
 	/// `??`s that may lend their left side (ADR-279 D5).
@@ -884,6 +908,8 @@ impl CheckFlow {
 			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),
+			part_matches: Vec(),
+			part_takers: Vec(),
 			read_index: collections::BTreeMap(),
 			pending_coalesces: Vec(),
 			pending_concatenations: Vec(),

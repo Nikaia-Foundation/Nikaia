@@ -1,0 +1,10 @@
+error[NK2108]: This `return` leaves `head` without `rest`.
+   --> tests/a_part_cut_out_of_a_mut_parameter_by_a_struct_pattern_is_refused.nika:10:15
+    |
+ 10 | 				rest => { return rest },
+    |               ^^^^^^ leaves the function with the part still out
+    |                      ---- taken out of `head` here
+    |
+    = note: `head` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `rest` was handed back, and nothing has put it back.
+    = help: Assign `head` (or the part) before the function is left, or build the value by value with `fn f(head: T) -> T`.
+

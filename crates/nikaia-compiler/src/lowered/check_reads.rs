@@ -318,7 +318,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, handed_from: i64, from: i64) {
+    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, unwrapped: bool, parts: &collections::BTreeMap<String, Ty>, handed_from: i64, from: i64) {
         for repeat in self.repeats.iter() { if repeat.what == "lambda" { return; } }
         if self.scope.is_empty() { return; }
         let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
@@ -332,8 +332,7 @@ impl CheckState {
             }
         }
         let mut any = false;
-        for (part, binding) in found.iter() {
-            let binding = *binding;
+        for (part, binding) in found {
             let mut at = handed_from;
             while at < self.handed.len() as i64 {
                 if nikaia_std::index::or((&self.handed[nikaia_std::index::at(at)]).binding, || -1) == binding { break; }
@@ -345,19 +344,39 @@ impl CheckState {
         }
         if !any { return; }
         let node = id_of(body) as i64;
-        let placeholder = match self.a_placeholder(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let mut placeholder: String = String::from("None");
+        if !unwrapped { placeholder = match self.a_placeholder(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return }; }
         self.facts.taking_arms.insert(node, placeholder);
         let mut nested: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        let mut values: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for local in frame { values.insert(local.id); }
+        for (outer, inner) in self.narrowing.in_place_inner.iter() {
+            let outer = *outer;let inner = *inner;
+            if values.contains(&outer) { values.insert(inner); }
+        }
         for (part_binding, arm) in self.narrowing.in_place_arms.iter() {
             let part_binding = *part_binding;let arm = *arm;
-            for (_, binding) in found.iter() {
-                let binding = *binding;
-                if binding == part_binding { let added = nested.insert(arm); }
-            }
+            if values.contains(&part_binding) { let added = nested.insert(arm); }
+        }
+        for arm in nested.iter() {
+            let arm = *arm;
+            self.facts.taking_arms.remove(&arm);
         }
         let mut kept: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
         for one in self.facts.copied_bindings.iter() { if one.0 != node && !nested.contains(&one.0) { let added = kept.insert(one.clone()); } }
         self.facts.copied_bindings = kept;
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_returned_part(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: Ty, span: &Span) {
+        let name = match value {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; world.words.resolve(symbol) },
+            _ => return,
+        };
+        let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if !self.narrowing.in_place_paths.contains_key(&local.id) { return; }
+        let taken = self.taken(nikaia_std::block::Text::from(name.to_string()), ty, self.read_seq, "handed back", span);
+        self.handed.push(taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

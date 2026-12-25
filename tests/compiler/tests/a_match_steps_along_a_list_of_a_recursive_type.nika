@@ -1,0 +1,151 @@
+// A `match` on a variable takes the rest of a list and writes it back, over a field, a parameter, a guard and an optional (#4875).
+
+struct Cell { value: i64, next: Cell? }
+
+fn list() -> Cell {
+	return Cell { value: 1, next: Cell { value: 2, next: Cell { value: 3, next: null } } }
+}
+
+struct Holder { cell: Cell, name: String }
+fn in_a_field() throws {
+	let mut h = Holder { cell: list(), name: "h" }
+	while true {
+		match h.cell {
+			Cell { next, .. } => {
+				match next {
+					null => { break },
+					rest => { h.cell = rest },
+				}
+			},
+		}
+	}
+	println(f"{h.name} {h.cell.value}")
+}
+
+fn step(mut c: Cell) {
+	match c {
+		Cell { next, .. } => {
+			match next {
+				null => {},
+				rest => { c = rest },
+			}
+		},
+	}
+}
+fn in_a_parameter() throws {
+	let mut c = list()
+	step(c)
+	step(c)
+	step(c)
+	println(f"{c.value}")
+}
+
+fn under_a_guard() throws {
+	let mut c = list()
+	let stop = 2
+	while true {
+		match c {
+			Cell { value, next } if value < stop => {
+				match next {
+					null => { break },
+					rest => { c = rest },
+				}
+			},
+			else => { break },
+		}
+	}
+	println(f"{c.value}")
+}
+
+fn from_an_optional() throws {
+	let mut c: Cell? = Cell { value: 1, next: Cell { value: 2, next: null } }
+	let mut sum = 0
+	while true {
+		match c {
+			null => { break },
+			Cell { value, next } => {
+				sum += value
+				c = next
+			},
+		}
+	}
+	println(f"{sum}")
+	let mut d: Cell? = Cell { value: 1, next: Cell { value: 2, next: null } }
+	match d {
+		null => {},
+		Cell { next, .. } => {
+			match next {
+				null => {},
+				rest => { d = rest },
+			}
+		},
+	}
+	match d {
+		null => {},
+		x => println(f"{x.value}"),
+	}
+}
+
+fn rest_or_whole(c: Cell) -> Cell {
+	match c {
+		Cell { next, .. } => {
+			match next {
+				null => { return c },
+				rest => { return rest },
+			}
+		},
+	}
+}
+fn given_back() throws {
+	println(f"{rest_or_whole(list()).value}")
+}
+
+fn read_after_the_step() throws {
+	let mut c = list()
+	while true {
+		match c {
+			Cell { value, next } => {
+				match next {
+					null => { break },
+					rest => { c = rest },
+				}
+				println(f"passed {value}")
+			},
+		}
+	}
+	println(f"{c.value}")
+}
+
+struct Box2 { cell: Cell, n: i64 }
+
+fn step_both(mut b: Box2) {
+	match b {
+		Box2 { cell, .. } => {
+			match cell {
+				Cell { value, next } => {
+					match next {
+						null => { b.n += value },
+						rest => { b = Box2 { cell: rest, n: 7 } },
+					}
+				},
+			}
+		},
+	}
+}
+fn two_boxes_deep() throws {
+	let mut b = Box2 { cell: Cell { value: 1, next: Cell { value: 2, next: null } }, n: 0 }
+	step_both(b)
+	println(f"{b.cell.value} {b.n}")
+	step_both(b)
+	println(f"{b.cell.value} {b.n}")
+}
+
+fn main() throws {
+	in_a_field()
+	in_a_parameter()
+	under_a_guard()
+	from_an_optional()
+	given_back()
+	read_after_the_step()
+	two_boxes_deep()
+}

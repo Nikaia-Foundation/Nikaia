@@ -1,0 +1,10 @@
+error[NK2108]: This `return` leaves `head.next` without `rest`.
+  --> tests/a_boxed_field_cut_out_of_a_mut_parameter_is_refused.nika:8:13
+   |
+ 8 | 		rest => { return rest },
+   |             ^^^^^^ leaves the function with the part still out
+   |                    ---- taken out of `head.next` here
+   |
+   = note: `head.next` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `rest` was handed back, and nothing has put it back.
+   = help: Assign `head.next` (or the part) before the function is left, or build the value by value with `fn f(head.next: T) -> T`.
+

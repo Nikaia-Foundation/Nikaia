@@ -1419,6 +1419,9 @@ fn check_core_returns[H: CheckHost](
 	}
 	if !lending && !refused && value != null {
 		let given = value ?? return
+		if !expected.is_a_view() && !found.is_a_view() && !state.flow.expected_either {
+			state.a_returned_part(world, given, found.clone(), span)
+		}
 		if check_core_a_lent_tuple_handed_back(state, world, given, found, expected, span) {
 			return
 		}

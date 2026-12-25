@@ -1,0 +1,104 @@
+// A `match` takes a boxed part of an enum or a tree and writes it back over the whole (#4875).
+
+enum Chain { End(i64), Link(String, Chain) }
+fn a_tuple_variant() throws {
+	let mut c = Chain::Link("a", Chain::Link("b", Chain::End(7)))
+	for _ in 0..<5 {
+		match c {
+			Chain::End(_) => {},
+			Chain::Link(_, next) => {
+				match next {
+					Chain::End(_) => {},
+					rest => { c = rest },
+				}
+			},
+		}
+	}
+	match c {
+		Chain::End(n) => println(f"end {n}"),
+		Chain::Link(name, _) => println(name),
+	}
+}
+
+enum Road { End(i64), Link { value: i64, next: Road? } }
+
+fn an_optional_in_a_variant() throws {
+	let mut c = Road::Link { value: 1, next: Road::Link { value: 2, next: Road::Link { value: 3, next: Road::End(4) } } }
+	for _ in 0..<5 {
+		match c {
+			Road::End(_) => {},
+			Road::Link { next, .. } => {
+				match next {
+					null => {},
+					rest => { c = rest },
+				}
+			},
+		}
+	}
+	match c {
+		Road::End(v) => println(f"end {v}"),
+		Road::Link { value, .. } => println(f"{value}"),
+	}
+}
+
+struct Tree { name: String, left: Tree?, right: Tree? }
+fn a_tree() throws {
+	let mut t = Tree { name: "root", left: Tree { name: "l", left: null, right: Tree { name: "lr", left: null, right: null } }, right: null }
+	while true {
+		match t {
+			Tree { left, right, .. } => {
+				match left {
+					null => {
+						match right {
+							null => { break },
+							r => { t = r },
+						}
+					},
+					l => { t = l },
+				}
+			},
+		}
+	}
+	println(t.name)
+}
+
+struct Named { name: String, next: Named? }
+fn a_guard_on_a_text() throws {
+	let mut c = Named { name: "a", next: Named { name: "b", next: Named { name: "c", next: null } } }
+	let want = "c"
+	let mut seen = 0
+	while true {
+		match c.next {
+			null => { break },
+			rest if rest.name == want => { break },
+			Named { name, next } if name == "zz" => { println(f"{name} {next == null}") },
+			rest => {
+				seen += 1
+				c = rest
+			},
+		}
+	}
+	println(f"{c.name} {seen}")
+}
+
+enum List { Nil, Cons(i64, List), Skip(i64, List) }
+
+fn an_or_pattern() throws {
+	let mut l = List::Cons(1, List::Skip(2, List::Cons(3, List::Nil)))
+	let mut sum = 0
+	for _ in 0..<5 {
+		match l {
+			List::Nil => {},
+			List::Cons(v, rest) | List::Skip(v, rest) => { sum += v; l = rest },
+		}
+	}
+	println(f"{sum}")
+}
+
+fn main() throws {
+	a_tuple_variant()
+	an_optional_in_a_variant()
+	a_tree()
+	a_guard_on_a_text()
+	an_or_pattern()
+}

@@ -43,13 +43,15 @@ pub struct CheckNarrowing {
     pub lent_part_refs: collections::BTreeSet<i64>,
     pub got_refs: collections::BTreeSet<i64>,
     pub in_place_arms: Vec<(i64, i64)>,
+    pub in_place_paths: collections::BTreeMap<i64, String>,
+    pub in_place_inner: Vec<(i64, i64)>,
     pub kinds: collections::BTreeMap<String, Ty>,
     pub tests: collections::BTreeMap<String, String>,
     pub kind_reads: collections::BTreeMap<i64, (String, Ty)>,
 }
 
 impl CheckNarrowing {
-    pub fn nothing() -> CheckNarrowing { CheckNarrowing { narrows: collections::BTreeMap::new(), lost_reads: collections::BTreeMap::new(), not_paths: collections::BTreeMap::new(), maybe_reads: collections::BTreeSet::new(), operand_reads: collections::BTreeSet::new(), handed_at: vec![], path_reads: vec![], turns: vec![], walls: vec![], target: -1, option_refs: collections::BTreeSet::new(), in_place_refs: collections::BTreeSet::new(), lent_part_refs: collections::BTreeSet::new(), got_refs: collections::BTreeSet::new(), in_place_arms: vec![], kinds: collections::BTreeMap::new(), tests: collections::BTreeMap::new(), kind_reads: collections::BTreeMap::new() } }
+    pub fn nothing() -> CheckNarrowing { CheckNarrowing { narrows: collections::BTreeMap::new(), lost_reads: collections::BTreeMap::new(), not_paths: collections::BTreeMap::new(), maybe_reads: collections::BTreeSet::new(), operand_reads: collections::BTreeSet::new(), handed_at: vec![], path_reads: vec![], turns: vec![], walls: vec![], target: -1, option_refs: collections::BTreeSet::new(), in_place_refs: collections::BTreeSet::new(), lent_part_refs: collections::BTreeSet::new(), got_refs: collections::BTreeSet::new(), in_place_arms: vec![], in_place_paths: collections::BTreeMap::new(), in_place_inner: vec![], kinds: collections::BTreeMap::new(), tests: collections::BTreeMap::new(), kind_reads: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

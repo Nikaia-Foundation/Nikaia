@@ -684,6 +684,7 @@ impl CheckState {
 		path: String,
 		body: ref Expr,
 		subject: ref Ty,
+		unwrapped: bool,
 		parts: ref collections::BTreeMap[String, Ty],
 		handed_from: i64,
 		from: i64,
@@ -737,17 +738,32 @@ impl CheckState {
 		let node = id_of(body) as i64
 		// The guard and a pattern that looks inside a box keep the arm as it
 		// was: both are read before the arm opens anything.
-		let placeholder = self.a_placeholder(world, subject) ?? return
+		// **The place of a `T?` holds `null` meanwhile** (#4875).
+		let mut placeholder: String = "None"
+		if !unwrapped {
+			placeholder = self.a_placeholder(world, subject) ?? return
+		}
 		self.facts.taking_arms.insert(node, placeholder)
 		// The parts are values here, not references: nothing to copy out.
 		// So are the parts of a `match` over one of them, nested in the arm.
 		let mut nested: collections::BTreeSet[i64] = collections::BTreeSet()
-		for (part_binding, arm) in self.narrowing.in_place_arms {
-			for (_, binding) in found {
-				if binding == part_binding {
-					let added = nested.insert(arm)
-				}
+		let mut values: collections::BTreeSet[i64] = collections::BTreeSet()
+		for local in frame {
+			values.insert(local.id)
+		}
+		for (outer, inner) in self.narrowing.in_place_inner {
+			if values.contains(outer) {
+				values.insert(inner)
 			}
+		}
+		for (part_binding, arm) in self.narrowing.in_place_arms {
+			if values.contains(part_binding) {
+				let added = nested.insert(arm)
+			}
+		}
+		// Such an arm takes a value apart, and leaves nothing in a place.
+		for arm in nested {
+			self.facts.taking_arms.remove(arm)
 		}
 		let mut kept: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 		for one in self.facts.copied_bindings {
@@ -756,6 +772,22 @@ impl CheckState {
 			}
 		}
 		self.facts.copied_bindings = kept
+	}
+
+	/// **A part bound in place and handed back is taken out of its place**
+	/// (#4875, ADR-views-v5 D33): `return rest` in an arm over a `mut`
+	/// parameter, as handing `rest` to what keeps it.
+	fn a_returned_part(ref mut self, world: ref CheckWorld, value: ref Expr, ty: Ty, span: ref Span) sync {
+		let name = match value {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol),
+			else => return,
+		}
+		let local = self.binding(name) ?? return
+		if !self.narrowing.in_place_paths.contains_key(local.id) {
+			return
+		}
+		let taken = self.taken(name.clone(), ty, self.read_seq, "handed back", span)
+		self.handed.push(taken)
 	}
 
 	/// **A cast's width** (ADR-233): a cast that always fits is a widening,

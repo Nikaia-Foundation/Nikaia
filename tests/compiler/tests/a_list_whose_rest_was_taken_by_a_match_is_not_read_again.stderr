@@ -1,0 +1,10 @@
+error[NK2105]: You're using `c.value`, but `c` was taken apart by `match`.
+   --> tests/a_list_whose_rest_was_taken_by_a_match_is_not_read_again.nika:16:2
+    |
+ 16 | 	println(f"{c.value}")
+    |  ^
+    |
+    = note: `c` is a `Cell`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `c.clone()`.
+

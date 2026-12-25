@@ -346,12 +346,15 @@ impl EmitState {
 			return ""
 		}
 		let arm = self.facts.arm_subjects.get(key) ?? return ""
-		if !self.facts.lent_bindings.contains_key(arm) {
-			return ""
-		}
 		let name = match value {
 			Expr::Variable(symbol, _) => emit_text(world, symbol),
 			else => "",
+		}
+		if self.facts.retaken_names.get(arm)?.contains(name) ?? false {
+			return "*"
+		}
+		if !self.facts.lent_bindings.contains_key(arm) {
+			return ""
 		}
 		let lent = self.facts.lent_bindings.get(arm) ?? return ""
 		if name != "" && lent.contains(name) {
@@ -370,11 +373,21 @@ impl EmitState {
 		name: winnow_grammar::Symbol,
 		wild: bool,
 		lent_key: i64,
+		looks: bool,
 	) -> String {
 		if wild {
 			return "_"
 		}
 		let text = emit_text(world, name)
+		if looks {
+			let opened = self.facts.opened_arms.get(lent_key)?.contains(text) ?? false
+			if opened {
+				return f"ref {text}"
+			}
+		}
+		if self.facts.retaken_names.get(lent_key)?.contains(text) ?? false {
+			return f"ref {text}"
+		}
 		if lent_key >= 0 && self.facts.in_place_bindings.contains_key(lent_key) {
 			let kept = self.facts.in_place_bindings.get(lent_key) ?? return text
 			if kept.contains(text) {
@@ -474,7 +487,7 @@ impl EmitState {
 					out.push("_")
 				} else if p.len() == 1 {
 					for one in p {
-						out.push(self.emit_match_bound(world, one, wild, lent_key))
+						out.push(self.emit_match_bound(world, one, wild, lent_key, flow.looks))
 					}
 				} else {
 					let own = self.own_contracts.types.get(named)
@@ -498,7 +511,7 @@ impl EmitState {
 					let nests = collect && self.boxed_part(world, path, i) && !binds_a_part(part)
 					i += 1
 					if nests {
-						out.push(f"__nikaia_box{n}")
+						out.push(f"{emit_match_box_by(flow)}__nikaia_box{n}")
 						n += 1
 						continue
 					}
@@ -538,12 +551,12 @@ impl EmitState {
 					}
 					first = false
 					if shorthand {
-						out.push(self.emit_match_bound(world, field.name, wild, lent_key))
+						out.push(self.emit_match_bound(world, field.name, wild, lent_key, flow.looks))
 					} else if collect && self.boxed_field(world,
 						path,
 						field.name) && !binds_a_part(field.pat) {
 							// A boxed field looked into, as a boxed part (#3075).
-							out.push(f"{emit_text(world, field.name)}: __nikaia_box{n}")
+							out.push(f"{emit_text(world, field.name)}: {emit_match_box_by(flow)}__nikaia_box{n}")
 							n += 1
 						} else {
 							out.push(f"{emit_text(world, field.name)}: ")
@@ -749,7 +762,7 @@ impl EmitState {
 						&& collect
 						&& self.boxed_part(world, path, i)
 						&& !binds_a_part(part) {
-						out.push(f"__nikaia_box{n}")
+						out.push(f"{emit_match_box_by(flow)}__nikaia_box{n}")
 						n += 1
 						i += 1
 						continue
@@ -800,14 +813,14 @@ impl EmitState {
 					}
 					first = false
 					if shorthand && !some {
-						out.push(self.emit_match_bound(world, field.name, wild, lent_key))
+						out.push(self.emit_match_bound(world, field.name, wild, lent_key, flow.looks))
 						continue
 					}
 					if !some
 						&& collect
 						&& self.boxed_field(world, path, field.name)
 						&& !binds_a_part(field.pat) {
-						out.push(f"{emit_text(world, field.name)}: __nikaia_box{n}")
+						out.push(f"{emit_text(world, field.name)}: {emit_match_box_by(flow)}__nikaia_box{n}")
 						n += 1
 						continue
 					}
@@ -2131,6 +2144,13 @@ impl EmitState {
 				let stand_in = (self.facts.taking_arms.get(key) ?? "").clone()
 				let boxed = self.looks_inside_a_box(world, arm.pattern)
 				let inner = depth + 1
+				let some = nullish
+					&& !shapes_is_null(arm.pattern)
+					&& !shapes_is_otherwise(arm.pattern)
+				let looking = flow with { looks: self.facts.boxed_reads.contains(node_key(value)) }
+				if some {
+					out.push("Some(")
+				}
 				let nests = self.emit_core_arm_pattern_written(
 					world,
 					walk,
@@ -2141,9 +2161,12 @@ impl EmitState {
 					-1,
 					boxed,
 					inner,
-					flow,
+					looking,
 					scope,
 				)
+				if some {
+					out.push(")")
+				}
 				for at in 0..<nests {
 					out.push(if at == 0 { " if " } else { " && " })
 					out.push(f"matches!(nikaia_std::boxed::peek(&__nikaia_box{at}), ")
@@ -2188,6 +2211,9 @@ impl EmitState {
 				if emit_match_alternatives(arm.pattern) {
 					taken = f"({taken})"
 				}
+				if some {
+					taken = f"Some({taken})"
+				}
 				let lead = f"let {taken} = std::mem::replace({place_text}, {stand_in}) else {{ unreachable!(\"the pattern matched it\") }}; "
 				self.emit_core_arm_body_led(
 					world,
@@ -2210,9 +2236,48 @@ impl EmitState {
 			// fresh name, the guard asks whether it has the shape (the next arm is
 			// tried where it does not, as for any pattern), and the arm takes it
 			// apart before anything else.
+			let within = depth + 1
 			let wrapped = nullish
 				&& !shapes_is_null(arm.pattern)
 				&& !shapes_is_otherwise(arm.pattern)
+			// **An arm that takes a part out of a boxed field opens the box
+			// itself** (ADR-246 D2, #4875): the pattern here chooses the arm and
+			// lends what its guard reads, and the arm takes the value apart.
+			let opens = self.facts.opened_arms.contains_key(key)
+			let mut lead: String = ""
+			let around = self.facts.retaken_arms.get(key) ?? -1
+			let first = walk.retakes.get(around)?.clone() ?? ""
+			if self.facts.retaken_names.contains_key(key) {
+				let again = self.emit_core_retake(
+					world,
+					walk,
+					host,
+					value,
+					arm,
+					wrapped,
+					within,
+					flow,
+					scope,
+				)
+				walk.retakes.insert(key, f"{first}{again}")
+			}
+			if opens {
+				let taken = self.emit_core_opened_lead(
+					world,
+					walk,
+					host,
+					value,
+					arm,
+					wrapped,
+					within,
+					flow,
+					scope,
+				)
+				lead = f"{first}{taken}"
+				if arm.guard != null {
+					out.push("#[allow(unused_variables)] ")
+				}
+			}
 			if wrapped {
 				out.push("Some(")
 			}
@@ -2222,11 +2287,11 @@ impl EmitState {
 				out,
 				host,
 				arm,
-				false,
+				opens && arm.guard == null,
 				key,
 				true,
-				depth + 1,
-				flow,
+				within,
+				flow with { looks: opens },
 				scope,
 			)
 			if wrapped {
@@ -2250,7 +2315,7 @@ impl EmitState {
 						at,
 						0,
 						false,
-						depth + 1,
+						within,
 						flow,
 						scope,
 					)
@@ -2268,7 +2333,7 @@ impl EmitState {
 					host,
 					arm.pattern,
 					guard,
-					depth + 1,
+					within,
 					flow,
 					scope,
 				)
@@ -2285,10 +2350,10 @@ impl EmitState {
 					arm.pattern,
 					nests,
 					arm.body,
-					depth + 1,
+					within,
 					flow,
 					scope,
-					"",
+					lead,
 				)
 				out.push(",\n")
 				continue
@@ -2309,7 +2374,7 @@ impl EmitState {
 					at,
 					0,
 					true,
-					depth + 1,
+					within,
 					flow,
 					scope,
 				)
@@ -2344,7 +2409,7 @@ impl EmitState {
 						host,
 						arm.pattern,
 						guard,
-						depth + 1,
+						within,
 						flow,
 						scope,
 					)
@@ -2358,7 +2423,7 @@ impl EmitState {
 						host,
 						arm.pattern,
 						guard,
-						depth + 1,
+						within,
 						flow,
 						scope,
 					)
@@ -2371,7 +2436,7 @@ impl EmitState {
 						host,
 						arm.pattern,
 						guard,
-						depth + 1,
+						within,
 						flow,
 						scope,
 					)
@@ -2387,15 +2452,182 @@ impl EmitState {
 				arm.pattern,
 				nests,
 				arm.body,
-				depth + 1,
+				within,
 				flow,
 				scope,
-				"",
+				lead,
 			)
 			out.push(",\n")
 		}
 		out.push(f"{close}}}")
 	}
+
+	/// **The box of a matched field, opened and taken apart** (#4875), in the
+	/// arm that takes a part out of it: `let Some(rest) = open(head.next) else …`.
+	fn emit_core_opened_lead[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		value: ref Expr,
+		arm: ref MatchArm,
+		wrapped: bool,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> String sync throws {
+		let mut bound = EmitOut::empty()
+		self.emit_core_arm_pattern_written(
+			world,
+			walk,
+			bound,
+			host,
+			arm,
+			false,
+			node_key(arm.body),
+			true,
+			depth,
+			flow,
+			scope,
+		)
+		let mut taken = bound.buf.clone()
+		// An `|` in parentheses, as a `let` takes it (#3246).
+		if emit_match_alternatives(arm.pattern) {
+			taken = f"({taken})"
+		}
+		if wrapped {
+			taken = f"Some({taken})"
+		}
+		let mut place = EmitOut::empty()
+		self.emit_core_opened_place(world, walk, place, host, value, depth, flow, scope)
+		// What only the guard reads is bound here again, and not read.
+		// And a pattern that always fits is one a `let … else` is warned of.
+		let allow = if arm.guard != null && !wrapped {
+			"#[allow(unused_variables, irrefutable_let_patterns)] "
+		} else if arm.guard != null {
+			"#[allow(unused_variables)] "
+		} else if !wrapped {
+			"#[allow(irrefutable_let_patterns)] "
+		} else {
+			""
+		}
+		return f"{allow}let {taken} = {place.buf} else {{ unreachable!(\"the pattern matched it\") }}; "
+	}
+
+	/// **A part the arm lent, taken out of the subject after all** (#4875):
+	/// `let Cell { next, .. } = head else …`, with nothing else bound.
+	fn emit_core_retake[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		value: ref Expr,
+		arm: ref MatchArm,
+		wrapped: bool,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> String sync throws {
+		let key = node_key(arm.body)
+		let mut out = ""
+		let names = self.facts.retaken_names.get(key) ?? return ""
+		for name in names {
+			let mut taken = emit_match_only(world, arm.pattern, name)
+			if wrapped {
+				taken = f"Some({taken})"
+			}
+			let mut place = EmitOut::empty()
+			self.emit_core_opened_place(world, walk, place, host, value, depth, flow, scope)
+			let allow = if wrapped { "" } else { "#[allow(irrefutable_let_patterns)] " }
+			let mut open = ""
+			if self.boxed_bindings(world, arm.pattern).contains(name) {
+				open = f"let {name} = nikaia_std::boxed::open({name}); "
+			}
+			out = f"{allow}let {taken} = {place.buf} else {{ unreachable!(\"the pattern matched it\") }}; {open}"
+		}
+		return out
+	}
+
+	/// A boxed field as the value in its box, each box on the way opened.
+	fn emit_core_opened_place[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match value {
+			Expr::Field { base, name, .. } => {
+				let boxed = self.facts.boxed_reads.contains(node_key(value))
+				if boxed {
+					out.push("nikaia_std::boxed::open(")
+				}
+				self.emit_core_opened_place(world, walk, out, host, base, depth, flow, scope)
+				out.push(f".{escaped_name(emit_text(world, name))}")
+				if boxed {
+					out.push(")")
+				}
+			},
+			else => {
+				self.emit_core_postfix_base(world, walk, out, host, value, depth, flow, scope)
+			},
+		}
+	}
+}
+
+/// A pattern that binds one of its own parts and nothing else (#4875).
+fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: ref String) -> String {
+	let mut out: String = ""
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			let mut each: Vec[String] = []
+			for part in parts {
+				let one: String = match part {
+					MatchPattern::Rest => "..",
+					MatchPattern::RestNamed(_) => "..",
+					MatchPattern::Path(p) => if p.len() == 1 && emit_match_path(world, p) == name {
+						name.clone()
+					} else {
+						"_"
+					},
+					else => "_",
+				}
+				each.push(one)
+			}
+			out = f"{emit_match_path(world, path)}({each.join(", ")})"
+		},
+		MatchPattern::Named { path, fields, .. } => {
+			for field in fields {
+				let bound = match field.pat {
+					MatchPattern::Path(p) => p.len() == 1 && emit_match_path(world, p) == name,
+					else => false,
+				}
+				if bound {
+					let part = if emit_match_shorthand(world, field) {
+						name.clone()
+					} else {
+						f"{emit_text(world, field.name)}: {name}"
+					}
+					out = f"{emit_match_path(world, path)} {{ {part}, .. }}"
+				}
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// How a boxed part looked into is bound: by `ref` where the pattern only
+/// chooses the arm and the box stays where it is (#4875).
+fn emit_match_box_by(flow: EmitFlow) -> String sync {
+	if flow.looks {
+		return "ref "
+	}
+	return ""
 }
 
 /// Whether a field's pattern is its own name: the shorthand.

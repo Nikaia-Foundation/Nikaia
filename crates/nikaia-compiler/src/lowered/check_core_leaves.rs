@@ -802,6 +802,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
     }
     if !lending && !refused && value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
+        if !expected.is_a_view() && !found.is_a_view() && !state.flow.expected_either { state.a_returned_part(world, given, found.clone(), span); }
         if check_core_a_lent_tuple_handed_back(state, world, given, &found, &expected, span) { return; }
     }
     let mut read_off_a_loan = false;

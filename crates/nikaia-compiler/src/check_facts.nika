@@ -1292,6 +1292,16 @@ pub struct CheckFacts {
 	/// #2406, #3855), off a value of its own, by `??` or handed over:
 	/// `nikaia_std::boxed::open(x.f)`.
 	pub boxed_moves: collections::BTreeSet[i64],
+	/// **The arms that take a part out of a boxed field** (#4875), by the
+	/// arm's body, with the names of the parts: the `match` over `x.f` only
+	/// chooses the arm, and the arm opens the box and takes it apart.
+	pub opened_arms: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// **The arms whose part is matched again and taken by some of the arms in
+	/// there** (#4875), by the arm's body, with the part's name: the arm lends
+	/// it, and the arm in there that takes it takes the subject apart again.
+	pub retaken_names: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// The arms that do so, by the arm's body: the body of the arm around it.
+	pub retaken_arms: collections::BTreeMap[i64, i64],
 	/// **Each box site of a recursive type, with its place and the reason**
 	/// (ADR-327 D16, #2406), by the site's key (`check_core_place_boxes`),
 	/// for `--sharing`.
@@ -2062,6 +2072,9 @@ impl CheckFacts {
 			boxed_members: collections::BTreeMap(),
 			boxed_reads: collections::BTreeSet(),
 			boxed_moves: collections::BTreeSet(),
+			opened_arms: collections::BTreeMap(),
+			retaken_names: collections::BTreeMap(),
+			retaken_arms: collections::BTreeMap(),
 			box_sites: collections::BTreeMap(),
 			copied_bindings: collections::BTreeSet(),
 			changed_copies: collections::BTreeSet(),

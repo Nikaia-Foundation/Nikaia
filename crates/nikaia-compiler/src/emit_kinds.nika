@@ -300,6 +300,9 @@ pub struct EmitFlow {
 	/// the body is a closure of its own, so a `return` there hands its value
 	/// out as `Ok(Some(value))`, and the `for` returns it after the parse.
 	pub returns_out: bool,
+	/// **A pattern that only looks, over a boxed field the arm opens itself**
+	/// (#4875): what it would move out of the box it binds by `ref`.
+	pub looks: bool,
 }
 
 impl EmitFlow {
@@ -320,6 +323,7 @@ impl EmitFlow {
 			breaks_to: -1,
 			subject_copies: false,
 			returns_out: false,
+			looks: false,
 		}
 	}
 

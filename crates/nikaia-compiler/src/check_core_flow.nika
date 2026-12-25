@@ -2145,16 +2145,25 @@ fn check_core_flow_arm[H: CheckHost](
 		}
 	}
 	let mut in_place: collections::BTreeSet[i64] = collections::BTreeSet()
+	// **A part of a part bound in place is one of the same place** (#4875):
+	// `match next` in an arm of `match head` takes out of `head`.
+	let outer = check_core_flow_bound_in_place(state, world, value)
+	let mut whole: String? = mut_subject?.clone()
+	if whole == null && outer >= 0 {
+		whole = state.narrowing.in_place_paths.get(outer)?.clone()
+	}
 	for local in frame {
 		if !state.copied(world, local.ty) {
 			in_place.insert(local.id)
-			if mut_subject != null {
+			if whole != null {
 				state.narrowing.in_place_refs.insert(local.id)
-			} else if through_the_reference && check_core_flow_bound_in_place(state,
-				world,
-				value) < 0 {
-					state.narrowing.lent_part_refs.insert(local.id)
+				state.narrowing.in_place_paths.insert(local.id, whole?.clone() ?? "")
+				if outer >= 0 {
+					state.narrowing.in_place_inner.push((outer, local.id))
 				}
+			} else if through_the_reference && outer < 0 {
+				state.narrowing.lent_part_refs.insert(local.id)
+			}
 		}
 	}
 	state.scope.push(frame)
@@ -2203,21 +2212,34 @@ fn check_core_flow_arm[H: CheckHost](
 	// part takes `stmt.node` out of `stmt`, as `let node = stmt.node` would.
 	let place = if name != "" { name } else { dotted_path(world, value) ?? "" }
 	if mut_subject == null && !by_reference && place != "" && !typed.is_a_view() {
-		check_core_flow_subject_taken(state, world, place, typed, parts, arm.body, span)
+		check_core_flow_subject_taken(
+			state,
+			world,
+			value,
+			place,
+			typed,
+			parts,
+			arm,
+			changed_from,
+			span,
+		)
 	}
 	check_core_flow_unlend_views(state, world, arm.pattern, typed, arm.body)
 	let leaves = state.exits(world, arm.body)
 	state.a_branch_that_leaves(from, leaves, span)
-	if mut_subject != null {
+	if whole != null {
 		state.parts_taken_out_of_a_mut_parameter(
 			world,
-			mut_subject ?? "",
+			whole ?? "",
 			arm.body,
 			typed,
+			check_core_flow_unwrapped(on, typed),
 			parts,
 			handed_from,
 			span.start as i64,
 		)
+	}
+	if mut_subject != null || state.facts.taking_arms.contains_key(id_of(arm.body) as i64) {
 		check_core_flow_parts_handed_on_in_place(state, world, arm.body, in_place)
 	}
 	// After the taking is known: an arm that takes the parts out binds them by
@@ -2248,34 +2270,200 @@ fn check_core_flow_arm[H: CheckHost](
 fn check_core_flow_subject_taken(
 	mut state: CheckState,
 	world: ref CheckWorld,
+	value: ref Expr,
 	subject: String,
 	typed: ref Ty,
 	parts: ref collections::BTreeMap[String, Ty],
-	body: ref Expr,
+	arm: ref MatchArm,
+	changed_from: i64,
 	span: ref Span,
 ) sync {
+	let key = id_of(arm.body) as i64
 	let lent: collections::BTreeSet[String] = state.facts.lent_bindings
-		.get(id_of(body) as i64)
+		.get(key)
 		?.clone()
 		?? collections::BTreeSet()
+	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, part) in parts {
 		if state.takes_away(world, part) && !part.is_a_view() && !lent.contains(name) {
-			if subject.contains(".") {
-				let seq = state.read_seq
-				state.hands_over_path(
-					world,
-					subject.clone(),
-					typed,
-					seq,
-					"taken apart by `match`",
-					span,
-				)
-			} else {
-				state.hands_over_name(world, subject, "taken apart by `match`", span)
-			}
-			return
+			moved.insert(name.clone())
 		}
 	}
+	if moved.is_empty() {
+		return
+	}
+	let read = id_of(value) as i64
+	if state.facts.arm_subjects.contains_key(read) {
+		state.flow.part_takers.push((read, key, moved.clone()))
+	}
+	let retaken = check_core_flow_retaken(state, world, arm, subject, moved, changed_from)
+	// **A boxed field is opened in the arm that takes a part out of it**
+	// (ADR-246 D2, #4875): nothing moves out through the box itself.
+	let boxed = state.facts.boxed_reads.contains(read) && !state.facts.boxed_moves.contains(read)
+	if boxed && !retaken {
+		state.facts.opened_arms.insert(key, moved)
+	}
+	if subject.contains(".") {
+		let seq = state.read_seq
+		state.hands_over_path(
+			world,
+			subject.clone(),
+			typed,
+			seq,
+			"taken apart by `match`",
+			span,
+		)
+	} else {
+		state.hands_over_name(world, subject, "taken apart by `match`", span)
+	}
+}
+
+/// **A part matched again, and taken by some of the arms in there only**
+/// (#4875): `match head { Cell { next, .. } => match next { null => {}, rest =>
+/// { head = rest } } }`. The arm lends the part, so where no arm takes it
+/// `head` is whole; the arm in there that takes it takes `head` apart.
+fn check_core_flow_retaken(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arm: ref MatchArm,
+	subject: String,
+	moved: ref collections::BTreeSet[String],
+	changed_from: i64,
+) -> bool sync {
+	if moved.len() != 1 || arm.guard != null {
+		return false
+	}
+	let key = id_of(arm.body) as i64
+	let root = subject.split(".").next() ?? ""
+	for name in moved {
+		if !check_core_flow_binds_directly(world, arm.pattern, name) {
+			return false
+		}
+		let mut read = 0
+		for each in visited_in_expr(arm.body) {
+			if check_core_flow_variable(world, each) == name {
+				read += 1
+			}
+		}
+		if read != 1 {
+			return false
+		}
+		for inner in state.flow.part_matches {
+			if inner.arm != key || inner.name != name || inner.repeats != state.repeats.len() as i64 {
+				continue
+			}
+			let mut takers: collections::BTreeMap[i64, collections::BTreeSet[String]] = collections::BTreeMap()
+			for (value, body, names) in state.flow.part_takers {
+				if value == inner.value {
+					takers.insert(body, names.clone())
+				}
+			}
+			if takers.is_empty() || takers.len() as i64 >= inner.arms {
+				return false
+			}
+			if !check_core_flow_still_the_subject(state, inner.value, root, changed_from) {
+				return false
+			}
+			state.facts.retaken_names.insert(key, moved.clone())
+			for (body, names) in takers {
+				state.facts.retaken_arms.insert(body, key)
+				if !state.facts.retaken_names.contains_key(body) {
+					state.facts.opened_arms.insert(body, names.clone())
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+/// **Whether the subject is still the same value where the part is taken**
+/// (#4875): neither changed nor hidden by another binding of its name before
+/// the `match` in there, nor before one deeper that takes the part apart again.
+fn check_core_flow_still_the_subject(
+	state: CheckState,
+	first: i64,
+	root: ref String,
+	changed_from: i64,
+) -> bool sync {
+	let mut pending: collections::BTreeSet[i64] = collections::BTreeSet()
+	pending.insert(first)
+	// An outer `match` is remembered before the ones in its arms.
+	for one in state.flow.part_matches {
+		if !pending.contains(one.value) {
+			continue
+		}
+		if one.inside.contains(root) || one.repeats != state.repeats.len() as i64 {
+			return false
+		}
+		for changed in state.changed.iter().take(one.changed).skip(changed_from) {
+			if changed == root {
+				return false
+			}
+		}
+		for (value, body, _) in state.flow.part_takers {
+			if value == one.value && state.facts.retaken_names.contains_key(body) {
+				for deeper in state.flow.part_matches {
+					if deeper.arm == body {
+						pending.insert(deeper.value)
+					}
+				}
+			}
+		}
+	}
+	return true
+}
+
+/// Whether a pattern binds a name as one of its own parts, not one deeper.
+fn check_core_flow_binds_directly(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	name: ref String,
+) -> bool sync {
+	match pattern {
+		MatchPattern::Tuple { parts, .. } => {
+			for part in parts {
+				if check_core_flow_is_the_name(world, part, name) {
+					return true
+				}
+			}
+		},
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				if check_core_flow_is_the_name(world, field.pat, name) {
+					return true
+				}
+			}
+		},
+		else => {},
+	}
+	return false
+}
+
+/// Whether a pattern is the one name.
+fn check_core_flow_is_the_name(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	name: ref String,
+) -> bool sync {
+	return match pattern {
+		MatchPattern::Path(one) => one.len() == 1 && world.words.resolve(one[0]) == name,
+		else => false,
+	}
+}
+
+/// Whether the arms look at the value inside a `T?`: a `match` with a `null`
+/// arm does, and the type matched is then not the subject's own.
+fn check_core_flow_unwrapped(on: ref Ty, typed: ref Ty) -> bool sync {
+	let an_option = match on {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+	let still = match typed {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+	return an_option && !still
 }
 
 /// `error` in a handler, untyped at its binding, read as the one type that
@@ -2292,6 +2480,42 @@ fn check_core_flow_caught(
 			return state.flow.caught_one?.clone() ?? Ty::Unknown
 		}
 	return on.clone()
+}
+
+/// **A `match` over a name an enclosing arm bound is remembered** (#4875),
+/// with where it stands, for that arm's end.
+fn check_core_flow_part_matched(
+	mut state: CheckState,
+	value: ref Expr,
+	subject: ref String,
+	arms: i64,
+) sync {
+	let key = id_of(value) as i64
+	if state.facts.text_scrutinees.contains(key) || state.facts.lent_scrutinees.contains(key) {
+		return
+	}
+	let arm = state.facts.arm_subjects.get(key) ?? return
+	let mut inside: collections::BTreeSet[String] = collections::BTreeSet()
+	for frame in state.scope {
+		// The innermost frame that binds the part is the arm's.
+		for local in frame {
+			if local.name == subject {
+				inside = collections::BTreeSet()
+			}
+		}
+		for local in frame {
+			inside.insert(local.name.clone())
+		}
+	}
+	state.flow.part_matches.push(CheckPartMatch {
+		arm: arm,
+		name: subject.clone(),
+		value: key,
+		arms: arms,
+		repeats: state.repeats.len() as i64,
+		changed: state.changed.len() as i64,
+		inside: inside,
+	})
 }
 
 /// **`match`** (Part I 3.4): the subject, read as what it is below; each arm
@@ -2468,6 +2692,7 @@ fn check_core_flow_match[H: CheckHost](
 	state.flow.next_choice += 1
 	state.flow.choice_arms.insert(choice, arms.len() as i64)
 	let mut taken = 0
+	check_core_flow_part_matched(state, value, subject, arms.len() as i64)
 	if state.discarded.contains(id_of(expr) as i64) {
 		for arm in arms {
 			check_core_flow_arm_discarded(state, arm.body)

@@ -265,6 +265,9 @@ pub struct EmitWalk {
 	/// The `let` names bound to a task whose body cannot fail: their `join`
 	/// throws `task::Crashed` alone (ADR-328 D8), never the box.
 	pub plain_tasks: collections::BTreeSet[String],
+	/// **How the part an arm lends is taken after all** (#4875), by the arm's
+	/// body: what the arm in there that takes it writes first.
+	pub retakes: collections::BTreeMap[i64, String],
 	/// The guarded expression of the `catch` the statement emitter is
 	/// writing as a statement (#885): its value is dropped. `-1` for none.
 	pub dropped_catch: i64,
@@ -704,6 +707,7 @@ impl EmitWalk {
 	pub fn fresh() -> EmitWalk {
 		return EmitWalk {
 			plain_tasks: collections::BTreeSet(),
+			retakes: collections::BTreeMap(),
 			dropped_catch: -1,
 			compared_receiver: -1,
 			fused: collections::BTreeSet(),
