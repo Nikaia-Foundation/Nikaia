@@ -276,6 +276,7 @@ fn derived_of(
 	met: ref DerivedMet,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
+	ledgers: ref Vec[ref Ledger],
 	words: ref winnow_grammar::InternerContext,
 ) -> Derived {
 	let mut derived = no_derived()
@@ -318,7 +319,7 @@ fn derived_of(
 		everywhere.values.insert(name.clone())
 	}
 	everywhere.taken = taken.clone()
-	everywhere.tall = tall_types(program, words)
+	everywhere.tall = tall_types(program, ledgers, words)
 	everywhere.limits = tall_limits(program, everywhere.tall, words)
 	everywhere.reads = derived_guards(program, words)
 	let steps = derived_step_functions(program, words)
@@ -537,7 +538,9 @@ pub fn bounds_offered(
 		}
 	}
 	let none: Vec[ref DerivedFunction] = []
-	let derived = derived_of(program, met, none, taken, words)
+	// No ledger is read here: a claim on the height of another package's
+	// value is offered to no other file.
+	let derived = derived_of(program, met, none, taken, [], words)
 	let mut out: Vec[DerivedFunction] = []
 	for (name, function) in derived.functions {
 		if taken.contains_key(name) {

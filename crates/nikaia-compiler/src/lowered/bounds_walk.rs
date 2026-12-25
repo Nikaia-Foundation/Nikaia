@@ -221,7 +221,7 @@ pub(crate) struct BoundsWalk<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Ke
     pub(crate) return_names: collections::BTreeSet<String>,
     pub(crate) return_seen: collections::BTreeSet<i64>,
     pub(crate) return_arms: collections::BTreeSet<i64>,
-    pub(crate) tall: collections::BTreeMap<String, Type>,
+    pub(crate) tall: collections::BTreeMap<String, Ty>,
     pub(crate) tall_lost: collections::BTreeSet<String>,
     pub(crate) return_lost: bool,
     pub(crate) return_ranging: bool,
@@ -6504,7 +6504,8 @@ pub(crate) fn bounding_stmt<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
     walk.defining.clear();
     match stmt {
         Stmt::Let { names, ty, value, mutable, .. } => {
-            let tall = bounding_height_kept(walk, (ty).as_ref(), value, &facts, context, program, words);
+            let said = tall_said(&context.tall, (ty).as_ref(), words);
+            let tall = bounding_height_kept(walk, (said).as_ref(), value, &facts, context, program, words);
             bounding_let(walk, names, (ty).as_ref(), value, facts, context, program, words, &mut &mut *ask);
             bounding_height_let(walk, facts, names, tall, context, words);
             rules_pair_built(walk, facts, names, value, words);
@@ -11774,7 +11775,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
                 if context.tall.gives.contains_key(nikaia_std::index::as_text(&(words.resolve(symbol)))) {
                     let mut deep: collections::BTreeSet<i64> = collections::BTreeSet::new();
                     let mut tops: collections::BTreeSet<i64> = collections::BTreeSet::new();
-                    for k in 0..args.len() as i64 { if unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.generics.is_empty() && is_whole_number(words.resolve(unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.name)) { deep.insert(k); } else if !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.mutable && !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.is_nullable && tall_type_named(&context.tall, &unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty, words).is_some() { tops.insert(k); } }
+                    for k in 0..args.len() as i64 { if unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.generics.is_empty() && is_whole_number(words.resolve(unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.name)) { deep.insert(k); } else if !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.mutable && !unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty.is_nullable && tall_type_named(&context.tall, &tall_written(&context.tall, &unsafe { nikaia_std::proven::read(&args, (k) as usize) }.ty, words)).is_some() { tops.insert(k); } }
                     let key = bounding_projected_key(&nikaia_std::block::Text::from(words.resolve(symbol).to_string()), "height()");
                     let tied = bounding_ties_asked(&deep, args, body, &context, &calling, words.resolve(symbol), words);
                     assumed.insert(nikaia_std::block::Text::from(key.to_string()), bounding_height_asked(tops, tied));

@@ -1037,7 +1037,7 @@ fn added(sums: &mut [u64; 3], more: [u64; 3], taken: bool) {
 }
 
 /// What the walk reads of one function of a ledger (its signature,
-/// `ensures`, `ensures_each`, `requires`, `from`), by its key
+/// `ensures`, `ensures_each`, `requires`, `from`, `height`), by its key
 /// ([`hashed_thrice`]).
 fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
     hashed_thrice(|out| {
@@ -1050,7 +1050,8 @@ fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
                 &c.ensures,
                 &c.ensures_each,
                 &c.requires,
-                &c.from
+                &c.from,
+                &c.height
             )
         );
     })

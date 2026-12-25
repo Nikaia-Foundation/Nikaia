@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "53.1"
+pub comptime WALK_VERSION: ref String = "53.2"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -992,7 +992,7 @@ pub fn bounds_found(
 	}
 	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
 	for (name, found) in context.returns {
-		if !returned.contains_key(name) {
+		if !returned.contains_key(name) && !context.tall.stated.contains_key(name) {
 			returns.insert(name.clone(), found.clone())
 		}
 	}
@@ -1199,6 +1199,7 @@ fn bp_context(
 			else => {},
 		}
 	}
+	let tall = tall_types(program, ledgers, words)
 	let mut context = BoundsContext {
 		lengths: facts.std_lengths,
 		sized: facts.sized_lengths,
@@ -1241,8 +1242,8 @@ fn bp_context(
 		list_indices: facts.list_indices,
 		text_bytes: facts.text_bytes,
 		text_scalars: facts.text_scalars,
-		returns: collections::BTreeMap(),
-		tall: tall_types(program, words),
+		returns: tall.stated.clone(),
+		tall: tall,
 		owner: "",
 		questions: [],
 	}
