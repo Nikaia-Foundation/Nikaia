@@ -1,0 +1,40 @@
+// A grammar's entry that parses the whole input fails as a call does
+// (ADR-loop-failure-v2 D1), in the grammar's own file too (#5147): the function
+// around it says `throws` or handles it. A `@stream` entry's call only makes a
+// walk, so `made` needs neither; `walked`, whose loop has no `catch`, does.
+use std::winnow_grammar
+
+grammar Lines {
+	rule WS = "" -> { }
+
+	@stream
+	entry rule sizes -> i64 = L*
+
+	entry rule all -> Vec[i64] = found:L* -> { found }
+
+	rule L -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+fn parsed(text: String) -> i64 {
+	let found = Lines::all(text)
+	return found.len()
+}
+
+fn made(text: String) -> i64 {
+	let sizes = Lines::sizes(text)
+	return 1
+}
+
+fn walked(text: String) -> i64 {
+	let mut n = 0
+	for size in Lines::sizes(text) {
+		n += size
+	}
+	return n
+}
+
+fn main() throws {
+	println(parsed("ab\n"))
+	println(made("ab\n"))
+	println(walked("ab\n"))
+}

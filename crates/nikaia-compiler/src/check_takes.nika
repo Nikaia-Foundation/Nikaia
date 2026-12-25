@@ -1852,6 +1852,10 @@ impl CheckState {
 			at_the_way = way.span
 		}
 		let fails = some && how == "fails"
+		// **A loop's step fails as a call does** (ADR-loop-failure-v2 D1).
+		let a_step = word == "for"
+		let what: String = if a_step { "A step of this `for`" } else { f"`{word}`" }
+		let kind: String = if a_step { "loop" } else { "call" }
 		// **A view is named with the place it stands for** (ADR-views-v5 D19).
 		let a_view = out.frame >= 0
 		let mut named: String = f"`{subject}`"
@@ -1869,9 +1873,9 @@ impl CheckState {
 			main: true,
 		}
 		if fails {
-			message = f"`{word}` can fail, and {part} is out of {named} at that point."
+			message = f"{what} can fail, and {part} is out of {named} at that point."
 			if a_view {
-				message = f"`{word}` can fail, and {part} is out of `{subject}`, {out.view}, at that point."
+				message = f"{what} can fail, and {part} is out of `{subject}`, {out.view}, at that point."
 			}
 			span = at_the_way
 			label = CheckLabel {
@@ -1914,14 +1918,14 @@ impl CheckState {
 		}
 		let mut tail: String = ""
 		if fails {
-			kept = f"Between taking {part} out of `{subject}` and giving it back, no call that can fail may stand: the caller would be left a `{subject}` with a part missing."
+			kept = f"Between taking {part} out of `{subject}` and giving it back, no {kind} that can fail may stand: the caller would be left a `{subject}` with a part missing."
 			if of_self {
-				kept = f"Between taking {part} out of `self` and giving it back, no call that can fail may stand: the caller would be left a value with a part missing."
+				kept = f"Between taking {part} out of `self` and giving it back, no {kind} that can fail may stand: the caller would be left a value with a part missing."
 			}
 			if a_view {
-				kept = f"Between taking {part} out of `{subject}` and giving it back, no call that can fail may stand: the place `{subject}` stands for would be left with a part missing."
+				kept = f"Between taking {part} out of `{subject}` and giving it back, no {kind} that can fail may stand: the place `{subject}` stands for would be left with a part missing."
 			}
-			tail = " and move the call out from between"
+			tail = f" and move the {kind} out from between"
 		}
 		// Where the arm works on the value taken out, a part assigned does not
 		// reach the place: only the whole gives it back.

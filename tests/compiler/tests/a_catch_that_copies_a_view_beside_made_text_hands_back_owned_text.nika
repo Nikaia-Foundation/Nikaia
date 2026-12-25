@@ -1,0 +1,85 @@
+// A `catch` whose handler makes text of its own copies the view it guards, so
+// what it hands back is owned: it goes into a set, a map, a list or a struct
+// that outlives the bytes (#4746). A handler that hands on a parameter still
+// lends it.
+use std::collections
+
+struct Names { set: collections::HashSet[String] }
+struct Row { name: String }
+
+fn name_of(b: Bytes) -> String {
+    return b.text() catch { b.text_lossy() }
+}
+
+fn bound(b: Bytes) -> String {
+    return b.text() catch {
+        let made = f"{b.len()} bytes"
+        made
+    }
+}
+
+fn chosen(b: Bytes, other: String) -> String {
+    return b.text() catch { if other.is_empty() { b.text_lossy() } else { f"<{other}>" } }
+}
+
+fn lent(b: Bytes, other: String) -> String {
+    return b.text() catch { other }
+}
+
+fn lent_by_name(b: Bytes, other: String) -> String {
+    return b.text() catch {
+        let same = other
+        same
+    }
+}
+
+fn cut(b: Bytes) -> (String, String) throws {
+    let t = b.text()
+    return (t, f"{t}!")
+}
+
+fn both(b: Bytes) -> (String, String) {
+    return cut(b) catch { (b.text_lossy(), f"{b.len()}") }
+}
+
+fn remember(b: Bytes, mut n: Names) {
+    let name = name_of(b)
+    n.set.insert(name)
+}
+
+fn each(b: Bytes, mut n: Names) {
+    remember(b[0..<b.len()], n)
+}
+
+fn row_of(b: Bytes) -> Row {
+    return Row { name: name_of(b) }
+}
+
+fn main() throws {
+    let mut n = Names { set: collections::HashSet() }
+    let mut list: Vec[String] = []
+    let mut map: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    let mut rows: Vec[Row] = []
+    for i in 0..<4 {
+        let b = Bytes([97 + (i % 2) as u8, 98])
+        each(b, n)
+        list.push(bound(b))
+        map.insert(chosen(b, "x"), i)
+        rows.push(row_of(b))
+    }
+    let bad = Bytes([97, 255])
+    each(bad, n)
+    list.push(bound(bad))
+    map.insert(chosen(bad, "x"), 9)
+    rows.push(row_of(bad))
+    println(n.set.len())
+    println(list.join(","))
+    for (key, value) in map {
+        println(f"{key} {value}")
+    }
+    println(rows.iter().map(fn(r) { r.name.clone() }).collect().join(","))
+    println(lent(bad, "lent"))
+    println(lent_by_name(bad, "named"))
+    let (left, right) = both(bad)
+    println(f"{left} {right}")
+}

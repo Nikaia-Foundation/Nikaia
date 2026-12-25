@@ -2375,6 +2375,10 @@ fn check_function_fn[H: CheckHost](
 	state.flow.open_numbers = outer_numbers
 	state.flow.open_chars = outer_chars
 	state.flow.high_bytes = outer_bytes
+	// Asked while the parameters' frame stands.
+	if target == null && receiver == null && own_name == "main" {
+		state.main_parameters_unread(world, args, config, body, at)
+	}
 	state.scope.pop()
 
 	// NK1153, once the whole body has been seen (ADR-135 D2): the use that

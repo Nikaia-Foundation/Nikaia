@@ -1,0 +1,12 @@
+// A grammar another file of the package enters with a `Bytes`
+// (`bytes_grammar_beside_caller.nika`, #4977).
+
+use std::winnow_grammar
+
+grammar MarksBeside {
+	rule WS = "" -> { }
+
+	entry rule marks -> Vec[String] = found:piece* eof -> { found }
+
+	rule piece -> String = at:here range:span("a"+) -> { f"{at:?} {range:?}" } | any -> { "-" }
+}
