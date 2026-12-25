@@ -1,0 +1,47 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/library/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 979 (ledger 978)
+  check_core_comptime.nika index 4 (ledger 3)
+  project_check.nika overflow 35 (ledger 31)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+cc9b38041c A dsl block names its entry, or runs the grammar's main entry rule
+cd75cab444 A comptime runs an entry of another package's grammar
+88cf8012d9 A return inside an expression hands views back as a return statement does
+c4def85118 Merge origin/develop into queue/library
+fd9a80710c spec: NK1414 for a left recursion through another rule
+a91f5e9db7 Merge origin/develop into queue/library
+9f3a75532f spec: a grammar rule may begin with itself and groups to the left (Part II 10.8)
+184ef5241d checker: a grammar entry called outside throws or catch is NK2605, not a rustc error
+b000548d54 tests: a cut's failure wins over a farther try before it, behind a key, in a list and after another cut
+1f14ececf5 Merge origin/develop into queue/library
+db055b6464 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+aaf89bf646 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+a96887f26b Merge origin/develop into queue/library
+ad8e38f566 Merge origin/develop into queue/library
+58f838059a compiler: the six sums of the call spread saturate, so no new overflow check is left unproved
+0d9b2aa0ae C boundary: a list a C function hands back is followed when it is bound to another name (ADR-c-boundary-v2 D16)
+2be197b018 A tuple spread in a call, f(..t), passes its values as arguments (ADR-call-spread-v1 D1, D4)
+caa5888c98 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+9f4b631f39 checker: guard the two parts of the wanted array in check_core_args_made_as, so no new index check is unproved
+031ab0a83f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+41342dfb45 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+91fa6e8b2e grammar: an action may end in `s.bytes` or, in a `String?` rule, a view
+9d95fc95a4 grammar: `return` in an action ends it with the rule's value
+c53d1db40b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+6be577d42c checker: a list literal is the array its place asks for, inside [v; n] and at a tail, an assignment and a method's argument (ADR-152 D4, ADR-362 D3)
+
+Briefs and reports of this batch (docs/briefs/library/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/library/issue-1216.md
+/home/user/Nikaia/docs/briefs/library/issue-1216.md.report.md
+/home/user/Nikaia/docs/briefs/library/issue-518.md
+/home/user/Nikaia/docs/briefs/library/issue-518.md.report.md
