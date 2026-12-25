@@ -3,6 +3,6 @@ pub fn first(xs: &[i64]) -> i64 { *(&xs[0]) }
 pub fn at(xs: &[i64], i: i64) -> i64 { *(&xs[nikaia_std::index::at(i)]) }
 pub fn cell(grid: &[Vec<i64>], i: i64, j: i64) -> i64 { *(&(&grid[nikaia_std::index::at(i)])[nikaia_std::index::at(j)]) }
 pub fn keyed(ages: &collections::BTreeMap<String, i64>) -> i64 { nikaia_std::index::or(*nikaia_std::index::get(&ages, "ada"), || 0) }
-pub fn cut(xs: &[i64], a: i64) -> i64 { nikaia_std::index::get(&xs, nikaia_std::index::at(a..)).len() as i64 }
+pub fn cut(xs: &[i64], a: i64) -> i64 { nikaia_std::index::get(&xs, nikaia_std::index::part_from(a..)).len() as i64 }
 ran: exit 0
 4 6 3 36 2
