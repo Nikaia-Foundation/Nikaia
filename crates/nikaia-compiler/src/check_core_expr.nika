@@ -109,11 +109,18 @@ fn check_core_expr[H: CheckHost](
 	expr: ref Expr,
 	span: ref Span,
 ) -> Ty sync {
+	let step = if state.facts.walk.on { check_steps_enter(state, world, expr, span) } else { -1 }
 	let reaching: String? = state.flow.reaching?.clone()
 	state.flow.reaching = null
 	state.flow.reached = reaching
 	check_narrow_reads_of_the_maybe(state, expr)
 	let said_before = state.flow.unknown_said
+	// **A call with a spread is checked once it is written out**
+	// (ADR-call-spread-v1 D4, `check_spread.nika`).
+	if check_spread_call(state, world, host, expr, span) {
+		return Ty::Unknown
+	}
+	let found_before = state.findings.len() as i64
 	let around = state.flow.expression
 	let failures = state.flow.failures
 	state.flow.expression = id_of(expr) as i64
@@ -121,6 +128,7 @@ fn check_core_expr[H: CheckHost](
 		Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
 		else => check_core_value_of(state, world, host, expr, span),
 	}
+	check_spread_noted(state, world, expr, found_before)
 	// **What fails in a hole of a text fails the text**: the walks over a body
 	// see the literal, not the holes' own nodes.
 	match expr {
@@ -168,6 +176,9 @@ fn check_core_expr[H: CheckHost](
 	state.a_member_of_an_unknown_lambda_parameter(world, expr, span)
 	if ty.is_unknown() && !said_inside {
 		state.a_value_of_no_known_type(world, expr, span)
+	}
+	if step >= 0 {
+		check_steps_leave(state, step, ty)
 	}
 	return ty
 }
@@ -803,8 +814,17 @@ fn check_core_value_of[H: CheckHost](
 				state.flow.lambda_tail = null
 			}
 			// A lambda's own type is not asked (it is run, not bound).
+			// It goes round `check_core_expr`, so it is its own step of `check --walk`.
+			let step = if run && state.facts.walk.on {
+				check_steps_enter(state, world, inner, span)
+			} else {
+				-1
+			}
 			let ty = if run { check_core_value_of(state, world, host, inner, span) } else {
 				check_core_expr(state, world, host, inner, span)
+			}
+			if step >= 0 {
+				check_steps_leave(state, step, ty)
 			}
 			state.expected = expected?.clone()
 			state.inside_a_door = held
@@ -1046,13 +1066,14 @@ fn check_core_value_of[H: CheckHost](
 			}
 			carrying
 		},
-		Expr::Dsl { target, package, context, content, .. } => check_core_expr_dsl(
+		Expr::Dsl { target, package, entry, context, content, .. } => check_core_expr_dsl(
 			state,
 			world,
 			host,
 			expr,
 			target,
 			package,
+			entry,
 			context,
 			content,
 			span,
@@ -1474,7 +1495,7 @@ fn check_core_expr_unary[H: CheckHost](
 	match op {
 		UnaryOp::Neg => state.a_unary_operator_on_the_wrong_type(world, true, found, span),
 		UnaryOp::Not => {
-			if !found.fits(check_core_expr_named("bool")) {
+			if !check_steps_fits(state, found, check_core_expr_named("bool")) {
 				state.a_unary_operator_on_the_wrong_type(world, false, found, span)
 			}
 		},
@@ -1510,7 +1531,7 @@ fn check_core_expr_unary[H: CheckHost](
 			} else if integer_named(value) != null
 				|| (!check_simd_kind(value).is_empty() && !check_simd_float_vector(value)) {
 					value
-				} else if found.fits(boolean) {
+				} else if check_steps_fits(state, found, boolean) {
 					boolean
 				} else {
 					Ty::Unknown
@@ -1599,15 +1620,9 @@ fn check_core_expr_jump(mut state: CheckState, word: String, span: ref Span) -> 
 	return Ty::Never
 }
 
-/// Whether the program declares the grammar `name` with one entry.
-fn check_core_expr_one_entry(state: ref CheckState, name: String) -> bool {
-	let entries = state.grammars.get(name) ?? return false
-	return entries.len() == 1
-}
-
 /// **A `dsl` block.** A package where a grammar stands is `NK1228`; a block
-/// over a grammar this program declares is run while the program is built
-/// (Part II 10.5, ADR-database-v2 D20, #518); `dsl html` builds a `String` (#505) and
+/// over a grammar the program or a package declares is run while the program is
+/// built (Part II 10.5, ADR-database-v2 D20, D21, #518); `dsl html` builds a `String` (#505) and
 /// a statement with `:name` holes is its own text (ADR-grammar-build-time-v1 D12).
 fn check_core_expr_dsl[H: CheckHost](
 	mut state: CheckState,
@@ -1616,6 +1631,7 @@ fn check_core_expr_dsl[H: CheckHost](
 	expr: ref Expr,
 	target: winnow_grammar::Symbol,
 	package: winnow_grammar::Symbol?,
+	entry: winnow_grammar::Symbol?,
 	context: winnow_grammar::Symbol?,
 	content: String,
 	span: ref Span,
@@ -1628,8 +1644,12 @@ fn check_core_expr_dsl[H: CheckHost](
 	let name = world.words.resolve(target).clone()
 	let plain = bare && context == null
 	let deferred = is_deferred(name, content)
-	if plain && !deferred && check_core_expr_one_entry(state, name) {
-		return check_core_a_block_over_a_grammar(state, world, host, expr, target, content, span)
+	if context == null && !deferred && name != "html" {
+		let named = check_core_dsl_named(world, target, package, entry)
+		if named != null {
+			let over = named ?? return Ty::Unknown
+			return check_core_a_block_over_a_grammar(state, world, host, expr, over, content, span)
+		}
 	}
 	check_core_expr_unanswered(state)
 	check_core_holes(state, world, host, expr, span)

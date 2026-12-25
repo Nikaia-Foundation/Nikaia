@@ -190,6 +190,7 @@ impl EmitState {
 			changed: [],
 			tasks_channel: "",
 			tasks_function: "",
+			either_rule: false,
 			fails_with: [],
 		}
 

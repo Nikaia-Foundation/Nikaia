@@ -493,7 +493,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
     let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
     let mut at: i64 = 0;
     while at < before {
-        let found = match state.findings.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        let found = match state.findings.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
         already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -510,7 +510,7 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
     let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut next = before;
     while next < state.findings.len() as i64 {
-        let mut found = match state.findings.get(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break }.clone();
+        let mut found = match state.findings.get::<usize>(nikaia_std::count::of(next)) { Some(__nikaia_value) => __nikaia_value, None => break }.clone();
         if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
             already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
             found.notes.push(nikaia_std::block::Text::from(said.to_string()));
@@ -637,7 +637,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, args: &[Expr]) -> bool {
+pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, args: &[Expr]) -> bool {
     let slot = check_core_slot_index(world, callee);
     if slot < 0 || slot >= args.len() as i64 { return false; }
     match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
@@ -666,7 +666,7 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
     let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
     let mut changed = true;

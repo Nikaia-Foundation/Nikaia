@@ -1,0 +1,65 @@
+// Known defect: A view a call makes, handed to the method that changes the list it points into, is refused (#4921)
+// A view the argument makes points into what the method is called on, which is
+// lent `mut` for the whole call (ADR-views-v5 D11): NK2305, as for the plain
+// place `w[0].push_str(w[1])`, and not rustc's NK1343.
+use std::collections
+
+struct R {
+	m: collections::BTreeMap[i64, String],
+	t: Vec[String],
+	n: i64,
+}
+
+impl R {
+	fn take_in(ref mut self, e: String) {
+		self.n += e.bytes.len()
+	}
+
+	fn head(ref self) -> String from self {
+		return self.t[0]
+	}
+}
+
+fn cut(s: String) -> String from s {
+	return s.trim()
+}
+
+fn made(mut w: Vec[String]) {
+	w[0].push_str(w[1].trim())
+	w[0].push_str(w[1].trim().trim_start())
+	w[0].push_str(cut(w[1].trim()))
+	w[0].push_str(w[1].strip_suffix("b") ?? "")
+	w[0].push_str(w.get(1) ?? "")
+}
+
+fn of_a_branch(mut w: Vec[String], n: i64) {
+	w[0].push_str(if n == 0 { w[1].trim() } else { "x" })
+	w[0].push_str(match n {
+		0 => w[1].trim(),
+		else => "x",
+	})
+}
+
+fn of_self(mut r: R) {
+	r.take_in(r.t[0].trim())
+	r.take_in(r.m.get(1) ?? "")
+	r.take_in(r.head())
+}
+
+fn bound(mut w: Vec[String], n: i64) throws {
+	let e = if n == 0 { w[1].trim() } else { "x" }
+	w[0].push_str("y")
+	println(e)
+	let f = w[1].trim().trim_start()
+	w[0].push_str(f)
+}
+
+fn main() throws {
+	let mut w: Vec[String] = ["a", "b "]
+	made(w)
+	of_a_branch(w, 0)
+	bound(w, 0)
+	let mut r = R { m: collections::BTreeMap(), t: ["a "], n: 0 }
+	of_self(r)
+	println(f"{w[0]} {r.n}")
+}
