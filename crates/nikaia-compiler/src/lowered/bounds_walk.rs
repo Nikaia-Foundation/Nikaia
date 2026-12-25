@@ -4223,7 +4223,7 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             Expr::Variable(name, _) => {
                 let name = *name;
                 let text = words.resolve(name);
-                if facts.ints.contains(nikaia_std::index::as_text(&text)) && bounding_present(&walk, facts, text) { return Some(walk.arena.var(text)); }
+                if facts.ints.contains(nikaia_std::index::as_text(&text)) && (bounding_leaves(fallback) || bounding_present(&walk, facts, text)) { return Some(walk.arena.var(text)); }
             },
             Expr::MethodCall { .. } => { if bounding_leaves(fallback) { return bounding_lin(walk, held, facts, context, program, words); } },
             _ => { },

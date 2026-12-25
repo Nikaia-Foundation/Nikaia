@@ -1,0 +1,5 @@
+self.q a.y
+self.q.x lit .x b.x
+self.q.y a.x b.x
+a.x .x b.x
+outer.x outer.x outer.x b.x
