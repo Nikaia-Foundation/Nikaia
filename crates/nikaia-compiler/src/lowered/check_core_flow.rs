@@ -1134,6 +1134,63 @@ pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_open_names(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, value: &Expr, frame: &mut Vec<CheckLocal>) {
+    match pattern {
+        MatchPattern::Path(_) => {
+            let numbers = state.open_numbers_in(world, value);
+            check_core_flow_open_name(world, pattern, nikaia_std::index::or(numbers.first().copied(), || -1), frame);
+            let parts = state.open_tuple_of(world, value);
+            if !parts.is_empty() {
+                let name = match match pattern_names(world, pattern).first() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return };
+                for local in frame.iter() { if local.name == name { state.flow.open_parts.insert(local.id, parts.copy_owned()); } }
+            }
+        },
+        MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { check_core_flow_open_names(state, world, alternative, value, frame); } },
+        MatchPattern::Tuple { path, parts } => {
+            if !path.is_empty() { return; }
+            let written: Vec<&Expr> = match value {
+                Expr::Tuple(values, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+                _ => vec![],
+            };
+            let numbers = state.open_tuple_of(world, value);
+            let width = if !written.is_empty() { written.len() as i64 } else { numbers.len() as i64 };
+            let mut past: i64 = 0;
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
+                if pattern_is_rest(part) {
+                    past = width.saturating_sub(parts.len() as i64);
+                    continue;
+                }
+                let place = at.saturating_add(past);
+                let here = written.get(nikaia_std::count::of(place)).copied();
+                if here.is_some() { check_core_flow_open_names(state, world, part, match here { Some(__nikaia_value) => __nikaia_value, None => return }, frame); } else { check_core_flow_open_name(world, part, nikaia_std::index::or(numbers.get(nikaia_std::count::of(place)).copied(), || -1), frame); }
+            } } } }
+        },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_flow_open_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, number: i64, frame: &mut Vec<CheckLocal>) {
+    let one = match pattern {
+        MatchPattern::Path(path) => path.len() == 1,
+        _ => false,
+    };
+    if !one || !an_open_part(number) { return; }
+    let name = match match pattern_names(world, pattern).first() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    for local in frame.iter_mut() { if (*local).name == name && number_option_inside(&(*local).ty).is_open() { (*local).open_number = Some(number); } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn check_core_flow_lent_parts<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Expr, parts: &collections::BTreeMap<String, Ty>, from: i64, changed_from: i64, bound_by_reference: bool, a_list: bool) {
@@ -1323,7 +1380,8 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let lent_parts = !lendable && (typed.is_a_view() || listed);
     let mut owned_text: collections::BTreeSet<String> = collections::BTreeSet::new();
     if lent_parts { owned_text = check_core_flow_owned_texts(state, world, &arm.pattern, typed, &arm.body); }
-    let frame = check_core_flow_frame(state, world, &arm.pattern, id_of(&arm.body) as i64, &parts, lent_parts, &owned_text);
+    let mut frame = check_core_flow_frame(state, world, &arm.pattern, id_of(&arm.body) as i64, &parts, lent_parts, &owned_text);
+    check_core_flow_open_names(state, world, &arm.pattern, value, &mut frame);
     for local in frame.iter() { state.declared_binding(local.id, span, &local.name); }
     if typed.is_a_view() || through_the_reference {
         for local in frame.iter() {
@@ -1357,6 +1415,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let ended_before = state.flow.ended_at;
     if state.flow.ending_arms.contains(&(id_of(&arm.body) as i64)) { state.flow.ended_at = state.flow.loops; }
     let ty = check_core_flow_guarded_body(state, world, host, (arm.guard).as_ref(), &arm.body, span);
+    state.a_block_comes_to(world, &arm.body);
     state.flow.ended_at = ended_before;
     if taken_apart { check_core_flow_retype_error(state, on); }
     state.pending_coalesces_of_an_arm_are_taken(world, &pending_before);

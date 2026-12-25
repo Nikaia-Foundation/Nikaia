@@ -141,7 +141,11 @@ pub(crate) fn check_narrow_proofs_for(state: &mut CheckState, names: &[String], 
             local = CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, state.a_new_binding());
             inner = Ty::Unknown;
         }
-        let unknown = matches!(inner, Ty::Unknown | Ty::OpenInteger);
+        let unknown = match inner {
+            Ty::Unknown => true,
+            Ty::OpenInteger => local.open_number.is_none(),
+            _ => false,
+        };
         let mut twice = false;
         for marker in markers.iter() { if marker.name == *name { twice = true; } }
         if unknown && !path || twice { continue; }
@@ -260,6 +264,7 @@ pub(crate) fn check_narrow_reads_of_the_maybe(state: &mut CheckState, expr: &Exp
 pub(crate) fn check_narrow_copied(inner: &Ty) -> bool {
     match inner {
         Ty::Named { name, .. } => name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "isize" || name == "f32" || name == "f64" || name == "bool" || name == "char" || name == "scalar",
+        Ty::OpenInteger => true,
         _ => false,
     }
 }

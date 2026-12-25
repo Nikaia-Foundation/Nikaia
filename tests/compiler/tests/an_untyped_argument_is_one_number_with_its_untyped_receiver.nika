@@ -1,0 +1,16 @@
+// An untyped or written argument of an untyped number's method is one number
+// with it, whatever type the uses ask (ADR-285 D2, D25, #4986).
+
+fn main() throws {
+	let s = 3
+	let t = 4
+	let r: u8 = s.wrapping_add(t)
+	println(r)
+
+	let a = 3
+	println(a.wrapping_add(4000000000))
+
+	let b = 3
+	let c: u64 = b.wrapping_add(4000000000)
+	println(c)
+}

@@ -774,7 +774,11 @@ fn check_arguments[H: CheckHost](
 		// gives a *method* call the answer earlier).
 		if given_here != null {
 			let value = given_here ?? continue
-			state.constant_fits(world, value, want, span)
+			let own_number = state.flow.open_own_types.contains(wide_named(want))
+				&& state.open_numbers_in(world, value).len() > 0
+			if !own_number {
+				state.constant_fits(world, value, want, span)
+			}
 			if state.an_open_number_where_none_fits(
 				world,
 				found_here,

@@ -457,7 +457,8 @@ fn check_core_ops_unsettled_number(
 	side: ref Expr,
 	ty: ref Ty,
 ) -> bool sync {
-	if a_known_value(ty) {
+	// A `T?` of an open number is no plain value (#4986).
+	if a_known_value(ty) || check_core_ops_nullable(ty) {
 		return false
 	}
 	let literal: bool = match side {
@@ -1336,6 +1337,23 @@ fn check_core_ops_coalesce[H: CheckHost](
 			state.constant_fits(world, fallback, check_core_ops_named(held ?? ""), span)
 		}
 	}
+	// **The two sides of `??` over an open number are one number** (ADR-285
+	// D2, #4986): a fallback of a known type asks it, and one written in
+	// literals is given to it.
+	if nullable && !leaves && !state.jumps(world, fallback) {
+		let numbers = state.open_numbers_in(world, value)
+		if inner.is_open() && numbers.len() > 0 {
+			let number: i64 = numbers.first() ?? 0
+			state.number_asked(world, value, other, span, true)
+			if other.is_open() && state.number_shaped(world, fallback) {
+				state.open_number_given(world, number, fallback, span)
+			}
+		}
+		let parts = state.open_tuple_of(world, value)
+		if parts.len() > 0 {
+			state.open_tuple_given(world, parts, fallback, other, span)
+		}
+	}
 	// **A left side that holds a type nothing can tell is refused** (#1322,
 	// `NK1342`): the fallback would be converted into a type the language
 	// below has to guess. A number or a jump as the fallback leaves the type to
@@ -1346,6 +1364,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& inner.is_open()
 		&& !leaves
 		&& !(inner.is_open_integer() && other.is_open_integer())
+		&& !(state.open_numbers_in(world, value).len() > 0 && check_core_ops_kind(other) != "")
 		&& !state.jumps(world, fallback)
 		&& !state.number_shaped(world, fallback) {
 			let shown = arith_shown(written_expression(world.words, value))
@@ -1507,7 +1526,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 			// **Part of a list's element is moved only past a fallback that
 			// comes to a value** (#4597): past a jump, and past a call that
 			// fails or pauses, the lowering's `match` copies it.
-			let refused: Vec[CheckFinding] = if leaves || check_core_ops_calls(fallback) { [] } else {
+			let refused: Vec[CheckFinding] = if leaves || check_core_ops_calls(fallback) {
+				[]
+			} else {
 				state.elements_given_to_a_coalesce(world, value, left, fallback, other, span)
 			}
 			if refused.is_empty() {
@@ -1520,7 +1541,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		// **A line a kept stream found is text of its own** (#2975, Part I
 		// 3.5): `nth` and `next` of a stream or a chain over one kept in a
 		// name hand the line back owned, so the literal is made text too.
-		if inner == check_core_ops_view("str") && check_core_ops_a_kept_stream_answer(state, world, value) {
+		if inner == check_core_ops_view("str")
+			&& check_core_ops_a_kept_stream_answer(state, world, value) {
 			state.facts.owned_stream_answers.insert(id_of(expr) as i64)
 			return check_core_ops_named("String")
 		}
@@ -1786,6 +1808,16 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// a fallback of another of these is not made into the one the left side
 	// holds, `s ?? 5` on a `String?`.
 	if nullable && !from_a_map && !state.jumps(world, fallback) {
+		// An open number is of the fallback's integer type, asked above, and
+		// an `i64` beside anything else (#4986).
+		let held_open = inner.is_open() && state.open_numbers_in(world, value).len() > 0
+		let inner: Ty = if !held_open {
+			inner.clone()
+		} else if integer_named(other) != null {
+			unviewed_type(other)
+		} else {
+			check_core_ops_named("i64")
+		}
 		let held_kind = check_core_ops_kind(inner)
 		let mut given_kind = check_core_ops_kind(other)
 		if check_core_ops_a_number_written(fallback) {

@@ -2545,6 +2545,14 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
+	} else if ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_ops_nullable(bound)
+		&& number_option_inside(bound).is_open() {
+			// **A name of a `T?` that holds an open number holds that number**
+			// (#4986): `let c = s.checked_add(4)`.
+			open = state.open_numbers_in(world, value).first()?.clone()
 	}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a
@@ -2775,6 +2783,14 @@ fn check_core_stmt_let[H: CheckHost](
 						)
 						state.open_number_given(world, at, part, span)
 						any = true
+					} else {
+						// **A part that is a `T?` of an open number is that
+						// number** (#4986): `(s.checked_add(4), 1)`.
+						let number = state.open_numbers_in(world, part).first()
+						if number != null && check_core_stmt_an_open_option(bound, i) {
+							at = number ?? -1
+							any = true
+						}
 					}
 					part_opens.push(at)
 					i += 1
@@ -3841,6 +3857,15 @@ fn check_core_stmt_empty_in(
 	return (next, named, -1)
 }
 
+/// Whether part `i` of the tuple `ty` is a `T?` of a number no use typed.
+fn check_core_stmt_an_open_option(ty: ref Ty, i: i64) -> bool sync {
+	let part: Ty = match ty {
+		Ty::Tuple(parts) => parts.get(i)?.clone() ?? return false,
+		else => return false,
+	}
+	return check_core_ops_nullable(part) && number_option_inside(part).is_open_integer()
+}
+
 /// **The open number an assignment's target is**, its root.
 fn check_core_stmt_open_target(
 	state: ref CheckState,
@@ -4094,9 +4119,10 @@ fn check_core_stmt_assign[H: CheckHost](
 	if !check_core_stmt_a_shift(op) {
 		let open = check_core_stmt_open_target(state, world, target)
 		if open != null {
-			if integer_named(value_of_a_copy(found.unseen())) != null {
+			if integer_named(value_of_a_copy(number_option_inside(found.unseen()))) != null {
 				state.number_asked(world, target, found, span, true)
-			} else if state.number_shaped(world, value) {
+			} else if state.number_shaped(world, value)
+				|| state.open_numbers_in(world, value).len() > 0 {
 				state.open_number_given(world, open ?? 0, value, span)
 			}
 		} else if op == null {

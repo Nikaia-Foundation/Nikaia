@@ -533,6 +533,18 @@ pub struct CheckFlow {
 	/// entry of `open_numbers`; the emitter needs the type the number gets,
 	/// since the halves' types follow from it.
 	pub open_wides: collections::BTreeMap[i64, i64],
+	/// **A method of an open number that hands back the number's type inside a
+	/// `T?` or a tuple** (#4986), by the receiver: the entry of `open_numbers`
+	/// each part is, `-1` for a part that is none; one entry for a `T?`.
+	pub open_answers: collections::BTreeMap[i64, Vec[i64]],
+	/// **The types an open number put in a parameter of a method of one does
+	/// not take from the signature** (#4986): the one the call is checked as,
+	/// `i64` until the uses decide it, and its low half's.
+	pub open_own_types: Vec[String],
+	/// **The low half of a product of twice the width** (#4986), and the wide
+	/// value's a division takes: the half's entry of `open_numbers` and the
+	/// number's, whose unsigned twin the half's type is.
+	pub open_lows: collections::BTreeMap[i64, i64],
 	/// **A walk whose items are an open number** (ADR-285 D34, #594), by the
 	/// call that makes it, and the entry of `open_numbers` it names.
 	pub open_walks: collections::BTreeMap[i64, i64],
@@ -999,6 +1011,9 @@ impl CheckFlow {
 			open_receivers: collections::BTreeMap(),
 			open_sums: collections::BTreeMap(),
 			open_wides: collections::BTreeMap(),
+			open_answers: collections::BTreeMap(),
+			open_lows: collections::BTreeMap(),
+			open_own_types: [],
 			open_walks: collections::BTreeMap(),
 			open_items: collections::BTreeMap(),
 			open_params: collections::BTreeMap(),

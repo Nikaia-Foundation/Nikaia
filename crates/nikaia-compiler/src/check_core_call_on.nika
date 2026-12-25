@@ -2242,6 +2242,7 @@ fn check_core_call_on_open_self_args(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	own: String,
+	entry: String,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -2262,6 +2263,21 @@ fn check_core_call_on_open_self_args(
 			let mut both: Vec[i64] = numbers.clone()
 			both.extend(state.open_numbers_in(world, args[i]))
 			state.open_numbers_joined(both)
+			// **A literal there is given to the number** (ADR-285 D25, #4986):
+			// `s.checked_add(4000000000)` makes `s` an `i64`.
+			if written_in_literals(args[i]) {
+				state.open_number_given(world, state.open_root(numbers[0]), args[i], span)
+			}
+		} else if entry == "narrowing_div_rem" && i == 0 {
+			// **The low half of the wide value is the number's unsigned twin**
+			// (#4986).
+			let low = state.open_low_half(world, receiver, entry, span)
+			let named = integer_named(value_of_a_copy(found[i].unseen()))
+			if named != null {
+				state.add_ask(low, named ?? "", span, true)
+			} else {
+				state.open_number_given(world, low, args[i], span)
+			}
 		}
 		i += 1
 	}
@@ -2958,6 +2974,7 @@ fn check_core_call_on_described[H: CheckHost](
 		state,
 		world,
 		own_integer,
+		entry,
 		receiver,
 		args,
 		found,
@@ -2990,6 +3007,14 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.option_written = texts
 	state.flow.call_written = f"{check_walked_written(receiver, world.words)}.{written}"
 	state.flow.call_expected = expected.clone()
+	// **An open number beside an open receiver is that number** (ADR-285 D2,
+	// #4986): the `i64` the call is checked as asks nothing of it.
+	let outer_own: Vec[String] = state.flow.open_own_types.clone()
+	state.flow.open_own_types = if state.a_method_of_a_number(receiver) {
+		check_core_call_on_own_types(own_integer, entry)
+	} else {
+		[]
+	}
 	let result = check_crossings_arguments(
 		state,
 		world,
@@ -3002,6 +3027,7 @@ fn check_core_call_on_described[H: CheckHost](
 		passed,
 		span,
 	)
+	state.flow.open_own_types = outer_own
 	check_core_call_read_ahead(state, world, contract, receiver, args, found)
 	state.flow.call_expected = []
 	state.flow.option_values = []
@@ -3425,6 +3451,68 @@ fn check_core_call_on_converted_view(
 	}
 }
 
+/// The parameter types that stand for the number's own in a call checked as
+/// `own`'s: that type, and the low half's of a `narrowing_div_rem`.
+fn check_core_call_on_own_types(own: String, entry: String) -> Vec[String] sync {
+	let mut types: Vec[String] = [own.clone()]
+	if entry == "narrowing_div_rem" {
+		types.push(wide_unsigned_of(own))
+	}
+	return types
+}
+
+/// **What a method of an open number hands back, the number's type `own` in it
+/// left open** (#4986), and in `parts` the entry of `open_numbers` each part
+/// is. The low half of a `widening_mul` is a number of its own, the unsigned
+/// one of the same width.
+fn check_core_call_on_open_answer(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	result: ref Ty,
+	own: String,
+	entry: String,
+	receiver: ref Expr,
+	number: i64,
+	mut parts: Vec[i64],
+	span: ref Span,
+) -> Ty sync {
+	match result {
+		Ty::Nullable(inner) => return Ty::Nullable(check_core_call_on_open_answer(
+			state,
+			world,
+			inner,
+			own,
+			entry,
+			receiver,
+			number,
+			parts,
+			span,
+		)),
+		Ty::Tuple(types) => {
+			let mut out: Vec[Ty] = []
+			for ty in types {
+				if entry == "widening_mul" && out.len() == 0 {
+					parts.push(state.open_low_half(world, receiver, entry, span))
+					out.push(Ty::OpenInteger)
+				} else if wide_named(ty) == own {
+					parts.push(number)
+					out.push(Ty::OpenInteger)
+				} else {
+					parts.push(-1)
+					out.push(ty.clone())
+				}
+			}
+			return Ty::Tuple(out)
+		},
+		else => {},
+	}
+	if wide_named(result) == own {
+		parts.push(number)
+		return Ty::OpenInteger
+	}
+	return result.clone()
+}
+
 fn check_core_call_on[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -3520,6 +3608,29 @@ fn check_core_call_on[H: CheckHost](
 			return Ty::OpenInteger
 		}
 		state.flow.open_calls.remove(id_of(receiver) as i64)
+		// **And one that hands it back inside a `T?` or a tuple hands back
+		// the open number there** (ADR-285 D24, #4986): `s.checked_add(4)`,
+		// `s.overflowing_add(4)`.
+		let named: String = callee.strip_suffix(f"::{entry}")?.clone() ?? ""
+		if is_whole_number(named) && world.library.functions.contains_key(callee) {
+			let number = state.open_numbers_in(world, receiver).first() ?? return result
+			let mut parts: Vec[i64] = []
+			let answered = check_core_call_on_open_answer(
+				state,
+				world,
+				result,
+				named,
+				entry,
+				receiver,
+				number,
+				parts,
+				span,
+			)
+			if parts.iter().any(fn(part) { an_open_part(part) }) {
+				state.flow.open_answers.insert(id_of(receiver) as i64, parts)
+				return answered
+			}
+		}
 		return result
 	}
 	if !has_name {

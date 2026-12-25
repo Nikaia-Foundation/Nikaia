@@ -34,9 +34,106 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn low_halves_asked(&mut self) {
+        if self.flow.open_lows.is_empty() { return; }
+        let mut pairs: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        pairs.reserve_in(self.flow.open_lows.iter().size_hint().0, nikaia_std::block::place::Block); for (low, number) in self.flow.open_lows.iter() {
+            let low = *low;let number = *number;
+            pairs.push_in((self.open_root(low), self.open_root(number)), nikaia_std::block::place::Block);
+        }
+        self.flow.open_lows.clear();
+        let halves: collections::BTreeSet<i64> = pairs.iter().map(|pair| { pair.0 }).collect();
+        let mut asked: collections::BTreeMap<i64, (String, Span)> = collections::BTreeMap::new();
+        for (at, number) in self.flow.open_numbers.iter() {
+            let at = *at;
+            let root = self.open_root(at);
+            for ask in number.asks.iter() { if ask.2 && !asked.contains_key(&root) { asked.insert(root, (nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone())); } }
+        }
+        while !pairs.is_empty() {
+            let mut left: Vec<(i64, i64)> = vec![];
+            for (low, number) in pairs.iter() {
+                let low = *low;let number = *number;
+                let of_number = match *nikaia_std::index::get(&asked, &number) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                let of_low = match *nikaia_std::index::get(&asked, &low) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                if of_number.is_some() {
+                    let (ty, at) = match of_number { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let half = wide_unsigned_of(&ty);
+                    let (other, there) = nikaia_std::index::or(of_low, || (nikaia_std::block::Text::from(half.to_string()).into(), at.into()));
+                    let twin = if ty == half { nikaia_std::block::Text::from(other.to_string()) } else { number_signed_twin(nikaia_std::block::Text::from(other.to_string())) };
+                    if other != half && twin != ty {
+                        self.add_ask(number, twin, &there, true);
+                        continue;
+                    }
+                    self.add_ask(low, nikaia_std::block::Text::from(half.to_string()), &at, true);
+                    if !asked.contains_key(&low) { asked.insert(low, (half, at)); }
+                } else if of_low.is_some() {
+                    let (half, at) = match of_low { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let ty = if halves.contains(&number) { half } else { self.number_of_a_half(number, half) };
+                    self.add_ask(number, nikaia_std::block::Text::from(ty.to_string()), &at, true);
+                    self.add_ask(low, wide_unsigned_of(&ty), &at, true);
+                    asked.insert(number, (ty, at));
+                } else { left.push((low, number)); }
+            }
+            if (left.len() as i64) == pairs.len() as i64 {
+                let mut first = match left.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
+                for pair in left.iter() {
+                    let pair = *pair;
+                    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { other.0 == pair.1 && other.1 != pair.1 }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                        first = pair;
+                        break;
+                    }
+                }
+                let mut ty: String = if self.open_number_fits(first.1, "i32") { String::from("i32") } else { String::from("i64") };
+                let entry = match match *nikaia_std::index::get(&self.flow.open_numbers, &first.1) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return };
+                if self.open_number_indexes(first.1) { ty = String::from("i64"); }
+                asked.insert(first.1, (ty, entry.at));
+            }
+            pairs = left;
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn number_of_a_half(&self, number: i64, half: String) -> String {
+        let signed = number_signed_twin(nikaia_std::block::Text::from(half.to_string()));
+        if self.open_number_fits(number, &signed) { signed } else { half }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn open_number_fits(&self, root: i64, ty: &str) -> bool {
+        for (at, number) in self.flow.open_numbers.iter() {
+            let at = *at;
+            if self.open_root(at) != root { continue; }
+            let fits = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match number.given.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |given| { !given.0.beyond && integer_fits(&given.0.value, ty) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match number.met.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |met| { !met.0.beyond && integer_fits(&met.0.value, ty) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match number.shifted.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |shifted| { !shifted.beyond && integer_fits(&shifted.value, ty) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match number.written.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |put| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match put.1.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |literal| { integer_fits(&literal.1, ty) }) { __nikaia_found = false; break; } } __nikaia_found } } }) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+            if !fits { return false; }
+        }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn open_number_indexes(&self, root: i64) -> bool {
+        for (at, number) in self.flow.open_numbers.iter() {
+            let at = *at;
+            if self.open_root(at) == root && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match number.asks.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |ask| { !ask.2 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+        }
+        false
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn numbers_typed_by_their_uses(&mut self) {
         self.chars_typed_by_their_uses();
         if self.flow.open_numbers.is_empty() { return; }
+        self.low_halves_asked();
         let mut groups: collections::BTreeMap<i64, Vec<(i64, CheckOpenNumber)>> = collections::BTreeMap::new();
         for (at, number) in self.flow.open_numbers.iter() {
             let at = *at;

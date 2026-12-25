@@ -859,6 +859,8 @@ impl CheckState {
 			|| self.a_name_of_an_open_comptime(world, expr)
 			|| self.a_member_of_an_open_argument(world, expr)
 			|| self.a_coalesce_of_numbers(world, expr)
+			// `s.checked_add(4)?.max(y)` (#4986).
+			|| self.open_numbers_in(world, expr).len() > 0
 			|| arith_a_named_call(world, expr, "asset")
 		// **A name is asked where it is bound**: a `let`'s value, a loop's
 		// sequence, the place a lambda stands, a declared parameter. Whatever

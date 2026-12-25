@@ -1502,6 +1502,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         state.flow.open_numbers.insert(span.start as i64, check_core_stmt_open_number(&name, false, span));
         state.open_number_given(world, span.start as i64, value, span);
         open = Some(span.start as i64);
+    } else if ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_ops_nullable(&bound) && number_option_inside(&bound).is_open() {
+        open = match state.open_numbers_in(world, value).first().copied() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
     }
     let a_float = match bound {
         Ty::Named { ref name, ref args, .. } => name == "f64" && args.is_empty(),
@@ -1656,6 +1661,12 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                         state.flow.open_numbers.insert(at, check_core_stmt_open_number(&named, false, &Span { start: span.start + u32::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32, end: span.end }));
                         state.open_number_given(world, at, part, span);
                         any = true;
+                    } else {
+                        let number = state.open_numbers_in(world, part).first().copied();
+                        if number.is_some() && check_core_stmt_an_open_option(&bound, i) {
+                            at = nikaia_std::index::or(number, || -1);
+                            any = true;
+                        }
                     }
                     part_opens.push(at);
                     i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -2169,6 +2180,19 @@ pub(crate) fn check_core_stmt_empty_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_open_option(ty: &Ty, i: i64) -> bool {
+    let part: Ty = match ty {
+        Ty::Tuple(parts) => match match parts.get(nikaia_std::count::of(i)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false },
+        _ => return false,
+    };
+    check_core_ops_nullable(&part) && number_option_inside(&part).is_open_integer()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_open_target(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr) -> Option<i64> {
     match target {
         Expr::Variable(name, _) => {
@@ -2309,7 +2333,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     }
     if !check_core_stmt_a_shift(op) {
         let open = check_core_stmt_open_target(&state, world, target);
-        if open.is_some() { if integer_named(&value_of_a_copy(&found.unseen())).is_some() { state.number_asked(world, target, &found, span, true); } else if state.number_shaped(world, value) { state.open_number_given(world, nikaia_std::index::or(open, || 0), value, span); } } else if op.is_none() { check_core_stmt_open_tuple_assigned(state, world, target, value, &found, span); }
+        if open.is_some() { if integer_named(&value_of_a_copy(&number_option_inside(&found.unseen()))).is_some() { state.number_asked(world, target, &found, span, true); } else if state.number_shaped(world, value) || !state.open_numbers_in(world, value).is_empty() { state.open_number_given(world, nikaia_std::index::or(open, || 0), value, span); } } else if op.is_none() { check_core_stmt_open_tuple_assigned(state, world, target, value, &found, span); }
         let mut asked: Ty = into.clone();
         if op.is_some() {
             let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };

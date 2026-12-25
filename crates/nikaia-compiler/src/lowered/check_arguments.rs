@@ -457,7 +457,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
-            state.constant_fits(world, value, Some(&want), span);
+            let own_number = nikaia_std::list::contains(&state.flow.open_own_types, &wide_named(&want)) && !state.open_numbers_in(world, value).is_empty();
+            if !own_number { state.constant_fits(world, value, Some(&want), span); }
             if state.an_open_number_where_none_fits(world, &found_here, &want, value, span, "argument", &mut |found_text, want_text| { format!("`{}` expects `{}` to be `{}`, but you're passing `{}`.", key, name, want_text, found_text) }) { continue; }
             let receiver = check_arguments_literal_receiver(value);
             if receiver.is_some() {

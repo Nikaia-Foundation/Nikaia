@@ -250,7 +250,7 @@ pub(crate) fn check_core_ops_viewed_text_part(world: &CheckWorld<'_, '_, '_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_unsettled_number(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool {
-    if a_known_value(ty) { return false; }
+    if a_known_value(ty) || check_core_ops_nullable(ty) { return false; }
     let literal: bool = match side {
         Expr::LitInt { .. } => true,
         Expr::LitFloat(_, _) => true,
@@ -773,7 +773,17 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }
     }
-    if nullable && inner.is_open() && !leaves && !(inner.is_open_integer() && other.is_open_integer()) && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
+    if nullable && !leaves && !state.jumps(world, fallback) {
+        let numbers = state.open_numbers_in(world, value);
+        if inner.is_open() && !numbers.is_empty() {
+            let number: i64 = nikaia_std::index::or(numbers.first().copied(), || 0);
+            state.number_asked(world, value, &other, span, true);
+            if other.is_open() && state.number_shaped(world, fallback) { state.open_number_given(world, number, fallback, span); }
+        }
+        let parts = state.open_tuple_of(world, value);
+        if !parts.is_empty() { state.open_tuple_given(world, &parts, fallback, &other, span); }
+    }
+    if nullable && inner.is_open() && !leaves && !(inner.is_open_integer() && other.is_open_integer()) && !(!state.open_numbers_in(world, value).is_empty() && check_core_ops_kind(&other) != "") && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
         let shown = arith_shown(&written_expression(world.words, value));
         state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }
@@ -901,6 +911,8 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         } else if !other.is_unknown() && !check_core_ops_nullable(&other) { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { format!("The fallback of this `??` is `{}`, but the left side holds `{}`.", found, wanted) }); }
     }
     if nullable && !from_a_map && !state.jumps(world, fallback) {
+        let held_open = inner.is_open() && !state.open_numbers_in(world, value).is_empty();
+        let inner: Ty = if !held_open { inner.clone() } else if integer_named(&other).is_some() { unviewed_type(&other) } else { check_core_ops_named("i64") };
         let held_kind = check_core_ops_kind(&inner);
         let mut given_kind = check_core_ops_kind(&other);
         if check_core_ops_a_number_written(fallback) { given_kind = String::from("number"); }

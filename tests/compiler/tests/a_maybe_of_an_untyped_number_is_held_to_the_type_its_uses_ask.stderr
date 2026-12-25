@@ -1,0 +1,41 @@
+error[NK1200]: You're using `s` as an `i64` and here as a `u8`.
+  --> tests/a_maybe_of_an_untyped_number_is_held_to_the_type_its_uses_ask.nika:7:2
+   |
+ 7 | 	let b: u8? = s.checked_add(1)
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A number takes its type from how it's used, and these uses want two different types.
+   = help: Declare its type, `let s: i64 = …`, and convert with `as` where the other one is needed.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_maybe_of_an_untyped_number_is_held_to_the_type_its_uses_ask.nika:13:2
+    |
+ 13 | 	return s.checked_add(x) ?? 300
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = note: `s` is a `u8` because of how it is used.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1200]: You're using `s` as an `i64` and here as an `i32`.
+   --> tests/a_maybe_of_an_untyped_number_is_held_to_the_type_its_uses_ask.nika:20:2
+    |
+ 20 | 	let high: i32 = o
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: A number takes its type from how it's used, and these uses want two different types.
+    = help: Declare its type, `let s: i64 = …`, and convert with `as` where the other one is needed.
+error[NK1103]: The fallback of this `??` is `f64`, but the left side holds `i64`.
+   --> tests/a_maybe_of_an_untyped_number_is_held_to_the_type_its_uses_ask.nika:26:2
+    |
+ 26 | 	println(s.checked_add(4) ?? f)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Convert it with `as i64`. A number goes into another type on its own only where every value it can hold fits.
+error[NK1102]: This compares `i64?` with `i64`.
+   --> tests/a_maybe_of_an_untyped_number_is_held_to_the_type_its_uses_ask.nika:31:2
+    |
+ 31 | 	println(s.checked_add(4) == 7)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): it is read with `??` or `?.`, and compared with nothing but `null` or another `T?`.
+    = help: Say what an absent value compares as, `(x ?? fallback) == y`, or ask `x != null` first.
+5 type errors

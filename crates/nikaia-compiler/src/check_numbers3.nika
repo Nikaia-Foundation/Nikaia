@@ -64,6 +64,132 @@ impl CheckState {
 		}
 	}
 
+	/// **A number and its low half ask one another** (#4986): the half of a
+	/// `widening_mul` is the unsigned type of the number's width, so a type
+	/// asked of either decides both, and where none is asked of either the
+	/// number's default (ADR-285 D25) decides the half's.
+	fn low_halves_asked(ref mut self) sync {
+		if self.flow.open_lows.len() == 0 {
+			return
+		}
+		let mut pairs: Vec[(i64, i64)] = []
+		for (low, number) in self.flow.open_lows {
+			pairs.push((self.open_root(low), self.open_root(number)))
+		}
+		self.flow.open_lows.clear()
+		let halves: collections::BTreeSet[i64] = pairs.iter().map(fn(pair) { pair.0 }).collect()
+		let mut asked: collections::BTreeMap[i64, (String, Span)] = collections::BTreeMap()
+		for (at, number) in self.flow.open_numbers {
+			let root = self.open_root(at)
+			for ask in number.asks {
+				if ask.2 && !asked.contains_key(root) {
+					asked.insert(root, (ask.0.clone(), ask.1.clone()))
+				}
+			}
+		}
+		while pairs.len() > 0 {
+			let mut left: Vec[(i64, i64)] = []
+			for (low, number) in pairs {
+				let of_number = asked[number]?.clone()
+				let of_low = asked[low]?.clone()
+				if of_number != null {
+					let (ty, at) = of_number ?? continue
+					let half = wide_unsigned_of(ty)
+					let (other, there) = of_low ?? (half.clone(), at)
+					let twin = if ty == half { other.clone() } else {
+						number_signed_twin(other.clone())
+					}
+					// **Two widths are two types of the number itself**: said of
+					// it, at the use of the half.
+					if other != half && twin != ty {
+						self.add_ask(number, twin, there, true)
+						continue
+					}
+					self.add_ask(low, half.clone(), at, true)
+					if !asked.contains_key(low) {
+						asked.insert(low, (half, at))
+					}
+				} else if of_low != null {
+					let (half, at) = of_low ?? continue
+					// A half multiplied again is unsigned itself.
+					let ty = if halves.contains(number) { half } else {
+						self.number_of_a_half(number, half)
+					}
+					self.add_ask(number, ty.clone(), at, true)
+					self.add_ask(low, wide_unsigned_of(ty), at, true)
+					asked.insert(number, (ty, at))
+				} else {
+					left.push((low, number))
+				}
+			}
+			// None of those left was asked: the first whose number is no half
+			// of another's takes its default.
+			if left.len() == pairs.len() {
+				let mut first = left.first() ?? return
+				for pair in left {
+					if !left.iter().any(fn(other) { other.0 == pair.1 && other.1 != pair.1 }) {
+						first = pair
+						break
+					}
+				}
+				let mut ty: String = if self.open_number_fits(first.1, "i32") { "i32" } else {
+					"i64"
+				}
+				let entry = self.flow.open_numbers[first.1]?.clone() ?? return
+				// An index prefers an `i64` (ADR-285 D24).
+				if self.open_number_indexes(first.1) {
+					ty = "i64"
+				}
+				asked.insert(first.1, (ty, entry.at))
+			}
+			pairs = left
+		}
+	}
+
+	/// The type of a number whose low half is asked for as `half`: the signed
+	/// one of that width where it holds what the number is given, as a number
+	/// nobody asked is signed (ADR-285 D25), else `half` itself.
+	fn number_of_a_half(ref self, number: i64, half: String) -> String sync {
+		let signed = number_signed_twin(half.clone())
+		return if self.open_number_fits(number, signed) { signed } else { half }
+	}
+
+	/// Whether every number given to an open number, or met by an operation
+	/// over it, is one `ty` holds.
+	fn open_number_fits(ref self, root: i64, ty: String) -> bool sync {
+		for (at, number) in self.flow.open_numbers {
+			if self.open_root(at) != root {
+				continue
+			}
+			let fits = number.given.iter().all(fn(given) {
+				!given.0.beyond && integer_fits(given.0.value, ty)
+			})
+				&& number.met.iter().all(fn(met) {
+					!met.0.beyond && integer_fits(met.0.value, ty)
+				})
+				&& number.shifted.iter().all(fn(shifted) {
+					!shifted.beyond && integer_fits(shifted.value, ty)
+				})
+				&& number.written.iter().all(fn(put) {
+					put.1.iter().all(fn(literal) { integer_fits(literal.1, ty) })
+				})
+			if !fits {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// Whether an index uses the open number.
+	fn open_number_indexes(ref self, root: i64) -> bool sync {
+		for (at, number) in self.flow.open_numbers {
+			if self.open_root(at) == root && number.asks.iter().any(fn(ask) { !ask.2 }) {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// **Every open number of a body, decided** once the body has been walked
 	/// (ADR-285 D24, D25, D27).
 	fn numbers_typed_by_their_uses(ref mut self) sync {
@@ -71,6 +197,7 @@ impl CheckState {
 		if self.flow.open_numbers.len() == 0 {
 			return
 		}
+		self.low_halves_asked()
 		let mut groups: collections::BTreeMap[i64, Vec[(i64, CheckOpenNumber)]] = collections::BTreeMap()
 		for (at, number) in self.flow.open_numbers {
 			let head = self.open_root(at)
@@ -236,8 +363,8 @@ impl CheckState {
 						for at in before..<self.findings.len() {
 							if self.findings[at].span.start == derived.1.start
 								&& self.findings[at].span.end == derived.1.end {
-									reported = true
-								}
+								reported = true
+							}
 						}
 						if !reported {
 							self.a_number_not_fitting(

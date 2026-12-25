@@ -1,0 +1,40 @@
+// What does not fit the type the uses ask of a `T?` or a tuple of an untyped
+// number, and what is no number, is refused (ADR-285 D2, D25, #4986).
+
+fn two_types() throws {
+	let s = 3
+	let a: i64? = s.checked_add(1)
+	let b: u8? = s.checked_add(1)
+	println(a == null || b == null)
+}
+
+fn too_large(x: u8) -> u8 {
+	let s = 3
+	return s.checked_add(x) ?? 300
+}
+
+fn halves() throws {
+	let s = 3
+	let (v, o) = s.widening_mul(4)
+	let low: u64 = v
+	let high: i32 = o
+	println(f"{low} {high}")
+}
+
+fn a_float(f: f64) throws {
+	let s = 3
+	println(s.checked_add(4) ?? f)
+}
+
+fn a_value() throws {
+	let s = 3
+	println(s.checked_add(4) == 7)
+}
+
+fn main() throws {
+	two_types()
+	println(too_large(1))
+	halves()
+	a_float(1.5)
+	a_value()
+}
