@@ -157,11 +157,7 @@ pub(crate) fn pointed(item: &Ty, slice: bool, mutable: bool) -> String {
         out.push_str(&text(item));
         return out;
     }
-    let written = match item {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("{}[{}]?", ARRAY, text(inner)) },
-        _ => format!("{}[{}]", ARRAY, text(item)),
-    };
-    out.push_str(&written);
+    out.push_str(&format!("{}[{}]", ARRAY, text(item)));
     out
 }
 
@@ -688,6 +684,7 @@ pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
     if !mutable && !slice { return None; }
     if !slice { inner = rest; }
     let item = parse(&inner);
+    if absent && slice { return Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable }))); }
     if absent { return Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice, mutable }); }
     Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable })
 }
@@ -1154,6 +1151,7 @@ pub struct FnContract {
     pub lands: Vec<String>,
     pub held_whole: Vec<String>,
     pub at_once: Vec<String>,
+    pub in_nikaia: bool,
     pub par_iter: Vec<String>,
     pub os_text: Vec<String>,
     pub mixed: Vec<String>,
@@ -1184,7 +1182,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], rebuilds: vec![], lands: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, height: vec![], streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], rebuilds: vec![], lands: vec![], held_whole: vec![], at_once: vec![], in_nikaia: false, par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, height: vec![], streams: false, step_throws: vec![], throws_sum: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

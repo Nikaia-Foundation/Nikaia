@@ -75,6 +75,8 @@ pub(crate) fn emit_takes_a_maybe_value_in(world: &EmitWorld<'_, '_, '_, '_, '_, 
     false
 }
 
+pub(crate) fn emit_has_value_copies(facts: &CheckFacts, key: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.value_copies.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |made| { made.0 == key }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
 pub(crate) fn emit_bound_slots_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, name: &str, suffix: &str) -> Vec<i64> {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for ((written, made), values) in facts.value_copies.iter() { if written == name && made == suffix { names.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (parameter, _, _) in values.iter() { names.push_in(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::place::Block); } } }

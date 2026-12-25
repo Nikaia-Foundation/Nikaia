@@ -106,7 +106,7 @@ pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: 
         declared.contract.fails_with = vec![];
         declared.contract.touches_a_lock = Lock::Undecided;
         for source in extern_view_of(words, &declaration.node) { declared.contract.borrows.push(source); }
-        if declaration.node.ret_len.is_some() { declared.contract.signature = extern_run_result(declared.contract.signature); }
+        declared.contract.signature = extern_run_parameters(declared.contract.signature);
         out.push(DeclaredFn { key: nikaia_std::block::Text::from(words.resolve(declaration.node.name).to_string()), contract: declared.contract });
     }
     out
@@ -119,26 +119,20 @@ pub(crate) fn extern_view_of(words: &winnow_grammar::InternerContext, method: &T
     }
 }
 
-pub(crate) fn extern_run_result(signature: Option<Signature>) -> Option<Signature> {
+pub(crate) fn extern_run_parameters(signature: Option<Signature>) -> Option<Signature> {
     let mut written = match signature { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let result: Ty = match match written.result.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return Some(written) };
-    match result {
-        Ty::Pointed { ref item, slice, mutable } => {
-            let item = nikaia_std::boxed::open(item);
-            match *item {
-                Ty::Nullable(ref element) => {
-                    let element = nikaia_std::boxed::open(element);
-                    written.result = Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Pointed { item: nikaia_std::block::Boxed::new(element.clone()), slice, mutable })));
-                },
-                _ => { },
-            }
-        },
-        _ => { },
-    }
+    written.params = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match written.params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |param| { (nikaia_std::block::Text::from(param.0.to_string()), extern_run_parameter(&param.1)) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     Some(written)
+}
+
+pub(crate) fn extern_run_parameter(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Nullable(run) => { let run = nikaia_std::boxed::open(run); match run {
+            Ty::Pointed { item, slice, mutable } if { let slice = *slice; slice } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item.clone()))), slice: true, mutable } },
+            _ => ty.clone(),
+        } },
+        _ => ty.clone(),
+    }
 }
 
 pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, definition: &GrammarDef) -> Vec<DeclaredFn> {
