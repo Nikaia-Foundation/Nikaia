@@ -13,6 +13,6 @@ fn main() throws {
 	break // a jump
 	continue; // a jump with its semicolon
 	break if f(1) > 0 // a guarded `break`
-	let _ = f(2) /* a block comment */ // and a line
+	continue if f(2) > 0 /* a block comment */ // and a line
 	println(f(3)) // the last statement
 }

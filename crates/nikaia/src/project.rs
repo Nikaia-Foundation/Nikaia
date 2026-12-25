@@ -4028,6 +4028,7 @@ impl Project {
     fn report(
         &self,
         messages: &str,
+        entry_package: Option<&str>,
         allowlist: Option<&Path>,
         raw_path_checks: BTreeMap<usize, BTreeMap<i64, i64>>,
         map: Option<crate::emit::SourceMap>,
@@ -4110,10 +4111,11 @@ impl Project {
             .collect();
         let generated = self.gen_dir().display().to_text();
 
-        let mut translated: Vec<_> = diagnostics::translate_units(messages, &map, &sources)
-            .into_iter()
-            .filter(diagnostics::is_about_the_program)
-            .collect();
+        let mut translated: Vec<_> =
+            diagnostics::translate_units(messages, &map, &sources, entry_package)
+                .into_iter()
+                .filter(diagnostics::is_about_the_program)
+                .collect();
         // **A boundary mismatch is said as a stale ledger** (ADR-100 D6,
         // ADR-rust-boundary-1 D21): the packages this program depends on and the crates it
         // describes are where a ledger the lowering believed can disagree with
@@ -5574,7 +5576,12 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .get(&0)
             .map(|lowered| (lowered.raw_path_checks.clone(), lowered.map.clone()))
             .unwrap_or_default();
-        self.held(self.project.report(messages, self.allowlist, checks, map))
+        let members = self.members.borrow();
+        let entry = members.first().map(|member| member.name.as_str());
+        self.held(
+            self.project
+                .report(messages, entry, self.allowlist, checks, map),
+        )
     }
 
     fn package_name(&self) -> Option<String> {

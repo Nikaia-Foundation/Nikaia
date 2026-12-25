@@ -1787,7 +1787,13 @@ impl EmitState {
 					}
 				}
 				if has_kept && emit_is_kept(kept_lt) {
-					declared.insert(0, "'k")
+					// **What the body made and what it was lent, kept in one
+					// place** (#5128, ADR-tether-v1 D9, D27): the place views
+					// both, so the keep lives as long as the text lent.
+					let both = stores.iter().any(fn(pair) {
+						self.tethered_position(key, pair.first)
+					})
+					declared.insert(0, if both { "'k: 'a" } else { "'k" })
 				}
 				// **The buffer a struct parameter carries is named on the
 				// function** where no `impl` names it already.
@@ -2359,7 +2365,13 @@ impl EmitState {
 					if named.starts_with("mut ") {
 						bare = (named.strip_prefix("mut ") ?? "").clone()
 					}
-					if copy && host.block_mentions(body, bare) {
+					// `NK1430` said that nothing reads it.
+					let said = !has_owner
+						&& own_name == "main"
+						&& self.facts.unread_of_main.contains(
+							bare.strip_prefix("r#")?.clone() ?? bare.clone(),
+						)
+					if said || copy && host.block_mentions(body, bare) {
 						signed.push(f"#[allow(unused_variables)] {each}")
 					} else {
 						signed.push(each.clone())

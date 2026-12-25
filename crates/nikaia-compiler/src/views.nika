@@ -3940,6 +3940,7 @@ fn rsrc_passes_whole(node: ref Expr) -> bool {
 		Expr::If { .. } => true,
 		Expr::Match { .. } => true,
 		Expr::Coalesce { .. } => true,
+		Expr::TryCatch { .. } => true,
 		Expr::Return(_, _) => true,
 		else => false,
 	}

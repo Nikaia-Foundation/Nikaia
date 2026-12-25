@@ -53,13 +53,12 @@ error[NK1132]: `break` leaves the innermost loop around it, but this isn't insid
     |
     = note: It only works inside a `while` or a `for`.
     = help: To leave the function instead, write `return`.
-error[NK1144]: `let _ = …` binds nothing, so there's no reason for the `let`.
+error[NK1132]: `continue` starts the innermost loop's next turn, but this isn't inside a loop.
    --> tests/a_statement_s_caret_ends_at_its_last_token.nika:16:2
     |
- 16 | 	let _ = f(2) /* a block comment */ // and a line
-    |  ^^^^^^^^^^^^
+ 16 | 	continue if f(2) > 0 /* a block comment */ // and a line
+    |  ^^^^^^^^^^^^^^^^^^^^
     |
-    = note: A call made for its effect is written as the call on its own, `f()`.
-    = note: `_` would also throw the value away on the spot, so its cleanup would run right here instead of at the end of the block.
-    = help: Write the expression on its own, or give it a name.
+    = note: It only works inside a `while` or a `for`.
+    = help: To leave the function instead, write `return`.
 8 type errors
