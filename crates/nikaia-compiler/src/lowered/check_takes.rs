@@ -1360,20 +1360,20 @@ impl CheckState {
             } },
             _ => value,
         };
-        match bound {
-            Ty::Nullable(_) => { return; },
-            _ => { },
-        }
+        let held_type = match bound {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+            _ => bound,
+        };
         let place = match handed_copy_argument(world, call, &self.flow.hand_backs.candidates) { Some(__nikaia_value) => __nikaia_value, None => return };
         let root: String = match place_clone_root(world, place) { Some(__nikaia_value) => __nikaia_value, None => return };
         let path = nikaia_std::index::or(dotted_path(world, place), || "".into());
-        if bound.is_a_view() || clone_holds_a_view(bound) || clone_of_the_unknown(bound) || !self.takes_away(world, bound) { return; }
+        if held_type.is_a_view() || clone_holds_a_view(held_type) || clone_of_the_unknown(held_type) || !self.takes_away(world, held_type) { return; }
         if root == "self" && self.changing_self { return; }
         let mut whole: Option<i64> = None;
         if root != "self" {
             let held = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
             if held.changing || self.a_changing_view(&root) || self.a_mut_parameter(world, &root) { return; }
-            if self.lent_here(&root) && !clone_of_a_parameter(&held) { return; }
+            if self.lent_here(&root) && !clone_of_a_parameter(&held) && !clone_of_a_walked(&held) { return; }
             let argument: i64 = held.id;
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.place_clones.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { other.site < 0 && nikaia_std::index::or(other.binding, || -2) == argument }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
             if !self.lent_here(&root) { whole = Some(argument); }
@@ -1517,8 +1517,8 @@ impl CheckState {
         } } } }
         let mut help = format!("Delete `.clone()`; the result is then a view of `{}`.", parameter);
         if head.is_some() {
-            also.push(CheckEditPart { span: head.unwrap(), text: String::from("ref "), line: -2 });
-            help = format!("Delete `.clone()` and write the result as `ref`; it is then a view of `{}`.", parameter);
+            also.push(CheckEditPart { span: head.unwrap(), text: nikaia_std::block::Text::from(parameter.to_string()), line: -2 });
+            help = format!("Delete `.clone()` and the `ref` of `{}`; the result is then a view of it.", parameter);
         }
         let edit: Option<CheckEdit> = Some(CheckEdit { span: at, text: String::from(""), also });
         self.a_needless_clone(&at, format!("`{}` hands back a copy of `{}`, and every caller only reads it.", own, parameter), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], help, edit);
@@ -1883,6 +1883,13 @@ pub(crate) fn place_clone_root(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); place_clone_root(world, base) },
         _ => None,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn clone_of_a_walked(held: &CheckLocal) -> bool {
+    let written = match held.without_mut.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    written.kind == CheckKind::Loop
 }
 
 pub(crate) fn clone_of_a_parameter(local: &CheckLocal) -> bool {

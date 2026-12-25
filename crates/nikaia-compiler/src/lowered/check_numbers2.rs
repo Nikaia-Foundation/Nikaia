@@ -7,11 +7,11 @@ pub(crate) fn number_key(expr: &Expr) -> i64 { id_of(expr) as i64 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn held_name(ty: &Ty) -> Option<String> {
-    match ty {
-        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { Some(nikaia_std::block::Text::from(name.to_string())) } else { None } },
+pub(crate) fn held_name(ty: &Ty) -> Option<&str> {
+    (match ty {
+        Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { Some(name) } else { None } },
         _ => None,
-    }
+    }).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -51,8 +51,8 @@ impl CheckState {
         let held_left = held_name(left);
         let held_right = held_name(right);
         if held_left.is_some() && held_right.is_some() && !is_a_literal(lhs) && !is_a_literal(rhs) {
-            let l = nikaia_std::block::Text::from(nikaia_std::index::or(held_left.as_deref(), || "").to_string());
-            let r = nikaia_std::block::Text::from(nikaia_std::index::or(held_right.as_deref(), || "").to_string());
+            let l = nikaia_std::block::Text::from(nikaia_std::index::or(held_left, || "").to_string());
+            let r = nikaia_std::block::Text::from(nikaia_std::index::or(held_right, || "").to_string());
             if l != r {
                 let common = common_integer(&l, &r);
                 if common.is_some() {

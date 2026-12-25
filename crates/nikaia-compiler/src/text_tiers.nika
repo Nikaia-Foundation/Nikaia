@@ -14116,7 +14116,12 @@ fn hb_text_field_roots(
 				walked.insert(id)
 			}
 			only_read = hb_only_field_reads(root, visited, reads, walked, words)
-				&& hb_binding_only_read(binding ?? "", visited, reads, words)
+			// Every loop over the same parameter must only read its element: one
+			// that gives it away needs the list itself.
+			for (name, from) in walks {
+				only_read = only_read
+					&& (from != root || hb_binding_only_read(name, visited, reads, iters, words))
+			}
 		}
 		if lendable && !rebinds(body, root, words) && only_read {
 			out.insert(root)
@@ -14223,10 +14228,12 @@ fn hb_stored_fields(
 	return (texts, copies)
 }
 
-/// **The `for` bindings of `block` that walk a list parameter** (ADR-views-v5
-/// D5, #2478): each binding's name to the parameter's, in `walks`, and the
-/// id of each walked name in `iters`. A name bound by two loops over
-/// different lists, or a parameter's own name, is left out (`""`).
+/// **The `for` bindings of `block` that walk a list parameter, or a list
+/// inside a parameter** (ADR-views-v5 D5, #2478), also through an outer
+/// binding, `for c in row.cells` inside `for row in t.rows` (#4980): each
+/// binding's name to the parameter's, in `walks`, and the id of each walked
+/// name in `iters`. A name bound by two loops over different lists, or a
+/// parameter's own name, is left out (`""`).
 fn hb_walked_lists(
 	block: ref Block,
 	args: ref Vec[FnArg],
@@ -14237,35 +14244,56 @@ fn hb_walked_lists(
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
-				match iter {
-					Expr::Variable(name, _) => {
-						let list = words.resolve(name).clone()
-						if bindings.len() == 1
-							&& !mutable
-							&& mut_names.is_empty()
-							&& args.iter().any(fn(arg) {
-								words.resolve(arg.name) == list && hb_a_list_type(arg.ty, words)
-							}) {
-								let bound = words.resolve(bindings[0]).clone()
-								let shadows = args.iter().any(fn(arg) {
-									words.resolve(arg.name) == bound
-								})
-								let before: String = walks[bound]?.clone() ?? list.clone()
-								if shadows || before != list {
-									walks.insert(bound, "")
-								} else {
-									walks.insert(bound, list)
-									iters.insert(id_of(iter) as i64)
-								}
-							}
-					},
-					else => {},
+				let list = hb_walked_parameter(iter, args, words, walks)
+				if list != null && bindings.len() == 1 && !mutable && mut_names.is_empty() {
+					let from: String = list ?? ""
+					let bound = words.resolve(bindings[0]).clone()
+					let shadows = args.iter().any(fn(arg) { words.resolve(arg.name) == bound })
+					let before: String = walks[bound]?.clone() ?? from.clone()
+					if shadows || before != from {
+						walks.insert(bound, "")
+					} else {
+						walks.insert(bound, from)
+						iters.insert(hb_chain_variable_id(iter))
+					}
 				}
 				hb_walked_lists(body, args, words, walks, iters)
 			},
 			Stmt::While { body, .. } => hb_walked_lists(body, args, words, walks, iters),
 			else => {},
 		}
+	}
+}
+
+/// The parameter whose list a `for` walks: `ns` of `for n in ns`, and `t` of
+/// `for n in t.nodes`, a list inside the parameter, or inside an element of
+/// it that an outer loop bound (`walks`).
+fn hb_walked_parameter(
+	iter: ref Expr,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	walks: ref collections::BTreeMap[String, String],
+) -> String? {
+	return match iter {
+		Expr::Variable(name, _) => {
+			let list = words.resolve(name).clone()
+			if args.iter().any(fn(arg) {
+				words.resolve(arg.name) == list && hb_a_list_type(arg.ty, words)
+			}) {
+				list
+			} else {
+				null
+			}
+		},
+		Expr::Field { .. } => {
+			let root = hb_field_chain_root(iter, words) ?? return null
+			if args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+				root
+			} else {
+				walks[root]?.clone()
+			}
+		},
+		else => null,
 	}
 }
 
@@ -14289,14 +14317,15 @@ fn hb_walked_binding(
 
 /// **Every use of a `for` binding is a read among `reads`** (#2478): the
 /// binding itself or a field read off it, as `hb_only_field_reads` asks of
-/// a parameter.
+/// a parameter, or the list inside it that an inner loop walks (`iters`).
 fn hb_binding_only_read(
 	binding: String,
 	visited: ref Vec[ref Expr],
 	reads: ref Vec[ref Expr],
+	iters: ref collections::BTreeSet[i64],
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut read: collections::BTreeSet[i64] = iters.clone()
 	for value in reads {
 		let name = match value {
 			Expr::Variable(name, _) => words.resolve(name).clone(),
@@ -14894,6 +14923,15 @@ fn hb_roots(
 		if hb_a_null(way) {
 			continue
 		}
+		if peel {
+			match hb_piece_root(way, body, args, words, 0) {
+				null => {},
+				piece => {
+					roots.insert(piece)
+					continue
+				},
+			}
+		}
 		if hb_place_root(way, words) != null {
 			roots.insert(hb_root(way, body, args, plain_self, words) ?? return null)
 			continue
@@ -15015,6 +15053,7 @@ fn hb_root_within(
 			plain_self,
 			words,
 			depth,
+			false,
 		)
 		// Only a place reached through an element, or another such `let`: a
 		// `let` of a field path (`let k = p.items`) moves the field out
@@ -15058,7 +15097,8 @@ fn hb_root_within(
 /// matched** (ADR-views-v5 D8, D12; #4979): `for node in nodes { return node }`
 /// hands back a view of `nodes`, and `match value { A(node) => return node }`
 /// one of `value`. Every binding of the name leads to the one parameter, and
-/// nothing else binds it; `null` otherwise.
+/// nothing else binds it; `null` otherwise. With `pieces` what is walked or
+/// matched is a piece of a text (`hb_piece_root`).
 fn hb_bound_root(
 	name: String,
 	body: ref Block,
@@ -15066,6 +15106,7 @@ fn hb_bound_root(
 	plain_self: bool,
 	words: ref winnow_grammar::InternerContext,
 	depth: i64,
+	pieces: bool,
 ) -> String? {
 	// A handler's error is no part of anything.
 	if name == "error" {
@@ -15088,8 +15129,12 @@ fn hb_bound_root(
 						|| !hb_walks_elements(iter, args, words) {
 						return null
 					}
-					let root = hb_root_within(iter, body, args, plain_self, words, depth + 1)
-						?? return null
+					let walked = if pieces {
+						hb_piece_root(iter, body, args, words, depth + 1)
+					} else {
+						hb_root_within(iter, body, args, plain_self, words, depth + 1)
+					}
+					let root = walked ?? return null
 					if found != null && found != root {
 						return null
 					}
@@ -15110,15 +15155,20 @@ fn hb_bound_root(
 					if !bound.contains(name) {
 						continue
 					}
-					let root = hb_matched_root(
-						value,
-						arm.pattern,
-						body,
-						args,
-						plain_self,
-						words,
-						depth + 1,
-					) ?? return null
+					let matched = if pieces {
+						hb_piece_root(value, body, args, words, depth + 1)
+					} else {
+						hb_matched_root(
+							value,
+							arm.pattern,
+							body,
+							args,
+							plain_self,
+							words,
+							depth + 1,
+						)
+					}
+					let root = matched ?? return null
 					if found != null && found != root {
 						return null
 					}
@@ -15139,6 +15189,82 @@ fn hb_bound_root(
 		}
 	}
 	return found
+}
+
+/// **A piece of a text is a part of it** (ADR-views-v5 D8, D12; #4980): the
+/// parameter `way` is, or was cut out of by methods that hand back views:
+/// `p.before(at)`, `parts[0]` after `let parts: Vec[ref String] =
+/// p.split("[").collect()`, `line` in `for line in p.lines()`. Only a
+/// parameter that is text is followed, since a method of that name on
+/// another type may build what it returns; `null` otherwise.
+fn hb_piece_root(
+	way: ref Expr,
+	body: ref Block,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	depth: i64,
+) -> String? {
+	if depth > 8 {
+		return null
+	}
+	match way {
+		Expr::Variable(name, _) => {
+			let root = words.resolve(name)
+			for arg in args {
+				if words.resolve(arg.name) == root {
+					if arg.keep
+						|| arg.mutable
+						|| !hb_plain_text(arg.ty, words)
+						|| rebinds(body, root, words) {
+						return null
+					}
+					return root.clone()
+				}
+			}
+			let value = hb_let_bound(body, root, words, true) ?? return hb_bound_root(
+				root,
+				body,
+				args,
+				false,
+				words,
+				depth,
+				true,
+			)
+			return hb_piece_root(value, body, args, words, depth + 1)
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			let called = words.resolve(method)
+			let cut = views_what_it_is_called_on(called)
+				|| hands_back_an_element(called) && !hb_a_parameter(receiver, args, words)
+			if !cut {
+				return null
+			}
+			return hb_piece_root(receiver, body, args, words, depth + 1)
+		},
+		Expr::Index { base, .. } => {
+			if hb_a_parameter(base, args, words) {
+				return null
+			}
+			return hb_piece_root(base, body, args, words, depth + 1)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			if !check_core_places_leaves(fallback) {
+				return null
+			}
+			return hb_piece_root(value, body, args, words, depth + 1)
+		},
+		else => {},
+	}
+	return null
+}
+
+/// Whether `expr` is the name of a parameter.
+fn hb_a_parameter(
+	expr: ref Expr,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return args.iter().any(fn(arg) { is_variable(expr, words.resolve(arg.name), words) })
 }
 
 /// Whether `stmt` itself, not one inside it, binds `name` by a `let` or a
@@ -15248,6 +15374,17 @@ fn hb_let_value(
 	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> ref Expr? {
+	return hb_let_bound(body, name, words, false)
+}
+
+/// `hb_let_value`; with `viewed` a `let` typed as a view, or as a list of
+/// views, counts too.
+fn hb_let_bound(
+	body: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	viewed: bool,
+) -> ref Expr? {
 	let mut found: ref Expr? = null
 	let mut lets = 0
 	for stmt in body.stmts {
@@ -15255,7 +15392,7 @@ fn hb_let_value(
 			Stmt::Let { names, mutable, ty, value, .. } => {
 				if names.len() == 1 && words.resolve(names[0]) == name {
 					lets += 1
-					if !mutable && ty == null {
+					if !mutable && hb_let_type_seen(ty, viewed) {
 						found = value
 					}
 					continue
@@ -15271,6 +15408,11 @@ fn hb_let_value(
 		return null
 	}
 	return found
+}
+
+fn hb_let_type_seen(ty: ref Type?, viewed: bool) -> bool {
+	let t = ty ?? return true
+	return viewed && (t.is_view || t.generics.iter().any(fn(one) { one.is_view }))
 }
 
 /// **The arguments a call of a function of the file hands to the parameters
@@ -15554,10 +15696,18 @@ pub fn hand_back_items(
 	return found
 }
 
+/// A result written `String` or `String?`.
+fn hb_text_result(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> bool {
+	let t = ty ?? return false
+	let mut held = t.clone()
+	held.is_nullable = false
+	return hb_plain_text(held, words)
+}
+
 /// **A private function that hands back a copy of one parameter, or of parts of
 /// it, and nothing else** (`NK1350`, #4980): its name, a method's with a dot
-/// before it, the parameter's position and name, and whether the result has to
-/// be written `ref` then, because the parameter is. Without the copies its
+/// before it, the parameter's position and name, and whether that is
+/// written `ref`, which has to go with the copies (ADR-views-v5 D4). Without the copies its
 /// result is a view of that argument (ADR-views-v5 D12); whether its callers
 /// only read is theirs to say.
 pub fn copied_hand_back(
@@ -15573,7 +15723,8 @@ pub fn copied_hand_back(
 			let own = if receiver != null { f".{named}" } else { named }
 			if generics.len() > 0 || ret_from.len() > 0 { return null }
 			if !hb_nullable_may_be_a_view(ret_type, words, plain)
-				&& !hb_result_may_be_a_view(ret_type, words, plain) {
+				&& !hb_result_may_be_a_view(ret_type, words, plain)
+				&& !hb_text_result(ret_type, words) {
 				return null
 			}
 			if copies_handed_back(body, words).is_empty() { return null }
@@ -15595,7 +15746,8 @@ pub fn copied_hand_back(
 				match inner {
 					Expr::Index { base, .. } => {
 						let root = hb_place_root(base, words) ?? return null
-						if !args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+						if !args.iter().any(fn(arg) { words.resolve(arg.name) == root })
+							&& hb_piece_root(base, body, lent, words, 0) == null {
 							return null
 						}
 					},
@@ -15606,7 +15758,9 @@ pub fn copied_hand_back(
 				if !roots.contains(words.resolve(arg.name)) { continue }
 				if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_mut { return null }
 				if arg.ty.is_view && hb_holds_code(ret_type ?? return null) { return null }
-				return (own, at as i64, words.resolve(arg.name).clone(), arg.ty.is_view)
+				// A text handed back is a view with no `ref` written (#1486).
+				let typed = arg.ty.is_view && !hb_text_result(ret_type, words)
+				return (own, at as i64, words.resolve(arg.name).clone(), typed)
 			}
 			null
 		},

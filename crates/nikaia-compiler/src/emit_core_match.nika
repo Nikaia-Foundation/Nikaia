@@ -79,16 +79,16 @@ fn emit_match_else_unreachable(world: ref EmitWorld, arms: ref Vec[MatchArm]) ->
 /// The path of a pattern that matches a variant whatever its values are:
 /// `Bad::Neg`, `Msg::Write(text)` with only bindings and `_` inside, and
 /// `Msg::Move { x, .. }` with only bindings.
-fn emit_match_whole_variant(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
+fn emit_match_whole_variant(pattern: MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 	return match pattern {
-		MatchPattern::Path(path) => path.clone(),
+		MatchPattern::Path(path) => path,
 		MatchPattern::Tuple { path, parts } => {
 			for part in parts {
 				if !emit_match_binds_whole(part) {
 					return null
 				}
 			}
-			path.clone()
+			path
 		},
 		MatchPattern::Named { path, fields, .. } => {
 			for field in fields {
@@ -96,7 +96,7 @@ fn emit_match_whole_variant(pattern: ref MatchPattern) -> Vec[winnow_grammar::Sy
 					return null
 				}
 			}
-			path.clone()
+			path
 		},
 		else => null,
 	}
@@ -2121,7 +2121,17 @@ impl EmitState {
 			// (ADR-views-v5 D36, #577).
 			if self.facts.tree_arms.contains_key(key)
 				&& self.emit_owned_subject(world, walk, value) {
-				self.emit_owned_arm(world, walk, out, host, value, arm, depth.wrapping_add(1), flow, scope)
+				self.emit_owned_arm(
+					world,
+					walk,
+					out,
+					host,
+					value,
+					arm,
+					depth.wrapping_add(1),
+					flow,
+					scope,
+				)
 				continue
 			}
 			// **An arm that takes a part out of a `mut` parameter works on the value

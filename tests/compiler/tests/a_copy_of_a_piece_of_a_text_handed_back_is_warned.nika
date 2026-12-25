@@ -1,0 +1,61 @@
+// `NK1350` at the copy of a piece of a text parameter: what `before`, `lines`,
+// `split` and `strip_prefix` give is a view of the text, so handing it back
+// is one too (#4980, ADR-views-v5 D8, D12). A type's own method of the same
+// name builds a text of its own: of that copy only the last use is said.
+
+struct Node {
+	name: String,
+}
+
+struct Cut {
+	text: String,
+}
+
+impl Cut {
+	fn before(ref self, at: i64) -> String {
+		return f"{self.text}{at}"
+	}
+}
+
+fn cut_before(p: String) -> String {
+	let at = p.find("4") ?? return p.clone()
+	return p.before(at.start).clone()
+}
+
+fn line_with(p: String) -> String {
+	for line in p.lines() {
+		if line.contains("4") {
+			return line.clone()
+		}
+	}
+	return p.clone()
+}
+
+fn first_part(p: String) -> String {
+	let parts: Vec[ref String] = p.split("4").collect()
+	return parts[0].clone()
+}
+
+fn past_the_prefix(p: String) -> String? {
+	let head = p.strip_prefix("n") ?? return null
+	return head.clone()
+}
+
+fn of_its_own(p: Cut) -> String {
+	let head = p.before(1)
+	return head.clone()
+}
+
+fn main() throws {
+	let node = Node { name: f"n{4}" }
+	let cut = cut_before(node.name)
+	println(f"{cut}")
+	let line = line_with(node.name)
+	println(f"{line}")
+	let part = first_part(node.name)
+	println(f"{part}")
+	let rest = past_the_prefix(node.name)
+	println(rest ?? "none")
+	let own = of_its_own(Cut { text: f"c" })
+	println(f"{own}")
+}

@@ -1,0 +1,16 @@
+warning[NK1350]: `named_in_a_list` hands back a copy of `t`, and every caller only reads it.
+   --> tests/a_copy_handed_back_out_of_a_nested_loop_is_warned.nika:22:17
+    |
+ 22 | 			return c.text.clone()
+    |                 ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `t`.
+warning[NK1350]: `nested` hands back a copy of `t`, and every caller only reads it.
+   --> tests/a_copy_handed_back_out_of_a_nested_loop_is_warned.nika:32:18
+    |
+ 32 | 				return c.text.clone()
+    |                  ^^^^^^^^
+    |
+    = note: A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).
+    = help: Delete `.clone()`; the result is then a view of `t`.

@@ -527,7 +527,7 @@ impl CheckState {
 			// (ADR-views-v5 D5, #2478): `n.raw` of `for n in ns` is a place
 			// of `ns`, as `ns[0].raw` is.
 			if held.kind == CheckKind::Loop && held.over != "" {
-				a_parameter = self.a_lent_list_parameter(held.over)
+				a_parameter = self.a_lent_walked_place(held.over)
 			}
 		}
 		let a_view = match found.ty {
@@ -535,6 +535,33 @@ impl CheckState {
 			else => false,
 		}
 		return a_parameter && a_view
+	}
+
+	/// **What a `for` walks, as a path, is lent by the caller** (ADR-views-v5
+	/// D5): a `ref` list parameter, and a list inside a `ref` parameter, a
+	/// borrowed `self` or an element of another such walk: `t.nodes` of
+	/// `t: ref Table`, and `row.cells` of `for row in t.rows`.
+	fn a_lent_walked_place(ref self, over: String) -> bool sync {
+		let parts: Vec[ref String] = over.split(".").collect()
+		if parts.len() < 2 {
+			return self.a_lent_list_parameter(over)
+		}
+		if parts[0] == "self" {
+			return self.borrowing_self
+		}
+		let found = self.binding(parts[0]) ?? return false
+		let held = found.without_mut ?? return false
+		let a_view = match found.ty {
+			Ty::Named { view, .. } => view,
+			else => false,
+		}
+		if !a_view {
+			return false
+		}
+		if held.kind == CheckKind::Loop && held.over != "" {
+			return self.a_lent_walked_place(held.over)
+		}
+		return held.kind == CheckKind::Parameter
 	}
 
 	/// A parameter written `ref` that holds a list: `ns` of `ns: ref Vec[N]`.

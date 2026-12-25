@@ -96,10 +96,10 @@ fn an_arm_is_owned_text(arm: ref CheckArm, text: ref Ty) -> bool {
 	}
 }
 
-fn the_type_inside(ty: ref Ty) -> Ty {
+fn the_type_inside(ty: Ty) -> Ty {
 	return match ty {
-		Ty::Nullable(inner) => inner.clone(),
-		else => ty.clone(),
+		Ty::Nullable(inner) => inner,
+		else => ty,
 	}
 }
 

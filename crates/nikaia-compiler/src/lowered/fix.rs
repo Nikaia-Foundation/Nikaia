@@ -90,9 +90,9 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
             let mut text = nikaia_std::block::Text::from(part.text.to_string());
             let mut broke = false;
             if part.line == -2 {
-                let placed = fix_after_arrow(source, start, part.span.end as i64);
+                let placed = fix_ref_of(source, &part.text, start, part.span.end as i64);
                 if placed.is_none() { unplaced = true; }
-                parts.push(FixEdit { start: nikaia_std::index::or(placed, || 0), end: nikaia_std::index::or(placed, || 0), text, code: nikaia_std::block::Text::from(shown.code.to_string()), group, broke: false, asked: nikaia_std::block::Text::from(part.text.to_string()) });
+                parts.push(FixEdit { start: nikaia_std::index::or(placed, || 0), end: nikaia_std::index::or(placed, || 0) + 4, text: String::from(""), code: nikaia_std::block::Text::from(shown.code.to_string()), group, broke: false, asked: String::from("") });
                 continue;
             }
             if part.line >= 0 && start <= size {
@@ -229,22 +229,23 @@ pub(crate) fn fix_line_of(source: &str, at: i64) -> i64 {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn fix_after_arrow(source: &str, a: i64, b: i64) -> Option<i64> {
-    let end = if b > source.as_bytes().len() as i64 { source.as_bytes().len() as i64 } else { b };
+pub(crate) fn fix_ref_of(source: &str, name: &str, a: i64, b: i64) -> Option<i64> {
+    let head = match fix_cut(source, a, b) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let written = format!("{}: ref ", name);
+    let pieces = head.split(&*written).collect::<Vec<_>>();
     let mut found: Option<i64> = None;
-    let mut remark = false;
     let mut at = a;
-    while at + 1 < end {
-        let here = *(&source.as_bytes()[nikaia_std::index::at(at)]);
-        let next = *unsafe { nikaia_std::proven::read(&source.as_bytes(), (nikaia_std::proven::add::<i64>(at, 1)) as usize) };
-        if here == 10 { remark = false; }
-        if here == 47 && next == 47 { remark = true; }
-        if !remark && here == 45 && next == 62 { found = Some(unsafe { nikaia_std::proven::add::<i64>(at, 2) }); }
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
-    let mut after = match found { Some(__nikaia_value) => __nikaia_value, None => return None };
-    while after < end && *(&source.as_bytes()[nikaia_std::index::at(after)]) == 32 { after = unsafe { nikaia_std::proven::add::<i64>(after, 1) }; }
-    Some(after)
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match pieces.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(pieces.len() as i64, 1) }); for __nikaia_item in __nikaia_cursor {
+        if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let piece = __nikaia_item; 
+        at += piece.as_bytes().len() as i64;
+        let before = nikaia_std::index::or(piece.chars().last(), || ' '.into());
+        if !before.is_alphanumeric() && before != '_' {
+            if found.is_some() { return None; }
+            found = Some(at + name.as_bytes().len() as i64 + 2);
+        }
+        at += written.as_bytes().len() as i64;
+    } } } }
+    found
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

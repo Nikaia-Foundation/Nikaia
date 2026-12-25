@@ -16,7 +16,7 @@ fn number_key(expr: ref Expr) -> i64 sync {
 /// The name of a held, unviewed type with no arguments.
 fn held_name(ty: ref Ty) -> String? sync {
 	return match ty {
-		Ty::Named { name, args, view } => if !view && args.len() == 0 { name.clone() } else {
+		Ty::Named { name, args, view } => if !view && args.len() == 0 { name } else {
 			null
 		},
 		else => null,
@@ -110,8 +110,8 @@ impl CheckState {
 			|| l == r
 			|| !an_offered_number(l)
 			|| !an_offered_number(r) {
-				return null
-			}
+			return null
+		}
 		let message = f"You're mixing {number_article(l)} `{l}` and {number_article(r)} `{r}` in one operation."
 		let mut note: String = "An integer and a floating-point number never mix on their own: the conversion can change the value."
 		if common_integer(l, r) == null && l != "f32" && l != "f64" && r != "f32" && r != "f64" {
@@ -220,8 +220,8 @@ impl CheckState {
 		if joined == x {
 			if !self.narrow_by_width(world, value, joined, span)
 				&& !self.widen_operands(world, value, joined, span) {
-					self.facts.wrapped.insert(number_key(value), FactWrap::Widen(joined.clone()))
-				}
+				self.facts.wrapped.insert(number_key(value), FactWrap::Widen(joined.clone()))
+			}
 			return
 		}
 		let shown = written_expression(world.words, target)
@@ -248,14 +248,14 @@ impl CheckState {
 					|| op == BinaryOp::Mul
 					|| op == BinaryOp::Div
 					|| op == BinaryOp::Rem {
-						let key = span.start as i64
-						if self.facts.arithmetic.contains_key(key) {
-							self.facts.arithmetic.insert(key, into.clone())
-						}
-						self.widen_operand(world, lhs, into, within)
-						self.widen_operand(world, rhs, into, within)
-						return true
+					let key = span.start as i64
+					if self.facts.arithmetic.contains_key(key) {
+						self.facts.arithmetic.insert(key, into.clone())
 					}
+					self.widen_operand(world, lhs, into, within)
+					self.widen_operand(world, rhs, into, within)
+					return true
+				}
 				return false
 			},
 			Expr::Unary { op, expr, .. } => {
@@ -279,8 +279,8 @@ impl CheckState {
 	) sync {
 		if self.narrow_by_width(world, side, into, span)
 			|| self.widen_operands(world, side, into, span) {
-				return
-			}
+			return
+		}
 		let literal_int = match side {
 			Expr::LitInt { .. } => true,
 			else => false,
@@ -330,8 +330,8 @@ impl CheckState {
 			}
 			if !self.narrow_by_width(world, item, widened, span)
 				&& !self.widen_operands(world, item, widened, span) {
-					self.facts.wrapped.insert(number_key(item), FactWrap::Widen(widened.clone()))
-				}
+				self.facts.wrapped.insert(number_key(item), FactWrap::Widen(widened.clone()))
+			}
 		}
 		return want.clone()
 	}
