@@ -179,6 +179,11 @@ pub struct ProverState {
 	/// (`prover_mut_params`), built when a body first needs it.
 	pub mut_params: collections::BTreeMap[String, Vec[bool]],
 	pub mut_params_built: bool,
+	/// Whether each method of the program's own `impl`s, by `T::m`, takes its
+	/// receiver without `mut` (`prover_lends_ready`), built when a body first
+	/// follows a path.
+	pub lends: collections::BTreeMap[String, bool],
+	pub lends_built: bool,
 	/// **Which parameters of each code parameter of the body walked now
 	/// are `mut`** (`fn(mut S)`, #1134), by its name: a call of
 	/// `hasher(self.mask)` changes what it is handed whole only there
@@ -302,6 +307,8 @@ impl ProverState {
 			mut_judge_at: -1,
 			mut_params: collections::BTreeMap(),
 			mut_params_built: false,
+			lends: collections::BTreeMap(),
+			lends_built: false,
 			code_params: collections::BTreeMap(),
 			std_properties: collections::BTreeSet(),
 			std_ensured: collections::BTreeMap(),
