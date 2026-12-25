@@ -1501,11 +1501,12 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **A number read through brackets past a jump is the number, wherever
 	// the `??` stands** (#456): each arm of the `match` it lowers to hands back
 	// the number and not a view of it, as under a `let`, also as an index or
-	// an argument.
+	// an argument. **So is one read off a name a `let` bound to a map's read**
+	// (`let kind = m[k]`, then `kind ?? continue`), which holds a view of it.
 	if nullable
 		&& leaves
 		&& check_core_ops_a_word(inner)
-		&& (check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
+		&& (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
 			state.facts.copied_jump_reads.insert(id_of(expr) as i64)
 		}
 	// **A list element past a jump, bound by a `let`, is a view of it** (#819,
@@ -1957,7 +1958,14 @@ fn check_core_ops_coalesce[H: CheckHost](
 		// **A map's read as that fallback is kept beside a `T?` of its own**
 		// (ADR-collections-v4 D26, #995): copied out where `T` copies, else refused
 		// with the `?.clone()` to write (ADR-text-representation-v2 D7).
+		let refused = state.findings.len()
 		state.a_map_read_kept(world, other, left, fallback, span)
+		// **And so is the read on its left** (#4586): beside a `T?` of its own
+		// the answer is one. `null` keeps nothing, so there the read stays the
+		// view it is until its slot asks (`a_map_read_kept`).
+		if state.findings.len() == refused && !check_core_ops_inside(other).is_unknown() {
+			state.a_map_read_kept(world, left, other, value, span)
+		}
 		// **Beside `null` it is the left side's type** (#1340): a `ref T?`
 		// stays a view, so a `??` over the name lent as an argument
 		// borrows nothing more.
