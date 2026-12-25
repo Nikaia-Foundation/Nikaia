@@ -4,8 +4,7 @@
 // wherever its grammar is declared: in a package, by the package's name or the
 // one `use … as` gives it, or in another file of the program; bound, as a
 // statement, under a `catch`, walked by a `for`, without an argument and with
-// types in brackets. A rule the grammar does not have is said to be missing,
-// and an entry is still entered.
+// types in brackets. An entry is still entered.
 use std::env
 use std::fs
 use std::process
@@ -46,8 +45,6 @@ fn main() throws {
 	said(tmp, "use lib", "for x in lib::Part::D(\"2\") { println(f\"{x}\") }")
 	said(tmp, "use lib", "let x = lib::Part::D(); println(f\"{x}\")")
 	said(tmp, "use lib", "println(f\"{lib::Part::D[i64](\"2\")}\")")
-	said(tmp, "use lib", "println(f\"{lib::Part::zz(\"2\")}\")")
 	said(tmp, "use lib", "println(f\"{Here::D(\"2\")}\")")
-	said(tmp, "use lib", "println(f\"{Here::zz(\"2\")}\")")
 	said(tmp, "use lib", "println(f\"{lib::Part::n(\"2\") + Here::n(\"2\")}\")")
 }

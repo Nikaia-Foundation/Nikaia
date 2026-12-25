@@ -158,8 +158,9 @@ pub struct CheckFacts {
 	pub member_names: collections::BTreeMap[String, Vec[String?]],
 	pub dsl_values: collections::BTreeMap[i64, (String, String)],
 	/// **Why a `dsl` block over a known grammar runs none of its rules**
-	/// (ADR-database-v2 D21), by the block's node: what the lowering refuses it
-	/// with, in the words a call of the same rule is refused with.
+	/// (ADR-database-v2 D21), by the block's node, and why a call enters no
+	/// rule of a grammar (ADR-grammar-syntax-v1 D6), by the called path's: what
+	/// the lowering refuses it with, in the same words for both.
 	pub dsl_refused: collections::BTreeMap[i64, String],
 	pub with_types: collections::BTreeMap[i64, String],
 	/// **The type each `throw` raises**, by the thrown expression's node (Part

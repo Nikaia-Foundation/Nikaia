@@ -1933,6 +1933,16 @@ fn check_core_call_named_call[H: CheckHost](
 		let entered_path: String = entered ?? ""
 		return check_core_grammar_call(state, world, host, entered_path, args, config, span)
 	}
+	// **A grammar's rule that is no entry is entered by no call** (D6).
+	if check_core_call_no_entry(state, world, func, name) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		for option in config {
+			check_core_expr(state, world, host, option.value, span)
+		}
+		return Ty::Unknown
+	}
 	// **A call to a function that walks a type's fields is an
 	// instantiation** (ADR-304 D2).
 	if !filled {
@@ -2446,6 +2456,36 @@ fn check_core_call_private_filled(
 	return true
 }
 
+/// **A call of a grammar's rule that is no entry** (ADR-grammar-syntax-v1 D6,
+/// #5125): `Here::D(…)` of a grammar of this package, whichever file declares
+/// it, and `lib::Part::D(…)` of another package's. It is recorded under the
+/// called path's node, and the lowering refuses it there. An entry is left to
+/// what else is said of it: one a package keeps private, or one that takes types.
+fn check_core_call_no_entry(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	called: ref Expr,
+	name: String,
+) -> bool sync {
+	match called {
+		Expr::Path(_, _) => {},
+		else => return false,
+	}
+	if resolve_call(world, name) != null {
+		return false
+	}
+	let parts: Vec[ref String] = name.split("::").collect()
+	let said: String? = match parts.len() {
+		2 => a_grammar_not_entered(world, world.here.package?.clone() ?? "", parts[0], parts[1]),
+		3 => a_grammar_not_entered(world, parts[0], parts[1], parts[2]),
+		else => null,
+	}
+	state.facts.dsl_refused.insert(node_key(called), said ?? return false)
+	// Whether it can fail is not asked, so a `catch` on it is not `NK1134`.
+	check_core_expr_unanswered(state)
+	return true
+}
+
 fn check_core_call_filled[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2472,6 +2512,14 @@ fn check_core_call_filled[H: CheckHost](
 		return null
 	}
 	let looked: CheckResolved? = resolve_call(world, name)
+	// **A grammar's rule that is no entry takes no types either**: read as an
+	// index, the brackets' type was said to be undeclared (`NK1117`, #5125).
+	if check_core_call_no_entry(state, world, base, name) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		return Ty::Unknown
+	}
 	// **An entry that takes types is in no ledger**: it is written once per
 	// type, so a private grammar's is asked of the grammar itself.
 	if looked == null

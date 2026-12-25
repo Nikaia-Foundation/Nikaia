@@ -1082,6 +1082,11 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         let entered_path: String = nikaia_std::index::or(entered, || "".into());
         return check_core_grammar_call(state, world, host, &entered_path, args, config, span);
     }
+    if check_core_call_no_entry(state, world, func, name) {
+        for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
+        for option in config.iter() { check_core_expr(state, world, host, &option.value, span); }
+        return Ty::Unknown;
+    }
     if !filled { check_core_an_instantiation(state, world, host, name, id_of(func) as i64, args, span); }
     if !config.is_empty() && args.is_empty() && state.a_type_with_a_literal(world, name) && !check_core_a_constructor_with_options(world, name) {
         state.a_literal_written_like_a_call(world, name, config, span);
@@ -1371,6 +1376,28 @@ pub(crate) fn check_core_call_private_filled(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_no_entry(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, called: &Expr, name: &str) -> bool {
+    match called {
+        Expr::Path(_, _) => { },
+        _ => { return false; },
+    }
+    if resolve_call(world, name).is_some() { return false; }
+    let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
+    let said: Option<String> = match parts.len() as i64 {
+        2 => a_grammar_not_entered(world, &nikaia_std::index::or(match world.here.package.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()), *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *(&parts[1])),
+        3 => a_grammar_not_entered(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *(&parts[1]), *(&parts[2])),
+        _ => None,
+    };
+    state.facts.dsl_refused.insert(node_key(called), match said { Some(__nikaia_value) => __nikaia_value, None => return false });
+    check_core_expr_unanswered(state);
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, base: &Expr, index: &Expr, args: &[Expr], config: &[ConfigArg], span: &Span) -> Option<Ty> {
     let pathed = matches!(base, Expr::Path(_, _));
@@ -1381,6 +1408,10 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     };
     if !pathed && state.lookup(&name).is_some() { return None; }
     let looked: Option<CheckResolved<'_>> = resolve_call(world, &name);
+    if check_core_call_no_entry(state, world, base, &name) {
+        for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
+        return Some(Ty::Unknown);
+    }
     if looked.is_none() && pathed && check_access_in_a_private_grammar(world, &name) && check_core_call_private_filled(state, world, &name, &FnContract::empty(), span) {
         for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
         return Some(Ty::Unknown);

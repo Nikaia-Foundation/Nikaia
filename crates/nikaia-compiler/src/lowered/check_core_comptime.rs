@@ -557,7 +557,6 @@ pub(crate) fn check_core_dsl_grammar<'k>(world: &CheckWorld<'_, '_, '_, '_, '_, 
     None
 }
 
-#[inline(always)]
 pub(crate) fn check_core_dsl_grammar_in<'r>(view: &ParsedView<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, package: &str, named: &str) -> Option<&'r GrammarDef> {
     let from: String = nikaia_std::index::or(match view.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -594,6 +593,26 @@ pub(crate) fn check_core_dsl_rules<'r>(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 pub(crate) fn a_rule_that_is_no_entry(owner: &str, rule: &str) -> String { format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, owner, rule) }
 
 pub(crate) fn a_grammar_without_the_entry(owner: &str, rule: &str) -> String { format!("Grammar `{}` has no entry called `{}`.", owner, rule) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_grammar_not_entered(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, package: &str, owner: &str, rule: &str) -> Option<String> {
+    let here = check_core_dsl_grammar_in(&world.here, package, owner);
+    if here.is_some() { return a_rule_not_entered(&world.here, match here { Some(__nikaia_value) => __nikaia_value, None => return None }, owner, rule); }
+    for view in world.beside.iter() {
+        let theirs = match check_core_dsl_grammar_in(view, package, owner) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return a_rule_not_entered(view, theirs, owner, rule);
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn a_rule_not_entered(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, def: &GrammarDef, owner: &str, rule: &str) -> Option<String> {
+    for one in def.rules.iter() { if view.text(one.name) == rule { return if one.is_entry { None } else { Some(a_rule_that_is_no_entry(owner, rule)) }; } }
+    None
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

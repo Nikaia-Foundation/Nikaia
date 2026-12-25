@@ -970,6 +970,41 @@ fn a_grammar_without_the_entry(owner: String, rule: String) -> String {
 	return f"Grammar `{owner}` has no entry called `{rule}`."
 }
 
+/// What a call of `rule` of the grammar `owner` of `package` is refused with
+/// where that rule is no entry; `null` where it is one, or nothing here holds
+/// it. A rule not found is not said to be missing: one that takes types is
+/// taken out of its grammar before the check (`grammar_types_def`).
+fn a_grammar_not_entered(
+	world: ref CheckWorld,
+	package: String,
+	owner: String,
+	rule: String,
+) -> String? sync {
+	let here = check_core_dsl_grammar_in(world.here, package, owner)
+	if here != null {
+		return a_rule_not_entered(world.here, here ?? return null, owner, rule)
+	}
+	for view in world.beside {
+		let theirs = check_core_dsl_grammar_in(view, package, owner) ?? continue
+		return a_rule_not_entered(view, theirs, owner, rule)
+	}
+	return null
+}
+
+fn a_rule_not_entered(
+	view: ref ParsedView,
+	def: ref GrammarDef,
+	owner: String,
+	rule: String,
+) -> String? sync {
+	for one in def.rules {
+		if view.text(one.name) == rule {
+			return if one.is_entry { null } else { a_rule_that_is_no_entry(owner, rule) }
+		}
+	}
+	return null
+}
+
 /// **`dsl G { … } eod` over a grammar of this program or of a package**
 /// (#518): the entry it names, the only one or the `main` one, run on the
 /// block's text while the program is built, as `comptime … = G::entry("…")`
