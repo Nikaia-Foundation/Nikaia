@@ -1356,6 +1356,17 @@ mod check_texts_lowered {
 pub use check_texts_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_tree_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_tree.rs");
+}
+#[allow(unused_imports)]
+pub use check_tree_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_types_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3535,7 +3546,7 @@ pub mod check_extern {
 }
 pub mod check_facts {
     #[allow(unused_imports)]
-    pub use super::{FactWrap, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, CheckFacts, CheckRace, PointerOperation, check_claims_report};
+    pub use super::{FactWrap, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
 }
 pub mod check_fallible {
     #[allow(unused_imports)]
@@ -3639,6 +3650,10 @@ pub mod check_takes {
 }
 pub mod check_task_pauses {}
 pub mod check_texts {}
+pub mod check_tree {
+    #[allow(unused_imports)]
+    pub use super::{check_tree_file, check_tree_document};
+}
 pub mod check_types {
     #[allow(unused_imports)]
     pub use super::{type_last_segment, moves_away};
@@ -4198,7 +4213,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4284,6 +4299,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(check_tree_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4346,4 +4362,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e74e4500d1a2935959cef5cc255dc35a60ac6b57b6fd4276bc4aa623d4ac6753";
+pub const LOWERED_DIGEST: &str = "62f64d0c7df73964d97a6d0ab49b9bc0d1bc56f2803451f82a31a02ac085a755";
