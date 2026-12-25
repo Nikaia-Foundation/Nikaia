@@ -305,7 +305,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         let through = state.seen_through(world, &found);
         if through.is_some() {
             let seen = match through { Some(__nikaia_value) => __nikaia_value, None => return found };
-            lends = !seen.is_open() && state.a_view_that_copies(world, &seen) && unviewed_type(&seen).fits(unsafe { nikaia_std::proven::read(&expected, (at) as usize) });
+            lends = !seen.is_open() && state.a_view_that_copies(world, &seen) && check_steps_fits(state, &unviewed_type(&seen), unsafe { nikaia_std::proven::read(&expected, (at) as usize) });
         }
     }
     if !lends && state.changing_self && check_core_args_changes(callee, at) { lends = true; }
@@ -428,7 +428,7 @@ pub(crate) fn check_core_argument_to_code_fits<H: CheckHost>(state: &mut CheckSt
             return;
         }
     }
-    if found.is_open() || found.fits(want) || unviewed_type(&found).fits(&unviewed_type(want)) { return; }
+    if found.is_open() || check_steps_fits(state, &found, want) || check_steps_fits(state, &unviewed_type(&found), &unviewed_type(want)) { return; }
     let both_code = match found {
         Ty::Fn { .. } => matches!(want, Ty::Fn { .. }),
         _ => false,
@@ -505,7 +505,7 @@ pub(crate) fn check_core_fold_form(state: &mut CheckState, world: &CheckWorld<'_
     let at = check_span_at(world, part, span);
     let wanted = acc.text();
     if back != Ty::Tuple(vec![]) {
-        if back.fits(acc) { return; }
+        if check_steps_fits(state, &back, acc) { return; }
         let written = back.text();
         let mut have = nikaia_std::block::Text::from(nikaia_std::index::or(written.strip_prefix("ref "), || "").to_string());
         if have == "" { have = written; }
@@ -831,7 +831,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     let mut open_integers = false;
     let mut k: i64 = 0;
     for item in items.iter() {
-        let first = match founds.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        let first = match founds.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let found: Ty = if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         let shape = element_kind(item, &found);
@@ -864,7 +864,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 continue;
             }
         }
-        if !found.fits(&agreed) && !said {
+        if !check_steps_fits(state, &found, &agreed) && !said {
             said = true;
             let first = agreed.clone();
             let kind: String = nikaia_std::block::Text::from(nikaia_std::index::or(element_kind(item, &first), || "a value".into()).to_string());
@@ -1074,7 +1074,7 @@ pub(crate) fn check_core_fold_option(state: &mut CheckState, world: &CheckWorld<
     }
     if found.is_open() { return; }
     let expected = Ty::Named { name: nikaia_std::block::Text::from(wanted.to_string()), args: vec![], view: false };
-    if found.fits(&expected) { return; }
+    if check_steps_fits(state, found, &expected) { return; }
     let written_ty = found.text();
     let mut have = nikaia_std::block::Text::from(nikaia_std::index::or(written_ty.strip_prefix("ref "), || "").to_string());
     if have == "" { have = written_ty; }

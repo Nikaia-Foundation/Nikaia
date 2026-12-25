@@ -1,0 +1,62 @@
+//! **What `or_insert` hands back is a value where it copies** (#1207): the
+//! map is free again at once. A `let mut` over it stays a view of the entry.
+
+use std::collections
+
+struct Terms {
+	ids: collections::HashMap[(u32, u32, u32), u32],
+	next: u32,
+}
+
+impl Terms {
+	fn id(ref mut self, key: (u32, u32, u32)) -> u32 {
+		let id = self.ids.entry(key).or_insert(self.next)
+		if id == self.next {
+			self.next += 1
+		}
+		return id
+	}
+
+	fn fixed(ref mut self, key: (u32, u32, u32)) -> u32 {
+		return self.ids.entry(key).or_insert(9)
+	}
+}
+
+fn main() throws {
+	let mut t: collections::HashMap[i64, i64] = collections::HashMap()
+	let id = t.entry(7).or_insert(3)
+	let n = t.len()
+	println(f"{id} {n}")
+
+	// Built by a lambda, by default, with its type written, and assigned.
+	let made = t.entry(8).or_insert_with fn { 4 }
+	t.insert(made, made + 1)
+	let zero = t.entry(9).or_default()
+	let mut last: i64 = 0
+	last = t.entry(7).or_insert(0)
+	let typed: i64 = t.entry(4).or_insert(0)
+	t.remove(4)
+	println(f"{made} {zero} {last} {typed} {t.len()}")
+
+	// Read where it stands.
+	let sum = t.entry(7).or_insert(0) + t.len()
+	let mut list: Vec[i64] = []
+	list.push(t.entry(8).or_insert(0))
+	if t.entry(8).or_insert(0) == 4 {
+		println(f"{sum} {list[0]} {t.entry(1).or_insert(6).max(5)}")
+	}
+
+	// Dropped, and changed in place.
+	t.entry(20).or_insert(1)
+	let mut count = t.entry(20).or_insert(0)
+	count += 1
+	println(f"{t[20] ?? 0}")
+
+	let mut terms = Terms { ids: collections::HashMap(), next: 0 }
+	println(f"{terms.id((1, 2, 3))} {terms.id((1, 2, 4))} {terms.id((1, 2, 3))} {terms.fixed((0, 0, 0))}")
+
+	// Text is lent, as before.
+	let mut names: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let name = names.entry(1).or_insert("a")
+	println(f"{name}")
+}

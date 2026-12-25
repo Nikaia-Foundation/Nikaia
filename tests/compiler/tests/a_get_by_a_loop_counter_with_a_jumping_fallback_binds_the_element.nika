@@ -1,0 +1,50 @@
+// #4204: `v.get(i) ?? continue` inside `for i in 0..<3`, whose `i` Rust has not
+// settled as one integer type yet: the element is known on the next line, over a
+// list of optionals (one `T?`, ADR-collections-v4 D23) and over a plain list.
+
+struct Point { x: i64 }
+
+fn show(p: String?) -> String {
+	return p?.clone() ?? "none"
+}
+
+fn width(s: String) -> i64 {
+	return s.bytes.len()
+}
+
+fn main() throws {
+	let packages: Vec[String?] = ["a", null, f"c{1}"]
+	for i in 0..<4 {
+		let one = packages.get(i) ?? continue
+		println(f"{i} {one} {show(one)} {width(one)}")
+	}
+	for i in 0..<4 {
+		let one = packages.get(i) ?? "none"
+		println(f"{i} {one}")
+	}
+	let words: Vec[String] = ["x", f"y{2}"]
+	for i in 0..<4 {
+		let word = words.get(i) ?? break
+		println(f"{i} {show(word)} {word.bytes.len()}")
+	}
+	let points: Vec[Point] = [Point { x: 5 }]
+	for i in 0..<2 {
+		let point = points.get(i) ?? continue
+		println(point.x)
+	}
+	let holes: Vec[Point?] = [null, Point { x: 6 }]
+	for i in 0..<3 {
+		let point = holes.get(i) ?? continue
+		println(point.x)
+	}
+	let numbers: Vec[i64?] = [1, null, 4]
+	for i in 0..<4 {
+		let number = numbers.get(i) ?? continue
+		println(number + 1)
+	}
+	let maybe: Vec[String]? = ["m"]
+	for i in 0..<2 {
+		let word = maybe?.get(i) ?? continue
+		println(word.bytes.len())
+	}
+}

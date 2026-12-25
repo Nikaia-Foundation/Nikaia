@@ -1,0 +1,49 @@
+// A by-value parameter changed without `mut` is `NK1138` in the function, and
+// the caller, whose value `mut` would lend, draws no `NK2105` beside it
+// (#1215): on the parameter, on a field of it, on a field of a field,
+// and on a text.
+struct Room { names: Vec[String], seats: int }
+
+struct House { room: Room }
+
+impl Room {
+	fn seat(mut self, name: String) {
+		self.names.push(name.clone())
+	}
+}
+
+fn add_guest(names: Vec[String]) {
+	names.push("bob")
+}
+
+fn add_to(room: Room) {
+	room.names.push("bob")
+}
+
+fn seat_in(room: Room) {
+	room.seat("bob")
+}
+
+fn add_below(house: House) {
+	house.room.names.push("bob")
+}
+
+fn lengthen(text: String) {
+	text.push_str("er")
+}
+
+fn main() throws {
+	let names = ["ann"]
+	add_guest(names)
+	println(names.len())
+	let room = Room { names: ["ann"], seats: 2 }
+	add_to(room)
+	seat_in(room)
+	println(room.seats)
+	let house = House { room: room }
+	add_below(house)
+	println(house.room.seats)
+	let text = "short".to_uppercase()
+	lengthen(text)
+	println(text)
+}

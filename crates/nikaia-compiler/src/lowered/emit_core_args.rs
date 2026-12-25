@@ -702,6 +702,13 @@ impl EmitState {
             let a_map_read = self.emit_arg_a_map_read(arg) || self.facts.flat_reads.contains(&node) || self.facts.map_gets.contains(&node);
             if a_map_read { if how == ".as_deref()" { how = String::from(".map(std::ops::Deref::deref)"); } else { how = String::from(""); } }
         }
+        if self.emit_arg_a_held_read(arg) {
+            let opening = self.emit_arg_opening(world, callee, method_callee, i);
+            if opening != "" {
+                has_how = true;
+                how = if opening == ".as_deref()" { String::from(".map(std::ops::Deref::deref)") } else { String::from("") };
+            }
+        }
         if has_how && self.emit_stmt_a_kept_name(world, &walk, arg) {
             has_how = false;
             how = String::from("");
@@ -794,9 +801,22 @@ impl EmitState {
         if reused >= 0 { out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused)); } else if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
         Ok(())
     }
+    pub(crate) fn emit_arg_a_held_read(&self, arg: &Expr) -> bool {
+        let used = match arg {
+            Expr::Variable(_, _) => match self.facts.declared.get(&node_key(arg)) { Some(__nikaia_value) => __nikaia_value, None => return false },
+            _ => return false,
+        };
+        let id = match used {
+            CheckDeclared::Binding(id) => id,
+            _ => return false,
+        };
+        let read = match self.facts.held_reads.get(&id) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+        !self.facts.copied_reads.contains(&read) && !self.facts.copied_walks.contains(&read)
+    }
     pub(crate) fn emit_arg_a_map_read(&self, arg: &Expr) -> bool {
         match arg {
-            Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); self.map_key(index, false).is_some() },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.facts.map_indices.contains(&node_key(base)) },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::list::contains(&vec!["Vec::first", "Vec::last", "collections::BTreeSet::first", "collections::BTreeSet::last"], &nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))), || "")) },
             _ => false,
         }
     }
