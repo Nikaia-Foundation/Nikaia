@@ -1002,6 +1002,10 @@ impl EmitState {
                     out.push("#[allow(dead_code)]\n");
                     out.push(&pad);
                 }
+                if walk.value_copy.is_none() && emit_has_value_copies(&self.facts, &key) {
+                    out.push("#[allow(dead_code)]\n");
+                    out.push(&pad);
+                }
                 if owned_version {
                     out.push("#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]\n");
                     out.push(&pad);
