@@ -167,6 +167,16 @@ quotes a figure.
   runner's own high-water mark (ADR-368 D3): the header names that floor, and
   a value at the floor reads "at most the floor", not the solver's size.
   Memory under `--instructions` is valgrind's and is not quoted.
+* **A change to the solver keeps the milestones** (#4997).
+  `nikaia run scripts/solver.nika -- milestones [DIR]` runs the files of
+  `tests/solver/milestones.txt` in the set `fetch-sat` wrote (default
+  `target/satcomp`), each under the budget of conflicts its line states, and
+  names every file lost; any lost file makes it exit 1. `--open` also runs the
+  files that only kissat or CaDiCaL solves and names each one reached. It runs
+  by command, not in the test suite.
+* **A tuned value is judged on families it never saw** (#4997). `search` and
+  `tune` put all files of a family on one side; `split` prints the two sides
+  and `--swap` exchanges them, so that both runs together judge every file.
 * **A wall-clock limit is judged by counts, and with a margin** (#2445).
   On the shared 4-core machine one file's wall time moves by about 0.7 s run
   to run (#2401: `40_40_11_5_unsat` took 9.7-10.7 s against the 10 s limit).

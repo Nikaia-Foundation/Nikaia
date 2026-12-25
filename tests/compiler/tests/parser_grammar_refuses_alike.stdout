@@ -1,0 +1,17 @@
+tests/compiler/tests: 0 that differ
+tests/errors: 0 that differ
+case1: 0 files with the same tree, 1 refused by both, 0 that differ
+case2: 0 files with the same tree, 1 refused by both, 0 that differ
+case3: 0 files with the same tree, 1 refused by both, 0 that differ
+case4: 0 files with the same tree, 1 refused by both, 0 that differ
+case5: 0 files with the same tree, 1 refused by both, 0 that differ
+case6: 0 files with the same tree, 1 refused by both, 0 that differ
+case7: 0 files with the same tree, 1 refused by both, 0 that differ
+case8: 0 files with the same tree, 1 refused by both, 0 that differ
+case9: 0 files with the same tree, 1 refused by both, 0 that differ
+case10: 0 files with the same tree, 1 refused by both, 0 that differ
+case11: 0 files with the same tree, 1 refused by both, 0 that differ
+case12: 0 files with the same tree, 1 refused by both, 0 that differ
+case13: 0 files with the same tree, 1 refused by both, 0 that differ
+case14: 1 files with the same tree, 0 refused by both, 0 that differ
+case15: 1 files with the same tree, 0 refused by both, 0 that differ

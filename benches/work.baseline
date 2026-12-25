@@ -60,7 +60,7 @@ file packages/logic/src/sv_pre.nika 1829 4159 sv_pre 582
 file packages/logic/src/sv_proof.nika 2957 5079 SvAssumes.gather 167
 file packages/logic/src/sv_rod_line.nika 146 2 sv_new_line 20
 file packages/logic/src/sv_row.nika 560 4599 sv_row_of 20
-file packages/logic/src/sv_sat.nika 12448 41125 SvSat.analyze 277
+file packages/logic/src/sv_sat.nika 13789 51699 SvSat.analyze 183
 file packages/logic/src/sv_simplex.nika 22117 57515 SvSimplex.big_enter 708
 file packages/logic/src/sv_smt.nika 3477 7449 sv_smt_search_live 496
 file packages/logic/src/sv_smtlib.nika 6044 2807 SvSmtReader.operation 203

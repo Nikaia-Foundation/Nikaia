@@ -9,6 +9,8 @@
 // reading of its generated parser's error (`failure_of`) and the turn of a
 // finding into its own refusal.
 
+use std::winnow_grammar
+
 /// A refusal as it travels: the finding for whoever has the path to render
 /// it at, and a line for whoever does not.
 pub struct ParseFindingsRefusal {
@@ -93,6 +95,67 @@ pub fn parse_findings_failure(
 	let unclosed = unclosed_block_comment(error, source)
 		?? return parse_findings_parse_error(error, source, stops_at)
 	return parse_findings_reading(unclosed, source)
+}
+
+/// **What the Nikaia grammar's failed parse of a whole file is refused with**
+/// (`parser_grammar.nika`): a refusal with a code of its own, or
+/// `parse_findings_failure` of what the parse reported.
+pub fn parse_findings_of(error: ref ParseError, source: String) -> Finding {
+	let coded = parse_findings_coded(error.reason() ?? "", error.offset())
+		?? return parse_findings_failure(
+			parse_findings_reported(error, source),
+			source,
+			parse_findings_stops_at,
+		)
+	return coded
+}
+
+/// The finding of a `fail` of `parser_grammar.nika` that says a code: at
+/// the byte it stands at.
+fn parse_findings_coded(reason: String, at: i64) -> Finding? {
+	return match reason {
+		"NK1307: `mut` before one name" => parse_findings_mut_name_in_a_tuple(at),
+		"NK2112: `limit:` on one task" => parse_findings_one_task_limit(at),
+		"NK2115: `async` before `fn`" => parse_findings_misplaced_async(at, "fn"),
+		"NK2115: `async` before `let`" => parse_findings_misplaced_async(at, "let"),
+		"NK2115: `async` before `for`" => parse_findings_misplaced_async(at, "for"),
+		"NK2115: `async` before `while`" => parse_findings_misplaced_async(at, "while"),
+		else => null,
+	}
+}
+
+/// What a parse with the Nikaia grammar reported, as `parse_errors.nika` reads
+/// it.
+fn parse_findings_reported(error: ref ParseError, source: String) -> Failure {
+	let found = error.found()
+	let reason = error.reason()
+	return Failure {
+		offset: parse_findings_char_of(source, error.offset()),
+		expected: error.expected().iter().map(fn(e) { parse_findings_said(e) }).collect(),
+		also: error.also().iter().map(fn(e) { parse_findings_said(e) }).collect(),
+		has_found: found != null,
+		found: found ?? "",
+		has_message: reason != null,
+		message: reason ?? "",
+	}
+}
+
+/// A literal in backticks, a name bare.
+fn parse_findings_said(what: ref Expected) -> String {
+	return match what {
+		Expected::Literal(text) => f"`{text}`",
+		Expected::Rule(name) => name.clone(),
+	}
+}
+
+/// The character the Nikaia grammar's parse of `source` stops at, or -1 where
+/// it goes through.
+fn parse_findings_stops_at(source: String) -> i64 sync {
+	let words = winnow_grammar::InternerContext()
+	ParserGrammar::program(Bytes(source.bytes().collect()); words: words) catch {
+		return parse_findings_char_of(source, error.offset())
+	}
+	return -1
 }
 
 /// **`mut` in front of one name of a lambda's tuple parameter is not supported yet**
