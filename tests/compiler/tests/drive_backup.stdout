@@ -7,6 +7,16 @@ BACKUP HEAD and docs/briefs/x pushed to drive-backup/x
 base
 1
 2
+== a lane file deleted here since the last backup stays deleted (#5235)
+RESUME HEAD from drive-backup/x: 0 commits, 0 lane files
+ESCALATE
+qa
+unpushed.txt
+== without a backup of its own it comes back, ESCALATE stays gone
+RESUME HEAD from drive-backup/x: 0 commits, 1 lane files
+issue-1.md
+qa
+unpushed.txt
 == resume on a fresh clone
 RESUME HEAD from drive-backup/x: 2 commits, 3 lane files
 more

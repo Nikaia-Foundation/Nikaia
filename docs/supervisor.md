@@ -865,7 +865,8 @@ once for a package, and a green run there lands.
 * **Beside a builder.** It starts only with 8 GB of memory and 8 GB of disk free
   (20 GB the first time) and while `develop` is not red, takes half the cores at
   a low priority, and is stopped below 1 GB of memory or 3 GB of disk. A check
-  stopped so runs again; twice in a row escalates.
+  stopped so runs again alone, and the next issue waits for it (`CHECK runs
+  alone`); twice in a row escalates.
 * **Red comes before new issues.** The driver starts QA on `DIR/check.log`
   before it takes the next issue, and the check runs again. After two QA rounds
   it escalates, and again at each start until the lane's HEAD has moved. A

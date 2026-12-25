@@ -58,6 +58,15 @@ fn main() throws {
     println(drive(nikaia, repo, work, ours, ["--backup", lane.clone()]))
     println(sh(work, "git log --format=%s origin/develop -1 2>/dev/null || git ls-remote -q origin develop | wc -l; git ls-remote -q origin drive-backup/x | wc -l; git log --format='%p' -1 refs/backup/drive-backup/x | wc -w; git status --porcelain"))
 
+    println("== a lane file deleted here since the last backup stays deleted (#5235)")
+    sh(work, f"rm {lane}/issue-1.md")
+    println(drive(nikaia, repo, work, ours, ["--resume", lane.clone(), "true", "true", "true"]))
+    println(sh(work, f"ls {lane}"))
+    println("== without a backup of its own it comes back, ESCALATE stays gone")
+    sh(work, f"rm target/drive-backup.last {lane}/ESCALATE")
+    println(drive(nikaia, repo, work, ours, ["--resume", lane.clone(), "true", "true", "true"]))
+    println(sh(work, f"ls {lane}"))
+
     println("== resume on a fresh clone")
     sh(base, "git clone -q -b develop origin.git vm2")
     let vm2 = f"{base}/vm2"
