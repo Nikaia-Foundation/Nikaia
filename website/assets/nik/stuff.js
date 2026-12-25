@@ -16,10 +16,11 @@ vec3 plates(vec2 p,float n){vec2 q=p*n,i=floor(q),f=fract(q),near,way;float best
   float crack=9.;for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){vec2 g=near+vec2(x,y),r=g+toss(i+g,n)-f;if(dot(way-r,way-r)>1e-5)crack=min(crack,dot(.5*(way+r),normalize(r-way)));}
   return vec3(crack,own,sqrt(best));}
 // Where pieces have broken off, each leaves a shallow, tilted scoop, and sharp
-// ridges stand between them.
+// ridges stand between them. A tilted scoop reaches far: with fewer neighbours
+// the edges of the cells would show as squares.
 float chips(vec2 p,float n){vec2 q=p*n,i=floor(q),f=fract(q);float low=9.;
-  for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){vec2 g=vec2(x,y),r=g+toss(i+g,n)-f,t=toss(i+g+11.,n)-.5;low=min(low,dot(r,r)*.16+dot(r,t)*1.25+toss(i+g+5.,n).x*.55);}
-  return low+.35;}`;
+  for(int y=-3;y<4;y++)for(int x=-3;x<4;x++){vec2 g=vec2(x,y),r=g+toss(i+g,n)-f,t=toss(i+g+11.,n)-.5;low=min(low,dot(r,r)*.16+dot(r,t)*1.05+toss(i+g+5.,n).x*.55);}
+  return low*1.33+.255;}`;
 
 const KINDS = {
   rock: `vec2 w=p+.045*vec2(clouds(p,5.,4),clouds(p+.37,5.,4));
