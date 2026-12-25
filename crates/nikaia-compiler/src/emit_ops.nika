@@ -115,6 +115,30 @@ fn block_jumps_at_the_end(block: ref Block) -> bool {
 	}
 }
 
+/// Whether a jump stands anywhere in `expr`: `{ if last { continue } 7 }`
+/// comes to a value and may leave before it does, and a closure around it
+/// would keep the jump.
+fn jumps_within(expr: ref Expr) -> bool {
+	for inner in visited_in_expr(expr) {
+		if jumps(inner) {
+			return true
+		}
+	}
+	for own in check_visit_expr_blocks(expr) {
+		for block in check_visit_blocks_within(own) {
+			for stmt in block.stmts {
+				match stmt.node {
+					Stmt::Return(_) => return true,
+					Stmt::Break => return true,
+					Stmt::Continue => return true,
+					else => {},
+				}
+			}
+		}
+	}
+	return false
+}
+
 /// Whether this expression **never comes to a value**: on every path it
 /// leaves at its end - a jump, a block that ends in one, a `match` whose arms
 /// all leave, an `if` whose branches both do (#696). Such an expression is

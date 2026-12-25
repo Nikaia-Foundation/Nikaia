@@ -478,6 +478,9 @@ pub(crate) struct BpFacts {
     pub(crate) whole_parts: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
     pub(crate) whole_arms: collections::BTreeMap<i64, collections::BTreeMap<String, String>>,
     pub(crate) null_calls: collections::BTreeSet<i64>,
+    pub(crate) failure_leaves: collections::BTreeSet<i64>,
+    pub(crate) failing_loops: collections::BTreeSet<i64>,
+    pub(crate) failing_lets: collections::BTreeSet<i64>,
     pub(crate) array_lengths: collections::BTreeMap<i64, i64>,
     pub(crate) comptimes: collections::BTreeMap<i64, (String, String)>,
     pub(crate) list_indices: collections::BTreeSet<i64>,
@@ -487,24 +490,30 @@ pub(crate) struct BpFacts {
 }
 
 pub(crate) fn bp_facts(facts: &CheckFacts, alike: bool) -> BpFacts {
-    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple38733| {
-        let (at, ty) = __nikaia_tuple38733; let at = nikaia_std::num::value(at);
+    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple39003| {
+        let (at, ty) = __nikaia_tuple39003; let at = nikaia_std::num::value(at);
         (at, if alike && ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) { String::from("str") } else { nikaia_std::block::Text::from(ty.to_string()) })
-    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple39185| {
-        let (_, kind) = __nikaia_tuple39185;
+    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple39455| {
+        let (_, kind) = __nikaia_tuple39455;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
             FactNarrowing::IntoLanes(_) => true,
         }
-    }).map(|__nikaia_tuple39353| {
-        let (at, kind) = __nikaia_tuple39353; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple39623| {
+        let (at, kind) = __nikaia_tuple39623; let at = nikaia_std::num::value(at);
         let lanes = match kind {
             FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
             _ => String::from(""),
         };
         (at, lanes)
-    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), comptimes: bp_comptimes_read(&facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), summaries: facts.summaries.copy_owned() }
+    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple40179| {
+        let (_, fails) = __nikaia_tuple40179; let fails = nikaia_std::num::value(fails);
+        fails
+    }).map(|__nikaia_tuple40213| {
+        let (at, _) = __nikaia_tuple40213; let at = nikaia_std::num::value(at);
+        at
+    }).collect(), array_lengths: facts.array_lengths.copy_owned(), comptimes: bp_comptimes_read(&facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), summaries: facts.summaries.copy_owned() }
 }
 
 pub fn bp_facts_text(facts: &CheckFacts, alike: bool) -> String {
@@ -523,7 +532,7 @@ pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerCont
             _ => { },
         }
     }
-    let mut context = BoundsContext { lengths: facts.std_lengths, sized: facts.sized_lengths, char_codes: facts.char_codes, ensured: bm_ensured(ledgers, &types, &mut *read), required: bm_required(ledgers, &types, &mut *read), each: bm_each(ledgers, &types, &mut *read), collected: bm_collected(ledgers, &types, &mut *read), std_receivers: facts.std_receivers, wide_calls: facts.wide_calls, simd_loads: facts.simd_loads, simd_lanes: facts.simd_lanes, shifts: facts.shifts, divisions: facts.divisions, arithmetic: facts.arithmetic, nonnegative: nonnegative.copy_owned(), handed: Some(facts.handed), given: collections::BTreeMap::new(), negations: facts.negations, conversions: facts.conversions, classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields, whole_types: facts.whole_types, whole_loops: facts.whole_loops, whole_parts: facts.whole_parts, whole_arms: facts.whole_arms, null_calls: facts.null_calls, array_lengths: facts.array_lengths, through_loops, kani, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptimes), computed: bp_computed(program, words, &facts.comptimes), list_indices: facts.list_indices, text_bytes: facts.text_bytes, text_scalars: facts.text_scalars, returns: collections::BTreeMap::new(), tall: tall_types(program, words), owner: String::from(""), questions: vec![] };
+    let mut context = BoundsContext { lengths: facts.std_lengths, sized: facts.sized_lengths, char_codes: facts.char_codes, ensured: bm_ensured(ledgers, &types, &mut *read), required: bm_required(ledgers, &types, &mut *read), each: bm_each(ledgers, &types, &mut *read), collected: bm_collected(ledgers, &types, &mut *read), std_receivers: facts.std_receivers, wide_calls: facts.wide_calls, simd_loads: facts.simd_loads, simd_lanes: facts.simd_lanes, shifts: facts.shifts, divisions: facts.divisions, arithmetic: facts.arithmetic, nonnegative: nonnegative.copy_owned(), handed: Some(facts.handed), given: collections::BTreeMap::new(), negations: facts.negations, conversions: facts.conversions, classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields, whole_types: facts.whole_types, whole_loops: facts.whole_loops, whole_parts: facts.whole_parts, whole_arms: facts.whole_arms, null_calls: facts.null_calls, failure_leaves: facts.failure_leaves, failing_loops: facts.failing_loops, failing_lets: facts.failing_lets, array_lengths: facts.array_lengths, through_loops, kani, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptimes), computed: bp_computed(program, words, &facts.comptimes), list_indices: facts.list_indices, text_bytes: facts.text_bytes, text_scalars: facts.text_scalars, returns: collections::BTreeMap::new(), tall: tall_types(program, words), owner: String::from(""), questions: vec![] };
     bp_summed(&mut context, &facts.summaries);
     context
 }

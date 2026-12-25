@@ -182,6 +182,7 @@ pub struct CheckFacts {
     pub whole_parts: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
     pub whole_arms: collections::BTreeMap<i64, collections::BTreeMap<String, String>>,
     pub null_calls: collections::BTreeSet<i64>,
+    pub failure_leaves: collections::BTreeSet<i64>,
     pub whole_lets: collections::BTreeMap<i64, String>,
     pub zero_divisors: collections::BTreeSet<i64>,
     pub unfit_numbers: collections::BTreeSet<i64>,
