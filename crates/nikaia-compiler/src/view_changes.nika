@@ -52,6 +52,10 @@ pub struct VcAsk {
 	pub items: ref Vec[Spanned[Item]],
 	pub own: ref Ledger,
 	pub library: ref Ledger,
+	/// The two ledgers' functions by a method's name (`method_index`), made
+	/// once for all the units that are asked against the same ledgers.
+	pub own_methods: ref MethodIndex,
+	pub library_methods: ref MethodIndex,
 	pub lent: ref collections::BTreeSet[i64],
 	pub coalesced: ref collections::BTreeSet[i64],
 	/// The names moved into a position that must hold text of its own, by
@@ -144,10 +148,6 @@ struct VcWalk {
 	give_ups: VcGiveUps,
 	/// Each variable's `let`, by name, as the walk last met it.
 	lets: collections::BTreeMap[String, i64],
-	/// Every method both ledgers know, by its name: the keys ending in
-	/// `::name`, each with whether it is the unit's own, looked up once per
-	/// call rather than by a scan of every function at each one.
-	methods: collections::BTreeMap[String, Vec[(bool, String)]],
 	/// The parameters of the function walked, `self` among them: a place
 	/// that outlives every place of its body (ADR-pointers-v1 D6).
 	params: collections::BTreeSet[String],
@@ -217,13 +217,6 @@ struct VcHanded {
 
 /// The refusals (`NK2305`) and the give-ups of one unit.
 pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> VcAnswer {
-	let mut methods: collections::BTreeMap[String, Vec[(bool, String)]] = collections::BTreeMap()
-	for (key, _) in ask.own.functions {
-		vc_index(methods, key, true)
-	}
-	for (key, _) in ask.library.functions {
-		vc_index(methods, key, false)
-	}
 	let mut walk = VcWalk {
 		findings: [],
 		give_ups: VcGiveUps {
@@ -232,7 +225,6 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 			kept: collections::BTreeMap(),
 		},
 		lets: collections::BTreeMap(),
-		methods: methods,
 		params: collections::BTreeSet(),
 		externs: collections::BTreeSet(),
 		tails: collections::BTreeSet(),
@@ -260,18 +252,6 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 		}
 	}
 	return VcAnswer { findings: walk.findings, give_ups: walk.give_ups }
-}
-
-fn vc_index(
-	mut methods: collections::BTreeMap[String, Vec[(bool, String)]],
-	key: String,
-	own: bool,
-) {
-	if !key.contains("::") {
-		return
-	}
-	let name = after_last_path(key).clone()
-	methods.entry(name).or_insert([]).push((own, key.clone()))
 }
 
 /// **The `??`s whose answer is a view of their left side** (#739): the
@@ -925,23 +905,31 @@ fn vc_first_use(
 	return null
 }
 
-/// Whether every method of that name the ledgers know takes its subject as
-/// its own (`keep self`, ADR-views-v5 D2): neither lent nor written `mut`.
-fn vc_methods_all_take_self(method: String, ask: ref VcAsk, walk: ref VcWalk) -> bool {
-	let known = walk.methods[method] ?? return false
-	let mut found = false
-	for entry in known {
-		let contract = if entry.0 {
-			ask.own.functions[entry.1] ?? continue
-		} else {
-			ask.library.functions[entry.1] ?? continue
+/// The contracts of the methods of that name one ledger knows. A plain
+/// function of the name stands in the same bucket and is no method.
+fn vc_methods_in(
+	ledger: ref Ledger,
+	index: ref MethodIndex,
+	method: ref String,
+) -> Vec[ref FnContract] {
+	let mut found: Vec[ref FnContract] = []
+	let bucket = index.keys[method] ?? return found
+	for key in bucket {
+		if key.contains("::") {
+			found.push(ledger.functions[key] ?? continue)
 		}
-		if !vc_takes_self(contract) {
-			return false
-		}
-		found = true
 	}
 	return found
+}
+
+/// Whether every method of that name the ledgers know takes its subject as
+/// its own (`keep self`, ADR-views-v5 D2): neither lent nor written `mut`.
+fn vc_methods_all_take_self(method: String, ask: ref VcAsk) -> bool {
+	let own = vc_methods_in(ask.own, ask.own_methods, method)
+	let library = vc_methods_in(ask.library, ask.library_methods, method)
+	return own.len() + library.len() > 0
+		&& own.iter().all(fn(contract) { return vc_takes_self(contract) })
+		&& library.iter().all(fn(contract) { return vc_takes_self(contract) })
 }
 
 fn vc_takes_self(contract: ref FnContract) -> bool {
@@ -954,39 +942,25 @@ fn vc_takes_self(contract: ref FnContract) -> bool {
 
 /// Whether every method of that name the ledgers know changes its subject
 /// (`mutates`), or leaves it (`!mutates`).
-fn vc_methods_all(method: String, mutates: bool, ask: ref VcAsk, walk: ref VcWalk) -> bool {
-	let known = walk.methods[method] ?? return false
-	for entry in known {
-		if entry.0 {
-			let contract = ask.own.functions[entry.1] ?? continue
-			if contract.mutates != mutates {
-				return false
-			}
-		} else {
-			let contract = ask.library.functions[entry.1] ?? continue
-			if contract.mutates != mutates {
-				return false
-			}
-		}
-	}
-	return true
+fn vc_methods_all(method: String, mutates: bool, ask: ref VcAsk) -> bool {
+	let own = vc_methods_in(ask.own, ask.own_methods, method)
+	let library = vc_methods_in(ask.library, ask.library_methods, method)
+	return own.len() + library.len() > 0
+		&& own.iter().all(fn(contract) { return contract.mutates == mutates })
+		&& library.iter().all(fn(contract) { return contract.mutates == mutates })
 }
 
 /// Whether a method of that name the ledgers know keeps its argument
 /// `index`, counted after the subject.
-fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
-	let known = walk.methods[method] ?? return false
-	for entry in known {
-		if entry.0 {
-			let contract = ask.own.functions[entry.1] ?? continue
-			if vc_subject_first(contract) && vc_owns(contract, index + 1) {
-				return true
-			}
-		} else {
-			let contract = ask.library.functions[entry.1] ?? continue
-			if vc_subject_first(contract) && vc_owns(contract, index + 1) {
-				return true
-			}
+fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk) -> bool {
+	for contract in vc_methods_in(ask.own, ask.own_methods, method) {
+		if vc_subject_first(contract) && vc_owns(contract, index + 1) {
+			return true
+		}
+	}
+	for contract in vc_methods_in(ask.library, ask.library_methods, method) {
+		if vc_subject_first(contract) && vc_owns(contract, index + 1) {
+			return true
 		}
 	}
 	return false
@@ -994,21 +968,17 @@ fn vc_method_keeps(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk)
 
 /// Whether a method of that name the ledgers know lends its argument
 /// `index`, counted after the subject, by reference (#1300).
-fn vc_method_lends(method: String, index: i64, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+fn vc_method_lends(method: String, index: i64, ask: ref VcAsk) -> bool {
 	// An argument's position, never near the limit: `index + 1` is proved.
 	if index < 0 || index > 65535 { return false }
-	let known = walk.methods[method] ?? return false
-	for entry in known {
-		if entry.0 {
-			let contract = ask.own.functions[entry.1] ?? continue
-			if vc_subject_first(contract) && lends_in_own(contract, index + 1, [ask.library]) {
-				return true
-			}
-		} else {
-			let contract = ask.library.functions[entry.1] ?? continue
-			if vc_subject_first(contract) && lends_in(contract, index + 1, [ask.library]) {
-				return true
-			}
+	for contract in vc_methods_in(ask.own, ask.own_methods, method) {
+		if vc_subject_first(contract) && lends_in_own(contract, index + 1, [ask.library]) {
+			return true
+		}
+	}
+	for contract in vc_methods_in(ask.library, ask.library_methods, method) {
+		if vc_subject_first(contract) && lends_in(contract, index + 1, [ask.library]) {
+			return true
 		}
 	}
 	return false
@@ -1049,7 +1019,7 @@ fn vc_changes(
 		if call.method {
 			let root = call.root ?? continue
 			let method = call.callee ?? continue
-			if root == name && !vc_methods_all(method, false, ask, walk) {
+			if root == name && !vc_methods_all(method, false, ask) {
 				return true
 			}
 			continue
@@ -1206,7 +1176,7 @@ fn vc_receiver_lent(
 			let v = vc_last_named(views, name)
 			reads = v >= 0 && vc_reads_into(views[v], root, call.path)
 		}
-		if !reads || !vc_method_lends(method, index, ask, walk) {
+		if !reads || !vc_method_lends(method, index, ask) {
 			continue
 		}
 		let shown = call.paths[index]
@@ -1235,7 +1205,7 @@ fn vc_receiver_lent(
 	// A branch that ends in the place, and a part of a view into it (#4745).
 	for handed in call.handed {
 		if !vc_handed_reads(handed, root, call.path, views)
-			|| !vc_method_lends(method, handed.at, ask, walk) {
+			|| !vc_method_lends(method, handed.at, ask) {
 			continue
 		}
 		let labels: Vec[CheckLabel] = [vc_label(
@@ -1423,7 +1393,7 @@ fn vc_changes_in(
 		}
 		let root = call.root ?? continue
 		let method = call.callee ?? continue
-		if vc_methods_all(method, true, ask, walk) {
+		if vc_methods_all(method, true, ask) {
 			changed.push((root.clone(), call.path.clone()))
 			vc_receiver_lent(call, root, method, at, views, ask, walk)
 		}
@@ -1469,7 +1439,7 @@ fn vc_changes_in(
 		if call.method {
 			for index in 0..<call.names.len() {
 				let name = call.names[index] ?? continue
-				if vc_method_keeps(callee, index, ask, walk) {
+				if vc_method_keeps(callee, index, ask) {
 					handed.push((name.clone(), callee.clone(), false))
 				}
 			}
@@ -1477,7 +1447,7 @@ fn vc_changes_in(
 			// handed over too** (ADR-views-v5 D2, D9, #3720): `r.tags()`
 			// takes `r`.
 			let root = call.root ?? continue
-			if call.path == root && vc_methods_all_take_self(callee, ask, walk) {
+			if call.path == root && vc_methods_all_take_self(callee, ask) {
 				handed.push((root.clone(), callee.clone(), true))
 			}
 			continue
@@ -2178,7 +2148,7 @@ fn vc_stored_in(
 					| Expr::SafeMethod { receiver, method, args, .. } => {
 						let name = ask.names.resolve(method)
 						for i in 0..<args.len() {
-							if vc_method_keeps(name, i as i64, ask, walk) {
+							if vc_method_keeps(name, i as i64, ask) {
 								vc_lent_parts(args[i], ask, parts)
 							}
 						}
@@ -3746,7 +3716,7 @@ fn vc_pointer_escapes(
 						continue
 					}
 					for i in 0..<args.len() {
-						if !vc_method_keeps(called, i, ask, walk) {
+						if !vc_method_keeps(called, i, ask) {
 							continue
 						}
 						match vc_pointer_carried(args[i], at, views, ask) {

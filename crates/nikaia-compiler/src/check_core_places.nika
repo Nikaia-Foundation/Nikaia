@@ -1234,7 +1234,7 @@ fn check_core_with[H: CheckHost](
 	fields: ref Vec[FieldInit],
 	span: ref Span,
 ) -> Ty sync {
-	let found = check_core_expr(state, world, host, base, span)
+	let mut found = check_core_expr(state, world, host, base, span)
 	let mut written: String = ""
 	let mut view = false
 	match found {
@@ -1253,7 +1253,13 @@ fn check_core_with[H: CheckHost](
 		state.a_with_over_something_else(name, CheckCopyable::AnEnum, span)
 		return found
 	}
-	// **A view is not something to move from** (D3).
+	// **A view is not something to move from** (D3), but one of a value that
+	// copies is copied out where the value is wanted (ADR-387 D1).
+	let named: Expr? = base.clone()
+	if view && state.a_view_copied_out(world, found, unviewed_type(found), named) {
+		found = unviewed_type(found)
+		view = false
+	}
 	if view {
 		state.a_with_over_something_else(name, CheckCopyable::AView, span)
 		return check_core_places_named(name)

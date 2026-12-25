@@ -1,0 +1,79 @@
+// **What `json::parse` read has a known height** (ADR-recursion-depth-v1 D3,
+// #4793): the package's ledger says `height = ["512"]`, so a recursion of this
+// file over the value has a bound. The `.bounds` file has it.
+use json
+
+// The levels of the text.
+fn levels(v: ref json::Value) -> i64 {
+	return match v {
+		json::Value::Array(items) => {
+			let mut most = 0
+			for item in items {
+				most = most.max(levels(item))
+			}
+			most + 1
+		},
+		json::Value::Object(members) => {
+			let mut most = 0
+			for m in members {
+				most = most.max(levels(m.value))
+			}
+			most + 1
+		},
+		else => 0,
+	}
+}
+
+// Only of what `parse` hands back: no other call reaches it.
+fn count(v: ref json::Value) -> i64 {
+	return match v {
+		json::Value::Array(items) => {
+			let mut n = 0
+			for item in items {
+				n = n.saturating_add(count(item))
+			}
+			n
+		},
+		else => 1,
+	}
+}
+
+// Called with a value nothing bounds: no row.
+fn wild(v: ref json::Value) -> i64 {
+	return match v {
+		json::Value::Array(items) => {
+			let mut n = 0
+			for item in items {
+				n = n.saturating_add(wild(item))
+			}
+			n
+		},
+		else => 1,
+	}
+}
+
+fn deeper(n: i64) -> json::Value {
+	let mut v = json::Value::Null
+	for _ in 0..<n {
+		v = json::Value::Array([v])
+	}
+	return v
+}
+
+fn main() throws {
+	let v = json::parse("[1, [2, {\"a\": [3, 4]}], 5]")
+	println(levels(v))
+	println(count(v))
+	println(wild(deeper(600)))
+	// 513 levels are as deep as `parse` reads: the innermost list is empty and
+	// 0 high, the value 512.
+	let open = "[".repeat(513)
+	let close = "]".repeat(513)
+	let deep = json::parse(f"{open}{close}")
+	println(levels(deep))
+	let over = json::parse(f"[{open}{close}]") catch {
+		println(error.message)
+		return
+	}
+	println(levels(over))
+}

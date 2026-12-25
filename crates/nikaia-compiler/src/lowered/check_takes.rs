@@ -101,7 +101,7 @@ impl CheckState {
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             if is_a_choice(given) || check_arm_leaves_a_block(given) {
                 let stands = world.here.spans.get(&id_of(given));
-                if stands.is_some() { at = nikaia_std::index::or(stands.as_ref().map(|__nikaia_it| __nikaia_it.end), || 0u32) as i64 - 1; }
+                if stands.is_some() { at = (nikaia_std::index::or(stands.as_ref().map(|__nikaia_it| __nikaia_it.end), || 0u32) as i64).saturating_sub(1); }
             }
         }
         self.a_way_out_at("return", "", span, at);

@@ -263,7 +263,7 @@ impl CheckState {
 			if is_a_choice(given) || check_arm_leaves_a_block(given) {
 				let stands = world.here.spans.get(id_of(given))
 				if stands != null {
-					at = (stands?.end ?? 0) as i64 - 1
+					at = ((stands?.end ?? 0) as i64).saturating_sub(1)
 				}
 			}
 		}

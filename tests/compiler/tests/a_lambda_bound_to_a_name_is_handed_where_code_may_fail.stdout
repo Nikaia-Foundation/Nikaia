@@ -1,0 +1,5 @@
+never fails: 3 2
+called: 4
+returns early: 3 0
+may fail: 3 -1
+may pause: 3

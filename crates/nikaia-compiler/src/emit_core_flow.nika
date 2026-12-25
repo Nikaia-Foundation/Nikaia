@@ -440,7 +440,8 @@ impl EmitState {
 			// **A lambda bound by `let`, typed by its first use** (#997):
 			// its parameters' types are written, as nothing else says them.
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
-			out.push(f"|{self.emit_flow_typed_names(world, walk, host, names, by_use).join(", ")}| ")
+			let types = self.emit_flow_param_types(world, walk, host, names.len(), by_use)
+			out.push(f"|{emit_flow_typed_names(names, types).join(", ")}| ")
 		}
 		// **The `mut` ones reach inward** (ADR-281 D12), and the list is the
 		// enclosing one plus this lambda's rather than this lambda's alone.
@@ -589,9 +590,11 @@ impl EmitState {
 		// parameters' types are written, as nothing else says them.
 		let from_a_let = self.facts.let_kept_lambdas.contains(node_key(node))
 		let mut spelled: Vec[String] = names.clone()
+		let mut types: Vec[String] = []
 		if from_a_let {
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
-			spelled = self.emit_flow_typed_names(world, walk, host, names, by_use)
+			types = self.emit_flow_param_types(world, walk, host, names.len(), by_use)
+			spelled = emit_flow_typed_names(names, types)
 		}
 		let mut bound: Vec[String] = []
 		let mut k = 0
@@ -691,23 +694,48 @@ impl EmitState {
 			}
 		}
 		// **One an untyped `let` bound** (#1043) names no type for the
-		// closure to be unsized to: cast to the `dyn Fn` of its arity.
+		// closure to be unsized to: cast to the `dyn Fn` of its parameters.
 		if from_a_let {
-			let mut each: Vec[String] = []
-			for p in params {
-				each.push("_")
-			}
 			let mut crossing: String = ""
 			if host.overlaps_user_code() {
 				crossing = " + std::marker::Send + std::marker::Sync"
 			}
-			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({each.join(", ")}) -> _{crossing}>)")
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
 		} else {
 			out.push("))")
 		}
 		if block {
 			out.push(" }")
 		}
+	}
+
+	/// The types `given` says of a lambda's `count` parameters (#997), each
+	/// written as the parameter of the `fn` type it is handed to is (#5119):
+	/// `rustc` lends a view for each call only where the closure says it is
+	/// one. `_` where nothing says it.
+	fn emit_flow_param_types[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		count: i64,
+		given: ref Vec[Ty],
+	) -> Vec[String] sync {
+		let mut out: Vec[String] = []
+		for at in 0..<count {
+			if at >= given.len() {
+				out.push("_")
+				continue
+			}
+			out.push(self.emit_code_part_read(
+				world,
+				walk,
+				host.crossings_are_possible(),
+				host.overlaps_user_code(),
+				given[at],
+			))
+		}
+		return out
 	}
 
 	/// `a + b`, `a < b`, and the many shapes a comparison or a sum takes below.
@@ -3073,111 +3101,14 @@ fn emit_flow_operated(expr: ref Expr) -> bool {
 	}
 }
 
-/// A type the checker found, as the program would write it, so that the one
-/// writer of types spells it (`emit_core_ty`): `null` where it cannot be
-/// written (an open type, code inside, a sequence).
-fn emit_core_flow_written(ty: ref Ty, words: ref winnow_grammar::InternerContext) -> Type? {
-	let mut out = Type {
-		name: words.intern_string("tuple"),
-		generics: [],
-		is_view: false,
-		is_tuple: false,
-		is_nullable: false,
-		code: null,
-		count: null,
-		is_mut: false,
-		is_slice: false,
-		either: false,
-		lasting: false,
-	}
-	match ty {
-		Ty::Named { name, args, view } => {
-			out.name = words.intern_string(name)
-			out.is_view = view
-			for arg in args {
-				out.generics.push(emit_core_flow_written(arg, words) ?? return null)
-			}
-		},
-		Ty::Tuple(parts) => {
-			out.is_tuple = true
-			for part in parts {
-				out.generics.push(emit_core_flow_written(part, words) ?? return null)
-			}
-		},
-		Ty::Nullable(inner) => {
-			out = emit_core_flow_written(inner, words) ?? return null
-			out.is_nullable = true
-		},
-		// A `mut` parameter of the function type (`fn(mut Item)`).
-		Ty::Pointed { item, slice: false, mutable: true } => {
-			out = emit_core_flow_written(item, words) ?? return null
-			out.is_mut = true
-		},
-		Ty::Count(n) => out.count = n,
-		else => return null,
-	}
-	return out
+/// A lambda's parameter names, each with its type where one is said.
+fn emit_flow_typed_names(names: ref Vec[String], types: ref Vec[String]) -> Vec[String] {
+	return names.iter().zip(types.iter()).map(fn((name, spelled)) {
+		if spelled == "_" { name.clone() } else { f"{name}: {spelled}" }
+	}).collect()
 }
 
 impl EmitState {
-	/// A lambda's parameter names, each with the type `given` says (#997),
-	/// written as the function type it is handed to writes it: Rust infers one
-	/// fixed lifetime for a closure a `let` binds without them, and the call
-	/// asks for every one (#4704).
-	fn emit_flow_typed_names[H: EmitHost](
-		ref self,
-		world: ref EmitWorld,
-		mut walk: EmitWalk,
-		host: ref H,
-		names: ref Vec[String],
-		given: ref Vec[Ty],
-	) -> Vec[String] {
-		let mut out: Vec[String] = []
-		let mut at = 0
-		for name in names {
-			let mut spelled: String = "_"
-			if at < given.len() as i64 {
-				spelled = self.emit_flow_param_spelled(world, walk, host, given[at])
-			}
-			if spelled == "_" {
-				out.push(name.clone())
-			} else {
-				out.push(f"{name}: {spelled}")
-			}
-			at += 1
-		}
-		return out
-	}
-
-	/// The type of one such parameter, `_` where it cannot be said, and `&_`
-	/// where only that it is a view can.
-	fn emit_flow_param_spelled[H: EmitHost](
-		ref self,
-		world: ref EmitWorld,
-		mut walk: EmitWalk,
-		host: ref H,
-		ty: ref Ty,
-	) -> String {
-		let written = emit_core_flow_written(ty, world.words)
-		if written != null {
-			let known: Type = written ?? return "_"
-			return a_list_read_as_a_slice(self.emit_code_part(
-				world,
-				walk,
-				host.crossings_are_possible(),
-				host.overlaps_user_code(),
-				known,
-				EmitLifetimes::Elided,
-				Count::Atomic,
-			))
-		}
-		let plain = plain_rust_spelling(ty)
-		if plain == "_" && ty.is_a_view() {
-			return "&_"
-		}
-		return plain
-	}
-
 	/// **The bound a `let`'s lambda is written under where it hands back a view
 	/// of what it is lent** (#4704), `""` for any other: a Rust closure cannot
 	/// say that its result lives as long as its argument, only the bound of a
@@ -3194,18 +3125,18 @@ impl EmitState {
 		if self.facts.kept_lambdas.contains_key(node_key(node)) {
 			return ""
 		}
-		let mut code = emit_core_flow_written(Ty::Tuple([]), world.words) ?? return ""
+		let mut code = emit_type_read(world.words, Ty::Tuple([])) ?? return ""
 		match ty {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
 				let back: ref Ty = result ?? return ""
 				let mut keeps: Vec[bool] = []
 				for param in params {
-					code.generics.push(emit_core_flow_written(param, world.words) ?? return "")
+					code.generics.push(emit_type_read(world.words, param) ?? return "")
 					keeps.push(!param.is_a_view())
 				}
 				code.is_tuple = false
 				code.code = Code {
-					result: emit_core_flow_written(back, world.words) ?? return "",
+					result: emit_type_read(world.words, back) ?? return "",
 					is_sync: is_sync,
 					can_throw: can_throw,
 					param_names: [],
