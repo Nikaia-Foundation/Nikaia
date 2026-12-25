@@ -97,6 +97,10 @@ impl EmitState {
         walk.in_parameter = inside;
         written
     }
+    pub(crate) fn emit_code_part_read(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Ty) -> String {
+        let part = match emit_type_read(world.words, ty) { Some(__nikaia_value) => __nikaia_value, None => return String::from("_") };
+        a_list_read_as_a_slice(self.emit_code_part(world, walk, crossings, overlaps, &part, &EmitLifetimes::Elided, &Count::Atomic))
+    }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_ty_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, name: &str, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let mut out: String = String::from("");
@@ -371,5 +375,59 @@ impl EmitState {
             _ => String::from("_"),
         }
     }
+}
+
+pub(crate) fn emit_type_read(words: &winnow_grammar::InternerContext, ty: &Ty) -> Option<Type> {
+    match ty {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            let written: String = match ::core::convert::AsRef::<str>::as_ref(&name) {
+                "str" => String::from("String"),
+                "List" => String::from("Vec"),
+                _ => nikaia_std::block::Text::from(name.to_string()),
+            };
+            let parts = match emit_types_read(words, args) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(Type { is_view: view, ..grammar_types_named(words.intern_string(&written), parts) })
+        },
+        Ty::Tuple(items) => {
+            let parts = match emit_types_read(words, items) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(Type { is_tuple: true, ..grammar_types_named(words.intern_string("tuple"), parts) })
+        },
+        Ty::Nullable(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            let part = match emit_type_read(words, inner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(Type { is_nullable: true, ..part })
+        },
+        Ty::Pointed { item, slice, mutable } => {
+            let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice;
+            let part = match emit_type_read(words, item) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !slice { return Some(Type { is_mut: mutable, ..part }); }
+            if part.is_nullable { return None; }
+            Some(Type { is_view: true, ..grammar_types_named(words.intern_string(ARRAY), vec![part]) })
+        },
+        Ty::Count(n) => {
+            let n = *n;
+            Some(Type { count: Some(n), ..grammar_types_named(words.intern_string(&format!("{}", n)), vec![]) })
+        },
+        Ty::Fn { params, result, is_sync, can_throw, .. } => {
+            let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
+            let parts = match emit_types_read(words, params) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut back: Option<Type> = None;
+            if result.is_some() { back = Some(match emit_type_read(words, match result { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+            Some(Type { code: nikaia_std::block::Boxed::new(Some(Code { result: nikaia_std::block::Boxed::new(back), is_sync, can_throw, param_names: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { None }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), result_from: vec![], param_keeps: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { true }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) })), ..grammar_types_named(words.intern_string("fn"), parts) })
+        },
+        Ty::Unknown => Some(grammar_types_named(words.intern_string("_"), vec![])),
+        Ty::Var { view, .. } => {
+            let view = *view;
+            Some(Type { is_view: view, ..grammar_types_named(words.intern_string("_"), vec![]) })
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn emit_types_read(words: &winnow_grammar::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
+    let mut out: Vec<Type> = vec![];
+    out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(match emit_type_read(words, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    Some(out)
 }
 

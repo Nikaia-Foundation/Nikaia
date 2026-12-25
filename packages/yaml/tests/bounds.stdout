@@ -1,4 +1,4 @@
-bounds in src/main.nika: 63 indexes, 63 proved; 107 operations, 83 proved
+bounds in src/main.nika: 63 indexes, 63 proved; 109 operations, 85 proved
   1979  depth_of(x) + 1                       justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
   1985  depth_of(e.key) + 1                   justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
   1985  depth_of(e.value) + 1                 justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count

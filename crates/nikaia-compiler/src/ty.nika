@@ -2173,6 +2173,12 @@ pub struct FnContract {
 	/// another package hands it its table as `words:`. Written only where it
 	/// holds.
 	pub interns: bool,
+	/// **The most its result is high** (ADR-recursion-depth-v1 D3, #4793):
+	/// `512` for a number, `t` for a value no higher than that of the
+	/// parameter `t`, each true of every value it hands back. Found, never
+	/// written; of a `pub` function only, for the callers in another
+	/// package. Empty where nothing is found.
+	pub height: Vec[String],
 	/// **The sequence it hands back is a stream** (ADR-stream-buffers-v1
 	/// D1, `iterates = "stream"`): its items view a stream buffer from a
 	/// fixed pool, so a view of one lives one turn of the loop that reads it,
@@ -2276,6 +2282,7 @@ impl FnContract {
 			ends_by_length: false,
 			pieces: false,
 			interns: false,
+			height: [],
 			streams: false,
 			step_throws: [],
 			throws_sum: [],
@@ -2593,6 +2600,22 @@ impl Ty {
 	pub fn is_open(ref self) -> bool {
 		return match self {
 			Ty::Unknown | Ty::OpenInteger => true,
+			else => false,
+		}
+	}
+
+	/// **Whether something in it is not decided**: `?`, an integer literal's
+	/// type or a variable nothing bound, at any depth.
+	pub fn holds_unknown(ref self) -> bool {
+		return match self {
+			Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } => true,
+			Ty::Named { args, .. } => args.iter().any fn(t) { t.holds_unknown() },
+			Ty::Tuple(parts) => parts.iter().any fn(t) { t.holds_unknown() },
+			Ty::Pointed { item, .. } => item.holds_unknown(),
+			Ty::Nullable(inner) => inner.holds_unknown(),
+			Ty::Seq { item, .. } => item.holds_unknown(),
+			Ty::Fn { params, result, .. } => params.iter().any fn(t) { t.holds_unknown() }
+				|| (result?.holds_unknown() ?? false),
 			else => false,
 		}
 	}

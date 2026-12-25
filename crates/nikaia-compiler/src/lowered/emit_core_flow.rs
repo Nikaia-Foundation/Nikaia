@@ -248,7 +248,8 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            out.push(&format!("|{}| ", nikaia_std::block::Text::from(emit_core_flow_typed_names(&names, &by_use).join(", "))));
+            let types = self.emit_flow_param_types(world, walk, host, names.len() as i64, &by_use);
+            out.push(&format!("|{}| ", nikaia_std::block::Text::from(emit_flow_typed_names(&names, &types).join(", "))));
         }
         let copied = self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1;
         let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
@@ -309,12 +310,14 @@ impl EmitState {
         }
         let from_a_let = self.facts.let_kept_lambdas.contains(&node_key(node));
         #[allow(unused_mut)] let mut spelled: Vec<String> = names.copy_owned();
+        let mut types: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
         if from_a_let {
             let by_use: Vec<Ty> = nikaia_std::index::or(match self.facts.lambda_params_by_use.get(&node_key(node)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            spelled = emit_core_flow_typed_names(names, &by_use);
+            types = self.emit_flow_param_types(world, walk, host, names.len() as i64, &by_use);
+            spelled = emit_flow_typed_names(names, &types);
         }
         let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
         let mut k: i64 = 0;
@@ -361,17 +364,25 @@ impl EmitState {
             if block { out.push(" }"); }
         }
         if from_a_let {
-            #[allow(unused_mut)] let mut each: Vec<&'static str> = vec![];
-            each.reserve(params.iter().size_hint().0); for p in params.iter() {
-                let p = *p;
-                each.push("_");
-            }
-            let mut crossing: &'static str = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut each = each;
+            let mut crossing: &'static str = "";
             if host.overlaps_user_code() { crossing = " + std::marker::Send + std::marker::Sync"; }
-            out.push(&format!(") as std::sync::Arc<dyn ::core::ops::Fn({}) -> _{}>)", nikaia_std::block::Text::from(each.join(", ")), crossing));
+            out.push(&format!(") as std::sync::Arc<dyn ::core::ops::Fn({}) -> _{}>)", nikaia_std::block::Text::from(types.join(", ")), crossing));
         } else { out.push("))"); }
         if block { out.push(" }"); }
         Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_flow_param_types<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, count: i64, given: &[Ty]) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for at in 0..count {
+            if ((at) as usize) >= given.len() {
+                out.push(String::from("_"));
+                continue;
+            }
+            out.push(self.emit_code_part_read(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), unsafe { nikaia_std::proven::read(&given, (at) as usize) }));
+        }
+        out
     }
     pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { emit_flow_a_jumping_coalesce(world, &self.facts, node) || self.emit_expr_breaks_out(world, node, &flow) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1524,15 +1535,10 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>
 
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
-pub(crate) fn emit_core_flow_typed_names(names: &[String], given: &[Ty]) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    let mut at: i64 = 0;
-    for name in names.iter() {
-        let mut spelled: String = String::from("_");
-        if at < given.len() as i64 { spelled = plain_rust_spelling(unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
-        if spelled == "_" { out.push(nikaia_std::block::Text::from(name.to_string())); } else { out.push(format!("{}: {}", name, spelled)); }
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
-    out
+pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
+    names.iter().zip(types.iter()).map(|__nikaia_tuple111093| {
+        let (name, spelled) = __nikaia_tuple111093;
+        if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
+    }).collect::<Vec<_>>()
 }
 
