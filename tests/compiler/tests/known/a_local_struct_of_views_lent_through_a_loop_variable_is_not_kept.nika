@@ -1,0 +1,151 @@
+// Known defect: a local struct of views lent to a method is still refused where the receiver is a `for` variable (#5071)
+// The method a call names is the receiver's own, wherever the source says what
+// the receiver is: `Three::hold` keeps nothing, so the views the struct holds
+// are not kept (ADR-views-v5 D2), though `Shelf::hold` keeps its argument.
+use std::collections
+
+struct Walk {
+	names: ref Vec[String],
+	seen: Vec[i64],
+}
+
+struct Three {
+	n: i64,
+}
+
+impl Three {
+	fn hold(ref self, mut walk: Walk) {
+		walk.seen.push(self.n)
+	}
+}
+
+struct Shelf {
+	walks: Vec[Walk],
+}
+
+impl Shelf {
+	fn hold(ref mut self, keep walk: Walk) {
+		self.walks.push(walk)
+	}
+}
+
+struct Row {
+	threes: Vec[Three],
+}
+
+fn three(n: i64) -> Three {
+	return Three { n: n }
+}
+
+fn some(n: i64) -> Vec[Three] {
+	return [three(n), three(n + 1)]
+}
+
+fn a_parameter(names: ref Vec[String], threes: ref Vec[Three]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	for t in threes {
+		t.hold(walk)
+	}
+	return walk.seen.len()
+}
+
+fn a_field(names: ref Vec[String], row: Row) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	for t in row.threes {
+		t.hold(walk)
+	}
+	return walk.seen.len()
+}
+
+fn a_list(names: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	let threes = [Three { n: 1 }, Three { n: 2 }, Three { n: 3 }]
+	for t in threes {
+		t.hold(walk)
+	}
+	return walk.seen.len()
+}
+
+fn a_call(names: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	for t in some(1) {
+		t.hold(walk)
+	}
+	let one = three(7)
+	one.hold(walk)
+	return walk.seen.len()
+}
+
+fn an_element(names: ref Vec[String], threes: ref Vec[Three]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	if threes.len() > 0 {
+		let t = threes[0]
+		t.hold(walk)
+	}
+	match threes.first() {
+		null => {},
+		t => t.hold(walk),
+	}
+	return walk.seen.len()
+}
+
+fn in_a_loop(names: ref Vec[String]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	for i in 0..<4 {
+		let t = Three { n: i }
+		t.hold(walk)
+	}
+	return walk.seen.len()
+}
+
+fn pairs(names: ref Vec[String], threes: ref Vec[Three]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	for (i, t) in threes.iter().enumerate() {
+		t.hold(walk)
+		walk.seen.push(i)
+	}
+	let mut by_name: collections::BTreeMap[String, Three] = collections::BTreeMap()
+	by_name.insert("a", three(5))
+	for (_, t) in by_name {
+		t.hold(walk)
+	}
+	return walk.seen.len()
+}
+
+fn a_literal(names: ref Vec[String], threes: ref Vec[Three]) -> i64 {
+	let mut n = 0
+	for t in threes {
+		t.hold(Walk { names: names, seen: [] })
+		n += t.n
+	}
+	return n
+}
+
+// The same name for elements of two types, one loop after the other.
+fn a_name_twice(names: ref Vec[String], threes: ref Vec[Three], shelves: ref Vec[Shelf]) -> i64 {
+	let mut walk = Walk { names: names, seen: [] }
+	let mut held = 0
+	for t in shelves {
+		held += t.walks.len()
+	}
+	for t in threes {
+		t.hold(walk)
+	}
+	return walk.seen.len() + held
+}
+
+fn main() throws {
+	let names = ["a"]
+	println(a_parameter(names, [Three { n: 3 }]))
+	println(a_field(names, Row { threes: some(3) }))
+	println(a_list(names))
+	println(a_call(names))
+	println(an_element(names, some(3)))
+	println(in_a_loop(names))
+	println(pairs(names, some(3)))
+	println(a_literal(names, some(3)))
+	let mut shelf = Shelf { walks: [] }
+	shelf.hold(Walk { names: names, seen: [] })
+	println(shelf.walks.len())
+	println(a_name_twice(names, some(3), [shelf]))
+}
