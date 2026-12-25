@@ -1,0 +1,18 @@
+// Known defect: A tuple of parameters is refused as a result `(ref P, ref P)` (NK1104) (#5308)
+
+struct P { n: String }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn pair(a: P, b: P) -> (ref P, ref P) {
+	return (b, a)
+}
+
+fn main() throws {
+	let a = mk("a")
+	let b = mk("b")
+	let both = pair(a, b)
+	println(f"{both.0.n} {a.n} {b.n}")
+}

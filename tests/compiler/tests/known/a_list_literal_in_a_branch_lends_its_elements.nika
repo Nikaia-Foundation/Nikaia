@@ -1,0 +1,14 @@
+// Known defect: A list literal in an `if` or `match` branch or as the last expression is refused where a list of views is wanted (NK1103, NK1104, NK1131) (#5307)
+
+struct P { n: String }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn main() throws {
+	let own = [mk("a"), mk("b")]
+	let on = own.len() == 2
+	let views: Vec[ref P] = if on { [own[0]] } else { [own[1], own[0]] }
+	println(f"{views[0].n} {own[0].n}")
+}
