@@ -1,0 +1,35 @@
+== the package: exit 0
+crates/nikaia-compiler/src/base.nika
+	ledger: 3
+	check: 3
+crates/nikaia-compiler/src/more.nika
+	ledger: 7
+	check: 7
+crates/nikaia-compiler/src/named.nika
+	ledger: 8
+	check: 8
+holds code: false
+nothing written: true
+== check: exit 0
+named.nika 10: 97..100 LitStr, in check not visited
+named.nika 4: 78..101 Call, in check not visited
+named.nika 6: 85..100 Binary, in check not visited
+named.nika 7: 85..93 Call, in check not visited
+named.nika 9: 91..92 LitInt, in check not visited
+nodes at the same place: 13
+../crates/nikaia-compiler/src/base.nika
+../crates/nikaia-compiler/src/more.nika
+../crates/nikaia-compiler/src/named.nika
+== with --bounds: exit 1
+`nikaia lower-std` prints one report at a time: run `--walk` and `--bounds` each on its own.
+== refused: exit 1
+crates/nikaia-compiler/src/base.nika
+	ledger: 3
+	check: 3
+crates/nikaia-compiler/src/more.nika
+	ledger: 2
+	check: 2
+crates/nikaia-compiler/src/named.nika
+	ledger: 8
+	check: 8
+as without the switch: true

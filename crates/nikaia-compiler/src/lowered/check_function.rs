@@ -1247,7 +1247,7 @@ pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, w
                 tail_lent = state.hands_back_a_view_of_the_subject(world, value) || state.flow.expected_either && plain && state.a_place_of_a_lent_parameter(world, value) || state.a_made_element_lent(world, value, &want);
                 if !tail_lent {
                     check_core_a_field_of_a_borrowed_subject(state, world, host, value, &at, "handed back");
-                    check_core_a_field_of_a_lent_place_handed_back(state, world, host, value, &at);
+                    check_core_a_field_of_a_lent_place_handed_back(state, world, host, value, &at, Some(tail));
                 }
                 tail_view = state.lent_arms_handed_back(world, value, check_function_is_nullable(&want)) || state.a_get_off_a_lent_parameter(world, value);
                 if !tail_lent && !tail_view { check_core_lent_places_in_arms_handed_back(state, world, host, value, &at); }
@@ -1278,7 +1278,10 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                 if check_core_an_element_read(&state, value) { state.facts.lent_reads.insert(id_of(value) as i64); }
             } else if lending && nullable { state.facts.lent_reads.insert(id_of(value) as i64); } else if lending { state.facts.lent_returns.insert(span.start as i64); }
             if !lending {
-                if !tail_view { state.narrowed_reads_given_back(value); }
+                if !tail_view {
+                    state.narrowed_reads_given_back(value);
+                    if !expected.is_a_view() { state.a_proved_base_given_back(world, value, &shown); }
+                }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
                 if result.is_none() { result = state.tuple_literal(world, &shown, expected, value); }
                 if result.is_none() { result = state.collect_by_use(world, &shown, expected, value); }
