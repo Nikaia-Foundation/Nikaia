@@ -1,0 +1,14 @@
+1. **What cost the most:** working out why the failing variant took a different path from the passing one. That meant following `named`, `nested` and `fallback` through about 300 lines of `emit_core_try_catch`, then finding where the task's error channel is chosen (`emit_async_tasks_channel` in `emit_core_args.nika`). The build cycle (old binary's `lower-std`, build, new `lower-std`) and the fixpoint run were the longest waits.
+2. **What I looked up that the brief could have handed me:** where the handle's error channel is chosen (`emit_async_or_crash` / `emit_async_tasks_channel`, around line 2755 of `emit_core_args.nika`), and that `OrCrash<E>` already converts into the box (`task.rs:2467`). I also had to learn that ADR-async-v6 is archived, so the test cites ADR-async-v7 D22.
+3. **Checks:** probes p, q, r and t on the old and new binary, the new test on both binaries, a fixpoint build plus `lower-std`, test batches filtered by `join`, `async_fail` and `catch`, `clippy`, `fmt` and `pre-push`. Wasted: the batched runs of those three filters. They reported four "settings disagree" failures that passed when each was run alone, on both binaries, so I re-ran each one twice.
+4. **Change that would have saved the most:** builder.md should say that "settings disagree" in a batched `--filter` run is usually load-related flakiness: re-run that one program alone before suspecting your change.
+5. **What the issue lacked:**
+   - The issue's probe, suspected file and function were right and enough. Its only error: it cites ADR-async-v6 D22, which is archived, and pre-push's ADR check rejects that citation in a test. `wrong I5: cites archived ADR-async-v6 D22; the live record is ADR-async-v7 D22.`
+   - `knowledge: Lowering and lower-std | A handle's join hands back task::OrCrash<channel> unless the channel can already carry a crash (emit_async_tasks_channel), so a catch over join must not assume the plain Thrown<E> error that carries its raise site.`
+6. **Traps the next builder will meet:**
+   - `Fact: Core | "FAILED (the settings disagree)" in a batched --filter run of tests/compiler can be flaky under load; re-run that program alone, and on $NIKAIA_OLD, before blaming your change.`
+   - `Fact: Scripts | A new test that cites an archived ADR (such as ADR-async-v6) turns pre-push's adr-refs red; cite the live record (ADR-async-v7).`
+   - `Fact: Lowering and lower-std | lower-std after an emitter .nika change can also rewrite compiler/nikaia.proofs; commit it with your lowered files.`
+7. **Work area:**
+   - `Fact: none` for a figure: the brief named no topic section and I measured nothing.
+   - `Fact: Async catch lowering | In emit_core_flow.nika emit_core_try_catch, how a caught error is opened (as Thrown<E> with its raise site, as a sum, or as the box) is decided by named/sum/boxed around lines 1640-1745, and a join's error type comes from emit_async_tasks_channel in emit_core_args.nika (2026-12-05, b1657733).`
