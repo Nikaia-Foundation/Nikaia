@@ -764,11 +764,11 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_replace_in<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, target: &Expr, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, at: i64) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        let named = match target {
-            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
-            _ => return Ok(false),
-        };
-        if self.changes_in_place(&scope.function, &named) || host.given_up_rebound(at).is_some() || self.emit_stmt_reput(&walk, &scope.function, at).is_some() || self.facts.view_list_assigns.contains(&at) { return Ok(false); }
+        match target {
+            Expr::Variable(_, _) => { },
+            _ => { return Ok(false); },
+        }
+        if self.changes_in_place(world, &scope.function, target) || host.given_up_rebound(at).is_some() || self.emit_stmt_reput(&walk, &scope.function, at).is_some() || self.facts.view_list_assigns.contains(&at) { return Ok(false); }
         Ok(match value {
             Expr::MethodCall { method, args, .. } => {
                 let method = *method;
@@ -1115,13 +1115,7 @@ impl EmitState {
         }
         let spanned: String = if op.is_some() && self.facts.span_arithmetic.contains(&at) { emit_flow_span_into(nikaia_std::index::or(op.as_ref(), || &BinaryOp::Add)) } else { String::from("") };
         if spanned != "" { out.push(&format!("nikaia_std::time::{}(&mut ", spanned)); }
-        match target {
-            Expr::Variable(name, _) => {
-                let name = *name;
-                if self.changes_in_place(&scope.function, &emit_text(world, name)) { out.push("*"); }
-            },
-            _ => { },
-        }
+        if self.changes_in_place(world, &scope.function, target) { out.push("*"); }
         let rebound = host.given_up_rebound(at);
         if rebound.is_some() { if nikaia_std::index::or(rebound, || false) { out.push("let mut "); } else { out.push("let "); } }
         let mut reput_place: Option<i64> = None;
@@ -1261,14 +1255,7 @@ impl EmitState {
             if copies { out.push(".copy_from_slice(__nikaia_stored); }"); } else { out.push(".clone_from_slice(__nikaia_stored); }"); }
             return Ok(());
         }
-        let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
-        match base {
-            Expr::Variable(name, _) => {
-                let name = *name;
-                lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
-            },
-            _ => { },
-        }
+        let lent_on = self.facts.reborrowed_args.contains(&node_key(base)) || self.changes_in_place(world, &scope.function, base);
         let own = match value {
             Expr::Index { base: from, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let from = nikaia_std::boxed::open(from); copies && emit_stmt_same_place(world, base, from) },
             _ => false,
@@ -1369,14 +1356,7 @@ impl EmitState {
             out.push(" = __nikaia_stored; }");
             return Ok(());
         }
-        let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
-        match base {
-            Expr::Variable(name, _) => {
-                let name = *name;
-                lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
-            },
-            _ => { },
-        }
+        let lent_on = self.facts.reborrowed_args.contains(&node_key(base)) || self.changes_in_place(world, &scope.function, base);
         if self.proven_indices.contains(&node_key(base)) && self.map_key(index, true).is_none() {
             out.push("; ");
             out.open_unsafe(walk.in_program_unsafe);
@@ -1544,14 +1524,7 @@ impl EmitState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.copied_slots.contains(&at) || !self.proven_indices.contains(&node_key(base)) || self.map_key(index, true).is_some() { return Ok(false); }
-                let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
-                match base {
-                    Expr::Variable(name, _) => {
-                        let name = *name;
-                        lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
-                    },
-                    _ => { },
-                }
+                let lent_on = self.facts.reborrowed_args.contains(&node_key(base)) || self.changes_in_place(world, &scope.function, base);
                 out.push("{ let __nikaia_stored = ");
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
                 out.push("; let __nikaia_at = (");
@@ -1604,13 +1577,7 @@ impl EmitState {
         let ty = match self.proven_arithmetic.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let place = matches!(target, Expr::Variable(_, _) | Expr::Field { .. });
         if !place { return Ok(false); }
-        match target {
-            Expr::Variable(name, _) => {
-                let name = *name;
-                if self.changes_in_place(&scope.function, &emit_text(world, name)) { out.push("*"); }
-            },
-            _ => { },
-        }
+        if self.changes_in_place(world, &scope.function, target) { out.push("*"); }
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         out.push(" = ");
         out.open_unsafe(walk.in_program_unsafe);

@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1823] — 2026-12-25
+
+**check: a part taken out of a mut place is moved or refused, and a parameter a branch gives out is kept**
+- A part of a `mut` parameter or of `mut self` that an arm takes out, returns or reads late is taken out of the place; rustc no longer refuses it (NK1343). (#4969)
+- A parameter a `match`, an `if`, a block or a `catch` gives out is kept wherever the value goes, also inside a variant or a tuple. (#4968)
+- A value given out of a block is the block's own local, not the outer variable of the same name; only an assignment to the variable handed over gives it back. (#4806)
+- A lent element put into an enum variant is NK1106, as one put into a field is; a part that is moved out before its root is lent `mut` is NK2305, one that copies is read first. (#4807, #4745)
+- A lambda reads and changes a `mut` parameter through its reference, and a name that shadows a `mut` parameter is a value of its own. (#4971)
+- A lambda bound by `let` that hands back a view of what it is lent may be handed to a `fn(ref ..)` parameter, also to one of a package's function. (#4704)
+- `extend` with a whole `Bytes` copies its bytes, a `let mut` over a cut of bytes owns what it keeps, and `cloned()` and `collect()` over plain items build the declared `T?` lists. (#4743, #4744, #4734)
+
 ## [0.0.1822] — 2026-12-25
 
 **A walk over what a package returns has a known depth, calls keep a list's length bound, and lambdas and views kept under a name build**

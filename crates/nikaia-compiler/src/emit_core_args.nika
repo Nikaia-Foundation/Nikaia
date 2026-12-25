@@ -435,11 +435,7 @@ impl EmitState {
 		i: i64,
 		arg: ref Expr,
 	) -> bool {
-		return match arg {
-			Expr::Variable(name, _) => self.copied_in_place(function, emit_text(world, name))
-				&& self.changes_at(callee, i),
-			else => false,
-		}
+		return self.copied_in_place(world, function, arg) && self.changes_at(callee, i)
 	}
 
 	/// A code parameter a method took whole, handed on to code that only runs

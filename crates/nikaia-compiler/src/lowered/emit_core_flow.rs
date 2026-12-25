@@ -1591,3 +1591,27 @@ pub(crate) fn kept_code_part(ty: &Ty) -> String {
     }
 }
 
+impl EmitState {
+    pub(crate) fn emit_flow_lending<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, node: &Expr) -> String {
+        let ty: &Ty = match self.facts.lending_let_lambdas.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        if self.facts.kept_lambdas.contains_key(&node_key(node)) || ty.holds_unknown() { return String::from(""); }
+        let mut code = match emit_type_read(world.words, ty) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        match ty {
+            Ty::Fn { params, result, is_sync, can_throw, .. } => {
+                let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
+                let back: &Ty = match result { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+                (*code.code) = Some(Code { result: nikaia_std::block::Boxed::new(Some(match emit_type_read(world.words, back) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") })), is_sync, can_throw, param_names: vec![], result_from: vec![], param_keeps: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |param| { !param.is_a_view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) });
+            },
+            _ => { return String::from(""); },
+        }
+        let inside = walk.in_parameter;
+        let runs = walk.code_parameter_runs;
+        walk.in_parameter = true;
+        walk.code_parameter_runs = true;
+        let spelled = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &code, &EmitLifetimes::Elided);
+        walk.in_parameter = inside;
+        walk.code_parameter_runs = runs;
+        nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string())
+    }
+}
+

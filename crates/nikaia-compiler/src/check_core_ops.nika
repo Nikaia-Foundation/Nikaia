@@ -2190,6 +2190,20 @@ fn check_core_ops_closure[H: CheckHost](
 		let own: Ty? = written[at]?.clone()
 		if at < given.len() as i64 {
 			ty = given[at].clone()
+			// **A use that names a type parameter types nothing** (#4704):
+			// `fn(ref T)` leaves a `let`'s lambda the type written on it.
+			if own != null && (!wholly_known(ty) || check_arguments_names_a_var(ty)) {
+				ty = own?.clone() ?? Ty::Unknown
+				if state.facts.lambda_params_by_use.contains_key(id) {
+					let mut by_use: Vec[Ty] = state.facts.lambda_params_by_use
+						.get(id)
+						?.clone() ?? []
+					if at < by_use.len() as i64 {
+						by_use[at] = ty.clone()
+						state.facts.lambda_params_by_use.insert(id, by_use)
+					}
+				}
+			}
 		} else if own != null {
 			ty = own ?? Ty::Unknown
 		}

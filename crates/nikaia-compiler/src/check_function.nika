@@ -1747,6 +1747,10 @@ fn check_function_frame[H: CheckHost](
 			}
 		}
 		local.changing = arg.mutable
+		if arg.mutable {
+			let copied = !local.ty.is_a_view() && copies_plainly(local.ty)
+			state.facts.mut_parameters.insert(id, copied)
+		}
 		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
 		// #4105): "inside, the parameter is a constant", which a `comptime`
 		// of the body reads.
@@ -1916,6 +1920,11 @@ fn check_function_tail_checks[H: CheckHost](
 				let mut result: Ty? = state.text_literal(world, expected, value, true)
 				if result == null {
 					result = state.tuple_literal(world, shown, expected, value)
+				}
+				if result == null {
+					// **A `collect` last in the body builds what the result
+					// declares** (ADR-collections-v4 D35, #4734).
+					result = state.collect_by_use(world, shown, expected, value)
 				}
 				if result == null {
 					result = number_where_no_number_is(expected, value)
@@ -2334,6 +2343,12 @@ fn check_function_fn[H: CheckHost](
 	state.flow.last_walks = check_last_walks(world.here.words, body)
 	if expected == null {
 		check_core_stmt_tail_unused(state, body)
+	} else if !(expected?.is_a_view() ?? true) {
+		// **The last value is a `return` written without the word** (#4969).
+		let last = tail_value_of(body)
+		if last != null {
+			state.leaves_handed_back(world, last ?? return)
+		}
 	}
 	let tail = check_core_block(state, world, host, body)
 	state.flow.grown_text = outer_grown
@@ -2434,6 +2449,9 @@ fn check_function_fn[H: CheckHost](
 	state.flow.last_walks = outer_walks
 	state.needless_clones_said()
 	state.reads_on_paths.clear()
+	state.flow.parts_given_out.clear()
+	state.flow.in_place_parts.clear()
+	state.flow.returned_leaves.clear()
 	state.flow.read_index.clear()
 	state.flow.statement_changes.clear()
 	state.flow.landings.clear()
