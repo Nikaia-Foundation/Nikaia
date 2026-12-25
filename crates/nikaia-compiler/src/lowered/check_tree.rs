@@ -793,23 +793,23 @@ pub(crate) fn check_tree_test_let(words: &winnow_grammar::InternerContext, name:
 
 pub(crate) fn check_tree_test_main(words: &winnow_grammar::InternerContext, stmts: Vec<Spanned<Stmt>>, end: u32) -> Program {
     let main = Item::Fn { name: Some(words.intern_string("main")), generics: vec![], receiver: None, args: vec![], config: vec![], spread: None, ret_type: None, body: Block { stmts }, is_sync: false, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] };
-    Program { items: vec![Spanned::documented(main, Span { start: 0, end }, None)], set_aside: vec![] }
+    Program { items: vec![Spanned::documented(main, Span { start: 0u32, end }, None)], set_aside: vec![] }
 }
 
 pub(crate) fn check_tree_test_entry(program: &Program, words: &winnow_grammar::InternerContext, spans: &collections::BTreeMap<u32, Span>, source: &str) -> String { nikaia_std::block::Text::from(check_tree_file("a.nika", program, words, spans, source).replace("\"", "'")) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let words = winnow_grammar::InternerContext::new();
-    let sum = Expr::Binary { op: BinaryOp::Add, lhs: nikaia_std::block::Boxed::new(check_tree_test_int(1u64, 0u32)), rhs: nikaia_std::block::Boxed::new(check_tree_test_int(2u64, 1u32)), span: Span { start: 23, end: 26 }, grouped: false, id: numbered_id(2u32) };
+    let sum = Expr::Binary { op: BinaryOp::Add, lhs: nikaia_std::block::Boxed::new(check_tree_test_int(1u64, 0u32)), rhs: nikaia_std::block::Boxed::new(check_tree_test_int(2u64, 1u32)), span: Span { start: 23u32, end: 26u32 }, grouped: false, id: numbered_id(2u32) };
     let call = Expr::Call { func: nikaia_std::block::Boxed::new(check_tree_test_name(&words, "println", 3u32)), args: vec![check_tree_test_name(&words, "a", 4u32)], config: vec![], id: numbered_id(5u32) };
     let program = check_tree_test_main(&words, vec![check_tree_test_stmt(check_tree_test_let(&words, "a", None, sum), 13u32, 26u32), check_tree_test_stmt(Stmt::Expr(call), 28u32, 38u32)], 40u32);
     let mut spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
-    spans.insert(0u32, Span { start: 21, end: 22 });
-    spans.insert(1u32, Span { start: 25, end: 26 });
-    spans.insert(2u32, Span { start: 21, end: 26 });
-    spans.insert(3u32, Span { start: 28, end: 35 });
-    spans.insert(4u32, Span { start: 36, end: 37 });
-    spans.insert(5u32, Span { start: 28, end: 38 });
+    spans.insert(0u32, Span { start: 21u32, end: 22u32 });
+    spans.insert(1u32, Span { start: 25u32, end: 26u32 });
+    spans.insert(2u32, Span { start: 21u32, end: 26u32 });
+    spans.insert(3u32, Span { start: 28u32, end: 35u32 });
+    spans.insert(4u32, Span { start: 36u32, end: 37u32 });
+    spans.insert(5u32, Span { start: 28u32, end: 38u32 });
     let source: String = String::from("fn main() {\n\tlet a = 1 + 2\n\tprintln(a)\n}\n");
     let expected = vec!["{'file': 'a.nika', 'functions': [{'name': 'main', 'rule': null}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 40},", "{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'a', 'value': null, 'node': null, 'fn': 0, 'line': 2, 'start': 13, 'end': 26},", "{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Binary', 'name': '+', 'value': null, 'node': 2, 'fn': 0, 'line': 2, 'start': 21, 'end': 26},", "{'at': 3, 'up': 2, 'nth': 0, 'role': 'lhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'node': 0, 'fn': 0, 'line': 2, 'start': 21, 'end': 22},", "{'at': 4, 'up': 2, 'nth': 1, 'role': 'rhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '2', 'node': 1, 'fn': 0, 'line': 2, 'start': 25, 'end': 26},", "{'at': 5, 'up': 0, 'nth': 1, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},", "{'at': 6, 'up': 5, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Call', 'name': null, 'value': null, 'node': 5, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},", "{'at': 7, 'up': 6, 'nth': 0, 'role': 'func', 'part': 'expr', 'kind': 'Variable', 'name': 'println', 'value': null, 'node': 3, 'fn': 0, 'line': 3, 'start': 28, 'end': 35},", "{'at': 8, 'up': 6, 'nth': 1, 'role': 'args', 'part': 'expr', 'kind': 'Variable', 'name': 'a', 'value': null, 'node': 4, 'fn': 0, 'line': 3, 'start': 36, 'end': 37}", "]}"];
     if !(check_tree_test_entry(&program, &words, &spans, &source) == expected.join("\n")) { nikaia_std::abort::assertion_failed("assert(check_tree_test_entry(program, words, spans, source) == expected.join(\"\\n\"))", None, &[("check_tree_test_entry(program, words, spans, source)", (&&nikaia_std::abort::Operand(&(check_tree_test_entry(&program, &words, &spans, &source)))).shown()), ("expected.join(\"\\n\")", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(expected.join("\n"))))).shown()), ]) };
@@ -860,12 +860,12 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let words = winnow_grammar::InternerContext::new();
     let digits = Pattern::Ref { name: words.intern_string("digit"), generics: vec![], args: vec![], config: vec![] };
-    let many = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(Spanned::documented(digits, Span { start: 45, end: 50 }, None)), rep: Repeat::Between(1, 2) };
-    let bound = Pattern::Bind { name: words.intern_string("n"), pat: nikaia_std::block::Boxed::new(Spanned::documented(many, Span { start: 45, end: 55 }, None)) };
+    let many = Pattern::Repeat { pat: nikaia_std::block::Boxed::new(Spanned::documented(digits, Span { start: 45u32, end: 50u32 }, None)), rep: Repeat::Between(1u32, 2u32) };
+    let bound = Pattern::Bind { name: words.intern_string("n"), pat: nikaia_std::block::Boxed::new(Spanned::documented(many, Span { start: 45u32, end: 55u32 }, None)) };
     let action = Block { stmts: vec![check_tree_test_stmt(Stmt::Expr(check_tree_test_name(&words, "n", 0u32)), 61u32, 62u32)] };
-    let rule = GrammarRule { name: words.intern_string("day"), is_entry: true, stream: false, frame: None, ret_type: Some(check_tree_test_type(&words, "String", vec![])), label: None, alts: vec![GrammarAlt { pattern: Spanned::documented(bound, Span { start: 43, end: 55 }, None), action: Some(action) }], span: Span { start: 16, end: 64 }, args: vec![], config: vec![], generics: vec![], copied_for: vec![] };
+    let rule = GrammarRule { name: words.intern_string("day"), is_entry: true, stream: false, frame: None, ret_type: Some(check_tree_test_type(&words, "String", vec![])), label: None, alts: vec![GrammarAlt { pattern: Spanned::documented(bound, Span { start: 43u32, end: 55u32 }, None), action: Some(action) }], span: Span { start: 16u32, end: 64u32 }, args: vec![], config: vec![], generics: vec![], copied_for: vec![] };
     let book = Item::Grammar(GrammarDef { name: words.intern_string("Dates"), rules: vec![rule], public: false });
-    let program = Program { items: vec![Spanned::documented(book, Span { start: 0, end: 66 }, None)], set_aside: vec![] };
+    let program = Program { items: vec![Spanned::documented(book, Span { start: 0u32, end: 66u32 }, None)], set_aside: vec![] };
     let spans: collections::BTreeMap<u32, Span> = collections::BTreeMap::new();
     let source: String = String::from("grammar Dates {\nentry rule day -> String\n= n:digit{1,2} -> { n }\n}\n");
     let expected = vec!["{'file': 'a.nika', 'functions': [{'name': 'Dates::day', 'rule': 'day'}], 'nodes': [", "{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Grammar', 'name': 'Dates', 'value': null, 'node': null, 'fn': null, 'line': 1, 'start': 0, 'end': 66},", "{'at': 1, 'up': 0, 'nth': 0, 'role': 'rules', 'part': 'grammar', 'kind': 'GrammarRule', 'name': 'day', 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': 16, 'end': 64},", "{'at': 2, 'up': 1, 'nth': 0, 'role': 'ret_type', 'part': 'type', 'kind': 'Type', 'name': 'String', 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},", "{'at': 3, 'up': 1, 'nth': 1, 'role': 'alts', 'part': 'grammar', 'kind': 'GrammarAlt', 'name': null, 'value': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},", "{'at': 4, 'up': 3, 'nth': 0, 'role': 'pattern', 'part': 'grammar', 'kind': 'Bind', 'name': 'n', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 43, 'end': 55},", "{'at': 5, 'up': 4, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Repeat', 'name': '{1,2}', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 55},", "{'at': 6, 'up': 5, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Ref', 'name': 'digit', 'value': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 50},", "{'at': 7, 'up': 3, 'nth': 1, 'role': 'action', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'node': null, 'fn': 0, 'line': 3, 'start': 61, 'end': 62},", "{'at': 8, 'up': 7, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 'n', 'value': null, 'node': 0, 'fn': 0, 'line': 3, 'start': null, 'end': null}", "]}"];

@@ -438,7 +438,7 @@ pub(crate) fn null_compared(is_null: bool, lhs: &Expr, rhs: &Expr, words: &winno
     let flag = null_of(&match path { Some(__nikaia_value) => __nikaia_value, None => return None });
     if !var(&flag) { return None; }
     let named = built(logic::SolverTerm::Var(flag), out);
-    let mut wanted = 0;
+    let mut wanted: i64 = 0;
     if is_null { wanted = 1; }
     let value = built(logic::SolverTerm::Int(wanted), out);
     Some(built(logic::SolverTerm::Eq(named, value), out))
