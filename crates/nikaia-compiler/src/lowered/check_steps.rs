@@ -182,6 +182,9 @@ pub struct CheckProof {
     pub start: i64,
     pub end: i64,
     pub kind: String,
+    pub asked: i64,
+    pub solver: i64,
+    pub proved: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -195,12 +198,13 @@ pub struct CheckProving {
     pub steps: Vec<CheckProof>,
     pub visits: collections::BTreeMap<i64, i64>,
     pub at: i64,
+    pub last: i64,
 }
 
 impl CheckProving {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn begun(gathers: bool, through_loops: bool, opened: bool) -> CheckProving { CheckProving { began: -1, gathers, searched: true, through_loops, opened, function: None, steps: vec![], visits: collections::BTreeMap::new(), at: -1 } }
+    pub fn begun(gathers: bool, through_loops: bool, opened: bool) -> CheckProving { CheckProving { began: -1, gathers, searched: true, through_loops, opened, function: None, steps: vec![], visits: collections::BTreeMap::new(), at: -1, last: -1 } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn entered(&mut self, expr: &Expr) -> i64 {
@@ -223,13 +227,25 @@ impl CheckProving {
         }, || 0).saturating_add(1);
         self.visits.insert(key, visit);
         let step = self.steps.len() as i64;
-        self.steps.push(CheckProof { up: self.at, pass: visit, node, start, end, kind });
+        self.steps.push(CheckProof { up: self.at, pass: visit, node, start, end, kind, asked: 0, solver: 0, proved: 0 });
         self.at = step;
         step
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn left(&mut self, step: i64) { self.at = nikaia_std::index::or(self.steps.get(nikaia_std::count::of(step)).map(|__nikaia_it| __nikaia_it.up), || -1); }
+    pub fn left(&mut self, step: i64) {
+        self.at = nikaia_std::index::or(self.steps.get(nikaia_std::count::of(step)).map(|__nikaia_it| __nikaia_it.up), || -1);
+        if self.at < 0 { self.last = step; }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn questioned(&mut self, solver: bool, proved: bool) {
+        let step = if self.at < 0 { self.last } else { self.at };
+        if step < 0 || step >= self.steps.len() as i64 { return; }
+        self.steps[nikaia_std::index::at(step)].asked = (&self.steps[nikaia_std::index::at(step)]).asked.saturating_add(1);
+        if solver { self.steps[nikaia_std::index::at(step)].solver = (&self.steps[nikaia_std::index::at(step)]).solver.saturating_add(1); }
+        if proved { self.steps[nikaia_std::index::at(step)].proved = (&self.steps[nikaia_std::index::at(step)]).proved.saturating_add(1); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -473,7 +489,7 @@ pub(crate) fn check_steps_proofs(out: &mut String, source: &str, starts: &[i64],
         let entry = CheckEntry { step: at as i64, up: step.up, pass: step.pass, node: step.node, start: step.start, end: step.end };
         out.push_str(separator);
         check_steps_head(out, source, starts, &entry, code);
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\"kind\": {}, \"fn\": {}, \"type\": null, \"calc\": []}}", project_check_json(&step.kind), named)); };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\"kind\": {}, \"fn\": {}, \"type\": null, \"calc\": [], \"asked\": {}, \"solver\": {}, \"proved\": {}}}", project_check_json(&step.kind), named, step.asked, step.solver, step.proved)); };
     } } } }
 }
 

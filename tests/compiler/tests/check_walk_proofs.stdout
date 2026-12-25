@@ -46,7 +46,14 @@ the last prove walk of function 0:
 	24 up 23, pass 2, node 11 at 112..113, LitInt: 1
 	25 up null, pass 1, node null at 118..129, Return: return sum\n
 	26 up 25, pass 1, node 12 at 125..128, Variable: sum
+xs[at]: asked true, all proved, fewer put to the solver
+xs[at]: asked true, all proved, fewer put to the solver
 nodes as in the checker's walks: 18, entered by the prover alone: 2
+== asked.nika: exit 0
+xs[i]: asked true, not all proved, each put to the solver
+xs[i]: asked true, not all proved, each put to the solver
+ys[k - 1]: asked true, all proved, each put to the solver
+ys[k - 1]: asked true, all proved, fewer put to the solver
 == list: exit 0
 	ledger
 	gather, searched x2

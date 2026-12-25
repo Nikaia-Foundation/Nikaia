@@ -1808,8 +1808,11 @@ pub(crate) fn bounding_proves_asked<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
 }
 
 pub(crate) fn bounding_asked<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: Vec<i64>, goal: i64, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, check: bool) -> bool {
+    let before = walk.asks;
     let number = bounding_put(walk, facts, goal, &mut *ask, check);
-    bounding_answer(walk, number)
+    let proved = bounding_answer(walk, number);
+    if walk.made.began >= 0 { walk.made.questioned(walk.asks > before, proved); }
+    proved
 }
 
 pub(crate) fn bounding_answer<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, number: i64) -> bool {

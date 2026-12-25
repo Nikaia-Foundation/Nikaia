@@ -284,6 +284,12 @@ pub struct CheckProof {
 	pub end: i64,
 	/// The tree's variant, as `check --constructs` names it.
 	pub kind: String,
+	/// The questions put here and not in a step below; those of them handed
+	/// to the prover, neither answered before in the same body nor plain
+	/// from the facts; and those answered yes.
+	pub asked: i64,
+	pub solver: i64,
+	pub proved: i64,
 }
 
 /// **One pass of the prover over one body** (D9), made anew for each. Whoever
@@ -309,6 +315,8 @@ pub struct CheckProving {
 	pub visits: collections::BTreeMap[i64, i64],
 	/// The step the pass stands in, -1 for none.
 	pub at: i64,
+	/// The last step left that was entered from none, -1 before the first.
+	pub last: i64,
 }
 
 impl CheckProving {
@@ -324,6 +332,7 @@ impl CheckProving {
 			steps: [],
 			visits: collections::BTreeMap(),
 			at: -1,
+			last: -1,
 		}
 	}
 
@@ -358,6 +367,9 @@ impl CheckProving {
 			start: start,
 			end: end,
 			kind: kind,
+			asked: 0,
+			solver: 0,
+			proved: 0,
 		})
 		self.at = step
 		return step
@@ -366,6 +378,24 @@ impl CheckProving {
 	/// **`step` is left**: the pass stands where it was entered from again.
 	pub fn left(mut self, step: i64) sync {
 		self.at = self.steps.get(step)?.up ?? -1
+		if self.at < 0 {
+			self.last = step
+		}
+	}
+
+	/// **A question was put**, answered by the solver or without it, `proved`
+	/// or not: it belongs to the step the pass stands in, and where it stands
+	/// in none, past the last statement, to the one left last.
+	pub fn questioned(mut self, solver: bool, proved: bool) sync {
+		let step = if self.at < 0 { self.last } else { self.at }
+		return if step < 0 || step >= self.steps.len() as i64
+		self.steps[step].asked = self.steps[step].asked.saturating_add(1)
+		if solver {
+			self.steps[step].solver = self.steps[step].solver.saturating_add(1)
+		}
+		if proved {
+			self.steps[step].proved = self.steps[step].proved.saturating_add(1)
+		}
 	}
 }
 
@@ -723,7 +753,7 @@ fn check_steps_proofs(
 		}
 		out.push_str(separator)
 		check_steps_head(out, source, starts, entry, code)
-		out.push_str(f"\"kind\": {project_check_json(step.kind)}, \"fn\": {named}, \"type\": null, \"calc\": []}}")
+		out.push_str(f"\"kind\": {project_check_json(step.kind)}, \"fn\": {named}, \"type\": null, \"calc\": [], \"asked\": {step.asked}, \"solver\": {step.solver}, \"proved\": {step.proved}}}")
 	}
 }
 

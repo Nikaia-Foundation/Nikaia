@@ -3567,7 +3567,7 @@ fn bounding_proves_asked(
 /// and kept in `kept` where proved or `check` (ADR-270 D19 as amended on
 /// #2977). The ask is put and recorded (`bounding_put`) apart from the
 /// decision, which reads its answer from the record (`bounding_answer`,
-/// #4140).
+/// #4140), and counted where the pass is recorded (ADR-check-walk-v1 D9).
 fn bounding_asked(
 	mut walk: BoundsWalk,
 	facts: Vec[i64],
@@ -3575,8 +3575,13 @@ fn bounding_asked(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	check: bool,
 ) -> bool {
+	let before = walk.asks
 	let number = bounding_put(walk, facts, goal, ask, check)
-	return bounding_answer(walk, number)
+	let proved = bounding_answer(walk, number)
+	if walk.made.began >= 0 {
+		walk.made.questioned(walk.asks > before, proved)
+	}
+	return proved
 }
 
 /// **The answer a decision of the walk reads** (#4140): that of the ask

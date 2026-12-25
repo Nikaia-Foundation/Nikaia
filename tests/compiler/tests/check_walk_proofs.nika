@@ -6,6 +6,7 @@ use std::collections
 use std::env
 use std::fs
 use std::process
+use std::text
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
@@ -99,6 +100,49 @@ fn steps(document: String, made_for: String, function: i64) throws {
 	}
 }
 
+/// Whether every question at `code` in the last `prove` walk of the function
+/// numbered `function` was answered yes, and whether the solver was asked
+/// fewer than were put there, each time it was entered.
+fn questioned(document: String, function: i64, code: String) throws {
+	let mut found: Vec[String] = []
+	let mut proving = false
+	for line in document.lines() {
+		if line.contains("{\"for\": \"") {
+			proving = line.contains("{\"for\": \"prove\"")
+		}
+		if !proving || !line.contains(f"\"fn\": {function},") {
+			continue
+		}
+		if line.starts_with("{\"step\": 0,") {
+			found.clear()
+		}
+		if line.contains(f"\"code\": \"{code}\"") {
+			let asked = number(line, "asked")
+			let solver = number(line, "solver")
+			let proved = number(line, "proved")
+			let all = if proved == asked { "all" } else { "not all" }
+			let fewer = if solver < asked { "fewer" } else { "each" }
+			found.push(f"{code}: asked {asked > 0}, {all} proved, {fewer} put to the solver")
+		}
+	}
+	for line in found {
+		println(line)
+	}
+}
+
+/// The number in the field `name`, -1 where there is none.
+fn number(line: String, name: String) -> i64 {
+	let rest = line.after((line.find(f"\"{name}\": ") ?? return -1).end)
+	let mut digits = ""
+	for each in rest.scalars {
+		if !each.is_ascii_digit() {
+			break
+		}
+		digits.push(each)
+	}
+	return text::parse_i64(digits) ?? -1
+}
+
 /// How many nodes the prover's walks and the checker's both entered, which of
 /// them the two show differently, by the place, the kind or the function, and
 /// how many the prover alone entered (the name a call calls, a lambda).
@@ -174,7 +218,20 @@ fn main() throws {
 	// and no number, and what the loop goes through twice has `pass` 2.
 	steps(first.stdout, "check", 0)
 	steps(first.stdout, "prove", 0)
+	questioned(first.stdout, 0, "xs[at]")
 	compared(first.stdout)
+
+	// An index nothing bounds, and one read twice: what was answered at the
+	// first read is not put to the solver at the second.
+	fs::write(
+		"asked.nika",
+		scratch,
+		"fn pick(xs: Vec[i64], at: Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tfor i in at {\n\t\tsum += xs[i]\n\t}\n\treturn sum\n}\n\nfn twice(ys: Vec[i64], k: i64) -> i64 {\n\tif k >= 1 && k < ys.len() {\n\t\treturn ys[k - 1] + ys[k - 1]\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(pick([1, 2, 3], [2, 0]) + twice([4, 5], 1))\n}\n",
+	)
+	let asked = walked(tmp, nikaia, "asked.nika")
+	println(f"== asked.nika: exit {asked.code}")
+	questioned(asked.stdout, 0, "xs[i]")
+	questioned(asked.stdout, 1, "ys[k - 1]")
 
 	// What `order` may hold is gathered before `looped` is proved. Without a
 	// proof file every question is searched; with it, its answers are taken.
