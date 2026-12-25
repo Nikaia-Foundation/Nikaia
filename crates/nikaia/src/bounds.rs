@@ -270,6 +270,7 @@ fn walks_read() -> bool {
         crate::project::kani_asked(),
         crate::proofs::locked(),
         crate::proofs::searching_unproved(),
+        crate::proofs::walks_asked(),
     )
 }
 
@@ -679,6 +680,7 @@ pub(crate) fn found_walked(
         &mut |function, at, texts, how| {
             crate::proofs::in_function(function, at as usize, || crate::proofs::walked(texts, how))
         },
+        &mut |pass| crate::proofs::walk_passed(parsed, pass),
     )
 }
 
@@ -1228,6 +1230,7 @@ fn proven_run(
         &mut |function, at, texts, how| {
             crate::proofs::in_function(function, at as usize, || crate::proofs::walked(texts, how))
         },
+        &mut |pass| crate::proofs::walk_passed(parsed, pass),
         &mut |body, symbols| {
             let Some(key) = body_key(body) else { return };
             let known: HashSet<String> =

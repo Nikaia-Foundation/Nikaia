@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "55.0";
+pub const WALK_VERSION: &str = "55.1";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -18,8 +18,8 @@ pub const RUN_WALKS: &str = "NIKAIA_RUN_WALKS";
 
 pub(crate) fn bounds_walks_set(name: &str) -> bool { env::var(name).is_some() }
 
-pub fn bounds_walks_read(afresh: bool, kani: bool, locked: bool, unproved: bool) -> bool {
-    if afresh || kani || unproved { return false; }
+pub fn bounds_walks_read(afresh: bool, kani: bool, locked: bool, unproved: bool, shown: bool) -> bool {
+    if afresh || kani || unproved || shown { return false; }
     if bounds_walks_set("NIKAIA_FRESH_WALKS") || bounds_walks_set("NIKAIA_PROVER_COUNTS") { return false; }
     if bounds_walks_set(RUN_WALKS) { return true; }
     !locked && !bounds_walks_set("CI") && !bounds_walks_set(WORK_LOG)
@@ -52,13 +52,13 @@ pub struct BoundsAllProven {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, trace: &[i64], rules_asked: bool, opened: bool, file: &str, seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl ::core::ops::FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl ::core::ops::FnMut(&collections::BTreeMap<String, collections::BTreeMap<String, FbGiven>>) -> collections::BTreeSet<i64>) -> BoundsAllProven {
+pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, trace: &[i64], rules_asked: bool, opened: bool, file: &str, seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), counted: &mut impl ::core::ops::FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl ::core::ops::FnMut(&collections::BTreeMap<String, collections::BTreeMap<String, FbGiven>>) -> collections::BTreeSet<i64>) -> BoundsAllProven {
     let trial = keep("", 0, &vec![], BP_RULES_MARK);
-    let mut run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, kani, trace, rules_asked, opened, file, seeds, &mut *read, &mut *ask, &mut *ask_in, &mut *keep, &mut *counted, &mut *folded);
+    let mut run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, kani, trace, rules_asked, opened, file, seeds, &mut *read, &mut *ask, &mut *ask_in, &mut *keep, &mut *passes, &mut *counted, &mut *folded);
     if trial && run.unseeded {
         keep("", 0, &vec![], BP_RULES_BACK);
         let more = bp_seeds_with(seeds, &run.seen);
-        run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, kani, trace, rules_asked, opened, file, &more, &mut *read, &mut *ask, &mut *ask_in, &mut *keep, &mut *counted, &mut *folded);
+        run = bp_proven_run(program, words, beside, foreign, taken, handed, found, returned, facts, ledgers, nonnegative, through_loops, kani, trace, rules_asked, opened, file, &more, &mut *read, &mut *ask, &mut *ask_in, &mut *keep, &mut *passes, &mut *counted, &mut *folded);
     }
     if !run.seen.is_empty() { keep("", 0, &run.seen, BP_RULES_KEEP); }
     run.out.work = bp_work_line(file, &run.work, opened);
@@ -75,7 +75,7 @@ pub(crate) struct BpProvenRun {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, trace: &[i64], rules_asked: bool, opened: bool, file: &str, seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl ::core::ops::FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl ::core::ops::FnMut(&collections::BTreeMap<String, collections::BTreeMap<String, FbGiven>>) -> collections::BTreeSet<i64>) -> BpProvenRun {
+pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, handed: bool, found: &BoundsFound, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, kani: bool, trace: &[i64], rules_asked: bool, opened: bool, file: &str, seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), counted: &mut impl ::core::ops::FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl ::core::ops::FnMut(&collections::BTreeMap<String, collections::BTreeMap<String, FbGiven>>) -> collections::BTreeSet<i64>) -> BpProvenRun {
     #[allow(unused_mut)] let mut out = BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), across: collections::BTreeMap::new(), trace: vec![], rules: vec![], opened: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), work: String::from("") };
     if opened && !rules_may_open(program, beside, words) {
         let none = BpWork { walks: 0, asks: 0, worst: String::from("-"), most: 0 };
@@ -96,7 +96,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
         context.around.field_bounds = found.field_bounds.copy_owned();
         context.around.returning = found.returning.copy_owned();
         context.returns = found.returns.copy_owned();
-    } else { bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep); }
+    } else { bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes); }
     context.around.rule_phase = if opened { String::from("opened-proven") } else { String::from("proven") };
     bp_returned(&mut context, returned);
     let mut bodies: Vec<&Spanned<Item>> = vec![];
@@ -138,7 +138,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
                 let counters = nonnegative_locals(body, (context.handed).as_ref());
                 counted(body, &counters);
                 context.owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).to_string());
-                let walked = bp_walk_adopted(&walked_params(args, config), body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
+                let walked = bp_walk_adopted(&walked_params(args, config), body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep, &mut *passes);
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { function } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(&mut work, &owned, &walked);
                 if !walked.used.is_empty() { used.insert(k, walked.used.copy_owned()); }
@@ -157,7 +157,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
     let mut shrunk: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let mut first = true;
     loop {
-        bp_rules_again(&mut context, program, words, &bodies, &owners, &order, &shrunk, &mut used, &mut work, &mut parts, &mut *ask_in, &mut *keep, &mut *counted);
+        bp_rules_again(&mut context, program, words, &bodies, &owners, &order, &shrunk, &mut used, &mut work, &mut parts, &mut *ask_in, &mut *keep, &mut *passes, &mut *counted);
         shrunk = collections::BTreeSet::new();
         for (key, position) in derived_settle(&mut context.around, first) {
             rules_held_drop(&mut context, key);
@@ -195,7 +195,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
                 for at in basic_indices(body, words) { out.indices.insert(at); }
                 let counters = nonnegative_locals(body, None);
                 counted(body, &counters);
-                let walked = bp_walk_adopted(&none, body, &bp_names(&counters, words), &context, program, words, "test", item.span.start as i64, &mut *ask_in, &mut *keep);
+                let walked = bp_walk_adopted(&none, body, &bp_names(&counters, words), &context, program, words, "test", item.span.start as i64, &mut *ask_in, &mut *keep, &mut *passes);
                 bp_work_add(&mut work, "test", &walked);
                 bp_add(&mut out, &walked);
             },
@@ -206,7 +206,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
     for row in bounding_height_rows(program, &context, words) { out.derived.push(row); }
     out.gates = derived_gates(&context.around.derived);
     out.across = derived_across(&context.around);
-    if rules_asked { out.rules = rules_report(&context, program, words, &mut *ask); }
+    if rules_asked { out.rules = rules_report(&context, program, words, &mut *ask, &mut *passes); }
     let seen = rules_seen_parts(&context); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let unseeded = context.around.rule_unseeded;
     rules_held_clear(&mut context);
@@ -218,7 +218,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
             Item::Grammar(def) => {
                 let mut rules: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for rule in def.rules.iter() { rules.insert(nikaia_std::block::Text::from(words.resolve(rule.name).to_string())); }
-                let ranges = bp_rule_ranges(def, &rules, &context, program, words, &mut *ask);
+                let ranges = bp_rule_ranges(def, &rules, &context, program, words, &mut *ask, &mut *passes);
                 handed.insert(nikaia_std::block::Text::from(words.resolve(def.name).to_string()), bp_rule_values(def, &rules, &ranges, words));
                 for rule in def.rules.iter() {
                     let function = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
@@ -232,7 +232,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
                         inner.classes = found.classes;
                         inner.text_lengths = found.text_lengths;
                         inner.text_classes = found.text_classes;
-                        let walked = bp_walk_adopted(&none, action, &bp_names(&nonnegative_locals(action, None), words), &inner, program, words, &function, at, &mut *ask_in, &mut *keep);
+                        let walked = bp_walk_adopted(&none, action, &bp_names(&nonnegative_locals(action, None), words), &inner, program, words, &function, at, &mut *ask_in, &mut *keep, &mut *passes);
                         bp_work_add(&mut work, &function, &walked);
                         bp_add(&mut out, &walked);
                     }
@@ -408,7 +408,7 @@ pub(crate) fn bf_unword(word: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool) -> BoundsFound {
+pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) -> BoundsFound {
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let lines: Vec<i64> = vec![];
     let mut context = bp_context(program, words, beside, foreign, taken, bp_facts(facts, false), ledgers, &none, true, false, &lines, false, &mut *read);
@@ -416,13 +416,13 @@ pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, 
     bp_returned(&mut context, returned);
     let trial = keep("", 0, &vec![], BP_RULES_MARK);
     let held = context.clone();
-    bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep);
+    bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes);
     let mut seen = rules_seen_parts(&context);
     if trial && context.around.rule_unseeded {
         keep("", 0, &vec![], BP_RULES_BACK);
         context = held;
         context.around.rule_seeds = bp_seeds_with(seeds, &seen);
-        bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep);
+        bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes);
         seen = rules_seen_parts(&context);
     }
     if !seen.is_empty() { keep("", 0, &seen, BP_RULES_KEEP); }
@@ -490,28 +490,28 @@ pub(crate) struct BpFacts {
 }
 
 pub(crate) fn bp_facts(facts: &CheckFacts, alike: bool) -> BpFacts {
-    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple39003| {
-        let (at, ty) = __nikaia_tuple39003; let at = nikaia_std::num::value(at);
+    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple39442| {
+        let (at, ty) = __nikaia_tuple39442; let at = nikaia_std::num::value(at);
         (at, if alike && ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) { String::from("str") } else { nikaia_std::block::Text::from(ty.to_string()) })
-    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple39455| {
-        let (_, kind) = __nikaia_tuple39455;
+    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple39894| {
+        let (_, kind) = __nikaia_tuple39894;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
             FactNarrowing::IntoLanes(_) => true,
         }
-    }).map(|__nikaia_tuple39623| {
-        let (at, kind) = __nikaia_tuple39623; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple40062| {
+        let (at, kind) = __nikaia_tuple40062; let at = nikaia_std::num::value(at);
         let lanes = match kind {
             FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
             _ => String::from(""),
         };
         (at, lanes)
-    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple40179| {
-        let (_, fails) = __nikaia_tuple40179; let fails = nikaia_std::num::value(fails);
+    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple40618| {
+        let (_, fails) = __nikaia_tuple40618; let fails = nikaia_std::num::value(fails);
         fails
-    }).map(|__nikaia_tuple40213| {
-        let (at, _) = __nikaia_tuple40213; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple40652| {
+        let (at, _) = __nikaia_tuple40652; let at = nikaia_std::num::value(at);
         at
     }).collect(), array_lengths: facts.array_lengths.copy_owned(), comptimes: bp_comptimes_read(&facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), summaries: facts.summaries.copy_owned() }
 }
@@ -602,7 +602,7 @@ pub(crate) fn bp_names_of(body: &Block, words: &winnow_grammar::InternerContext,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, bodies: &[&Spanned<Item>], owners: &[String], order: &[i64], shrunk: &collections::BTreeSet<i64>, used: &mut collections::BTreeMap<i64, collections::BTreeMap<String, collections::BTreeSet<String>>>, work: &mut BpWork, parts: &mut collections::BTreeMap<i64, BoundsAllProven>, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl ::core::ops::FnMut(&Block, &[winnow_grammar::Symbol])) {
+pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, bodies: &[&Spanned<Item>], owners: &[String], order: &[i64], shrunk: &collections::BTreeSet<i64>, used: &mut collections::BTreeMap<i64, collections::BTreeMap<String, collections::BTreeSet<String>>>, work: &mut BpWork, parts: &mut collections::BTreeMap<i64, BoundsAllProven>, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), counted: &mut impl ::core::ops::FnMut(&Block, &[winnow_grammar::Symbol])) {
     for k in order.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let k = *k;
         let mut again = shrunk.contains(&k);
@@ -637,7 +637,7 @@ pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, wor
                 let counters = nonnegative_locals(body, (context.handed).as_ref());
                 counted(body, &counters);
                 context.owner = nikaia_std::block::Text::from((*(&owners[nikaia_std::index::at(k)])).to_string());
-                let walked = bp_walk_adopted(&walked_params(args, config), body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
+                let walked = bp_walk_adopted(&walked_params(args, config), body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep, &mut *passes);
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { function } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(work, &owned, &walked);
                 if !walked.used.is_empty() { used.insert(k, walked.used.copy_owned()); }
@@ -673,15 +673,21 @@ pub(crate) const BP_TRACE_WRITE: i64 = 7;
 
 pub(crate) const BP_NOTHING_HELD: i64 = 8;
 
-pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool) {
+pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) {
     let whole: String = String::from("");
     let around = context.around.clone();
     let returns = context.returns.copy_owned();
     context.questions = vec![];
     if !keep(&whole, 0, &vec![], BP_NOTHING_HELD) {
         keep(&whole, 0, &vec![], BP_TRACE_START);
-        bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) });
-        bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) });
+        bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) }, &mut |pass| {
+            (*pass).searched = false;
+            passes(pass);
+        });
+        bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) }, &mut |pass| {
+            (*pass).searched = false;
+            passes(pass);
+        });
         if keep(&whole, 0, &context.questions, BP_TRACE_ADOPT) {
             context.questions = vec![];
             return;
@@ -696,19 +702,22 @@ pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words
     context.returns = returns;
     context.questions = vec![];
     keep(&whole, 0, &vec![], BP_TRACE_START);
-    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) });
-    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) });
+    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) }, &mut *passes);
+    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) }, &mut *passes);
     keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
     context.questions = vec![];
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bp_walk_adopted(args: &[FnArg], body: &Block, nonnegative: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, function: &str, at: i64, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool) -> BoundsProven {
+pub(crate) fn bp_walk_adopted(args: &[FnArg], body: &Block, nonnegative: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, function: &str, at: i64, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) -> BoundsProven {
     let mut walks: i64 = 0;
     let mut asks: i64 = 0;
     if !keep(function, at, &vec![], BP_NOTHING_HELD) {
         keep(function, at, &vec![], BP_TRACE_START);
-        let first = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) });
+        let first = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) }, &mut |pass| {
+            (*pass).searched = false;
+            passes(pass);
+        });
         if keep(function, at, &first.questions, BP_TRACE_ADOPT) { return first; }
         if !ask_in(function, at, BP_SEARCH_LEFT, &logic::TermArena::empty(), &vec![], 0) {
             keep(function, at, &first.questions, BP_TRACE_WRITE);
@@ -718,7 +727,7 @@ pub(crate) fn bp_walk_adopted(args: &[FnArg], body: &Block, nonnegative: &collec
         asks = first.asks;
     }
     keep(function, at, &vec![], BP_TRACE_START);
-    let mut searched = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_SEARCH, arena, known, goal) });
+    let mut searched = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_SEARCH, arena, known, goal) }, &mut *passes);
     searched.walks = walks + searched.walks;
     searched.asks = asks + searched.asks;
     keep(function, at, &searched.questions, BP_TRACE_WRITE);
@@ -787,7 +796,7 @@ pub fn bounds_work_again(line: &str) { nikaia_std::cleanup::settle_with_sync::<n
     };
 }) }
 
-pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) -> collections::BTreeMap<String, Range> {
+pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) -> collections::BTreeMap<String, Range> {
     let mut out: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     for _round in 0..def.rules.len() as i64 {
         let mut added = false;
@@ -810,7 +819,7 @@ pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<Str
                 inner.classes = found.classes;
                 inner.text_lengths = found.text_lengths;
                 inner.text_classes = found.text_classes;
-                let range = match bounds_action_range(action, &inner, program, words, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => {
+                let range = match bounds_action_range(action, &inner, program, words, &mut *ask, &mut *passes) { Some(__nikaia_value) => __nikaia_value, None => {
                     every = false;
                     break;
                 } };

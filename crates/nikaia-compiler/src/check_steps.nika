@@ -7,7 +7,8 @@
 // one place that types an expression without it (a run lambda's `async`).
 // `CheckWalks` holds every walk of one command, whichever worker made it.
 // `nikaia lower-std --walk` prints the same document for the compiler's own
-// package (D8), its files written by `CheckWalks::written`.
+// package (D8), its files written by `CheckWalks::written`. The prover's walks
+// (D9) are recorded by `bounding_pass`, each a `CheckProving`.
 
 use std::collections
 use std::fs
@@ -264,6 +265,38 @@ pub struct CheckWalk {
 	pub ended: i64,
 	/// The steps it made, those of a walk that ended early too.
 	pub made: CheckSteps,
+	/// What the prover's walk is, `null` for one of the checker.
+	pub proving: CheckProving?,
+}
+
+/// **One pass of the prover over one body** (D9), made anew for each. Whoever
+/// records it is asked twice with it (`CheckWalks::passed`): where it begins
+/// and where it ends.
+pub struct CheckProving {
+	/// Where it began in the command's count, -1 where no walk is recorded.
+	pub began: i64,
+	/// Whether it only collects what the body's loops may write.
+	pub gathers: bool,
+	/// Whether an open question goes to the solver; else the proof file's
+	/// answers alone are taken.
+	pub searched: bool,
+	/// Whether it proves through loops.
+	pub through_loops: bool,
+	/// Whether the `pub` fields of `pub` types count as written by anyone.
+	pub opened: bool,
+}
+
+impl CheckProving {
+	/// A pass that begins, not recorded yet.
+	pub fn begun(gathers: bool, through_loops: bool, opened: bool) -> CheckProving sync {
+		return CheckProving {
+			began: -1,
+			gathers: gathers,
+			searched: true,
+			through_loops: through_loops,
+			opened: opened,
+		}
+	}
 }
 
 /// **Every walk of one command**, and the count its walks begin and end by:
@@ -315,6 +348,27 @@ impl CheckWalks {
 			began: began,
 			ended: ended,
 			made: made,
+			proving: null,
+		})
+	}
+
+	/// **A pass of the prover over a body of file `unit` begins, or ends**
+	/// (D9): it begins where it has no place in the count yet, and is kept
+	/// where it has one.
+	pub fn passed(mut self, unit: i64, worker: i64, mut pass: CheckProving) {
+		let now = self.counted()
+		if pass.began < 0 {
+			pass.began = now
+			return
+		}
+		self.walks.push(CheckWalk {
+			unit: unit,
+			made_for: if pass.gathers { "gather" } else { "prove" },
+			worker: worker,
+			began: pass.began,
+			ended: now,
+			made: CheckSteps::off(),
+			proving: pass.clone(),
 		})
 	}
 
@@ -412,11 +466,20 @@ fn check_steps_file(
 			places.push(place)
 		}
 		let separator = if walks.is_empty() { "" } else { ",\n" }
-		walks.push_str(f"{separator}{{\"for\": {project_check_json(walk.made_for)}, \"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n")
+		let proving = check_steps_proving(walk.proving)
+		walks.push_str(f"{separator}{{\"for\": {project_check_json(walk.made_for)}, {proving}\"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n")
 		check_steps_lines(walks, source, starts, places, walk.made, code)
 		walks.push_str("\n]}")
 	}
 	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{walks}]}}"
+}
+
+/// The fields only a walk of the prover has (D9), each with the comma after
+/// it; nothing for one of the checker.
+fn check_steps_proving(proving: ref CheckProving?) -> String {
+	let pass = proving ?? return ""
+	let answers = if pass.searched { "searched" } else { "kept" }
+	return f"\"answers\": \"{answers}\", \"through_loops\": {pass.through_loops}, \"opened\": {pass.opened}, "
 }
 
 /// The steps of one walk, one per line, added to `out`; `places` holds where

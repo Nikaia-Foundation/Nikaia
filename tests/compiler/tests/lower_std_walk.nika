@@ -33,7 +33,7 @@ fn ran(nikaia: String, dir: String, tmp: String, args: Vec[String]) -> process::
 	).run()
 }
 
-/// What each walk over each file was for, and its steps.
+/// What each walk of the checker over each file was for, and its steps.
 fn shown(text: String) throws {
 	let mut steps = 0
 	let mut inside = false
@@ -43,7 +43,7 @@ fn shown(text: String) throws {
 			println(file)
 		}
 		let made_for = between(line, "{\"for\": \"", "\"")
-		if made_for != null {
+		if made_for != null && made_for != "gather" && made_for != "prove" {
 			print(f"\t{made_for}")
 			steps = 0
 			inside = true
@@ -113,7 +113,12 @@ fn main() throws {
 	)
 
 	let before = files(tmp)
-	let walked = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--walk", "--sysroot", f"{tmp}/crates"])
+	let walked = ran(
+		nikaia,
+		tmp.clone(),
+		tmp,
+		["lower-std", "--walk", "--sysroot", f"{tmp}/crates"],
+	)
 	println(f"== the package: exit {walked.code}")
 	print(walked.stderr)
 	shown(walked.stdout)
@@ -165,11 +170,17 @@ fn main() throws {
 
 	// A refused package: its walks, then what `lower-std` says of it.
 	fs::write("more.nika", dir, "pub fn most(n: i64) -> String sync {\n\treturn one(n)\n}\n")
-	let refused = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--walk", "--sysroot", f"{tmp}/crates"])
+	let refused = ran(
+		nikaia,
+		tmp.clone(),
+		tmp,
+		["lower-std", "--walk", "--sysroot", f"{tmp}/crates"],
+	)
 	println(f"== refused: exit {refused.code}")
 	shown(refused.stdout)
 	let plain = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--sysroot", f"{tmp}/crates"])
 	// Without the switch a line on the walks it keeps stands before them.
-	let same_findings = plain.stderr.ends_with(refused.stderr) && refused.stderr.starts_with("Error: ")
+	let same_findings = plain.stderr.ends_with(refused.stderr)
+		&& refused.stderr.starts_with("Error: ")
 	println(f"as without the switch: {refused.code == plain.code && same_findings}")
 }

@@ -13,22 +13,34 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
-/// The document without what differs from run to run (D7): who made a walk,
-/// and where it began and ended in the command's count.
+/// The checker's walks of the document, without what differs from run to run
+/// (D7): who made a walk, and where it began and ended in the command's count.
+/// The prover's (D9) are `check_walk_proofs.nika`'s.
 fn without_numbers(document: String) -> String {
-	let mut out = ""
+	let mut out: Vec[String] = []
+	let mut proving = false
 	for line in document.lines() {
+		if line.starts_with("{\"for\": \"gather\"") || line.starts_with("{\"for\": \"prove\"") {
+			proving = true
+		}
+		if proving {
+			proving = !line.starts_with("]}")
+			// The last walk of a file ends the file's entry too.
+			if line.starts_with("]}]}") {
+				out.pop()
+				out.push(line.clone())
+			}
+			continue
+		}
 		let numbers = line.find("\"worker\": ")
 		let steps = line.find("\"steps\": [")
 		if numbers != null && steps != null {
-			out.push_str(line.before(numbers.start))
-			out.push_str(line.after(steps.start))
+			out.push(f"{line.before(numbers.start)}{line.after(steps.start)}")
 		} else {
-			out.push_str(line)
+			out.push(line.clone())
 		}
-		out.push_str("\n")
 	}
-	return out
+	return f"{out.join("\n")}\n"
 }
 
 /// The walk of `entry`: the exit status, the document, and what the run said

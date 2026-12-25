@@ -1,0 +1,134 @@
+// ADR-check-walk-v1 D9: `nikaia check --walk` lists the prover's
+// walks beside the checker's, each pass over one body in the order it began,
+// with what it was made for and what it may use. Every walk is made by one
+// worker, so the order is the same in every run.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The part of `line` between `before` and the next `after`.
+fn between(line: String, before: String, after: String) -> String? {
+	let start = line.find(before) ?? return null
+	let rest = line.after(start.end)
+	let stop = rest.find(after) ?? return null
+	return rest.before(stop.start).clone()
+}
+
+/// The document of `check --walk` over `entry`.
+fn walked(tmp: String, nikaia: String, entry: String) -> process::Output throws {
+	return process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).env(
+		"NIKAIA_LOWER_THREADS",
+		"1",
+	).run()
+}
+
+/// How often in a row `row` was said.
+fn told(row: String, times: i64) throws {
+	if times > 0 {
+		println(f"\t{row}{if times > 1 { f" x{times}" } else { "" }}")
+	}
+}
+
+/// Each walk of `document`, what it was for and of the prover's what it may
+/// use; equal ones in a row as one line.
+fn shown(document: String) throws {
+	let mut last: String = ""
+	let mut times = 0
+	for line in document.lines() {
+		let mut row = between(line, "{\"for\": \"", "\"") ?? continue
+		let answers = between(line, "\"answers\": \"", "\"")
+		if answers != null {
+			row.push_str(f", {answers}")
+			if line.contains("\"through_loops\": true") {
+				row.push_str(", through loops")
+			}
+			if line.contains("\"opened\": true") {
+				row.push_str(", opened")
+			}
+		}
+		if row != last {
+			told(last, times)
+			last = row
+			times = 0
+		}
+		times += 1
+	}
+	told(last, times)
+}
+
+/// The package `name` with one file, `file`.
+fn package(scratch: fs::Root, name: String, file: String, source: String) throws {
+	fs::create_dir(name, scratch)
+	fs::create_dir(f"{name}/src", scratch)
+	fs::write(
+		f"{name}/nikaia.toml",
+		scratch,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(f"{name}/src/{file}", scratch, source)
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	// Neither body keeps a list of its own, so nothing is gathered. Each
+	// time what `total` hands back is looked for first, then `total` and
+	// `main` are proved: through loops for the ledger, then for what the
+	// checker refuses.
+	fs::write(
+		"a.nika",
+		scratch,
+		"fn total(xs: Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tlet mut at = 0\n\twhile at < xs.len() {\n\t\tsum += xs[at]\n\t\tat += 1\n\t}\n\treturn sum\n}\n\nfn main() throws {\n\tprintln(f\"{total([1, 2, 3])}\")\n}\n",
+	)
+	let first = walked(tmp, nikaia, "a.nika")
+	println(f"== a.nika: exit {first.code}")
+	shown(first.stdout)
+	// What the first run kept is not used in place of the walks asked for.
+	let again = walked(tmp, nikaia, "a.nika")
+	println(f"a second run gives the same: {again.stdout == first.stdout}")
+
+	// What `order` may hold is gathered before `looped` is proved. Without a
+	// proof file every question is searched; with it, its answers are taken.
+	package(
+		scratch,
+		"list",
+		"main.nika",
+		"fn looped(xs: Vec[i64]) -> i64 {\n\tlet mut order: Vec[i64] = []\n\tfor i in 0..<xs.len() {\n\t\torder.push(i)\n\t}\n\tlet mut sum = 0\n\tfor at in order {\n\t\tsum += xs[at]\n\t}\n\treturn sum\n}\n\nfn main() throws {\n\tprintln(looped([1, 2, 3]))\n}\n",
+	)
+	let searched = walked(tmp, nikaia, "list/src/main.nika")
+	println(f"== list: exit {searched.code}")
+	shown(searched.stdout)
+	// The build writes it before it asks for Cargo, which is not found here.
+	process::command(nikaia, ["build", "--project", "list"]).dir(tmp).env("PATH", tmp).run()
+	let proofs = fs::read_to_string("list/nikaia.proofs", scratch)
+	let kept = walked(tmp, nikaia, "list/src/main.nika")
+	println(f"== list with its proof file: exit {kept.code}")
+	shown(kept.stdout)
+	let same = fs::read_to_string("list/nikaia.proofs", scratch) == proofs
+	println(f"the proof file stays as it is: {same}")
+
+	// A library's `pub` fields: once more as if anyone wrote them, for the
+	// finding, which is said as without the switch.
+	package(
+		scratch,
+		"table",
+		"lib.nika",
+		"pub struct Table {\n\tpub keys: Vec[i64],\n\tpub values: Vec[i64],\n}\n\nimpl Table {\n\tpub fn add(ref mut self, key: i64, value: i64) sync {\n\t\tself.keys.push(key)\n\t\tself.values.push(value)\n\t}\n\n\tpub fn first(ref self) -> i64 sync {\n\t\tif self.keys.len() > 0 {\n\t\t\treturn self.values[0]\n\t\t}\n\t\treturn 0\n\t}\n}\n",
+	)
+	let opened = walked(tmp, nikaia, "table/src/lib.nika")
+	println(f"== table: exit {opened.code}")
+	shown(opened.stdout)
+	println(opened.stderr.lines().next() ?? "")
+	let plain = process::command(nikaia, ["check", "table/src/lib.nika"]).dir(tmp).run()
+	println(f"as without the switch: {plain.code == opened.code && plain.stderr == opened.stderr}")
+}

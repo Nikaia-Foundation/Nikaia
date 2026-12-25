@@ -3298,6 +3298,7 @@ fn rules_settle(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut reads: collections::BTreeMap[String, collections::BTreeSet[i64]],
 ) -> collections::BTreeMap[String, Vec[BoundsRule]] {
@@ -3350,7 +3351,18 @@ fn rules_settle(
 			let mut spare_checked = checked.clone()
 			let mut spare_read: collections::BTreeSet[i64] = collections::BTreeSet()
 			let mut shown: Vec[(BoundsRule, String)] = []
-			rules_holding(of, context, program, words, ask, spare_checked, spare_read, shown, false)
+			rules_holding(
+				of,
+				context,
+				program,
+				words,
+				ask,
+				passes,
+				spare_checked,
+				spare_read,
+				shown,
+				false,
+			)
 			walk.rule_lost.extend(shown)
 		}
 		let given = context.around.held.get(of)
@@ -3360,7 +3372,18 @@ fn rules_settle(
 		}
 		let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
 		let mut lost: Vec[(BoundsRule, String)] = []
-		let holding = rules_holding(of, context, program, words, ask, checked, read, lost, true)
+		let holding = rules_holding(
+			of,
+			context,
+			program,
+			words,
+			ask,
+			passes,
+			checked,
+			read,
+			lost,
+			true,
+		)
 		if !tracing {
 			walk.rule_lost.extend(lost)
 		}
@@ -3551,13 +3574,14 @@ fn rules_holding(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut reads: collections::BTreeSet[i64],
 	mut lost: Vec[(BoundsRule, String)],
 	seeded: bool,
 ) -> Vec[BoundsRule] {
 	let mut why = rules_why_none()
-	let held = rules_holding_why(owner, context, program, words, ask, checked, why, seeded)
+	let held = rules_holding_why(owner, context, program, words, ask, passes, checked, why, seeded)
 	for at in why.reads {
 		reads.insert(at)
 	}
@@ -3643,6 +3667,7 @@ fn rules_round(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut why: RulesWhy,
 ) -> collections::BTreeSet[i64] {
@@ -3675,6 +3700,7 @@ fn rules_round(
 						program,
 						words,
 						ask,
+						passes,
 						failed,
 						checked,
 						why.lost,
@@ -3729,6 +3755,7 @@ fn rules_round(
 									program,
 									words,
 									ask,
+									passes,
 									failed,
 									checked,
 									why.lost,
@@ -3769,6 +3796,7 @@ fn rules_round(
 									program,
 									words,
 									ask,
+									passes,
 									failed,
 									checked,
 									why.lost,
@@ -3828,6 +3856,7 @@ fn rules_holding_why(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut why: RulesWhy,
 	seeded: bool,
@@ -3941,6 +3970,7 @@ fn rules_holding_why(
 				program,
 				words,
 				ask,
+				passes,
 				checked,
 				noted,
 			)
@@ -4032,6 +4062,7 @@ pub fn rules_report(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) -> Vec[String] {
 	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
 	for rule in context.around.rules {
@@ -4056,7 +4087,17 @@ pub fn rules_report(
 	for owner in owners {
 		let mut checked: collections::BTreeMap[String, RulesChecked] = collections::BTreeMap()
 		let mut why = rules_why_none()
-		let held = rules_holding_why(owner, context, program, words, ask, checked, why, false)
+		let held = rules_holding_why(
+			owner,
+			context,
+			program,
+			words,
+			ask,
+			passes,
+			checked,
+			why,
+			false,
+		)
 		let kept = if why.bodies.is_empty() { "no body writes its fields" } else {
 			f"every body that may write its fields keeps it: {why.bodies.join(", ")}"
 		}
@@ -4408,6 +4449,7 @@ fn rules_check_once(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut failed: collections::BTreeSet[i64],
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut lost: Vec[(BoundsRule, String)],
@@ -4426,6 +4468,7 @@ fn rules_check_once(
 			program,
 			words,
 			ask,
+			passes,
 			failed,
 			lost,
 		)
@@ -4461,6 +4504,7 @@ fn rules_check_once(
 		program,
 		words,
 		ask,
+		passes,
 		own,
 		lost,
 	)
@@ -4567,6 +4611,7 @@ fn rules_check(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut failed: collections::BTreeSet[i64],
 	mut lost: Vec[(BoundsRule, String)],
 ) -> (collections::BTreeSet[String],
@@ -4633,7 +4678,7 @@ fn rules_check(
 				walk.checked_results.insert(at)
 			}
 		}
-		rules_check_passes(walk, args, body, context, program, words, ask)
+		rules_check_passes(walk, args, body, context, program, words, ask, passes)
 		for here in walk.rule_failed {
 			if here < 0 || here >= keep.len() {
 				continue
@@ -9337,10 +9382,11 @@ fn rules_check_passes(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) {
 	rules_loose_find(walk, body, words)
 	if !rules_loose_from_local(walk, body, words) {
-		bounding_pass(walk, args, body, context, program, words, ask)
+		bounding_pass(walk, args, body, context, program, words, ask, passes)
 		return
 	}
 	walk.collecting = true
@@ -9349,7 +9395,7 @@ fn rules_check_passes(
 		walk.assumed.insert(key.clone(), seed)
 	}
 	for _round in 0..<2 {
-		bounding_pass(walk, args, body, context, program, words, ask)
+		bounding_pass(walk, args, body, context, program, words, ask, passes)
 		walk.assumed = bounding_found(walk)
 		for (key, bound) in context.around.field_bounds {
 			walk.assumed.insert(key.clone(), bound)
@@ -9364,7 +9410,7 @@ fn rules_check_passes(
 		walk.rule_lost_rows.clear()
 		walk.rule_evicted = false
 		let negative = walk.negative.len()
-		bounding_pass(walk, args, body, context, program, words, ask)
+		bounding_pass(walk, args, body, context, program, words, ask, passes)
 		if bounding_settled(walk, negative) {
 			return
 		}

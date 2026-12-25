@@ -532,6 +532,9 @@ struct BoundsWalk {
 	passed_in: i64,
 	/// How many passes over the body were begun (`bounding_pass`).
 	pass: i64,
+	/// **The pass being made, as `--walk` shows it** (ADR-check-walk-v1 D9).
+	/// Never put back by `bounding_back`: a trial walk is walked too.
+	made: CheckProving,
 	/// **The loops searched past, as the last pass that did left them**
 	/// (#4565), by the byte each starts at (`bounding_past_hopeless`).
 	past_tried: collections::BTreeMap[i64, BoundsPastTried],
@@ -943,9 +946,10 @@ fn bounds_aggressive(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) -> BoundsProven {
 	let mut walk = bounding_new(args, body, nonnegative, context, program, words)
-	let mut proven = bounds_rounds(walk, args, body, context, program, words, ask)
+	let mut proven = bounds_rounds(walk, args, body, context, program, words, ask, passes)
 	// **A check that is its loop's only exit with a constant count stays**
 	// (ADR-prover-checks-v2 D11, #4355): proved, it is not handed out as
 	// proved, so it keeps the exit the code generator unrolls the loop on.
@@ -964,6 +968,7 @@ fn bounds_rounds(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) -> BoundsProven {
 	let mut found_checked: collections::BTreeMap[String, RulesChecked] = collections::BTreeMap()
 	let mut found_reads: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
@@ -975,6 +980,7 @@ fn bounds_rounds(
 		program,
 		words,
 		ask,
+		passes,
 		found_checked,
 		found_reads,
 	)
@@ -989,6 +995,7 @@ fn bounds_rounds(
 		program,
 		words,
 		ask,
+		passes,
 	)
 }
 
@@ -1006,6 +1013,7 @@ fn bounds_rounds_settled(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) -> BoundsProven {
 	let mut settled = false
 	if !walk.shape.roots.is_empty() {
@@ -1017,7 +1025,7 @@ fn bounds_rounds_settled(
 			walk.assumed.insert(key.clone(), seed)
 		}
 		for _round in 0..<2 {
-			bounding_pass(walk, args, body, context, program, words, ask)
+			bounding_pass(walk, args, body, context, program, words, ask, passes)
 			walk.assumed = bounding_found(walk)
 			for (key, bound) in context.around.field_bounds {
 				walk.assumed.insert(key.clone(), bound)
@@ -1031,7 +1039,7 @@ fn bounds_rounds_settled(
 		while !settled {
 			walk.proven = no_proofs()
 			let negative = walk.negative.len()
-			bounding_pass(walk, args, body, context, program, words, ask)
+			bounding_pass(walk, args, body, context, program, words, ask, passes)
 			if bounding_settled(walk, negative) {
 				settled = true
 				break
@@ -1041,7 +1049,7 @@ fn bounds_rounds_settled(
 	if !settled {
 		walk.assumed_ends.clear()
 		walk.proven = no_proofs()
-		bounding_pass(walk, args, body, context, program, words, ask)
+		bounding_pass(walk, args, body, context, program, words, ask, passes)
 	}
 	// **What the body wrote into the list fields** (ADR-prover-found-facts-v1 D2), for
 	// `bounds_fields`.
@@ -1161,6 +1169,7 @@ fn bounds_fields(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) {
 	context.around.field_bounds.clear()
 	if context.around.fields.is_empty() {
@@ -1190,7 +1199,7 @@ fn bounds_fields(
 	let mut changed = true
 	while changed {
 		changed = false
-		let found = fields_round(context, bodies, program, words, ask, walked)
+		let found = fields_round(context, bodies, program, words, ask, passes, walked)
 		let mut next = context.around.field_bounds.clone()
 		for (key, bound) in found {
 			let times: i64 = narrowed.get(key) ?? 0
@@ -1258,6 +1267,7 @@ fn fields_round(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut walked: collections::BTreeMap[i64, FieldsWalked],
 ) -> collections::BTreeMap[String, Range] {
 	let mut written: collections::BTreeMap[String, Range] = collections::BTreeMap()
@@ -1289,6 +1299,7 @@ fn fields_round(
 					program,
 					words,
 					ask,
+					passes,
 					found_checked,
 					found_reads,
 				)
@@ -1318,6 +1329,7 @@ fn fields_round(
 						program,
 						words,
 						ask,
+						passes,
 					)
 					let mut fields_read: collections::BTreeMap[String, Range] = collections::BTreeMap()
 					let mut absent: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1485,6 +1497,7 @@ fn bounding_new(
 		passed: [],
 		passed_in: -1,
 		pass: 0,
+		made: CheckProving::begun(false, false, false),
 		past_tried: collections::BTreeMap(),
 		trial_settled: collections::BTreeSet(),
 		flagged: collections::BTreeMap(),
@@ -1625,9 +1638,35 @@ fn bounding_is_list_type(ty: ref Type, words: ref winnow_grammar::InternerContex
 		&& (name == "Vec" || name == "List" || name == "Array" || name == "Bytes")
 }
 
-/// One pass over the body: proofs into `proven`, what is written into
-/// `written`.
+/// **One pass over the body, a walk of `--walk`'s document** (ADR-check-walk-v1
+/// D9): `passes` is told where it begins and, where walks are recorded, where
+/// it ends.
 fn bounding_pass(
+	mut walk: BoundsWalk,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
+) {
+	let proves = !walk.collecting && !walk.checking
+	walk.made = CheckProving::begun(
+		walk.collecting,
+		context.through_loops && proves,
+		!context.around.rules_open.is_empty(),
+	)
+	passes(walk.made)
+	bounding_pass_walked(walk, args, body, context, program, words, ask)
+	if walk.made.began >= 0 {
+		passes(walk.made)
+	}
+}
+
+/// [`bounding_pass`], itself: proofs into `proven`, what is written into
+/// `written`.
+fn bounding_pass_walked(
 	mut walk: BoundsWalk,
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -2378,6 +2417,7 @@ fn bounds_action_range(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) -> Range? {
 	let none: Vec[FnArg] = []
 	let mut walk = bounding_new(
@@ -2389,7 +2429,7 @@ fn bounds_action_range(
 		words,
 	)
 	walk.return_ranging = true
-	bounds_rounds(walk, none, body, context, program, words, ask)
+	bounds_rounds(walk, none, body, context, program, words, ask, passes)
 	if walk.return_unranged || walk.return_lost {
 		return null
 	}
@@ -20507,6 +20547,7 @@ fn bounds_returns(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 ) {
 	let mut assumed: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
 	let mut bodies: Vec[ref Spanned[Item]] = []
@@ -20950,6 +20991,7 @@ fn bounds_returns(
 		program,
 		words,
 		ask,
+		passes,
 		walked,
 		measured,
 		true,
@@ -20979,6 +21021,7 @@ fn bounds_returns(
 			program,
 			words,
 			ask,
+			passes,
 			walked,
 			measured,
 			true,
@@ -21015,6 +21058,7 @@ fn bounds_returns(
 			program,
 			words,
 			ask,
+			passes,
 			walked,
 			measured,
 			false,
@@ -21031,6 +21075,7 @@ fn bounds_returns(
 				program,
 				words,
 				ask,
+				passes,
 				walked,
 				measured,
 			)
@@ -21058,6 +21103,7 @@ fn bounding_heights_through(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut walked: collections::BTreeMap[String, ReturnsWalked],
 	mut measured: collections::BTreeMap[String, ReturnsMeasured],
 ) {
@@ -21088,6 +21134,7 @@ fn bounding_heights_through(
 			program,
 			words,
 			ask,
+			passes,
 			walked,
 			measured,
 			true,
@@ -21431,6 +21478,7 @@ fn bounding_returns_round(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	passes: fn(mut CheckProving) sync,
 	mut walked: collections::BTreeMap[String, ReturnsWalked],
 	mut measured: collections::BTreeMap[String, ReturnsMeasured],
 	collecting: bool,
@@ -21553,6 +21601,7 @@ fn bounding_returns_round(
 					program,
 					words,
 					ask,
+					passes,
 					found_checked,
 					found_reads,
 				)
@@ -21612,6 +21661,7 @@ fn bounding_returns_round(
 						program,
 						words,
 						ask,
+						passes,
 					)
 					context.questions.extend(proven.questions.clone())
 					let returned = proven.returned != null
@@ -21774,7 +21824,7 @@ fn bounding_returns_round(
 							}
 							measuring.return_sources.push(if stays { param } else { "" })
 						}
-						bounds_rounds(measuring, args, body, context, program, words, ask)
+						bounds_rounds(measuring, args, body, context, program, words, ask, passes)
 						let mut made = ReturnsMeasured {
 							lengths_asked: wanted.lengths.clone(),
 							alike_asked: wanted.alike.clone(),
@@ -21824,7 +21874,7 @@ fn bounding_returns_round(
 							for (m, _n) in made.fixed {
 								plain.return_wanted_filled.insert(m.clone())
 							}
-							bounds_rounds(plain, args, body, context, program, words, ask)
+							bounds_rounds(plain, args, body, context, program, words, ask, passes)
 							made.looked.extend(plain.found_read.clone())
 							made.entries_asked.extend(plain.found_asked.clone())
 							for (name, answer) in plain.shape.returning {

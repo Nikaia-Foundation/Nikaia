@@ -171,6 +171,22 @@ pub struct CheckWalk {
     pub began: i64,
     pub ended: i64,
     pub made: CheckSteps,
+    pub proving: Option<CheckProving>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CheckProving {
+    pub began: i64,
+    pub gathers: bool,
+    pub searched: bool,
+    pub through_loops: bool,
+    pub opened: bool,
+}
+
+impl CheckProving {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn begun(gathers: bool, through_loops: bool, opened: bool) -> CheckProving { CheckProving { began: -1, gathers, searched: true, through_loops, opened } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -196,7 +212,15 @@ impl CheckWalks {
     }
     pub fn ended(&mut self, unit: i64, made_for: String, worker: i64, began: i64, made: CheckSteps) {
         let ended = self.counted();
-        self.walks.push(CheckWalk { unit, made_for, worker, began, ended, made });
+        self.walks.push(CheckWalk { unit, made_for, worker, began, ended, made, proving: None });
+    }
+    pub fn passed(&mut self, unit: i64, worker: i64, pass: &mut CheckProving) {
+        let now = self.counted();
+        if pass.began < 0 {
+            pass.began = now;
+            return;
+        }
+        self.walks.push(CheckWalk { unit, made_for: if pass.gathers { String::from("gather") } else { String::from("prove") }, worker, began: pass.began, ended: now, made: CheckSteps::off(), proving: Some(pass.clone()) });
     }
     pub fn written(&mut self, files: &[CheckWalked]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
         for file in files.iter() {
@@ -272,11 +296,18 @@ pub(crate) fn check_steps_file(path: &str, source: &str, units: &[i64], all: &Ch
             places.push(place);
         }
         let separator = if walks.is_empty() { "" } else { ",\n" };
-        { use ::core::fmt::Write as _; let _ = walks.write_fmt(format_args!("{}{{\"for\": {}, \"worker\": {}, \"began\": {}, \"ended\": {}, \"steps\": [\n", separator, project_check_json(&walk.made_for), walk.worker, walk.began, walk.ended)); };
+        let proving = check_steps_proving((walk.proving).as_ref());
+        { use ::core::fmt::Write as _; let _ = walks.write_fmt(format_args!("{}{{\"for\": {}, {}\"worker\": {}, \"began\": {}, \"ended\": {}, \"steps\": [\n", separator, project_check_json(&walk.made_for), proving, walk.worker, walk.began, walk.ended)); };
         check_steps_lines(&mut walks, source, &starts, &places, &walk.made, code);
         walks.push_str("\n]}");
     }
     Some(format!("{{\"file\": {}, \"functions\": [{}], \"walks\": [{}]}}", project_check_json(path), functions, walks))
+}
+
+pub(crate) fn check_steps_proving(proving: Option<&CheckProving>) -> String {
+    let pass = match proving { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let answers = if pass.searched { "searched" } else { "kept" };
+    format!("\"answers\": \"{}\", \"through_loops\": {}, \"opened\": {}, ", answers, pass.through_loops, pass.opened)
 }
 
 #[inline(always)]

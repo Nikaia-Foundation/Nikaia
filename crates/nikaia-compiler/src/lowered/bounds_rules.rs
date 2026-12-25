@@ -1910,7 +1910,7 @@ pub(crate) fn rules_built(expr: &Expr, owner: &str, lists: &collections::BTreeMa
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeMap<String, collections::BTreeSet<i64>>) -> collections::BTreeMap<String, Vec<BoundsRule>> {
+pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeMap<String, collections::BTreeSet<i64>>) -> collections::BTreeMap<String, Vec<BoundsRule>> {
     let mut found: collections::BTreeMap<String, Vec<BoundsRule>> = collections::BTreeMap::new();
     if context.around.rules.is_empty() { return found; }
     let owner = rules_owner_of(program, body, words);
@@ -1936,7 +1936,7 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             let mut spare_checked = checked.copy_owned();
             let mut spare_read: collections::BTreeSet<i64> = collections::BTreeSet::new();
             let mut shown: Vec<(BoundsRule, String)> = vec![];
-            rules_holding(of, context, program, words, &mut *ask, &mut spare_checked, &mut spare_read, &mut shown, false);
+            rules_holding(of, context, program, words, &mut *ask, &mut *passes, &mut spare_checked, &mut spare_read, &mut shown, false);
             walk.rule_lost.extend(shown);
         }
         let given = context.around.held.get(nikaia_std::index::as_text(&of));
@@ -1949,7 +1949,7 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
         }
         let mut read: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut lost: Vec<(BoundsRule, String)> = vec![];
-        let holding = rules_holding(of, context, program, words, &mut *ask, checked, &mut read, &mut lost, true);
+        let holding = rules_holding(of, context, program, words, &mut *ask, &mut *passes, checked, &mut read, &mut lost, true);
         if !tracing { walk.rule_lost.extend(lost); }
         found.insert(nikaia_std::block::Text::from(of.to_string()), holding.copy_owned());
         reads.insert(nikaia_std::block::Text::from(of.to_string()), read);
@@ -2046,9 +2046,9 @@ pub(crate) fn rules_roots(owner: &str, args: &[FnArg], shape: &BodyShape, rules:
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn rules_holding(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>, seeded: bool) -> Vec<BoundsRule> {
+pub(crate) fn rules_holding(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, reads: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>, seeded: bool) -> Vec<BoundsRule> {
     let mut why = rules_why_none();
-    let held = rules_holding_why(owner, context, program, words, &mut *ask, checked, &mut why, seeded);
+    let held = rules_holding_why(owner, context, program, words, &mut *ask, &mut *passes, checked, &mut why, seeded);
     for at in why.reads.iter() {
         let at = *at;
         reads.insert(at);
@@ -2093,7 +2093,7 @@ pub(crate) fn rules_why_note(why: &mut RulesWhy, body: &str, held: &[BoundsRule]
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> collections::BTreeSet<i64> {
+pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> collections::BTreeSet<i64> {
     let given = rules_given_key(owner, ids);
     let mut failed: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for item in program.items.iter() {
@@ -2108,7 +2108,7 @@ pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context
                     rules_why_read(why, args, body);
                     let key = rules_checked_key(&given, "", &made.0, args, body, context);
                     let before = failed.copy_owned();
-                    rules_check_once((key).as_deref(), held, owner, "", &made.0, args, body, &locals, context, program, words, &mut *ask, &mut failed, checked, &mut why.lost);
+                    rules_check_once((key).as_deref(), held, owner, "", &made.0, args, body, &locals, context, program, words, &mut *ask, &mut *passes, &mut failed, checked, &mut why.lost);
                     let called = match name {
                         Some(written) => nikaia_std::block::Text::from(words.resolve(written).to_string()),
                         None => String::from("the constructor"),
@@ -2131,7 +2131,7 @@ pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context
                                 rules_why_read(why, args, body);
                                 let key = rules_checked_key(&given, m, "", args, body, context);
                                 let before = failed.copy_owned();
-                                rules_check_once((key).as_deref(), held, owner, m, "", args, body, &locals, context, program, words, &mut *ask, &mut failed, checked, &mut why.lost);
+                                rules_check_once((key).as_deref(), held, owner, m, "", args, body, &locals, context, program, words, &mut *ask, &mut *passes, &mut failed, checked, &mut why.lost);
                                 rules_why_note(why, &format!("`{}`", m), held, &before, &failed);
                                 continue;
                             }
@@ -2140,7 +2140,7 @@ pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context
                                 rules_why_read(why, args, body);
                                 let key = rules_checked_key(&given, "", "", args, body, context);
                                 let before = failed.copy_owned();
-                                rules_check_once((key).as_deref(), held, owner, "", "", args, body, &locals, context, program, words, &mut *ask, &mut failed, checked, &mut why.lost);
+                                rules_check_once((key).as_deref(), held, owner, "", "", args, body, &locals, context, program, words, &mut *ask, &mut *passes, &mut failed, checked, &mut why.lost);
                                 rules_why_note(why, &format!("`{}::{}`", impl_of, m), held, &before, &failed);
                             }
                         },
@@ -2163,7 +2163,7 @@ pub(crate) fn rules_beside() -> String { String::from("beside") }
 pub(crate) fn rules_batch() -> i64 { most_held() / 2 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy, seeded: bool) -> Vec<BoundsRule> {
+pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy, seeded: bool) -> Vec<BoundsRule> {
     let mut held: Vec<BoundsRule> = vec![];
     let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let seed = if seeded { context.around.rule_seeds.get(nikaia_std::index::as_text(&(rules_seed_place(owner, context, &context.around.rule_phase)))) } else { None };
@@ -2229,7 +2229,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
                 }
             }
             let mut noted = rules_why_none();
-            let got = rules_round(owner, &rules, &rule_ids, context, program, words, &mut *ask, checked, &mut noted);
+            let got = rules_round(owner, &rules, &rule_ids, context, program, words, &mut *ask, &mut *passes, checked, &mut noted);
             let mut lost: Vec<i64> = vec![];
             for k in got.iter() {
                 let k = *k;
@@ -2288,7 +2288,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
     held
 }
 
-pub fn rules_report(context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Vec<String> {
+pub fn rules_report(context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) -> Vec<String> {
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
     for rule in context.around.rules.iter() { owners.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
     let mut out: Vec<String> = vec![];
@@ -2302,7 +2302,7 @@ pub fn rules_report(context: &BoundsContext, program: &Program, words: &winnow_g
     for owner in owners.iter() {
         let mut checked: collections::BTreeMap<String, RulesChecked> = collections::BTreeMap::new();
         let mut why = rules_why_none();
-        let held = rules_holding_why(owner, context, program, words, &mut *ask, &mut checked, &mut why, false);
+        let held = rules_holding_why(owner, context, program, words, &mut *ask, &mut *passes, &mut checked, &mut why, false);
         let kept = if why.bodies.is_empty() { String::from("no body writes its fields") } else { format!("every body that may write its fields keeps it: {}", nikaia_std::block::Text::from(why.bodies.join(", "))) };
         out.reserve(context.around.rules.iter().size_hint().0); for rule in context.around.rules.iter() {
             if rule.owner != *owner { continue; }
@@ -2513,10 +2513,10 @@ pub(crate) fn rules_held_drop(context: &mut BoundsContext, changed: i64) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_check_once(key: Option<&str>, held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, failed: &mut collections::BTreeSet<i64>, checked: &mut collections::BTreeMap<String, RulesChecked>, lost: &mut Vec<(BoundsRule, String)>) {
+pub(crate) fn rules_check_once(key: Option<&str>, held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), failed: &mut collections::BTreeSet<i64>, checked: &mut collections::BTreeMap<String, RulesChecked>, lost: &mut Vec<(BoundsRule, String)>) {
     let known = nikaia_std::index::or(key, || "");
     if known.is_empty() || !context.trace.is_empty() {
-        rules_check(held, owner, method, built, args, body, locals, context, program, words, &mut *ask, failed, lost);
+        rules_check(held, owner, method, built, args, body, locals, context, program, words, &mut *ask, &mut *passes, failed, lost);
         return;
     }
     let reads = rules_returns_read(body, context, words);
@@ -2535,7 +2535,7 @@ pub(crate) fn rules_check_once(key: Option<&str>, held: &[BoundsRule], owner: &s
         }
     }
     let mut own: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    let read = rules_check(held, owner, method, built, args, body, locals, context, program, words, &mut *ask, &mut own, lost);
+    let read = rules_check(held, owner, method, built, args, body, locals, context, program, words, &mut *ask, &mut *passes, &mut own, lost);
     failed.extend(own.iter().cloned());
     let mut fields: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     let mut absent: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -2586,7 +2586,7 @@ pub(crate) fn rules_returns_read(body: &Block, context: &BoundsContext, words: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, failed: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>) -> (collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>, collections::BTreeSet<String>, collections::BTreeMap<String, bool>) {
+pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built: &str, args: &[FnArg], body: &Block, locals: &collections::BTreeMap<String, String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), failed: &mut collections::BTreeSet<i64>, lost: &mut Vec<(BoundsRule, String)>) -> (collections::BTreeSet<String>, collections::BTreeMap<String, String>, collections::BTreeSet<String>, collections::BTreeSet<String>, collections::BTreeMap<String, bool>) {
     let mut walk = bounding_new::<nikaia_std::hash::Keyed>(args, body, collections::BTreeSet::new(), context, program, words);
     let self_owner = if method.is_empty() { "" } else { owner };
     walk.rule_roots = rules_roots(self_owner, args, &walk.shape, held, words);
@@ -2618,7 +2618,7 @@ pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built:
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
         if rule.kind == "result" && rule.a == method { walk.checked_results.insert(at); }
     } } } }
-    rules_check_passes(&mut walk, args, body, context, program, words, &mut *ask);
+    rules_check_passes(&mut walk, args, body, context, program, words, &mut *ask, &mut *passes);
     lost.reserve(walk.rule_failed.iter().size_hint().0); for here in walk.rule_failed.iter() {
         let here = *here;
         if here < 0 || here >= keep.len() as i64 { continue; }
@@ -5165,10 +5165,11 @@ pub(crate) fn rules_loose_from_local<__S0: nikaia_std::hash::Seed>(walk: &Bounds
     false
 }
 
-pub(crate) fn rules_check_passes<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_check_passes<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) {
     rules_loose_find(walk, body, words);
     if !rules_loose_from_local(&walk, body, words) {
-        bounding_pass(walk, args, body, context, program, words, &mut *ask);
+        bounding_pass(walk, args, body, context, program, words, &mut *ask, &mut *passes);
         return;
     }
     walk.collecting = true;
@@ -5178,7 +5179,7 @@ pub(crate) fn rules_check_passes<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
         walk.assumed.insert(nikaia_std::block::Text::from(key.to_string()), seed);
     }
     for _round in 0..2 {
-        bounding_pass(walk, args, body, context, program, words, &mut *ask);
+        bounding_pass(walk, args, body, context, program, words, &mut *ask, &mut *passes);
         walk.assumed = bounding_found(&walk);
         for (key, bound) in context.around.field_bounds.iter() {
             let bound = *bound;
@@ -5194,7 +5195,7 @@ pub(crate) fn rules_check_passes<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
         walk.rule_lost_rows.clear();
         walk.rule_evicted = false;
         let negative = walk.negative.len() as i64;
-        bounding_pass(walk, args, body, context, program, words, &mut *ask);
+        bounding_pass(walk, args, body, context, program, words, &mut *ask, &mut *passes);
         if bounding_settled(walk, negative) { return; }
     }
 }

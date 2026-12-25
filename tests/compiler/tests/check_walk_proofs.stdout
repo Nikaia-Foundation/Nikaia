@@ -1,0 +1,37 @@
+== a.nika: exit 0
+	ledger
+	prove, searched, through loops x3
+	check
+	prove, searched x3
+a second run gives the same: true
+== list: exit 0
+	ledger
+	gather, searched x2
+	prove, searched, through loops
+	gather, searched x2
+	prove, searched, through loops x2
+	check
+	gather, searched x2
+	prove, searched
+	gather, searched x2
+	prove, searched x2
+== list with its proof file: exit 0
+	ledger
+	gather, kept x2
+	prove, kept, through loops
+	gather, kept x2
+	prove, kept, through loops x2
+	check
+	gather, kept x2
+	prove, kept
+	gather, kept x2
+	prove, kept x2
+the proof file stays as it is: true
+== table: exit 0
+	ledger
+	prove, searched, through loops x3
+	check
+	prove, searched x3
+	prove, searched, opened x10
+warning[NK1316]: `self.values[0]` would be proved in bounds by a rule over `Table.keys`, `Table.values`, but another package may write them, as `pub` fields of a `pub` type.
+as without the switch: true
