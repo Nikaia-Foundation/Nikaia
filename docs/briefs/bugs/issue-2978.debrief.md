@@ -1,0 +1,10 @@
+1. **Most time:** the lower-std and build cycle (one background wait of about 10 minutes), then clippy. Finding the code took about 8 turns: the `break '__nikaia_caught` string led to `emit_expr_break_close`, then to `emit_core_binary` and `emit_core_cast`. One turn went to a dummy `sleep` call while I waited.
+2. **Looked up:** the Expr variant names (I grepped `ast.nika` three times with weak patterns) and where binary and cast operands are emitted. The brief could have named `emit_core_binary` in `emit_core_flow.nika`. It already handles the same "a leading `match` is a statement" problem for a `??` whose fallback jumps, and that was the precedent the fix needed.
+3. **Checks run:** the 9-shape probe matrix on the old binary (useful: it showed that a cast also fails and that method chains pass), the cycle, a fixpoint rebuild (it compiled nothing, so it only confirmed), the new test both before and after the fix, the 42 `catch` tests, fmt, clippy and pre-push. None was wasted. `probe.nika --file` with a scratchpad path was refused ("not a relative path below the working directory"), so I used `nikaia lower` directly instead.
+4. **One change:** `probe.nika --file` should accept an absolute scratchpad path, or the Core facts should say it needs a path below the checkout.
+5. **What the issue lacked:**
+   - `rules-gap`: the Found named no sibling shapes. A cast (`f() as f64`) fails the same way; a method chain passes.
+   - `knowledge: Lowering and lower-std | emit_core_binary already keeps parentheses around a left side written as a match (a jumping ??); a new match-shaped operand goes into that one check.`
+6. Fact: Lowering and lower-std | A failing call inside a `catch` is written as `match … { … break '__nikaia_caught_N … }`, so it needs parentheses wherever it would start a Rust statement before a binary operator or `as`; `.method()` after it parses without them.
+   Fact: Probes | `scripts/probe.nika --file` refuses a path outside the working directory; for a scratchpad file, run `target/fast/nikaia run F.nika` or `lower F.nika` from the scratchpad instead.
+7. Fact: none
