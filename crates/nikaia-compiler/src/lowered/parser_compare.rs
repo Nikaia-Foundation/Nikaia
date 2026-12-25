@@ -124,7 +124,7 @@ pub fn parser_compare_files(files: &[(String, String)], parse: &mut impl ::core:
 
 pub(crate) fn parser_compare_one(rust: ParserCompareRust, source: &str, words: &winnow_grammar::InternerContext) -> String {
     let input = Bytes(source.bytes().collect::<Vec<_>>());
-    let nikaia = match nikaia_std::grammar::parse_in(&*input, &words, ParserGrammar::parse_program()) {
+    let nikaia = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_program()) {
         Ok(value) => value,
         Err(error) => {
             let refusal = match rust.refusal { Some(__nikaia_value) => __nikaia_value, None => return format!("only the Nikaia grammar refuses it: {}", pg_refused(&format!("{}", error))) };
@@ -134,8 +134,8 @@ pub(crate) fn parser_compare_one(rust: ParserCompareRust, source: &str, words: &
         },
     };
     let one = match rust.program { Some(__nikaia_value) => __nikaia_value, None => return String::from("only the Rust grammar refuses it") };
-    let a = node_numbers_items(one.items, 0u32, vec![], None);
-    let b = node_numbers_items(nikaia.items, 0u32, vec![], None);
+    let a = node_numbers_items(one.items, 0u32, vec![]);
+    let b = node_numbers_items(nikaia.items, 0u32, vec![]);
     let tree = parser_compare_text(&format!("{:?}", a.items), &format!("{:?}", b.items), source);
     if tree != "" { return format!("the trees differ{}", tree); }
     let spans = parser_compare_text(&format!("{:?}", a.spans), &format!("{:?}", b.spans), source);
@@ -174,7 +174,7 @@ pub(crate) fn parser_compare_same_end(rust: &str, nikaia: &str, source: &str) ->
     let (low, other_rest) = match parser_compare_number(nikaia) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if rest != other_rest || low > high { return false; }
     let between: Vec<u8> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match source.bytes() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(high); let mut __nikaia_count_2: usize = nikaia_std::count::of(low); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1).saturating_sub(__nikaia_count_2); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; if __nikaia_count_2 > 0 { __nikaia_count_2 -= 1; continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    match nikaia_std::grammar::parse(&*Bytes(between), ParserGrammar::parse_trivia()) {
+    match nikaia_std::grammar::parse_bytes(&*Bytes(between), ParserGrammarOverBytes::parse_trivia()) {
         Ok(_) => {},
         Err(_error) => { return false; },
     };
@@ -243,14 +243,14 @@ pub(crate) fn parser_compare_entry(source: &str, piece: &str) -> Result<String, 
     let input = Bytes(source.bytes().collect::<Vec<_>>());
     let words = winnow_grammar::InternerContext::new();
     Ok(match piece {
-        "exponent" => nikaia_std::grammar::parse(&*input, ParserGrammar::parse_exponent())?,
-        "segment" => nikaia_std::grammar::parse_in(&*input, &words, ParserGrammar::parse_segment())?,
-        "g_builtin" => nikaia_std::grammar::parse_in(&*input, &words, ParserGrammar::parse_g_builtin())?,
-        "f_text" => nikaia_std::grammar::parse(&*input, ParserGrammar::parse_f_text())?,
-        "f_spec" => nikaia_std::grammar::parse(&*input, ParserGrammar::parse_f_spec())?,
-        "float" => nikaia_std::grammar::parse(&*input, ParserGrammar::parse_float())?,
-        "number" => nikaia_std::grammar::parse(&*input, ParserGrammar::parse_number())?,
-        _ => nikaia_std::grammar::parse(&*input, ParserGrammar::parse_negative_number())?,
+        "exponent" => nikaia_std::grammar::parse_bytes(&*input, ParserGrammarOverBytes::parse_exponent())?,
+        "segment" => nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_segment())?,
+        "g_builtin" => nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_g_builtin())?,
+        "f_text" => nikaia_std::grammar::parse_bytes(&*input, ParserGrammarOverBytes::parse_f_text())?,
+        "f_spec" => nikaia_std::grammar::parse_bytes(&*input, ParserGrammarOverBytes::parse_f_spec())?,
+        "float" => nikaia_std::grammar::parse_bytes(&*input, ParserGrammarOverBytes::parse_float())?,
+        "number" => nikaia_std::grammar::parse_bytes(&*input, ParserGrammarOverBytes::parse_number())?,
+        _ => nikaia_std::grammar::parse_bytes(&*input, ParserGrammarOverBytes::parse_negative_number())?,
     })
 }
 

@@ -1,0 +1,80 @@
+error[NK2305]: `xs` is changed here, inside the loop that lends it.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:55:9
+    |
+ 54 | 	for x in xs {
+    |           -- `xs` is lent to this loop
+ 55 | 		s.add(xs, 1)
+    |         ^^ `xs` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `xs.extend(more)`, or walk `0..<n` with `let n = xs.len()` before the loop.
+error[NK2305]: `xs` is read here, but `add` changes it in the same call.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:62:8
+    |
+ 62 | 	s.add(xs, xs[0])
+    |        ^^ `xs` is handed to `add` to change, and read by a later argument
+    |
+    = note: A `mut` parameter lends `xs`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what you need into a name before the call, `let first = xs[0]`, and hand that.
+error[NK2305]: `ts` is read here, but `join` changes it in the same call.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:69:9
+    |
+ 69 | 	s.join(ts, first)
+    |         ^^ `join` changes `ts` and is handed a view into it
+    |
+    = note: A `mut` parameter lends `ts` for the whole call, so no argument it borrows is a view into `ts`.
+    = help: Hand `join` a copy of the view, with `.clone()`.
+error[NK2305]: `Adder::put` gets `xs`, but `ys` still reads its text afterwards.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:76:13
+    |
+ 75 | 	let ys = xs[0..<1]
+    |      -- `ys` may be the text of `xs`
+ 76 | 	Adder::put(xs, 4)
+    |             ^^ `Adder::put` keeps `xs` and may change or discard it
+ 77 | 	println(ys.len())
+    |          -- `ys` is read here
+    |
+    = help: Use `ys` first, or hand `Adder::put` a copy: `Adder::put(xs.clone())`.
+error[NK2305]: `xs` is read here, but `Adder::put` changes it in the same call.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:78:13
+    |
+ 78 | 	Adder::put(xs, xs[0])
+    |             ^^ `xs` is handed to `Adder::put` to change, and read by a later argument
+    |
+    = note: A `mut` parameter lends `xs`, or a part of it, for the whole call, so no argument after it reads it.
+    = help: Read what you need into a name before the call, `let first = xs[0]`, and hand that.
+error[NK2305]: `p` is changed here, but `same` may point into its data and is used later.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:87:6
+    |
+ 86 | 	let same = p.a[0..<1]
+    |      ---- `same` is a view into `p`
+ 87 | 	add(p.a)
+    |      ^ `p` changes here
+ 88 | 	println(same.len())
+    |          ---- `same` is used here, after the change
+    |
+    = help: Use `same` before this change, or take a copy of it with `same.clone()` before the change.
+error[NK2305]: `log.lines` is changed here, but `write` is called on `log` in the same call.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:93:2
+    |
+ 93 | 	log.write(log.lines)
+    |  ^^^ `write` is called on `log` and handed `log.lines` to change
+    |
+    = note: A method borrows what it is called on for the whole call, so no argument it changes is, or is part of, what `log` holds.
+    = help: Hand `write` a value of its own to change, `let mut part = log.lines.clone()`, and assign it back after the call.
+error[NK2305]: `log.lines` is changed here, but `count` is called on `log` in the same call.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:94:2
+    |
+ 94 | 	log.count(log.lines)
+    |  ^^^ `count` is called on `log` and handed `log.lines` to change
+    |
+    = note: A method borrows what it is called on for the whole call, so no argument it changes is, or is part of, what `log` holds.
+    = help: Hand `count` a value of its own to change, `let mut part = log.lines.clone()`, and assign it back after the call.
+error[NK2305]: `logs[0].lines` is changed here, but `write` is called on `first` in the same call.
+   --> tests/a_change_through_a_method_while_a_view_is_read_is_refused.nika:99:14
+    |
+ 99 | 	first.write(logs[0].lines)
+    |              ^^^^ `write` is called on `first` and handed `logs[0].lines` to change
+    |
+    = note: A method borrows what it is called on for the whole call, so no argument it changes is, or is part of, what `first` holds.
+    = help: Hand `write` a value of its own to change, `let mut part = logs[0].lines.clone()`, and assign it back after the call.
+9 changes to data a view still to be used may point into

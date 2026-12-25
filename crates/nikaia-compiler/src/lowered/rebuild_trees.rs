@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_tree_shape(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> Option<String> {
+pub(crate) fn rebuild_tree_shape(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> Option<String> {
     let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return None };
     if body.stmts.len() != 1 || !rebuild_plain_written(result) { return None; }
     let back = match copy_run_handed_back(&unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -41,7 +41,7 @@ pub(crate) fn rebuild_plain_written(ty: &Type) -> bool { !ty.is_view && !ty.is_n
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str) -> Option<String> {
+pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, tree: &str) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -56,7 +56,7 @@ pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, func: &Expr) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, tree: &str, func: &Expr) -> Vec<i64> {
     match func {
         Expr::Path(segments, _) => rebuild_own_parts_at(view, tree, segments),
         _ => vec![],
@@ -66,7 +66,7 @@ pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
     let mut parts: Vec<i64> = vec![];
     if path.len() != 2 || view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) != tree { return parts; }
     for item in view.items.iter() {

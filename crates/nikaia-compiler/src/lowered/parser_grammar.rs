@@ -313,10 +313,6 @@ grammar! {
             "let" not(ident)
             -> { }
 
-        rule KW_MAIN =
-            "main" not(ident)
-            -> { }
-
         rule KW_MATCH =
             "match" not(ident)
             -> { }
@@ -601,7 +597,7 @@ grammar! {
 
         rule FLOAT_END =
             p:peek(text(NUMBER_PREFIX))
-            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = { pg_float_end(p)?; }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = { pg_float_end(p)? }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
 
         rule number_lit -> (u64, bool) =
             n:NUMBER_AT(signed = false)
@@ -1042,11 +1038,9 @@ grammar! {
             KW_PUB
             -> { }
 
-        rule entry_words -> bool =
-            KW_MAIN KW_ENTRY
-            -> { true }
-          | KW_ENTRY
-            -> { false }
+        rule kw_entry =
+            KW_ENTRY
+            -> { }
 
         rule fn_item -> Item =
             vis:kw_pub? exported:kw_extern? async_before_fn? KW_FN head:fn_head promise_before_the_arrow? ret:result_with_from? promise:promise_after_the_type body:block
@@ -1323,24 +1317,24 @@ grammar! {
             (stream_attr?) @ __nikaia_range_from frame_attr? KW_PUB KW_RULE fail("A rule isn't `pub` on its own. Write `entry rule` for a rule the program calls; a grammar's entries are offered to other packages together, by `pub grammar`.") empty @ __nikaia_range_to
             -> {
                 let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
-                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, is_main: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
             }
           | (stream_attr) @ __nikaia_range_from frame_attr? KW_RULE fail("Only an entry can be `@stream`: its items are handed to the program's `for`, and only an entry is called by the program. Write `@stream entry rule`.") empty @ __nikaia_range_to
             -> {
                 let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
-                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, is_main: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
             }
-          | (stream_attr) @ __nikaia_range_from frame:frame_attr? entered:entry_words KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
+          | (stream_attr) @ __nikaia_range_from frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
             -> {
                 let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
-                GrammarRule { name, is_entry: true, is_main: entered, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+                GrammarRule { name, is_entry: true, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
             }
-          | (frame:frame_attr?) @ __nikaia_range_from entered:entry_words? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
+          | (frame:frame_attr?) @ __nikaia_range_from entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
             -> {
                 let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
-                GrammarRule { name, is_entry: entered.is_some(), is_main: nikaia_std::index::or(entered, || false), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+                GrammarRule { name, is_entry: entered.is_some(), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
             }
 
         rule rule_label -> String =
@@ -1382,8 +1376,6 @@ grammar! {
             KW_RULE
             -> { 0 }
           | KW_ENTRY
-            -> { 0 }
-          | KW_MAIN KW_ENTRY
             -> { 0 }
           | KW_PUB
             -> { 0 }
@@ -2489,25 +2481,8 @@ grammar! {
             -> { pg_cons(head, tail) }
 
         rule call_args -> Vec<Expr> =
-            head:call_arg tail:call_arg_tail* ","?
+            head:expr tail:call_args_tail* ","?
             -> { pg_cons(head, tail) }
-
-        rule call_arg_tail -> Expr =
-            "," e:call_arg
-            -> { e }
-
-        rule call_arg -> Expr =
-            s:call_spread
-            -> { s }
-          | e:expr
-            -> { e }
-
-        rule call_spread -> Expr =
-            ("..") @ __nikaia_range_from (e:expr) @ __nikaia_range_to
-            -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                pg_at(Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("@spread"))), node_id::NodeId::parsed())), args: vec![e], config: vec![], id: node_id::NodeId::parsed() }, range)
-            }
 
         rule call_args_tail -> Expr =
             "," e:expr
@@ -3106,16 +3081,15 @@ grammar! {
             -> { }
 
         rule dsl_block_expr -> Expr =
-            KW_DSL first:NAME second:dsl_segment? third:dsl_segment? "{" body:until("} eod") "} eod"
+            KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod"
             -> {
-                let (package, target) = match second {
-                    None => (None, first),
-                    Some(named) => (Some(first), named),
-                };
-                Expr::Dsl { target, package, entry: third, context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() }
+                match rest {
+                    None => Expr::Dsl { target: first, package: None, context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                    Some(named) => Expr::Dsl { target: named, package: Some(first), context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                }
             }
 
-        rule dsl_segment -> winnow_grammar::Symbol =
+        rule dsl_grammar -> winnow_grammar::Symbol =
             "::" name:NAME
             -> { name }
 
@@ -3801,10 +3775,6 @@ grammar! {
             "let" not(ident)
             -> { }
 
-        rule KW_MAIN =
-            "main" not(ident)
-            -> { }
-
         rule KW_MATCH =
             "match" not(ident)
             -> { }
@@ -4089,7 +4059,7 @@ grammar! {
 
         rule FLOAT_END =
             p:peek(text(NUMBER_PREFIX))
-            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = { pg_float_end(p)?; }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
+            -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = { pg_float_end(p)? }; Ok(__nikaia_done) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) } }
 
         rule number_lit -> (u64, bool) =
             n:NUMBER_AT(signed = false)
@@ -4530,11 +4500,9 @@ grammar! {
             KW_PUB
             -> { }
 
-        rule entry_words -> bool =
-            KW_MAIN KW_ENTRY
-            -> { true }
-          | KW_ENTRY
-            -> { false }
+        rule kw_entry =
+            KW_ENTRY
+            -> { }
 
         rule fn_item -> Item =
             vis:kw_pub? exported:kw_extern? async_before_fn? KW_FN head:fn_head promise_before_the_arrow? ret:result_with_from? promise:promise_after_the_type body:block
@@ -4811,24 +4779,24 @@ grammar! {
             (stream_attr?) @ __nikaia_range_from frame_attr? KW_PUB KW_RULE fail("A rule isn't `pub` on its own. Write `entry rule` for a rule the program calls; a grammar's entries are offered to other packages together, by `pub grammar`.") empty @ __nikaia_range_to
             -> {
                 let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
-                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, is_main: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
             }
           | (stream_attr) @ __nikaia_range_from frame_attr? KW_RULE fail("Only an entry can be `@stream`: its items are handed to the program's `for`, and only an entry is called by the program. Write `@stream entry rule`.") empty @ __nikaia_range_to
             -> {
                 let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
-                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, is_main: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
+                GrammarRule { name: _state.intern(::core::convert::AsRef::<str>::as_ref(&(""))), is_entry: false, stream: false, frame: None, ret_type: None, label: None, alts: vec![], span: pg_span(range), args: vec![], config: vec![], generics: vec![], copied_for: vec![] }
             }
-          | (stream_attr) @ __nikaia_range_from frame:frame_attr? entered:entry_words KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
+          | (stream_attr) @ __nikaia_range_from frame:frame_attr? kw_entry KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_stream_alts) @ __nikaia_range_to
             -> {
                 let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
-                GrammarRule { name, is_entry: true, is_main: entered, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+                GrammarRule { name, is_entry: true, stream: true, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
             }
-          | (frame:frame_attr?) @ __nikaia_range_from entered:entry_words? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
+          | (frame:frame_attr?) @ __nikaia_range_from entered:kw_entry? KW_RULE name:NAME generics:generic_list? values:fn_params? ret:return_type_arrow? label:rule_label? "=" (alts:g_alts) @ __nikaia_range_to
             -> {
                 let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
                 let values = nikaia_std::index::or(values, || FnParams::none());
-                GrammarRule { name, is_entry: entered.is_some(), is_main: nikaia_std::index::or(entered, || false), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
+                GrammarRule { name, is_entry: entered.is_some(), stream: false, frame, ret_type: ret, label, alts, span: pg_span(range), args: values.args, config: values.config, generics: nikaia_std::index::or(generics, || vec![].into()), copied_for: vec![] }
             }
 
         rule rule_label -> String =
@@ -4870,8 +4838,6 @@ grammar! {
             KW_RULE
             -> { 0 }
           | KW_ENTRY
-            -> { 0 }
-          | KW_MAIN KW_ENTRY
             -> { 0 }
           | KW_PUB
             -> { 0 }
@@ -5977,25 +5943,8 @@ grammar! {
             -> { pg_cons(head, tail) }
 
         rule call_args -> Vec<Expr> =
-            head:call_arg tail:call_arg_tail* ","?
+            head:expr tail:call_args_tail* ","?
             -> { pg_cons(head, tail) }
-
-        rule call_arg_tail -> Expr =
-            "," e:call_arg
-            -> { e }
-
-        rule call_arg -> Expr =
-            s:call_spread
-            -> { s }
-          | e:expr
-            -> { e }
-
-        rule call_spread -> Expr =
-            ("..") @ __nikaia_range_from (e:expr) @ __nikaia_range_to
-            -> {
-                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
-                pg_at(Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("@spread"))), node_id::NodeId::parsed())), args: vec![e], config: vec![], id: node_id::NodeId::parsed() }, range)
-            }
 
         rule call_args_tail -> Expr =
             "," e:expr
@@ -6594,16 +6543,15 @@ grammar! {
             -> { }
 
         rule dsl_block_expr -> Expr =
-            KW_DSL first:NAME second:dsl_segment? third:dsl_segment? "{" body:text(until("} eod")) "} eod"
+            KW_DSL first:NAME rest:dsl_grammar? "{" body:text(until("} eod")) "} eod"
             -> {
-                let (package, target) = match second {
-                    None => (None, first),
-                    Some(named) => (Some(first), named),
-                };
-                Expr::Dsl { target, package, entry: third, context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() }
+                match rest {
+                    None => Expr::Dsl { target: first, package: None, context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                    Some(named) => Expr::Dsl { target: named, package: Some(first), context: None, content: nikaia_std::block::Text::from(body.to_string()), id: node_id::NodeId::parsed() },
+                }
             }
 
-        rule dsl_segment -> winnow_grammar::Symbol =
+        rule dsl_grammar -> winnow_grammar::Symbol =
             "::" name:NAME
             -> { name }
 
@@ -7564,7 +7512,7 @@ pub(crate) fn pg_at(e: Expr, range: text::Span) -> Expr {
         Expr::Spawn { body, written_async, child, deferred, within, admission, id } => { let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); Expr::Spawn { body, written_async, child, deferred, within: nikaia_std::block::Boxed::new(within), admission: nikaia_std::block::Boxed::new(admission), id: id.at(range.start, range.end) } },
         Expr::Async(a, id, c, d, e) => { let c = nikaia_std::boxed::open(c); let d = nikaia_std::boxed::open(d); let e = nikaia_std::boxed::open(e); Expr::Async(a, id.at(range.start, range.end), nikaia_std::block::Boxed::new(c), nikaia_std::block::Boxed::new(d), nikaia_std::block::Boxed::new(e)) },
         Expr::AsyncGroup(a, id, c, d, e) => { let c = nikaia_std::boxed::open(c); let d = nikaia_std::boxed::open(d); let e = nikaia_std::boxed::open(e); Expr::AsyncGroup(a, id.at(range.start, range.end), nikaia_std::block::Boxed::new(c), nikaia_std::block::Boxed::new(d), nikaia_std::block::Boxed::new(e)) },
-        Expr::Dsl { target, package, entry, context, content, id } => Expr::Dsl { target, package, entry, context, content, id: id.at(range.start, range.end) },
+        Expr::Dsl { target, package, context, content, id } => Expr::Dsl { target, package, context, content, id: id.at(range.start, range.end) },
         Expr::Path(a, id) => Expr::Path(a, id.at(range.start, range.end)),
         Expr::MethodCall { receiver, method, types, args, config, id } => Expr::MethodCall { receiver, method, types, args, config, id: id.at(range.start, range.end) },
         Expr::Field { base, name, id } => Expr::Field { base, name, id: id.at(range.start, range.end) },

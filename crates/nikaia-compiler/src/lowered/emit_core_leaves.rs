@@ -186,13 +186,13 @@ impl EmitState {
         let (before, after) = emit_leaf_wrapped(&self.facts.nullable_sites, at)?;
         out.push(&before);
         let is_null = matches!(value, Expr::LitNull(_));
-        if !scope.either_rule { self.note_owned_either_arms(world, walk, value, &scope.function); }
-        let either = (scope.either_rule || call_returns_either(world.words, world.items, &scope.function)) && !is_null && !self.facts.mixed_choices.contains(&node_key(value)) && !never_a_value(value) && !self.note_either_arms(world, walk, value, &scope.function);
+        self.note_owned_either_arms(world, walk, value, &scope.function);
+        let either = call_returns_either(world.words, world.items, &scope.function) && !is_null && !self.facts.mixed_choices.contains(&node_key(value)) && !never_a_value(value) && !self.note_either_arms(world, walk, value, &scope.function);
         if either { out.push("nikaia_std::either_text::either("); }
         if self.facts.lent_returns.contains(&at) { out.push("&"); }
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         if either { out.push(")"); }
-        if !scope.either_rule && self.either_into_owned(world, value, &scope.function, at) { out.push(".into()"); }
+        if self.either_into_owned(world, value, &scope.function, at) { out.push(".into()"); }
         out.push(&after);
         Ok(())
     }
@@ -511,8 +511,8 @@ impl EmitState {
         }
         if !found {
             let rule = emit_text(world, entry);
-            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: a_rule_that_is_no_entry(&name, &rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
-            return Err(nikaia_std::error::throwing(EmitRefused { message: a_grammar_without_the_entry(&name, &rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
+            if named { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` in grammar `{}` isn't an entry, so the program can't call it. Write `entry rule {}`.", rule, name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
+            return Err(nikaia_std::error::throwing(EmitRefused { message: format!("Grammar `{}` has no entry called `{}`.", name, rule), at: flow.refused_at() }, &"emit_core_grammar_entry"));
         }
         let mut over = "";
         let mut lowered: String = nikaia_std::block::Text::from(name.to_string());
@@ -561,12 +561,13 @@ impl EmitState {
             let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
             let read = self.facts.stream_entries.contains(&node_key(input));
             if self.facts.awaited_stream_entries.contains(&node_key(input)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The compiler can't walk a `net::Stream` through `{}::{}` here yet: only in a `for` whose body does not pause.", name, rule_name), at: flow.refused_at() }, &"emit_core_grammar_entry")); }
+            out.push(&emit_walk_opened(flow.caught));
             if read {
-                out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ");
+                out.push("{ let __wg_source = ");
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
                 out.push("; ");
             } else {
-                out.push(&format!("Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
+                out.push(&format!("{{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
                 out.push(")); ");
             }
@@ -632,7 +633,6 @@ impl EmitState {
                 out.push(&emit_stream_batched_end(&format!("nikaia_std::grammar::failed({}, __wg_error)", whole)));
             }
             out.push(" })");
-            out.push(&format!("{}", question));
             return Ok(());
         }
         let keep = if made_in_the_call(input) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, &format!("{}::{}", name, rule_name), 0), || "".into()) } else { String::from("") };

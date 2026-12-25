@@ -9,6 +9,80 @@ pub(crate) fn check_specialised(function: &str, on: &str) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_grammar_a_bytes(given: &Ty) -> bool {
+    match given {
+        Ty::Named { name, args, .. } => name == "Bytes" && args.is_empty(),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_grammar_a_text(given: &Ty) -> bool {
+    match given {
+        Ty::Named { name, args, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped") && args.is_empty(),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_grammar_entered(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, arg: &Expr, given: &Ty, over_bytes: bool, over_text: bool, span: &Span) {
+    let checked = match given {
+        Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.is_empty(),
+        _ => false,
+    };
+    if checked { state.facts.text_entries.insert(id_of(arg) as i64); }
+    let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
+    if cut == key.start() || !over_bytes && !over_text { return; }
+    let named = nikaia_std::block::Text::from({ let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
+    let other = if over_bytes { state.facts.text_grammars.contains(nikaia_std::index::as_text(&named)) } else { state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&named)) };
+    if other {
+        match grammar_positions_over_both(world, key, &named, span) {
+            Some(refused) => { state.findings.push(refused); },
+            None => { },
+        }
+    }
+    if over_bytes {
+        state.facts.bytes_entries.insert(id_of(arg) as i64);
+        state.facts.bytes_grammars.insert(named);
+    } else { state.facts.text_grammars.insert(named); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_grammar_entered_beside(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, arg: &Expr, given: &Ty, span: &Span) {
+    let cut = match nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let named = nikaia_std::block::Text::from({ let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
+    if !check_core_grammar_beside(world, &named) { return; }
+    let a_bytes = check_core_grammar_a_bytes(given);
+    let text_format = a_bytes && check_attributes_grammar_text(world, &named);
+    let over_bytes = a_bytes && !text_format;
+    let over_text = text_format || check_core_grammar_a_text(given);
+    check_core_grammar_entered(state, world, key, arg, given, over_bytes, over_text, span);
+    if state.flow.harvesting {
+        let kind = if over_bytes { "Bytes" } else if over_text { "String" } else { "" };
+        state.facts.unrolled.insert((named, nikaia_std::block::Text::from(kind.to_string())), vec![]);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_grammar_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> bool {
+    for view in world.beside.iter() {
+        for item in view.items.iter() {
+            match &item.node {
+                Item::Grammar(def) => { if view.text(def.name) == named { return true; } },
+                _ => { },
+            }
+        }
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, args: &[Expr], config: &[ConfigArg], span: &Span) -> Ty {
     let declared: Option<FnContract> = match *nikaia_std::index::get(&world.own.functions, key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -84,21 +158,10 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         at += 1;
         if at > 1 { continue; }
         let given = check_core_expr(state, world, host, arg, span);
-        let a_bytes = match given {
-            Ty::Named { ref name, args: ref inner, .. } => name == "Bytes" && inner.is_empty(),
-            _ => false,
-        };
+        let a_bytes = check_core_grammar_a_bytes(&given);
         let text_format = key.contains("::") && check_attributes_grammar_text(world, { let __nikaia_at = (nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } });
         let over_bytes = a_bytes && !text_format;
-        let over_text = match given {
-            Ty::Named { ref name, args: ref inner, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped") && inner.is_empty(),
-            _ => false,
-        } || a_bytes && text_format;
-        let over_string = match given {
-            Ty::Named { ref name, args: ref inner, .. } => (name == "String" || name == "str") && inner.is_empty(),
-            _ => false,
-        };
-        if over_string { state.facts.text_entries.insert(id_of(arg) as i64); }
+        let over_text = check_core_grammar_a_text(&given) || a_bytes && text_format;
         let over_connection = match given.owned() {
             Ty::Named { ref name, args: ref inner, .. } => name == "net::Stream" && inner.is_empty(),
             _ => false,
@@ -144,42 +207,13 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         if !over_bytes && !over_text && !over_stream && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, grammar_a_stream_entry_named(world, key), span)); }
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
         let stream_bytes = over_stream && !text_format && cut > key.start();
-        if (over_bytes || stream_bytes) && cut > key.start() {
-            state.facts.bytes_entries.insert(id_of(arg) as i64);
-            let named = nikaia_std::block::Text::from({ let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
-            if state.facts.text_grammars.contains(nikaia_std::index::as_text(&named)) {
-                match grammar_positions_over_both(world, key, &named, span) {
-                    Some(refused) => { state.findings.push(refused); },
-                    None => { },
-                }
-            }
-            state.facts.bytes_grammars.insert(named);
-        }
-        if over_text && cut > key.start() {
-            let named = nikaia_std::block::Text::from({ let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
-            if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&named)) {
-                match grammar_positions_over_both(world, key, &named, span) {
-                    Some(refused) => { state.findings.push(refused); },
-                    None => { },
-                }
-            }
-            state.facts.text_grammars.insert(named);
-        }
+        check_core_grammar_entered(state, world, key, arg, &given, over_bytes || stream_bytes, over_text, span);
     }
     let contract = match match *nikaia_std::index::get(&world.own.functions, key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-    if !grammar_a_stream_entry_named(world, key) { state.may_fail_here(world, host, key, &contract, span); } else if !contract.fails_with.is_empty() && state.flow.guarded.is_some() {
-        let held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        };
-        let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
-        guarded.fallible = true;
-        guarded.thrown.extend(contract.fails_with.iter().cloned());
-        state.flow.guarded = Some(guarded);
-    }
+    state.may_fail_here(world, host, key, &contract, span);
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
     nikaia_std::index::or(signature.result, || Ty::Tuple(vec![]))
 }
@@ -232,7 +266,7 @@ pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
+pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == owner { return Some(grammar_entry_interns(view.words, def, entry)); } },

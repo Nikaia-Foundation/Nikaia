@@ -9,11 +9,15 @@ pub struct TierBeside {
     pub lists: collections::BTreeSet<String>,
     pub views: collections::BTreeSet<String>,
     pub members: collections::BTreeSet<String>,
+    pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<bool>)>>,
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files) } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
 
-pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside { TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), members: tier_beside_members(&vec![file]) } }
+pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
+    let files = vec![file];
+    TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TierRefined {
@@ -29,7 +33,7 @@ pub struct TierRefined {
 pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, library: &Ledger, methods: &MethodIndex, beside: &TierBeside) -> TierRefined {
     tier_separate_repeated_ids(program);
     tier_comptime_text_is_a_view(program, names);
-    let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, members: &beside.members };
+    let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, members: &beside.members, code_fields: &beside.code_fields };
     let decided = text_tiers(&program, &ask);
     let handed = tier_hand_back(program, names, &beside.fills, &decided.tiers);
     let mut refined = TierRefined { viewed_arms: decided.viewed_arms.copy_owned(), given_pushes: decided.given_pushes.copy_owned(), grown_lets: decided.grown_lets.copy_owned(), refused_moves: decided.refused_moves.copy_owned(), hole_wraps: collections::BTreeMap::new(), said: None, views: handed.copy_owned() };
@@ -366,8 +370,8 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             *expr = Expr::AsyncGroup(block, id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c));
         },
         Expr::Dsl { .. } => {
-            let Expr::Dsl { target, package, entry, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
-            *expr = Expr::Dsl { target, package, entry, context, content, id };
+            let Expr::Dsl { target, package, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            *expr = Expr::Dsl { target, package, context, content, id };
         },
         Expr::Path(_, _) => {
             let Expr::Path(path, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };

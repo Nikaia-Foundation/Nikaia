@@ -488,9 +488,7 @@ impl EmitState {
             Expr::Dsl { target, package, context, content, .. } => {
                 let context = *context; let package = *package; let target = *target;
                 let target_text = emit_text(world, target);
-                let refused = self.facts.dsl_refused.get(&at);
-                if refused.is_some() { return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::block::Text::from(nikaia_std::index::or(refused, || "").to_string()), at: flow.refused_at() }, &"emit_expr_written_other")); }
-                if self.facts.dsl_values.contains_key(&at) {
+                if package.is_none() && context.is_none() && self.grammars.contains_key(nikaia_std::index::as_text(&target_text)) && self.facts.dsl_values.contains_key(&at) {
                     let (below, written) = match self.facts.dsl_values.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&format!("{{ const __NIKAIA_DSL: {} = {}; __NIKAIA_DSL }}", below, written));
                     return Ok(());
@@ -695,7 +693,8 @@ impl EmitState {
         let at = node_key(node);
         let text = emit_text(world, name);
         if scope.changed.contains(&name) {
-            out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
+            let read = self.emit_expr_read_name(world, name, node);
+            out.push(&*if self.facts.relent_args.contains(&at) { nikaia_std::either_text::either(&read) } else { nikaia_std::either_text::either(format!("*{}", read)) });
             return Ok(());
         }
         if self.facts.view_derefs.contains(&at) && !self.facts.reborrowed_args.contains(&at) {

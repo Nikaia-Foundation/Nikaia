@@ -101,18 +101,37 @@ pub(crate) fn check_core_call_declared(contract: &FnContract) -> Option<Ty> {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], params: &[Ty], found: &[Ty], name: &str, span: &Span) {
     if (args.len() as i64) != params.len() as i64 { state.findings.push(check_refusal("NK1101", span, format!("`{}` takes {}, but you passed {}.", name, counted(params.len() as i64, "argument"), args.len() as i64), vec![format!("Its type takes {} (Part I 5.4).", counted(params.len() as i64, "parameter"))], Some(format!("Pass {}.", counted(params.len() as i64, "argument"))))); }
+    let mut changed: Vec<(i64, String)> = vec![];
     let mut i: i64 = -1;
     for given in args.iter() {
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         if i >= params.len() as i64 || i >= found.len() as i64 { break; }
-        let changed: Option<Ty> = lent_mut(unsafe { nikaia_std::proven::read(&params, (i) as usize) });
-        if changed.is_some() {
-            let want: Ty = nikaia_std::index::or(changed, || Ty::Unknown);
+        let lent: Option<Ty> = lent_mut(unsafe { nikaia_std::proven::read(&params, (i) as usize) });
+        if lent.is_some() {
+            let want: Ty = nikaia_std::index::or(lent, || Ty::Unknown);
             state.lent_to_a_mut_parameter(world, given, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, &want, false, name, span);
+            let taken = check_core_call_taken_mut(&state, given);
+            state.facts.handed_as.insert(id_of(given) as i64, taken);
+            if vc_is_a_place(given) { changed.push((i, vc_path_in(given, world.words))); }
             continue;
         }
+        let taken = check_core_call_taken_by_code(&state, world, unsafe { nikaia_std::proven::read(&params, (i) as usize) }, unsafe { nikaia_std::proven::read(&found, (i) as usize) });
+        state.facts.handed_as.insert(id_of(given) as i64, taken);
         if (*unsafe { nikaia_std::proven::read(&params, (i) as usize) }).is_a_view() && !(*unsafe { nikaia_std::proven::read(&found, (i) as usize) }).is_a_view() && !check_core_call_opaque(unsafe { nikaia_std::proven::read(&found, (i) as usize) }) && !(moves(unsafe { nikaia_std::proven::read(&found, (i) as usize) }) && state.a_map_read_past_a_jump(world, given)) { state.facts.lent_args.insert(id_of(given) as i64); }
         if !(*unsafe { nikaia_std::proven::read(&params, (i) as usize) }).is_a_view() { check_core_call_kept_by_code(state, world, given, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&params, (i) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(i, 1) }, span); }
+    }
+    check_core_call_copies_ahead(state, world, &changed, args, found);
+}
+
+pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
+
+pub(crate) fn check_core_call_taken_by_code(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &Ty, found: &Ty) -> HandedAs {
+    if param.is_a_view() { return HandedAs::Lent; }
+    match found {
+        Ty::Fn { .. } => HandedAs::Lent,
+        Ty::OpenInteger => HandedAs::Copied,
+        Ty::Unknown => HandedAs::Copied,
+        ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) { HandedAs::Copied } else { HandedAs::Kept },
     }
 }
 
@@ -640,7 +659,7 @@ pub(crate) fn check_core_call_own_texts(ty: &Ty) -> Ty {
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, key: &str, contract: &FnContract, args: &[Expr], found: &[Ty], config: &[ConfigArg], passed: &[(String, Ty)], span: &Span) -> Ty {
-    state.reachable(world, name, !world.own.functions.contains_key(nikaia_std::index::as_text(&key)), contract, span);
+    state.reachable(name, !world.own.functions.contains_key(nikaia_std::index::as_text(&key)), contract, span);
     check_core_call_rust_owner(state, world, name, contract, args, span);
     if contract.threads.may() { state.crosses_into_an_unseen_call(world, name, args, found, config, passed, span, &format!("`{}` is described as starting a thread of its own (`threads = true`), so what it is given may be looked at from one", name)); }
     let given = check_core_call_from_given(&state, world, host, contract, args);
@@ -677,7 +696,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.flow.option_written = vec![];
     state.flow.call_written = String::from("");
     check_core_call_options_handed_over(state, world, contract, name, config, &typed_options, span);
-    check_core_call_read_ahead(state, world, contract, None, args, found);
+    check_core_call_read_ahead(state, world, contract, key, None, &Ty::Unknown, args, found);
     check_core_call_copied_whole(state, world, key, args, found, name, span);
     let mut bound = argument_bindings(contract, found);
     check_arguments_owned_literals_bind(&state, contract, args, &mut bound);
@@ -1093,11 +1112,6 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         let entered_path: String = nikaia_std::index::or(entered, || "".into());
         return check_core_grammar_call(state, world, host, &entered_path, args, config, span);
     }
-    if check_core_call_no_entry(state, world, func, name) {
-        for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
-        for option in config.iter() { check_core_expr(state, world, host, &option.value, span); }
-        return Ty::Unknown;
-    }
     if !filled { check_core_an_instantiation(state, world, host, name, id_of(func) as i64, args, span); }
     if !config.is_empty() && args.is_empty() && state.a_type_with_a_literal(world, name) && !check_core_a_constructor_with_options(world, name) {
         state.a_literal_written_like_a_call(world, name, config, span);
@@ -1147,6 +1161,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     if slot >= 0 && slot < args.len() as i64 { check_core_type_argument(state, world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, name, span); }
     let mut found: Vec<Ty> = vec![];
     if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &expected, name, span); } else { found = check_core_arguments_given(state, world, host, args, &expected, declared_here, (callee).as_ref(), span); }
+    if declared_here && !args.is_empty() && !found.is_empty() && key.contains("::") { check_core_grammar_entered_beside(state, world, &key, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span); }
     let mut seen_key: String = String::from("");
     if declared_here { seen_key = nikaia_std::block::Text::from(key.to_string()); }
     check_core_call_mut_args(state, world, (callee).as_ref(), &seen_key, args);
@@ -1377,36 +1392,6 @@ pub(crate) fn check_core_call_a_typed_constructor(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_private_filled(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, contract: &FnContract, span: &Span) -> bool {
-    let before = state.findings.len() as i64;
-    state.reachable(world, name, false, contract, span);
-    if (state.findings.len() as i64) == before { return false; }
-    state.facts.privates_reached.remove(&(span.start as i64));
-    true
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_no_entry(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, called: &Expr, name: &str) -> bool {
-    match called {
-        Expr::Path(_, _) => { },
-        _ => { return false; },
-    }
-    if resolve_call(world, name).is_some() { return false; }
-    let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-    let said: Option<String> = if parts.len() == 2 {
-        a_grammar_not_entered(world, &nikaia_std::index::or(match world.here.package.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into()), *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) })
-    } else if parts.len() == 3 { a_grammar_not_entered(world, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (2) as usize) }) } else { None };
-    state.facts.dsl_refused.insert(node_key(called), match said { Some(__nikaia_value) => __nikaia_value, None => return false });
-    check_core_expr_unanswered(state);
-    true
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, base: &Expr, index: &Expr, args: &[Expr], config: &[ConfigArg], span: &Span) -> Option<Ty> {
     let pathed = matches!(base, Expr::Path(_, _));
@@ -1416,16 +1401,7 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
         _ => return None,
     };
     if !pathed && state.lookup(&name).is_some() { return None; }
-    let looked: Option<CheckResolved<'_>> = resolve_call(world, &name);
-    if check_core_call_no_entry(state, world, base, &name) {
-        for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
-        return Some(Ty::Unknown);
-    }
-    if looked.is_none() && pathed && check_access_in_a_private_grammar(world, &name) && check_core_call_private_filled(state, world, &name, &FnContract::empty(), span) {
-        for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
-        return Some(Ty::Unknown);
-    }
-    let resolved: CheckResolved<'_> = match looked { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let resolved: CheckResolved<'_> = match resolve_call(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if pathed && resolved.key != name { return None; }
     let signature: Signature = match match resolved.contract.signature.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1434,13 +1410,7 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     let mut parameters: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if pathed {
         parameters = signature_type_variables(&signature);
-        if parameters.len() != 1 {
-            if world.own.functions.contains_key(nikaia_std::index::as_text(&name)) && check_core_call_private_filled(state, world, &name, resolved.contract, span) {
-                for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
-                return Some(Ty::Unknown);
-            }
-            return None;
-        }
+        if parameters.len() != 1 { return None; }
     } else { parameters = check_core_call_type_parameters(world, &name); }
     if parameters.is_empty() { return None; }
     let mut written: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1661,19 +1631,54 @@ pub(crate) fn check_core_splat_lane_marked(state: &mut CheckState, made: &Ty, ar
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: Option<&Expr>, args: &[Expr], found: &[Ty]) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_call_read_ahead(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, key: &str, receiver: Option<&Expr>, receiver_type: &Ty, args: &[Expr], found: &[Ty]) {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-    let mut changed: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    match receiver {
-        None => {
-            if signature.mutable.is_empty() { return; }
-            for i in 0..args.len() as i64 { if ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) && vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { changed.push_in((i, vc_path_in(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, world.words)), nikaia_std::block::place::Block); } }
-        },
-        Some(on) => {
-            if !contract.mutates { return; }
-            changed.push_in((args.len() as i64, vc_path_in(on, world.words)), nikaia_std::block::place::Block);
-        },
+    let mut changed: Vec<(i64, String)> = vec![];
+    let before: i64 = if receiver.is_some() && signature.takes_a_receiver() { 1 } else { 0 };
+    let mut lends_mut = false;
+    if !signature.mutable.is_empty() {
+        for i in 0..args.len() as i64 {
+            let at = unsafe { nikaia_std::proven::add::<i64>(i, before) };
+            if at < signature.params.len() as i64 && unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0 != "self" && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0) {
+                lends_mut = true;
+                if vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { changed.push((i, vc_path_in(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, world.words))); }
+            }
+        }
     }
+    if lends_mut && !key.starts_with("raw::") {
+        let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
+        for i in 0..args.len() as i64 {
+            let taken = check_core_call_taken_by(&state, world, contract, unsafe { nikaia_std::proven::add::<i64>(i, before) }, own, unsafe { nikaia_std::proven::read(&args, (i) as usize) });
+            state.facts.handed_as.insert(id_of(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) as i64, taken);
+        }
+        if !vc_takes_self(contract) && !state.a_clone_that_copies(world, receiver_type) {
+            match receiver {
+                None => { },
+                Some(on) => { state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Lent); },
+            }
+        }
+    }
+    match receiver {
+        None => { },
+        Some(on) => { if contract.mutates { changed.push((args.len() as i64, vc_path_in(on, world.words))); } },
+    }
+    check_core_call_copies_ahead(state, world, &changed, args, found);
+}
+
+pub(crate) fn check_core_call_taken_by(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool, given: &Expr) -> HandedAs {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return HandedAs::Copied };
+    if at < 0 || ((at) as usize) >= signature.params.len() { return HandedAs::Copied; }
+    if nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0) { return check_core_call_taken_mut(state, given); }
+    if vc_owns(contract, at) { return HandedAs::Kept; }
+    let lends = if own { lends_in_own(contract, at, &vec![world.library]) } else { lends_in(contract, at, &vec![world.library]) };
+    if lends { HandedAs::Lent } else { HandedAs::Copied }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_copies_ahead(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, changed: &[(i64, String)], args: &[Expr], found: &[Ty]) {
+    if changed.is_empty() { return; }
     for j in 0..args.len() as i64 {
         let node = id_of(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) as i64;
         if ((j) as usize) >= found.len() || !state.facts.lent_args.contains(&node) { continue; }

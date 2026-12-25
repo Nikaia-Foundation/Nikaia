@@ -1032,8 +1032,10 @@ pub(crate) fn check_core_ops_all_written(written: &[Option<Ty>]) -> Option<Vec<T
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_written_fits(state: &mut CheckState, name: &str, written: &Ty, given: &Ty, span: &Span) {
     if !wholly_known(given) || !wholly_known(written) || given.fits(written) { return; }
+    let place: Ty = nikaia_std::index::or(lent_mut(given), || given.clone().into());
+    if place.fits(written) { return; }
     let was = written.text();
-    let wanted = given.text();
+    let wanted = place.text();
     state.findings.push(check_refusal("NK1102", span, format!("This lambda's `{}` is written `{}`, but the place it is handed to gives it `{}`.", name, was, wanted), vec![String::from("A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).")], Some(format!("Write `{}: {}`, or leave the type out and let the place say it.", name, wanted))));
 }
 

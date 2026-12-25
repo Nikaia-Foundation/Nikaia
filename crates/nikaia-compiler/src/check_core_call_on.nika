@@ -2493,7 +2493,7 @@ fn check_core_call_on_described[H: CheckHost](
 		else => false,
 	}
 	if seq_throws && walks && !hands_back_a_sequence {
-		state.a_walk_of_a_failing_sequence(world, method, span)
+		state.a_walk_of_a_failing_sequence(world, on, method, span)
 		state.a_walked_failure(on)
 	}
 	let written: String = f"{world.words.resolve(method)}"
@@ -2943,7 +2943,7 @@ fn check_core_call_on_described[H: CheckHost](
 		passed,
 		span,
 	)
-	check_core_call_read_ahead(state, world, contract, receiver, args, found)
+	check_core_call_read_ahead(state, world, contract, key, receiver, on, args, found)
 	state.flow.call_expected = []
 	state.flow.option_values = []
 	state.flow.option_literals = []

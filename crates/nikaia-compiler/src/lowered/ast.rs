@@ -94,7 +94,7 @@ pub enum Expr {
     Spawn { body: nikaia_std::block::Boxed<Expr>, written_async: bool, child: bool, deferred: bool, within: nikaia_std::block::Boxed<Option<Expr>>, admission: nikaia_std::block::Boxed<Option<Expr>>, id: node_id::NodeId },
     Async(nikaia_std::block::Boxed<Expr>, node_id::NodeId, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>),
     AsyncGroup(Block, node_id::NodeId, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>),
-    Dsl { target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, entry: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: String, id: node_id::NodeId },
+    Dsl { target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: String, id: node_id::NodeId },
     Path(Vec<winnow_grammar::Symbol>, node_id::NodeId),
     MethodCall { receiver: nikaia_std::block::Boxed<Expr>, method: winnow_grammar::Symbol, types: Vec<Type>, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
     Field { base: nikaia_std::block::Boxed<Expr>, name: winnow_grammar::Symbol, id: node_id::NodeId },
@@ -423,7 +423,6 @@ pub struct GrammarDef {
 pub struct GrammarRule {
     pub name: winnow_grammar::Symbol,
     pub is_entry: bool,
-    pub is_main: bool,
     pub stream: bool,
     pub frame: Option<FrameAttr>,
     pub ret_type: Option<Type>,

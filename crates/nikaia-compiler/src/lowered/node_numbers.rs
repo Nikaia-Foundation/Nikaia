@@ -7,8 +7,6 @@ pub struct NodeNumbersItems {
     pub spans: Vec<Option<Span>>,
     pub next: u32,
     pub weights: Vec<(i64, bool)>,
-    pub spreads: Vec<(i64, SpreadCall)>,
-    pub spread_left: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,7 +22,7 @@ pub struct NodeNumbersAgain {
     pub pairs: Vec<(u32, u32)>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct NodeNumbersState {
     pub(crate) next: u32,
     pub(crate) spans: Vec<Option<Span>>,
@@ -32,25 +30,22 @@ pub(crate) struct NodeNumbersState {
     pub(crate) pairs: Vec<(u32, u32)>,
     pub(crate) weight_words: Vec<winnow_grammar::Symbol>,
     pub(crate) weights: Vec<(i64, bool)>,
-    pub(crate) plan: Option<SpreadPlan>,
-    pub(crate) spreads: Vec<(i64, SpreadCall)>,
-    pub(crate) spread_left: bool,
 }
 
-pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], plan, spreads: vec![], spread_left: false };
+pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>) -> NodeNumbersItems {
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![] };
     let numbered = numbers_items(items, &mut st);
-    NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left }
+    NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights }
 }
 
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], plan: None, spreads: vec![], spread_left: false };
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![] };
     let numbered = numbers_expr(expr, &mut st);
     NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
 pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
-    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], plan: None, spreads: vec![], spread_left: false };
+    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
     let numbered = numbers_alts(alts, &mut st);
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
@@ -62,7 +57,7 @@ pub struct NodeNumbersItemAgain {
 }
 
 pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
-    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], plan: None, spreads: vec![], spread_left: false };
+    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![] };
     let numbered = numbers_item(item, &mut st);
     NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
 }
@@ -158,7 +153,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
                 let alts = numbers_alts(rule.alts, st);
                 let args = numbers_fn_args(rule.args, st);
                 let config = numbers_config_params(rule.config, st);
-                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, is_main: rule.is_main, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for });
+                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for });
             }
             return Item::Grammar(GrammarDef { name: def.name, rules, public: def.public });
         },
@@ -433,101 +428,7 @@ pub(crate) fn numbers_match_patterns(patterns: Vec<MatchPattern>, st: &mut NodeN
     out
 }
 
-pub(crate) fn numbers_spread(expr: &Expr, st: &NodeNumbersState) -> Option<(i64, i64)> {
-    let plan = match st.plan.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    match expr {
-        Expr::Call { args, .. } => spread_known(plan, args),
-        Expr::MethodCall { args, .. } => spread_known(plan, args),
-        Expr::SafeMethod { args, .. } => spread_known(plan, args),
-        _ => None,
-    }
-}
-
-pub(crate) fn numbers_a_spread(func: &Expr, st: &NodeNumbersState) -> bool {
-    let plan = match st.plan.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    match func {
-        Expr::Variable(name, _) => { let name = *name; name == plan.word },
-        _ => false,
-    }
-}
-
-pub(crate) fn numbers_spread_out(expr: Expr, at: i64, width: i64, st: &mut NodeNumbersState) -> Expr {
-    let plan = match match st.plan.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return expr };
-    let mut lets: Vec<Spanned<Stmt>> = vec![];
-    let mut value: Expr = Expr::LitNull(node_id::NodeId::parsed());
-    let mut read: Option<(u32, u32)> = None;
-    let mut call = expr;
-    match call {
-        Expr::Call { func, args, config, id } => {
-            let func = nikaia_std::boxed::open(func);
-            let made = spread_written(&plan, func, args, at, width);
-            lets = made.lets;
-            value = made.value;
-            read = id.span();
-            call = Expr::Call { func: nikaia_std::block::Boxed::new(made.receiver), args: made.args, config, id };
-        },
-        Expr::MethodCall { receiver, method, types, args, config, id } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            let made = spread_written(&plan, receiver, args, at, width);
-            lets = made.lets;
-            value = made.value;
-            read = id.span();
-            call = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(made.receiver), method, types, args: made.args, config, id };
-        },
-        Expr::SafeMethod { receiver, method, args, config, id } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            let made = spread_written(&plan, receiver, args, at, width);
-            lets = made.lets;
-            value = made.value;
-            read = id.span();
-            call = Expr::SafeMethod { receiver: nikaia_std::block::Boxed::new(made.receiver), method, args: made.args, config, id };
-        },
-        _ => { },
-    }
-    let binds = !lets.is_empty();
-    let r#where = nikaia_std::index::or(read, || (0, 0));
-    let around = numbers_id_where(binds, r#where, st);
-    let mut block = numbers_block(Block { stmts: lets }, st);
-    let written = numbers_expr(call, st);
-    st.spreads.push((id_of(&written) as i64, SpreadCall { at, width, value }));
-    if !binds { return written; }
-    block.stmts.push(Spanned { node: Stmt::Expr(written), span: Span { start: r#where.0, end: r#where.1 }, doc: None, attributes: vec![] });
-    Expr::Block(block, around)
-}
-
-pub(crate) fn numbers_id_where(binds: bool, r#where: (u32, u32), st: &mut NodeNumbersState) -> node_id::NodeId {
-    let id = node_id::NodeId::parsed().at(r#where.0, r#where.1);
-    if !binds { return id; }
-    numbers_id(id, st)
-}
-
-pub(crate) fn numbers_spread_made(expr: &Expr, st: &NodeNumbersState) -> bool {
-    let last = &match st.spreads.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    match expr {
-        Expr::Block(block, _) => {
-            let end = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
-            match &end.node {
-                Stmt::Expr(call) => (id_of(call) as i64) == last.0,
-                _ => false,
-            }
-        },
-        _ => false,
-    }
-}
-
-pub(crate) fn numbers_as_a_lambda(expr: Expr, st: &mut NodeNumbersState) -> Expr {
-    match expr {
-        Expr::Block(block, _) => return Expr::Closure { params: vec![], types: vec![], mutable: vec![], body: block, id: numbers_id(node_id::NodeId::parsed(), st) },
-        other => return other,
-    }
-}
-
 pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
-    let spread = numbers_spread(&expr, &st);
-    if spread.is_some() { return numbers_spread_out(expr, spread.as_ref().unwrap().0, spread.as_ref().unwrap().1, st); }
     match expr {
         Expr::LitInt { value, negative, id } => { return Expr::LitInt { value, negative, id: numbers_id(id, st) }; },
         Expr::Match { value, arms, id } => {
@@ -619,7 +520,6 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
         Expr::Call { func, args, config, id } => {
             let func = nikaia_std::boxed::open(func);
             let id2 = numbers_id(id, st);
-            st.spread_left = st.spread_left || numbers_a_spread(&func, &st);
             let func2 = numbers_expr(func, st);
             let args2 = numbers_exprs(args, st);
             let config2 = numbers_config(config, st);
@@ -631,7 +531,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let within2 = numbers_maybe_expr(within, st);
             return Expr::Spawn { body: nikaia_std::block::Boxed::new(numbers_expr(body, st)), written_async, child, deferred, within: nikaia_std::block::Boxed::new(within2), admission: nikaia_std::block::Boxed::new(numbers_maybe_expr(admission, st)), id: id2 };
         },
-        Expr::Dsl { target, package, entry, context, content, id } => { return Expr::Dsl { target, package, entry, context, content, id: numbers_id(id, st) }; },
+        Expr::Dsl { target, package, context, content, id } => { return Expr::Dsl { target, package, context, content, id: numbers_id(id, st) }; },
         Expr::Path(segments, id) => { return Expr::Path(segments, numbers_id(id, st)); },
         Expr::MethodCall { receiver, method, types, args, config, id } => {
             let receiver = nikaia_std::boxed::open(receiver);
@@ -697,13 +597,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let within2 = numbers_maybe_expr(within, st);
             let admission2 = numbers_maybe_expr(admission, st);
             let on2 = numbers_maybe_expr(on, st);
-            let work = numbers_expr(inner, st);
-            let bound = match work {
-                Expr::Block(_, _) => numbers_spread_made(&work, &st),
-                _ => false,
-            };
-            if bound { return Expr::Async(nikaia_std::block::Boxed::new(numbers_as_a_lambda(work, st)), id2, nikaia_std::block::Boxed::new(within2), nikaia_std::block::Boxed::new(admission2), nikaia_std::block::Boxed::new(on2)); }
-            return Expr::Async(nikaia_std::block::Boxed::new(work), id2, nikaia_std::block::Boxed::new(within2), nikaia_std::block::Boxed::new(admission2), nikaia_std::block::Boxed::new(on2));
+            return Expr::Async(nikaia_std::block::Boxed::new(numbers_expr(inner, st)), id2, nikaia_std::block::Boxed::new(within2), nikaia_std::block::Boxed::new(admission2), nikaia_std::block::Boxed::new(on2));
         },
         Expr::Throw(inner, id) => {
             let inner = nikaia_std::boxed::open(inner);

@@ -78,7 +78,7 @@ pub(crate) fn function_views(item: &Item, target: Option<&str>, names: &winnow_g
     held
 }
 
-pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
+pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
     let mut solved: collections::BTreeMap<String, Vec<Held>> = collections::BTreeMap::new();
     let mut package = PackageTypes::empty();
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
@@ -234,6 +234,22 @@ pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &
     let result = match signature.result { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
     if is_a_buffer(&result) && contract.borrows.is_empty() { return Buffer::Named(result.text()); }
     Buffer::None
+}
+
+pub fn a_mixed_call(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String) -> bool {
+    let func = match expr {
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return a_mixed_call(inner, asked, &mut &mut *unaliased) },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+        _ => return false,
+    };
+    let name = match func {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
+        Expr::Path(segments, _) => unaliased(&joined_segments(segments, asked.names)),
+        _ => return false,
+    };
+    let contract = match an_entry(&name, asked) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return false };
+    nikaia_std::list::contains(&contract.mixed, &"<result>") && is_a_buffer(&match signature.result { Some(__nikaia_value) => __nikaia_value, None => return false })
 }
 
 pub(crate) fn an_entry(key: &str, asked: &Asked<'_, '_, '_>) -> Option<FnContract> {
@@ -479,8 +495,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let arms: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let pushes: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let weights: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
-    let spreads: collections::BTreeMap<i64, SpreadCall> = collections::BTreeMap::new();
-    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights, spreads: &spreads, copied_from: None }];
+    let units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_>> = vec![ParsedView { words: &words, aliases: &aliases, items: &items, package: None, spans: &spans, viewed_arms: &arms, given_pushes: &pushes, weights: &weights, copied_from: None }];
     let mut whole = own.clone();
     tether_infer(&mut whole, &units, &Ledger::blank());
     let borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();

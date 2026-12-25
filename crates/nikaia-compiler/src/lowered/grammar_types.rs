@@ -107,7 +107,7 @@ pub fn grammar_types_needed(package: &GrammarTypesPackage) -> bool { !package.ru
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn grammar_types_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &mut GrammarTypesPackage) {
+pub fn grammar_types_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], package: &mut GrammarTypesPackage) {
     let mut walks: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() { check_function_field_walks(file, &mut walks); }
     if walks.is_empty() { return; }

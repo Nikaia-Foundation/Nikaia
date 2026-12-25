@@ -56,7 +56,7 @@ pub trait CheckHost {
     fn type_of(&self, ty: &Type) -> Ty;
     fn constants_beside(&self) -> Vec<(String, Ty)>;
     fn impl_parameters(&self, target: &Type) -> Vec<String>;
-    fn instantiations_beside(&self, modules: &collections::BTreeSet<String>, mine: &collections::BTreeSet<String>) -> Vec<((String, String), Vec<FieldContract>)>;
+    fn instantiations_beside(&self, at: i64, modules: &collections::BTreeSet<String>) -> Vec<((String, String), Vec<FieldContract>)>;
 }
 
 pub(crate) fn host_known(local: &CheckLocal) -> Option<BuildValue> {
@@ -147,7 +147,7 @@ pub(crate) fn host_branch_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         let named: String = match &item.node {
             Item::Enum { name, .. } => { let name = *name; view.text(name) },
@@ -158,14 +158,10 @@ pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>,
 }
 
 #[inline(always)]
-pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, here: &str, out: &mut collections::BTreeSet<String>) {
-    let from: String = nikaia_std::index::or(match view.package.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || "".into());
+pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         let named: String = match &item.node {
-            Item::Grammar(def) => if from == here { view.text(def.name) } else { format!("{}::{}", from, view.text(def.name)) },
+            Item::Grammar(def) => view.text(def.name),
             _ => String::from(""),
         };
         if named != "" { out.insert(named); }
@@ -179,13 +175,7 @@ pub(crate) fn host_runs_a_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
-                    Expr::Path(path, _) => {
-                        if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; }
-                        if path.len() == 3 {
-                            let theirs = format!("{}::{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }));
-                            if grammars.contains(nikaia_std::index::as_text(&(world.here.unaliased(&theirs)))) { runs = true; }
-                        }
-                    },
+                    Expr::Path(path, _) => { if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; } },
                     _ => { },
                 }
             },
@@ -241,7 +231,7 @@ pub(crate) fn host_assets_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_
     found
 }
 
-pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, .. } => {
@@ -261,7 +251,7 @@ pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>,
     }
 }
 
-pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
+pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -290,7 +280,7 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, 
     }
 }
 
-pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, value, .. } => {
@@ -451,17 +441,13 @@ impl CheckState {
         let mut here = world.here_at;
         if here < 0 { here = 0; }
         let mut grammars: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let package: String = nikaia_std::index::or(match world.here.package.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
         let mut enums: collections::BTreeSet<String> = collections::BTreeSet::new();
         if world.here_at < 0 {
-            host_grammar_names(&world.here, &package, &mut grammars);
+            host_grammar_names(&world.here, &mut grammars);
             host_enum_names(&world.here, &mut enums);
         }
         for file in world.beside.iter() {
-            host_grammar_names(file, &package, &mut grammars);
+            host_grammar_names(file, &mut grammars);
             host_enum_names(file, &mut enums);
         }
         if host_runs_a_grammar(world, value, &grammars) { return nothing; }

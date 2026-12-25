@@ -24,7 +24,6 @@ pub fn written_expression(names: &winnow_grammar::InternerContext, expr: &Expr) 
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; format!("{}.{}", operand(names, base), names.resolve(name)) },
         Expr::SafeField { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; format!("{}?.{}", operand(names, base), names.resolve(name)) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); format!("{}[{}]", operand(names, base), written_expression(names, index)) },
-        Expr::Call { func, args, .. } if { let func = nikaia_std::boxed::peek(&func); spread_written_word(names, func) && args.len() == 1 } => { let func = nikaia_std::boxed::open(func); format!("..{}", written_expression(names, unsafe { nikaia_std::proven::read(&args, (0) as usize) })) },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); format!("{}{}", written_expression(names, func), call_written(names, args, config)) },
         Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; format!("{}.{}{}", operand(names, receiver), names.resolve(method), call_written(names, args, config)) },
         Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; format!("{}?.{}{}", operand(names, receiver), names.resolve(method), call_written(names, args, config)) },
@@ -117,26 +116,26 @@ pub(crate) fn binds(op: &BinaryOp) -> i64 {
     }
 }
 
-pub(crate) fn binary_word(op: &BinaryOp) -> &'static str {
+pub(crate) fn binary_word(op: &BinaryOp) -> String {
     match op {
-        BinaryOp::Add => "+",
-        BinaryOp::Sub => "-",
-        BinaryOp::Mul => "*",
-        BinaryOp::Div => "/",
-        BinaryOp::Rem => "%",
-        BinaryOp::Eq => "==",
-        BinaryOp::Ne => "!=",
-        BinaryOp::Lt => "<",
-        BinaryOp::Le => "<=",
-        BinaryOp::Gt => ">",
-        BinaryOp::Ge => ">=",
-        BinaryOp::And => "&&",
-        BinaryOp::Or => "||",
-        BinaryOp::BitAnd => "&",
-        BinaryOp::BitOr => "|",
-        BinaryOp::BitXor => "^",
-        BinaryOp::Shl => "<<",
-        BinaryOp::Shr => ">>",
+        BinaryOp::Add => String::from("+"),
+        BinaryOp::Sub => String::from("-"),
+        BinaryOp::Mul => String::from("*"),
+        BinaryOp::Div => String::from("/"),
+        BinaryOp::Rem => String::from("%"),
+        BinaryOp::Eq => String::from("=="),
+        BinaryOp::Ne => String::from("!="),
+        BinaryOp::Lt => String::from("<"),
+        BinaryOp::Le => String::from("<="),
+        BinaryOp::Gt => String::from(">"),
+        BinaryOp::Ge => String::from(">="),
+        BinaryOp::And => String::from("&&"),
+        BinaryOp::Or => String::from("||"),
+        BinaryOp::BitAnd => String::from("&"),
+        BinaryOp::BitOr => String::from("|"),
+        BinaryOp::BitXor => String::from("^"),
+        BinaryOp::Shl => String::from("<<"),
+        BinaryOp::Shr => String::from(">>"),
     }
 }
 

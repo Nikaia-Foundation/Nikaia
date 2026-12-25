@@ -527,8 +527,12 @@ impl EmitState {
 		for rule in readers {
 			self.emit_stream_reader(world, walk, out, host, name, rule)
 		}
-		for rule in emit_stream_walks(def, self.offered_to_rust, self.a_copy) {
-			self.emit_stream_walk(world, walk, out, host, name, rule)
+		for rule in emit_stream_walks(
+			def,
+			self.offered_to_rust,
+			self.a_copy || self.facts.grammars_entered_beside.contains(name),
+		) {
+			self.emit_stream_walk(world, walk, out, host, name, rule, def.public)
 		}
 		// **The readers under the grammar's name**: the backend takes only a
 		// private `use` into a grammar, so a grammar with readers is written
@@ -606,6 +610,7 @@ impl EmitState {
 		host: ref H,
 		name: String,
 		rule: ref GrammarRule,
+		public: bool,
 	) sync throws {
 		let rule_name = emit_text(world, rule.name)
 		let ty = rule.ret_type ?? return
@@ -614,8 +619,10 @@ impl EmitState {
 		// thread walk is written for them, and a caller that would take one
 		// is `NK1359` (`emit_stream_thread_refused`).
 		let viewing = self.emit_stream_item_views(emit_text(world, ty.name))
-		// A copy is its package's own, and so may its item type be.
-		let shown = if self.a_copy { "pub(crate)" } else { "pub" }
+		// A copy is its package's own, and so may its item type be; the same
+		// holds of a grammar no other Nikaia package walks (#5073).
+		let own = self.a_copy || self.offered_to_rust || !public
+		let shown = if own { "pub(crate)" } else { "pub" }
 		let mut params = String()
 		let mut handed = String()
 		for i in 0..<rule.args.len() {
@@ -1840,18 +1847,19 @@ fn emit_stream_readers(def: ref GrammarDef, offered_to_rust: bool) -> Vec[Gramma
 	return found
 }
 
-/// **The `@stream` entries another Nikaia package walks** (#1505): those of
-/// a `pub grammar`, with their values and options (#1512); a package offered
-/// to Rust has the readers instead, whose features `project_features.nika`
-/// derives, and writes none. A library's grammar copied for its caller
-/// (`a_copy`) is walked from the caller's own file, so it has them as well.
+/// **The `@stream` entries walked from outside the grammar's file** (#1505):
+/// those of a `pub grammar`, with their values and options (#1512), for
+/// another Nikaia package; a package offered to Rust has the readers instead,
+/// whose features `project_features.nika` derives. Any grammar has them where
+/// a file of its own package walks it (`beside`): one that another file enters
+/// (#5073), and a library's grammar copied for its caller (`a_copy`).
 fn emit_stream_walks(
 	def: ref GrammarDef,
 	offered_to_rust: bool,
-	a_copy: bool,
+	beside: bool,
 ) -> Vec[GrammarRule] {
 	let mut found: Vec[GrammarRule] = []
-	if !a_copy && (offered_to_rust || !def.public) {
+	if !beside && (offered_to_rust || !def.public) {
 		return found
 	}
 	for rule in def.rules {
@@ -1909,6 +1917,15 @@ fn emit_stream_over(text: bool) -> (String, String) {
 		return ("str", "str_each")
 	}
 	return ("[u8]", "slice_each")
+}
+
+/// What a `@stream` walk is written after: a parenthesis, and `Ok` before it
+/// where a `catch` stands around the call and opens a `Result` (#5147).
+fn emit_walk_opened(caught: bool) -> String {
+	if caught {
+		return "Ok::<_, nikaia_std::grammar::ParseError>("
+	}
+	return "("
 }
 
 /// The function beside grammar `book` another package walks its `@stream`

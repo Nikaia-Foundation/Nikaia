@@ -21,7 +21,62 @@ pub(crate) fn main_never_written(ty: &Type, words: &winnow_grammar::InternerCont
 
 pub(crate) fn main_option_word(name: &str) -> String { nikaia_std::block::Text::from(name.replace('_', "-")) }
 
+#[inline(always)]
+pub(crate) fn main_may_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, name: &str) -> bool {
+    for each in visited_in_block(body) {
+        match each {
+            Expr::Variable(symbol, _) => {
+                let symbol = *symbol;
+                if world.words.resolve(symbol) == name && !state.facts.declared.contains_key(&node_key(each)) { return true; }
+            },
+            Expr::StructLit { fields, .. } => { if main_shorthand(world, fields, name) { return true; } },
+            Expr::With { fields, .. } => { if main_shorthand(world, fields, name) { return true; } },
+            Expr::Dsl { content, .. } => { if content.contains(::core::convert::AsRef::<str>::as_ref(name)) { return true; } },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn main_shorthand(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fields: &[FieldInit], name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.value.is_none() && world.words.resolve(field.name) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
 impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn main_underscored(&mut self, param: &str, option: bool, span: &Span) {
+        if !param.starts_with('_') { return; }
+        let shown = if option { format!("its name on the command line would be `--{}`", main_option_word(param)) } else { String::from("the help shows it by that name") };
+        self.findings.push(check_refusal("NK1431", span, format!("`{}` of `main` starts with `_`, and {}.", param, shown), vec![String::from("The names of `main`'s parameters are what the program's user sees, and a leading `_` has no meaning in Nikaia (Part I 5.5).")], Some(String::from("Name it without the `_`. A parameter that is accepted and not used is ignored with `let _ = name` in `main`'s body."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn main_parameters_unread(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], config: &[ConfigParam], body: &Block, span: &Span) {
+        if (unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, config.len() as i64) }) == 0 { return; }
+        let mut read: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for (_, used) in self.facts.declared.iter() {
+            match used {
+                CheckDeclared::Binding(id) => {
+                    let id = *id;
+                    read.insert(id);
+                },
+                _ => { },
+            }
+        }
+        let mut params: Vec<(String, bool)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        params.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { params.push_in((nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string()), false), nikaia_std::block::place::Block); }
+        params.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { params.push_in((nikaia_std::block::Text::from(world.words.resolve(option.name).to_string()), true), nikaia_std::block::place::Block); }
+        for (param, option) in params.iter() {
+            let option = *option;
+            let id = match self.binding_id(param) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if param.starts_with('_') || read.contains(&id) || main_may_read(self, world, body, param) { continue; }
+            let what = if option { "option" } else { "parameter" };
+            let taken = if option { format!("The program accepts `--{}` on its command line and does nothing with it (Part I 5.5).", main_option_word(param)) } else { format!("The program asks for `{}` on its command line and does nothing with it (Part I 5.5).", param) };
+            let mut warned = check_refusal("NK1430", span, format!("The {} `{}` of `main` is read nowhere.", what, param), vec![taken], Some(format!("Read it, ignore it with `let _ = {}` in `main`'s body, or remove it.", param)));
+            warned.severity = CheckSeverity::Warning;
+            self.findings.push(warned);
+            self.facts.unread_of_main.insert(nikaia_std::block::Text::from(param.to_string()));
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn main_parameters(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, span: &Span) {
@@ -39,6 +94,7 @@ impl CheckState {
                 for index in 0..args.len() as i64 {
                     let arg = unsafe { nikaia_std::proven::read(&args, (index) as usize) };
                     let param = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
+                    self.main_underscored(&param, false, span);
                     let last = ((unsafe { nikaia_std::proven::add::<i64>(index, 1) }) as usize) == args.len();
                     let refused = main_refused_type(&arg.ty, world.words, last);
                     if refused.is_none() && maybe != "" && !arg.ty.is_nullable && !(last && world.words.resolve(arg.ty.name) == "Vec") { self.findings.push(check_refusal("NK1273", span, format!("`{}` of `main` is a required word after `{}`, which may be left out.", param, maybe), vec![String::from("A subject of type `T?` may be left out at the end; it stands after every required subject and before a last `Vec[T]` (Part I 5.5).")], Some(format!("Move `{}` before `{}`, or make it a `T?` too.", param, maybe)))); }
@@ -48,6 +104,7 @@ impl CheckState {
                 }
                 for option in config.iter() {
                     let param = nikaia_std::block::Text::from(world.words.resolve(option.name).to_string());
+                    self.main_underscored(&param, true, span);
                     let why = main_refused_type(&option.ty, world.words, false);
                     if why.is_some() { self.findings.push(check_refusal("NK1273", span, format!("`{}` of `main` can't be a word on the command line: it is {}.", param, nikaia_std::index::or(why.as_deref(), || "")), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::block::Text::from("Take the word as a `String` and convert it in the body, or read `cli::args()` for a shape `main`'s parameters don't have.")))); }
                     let word = main_option_word(&param);

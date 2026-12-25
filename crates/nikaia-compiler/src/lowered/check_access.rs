@@ -31,7 +31,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn reachable(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, of_std: bool, contract: &FnContract, span: &Span) {
+    pub fn reachable(&mut self, name: &str, of_std: bool, contract: &FnContract, span: &Span) {
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
         let module = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string());
         let item = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
@@ -39,7 +39,7 @@ impl CheckState {
         if module == self.flow.copied_from { return; }
         if !(self.modules.contains(nikaia_std::index::as_text(&module)) || helper) || contract.public { return; }
         if helper { self.facts.std_helpers_reached.insert(span.start as i64); } else { self.facts.privates_reached.insert(span.start as i64, nikaia_std::block::Text::from(module.to_string())); }
-        let help: String = if self.modules.contains(nikaia_std::index::as_text(&module)) { format!("Write {} in `{}`, or use something it makes public.", check_access_made_public(world, &module, &item), module) } else { format!("`{}` is a helper inside `std`; use something `{}` makes public.", item, module) };
+        let help: String = if self.modules.contains(nikaia_std::index::as_text(&module)) { format!("Write `pub fn {}` in `{}`, or use something it makes public.", item, module) } else { format!("`{}` is a helper inside `std`; use something `{}` makes public.", item, module) };
         self.findings.push(check_refusal("NK1110", span, format!("You can't use `{}` from here: it's private to `{}`.", item, module), vec![String::from("Everything is private to its package unless it's declared `pub`.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -165,27 +165,6 @@ pub(crate) fn variants_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn a_last_segment(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], out: &mut collections::BTreeSet<String>) { if !path.is_empty() { out.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) }).to_string())); } }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_access_made_public(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, module: &str, item: &str) -> String {
-    let at = match nikaia_std::text::find_first(&item, &"::") { Some(__nikaia_value) => __nikaia_value, None => return format!("`pub fn {}`", item) };
-    let owner = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&item, 0, __nikaia_at) } }.to_string());
-    for view in world.beside.iter() { if check_core_dsl_grammar_in(view, module, &owner).is_some() { return format!("`pub grammar {}`", owner); } }
-    format!("`pub fn {}` in the `impl` of `{}`", { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&item, __nikaia_at) } }, owner)
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_access_in_a_private_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-    if parts.len() != 3 { return false; }
-    for view in world.beside.iter() {
-        let def = match check_core_dsl_grammar_in(view, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        return !def.public;
-    }
-    false
-}
 
 pub fn check_access_inside_std(findings: &[CheckFinding], reached: &collections::BTreeSet<i64>) -> Vec<CheckFinding> {
     let mut kept: Vec<CheckFinding> = vec![];

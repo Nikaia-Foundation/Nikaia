@@ -1,0 +1,11 @@
+/// A struct of another file whose function fields change or keep the text
+/// they are handed (#4963).
+pub struct BesideStep {
+	pub change: fn(mut String) sync,
+}
+
+/// The same, generic.
+pub struct BesideHolder[T] {
+	pub held: T,
+	pub change: fn(mut String) sync,
+}

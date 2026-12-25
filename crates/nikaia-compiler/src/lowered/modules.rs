@@ -826,7 +826,6 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
     fn unit_words(&self, at: i64) -> &winnow_grammar::InternerContext;
     fn unit_path(&self, at: i64) -> fs::Path;
     fn unit_source<'r>(&'r self, at: i64) -> &'r str;
-    fn unit_spread_left(&self, at: i64) -> bool;
     fn unit_is_copy(&self, at: i64) -> bool;
     fn trust_table(&self) -> Vec<String>;
     fn infer_group(&self, from: i64, to: i64, beside: &[i64], dependency: bool, library: &Ledger) -> ModulesInferred;
@@ -852,13 +851,9 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
             match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&d| { d.name == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
                 Some(found) => {
                     dependency = true;
-                    let mut left = false;
-                    for at in from..to { left = left || host.unit_spread_left(at); }
-                    if !left {
-                        match modules_believed(found, &sources, host) {
-                            Some(believed) => { return (believed, modules_noted_none()); },
-                            None => { },
-                        }
+                    match modules_believed(found, &sources, host) {
+                        Some(believed) => { return (believed, modules_noted_none()); },
+                        None => { },
                     }
                 },
                 None => { },

@@ -3,7 +3,7 @@
 
 pub(crate) const REBUILDS_OWNED: &str = "__owned";
 
-pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) {
+pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) {
     let mut found: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for view in units.iter() { for item in view.items.iter() { rebuilds_of(view, &item.node, &ledger, &mut found); } }
     for (key, parameter) in found.iter() {
@@ -13,7 +13,7 @@ pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, ledger: &Ledger, found: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, ledger: &Ledger, found: &mut collections::BTreeMap<String, String>) {
     match item {
         Item::Fn { name, receiver, generics, args, config, spread, ret_type, body, .. } => {
             let name = *name; let spread = *spread;
