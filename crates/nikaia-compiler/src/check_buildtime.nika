@@ -4,6 +4,8 @@
 // constructor and the members a reflected field or variant has** - moved from
 // the compiler's checker (ADR-294, #125, #558).
 
+use std::collections
+
 impl CheckState {
 	/// **`NK1167` one level in**: the value is a `struct` a `const` could hold,
 	/// and a **field** of it is not
@@ -280,6 +282,68 @@ impl CheckState {
 			["Each field gets its value once; Nikaia won't silently pick one of the two."],
 			f"Remove one of the two `{field}`.",
 		))
+	}
+
+	/// **`NK1315` and `NK1317`: a field or a variant, declared twice** (#3341).
+	///
+	/// The declaration's twin of `NK1172`: `struct P { a: i64, a: String }`,
+	/// an enum variant `A { x: i64, x: i64 }` or two variants `A` lowered,
+	/// and `rustc` answered about the generated file (Part III C.1). A
+	/// literal or a read could not tell which of the two is meant, so the
+	/// second one is refused where it is written.
+	fn names_declared_once(ref mut self, world: ref CheckWorld, item: ref Item) sync {
+		match item {
+			Item::Struct { name, fields, .. } => {
+				let owner = world.words.resolve(name).clone()
+				self.fields_declared_once(world, owner, fields)
+			},
+			Item::Enum { name, variants, .. } => {
+				let owner = world.words.resolve(name).clone()
+				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+				for variant in variants {
+					let written = world.words.resolve(variant.name).clone()
+					if seen.contains(written) {
+						self.findings.push(check_refusal(
+							"NK1317",
+							variant.span,
+							f"`{owner}::{written}` is declared twice.",
+							["Each variant of an enum is declared once; a value or a `match` arm could not tell which of the two is meant."],
+							f"Remove one of the two `{written}`, or give one another name.",
+						))
+					}
+					match variant.fields {
+						VariantFields::Named(fields) => {
+							self.fields_declared_once(world, f"{owner}::{written}", fields)
+						},
+						else => {},
+					}
+					seen.insert(written)
+				}
+			},
+			else => {},
+		}
+	}
+
+	fn fields_declared_once(
+		ref mut self,
+		world: ref CheckWorld,
+		owner: ref String,
+		fields: ref Vec[FieldDef],
+	) sync {
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		for field in fields {
+			let written = world.words.resolve(field.name).clone()
+			if seen.contains(written) {
+				self.findings.push(check_refusal(
+					"NK1315",
+					field.span,
+					f"`{owner}.{written}` is declared twice.",
+					["Each field is declared once; a literal or a read could not tell which of the two is meant."],
+					f"Remove one of the two `{written}`, or give one another name.",
+				))
+			}
+			seen.insert(written)
+		}
 	}
 
 	/// **`NK1183`: a `let` that declares the element's type over a `for`

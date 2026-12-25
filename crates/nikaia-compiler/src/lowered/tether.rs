@@ -232,7 +232,7 @@ pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &
     let contract = match an_entry(&name, asked) { Some(__nikaia_value) => __nikaia_value, None => match an_entry(&constructor, asked) { Some(__nikaia_value) => __nikaia_value, None => return Buffer::Unknown } };
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
     let result = match signature.result { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
-    if is_a_buffer(&result) { return Buffer::Named(result.text()); }
+    if is_a_buffer(&result) && contract.borrows.is_empty() { return Buffer::Named(result.text()); }
     Buffer::None
 }
 
@@ -266,6 +266,7 @@ pub(crate) fn an_entry(key: &str, asked: &Asked<'_, '_, '_>) -> Option<FnContrac
 pub(crate) fn is_a_buffer(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, .. } => a_buffer_name(name, args),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); is_a_buffer(inner) },
         _ => false,
     }
 }
