@@ -199,10 +199,7 @@ impl EmitState {
 		if !flow.in_a_place {
 			parenthesise = match node {
 				Expr::Index { index, .. } => !self.slices(index),
-				Expr::Variable(name, _) => self.copied_in_place(
-					scope.function,
-					emit_text(world, name),
-				),
+				Expr::Variable(_, _) => self.copied_in_place(world, scope.function, node),
 				else => false,
 			}
 		}

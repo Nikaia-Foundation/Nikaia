@@ -20,6 +20,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "generic_trait_of_a_package.nika" = "44656c7f518b8899711b5fe00253a7111d8086e418a88d91ba7047b161f2793d"
 "keeps_beside.nika" = "769b83c893cbb5eb2fc03e5067ef432dd85b8f6e70ba907a28494b99a37001ab"
 "keeps_beside_lent.nika" = "8fc0af27ee03a8d78dfaedfff5e2a557e79595b54f8da393bc1e31f2e6d873cf"
+"lent_beside.nika" = "0c8b6b8a2f159a692d141fd46e4f9fd886a8a3a0a6060332e71b3a372cfdfa31"
 "limits_beside.nika" = "4b91e1bf85a2ae94b68659f6d47e4a056fe8ea8da6206046194106eb83841333"
 "list_beside.nika" = "b87d6f4afe0e8124f23b4c1f91d6c66037044a2e7bdb2ef4ed983403e35510c0"
 "list_beside_caller.nika" = "500feb5a141ea4f64cf881c5128853ebc741bd57c3356a3cfb590a1bd3cab1a5"

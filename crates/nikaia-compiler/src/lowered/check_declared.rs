@@ -95,8 +95,8 @@ pub fn declared_site(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], here_
             Some((here_at, at.0.clone(), nikaia_std::block::Text::from(at.1.to_string())))
         },
         CheckDeclared::Function(ref key) => {
-            let __keep_5086 = nikaia_std::tether::Keep::new();
-            let (owner, parts) = site_split(units, &package, key, &__keep_5086);
+            let __keep_5101 = nikaia_std::tether::Keep::new();
+            let (owner, parts) = site_split(units, &package, key, &__keep_5101);
             let last = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
             let place: Option<(i64, Span)> = if parts.len() == 1 { site_function(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) } else if parts.len() == 2 { site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, 0) } else { None };
             site_named(place, (&parts[nikaia_std::index::at(last)]))
@@ -135,8 +135,8 @@ pub(crate) fn site_split<'k>(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>
 }
 
 pub(crate) fn site_typed(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], package: &str, ty: &str, member: &str, what: i64) -> Option<(i64, Span)> {
-    let __keep_7082 = nikaia_std::tether::Keep::new();
-    let (owner, parts) = site_split(units, package, ty, &__keep_7082);
+    let __keep_7097 = nikaia_std::tether::Keep::new();
+    let (owner, parts) = site_split(units, package, ty, &__keep_7097);
     if parts.len() != 1 { return None; }
     site_member(units, &owner, unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, member, what)
 }

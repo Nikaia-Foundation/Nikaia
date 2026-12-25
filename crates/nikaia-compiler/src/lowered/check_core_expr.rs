@@ -750,7 +750,7 @@ pub(crate) fn check_core_expr_declared_method(state: &mut CheckState, expr: &Exp
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_variable<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, symbol: winnow_grammar::Symbol, span: &Span) -> Ty {
     let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
-    state.read_at.push((nikaia_std::block::Text::from(name.to_string()), span.start as i64));
+    state.read_at.push((nikaia_std::block::Text::from(name.to_string()), span.start as i64, nikaia_std::index::or(state.binding_id(&name), || -1)));
     let at = check_core_expr_empty_list(&state, &name);
     if at >= 0 { state.flow.empty_lists.remove(&at); }
     let found: Option<Ty> = state.lookup(&name);
@@ -975,8 +975,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_56623 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_56623);
+        let __keep_56653 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_56653);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

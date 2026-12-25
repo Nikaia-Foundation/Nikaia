@@ -1503,11 +1503,11 @@ impl EmitState {
 		scope: ref EmitScope,
 		at: i64,
 	) -> bool sync throws {
-		let named = match target {
-			Expr::Variable(name, _) => emit_text(world, name).clone(),
+		match target {
+			Expr::Variable(_, _) => {},
 			else => return false,
 		}
-		if self.changes_in_place(scope.function, named)
+		if self.changes_in_place(world, scope.function, target)
 			|| host.given_up_rebound(at) != null
 			|| self.emit_stmt_reput(walk, scope.function, at) != null
 			|| self.facts.view_list_assigns.contains(at) {
@@ -2209,13 +2209,8 @@ impl EmitState {
 		}
 		// **A `mut` parameter assigned whole is written through** (ADR-views-v5 D3,
 		// #576): below it is a `&mut T`, and `n = n + 1` is `*n = *n + 1`.
-		match target {
-			Expr::Variable(name, _) => {
-				if self.changes_in_place(scope.function, emit_text(world, name)) {
-					out.push("*")
-				}
-			},
-			else => {},
+		if self.changes_in_place(world, scope.function, target) {
+			out.push("*")
 		}
 		// **Given up while a view of it is used** (ADR-views-v5 D9): the new value is
 		// a binding of its own, and the old one lives on to the end of the block.
@@ -2560,13 +2555,8 @@ impl EmitState {
 		// **A binding that is already a `&mut`** - a `mut` cut of a list or a
 		// `raw` run (ADR-views-v5 D11) - is lent on, as the proved element
 		// write's is (#3754).
-		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
-		match base {
-			Expr::Variable(name, _) => {
-				lent_on = lent_on || self.changes_in_place(scope.function, emit_text(world, name))
-			},
-			else => {},
-		}
+		let lent_on = self.facts.reborrowed_args.contains(node_key(base))
+			|| self.changes_in_place(world, scope.function, base)
 		let own = match value {
 			Expr::Index { base: from, index: Expr::Range { .. }, .. } => copies
 				&& emit_stmt_same_place(world, base, from),
@@ -2770,13 +2760,8 @@ impl EmitState {
 		}
 		// **A `mut` parameter is already a `&mut`** (ADR-views-v5 D3), so it is lent
 		// on again rather than borrowed a second time.
-		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
-		match base {
-			Expr::Variable(name, _) => {
-				lent_on = lent_on || self.changes_in_place(scope.function, emit_text(world, name))
-			},
-			else => {},
-		}
+		let lent_on = self.facts.reborrowed_args.contains(node_key(base))
+			|| self.changes_in_place(world, scope.function, base)
 		// **A position proved inside is written without its check** (ADR-prover-checks-v2
 		// D4), as it is read.
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
@@ -3068,14 +3053,8 @@ impl EmitState {
 				// **A binding that is already a `&mut`** - a `mut` cut of a
 				// list or a `raw` run (ADR-views-v5 D11) - is lent on, as
 				// the plain write's is (#3605).
-				let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
-				match base {
-					Expr::Variable(name, _) => {
-						lent_on = lent_on
-							|| self.changes_in_place(scope.function, emit_text(world, name))
-					},
-					else => {},
-				}
+				let lent_on = self.facts.reborrowed_args.contains(node_key(base))
+					|| self.changes_in_place(world, scope.function, base)
 				out.push("{ let __nikaia_stored = ")
 				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 				out.push("; let __nikaia_at = (")
@@ -3184,13 +3163,8 @@ impl EmitState {
 		}
 		// **A `mut` parameter is written through** (ADR-views-v5 D3, #3427),
 		// as an unproved assignment is: below it is a `&mut T`.
-		match target {
-			Expr::Variable(name, _) => {
-				if self.changes_in_place(scope.function, emit_text(world, name)) {
-					out.push("*")
-				}
-			},
-			else => {},
+		if self.changes_in_place(world, scope.function, target) {
+			out.push("*")
 		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
 		out.push(" = ")
