@@ -8,4 +8,5 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 
 [sources]
 "index.nika" = "680400dc141558b3a42dcb3225082fe19bf15819b8bc3b6d80006c45790208ee"
-"main.nika" = "b04d68f26fad7d89cfad51570f57e74b942a2cbb9fb240385e4c436fe8d5d305"
+"main.nika" = "6fc634a44d59be801dfcad0f510ff3d0c722e6065187d38a173fdba5984e2d38"
+"publish.nika" = "0d4a4d4030e0ffc2359945568cc6a3305333a7d566e1d215852011f3ac01d544"

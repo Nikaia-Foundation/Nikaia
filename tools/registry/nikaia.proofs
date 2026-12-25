@@ -4,4 +4,6 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+BE8U2(_Gb_`R$BgN(7v9a}zujx+OeeO8u!f%eE+C invariant src/publish.nika:Described/rules/proven/fff8325cb8d49f5b51fd076fb7b006f1379d46428ff6f37e3843ed1d8381d81e length|authors|categories|1|0;length|authors|keywords|1|0;length|authors|owners|1|0;length|categories|authors|2|0;length|keywords|authors|2|0;length|owners|authors|2|0
+HgZGds).1Ezn[b`x3D{XLJQ0k:~92lxPgzRQ#XGI invariant src/publish.nika:Described/rules/found/fff8325cb8d49f5b51fd076fb7b006f1379d46428ff6f37e3843ed1d8381d81e length|authors|categories|1|0;length|authors|keywords|1|0;length|authors|owners|1|0;length|categories|authors|2|0;length|keywords|authors|2|0;length|owners|authors|2|0
 htTK2T!E.gJ0XKXYF*B_f7OsueV(@qP}lEE~0v]] invariant src/index.nika:Semver/rules/proven/85e6c9d4950b90c56fa5f17b77f9cd5266e13d6785024f89c9b0924c895c1123 -

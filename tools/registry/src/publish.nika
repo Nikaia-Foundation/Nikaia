@@ -1,0 +1,472 @@
+// tools/registry/src/publish.nika
+//
+// **A version published from the author's side** (ADR-registry-1 D2, D5,
+// #4611): the package is checked, its version's tag signed and pushed, and the
+// version's entry pushed on a branch of the author's fork of the index. The
+// pull request is the author's to open: no token is needed, and none is kept.
+//
+// Every check comes before the first thing written. What a run that stopped
+// half-way left is taken up again by the next one: a tag that is signed and
+// names this commit is kept, and the branch is removed where its push failed.
+
+use nkpkg
+use std::collections
+use std::env
+use std::fs
+use std::process
+use toml
+
+/// What a package's `nikaia.toml` says of it: the keys publishing reads, and
+/// the others a published package may carry, since `toml` refuses a key the
+/// struct does not name.
+struct Manifest {
+	package: Described,
+	dependencies: collections::BTreeMap[String, Declared]?,
+	build: collections::BTreeMap[String, String]?,
+}
+
+/// `[package]`: `owners`, `nikaia` and `repository` are the index's fields of
+/// the same names (D1), and `license` is spelled as Cargo spells it.
+struct Described {
+	name: String,
+	version: String,
+	description: String?,
+	license: String?,
+	repository: String?,
+	nikaia: String?,
+	owners: Vec[String]?,
+	authors: Vec[String]?,
+	homepage: String?,
+	documentation: String?,
+	keywords: Vec[String]?,
+	categories: Vec[String]?,
+}
+
+/// An entry of `[dependencies]`.
+struct Declared {
+	type: String?,
+	version: String?,
+	features: Vec[String]?,
+	path: String?,
+	git: String?,
+	rev: String?,
+	subdir: String?,
+}
+
+/// Where the package stands in its repository.
+struct Place {
+	/// The package's directory.
+	dir: String,
+	/// The same directory from the repository's root, null for the root.
+	subdir: String?,
+	/// The commit that is published, `HEAD`.
+	commit: String,
+}
+
+/// **`publish [DIR] --index CHECKOUT [--dry-run]`**: the package in `dir`,
+/// published into the checkout `index` of the author's fork. A dry run signs
+/// the tag and commits the entry as a run does, pushes neither, and removes
+/// both again.
+fn publish(dir: String, index: String, dry: bool) throws {
+	let manifest = manifest_of(dir)
+	let place = clean_and_pushed(dir, manifest.package)
+	let entry = entry_of(manifest, place, index)
+	signing_key(dir)
+	let name = manifest.package.name
+	let number = manifest.package.version
+	let tag = f"v{number}"
+	let there = tag_there(place, tag)
+	builds(dir, "build")
+	builds(dir, "test")
+	let mut signed = entry
+	signed.version[0].key = signed_with(dir, tag, f"{name} {number}", there)
+	let file = with_entry(index, signed)
+	if dry {
+		if !there {
+			git(dir, ["tag", "--delete", tag.clone()], f"removing the tag {tag}")
+		}
+		committed(index, signed, file, false)
+		print(index_write(signed))
+		return
+	}
+	let to = remote_of(dir, manifest.package.repository ?? "")
+	if !process::is_operand(to) {
+		throw Refused { why: f"{to} is no name of a remote" }
+	}
+	git(
+		dir,
+		["push", "--quiet", f"{to}", f"refs/tags/{tag}"],
+		f"pushing the tag {tag} to {to}",
+	)
+	println(f"signed and pushed the tag {tag}")
+	let branch = committed(index, signed, file, true)
+	println(f"pushed the branch {branch}")
+	println(request(git(index, ["remote", "get-url", "origin"], "reading the fork's URL"), branch))
+}
+
+/// `git` with `args` in `dir`, what it printed without the line's end, or a
+/// refusal that says what was being done.
+fn git(dir: String, args: Vec[String], doing: String) -> String throws {
+	let ran = git_ran(dir, args)
+	if !ran.ok {
+		let said = ran.stderr.trim().replace("\n", "; ")
+		throw Refused { why: f"{doing}: git says: {said}" }
+	}
+	return ran.stdout.trim()
+}
+
+/// `git` with `args` in `dir`, whether it succeeded or not. Its words are
+/// read here, so they are asked for in English.
+fn git_ran(dir: String, args: Vec[String]) -> process::Output throws {
+	return process::command("git", args).dir(dir).env("LC_ALL", "C").run()
+}
+
+/// The manifest of the package in `dir`, with a name that can be one: it is a
+/// path in the index and a part of the branch's name.
+fn manifest_of(dir: String) -> Manifest throws {
+	let text = fs::read_to_string("nikaia.toml", fs::Root::Dir(dir.clone())) catch {
+		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
+	}
+	let manifest = toml::read[Manifest](text) catch {
+		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
+	}
+	let name = manifest.package.name.clone()
+	if !is_identifier(name) {
+		throw Refused {
+			why: f"{name}: the name of a registry's package is a lowercase identifier (ADR-registry-1 D14)"
+		}
+	}
+	ordered(name, manifest.package.version)
+	return manifest
+}
+
+/// Whether `name` is a lowercase letter and then such letters, digits and `_`.
+fn is_identifier(name: String) -> bool {
+	let first = name.scalars.next() ?? '0'
+	return first >= 'a'
+		&& first <= 'z'
+		&& name.scalars.all(fn(c) { (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' })
+}
+
+/// **The tree is clean and its commit is pushed** (D2): what is published is
+/// the commit, so nothing may differ from it, and others must be able to
+/// fetch it from the repository the manifest names.
+fn clean_and_pushed(dir: String, package: ref Described) -> Place throws {
+	let commit = git(dir, ["rev-parse", "HEAD"], f"reading the commit of {dir}")
+	let changed = git(dir, ["status", "--porcelain"], f"reading the state of {dir}")
+	if !changed.is_empty() {
+		throw Refused {
+			why: f"{package.name}: the working tree has changes that are not committed: commit them, or ignore what is built, then publish again (`git status` lists them)",
+		}
+	}
+	let repository = package.repository
+		?? throw missing(package.name, "repository", "https://github.com/OWNER/REPOSITORY")
+	if !process::is_operand(repository) {
+		throw Refused { why: f"{package.name}: {repository} is no URL of a repository" }
+	}
+	let heads = git(
+		dir,
+		["ls-remote", "--heads", f"{repository}"],
+		f"{package.name}: reading the branches of {repository}",
+	)
+	if !is_pushed(dir, repository, heads, commit) {
+		throw Refused {
+			why: f"{package.name}: the commit {commit} is on no branch of {repository}: push it with `git push`, then publish again",
+		}
+	}
+	let prefix = git(dir, ["rev-parse", "--show-prefix"], f"reading the place of {dir}")
+	let below = prefix.strip_suffix("/") ?? ""
+	return Place {
+		dir: dir.clone(),
+		subdir: if below.is_empty() { null } else { below.clone() },
+		commit: commit,
+	}
+}
+
+/// Whether a branch of `heads`, as `git ls-remote` lists them, holds `commit`.
+fn is_pushed(
+	dir: String,
+	repository: String,
+	heads: String,
+	commit: String,
+) -> bool throws {
+	let tips: Vec[String] = heads.lines()
+		.map(fn(line) { line.split("\t").next() ?? "" })
+		.collect()
+	if tips.contains(commit) {
+		return true
+	}
+	// A branch that went on since: its commits are needed to follow it back.
+	let mut fetch: Vec[String] = ["fetch", "--quiet", "--no-tags", repository.clone()]
+	for tip in tips {
+		if process::is_operand(tip) {
+			fetch.push(tip.clone())
+		}
+	}
+	git(dir, fetch, f"fetching the branches of {repository}")
+	for tip in tips {
+		if !process::is_operand(tip) {
+			continue
+		}
+		if git_ran(dir, ["merge-base", "--is-ancestor", "HEAD", f"{tip}"]).ok {
+			return true
+		}
+	}
+	return false
+}
+
+/// The refusal of a manifest without a field the index needs.
+fn missing(name: String, key: String, example: String) -> Refused {
+	return Refused {
+		why: f"{name}: the index needs `{key}`: write `{key} = \"{example}\"` under `[package]` in `nikaia.toml`",
+	}
+}
+
+/// **The version's entry** (D1), but for its key, which the tag's signature
+/// gives: refused here where the index would refuse it, before anything is
+/// built or signed.
+fn entry_of(manifest: ref Manifest, place: ref Place, index: String) -> IndexFile throws {
+	let package = manifest.package
+	let name = package.name
+	let entry = Version {
+		version: package.version.clone(),
+		repository: package.repository?.clone() ?? "",
+		subdir: place.subdir?.clone(),
+		commit: place.commit.clone(),
+		hash: nkpkg::content_hash(place.dir, place.commit, place.subdir ?? ""),
+		nikaia: package.nikaia?.clone() ?? throw missing(name, "nikaia", "0.0.1800"),
+		licence: package.license?.clone() ?? throw missing(name, "license", "MIT"),
+		description: package.description?.clone()
+			?? throw missing(name, "description", "What it does, in one line"),
+		dependencies: dependencies_of(manifest),
+		key: "",
+		state: null,
+	}
+	// The owners the index holds count once the package is there (D5).
+	let owners = match indexed(index, name) {
+		null => package.owners?.clone() ?? throw Refused {
+			why: f"{name}: a package's first version names its owners: write `owners = [\"YOUR-GITHUB-ACCOUNT\"]` under `[package]` in `nikaia.toml`",
+		},
+		known => known.package.owners.clone(),
+	}
+	let one = IndexFile { package: Head { name: name.clone(), owners: owners }, version: [entry] }
+	index_check(one)
+	with_entry(index, one)
+	return one
+}
+
+/// The registry's packages the manifest depends on. A Rust crate is Cargo's
+/// and no package of the index. A Nikaia package by path or by Git is none
+/// either, and nothing else could fetch it; for one by version the index
+/// says whether it is public, which the compiler does not derive yet (D17).
+fn dependencies_of(manifest: ref Manifest) -> Vec[Dependency] throws {
+	let name = manifest.package.name
+	let all = manifest.dependencies?.clone() ?? return []
+	for (key, declared) in all {
+		if (declared.type ?? "") == "rust" {
+			continue
+		}
+		if declared.version == null {
+			throw Refused {
+				why: f"{name}: the dependency `{key}` is not from the registry, so whoever uses {name} could not fetch it: publish `{key}` first and depend on its version",
+			}
+		}
+		throw Refused {
+			why: f"{name}: the dependency `{key}` cannot be published yet: the compiler does not say yet whether it is public (ADR-registry-1 D17)",
+		}
+	}
+	return []
+}
+
+/// The package's file from the root of the index (D1).
+fn index_path(name: String) -> String {
+	let first: String = name.scalars.take(2).collect()
+	return f"{first}/{name}.toml"
+}
+
+/// The package's file as the checkout's commit holds it, or null where the
+/// package is new.
+fn indexed(index: String, name: String) -> IndexFile? throws {
+	let path = index_path(name)
+	let there = git_ran(index, ["rev-parse", "--verify", "--quiet", f"HEAD:{path}"])
+	if !there.ok {
+		if there.stderr.is_empty() {
+			return null
+		}
+		throw Refused {
+			why: f"{index} is no checkout of the index: git says: {there.stderr.trim()}"
+		}
+	}
+	let text = git_ran(index, ["show", f"HEAD:{path}"]).stdout
+	return index_read(text) catch {
+		throw Refused { why: f"{index}/{path}: {error}" }
+	}
+}
+
+/// The package's file with the entry in it, the entry itself for a new
+/// package.
+fn with_entry(index: String, entry: ref IndexFile) -> String throws {
+	return match indexed(index, entry.package.name) {
+		null => index_write(entry),
+		known => index_write(index_add(known, entry.clone())),
+	}
+}
+
+/// **Git signs with an SSH key** (D5): GitHub lists the author's SSH keys,
+/// and the registry checks the signature against them.
+fn signing_key(dir: String) throws {
+	let format = git_ran(dir, ["config", "gpg.format"]).stdout.trim()
+	let key = git_ran(dir, ["config", "user.signingkey"]).stdout.trim()
+	if format != "ssh" || key.is_empty() {
+		throw Refused {
+			why: "no SSH key is set to sign the tag with: set yours with `git config --global gpg.format ssh` and `git config --global user.signingkey ~/.ssh/id_ed25519.pub`",
+		}
+	}
+}
+
+/// Whether the version's tag is there already, signed and on the commit that
+/// is published. Any other tag of that name is refused and left as it is.
+fn tag_there(place: ref Place, tag: String) -> bool throws {
+	let listed = git(place.dir, ["tag", "--list", tag.clone()], "listing the tags")
+	if listed.is_empty() {
+		return false
+	}
+	if signer(place.dir, tag) == null {
+		throw Refused {
+			why: f"the tag {tag} is there and carries no SSH signature, and it is not replaced: remove it with `git tag -d {tag}`, or raise the version in `nikaia.toml`",
+		}
+	}
+	let on = git(place.dir, ["rev-parse", f"{tag}^0"], f"reading the tag {tag}")
+	if on != place.commit {
+		throw Refused {
+			why: f"the tag {tag} is there on another commit, {on}: raise the version in `nikaia.toml`",
+		}
+	}
+	return true
+}
+
+/// The tag made and signed, unless it is there, and the key that signed it. A
+/// tag whose signature does not verify is removed again.
+fn signed_with(dir: String, tag: String, message: String, there: bool) -> String throws {
+	if !there {
+		git(dir, ["tag", f"--message={message}", "--sign", f"{tag}"], f"signing the tag {tag}")
+	}
+	let key = signer(dir, tag)
+	if key == null && !there {
+		git(dir, ["tag", "--delete", f"{tag}"], f"removing the tag {tag}")
+	}
+	return key ?? throw Refused {
+		why: f"the tag {tag} was made without an SSH signature that verifies: check `git config user.signingkey`",
+	}
+}
+
+/// The fingerprint of the SSH key that signed the tag, or null where it has no
+/// SSH signature or one that does not fit it. Whose key it is, is not asked:
+/// `/dev/null` lists nobody, and the registry asks GitHub.
+fn signer(dir: String, tag: String) -> String? throws {
+	let said = git_ran(
+		dir,
+		["-c", "gpg.ssh.allowedSignersFile=/dev/null", "verify-tag", tag.clone()],
+	).stderr
+	for line in said.lines() {
+		if line.starts_with("Good \"git\" signature") {
+			let (_, key) = line.rsplit_once(" key ") ?? continue
+			return key.clone()
+		}
+	}
+	return null
+}
+
+/// The package built or tested with the `nikaia` that runs this tool, against
+/// the committed ledgers and lockfile.
+fn builds(dir: String, command: String) throws {
+	let nikaia = env::current_exe()?.display() ?? "nikaia"
+	let ran = process::command(nikaia, [command.clone(), "--locked"]).dir(dir).run()
+	if !ran.ok {
+		for line in f"{ran.stdout}{ran.stderr}".lines() {
+			eprintln(line)
+		}
+		throw Refused {
+			why: f"`nikaia {command} --locked` fails in {dir}: what it says is above; put it right, commit and push, then publish again",
+		}
+	}
+}
+
+/// The remote whose URL the manifest names, by its name, so that its push URL
+/// counts; else the URL itself.
+fn remote_of(dir: String, repository: String) -> String throws {
+	for remote in git(dir, ["remote"], "listing the remotes").lines() {
+		if git_ran(dir, ["config", f"remote.{remote}.url"]).stdout.trim() == repository {
+			return remote.clone()
+		}
+	}
+	return repository.clone()
+}
+
+/// **The entry on a branch of its own**, `<name>-<version>`, committed in a
+/// work tree beside the author's checkout, which stays as it is, and pushed to
+/// `origin`. Without the push the branch is removed again.
+fn committed(
+	index: String,
+	entry: ref IndexFile,
+	text: String,
+	push: bool,
+) -> String throws {
+	let name = entry.package.name
+	let number = entry.version[0].version
+	let branch = f"{name}-{number}"
+	if !process::is_operand(branch) {
+		throw Refused { why: f"{branch} is no name of a branch" }
+	}
+	let scratch = fs::scratch()
+	let tree = scratch.path().join("index").display()
+	git(
+		index,
+		["worktree", "add", "--quiet", "-b", branch.clone(), f"{tree}"],
+		f"making the branch {branch} in {index}",
+	)
+	let mut why: String = ""
+	commit_entry(tree, index_path(name), text, f"{name} {number}", push) catch {
+		why = f"{error}"
+	}
+	git(index, ["worktree", "remove", "--force", f"{tree}"], "removing the work tree of the branch")
+	if !push || !why.is_empty() {
+		git(index, ["branch", "--quiet", "-D", branch.clone()], f"removing the branch {branch}")
+	}
+	if !why.is_empty() {
+		throw Refused { why: why }
+	}
+	return branch
+}
+
+fn commit_entry(
+	tree: String,
+	path: String,
+	text: String,
+	message: String,
+	push: bool,
+) throws {
+	let root = fs::Root::Dir(tree.clone())
+	let (directory, _) = path.split_once("/") ?? (path.clone(), "")
+	fs::create_dir(directory, root; recursive: true)
+	fs::write(path, root, text)
+	git(tree, ["add", "--all"], "adding the entry")
+	git(tree, ["commit", "--quiet", f"--message={message}"], "committing the entry")
+	if push {
+		git(tree, ["push", "--quiet", "origin", "HEAD"], "pushing the branch to the fork")
+	}
+}
+
+/// Where the pull request is opened: GitHub's page for a pushed branch, which
+/// offers the repository the fork was made from as its base.
+fn request(url: String, branch: String) -> String {
+	let https = url.replace("ssh://git@github.com/", "https://github.com/").replace(
+		"git@github.com:",
+		"https://github.com/",
+	)
+	if https.starts_with("https://github.com/") {
+		let page = https.strip_suffix(".git")?.clone() ?? https
+		return f"open the pull request at {page}/pull/new/{branch}"
+	}
+	return f"open the pull request from the branch {branch} of {url}"
+}

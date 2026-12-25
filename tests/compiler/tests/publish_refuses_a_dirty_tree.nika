@@ -1,0 +1,112 @@
+// #4611: `tools/registry -- publish` publishes a commit, so a working tree with
+// a change or a new file beside it is refused (ADR-registry-1 D2).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the packages it uses.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tool/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika"] {
+		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// `program` run in `at` of the scratch directory, with a Git configuration
+/// of its own: the machine's names no key and no name here.
+fn ran(dir: String, at: String, program: String, args: Vec[String]) -> process::Output throws {
+	return process::command(program, args)
+		.dir(f"{dir}/{at}")
+		.env("GIT_CONFIG_GLOBAL", f"{dir}/gitconfig")
+		.env("GIT_CONFIG_NOSYSTEM", "1")
+		.run()
+}
+
+fn git(dir: String, at: String, args: Vec[String]) -> String throws {
+	let out = ran(dir, at, "git", args)
+	if !out.ok {
+		eprintln(f"git: {out.stderr}")
+		process::exit(2)
+	}
+	return out.stdout.trim()
+}
+
+/// The package `hello`, committed in `work` and pushed to the bare
+/// repository its manifest names, and an index in `index`, cloned from the
+/// bare repository of the author's fork.
+fn repositories(dir: String, tmp: ref fs::Root) throws {
+	fs::write(
+		"gitconfig",
+		tmp,
+		"[user]\n\tname = Ada\n\temail = ada@example.org\n[init]\n\tdefaultBranch = main\n",
+	)
+	git(dir, ".", ["init", "--quiet", "--bare", "hello.git"])
+	git(dir, ".", ["init", "--quiet", "--bare", "fork.git"])
+	git(dir, ".", ["init", "--quiet", "work"])
+	git(dir, "work", ["remote", "add", "origin", f"file://{dir}/hello.git"])
+	git(dir, ".", ["init", "--quiet", "index"])
+	git(dir, "index", ["remote", "add", "origin", f"file://{dir}/fork.git"])
+	git(dir, "index", ["commit", "--quiet", "--allow-empty", "--message=empty"])
+	fs::create_dir("work/src", tmp; recursive: true)
+	fs::write(
+		"work/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"hello\"\nversion = \"0.1.0\"\ndescription = \"Says hello\"\nlicense = \"MIT\"\nrepository = \"file://{dir}/hello.git\"\nnikaia = \"0.0.1800\"\nowners = [\"ada\"]\n",
+	)
+	fs::write("work/src/main.nika", tmp, "fn main() throws {\n\tprintln(\"hello\")\n}\n")
+	fs::write("work/.gitignore", tmp, "target/\n")
+	git(dir, "work", ["add", "--all"])
+	git(dir, "work", ["commit", "--quiet", "--message=hello"])
+	git(dir, "work", ["push", "--quiet", "origin", "HEAD"])
+}
+
+/// `publish` run on the package: how it ended and what it said, without the
+/// compiler's notes on building the tool.
+fn publish(dir: String, nikaia: String, more: Vec[String]) -> String throws {
+	let mut args: Vec[String] = ["run", "--", "publish", f"{dir}/work", "--index", f"{dir}/index"]
+	args.extend(more)
+	let out = ran(dir, "tool", nikaia, args)
+	for line in out.stderr.lines() {
+		if !line.starts_with("note: ") {
+			println(plain(dir, line))
+		}
+	}
+	println(f"exit {out.code}")
+	return out.stdout
+}
+
+/// `text` without what differs from run to run: the scratch directory and the
+/// commit.
+fn plain(dir: String, text: String) -> String throws {
+	return text.replace(dir, "TMP").replace(git(dir, "work", ["rev-parse", "HEAD"]), "COMMIT")
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().display()
+	copy_tool(repo, tmp)
+	repositories(dir, tmp)
+	fs::write("work/new.txt", tmp, "not committed\n")
+	print(publish(dir, nikaia, []))
+	git(dir, "work", ["clean", "--quiet", "--force"])
+	fs::write("work/src/main.nika", tmp, "fn main() {}\n")
+	print(publish(dir, nikaia, ["--dry-run"]))
+	println(f"tags: {git(dir, "work", ["tag", "--list"])}")
+}

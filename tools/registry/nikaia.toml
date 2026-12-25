@@ -3,11 +3,13 @@
 #
 #     nikaia run --project tools/registry -- format FILE
 #     nikaia run --project tools/registry -- add FILE ENTRY
+#     nikaia run --project tools/registry -- publish [DIR] --index CHECKOUT [--dry-run]
 [package]
 name = "registry"
 version = "0.1.0"
 
 [dependencies]
+nkpkg = { path = "../../packages/nkpkg" }
 toml = { path = "../../packages/toml" }
 
 # The index files are the ones named on its command line.
