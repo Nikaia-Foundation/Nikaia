@@ -1835,6 +1835,16 @@ pub(crate) fn derived_method_site(call: &Expr, method: winnow_grammar::Symbol, a
     scan.calls.insert(text, sites);
 }
 
+pub(crate) fn derived_field(name: winnow_grammar::Symbol, value: Option<&Expr>, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+    match value {
+        Some(given) => { derived_expr(given, at, words, scan); },
+        None => {
+            let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            if !derived_a_local(&scan, &text) { scan.values.insert(text); }
+        },
+    }
+}
+
 pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
     let mut expr = expr;
     loop {
@@ -1920,18 +1930,12 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             scan.values.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
-            for field in fields.iter() {
-                scan.values.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string()));
-                derived_maybe((field.value).as_ref(), at, words, scan);
-            }
+            for field in fields.iter() { derived_field(field.name, (field.value).as_ref(), at, words, scan); }
         },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             derived_expr(base, at, words, scan);
-            for field in fields.iter() {
-                scan.values.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string()));
-                derived_maybe((field.value).as_ref(), at, words, scan);
-            }
+            for field in fields.iter() { derived_field(field.name, (field.value).as_ref(), at, words, scan); }
         },
         Expr::Block(block, _) => { derived_block(block, words, scan); },
         Expr::AsyncGroup(block, _, _, _, _) => { derived_block(block, words, scan); },
