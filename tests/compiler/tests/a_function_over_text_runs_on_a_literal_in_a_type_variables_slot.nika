@@ -1,0 +1,30 @@
+// A function that takes a `String`, handed to a `fn(T)` whose `T` a text
+// literal binds: the slot hands a view of the text over, before the function
+// and after it, by its name and by its path alike.
+
+struct P { y: i64 }
+
+impl P {
+	fn len(t: String) -> i64 {
+		return t.bytes.len()
+	}
+}
+
+fn len(t: String) -> i64 {
+	return t.bytes.len()
+}
+
+fn first[T](x: T, f: fn(T) -> i64) -> i64 {
+	return f(x)
+}
+
+fn last[T](f: fn(T) -> i64, x: T) -> i64 {
+	return f(x)
+}
+
+fn main() throws {
+	println(f"{first("abc", len)} {first("abc", P::len)}")
+	println(f"{last(len, "abcd")} {last(P::len, "abcd")}")
+	let own = f"a{1}"
+	println(f"{first(own, len)} {first(own, P::len)}")
+}

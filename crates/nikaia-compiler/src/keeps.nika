@@ -4539,8 +4539,7 @@ fn keeps_connect(
 // **The parameters an own method takes by value though it keeps none of
 // them** (ADR-views-v5 D1, #1213), for `lends_in_own`: one whose type holds a
 // view, which a borrow below would need a lifetime for, and every parameter
-// of a method named as a function value anywhere in the package, whose type
-// the `fn(..)` parameter it is handed to fixes (`par`'s merge, `in_place`).
+// of a method a grammar's `fold` names, whose type the runtime fixes.
 fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref Ledger) {
 	let named = keeps_named_as_values(units, ledger)
 	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
@@ -4795,9 +4794,11 @@ fn keeps_a_tethered_type(name: String, ledger: ref Ledger) -> bool {
 	return !described.tethered.is_empty()
 }
 
-// The own methods a body names as a value, `Summary::merge` or
-// `Self::merge`, rather than calls: a path counted once more than the calls
-// it stands in.
+// The own methods a grammar's `fold` and `par_fold` name: the merge of
+// `par_fold(LINE, Total, step, Total::merge)` is a function value handed to
+// the runtime as it is. One a body names is called by the closure the
+// lowering writes around it, which lends as the method's signature says
+// (`emit_arg_lent_params`, #4911), so it stays as declared.
 fn keeps_named_as_values(
 	units: ref Vec[ParsedView],
 	ledger: ref Ledger,
@@ -4806,26 +4807,6 @@ fn keeps_named_as_values(
 	for view in units {
 		for item in view.items {
 			match item.node {
-				Item::Fn { body, .. } => keeps_named_in(view, body, "", ledger, named),
-				Item::Impl { target, methods, .. } => {
-					let owner = view.text(target.name)
-					for method in methods {
-						match method.node {
-							Item::Fn { body, .. } => keeps_named_in(
-								view,
-								body,
-								owner,
-								ledger,
-								named,
-							),
-							else => {},
-						}
-					}
-				},
-				// **A grammar's `fold` and `par_fold` name methods too**: the
-				// merge of `par_fold(LINE, Total, step, Total::merge)` is a
-				// function value handed to the runtime, so `merge` stays by
-				// value, as a method named in a function body does.
 				Item::Grammar(def) => {
 					let mut exprs: Vec[ref Expr] = []
 					for rule in def.rules {
@@ -4875,16 +4856,6 @@ fn keeps_fold_exprs(pattern: ref Pattern) -> Vec[ref Expr] {
 		else => {},
 	}
 	return out
-}
-
-fn keeps_named_in(
-	view: ref ParsedView,
-	body: ref Block,
-	owner: String,
-	ledger: ref Ledger,
-	mut named: collections::BTreeSet[String],
-) {
-	keeps_named_among(view, visited_in_block(body), owner, ledger, named)
 }
 
 fn keeps_named_among(

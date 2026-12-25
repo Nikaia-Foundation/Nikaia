@@ -1,0 +1,137 @@
+// A method named by its path is a function value in every form a function
+// named by its bare name is (#4911): its receiver a small copy or not, a text
+// parameter, `mut self`, an option, an error, a pause, a type variable, a
+// `let`. Each row prints the path form and the bare name's twin.
+
+use std::time
+
+enum E { Neg }
+
+impl Error for E {
+	fn message(ref self) -> String {
+		return "negative"
+	}
+}
+
+struct P { y: i64 }
+
+struct Q { name: String }
+
+impl P {
+	fn tk(self, n: i64) -> i64 {
+		return self.y + n
+	}
+	fn add(self, o: P) -> P {
+		return P { y: self.y + o.y }
+	}
+	fn txt(self, t: String) -> i64 {
+		return self.y + t.bytes.len()
+	}
+	fn bump(mut self, n: i64) {
+		self.y += n
+	}
+	fn may(self, n: i64) -> i64 throws {
+		if n < 0 {
+			throw E::Neg
+		}
+		return self.y + n
+	}
+	fn opt(self, n: i64; by: i64 = 5) -> i64 {
+		return self.y + n + by
+	}
+	fn slow(self, n: i64) -> i64 {
+		time::sleep(1.millis())
+		return self.y + n
+	}
+	fn only(self) -> i64 {
+		return self.y
+	}
+}
+
+impl Q {
+	fn txt(self, t: String) -> i64 {
+		return self.name.bytes.len() + t.bytes.len()
+	}
+}
+
+fn p_tk(p: P, n: i64) -> i64 {
+	return p.y + n
+}
+
+fn p_add(p: P, o: P) -> P {
+	return P { y: p.y + o.y }
+}
+
+fn p_txt(p: P, t: String) -> i64 {
+	return p.y + t.bytes.len()
+}
+
+fn p_bump(mut p: P, n: i64) {
+	p.y += n
+}
+
+fn p_opt(p: P, n: i64; by: i64 = 5) -> i64 {
+	return p.y + n + by
+}
+
+fn p_slow(p: P, n: i64) -> i64 {
+	time::sleep(1.millis())
+	return p.y + n
+}
+
+fn q_txt(q: Q, t: String) -> i64 {
+	return q.name.bytes.len() + t.bytes.len()
+}
+
+fn lent(f: fn(ref P, i64) -> i64) -> i64 {
+	return f(P { y: 10 }, 1)
+}
+
+fn plain(f: fn(P, i64) -> i64) -> i64 {
+	return f(P { y: 10 }, 2)
+}
+
+fn failing(f: fn(ref P, i64) -> i64 throws) -> i64 throws {
+	return f(P { y: 10 }, 3)
+}
+
+fn text(f: fn(ref P, String) -> i64) -> i64 {
+	return f(P { y: 10 }, "abc")
+}
+
+fn long(f: fn(ref Q, ref String) -> i64) -> i64 {
+	return f(Q { name: "ab" }, "abc")
+}
+
+fn two(f: fn(P, P) -> P) -> i64 {
+	return f(P { y: 1 }, P { y: 2 }).y
+}
+
+fn changing(f: fn(mut P, i64)) -> i64 {
+	let mut p = P { y: 1 }
+	f(p, 4)
+	return p.y
+}
+
+fn any[T](x: T, f: fn(T) -> i64) -> i64 {
+	return f(x)
+}
+
+fn main() throws {
+	println(f"{lent(P::tk)} {lent(p_tk)}")
+	println(f"{plain(P::tk)} {plain(p_tk)}")
+	println(f"{lent(P::opt)} {lent(p_opt)}")
+	println(f"{lent(P::slow)} {lent(p_slow)}")
+	println(f"{failing(P::may)} {failing(P::tk)}")
+	println(f"{text(P::txt)} {text(p_txt)}")
+	println(f"{long(Q::txt)} {long(q_txt)}")
+	println(f"{two(P::add)} {two(p_add)}")
+	println(f"{changing(P::bump)} {changing(p_bump)}")
+	println(any(P { y: 4 }, P::only))
+	let by_path = P::tk
+	let by_name = p_tk
+	println(f"{by_path(P { y: 1 }, 2)} {by_name(P { y: 1 }, 2)}")
+	let mut ps = [P { y: 3 }, P { y: 2 }]
+	ps.sort_by_key(P::only)
+	println(ps[0].y)
+}

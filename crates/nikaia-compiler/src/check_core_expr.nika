@@ -1194,8 +1194,8 @@ fn check_core_expr_variable[H: CheckHost](
 		state.a_read(expr, name, span)
 		if is_text_type(ty) && state.binding(name)?.literal != null
 			&& !(state.binding(name)?.written_mut ?? true) {
-				state.flow.literal_reads.insert(node_key(expr))
-			}
+			state.flow.literal_reads.insert(node_key(expr))
+		}
 		// **A `let mut` view of a number is the `&mut` of it** (#976): every
 		// mention reads through it.
 		if state.a_mut_view_name(world, expr) && a_copy_by_value(unviewed_type(ty)) {
@@ -1248,18 +1248,9 @@ fn check_core_expr_variable[H: CheckHost](
 		return Ty::Unknown
 	}
 	// **A function or a type's constructor named as a value** (#502, #507).
-	let as_value: Ty? = state.function_as_a_value(world, name)
+	let as_value: Ty? = check_core_expr_function_value(state, world, expr, name, span)
 	if as_value != null {
 		state.declared_path(world, expr, name)
-		state.marks_an_optioned_function(world, expr, name)
-		// **Its callers are no longer all in sight** (ADR-351 D4).
-		let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE)
-			?? CheckStoredCode::empty()
-		entry.free.insert(name.clone())
-		state.stored_code.insert(AS_VALUE.clone(), entry)
-		if !state.facts.functions_as_values.contains_key(name) {
-			state.facts.functions_as_values.insert(name.clone(), span.clone())
-		}
 		return as_value ?? Ty::Unknown
 	}
 	// **`NK1230`: a type where a value belongs** (Part II 10.3, #704): a
@@ -1314,6 +1305,29 @@ fn check_core_expr_a_bare_case(ledger: ref Ledger, owner: String, variant: Strin
 	return false
 }
 
+/// **A declared function named as a value**, by its name or by its path
+/// (#502, #507, #4911), under the key its contract has: its type, with what
+/// the lowering and the other checks need to know of it. `null` where `key`
+/// names no function.
+fn check_core_expr_function_value(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	key: String,
+	span: ref Span,
+) -> Ty? sync {
+	let as_value = state.function_as_a_value(world, key) ?? return null
+	state.marks_an_optioned_function(world, expr, key)
+	// **Its callers are no longer all in sight** (ADR-351 D4).
+	let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE) ?? CheckStoredCode::empty()
+	entry.free.insert(key.clone())
+	state.stored_code.insert(AS_VALUE.clone(), entry)
+	if !state.facts.functions_as_values.contains_key(key) {
+		state.facts.functions_as_values.insert(key.clone(), span.clone())
+	}
+	return as_value
+}
+
 /// **A path**: `Op::Times` is a value of the enum that declares it.
 fn check_core_expr_path(
 	mut state: CheckState,
@@ -1344,17 +1358,8 @@ fn check_core_expr_path(
 		}
 		// **A method named as a value** (#507): `Summary::merge`.
 		let key = world.here.unaliased(f"{ty}::{member}")
-		let as_value: Ty? = state.function_as_a_value(world, key)
+		let as_value: Ty? = check_core_expr_function_value(state, world, expr, key, span)
 		if as_value != null {
-			state.marks_an_optioned_function(world, expr, key)
-			// **Its callers are no longer all in sight** (ADR-351 D4).
-			let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE)
-				?? CheckStoredCode::empty()
-			entry.free.insert(key.clone())
-			state.stored_code.insert(AS_VALUE.clone(), entry)
-			if !state.facts.functions_as_values.contains_key(key) {
-				state.facts.functions_as_values.insert(key, span.clone())
-			}
 			return as_value ?? Ty::Unknown
 		}
 		// **`T::fields` is a list of the type's fields** (ADR-304 D2).
@@ -1394,6 +1399,9 @@ fn check_core_expr_path(
 			|| check_core_expr_a_bare_case(world.own, owner, names[2]) {
 			return check_core_expr_named(owner)
 		}
+		// **A package type's method named as a value** (#4911): `geo::P::len`.
+		let key = world.here.unaliased(names.join("::"))
+		return check_core_expr_function_value(state, world, expr, key, span) ?? Ty::Unknown
 	}
 	return Ty::Unknown
 }

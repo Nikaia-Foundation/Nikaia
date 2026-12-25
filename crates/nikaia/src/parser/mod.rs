@@ -782,8 +782,13 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         interner.intern_string("@likely"),
         interner.intern_string("@unlikely"),
     ];
-    let numbered =
-        nikaia_compiler::node_numbers::node_numbers_items(program.items, 0, weight_words);
+    let self_word = interner.intern_string("Self");
+    let numbered = nikaia_compiler::node_numbers::node_numbers_items(
+        program.items,
+        0,
+        weight_words,
+        self_word,
+    );
     let weights = numbered.weights.into_iter().collect();
     let program = ast::Program {
         items: numbered.items,

@@ -375,11 +375,12 @@ fn emit_arg_made_a_path(wraps: ref collections::BTreeMap[i64, FactWrap], node: i
 	}
 }
 
-/// The key of an argument that names a function: a name, or a path as written.
+/// The key of an argument that names a function: a name, or a path with the
+/// name its `use` gives it read as the type's own.
 fn emit_arg_function_key(world: ref EmitWorld, arg: ref Expr) -> String? {
 	return match arg {
 		Expr::Variable(name, _) => emit_text(world, name),
-		Expr::Path(parts, _) => emit_arg_joined(world, parts),
+		Expr::Path(parts, _) => unaliased_in(world.aliases, emit_arg_joined(world, parts)),
 		else => null,
 	}
 }
@@ -1876,7 +1877,7 @@ impl EmitState {
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 			if fails {
 				out.push("match ")
 			}
@@ -1886,7 +1887,8 @@ impl EmitState {
 				out,
 				host,
 				arg,
-				emit_arg_passing(names, lent),
+				names,
+				lent,
 				depth,
 				inside,
 				scope,
@@ -1918,14 +1920,15 @@ impl EmitState {
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| Ok(")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| Ok(")
 			self.emit_arg_named_call(
 				world,
 				walk,
 				out,
 				host,
 				arg,
-				emit_arg_passing(names, lent),
+				names,
+				lent,
 				depth,
 				inside,
 				scope,
@@ -1946,14 +1949,15 @@ impl EmitState {
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 			self.emit_arg_named_call(
 				world,
 				walk,
 				out,
 				host,
 				arg,
-				emit_arg_passing(names, lent),
+				names,
+				lent,
 				depth,
 				inside,
 				scope,
@@ -1975,14 +1979,15 @@ impl EmitState {
 			if pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 			self.emit_arg_named_call(
 				world,
 				walk,
 				out,
 				host,
 				arg,
-				emit_arg_passing(names, lent),
+				names,
+				lent,
 				depth,
 				inside,
 				scope,
@@ -2010,22 +2015,22 @@ impl EmitState {
 		for n in 0..<arity {
 			names.push(f"__nikaia_a{n}")
 		}
-		out.push(f"async |{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+		out.push(f"async |{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 		self.emit_arg_named_call(
 			world,
 			walk,
 			out,
 			host,
 			arg,
-			emit_arg_passing(names, lent),
+			names,
+			lent,
 			depth,
 			inside,
 			scope,
 		)
 	}
 
-	/// For an argument that names a function of this unit without a receiver,
-	/// how each of its parameters is handed on: `1` where it is lent (lowered
+	/// For an argument that names a function or method of this unit, how each of its parameters is handed on: `1` where it is lent (lowered
 	/// behind a `&`) and the parameter of function type it is handed to takes
 	/// it by value (#757), `2` where that parameter lends a copy the function
 	/// takes by value (#1504), `3` where both lend a `String`, `Vec` or
@@ -2033,24 +2038,33 @@ impl EmitState {
 	/// the slot hands over a reference to the value itself (`&Text`, #2674),
 	/// so a closure lets the call coerce it, else `0`; empty where all are
 	/// `0`, or the argument is no such name, or a kept function value already
-	/// calls it.
+	/// calls it. **A receiver is `4`** (#4911): the closure calls the method on it,
+	/// and the language below takes it by value or lends it as the method was
+	/// lowered, which the file that names it need not know. A `mut self` is
+	/// `0`: the slot hands the `&mut` over that it takes. A package's method is
+	/// read off its contract, like one of this unit.
 	fn emit_arg_lent_params(ref self, world: ref EmitWorld, arg: ref Expr) -> Vec[i64] {
-		let key = match arg {
-			Expr::Variable(name, _) => emit_text(world, name),
-			else => return [],
-		}
+		let key = emit_arg_function_key(world, arg) ?? return []
 		if self.facts.kept_functions.contains_key(node_key(arg)) {
 			return []
 		}
 		let viewed = self.facts.named_fn_values.get(node_key(arg)) ?? return []
-		let contract = self.own_contracts.functions.get(key) ?? return []
+		let own = self.own_contracts.functions.get(key)
+		let contract = own ?? world.library.functions.get(key) ?? return []
 		let signature = contract.signature?.clone() ?? return []
-		if signature.takes_a_receiver() {
+		let called_on = signature.takes_a_receiver()
+		if own == null && !(called_on && key.split("::").count() > 2) {
 			return []
 		}
 		let mut lent: Vec[i64] = []
 		let mut any = false
 		for at in 0..<signature.params.len() {
+			if called_on && at == 0 {
+				let one = if contract.mutates { 0 } else { 4 }
+				any = any || one != 0
+				lent.push(one)
+				continue
+			}
 			let lends = emit_arg_lends_own(contract, at, world.library, self.described)
 			let slot_lends = at < viewed.len() && viewed[at]
 			// **A copy the slot lends, to a function that takes it by value**
@@ -2080,7 +2094,9 @@ impl EmitState {
 	/// to that unsized view. A slot of a written type keeps its names untyped:
 	/// its lent form is the view (`&[u8]` for `Bytes`), which the closure then
 	/// reads off the bound. The names alone where the argument is no function
-	/// of this unit without a receiver or type parameters.
+	/// of this unit without type parameters, but for the receiver of a method
+	/// another file declares. **A variable bound to a view of
+	/// text** (`viewed_fn_slots`) is a `&str`, whatever the function wrote.
 	fn emit_arg_closure_params[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -2088,52 +2104,69 @@ impl EmitState {
 		host: ref H,
 		arg: ref Expr,
 		names: ref Vec[String],
-	) -> String {
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> String sync throws {
 		let joined = names.join(", ")
-		let wanted = match arg {
-			Expr::Variable(name, _) => emit_text(world, name),
-			else => return joined,
-		}
-		if self.facts.kept_functions.contains_key(node_key(arg)) {
+		let key = emit_arg_function_key(world, arg) ?? return joined
+		let node = node_key(arg)
+		if self.facts.kept_functions.contains_key(node) {
 			return joined
 		}
-		let viewed = self.facts.named_fn_values.get(node_key(arg)) ?? return joined
-		let generic = self.facts.generic_fn_slots.get(node_key(arg)) ?? return joined
-		for item in world.items {
-			match item.node {
-				Item::Fn { name, receiver, generics, args, .. } => {
-					let declared = name ?? continue
-					if receiver != null
-						|| !generics.is_empty()
-						|| emit_text(world, declared) != wanted
-						|| args.len() != names.len() {
-						continue
-					}
-					let mut typed: Vec[String] = []
-					for at in 0..<args.len() {
-						if at >= generic.len() || !generic[at] {
-							typed.push(names[at].clone())
-							continue
-						}
-						let mut ty = args[at].ty.clone()
-						ty.is_view = false
-						let written = self.emit_core_ty(
-							world,
-							walk,
-							host.crossings_are_possible(),
-							host.overlaps_user_code(),
-							ty,
-							EmitLifetimes::Elided,
-						)
-						let lends = at < viewed.len() && viewed[at]
-						typed.push(f"{names[at]}: {if lends { "&" } else { "" }}{written}")
-					}
-					return typed.join(", ")
-				},
-				else => {},
-			}
+		let viewed = self.facts.named_fn_values.get(node) ?? return joined
+		let generic = self.facts.generic_fn_slots.get(node) ?? return joined
+		let types = emit_arg_declared_types(world, key)
+		if types.is_empty() && (self.emit_arg_lent_params(world, arg).first() ?? 0) == 4
+			&& (generic.first() ?? false)
+			&& self.emit_arg_plain_receiver(world, key) {
+			// **A method another file declares**: its receiver is the type its
+			// path names, which the closure calls the method on.
+			let mut path = EmitOut::empty()
+			self.emit_expr(world, walk, path, host, arg, depth, flow, scope)
+			let lends = viewed.first() ?? false
+			let first = f"{names[0]}: {if lends { "&" } else { "" }}{emit_arg_path_parts(path.buf).0}"
+			return [first].iter().chain(names.iter().skip(1)).join(", ")
 		}
-		return joined
+		if types.len() != names.len() {
+			return joined
+		}
+		let text: Vec[bool] = self.facts.viewed_fn_slots.get(node)?.clone() ?? []
+		let mut typed: Vec[String] = []
+		for at in 0..<types.len() {
+			if at >= generic.len() || !generic[at] {
+				typed.push(names[at].clone())
+				continue
+			}
+			if at < text.len() && text[at] {
+				typed.push(f"{names[at]}: &&str")
+				continue
+			}
+			let mut ty = types[at].clone()
+			ty.is_view = false
+			let written = self.emit_core_ty(
+				world,
+				walk,
+				host.crossings_are_possible(),
+				host.overlaps_user_code(),
+				ty,
+				EmitLifetimes::Elided,
+			)
+			let lends = at < viewed.len() && viewed[at]
+			typed.push(f"{names[at]}: {if lends { "&" } else { "" }}{written}")
+		}
+		return typed.join(", ")
+	}
+
+	/// Whether the method under `key` is one of a type without type arguments.
+	fn emit_arg_plain_receiver(ref self, world: ref EmitWorld, key: String) -> bool {
+		let contract = self.own_contracts.functions.get(key) ?? world.library.functions.get(key)
+			?? return false
+		let signature = contract.signature?.clone() ?? return false
+		return signature.takes_a_receiver() && match signature.params[0].1 {
+			Ty::Named { args, .. } => args.is_empty(),
+			else => false,
+		}
 	}
 
 	/// Whether the function `node` names as a value pauses, in this unit's
@@ -2153,8 +2186,9 @@ impl EmitState {
 	}
 
 	/// The call a closure around a named function makes: the arguments as
-	/// `passed` writes them, then each of its options at its default
-	/// (ADR-option-default-v1 D9). `meta::here()` is the place of the name.
+	/// `lent` says (`emit_arg_lent_params`), then each of its options at its
+	/// default (ADR-option-default-v1 D9). `meta::here()` is the place of the
+	/// name. A method is called on its receiver, `4` of `lent`.
 	fn emit_arg_named_call[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -2162,23 +2196,31 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		node: ref Expr,
-		passed: String,
+		names: ref Vec[String],
+		lent: ref Vec[i64],
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
 		let key: String = (self.facts.optioned_functions.get(at) ?? "").clone()
+		let mut path = EmitOut::empty()
+		let outer = walk.in_a_kept_call
+		walk.in_a_kept_call = outer || key != ""
+		self.emit_expr(world, walk, path, host, node, depth, flow, scope)
+		walk.in_a_kept_call = outer
+		let on_receiver = !lent.is_empty() && lent[0] == 4
+		let passed = emit_arg_passing(names, lent)
+		if on_receiver {
+			out.push(f"{names[0]}.{emit_arg_path_parts(path.buf).1}({passed}")
+		} else {
+			out.append(path)
+			out.push(f"({passed}")
+		}
 		if key == "" {
-			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
-			out.push(f"({passed})")
+			out.push(")")
 			return
 		}
-		let outer = walk.in_a_kept_call
-		walk.in_a_kept_call = true
-		self.emit_expr(world, walk, out, host, node, depth, flow, scope)
-		walk.in_a_kept_call = outer
-		out.push(f"({passed}")
 		let outer_call = walk.calling
 		walk.calling = at
 		self.emit_arg_options(
@@ -2275,7 +2317,7 @@ impl EmitState {
 			out.push("async ")
 		}
 		out.push(f"|{joined}| ")
-		self.emit_arg_named_call(world, walk, out, host, node, joined, depth, flow, scope)
+		self.emit_arg_named_call(world, walk, out, host, node, names, [], depth, flow, scope)
 		if pauses {
 			out.push(".await")
 		}
@@ -2301,38 +2343,26 @@ impl EmitState {
 		if !self.facts.named_fn_values.contains_key(node_key(value)) {
 			return false
 		}
-		let wanted = match value {
-			Expr::Variable(name, _) => emit_text(world, name),
-			else => return false,
-		}
+		let key = emit_arg_function_key(world, value) ?? return false
 		let lent = self.emit_arg_lent_params(world, value)
 		if lent.is_empty() {
 			return false
 		}
+		let signature = self.own_contracts.functions.get(key)?.signature?.clone() ?? return false
 		let mut written: Vec[String] = []
-		for item in world.items {
-			match item.node {
-				Item::Fn { name, receiver, generics, args, .. } => {
-					let declared = name ?? continue
-					if receiver != null
-						|| !generics.is_empty()
-						|| emit_text(world, declared) != wanted
-						|| args.len() != lent.len() {
-						continue
-					}
-					for arg in args {
-						written.push(self.emit_core_ty(
-							world,
-							walk,
-							host.crossings_are_possible(),
-							host.overlaps_user_code(),
-							arg.ty,
-							EmitLifetimes::Elided,
-						))
-					}
-				},
-				else => {},
+		for (at, declared) in emit_arg_declared_types(world, key).iter().enumerate() {
+			let mut ty = declared.clone()
+			if at == 0 && signature.takes_a_receiver() {
+				ty.is_view = signature.params[0].1.is_a_view()
 			}
+			written.push(self.emit_core_ty(
+				world,
+				walk,
+				host.crossings_are_possible(),
+				host.overlaps_user_code(),
+				ty,
+				EmitLifetimes::Elided,
+			))
 		}
 		if written.len() != lent.len() {
 			return false
@@ -2354,7 +2384,8 @@ impl EmitState {
 			out,
 			host,
 			value,
-			emit_arg_passing(names, lent),
+			names,
+			lent,
 			depth,
 			flow,
 			scope,
@@ -2366,9 +2397,63 @@ impl EmitState {
 	}
 }
 
-/// The arguments a closure around a named function hands it: each name, behind
-/// a `&` where the function lends that parameter (#757), copied out of the
-/// view where the parameter of function type lends a copy it takes (#1504).
+/// The written types of what the function or method of this unit under `key`
+/// takes, its receiver's first as the type of the `impl`; none where it or its
+/// `impl` has type parameters, or `key` names no such function.
+fn emit_arg_declared_types(world: ref EmitWorld, key: String) -> Vec[Type] {
+	for item in world.items {
+		match item.node {
+			Item::Fn { .. } => {
+				let types = emit_arg_types_of(world, item.node, "", null, key) ?? continue
+				return types
+			},
+			Item::Impl { target, methods, .. } => {
+				if !target.generics.is_empty() {
+					continue
+				}
+				let owner = f"{emit_text(world, target.name)}::"
+				if !key.starts_with(owner) {
+					continue
+				}
+				for method in methods {
+					let types = emit_arg_types_of(world, method.node, owner, target, key)
+						?? continue
+					return types
+				}
+			},
+			else => {},
+		}
+	}
+	return []
+}
+
+fn emit_arg_types_of(
+	world: ref EmitWorld,
+	item: ref Item,
+	owner: String,
+	target: ref Type?,
+	key: String,
+) -> Vec[Type]? {
+	return match item {
+		Item::Fn { name, receiver, generics, args, .. } => {
+			let declared = name ?? return null
+			if !generics.is_empty() || key != f"{owner}{emit_text(world, declared)}" {
+				return null
+			}
+			let mut types: Vec[Type] = []
+			if receiver != null {
+				let of = target ?? return null
+				types.push(of.clone())
+			}
+			for arg in args {
+				types.push(arg.ty.clone())
+			}
+			types
+		},
+		else => null,
+	}
+}
+
 /// Whether a parameter of this type, lent, lowers to an unsized view of it
 /// (`&str` for `String`, `&[T]` for `Vec[T]` and `Array[T]`, #2674).
 fn emit_arg_lent_unsized(ty: ref Ty) -> bool {
@@ -2378,10 +2463,25 @@ fn emit_arg_lent_unsized(ty: ref Ty) -> bool {
 	}
 }
 
+/// A path as written below, before and after its last `::`: the type and the
+/// name of its method.
+fn emit_arg_path_parts(path: String) -> (String, String) {
+	let at = path.rfind("::") ?? return ("", path.clone())
+	return (path.before(at.start).clone(), path.after(at.end).clone())
+}
+
+/// The arguments a closure around a named function hands it: each name, behind
+/// a `&` where the function lends that parameter (#757), copied out of the
+/// view where the parameter of function type lends a copy it takes (#1504).
+/// A receiver (`4`) is none of them.
 fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
 	let mut passed: Vec[String] = []
 	let mut at = 0
 	for name in names {
+		if at < lent.len() && lent[at] == 4 {
+			at += 1
+			continue
+		}
 		if at < lent.len() && lent[at] == 1 {
 			passed.push(f"&{name}")
 		} else if at < lent.len() && lent[at] == 2 {

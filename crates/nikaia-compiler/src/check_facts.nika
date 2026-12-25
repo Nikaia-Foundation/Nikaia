@@ -1137,6 +1137,9 @@ pub struct CheckFacts {
 	/// variable (#2018), with which of its parameters do: the closure the
 	/// lowering writes around the function types them as it wrote them.
 	pub generic_fn_slots: collections::BTreeMap[i64, Vec[bool]],
+	/// Of those, which parameters' type variable the call binds to a view of
+	/// text (ADR-views-v5 D12): a `&str` below, whatever the function wrote.
+	pub viewed_fn_slots: collections::BTreeMap[i64, Vec[bool]],
 	pub pausing_lambdas: collections::BTreeMap[i64, FactPausing],
 	/// **The list `map`s that may run element by element with the step their
 	/// result goes into** (ADR-chain-loop-v2 D1), by the call's id: the receiver is a
@@ -2000,6 +2003,7 @@ impl CheckFacts {
 			functions_as_values: collections::BTreeMap(),
 			optioned_functions: collections::BTreeMap(),
 			generic_fn_slots: collections::BTreeMap(),
+			viewed_fn_slots: collections::BTreeMap(),
 			pausing_lambdas: collections::BTreeMap(),
 			fused_maps: collections::BTreeSet(),
 			float_maps: collections::BTreeSet(),

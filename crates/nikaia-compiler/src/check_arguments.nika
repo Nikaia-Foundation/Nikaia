@@ -743,6 +743,10 @@ fn check_arguments[H: CheckHost](
 			))
 			continue
 		}
+		if !viewed_vars.is_empty() && given_here != null {
+			let value = given_here ?? continue
+			state.marks_a_viewed_fn_slot(value, declared, viewed_vars)
+		}
 		let var_here = check_arguments_var_name(declared)
 		if var_here != null && given_here != null && !check_arguments_nullable(found_here) {
 			let var = var_here ?? continue
@@ -1416,6 +1420,29 @@ fn check_arguments_mut_differs(found: ref Ty, want: ref Ty) -> i64 sync {
 }
 
 impl CheckState {
+	/// **A function handed to a `fn(T)` whose `T` the call binds to a view of
+	/// text**: the slot hands the `&str` over, and the closure the lowering
+	/// writes says so.
+	fn marks_a_viewed_fn_slot(
+		mut self,
+		value: ref Expr,
+		declared: ref Ty,
+		viewed: ref collections::BTreeSet[String],
+	) sync {
+		match declared {
+			Ty::Fn { params, .. } => {
+				let text: Vec[bool] = params
+					.iter()
+					.map(fn(p) { viewed.contains(check_arguments_var_name(p) ?? "") })
+					.collect()
+				if text.contains(true) {
+					self.facts.viewed_fn_slots.insert(id_of(value) as i64, text)
+				}
+			},
+			else => {},
+		}
+	}
+
 	/// **A declared function that lends a parameter, handed where a function
 	/// type's `from` reads it** (ADR-views-v5 D14): `first(s: String) ->
 	/// String` that hands back a view of `s` fits `fn(s: String) -> String
@@ -1433,6 +1460,10 @@ impl CheckState {
 		let value = given ?? return false
 		let name = match value {
 			Expr::Variable(ident, _) => world.words.resolve(ident).clone(),
+			Expr::Path(segments, _) => world.here.unaliased(check_core_call_joined(
+				world,
+				segments,
+			)),
 			else => return false,
 		}
 		if self.binding(name) != null {

@@ -769,14 +769,9 @@ pub(crate) fn check_core_expr_variable<H: CheckHost>(state: &mut CheckState, wor
         state.an_assert_of_another_shape(nikaia_std::block::Text::from("`assume` is a function, and is called: write `unsafe { assume(cond) }`"), span);
         return Ty::Unknown;
     }
-    let as_value: Option<Ty> = state.function_as_a_value(world, &name);
+    let as_value: Option<Ty> = check_core_expr_function_value(state, world, expr, &name, span);
     if as_value.is_some() {
         state.declared_path(world, expr, &name);
-        state.marks_an_optioned_function(world, expr, &name);
-        let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
-        entry.free.insert(nikaia_std::block::Text::from(name.to_string()));
-        state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
-        if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&name)) { state.facts.functions_as_values.insert(nikaia_std::block::Text::from(name.to_string()), span.clone()); }
         return nikaia_std::index::or(as_value, || Ty::Unknown);
     }
     if state.structs.contains_key(nikaia_std::index::as_text(&name)) || state.enums.contains_key(nikaia_std::index::as_text(&name)) {
@@ -806,6 +801,18 @@ pub(crate) fn check_core_expr_a_bare_case(ledger: &Ledger, owner: &str, variant:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_function_value(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, key: &str, span: &Span) -> Option<Ty> {
+    let as_value = match state.function_as_a_value(world, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    state.marks_an_optioned_function(world, expr, key);
+    let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
+    entry.free.insert(nikaia_std::block::Text::from(key.to_string()));
+    state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
+    if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&key)) { state.facts.functions_as_values.insert(nikaia_std::block::Text::from(key.to_string()), span.clone()); }
+    Some(as_value)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, segments: &[winnow_grammar::Symbol], span: &Span) -> Ty {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
@@ -827,15 +834,8 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
         });
         if constant.is_some() { return nikaia_std::index::or(constant, || Ty::Unknown); }
         let key = world.here.unaliased(&format!("{}::{}", ty, member));
-        let as_value: Option<Ty> = state.function_as_a_value(world, &key);
-        if as_value.is_some() {
-            state.marks_an_optioned_function(world, expr, &key);
-            let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
-            entry.free.insert(nikaia_std::block::Text::from(key.to_string()));
-            state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
-            if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&key)) { state.facts.functions_as_values.insert(key, span.clone()); }
-            return nikaia_std::index::or(as_value, || Ty::Unknown);
-        }
+        let as_value: Option<Ty> = check_core_expr_function_value(state, world, expr, &key, span);
+        if as_value.is_some() { return nikaia_std::index::or(as_value, || Ty::Unknown); }
         let mut walks = false;
         for (_, walked) in state.walks_fields.iter() { if *walked == ty { walks = true; } }
         if walks {
@@ -852,6 +852,8 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
     if names.len() == 3 {
         let owner = world.here.unaliased(&format!("{}::{}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, *unsafe { nikaia_std::proven::read(&names, (1) as usize) }));
         if check_core_expr_a_bare_case(world.library, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) || check_core_expr_a_bare_case(world.own, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) { return check_core_expr_named(&owner); }
+        let key = world.here.unaliased(&nikaia_std::block::Text::from(names.join("::")));
+        return nikaia_std::index::or(check_core_expr_function_value(state, world, expr, &key, span), || Ty::Unknown);
     }
     Ty::Unknown
 }

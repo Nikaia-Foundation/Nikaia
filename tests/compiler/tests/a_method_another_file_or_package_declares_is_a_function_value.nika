@@ -1,0 +1,46 @@
+// A method named by its path is a function value wherever it is declared: in
+// another file of the program (`P::tk`, which drew NK1343, for a small copy's
+// `self` is by value below) and in a package (`geo::P::len`, which drew
+// NK1245). #4911.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn run_app(root: String) throws {
+	let out = process::command(toolchain(), ["run"]).dir(f"{root}/app").run()
+	print(out.stdout)
+	if out.code != 0 { print(out.stderr.replace(root, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{root}/geo/src", f"{root}/app/src"]).run()
+	let types = "pub struct P { pub y: i64 }\n\nimpl P {\n\tpub fn tk(self, n: i64) -> i64 { return self.y + n }\n\tpub fn len(t: String) -> i64 { return t.bytes.len() }\n\tpub fn both(self) -> i64 { return Self::len(\"abc\") + self.y }\n}\n\npub struct Big { pub a: i64, pub b: i64, pub c: i64 }\n\nimpl Big {\n\tpub fn sum(self) -> i64 { return self.a + self.b + self.c }\n\tpub fn grow(mut self, n: i64) { self.a = self.a + n }\n}\n"
+	let manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n"
+	fs::write("app/nikaia.toml", tmp, manifest)
+	fs::write("app/src/shapes.nika", tmp, types)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"fn on(f: fn(ref P, i64) -> i64) -> i64 { return f(P { y: 10 }, 1) }\nfn text(f: fn(ref String) -> i64) -> i64 { return f(\"abc\") }\nfn big(f: fn(ref Big) -> i64) -> i64 { return f(Big { a: 1, b: 2, c: 3 }) }\nfn grown(f: fn(mut Big, i64)) -> i64 {\n\tlet mut b = Big { a: 1, b: 2, c: 3 }\n\tf(b, 5)\n\treturn b.a\n}\nfn any[T](x: T, f: fn(T) -> i64) -> i64 { return f(x) }\n\nfn main() throws {\n\tprintln(on(P::tk))\n\tprintln(text(P::len))\n\tprintln(big(Big::sum))\n\tprintln(grown(Big::grow))\n\tprintln(any(P { y: 4 }, P::both))\n\tprintln(any(Big { a: 4, b: 5, c: 6 }, Big::sum))\n\tprintln(any(\"abcde\", P::len))\n\tprintln(P { y: 2 }.both())\n\tprintln([\"ab\", \"c\"].iter().map(P::len).sum())\n}\n",
+	)
+	run_app(root)
+	fs::remove("app/src/shapes.nika", tmp)
+	fs::write("geo/nikaia.toml", tmp, "[package]\nname = \"geo\"\nversion = \"0.1.0\"\n")
+	fs::write("geo/src/lib.nika", tmp, types)
+	fs::write("app/nikaia.toml", tmp, manifest + "\n[dependencies]\ngeo = { path = \"../geo\" }\n")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use geo\n\nfn on(f: fn(ref geo::P, i64) -> i64) -> i64 { return f(geo::P { y: 10 }, 1) }\nfn text(f: fn(ref String) -> i64) -> i64 { return f(\"abc\") }\nfn big(f: fn(ref geo::Big) -> i64) -> i64 { return f(geo::Big { a: 1, b: 2, c: 3 }) }\nfn grown(f: fn(mut geo::Big, i64)) -> i64 {\n\tlet mut b = geo::Big { a: 1, b: 2, c: 3 }\n\tf(b, 5)\n\treturn b.a\n}\nfn any[T](x: T, f: fn(T) -> i64) -> i64 { return f(x) }\n\nfn main() throws {\n\tprintln(on(geo::P::tk))\n\tprintln(text(geo::P::len))\n\tprintln(big(geo::Big::sum))\n\tprintln(grown(geo::Big::grow))\n\tprintln(any(geo::P { y: 4 }, geo::P::both))\n\tprintln(any(geo::Big { a: 4, b: 5, c: 6 }, geo::Big::sum))\n\tprintln(any(\"abcde\", geo::P::len))\n\tprintln(geo::P { y: 2 }.both())\n\tprintln([\"ab\", \"c\"].iter().map(geo::P::len).sum())\n}\n",
+	)
+	run_app(root)
+}

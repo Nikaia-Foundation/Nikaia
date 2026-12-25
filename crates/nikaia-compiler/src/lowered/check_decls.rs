@@ -251,8 +251,8 @@ impl CheckState {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = format!("{}::new", name); }
         let direct = ledger_function(world, name).is_some();
-        let __keep_22634 = nikaia_std::tether::Keep::new();
-        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22634).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
+        let __keep_22613 = nikaia_std::tether::Keep::new();
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22613).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
         key
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -273,7 +273,7 @@ impl CheckState {
         let mut spelled = CodeNames::none();
         for param in signature.params.iter() {
             spelled.params.push(nikaia_std::block::Text::from(param.0.to_string()));
-            if nikaia_std::list::contains(&signature.mutable, &param.0) { params.push(Ty::Pointed { item: nikaia_std::block::Boxed::new(param.1.clone()), slice: false, mutable: true }); } else { params.push(param.1.clone()); }
+            if param.0 == "self" && contract.mutates { params.push(Ty::Pointed { item: nikaia_std::block::Boxed::new(param.1.owned()), slice: false, mutable: true }); } else if nikaia_std::list::contains(&signature.mutable, &param.0) { params.push(Ty::Pointed { item: nikaia_std::block::Boxed::new(param.1.clone()), slice: false, mutable: true }); } else { params.push(param.1.clone()); }
         }
         spelled.from = contract.borrows.copy_owned();
         if signature.takes_a_receiver() { spelled = CodeNames::none(); }

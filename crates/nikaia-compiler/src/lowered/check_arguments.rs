@@ -445,6 +445,10 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             state.findings.push(check_refusal("NK1102", &check_span_at(world, value, span), format!("`{}` expects `{}` to be `{}`, but you're passing `{}`, which is or holds a sequence.", key, name, declared.shown(), argument.found.shown()), vec![String::from("A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is."), format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))], Some(String::from("Collect the sequence into a list first and pass the list: `.collect()`."))));
             continue;
         }
+        if !viewed_vars.is_empty() && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            state.marks_a_viewed_fn_slot(value, &declared, &viewed_vars);
+        }
         let var_here = check_arguments_var_name(&declared);
         if var_here.is_some() && given_here.is_some() && !check_arguments_nullable(&found_here) {
             let var = match var_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -767,11 +771,23 @@ pub(crate) fn check_arguments_mut_differs(found: &Ty, want: &Ty) -> i64 {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn marks_a_viewed_fn_slot(&mut self, value: &Expr, declared: &Ty, viewed: &collections::BTreeSet<String>) {
+        match declared {
+            Ty::Fn { params, .. } => {
+                let text: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |p| { viewed.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(check_arguments_var_name(p), || "".into())))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                if text.contains(&true) { self.facts.viewed_fn_slots.insert(id_of(value) as i64, text); }
+            },
+            _ => { },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn lends_where_a_function_type_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         let name = match value {
             Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::block::Text::from(world.words.resolve(ident).to_string()) },
+            Expr::Path(segments, _) => world.here.unaliased(&check_core_call_joined(world, segments)),
             _ => return false,
         };
         if self.binding(&name).is_some() { return false; }

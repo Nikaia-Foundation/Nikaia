@@ -23,6 +23,10 @@
 // bound still proves), and only the emitter, which reads the table, writes
 // it. Elsewhere (`let f = @likely(c)`) the call stays, typed and written as
 // `std` describes it.
+//
+// **`Self::m` is the impl's type's `m`** (#4679): in an `impl` of a named
+// type the head of a path of two is written as that type here, so every pass
+// after this one reads `Self::plus` as it reads `O::plus`.
 
 use std::node_id
 use std::winnow_grammar
@@ -62,15 +66,21 @@ struct NodeNumbersState {
 	/// `@likely` and `@unlikely` as the file interned them, or none.
 	weight_words: Vec[winnow_grammar::Symbol],
 	weights: Vec[(i64, bool)],
+	/// `Self` as the file interned it, or none.
+	self_word: winnow_grammar::Symbol?,
+	/// The name of the type whose `impl` the walk stands in.
+	owner: winnow_grammar::Symbol?,
 }
 
 /// Numbers a parsed file's items from `first`.
 /// `weight_words` are `@likely` and `@unlikely` as the file's interner has
-/// them: the conditions they weigh come off the tree.
+/// them: the conditions they weigh come off the tree. `self_word` is `Self`,
+/// which a path in an `impl` starts with for the impl's own type.
 pub fn node_numbers_items(
 	items: Vec[Spanned[Item]],
 	first: u32,
 	weight_words: Vec[winnow_grammar::Symbol],
+	self_word: winnow_grammar::Symbol,
 ) -> NodeNumbersItems {
 	let mut st = NodeNumbersState {
 		next: first,
@@ -79,6 +89,8 @@ pub fn node_numbers_items(
 		pairs: [],
 		weight_words: weight_words,
 		weights: [],
+		self_word: self_word,
+		owner: null,
 	}
 	let numbered = numbers_items(items, st)
 	return NodeNumbersItems {
@@ -98,6 +110,8 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 		pairs: [],
 		weight_words: [],
 		weights: [],
+		self_word: null,
+		owner: null,
 	}
 	let numbered = numbers_expr(expr, st)
 	return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
@@ -117,6 +131,8 @@ pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
 		pairs: [],
 		weight_words: [],
 		weights: [],
+		self_word: null,
+		owner: null,
 	}
 	let numbered = numbers_alts(alts, st)
 	return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
@@ -139,6 +155,8 @@ pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
 		pairs: [],
 		weight_words: [],
 		weights: [],
+		self_word: null,
+		owner: null,
 	}
 	let numbered = numbers_item(item, st)
 	return NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
@@ -259,10 +277,18 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 			}
 		},
 		Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
+			let outer = st.owner
+			st.owner = if target.is_tuple || target.is_view || target.code != null {
+				null
+			} else {
+				target.name
+			}
+			let methods2 = numbers_items(methods, st)
+			st.owner = outer
 			return Item::Impl {
 				trait_name: trait_name,
 				target: target,
-				methods: numbers_items(methods, st),
+				methods: methods2,
 				words: said,
 				bounds: bounds,
 				trait_args: trait_args,
@@ -704,6 +730,20 @@ fn numbers_condition(expr: Expr, mut st: NodeNumbersState) -> Expr {
 	}
 }
 
+/// A path as every pass after this one reads it: `Self::m` in an `impl` is
+/// the `m` of the impl's type.
+fn numbers_path(
+	segments: Vec[winnow_grammar::Symbol],
+	st: ref NodeNumbersState,
+) -> Vec[winnow_grammar::Symbol] {
+	let word = st.self_word ?? return segments
+	let owner = st.owner ?? return segments
+	if segments.len() != 2 || segments[0] != word {
+		return segments
+	}
+	return [owner, segments[1]]
+}
+
 /// `1` for `@likely(c)`, `0` for `@unlikely(c)`, `-1` for any other call.
 fn numbers_weight(
 	st: ref NodeNumbersState,
@@ -942,7 +982,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			}
 		},
 		Expr::Path(segments, id) => {
-			return Expr::Path(segments, numbers_id(id, st))
+			return Expr::Path(numbers_path(segments, st), numbers_id(id, st))
 		},
 		Expr::MethodCall { receiver, method, types, args, config, id } => {
 			let id2 = numbers_id(id, st)

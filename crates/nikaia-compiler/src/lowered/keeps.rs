@@ -2345,16 +2345,6 @@ pub(crate) fn keeps_named_as_values(units: &[ParsedView<'_, '_, '_, '_, '_, '_, 
     for view in units.iter() {
         for item in view.items.iter() {
             match &item.node {
-                Item::Fn { body, .. } => { keeps_named_in(view, body, "", ledger, &mut named); },
-                Item::Impl { target, methods, .. } => {
-                    let owner = view.text(target.name);
-                    for method in methods.iter() {
-                        match &method.node {
-                            Item::Fn { body, .. } => { keeps_named_in(view, body, &owner, ledger, &mut named); },
-                            _ => { },
-                        }
-                    }
-                },
                 Item::Grammar(def) => {
                     let mut exprs: Vec<&Expr> = vec![];
                     for rule in def.rules.iter() {
@@ -2392,10 +2382,8 @@ pub(crate) fn keeps_fold_exprs(pattern: &Pattern) -> Vec<&Expr> {
     out
 }
 
-pub(crate) fn keeps_named_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, owner: &str, ledger: &Ledger, named: &mut collections::BTreeSet<String>) { keeps_named_among(view, &visited_in_block(body), owner, ledger, named); }
-
 #[inline(always)]
-pub(crate) fn keeps_named_among(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], owner: &str, ledger: &Ledger, named: &mut collections::BTreeSet<String>) {
+pub(crate) fn keeps_named_among(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], owner: &'static str, ledger: &Ledger, named: &mut collections::BTreeSet<String>) {
     let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for expr in exprs.iter() {
         let expr = *expr;
