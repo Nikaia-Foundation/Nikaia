@@ -1,0 +1,41 @@
+error[NK1207]: At this call, `xs[xs.len() - 1]` in `read_first` is out of bounds every time it is reached.
+   --> tests/a_check_before_the_body_may_leave_stays_refused.nika:57:2
+    |
+ 57 | 	println(read_first([]))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Here `xs.len()` is 0.
+    = help: Pass `read_first` arguments for which `0 <= xs.len() - 1 < xs.len()` holds, or check them with a guard before the call.
+error[NK1207]: At this call, `xs[xs.len() - 1]` in `read_first_in_one_statement` is out of bounds every time it is reached.
+   --> tests/a_check_before_the_body_may_leave_stays_refused.nika:58:2
+    |
+ 58 | 	println(read_first_in_one_statement([]))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Here `xs.len()` is 0.
+    = help: Pass `read_first_in_one_statement` arguments for which `0 <= xs.len() - 1 < xs.len()` holds, or check them with a guard before the call.
+error[NK1207]: At this call, `xs[xs.len() - 1]` in `caught` is out of bounds every time it is reached.
+   --> tests/a_check_before_the_body_may_leave_stays_refused.nika:59:2
+    |
+ 59 | 	println(caught([]))
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Here `xs.len()` is 0.
+    = help: Pass `caught` arguments for which `0 <= xs.len() - 1 < xs.len()` holds, or check them with a guard before the call.
+error[NK1207]: At this call, `xs[xs.len() - 1]` in `builds_a_case` is out of bounds every time it is reached.
+   --> tests/a_check_before_the_body_may_leave_stays_refused.nika:60:2
+    |
+ 60 | 	println(builds_a_case([], 1))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Here `xs.len()` is 0.
+    = help: Pass `builds_a_case` arguments for which `0 <= xs.len() - 1 < xs.len()` holds, or check them with a guard before the call.
+error[NK1207]: At this call, `xs[i]` in `guarded` is out of bounds every time it is reached.
+   --> tests/a_check_before_the_body_may_leave_stays_refused.nika:61:2
+    |
+ 61 | 	println(guarded([1], 5))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Here `i` is 5, `xs.len()` is 1.
+    = help: Pass `guarded` arguments for which `0 <= i < xs.len()` holds, or check them with a guard before the call.
+5 claims shown false

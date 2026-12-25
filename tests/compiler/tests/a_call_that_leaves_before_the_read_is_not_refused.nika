@@ -1,4 +1,6 @@
-// Known defect: A correct program is refused with NK1207 where the callee leaves before the read (#4876)
+// #4876 (ADR-269 D8): `last([])` throws at `find` and `last_or_zero([])` returns
+// at `?? return 0`, before the read `[]` would break. Neither call is refused.
+
 enum Missing { Three }
 
 impl Error for Missing {

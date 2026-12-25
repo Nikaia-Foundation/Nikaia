@@ -390,6 +390,7 @@ pub fn maps_read_seeds(units: &[&Parsed], described: &[String]) -> (compiler::Em
     let mut shapes: collections::BTreeMap<String, compiler::MpShape> = collections::BTreeMap::new();
     for each in found.iter() { shapes.insert(nikaia_std::block::Text::from(each.key.to_string()), each.shape.clone()); }
     compiler::emit_seeds_fill_calls(&mut tables, &views, &analysed);
+    tables.joins = compiler::mp_joins(&found);
     (tables, shapes)
 }
 

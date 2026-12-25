@@ -1260,6 +1260,21 @@ pub fn a_seen_ty(inner: Ty) -> Ty { Ty::Named { name: nikaia_std::block::Text::f
 impl Ty {
     pub fn is_unknown(&self) -> bool { matches!(self, Ty::Unknown) }
     pub fn is_open(&self) -> bool { matches!(self, Ty::Unknown | Ty::OpenInteger) }
+    pub fn holds_unknown(&self) -> bool {
+        match self {
+            Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } => true,
+            Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); item.holds_unknown() },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.holds_unknown() },
+            Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); item.holds_unknown() },
+            Ty::Fn { params, result, .. } => { let result = nikaia_std::boxed::open(result); ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |t| { t.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }) || nikaia_std::index::or(match result {
+                Some(__nikaia_it) => Some(__nikaia_it.holds_unknown()),
+                None => None,
+            }, || false) },
+            _ => false,
+        }
+    }
     pub fn is_never(&self) -> bool { matches!(self, Ty::Never) }
     pub fn is_open_integer(&self) -> bool { matches!(self, Ty::OpenInteger) }
     pub(crate) fn as_a_view(&self) -> Ty {

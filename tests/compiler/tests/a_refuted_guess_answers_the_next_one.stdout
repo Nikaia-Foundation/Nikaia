@@ -1,0 +1,13 @@
+exit 0
+bounds in src/main.nika: 3 indexes, 2 proved; 5 operations, 4 proved - proven checks: indexes remove, operations remove
+     7  ys[lo]      proved
+     7  xs[lo]      proved
+     8  hi -= 1     proved
+    10  lo += 1     proved
+    13  turns += 1  proved
+    19  lo + turns  checked: a counter the loop on line 6 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    26  xs[i]       checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    27  i += 1      proved
+  derived  past: 0 <= n, proved at the calls on lines 33
+Checked src/main.nika
+guesses refuted by earlier values: 781, asked: 1408
