@@ -87,12 +87,16 @@ fn check_core_a_field_of_a_borrowed_subject_given[H: CheckHost](
 /// #576): a field of a `ref` parameter, of a `for` binding over a list or of a
 /// `let` over a place, handed back by value, where the function does not
 /// declare a view.
+///
+/// `known` is the value's type where it was asked already: the last value of
+/// a body is asked here once the body's null tests are gone (#1113).
 fn check_core_a_field_of_a_lent_place_handed_back[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	value: ref Expr,
 	span: ref Span,
+	known: ref Ty?,
 ) sync {
 	let expected: Ty? = state.expected?.clone()
 	if expected != null {
@@ -101,7 +105,7 @@ fn check_core_a_field_of_a_lent_place_handed_back[H: CheckHost](
 			return
 		}
 	}
-	check_core_a_lent_place_given_away(state, world, host, value, span, true, true)
+	check_core_a_lent_place_given_away(state, world, host, value, span, true, true, known)
 }
 
 /// **Each arm of a choice handed back is asked as `return arm` is** (#1425):
@@ -128,7 +132,7 @@ fn check_core_lent_places_in_arms_handed_back[H: CheckHost](
 		if state.a_place_of_a_lent_parameter(world, leaf) {
 			let at = check_span_at(world, leaf, span)
 			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
-			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at)
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at, null)
 		}
 	}
 }
@@ -144,7 +148,7 @@ fn check_core_a_lent_place_passed[H: CheckHost](
 	keeps: bool,
 	span: ref Span,
 ) sync {
-	check_core_a_lent_place_given_away(state, world, host, value, span, false, keeps)
+	check_core_a_lent_place_given_away(state, world, host, value, span, false, keeps, null)
 }
 
 /// **A value that does not copy** (#1044): handing it away whole takes it
@@ -288,6 +292,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	span: ref Span,
 	handed_back: bool,
 	keeps: bool,
+	known: ref Ty?,
 ) sync {
 	// **An element read out of a lent list is a place of it too** (#738):
 	// `return v[0]` out of `v: ref Vec[String]`.
@@ -503,7 +508,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 		|| !(state.lent_here(root) || (handed_back && state.a_mut_parameter(world, root))) {
 			return
 		}
-	let ty = check_core_expr(state, world, host, value, span)
+	let ty: Ty = known?.clone() ?? check_core_expr(state, world, host, value, span)
 	if ty.is_unknown() || copies_plainly(ty) {
 		return
 	}
@@ -923,6 +928,8 @@ fn check_core_holes[H: CheckHost](
 	// **Every hole text, with no spec and no bound name** (#2405): the
 	// literal compared with a text is checked in place.
 	let mut all_text = interpolated
+	// The types put in, for `check --walk`.
+	let mut parts_seen: Vec[String] = []
 	for spec in specs {
 		if spec != null {
 			all_text = false
@@ -964,6 +971,9 @@ fn check_core_holes[H: CheckHost](
 			state.a_collection_in_a_hole(world, hole, held, specs[index], span)
 		}
 		names.push(check_core_is_a_path(held))
+		if interpolated && state.facts.walk.on {
+			parts_seen.push(held.shown())
+		}
 		if !is_text_type(held.unseen()) {
 			all_text = false
 		}
@@ -971,6 +981,9 @@ fn check_core_holes[H: CheckHost](
 	}
 	if all_text {
 		state.facts.text_formats.insert(id_of(literal) as i64)
+	}
+	if interpolated && state.facts.walk.on {
+		check_steps_worked_out(state, CheckCalc::Text(parts_seen))
 	}
 	// An `f"…"` with a file's name in it is joined in the platform's encoding
 	// (ADR-319 D4).
@@ -1088,7 +1101,7 @@ fn check_core_lambda_parts_handed_back[H: CheckHost](
 				continue
 			}
 			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
-			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at)
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at, null)
 		}
 	}
 }
@@ -1382,6 +1395,35 @@ fn check_core_lambda_held(ty: ref Ty) -> Ty {
 	}
 }
 
+/// **A value returned where no result is declared** (`NK1104`, #1040): a
+/// function or a grammar's rule without `-> T` hands back nothing, so a
+/// `return` with a value has nowhere to go. A value that is nothing, or one
+/// whose type is not known, passes.
+fn check_core_returned_for_nothing(mut state: CheckState, found: ref Ty, span: ref Span) sync {
+	if state.flow.async_depth > 0 || found.is_unknown() || found.is_never() {
+		return
+	}
+	let nothing = match found {
+		Ty::Tuple(parts) => parts.len() == 0,
+		else => false,
+	}
+	if nothing {
+		return
+	}
+	let who = if state.inside_an_action != null { "rule" } else { "function" }
+	// `null` and `[]` do not say what they hold, so no type is named.
+	let known = wholly_known(found)
+	let what = if known { f"`{found.shown()}`" } else { "a value" }
+	let written = if known { f"`-> {found.shown()}`" } else { "`-> T`" }
+	state.findings.push(check_refusal(
+		"NK1104",
+		span,
+		f"You're returning {what}, but the {who} declares no result.",
+		[],
+		f"Declare what it hands back, {written}, or write `return` alone.",
+	))
+}
+
 /// **A `return`**: what it hands back is checked against what the function
 /// declares, after the refusals of giving away what is only borrowed
 /// (ADR-083), and a view of the subject is lent rather than given (D1).
@@ -1451,7 +1493,7 @@ fn check_core_returns[H: CheckHost](
 			// An element read bound past a jump is a view (#1107): its
 			// `NK1131` is the reason, not a second fault of its type.
 			let before = state.findings.len() as i64
-			check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span)
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span, null)
 			check_core_a_mut_parameter_given_away(state, world, host, given, span, "handed back")
 			refused = state.findings.len() as i64 > before
 		}
@@ -1526,7 +1568,13 @@ fn check_core_returns[H: CheckHost](
 	}
 	// **A position handed back is of the function's text** (#743).
 	check_pos_returned(state, world, value, span)
-	let expected: Ty = state.expected?.clone() ?? return
+	let expected: Ty = match state.expected {
+		wanted => wanted.clone(),
+		null => {
+			check_core_returned_for_nothing(state, found, span)
+			return
+		},
+	}
 	// **A function that never comes back has no `return`** (ADR-never-v1
 	// D3, `NK1392`): a `return` comes back, with a value or without one.
 	if expected.is_never() {
@@ -1538,6 +1586,9 @@ fn check_core_returns[H: CheckHost](
 			"Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back.",
 		))
 		return
+	}
+	if !lending && !refused && !expected.is_a_view() && value != null {
+		state.a_proved_base_given_back(world, value ?? return, found)
 	}
 	if !lending && !refused && value != null {
 		let given = value ?? return
@@ -1614,6 +1665,11 @@ fn check_core_returns[H: CheckHost](
 	if refused {
 		return
 	}
+	let declares = if state.inside_an_action != null {
+		"the rule returns"
+	} else {
+		"the function is declared to return"
+	}
 	state.expect_kept_asked(
 		world,
 		found,
@@ -1622,9 +1678,7 @@ fn check_core_returns[H: CheckHost](
 		"the function returns it, and the caller keeps it after the call ends",
 		span,
 		"returns",
-		fn(was, wanted) {
-			f"You're returning `{was}`, but the function is declared to return `{wanted}`."
-		},
+		fn(was, wanted) { f"You're returning `{was}`, but {declares} `{wanted}`." },
 	)
 }
 
@@ -1871,7 +1925,9 @@ fn check_core_an_assert[H: CheckHost](
 			continue
 		}
 		let not_text = is_a_literal_other_than(option.value, "text")
-			|| (!given.is_unknown() && !given.fits(owned) && !given.fits(viewed))
+			|| (!given.is_unknown()
+				&& !check_steps_fits(state, given, owned)
+				&& !check_steps_fits(state, given, viewed))
 		if not_text {
 			let mut said: String = "An `assert`'s `message:` has to be text, but this is a literal of another type."
 			if !given.is_unknown() {

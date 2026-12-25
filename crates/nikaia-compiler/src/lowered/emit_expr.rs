@@ -224,6 +224,11 @@ impl EmitState {
             self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)?;
             return Ok(());
         }
+        if self.facts.entry_copies.contains(&at) && walk.dropped_value != at {
+            out.push("*");
+            self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)?;
+            return Ok(());
+        }
         if self.facts.copied_reads.contains(&at) {
             let indexed = matches!(node, Expr::Index { .. });
             let held = indexed && !self.facts.flat_reads.contains(&at);
@@ -488,7 +493,9 @@ impl EmitState {
             Expr::Dsl { target, package, context, content, .. } => {
                 let context = *context; let package = *package; let target = *target;
                 let target_text = emit_text(world, target);
-                if package.is_none() && context.is_none() && self.grammars.contains_key(nikaia_std::index::as_text(&target_text)) && self.facts.dsl_values.contains_key(&at) {
+                let refused = self.facts.dsl_refused.get(&at);
+                if refused.is_some() { return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::block::Text::from(nikaia_std::index::or(refused, || "").to_string()), at: flow.refused_at() }, &"emit_expr_written_other")); }
+                if self.facts.dsl_values.contains_key(&at) {
                     let (below, written) = match self.facts.dsl_values.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                     out.push(&format!("{{ const __NIKAIA_DSL: {} = {}; __NIKAIA_DSL }}", below, written));
                     return Ok(());

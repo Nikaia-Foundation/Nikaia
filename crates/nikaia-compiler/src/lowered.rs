@@ -1312,6 +1312,17 @@ mod check_simd_lowered {
 pub use check_simd_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_spread_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_spread.rs");
+}
+#[allow(unused_imports)]
+pub use check_spread_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_state_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -1321,6 +1332,17 @@ mod check_state_lowered {
 }
 #[allow(unused_imports)]
 pub use check_state_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_steps_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_steps.rs");
+}
+#[allow(unused_imports)]
+pub use check_steps_lowered::*;
 
 #[allow(unsafe_code)]
 mod check_takes_lowered {
@@ -3061,6 +3083,17 @@ mod spelling_lowered {
 pub use spelling_lowered::*;
 
 #[allow(unsafe_code)]
+mod spread_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/spread.rs");
+}
+#[allow(unused_imports)]
+pub use spread_lowered::*;
+
+#[allow(unsafe_code)]
 mod surface_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3640,9 +3673,14 @@ pub mod check_shapes {
     pub use super::{is_fixed, constructed};
 }
 pub mod check_simd {}
+pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
     pub use super::{CheckKind, CheckImmutable, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckStoredCode, CheckState};
+}
+pub mod check_steps {
+    #[allow(unused_imports)]
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
@@ -3684,7 +3722,7 @@ pub mod check_words {
 pub mod claim_names {}
 pub mod cli_commands {
     #[allow(unused_imports)]
-    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
+    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_walk_refusal, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
 }
 pub mod comptime_bundle {
     #[allow(unused_imports)]
@@ -4183,6 +4221,10 @@ pub mod spelling {
     #[allow(unused_imports)]
     pub use super::{distance, one_edit_apart};
 }
+pub mod spread {
+    #[allow(unused_imports)]
+    pub use super::{SpreadWidth, SpreadPlan, SpreadCall, spread_plan, spread_value, spread_place, spread_names, spread_known, SpreadWritten, spread_written};
+}
 pub mod surface {
     #[allow(unused_imports)]
     pub use super::{Arg, Function, RustMethod, RustTrait, RustImpl, Surface, empty, read_items, resolve, offered, candidates};
@@ -4242,7 +4284,7 @@ pub mod traits {
 }
 pub mod tree_build {
     #[allow(unused_imports)]
-    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, grouped, fold_postfix, counted_pattern, delimited_pattern, bracket_arguments};
+    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, fold_casts, grouped, fold_postfix, counted_pattern, delimited_pattern, bracket_arguments};
 }
 pub mod trust {
     #[allow(unused_imports)]
@@ -4367,4 +4409,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d6964e8da22a20e4505426151b2a2d2b4a8a28d383240c2b76f52349644f9d47";
+pub const LOWERED_DIGEST: &str = "a8b543afa3afdf18db9b642edab6ee3032d704a34675f5bd8615ec06bf7a0d56";
