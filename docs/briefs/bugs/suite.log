@@ -1,0 +1,7 @@
+Gate: red short-checks
+nikaia run scripts/check-adr-refs.nika
+1 ADR name(s) not owned by exactly one record:
+  ADR-prover-method-facts-v1: 2 index rows
+  A name is taken when it is claimed in the index's reserved table,
+  and a record is written once. Two rows or a mismatched title means
+  two records are wearing one name - move the later one.
