@@ -235,7 +235,7 @@ pub(crate) fn pattern_part_types(parts: &[MatchPattern], types: &[Ty]) -> Vec<Ty
             after_rest = true;
             out.push(Ty::Unknown);
         } else {
-            out.push(nikaia_std::index::or(match types.get(nikaia_std::count::of(place)) {
+            out.push(nikaia_std::index::or(match types.get::<usize>(nikaia_std::count::of(place)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || Ty::Unknown));

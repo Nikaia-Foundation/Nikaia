@@ -1,0 +1,32 @@
+// Known defect: The lambda of `async fn() { … }` has no span of its own in the parser's table (#5038)
+// ADR-check-walk-v1 D2: the `start` and `end` of a step are the expression's
+// place in the file. A lambda after `async` and the block of
+// `async(on: s) { … }` stand where they are written, as `fn(x: i64) { … }`
+// after a `=` does.
+use std::env
+use std::fs
+use std::process
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let exe = env::current_exe()?.display() ?? ""
+	let nikaia = if exe.is_empty() { "target/fast/nikaia" } else { exe }
+	fs::write(
+		"c.nika",
+		scratch,
+		"use std::task\n\nfn main() throws {\n\tlet a = async fn() { 1 + 2 }\n\tlet c = fn(x: i64) { x + 1 }\n\tprintln(a + c(1))\n\tlet s = task::Steps()\n\tasync(on: s) fn { println(\"a\") }\n\tasync(on: s) { println(\"b\") }\n}\n",
+	)
+	let out = process::command(
+		nikaia,
+		["check", "--walk", "c.nika"],
+	).dir(scratch.path().to_text()).run()
+	println(f"exit {out.code}")
+	print(out.stderr)
+	for line in out.stdout.lines() {
+		if line.contains("\"kind\": \"Closure\"") {
+			let from = line.find("\"start\"") ?? continue
+			let to = line.find(", \"kind\"") ?? continue
+			println(line.between(from.start, to.start))
+		}
+	}
+}

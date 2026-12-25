@@ -1,0 +1,92 @@
+// Known defect: `extend` with a walk over another element of the same list of lists is refused (#4924)
+// A walk is read step by step by whoever it is handed to, so a method that
+// changes the list it walks, or an element of that list, is NK2305 for the
+// whole call (ADR-views-v5 D11). So is a change while a walk bound by a `let` is still
+// to be used (D9), and one inside a `for` over a walk (Part I 3.3); not rustc's NK1343.
+use std::collections
+
+struct Pair {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+impl Pair {
+	fn twice(ref mut self) {
+		self.a.extend(self.a.iter())
+	}
+}
+
+fn of_the_call(mut w: Vec[Vec[i64]], i: i64, v: Vec[i64]) {
+	w[i].extend(w[1].iter())
+	w[i].extend(w[1].iter().filter(fn(x) { x > 1 }).map(fn(x) { x + 1 }))
+	w[i].extend(w[1].iter().rev())
+	w[i].extend(v.iter().chain(w[1].iter()))
+	w[i].extend(w[1][0..].iter())
+	w[i].extend(if i == 0 { w[1].iter() } else { v.iter() })
+	w[i].extend((0..<2).map(fn(k) { w[1][0] + k }))
+	w.extend(w.iter().map(fn(x) { x.clone() }))
+}
+
+fn of_a_map(mut m: collections::BTreeMap[i64, i64], mut s: collections::HashSet[i64]) {
+	m.extend(m.iter().map(fn((k, x)) { (k + 9, x) }))
+	s.extend(s.iter().map(fn(x) { x + 1 }))
+}
+
+fn of_text(mut t: Vec[Vec[String]]) {
+	t[0].extend(t[1].iter())
+	t[0].extend(t[1][0].split(" "))
+}
+
+fn bound(mut w: Vec[Vec[i64]], mut v: Vec[i64], mut q: String) throws {
+	let it = w[1].iter()
+	w[0].extend(it)
+	let stepped = w[1].iter()
+	let more = stepped.map(fn(x) { x + 1 })
+	w[0].push(1)
+	println(f"{more.count()}")
+	let all = v.iter()
+	v[0] = 5
+	println(f"{all.count()}")
+	let letters = q.scalars
+	q.push_str("c")
+	println(f"{letters.count()}")
+}
+
+fn looped(mut w: Vec[Vec[i64]], mut v: Vec[i64], mut q: String) {
+	for x in w[1] {
+		w[0].push(x)
+	}
+	for (i, x) in v.iter().enumerate() {
+		v[0] += x + i
+	}
+	for x in v[0..] {
+		v.push(x)
+	}
+	for word in q.split(" ") {
+		q.push_str(word)
+	}
+	let it = v.iter()
+	for x in it {
+		v.push(x)
+	}
+}
+
+fn main() throws {
+	let mut w: Vec[Vec[i64]] = [[1], [7]]
+	let mut v: Vec[i64] = [3]
+	of_the_call(w, 0, v)
+	let mut m: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	m.insert(1, 2)
+	let mut s: collections::HashSet[i64] = collections::HashSet()
+	s.insert(1)
+	of_a_map(m, s)
+	let mut t: Vec[Vec[String]] = [["a"], ["b c"]]
+	of_text(t)
+	let mut q = String()
+	q.push_str("ab")
+	bound(w, v, q)
+	looped(w, v, q)
+	let mut p = Pair { a: [1], b: [2] }
+	p.twice()
+	println(f"{w[0].len()} {m.len()} {s.len()} {t[0].len()} {p.a.len()} {p.b.len()}")
+}

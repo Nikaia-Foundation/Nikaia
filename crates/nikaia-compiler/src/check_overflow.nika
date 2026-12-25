@@ -388,7 +388,7 @@ fn check_widened_slot[H: CheckHost](
 			state.flow.widened_inside.insert(span.start as i64)
 		}
 		if check_overflow_list_into_nullables(state, given, found, want)
-			|| a_collect_into_an_option(world, found, want, given) {
+			|| a_collect_into_an_option(state, world, found, want, given) {
 				return null
 			}
 	}

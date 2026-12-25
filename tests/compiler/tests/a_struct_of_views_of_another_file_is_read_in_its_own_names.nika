@@ -1,0 +1,72 @@
+// A field written in a list of structs that another file declares: the
+// struct's field types are read in the names of the file that declares it.
+// Read in the asking file's, a name was another one or none at all, and the
+// compiler stopped with "Key out of bounds". `pair.nika` has more names than
+// `main.nika`, so its last ones are beyond the other's table.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::create_dir("src", tmp)
+	let manifest = "[package]\nname = \"beside\"\nversion = \"0.1.0\"\n"
+	fs::write("nikaia.toml", tmp, manifest)
+	let pair = [
+		"pub fn alder(first_alder: i64) -> i64 { return first_alder + 1 }",
+		"pub fn birch(first_birch: i64) -> i64 { return first_birch + 1 }",
+		"pub fn cedar(first_cedar: i64) -> i64 { return first_cedar + 1 }",
+		"pub fn dogwood(first_dogwood: i64) -> i64 { return first_dogwood + 1 }",
+		"pub fn elm(first_elm: i64) -> i64 { return first_elm + 1 }",
+		"pub fn fir(first_fir: i64) -> i64 { return first_fir + 1 }",
+		"pub fn ginkgo(first_ginkgo: i64) -> i64 { return first_ginkgo + 1 }",
+		"pub fn hazel(first_hazel: i64) -> i64 { return first_hazel + 1 }",
+		"pub fn ironwood(first_ironwood: i64) -> i64 { return first_ironwood + 1 }",
+		"pub fn juniper(first_juniper: i64) -> i64 { return first_juniper + 1 }",
+		"pub fn katsura(first_katsura: i64) -> i64 { return first_katsura + 1 }",
+		"pub fn larch(first_larch: i64) -> i64 { return first_larch + 1 }",
+		"pub fn maple(first_maple: i64) -> i64 { return first_maple + 1 }",
+		"pub fn nutmeg(first_nutmeg: i64) -> i64 { return first_nutmeg + 1 }",
+		"pub fn oak(first_oak: i64) -> i64 { return first_oak + 1 }",
+		"pub fn pine(first_pine: i64) -> i64 { return first_pine + 1 }",
+		"pub fn quince(first_quince: i64) -> i64 { return first_quince + 1 }",
+		"pub fn rowan(first_rowan: i64) -> i64 { return first_rowan + 1 }",
+		"pub fn spruce(first_spruce: i64) -> i64 { return first_spruce + 1 }",
+		"pub fn teak(first_teak: i64) -> i64 { return first_teak + 1 }",
+		"enum Weight { Light, Heavy }",
+		"struct Pair { a: ref String, b: ref String, weight: Weight }",
+	].join("\n")
+	fs::write("src/pair.nika", tmp, f"{pair}\n")
+	let main = [
+		"fn main() throws {",
+		"    let mut recent: Vec[Pair] = []",
+		"    let count = 6",
+		"    let text = f\"one two three four five {count}\"",
+		"    for w in text.split(\" \") {",
+		"        if recent.len() < 2 {",
+		"            recent.push(Pair { a: w, b: w, weight: Weight::Light })",
+		"        } else {",
+		"            recent[1].a = w",
+		"        }",
+		"    }",
+		"    println(f\"{recent[0].a} {recent[1].a} {recent[1].b}\")",
+		"}",
+	].join("\n")
+	fs::write("src/main.nika", tmp, f"{main}\n")
+	let ran = process::command(toolchain(), ["run"]).dir(tmp.path().to_text()).run()
+	print(ran.stdout)
+	for line in ran.stderr.lines() {
+		if line.contains("panicked") || line.starts_with("error") {
+			println(line)
+		}
+	}
+	println(f"exit {ran.code}")
+}
