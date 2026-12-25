@@ -18,6 +18,7 @@ has no heading here; `CLAUDE.md` draws the line.
 - The walk of a `@stream` entry can be collected, mapped, filtered, summed, zipped and held; the `ParseError` of a step fails the call that ends the walk. (#5148)
 - `let _ = expr` ignores a value everywhere: a name or field on the right is read, not moved, and a value with a `Drop` or a `Cleanup` is the warning NK1144. A name that keeps such a value to its end is no longer reported as unused. (#5186)
 - A `catch` that guards a view and whose handler makes its own text hands back owned text. (#4746)
+- A text parameter that a `catch` hands on whole beside a view is kept, as an arm of an `if` keeps it; `return b.text() catch { other }` was a wrong NK2302.
 - Text a function hands back as a view on one path and as its own on another can be bound and kept, and a method can keep a view of text it made in a field of `self`. (#5128)
 - A parameter of `main` that nothing reads is a checker warning, so `--deny-warnings` refuses it, and its hint no longer renames the flag. (#4748)
 - A rustc warning about `std` or another crate is no longer shown at an unrelated line of the program. (#4747)
