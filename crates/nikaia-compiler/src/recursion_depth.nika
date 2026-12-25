@@ -50,8 +50,9 @@ pub fn recursion_reaches(
 	// Those of `"stack-again"`, as `seeds` are of `"stack"`.
 	let mut again: collections::BTreeSet[String] = collections::BTreeSet()
 	for file in 0..<programs.len() {
+		let names = words.get(file) ?? break
 		let mut asking = DepthAsking {
-			aliases: aliases_of(programs[file].items, words[file]),
+			aliases: aliases_of(programs[file].items, names),
 			holding: holding,
 			calls: collections::BTreeSet(),
 			deep: false,
@@ -63,18 +64,18 @@ pub fn recursion_reaches(
 					asking,
 					definition,
 					programs[file],
-					words[file],
+					names,
 					own,
 					library,
 					rules,
 				),
 				Item::Fn { name, body, .. } => {
-					let key = key_of_function(name, "", words[file])
+					let key = key_of_function(name, "", names)
 					depth_asked(
 						asking,
 						visited_in_block(body),
 						programs[file],
-						words[file],
+						names,
 						own,
 						library,
 					)
@@ -83,18 +84,18 @@ pub fn recursion_reaches(
 				Item::Impl { target, trait_name, methods: written, .. } => {
 					let mut foreign = false
 					if trait_name != null {
-						foreign = !own.traits.contains_key(words[file].resolve(trait_name ?? continue))
+						foreign = !own.traits.contains_key(names.resolve(trait_name ?? continue))
 					}
-					let owner = words[file].resolve(target.name).clone()
+					let owner = names.resolve(target.name).clone()
 					for method in written {
 						match method.node {
 							Item::Fn { name, body, .. } => {
-								let key = key_of_function(name, owner, words[file])
+								let key = key_of_function(name, owner, names)
 								depth_asked(
 									asking,
 									visited_in_block(body),
 									programs[file],
-									words[file],
+									names,
 									own,
 									library,
 								)
@@ -133,7 +134,7 @@ pub fn recursion_reaches(
 		for rule in rules {
 			let reaches = rule.recurses || rule.calls.iter().any(fn(callee) {
 				let at = graph.index.get(callee) ?? -1
-				at >= 0 && deep[at]
+				at >= 0 && (deep.get(at) ?? false)
 			})
 			if reaches && !entries.contains(rule.key) {
 				entries.insert(rule.key.clone())
@@ -148,7 +149,7 @@ pub fn recursion_reaches(
 		depth_named(own, key, RECURSION_STACK)
 	}
 	for k in 0..<graph.functions.len() {
-		if deep[k] {
+		if deep.get(k) ?? false {
 			depth_named(own, graph.functions[k].key, RECURSION_STACK)
 		}
 	}
@@ -166,7 +167,7 @@ pub fn recursion_reaches(
 		for rule in rules {
 			let reaches = rule.again || rule.calls.iter().any(fn(callee) {
 				let at = graph.index.get(callee) ?? -1
-				at >= 0 && deep[at]
+				at >= 0 && (deep.get(at) ?? false)
 			})
 			if reaches && !starts.contains(rule.key) {
 				starts.insert(rule.key.clone())
@@ -181,7 +182,7 @@ pub fn recursion_reaches(
 		depth_named(own, key, RECURSION_AGAIN)
 	}
 	for k in 0..<graph.functions.len() {
-		if deep[k] && !again.is_empty() {
+		if (deep.get(k) ?? false) && !again.is_empty() {
 			depth_named(own, graph.functions[k].key, RECURSION_AGAIN)
 		}
 	}
@@ -197,16 +198,18 @@ fn depth_adds(
 ) {
 	for k in 0..<graph.functions.len() {
 		let function = graph.functions[k]
-		if !facts[function.unit].tail_adds.contains_key(function.key) {
+		let unit = facts.get(function.unit) ?? continue
+		if !unit.tail_adds.contains_key(function.key) {
 			continue
 		}
+		let mine = rec_known(graph, k)
 		let mut around = 0
 		for group in graph.known {
-			if group == graph.known[k] {
+			if group == mine {
 				around += 1
 			}
 		}
-		if tail_adds_taken(function, facts[function.unit], own, library, around == 1) {
+		if tail_adds_taken(function, unit, own, library, around == 1) {
 			let mut contract = own.functions.get(function.key) ?? continue
 			contract.adds_up = true
 		}
@@ -281,12 +284,13 @@ fn depth_callers(
 	}
 	for from in 0..<graph.edges.len() {
 		for to in graph.edges[from] {
+			continue if to < 0 || to >= callers.len()
 			callers[to].push(from)
 		}
 	}
 	let mut found: Vec[bool] = [false; graph.edges.len()]
 	let mut todo: Vec[i64] = []
-	for k in 0..<graph.functions.len() {
+	for k in 0..<graph.functions.len().min(found.len()) {
 		if seeds.contains(graph.functions[k].key) {
 			found[k] = true
 			todo.push(k)
@@ -294,16 +298,18 @@ fn depth_callers(
 	}
 	while !todo.is_empty() {
 		let at = todo.pop() ?? break
+		continue if at < 0 || at >= callers.len()
 		for from in callers[at] {
-			if !found[from] {
+			if from >= 0 && from < found.len() && !found[from] {
 				found[from] = true
 				todo.push(from)
 			}
 		}
 	}
 	let main = graph.index.get("main") ?? return found
+	return found if main < 0 || main >= found.len()
 	for k in 0..<graph.functions.len() {
-		if found[k] && main < found.len() && answers.contains(graph.functions[k].key) {
+		if (found.get(k) ?? false) && answers.contains(graph.functions[k].key) {
 			found[main] = true
 		}
 	}
@@ -325,11 +331,12 @@ fn depth_reached(
 	let mut edges = graph.edges.clone()
 	for k in 0..<count {
 		let function = graph.functions[k]
-		let loops = depth_loops(function, facts[function.unit], own)
+		let loops = depth_loops(function, facts.get(function.unit) ?? continue, own)
 		// What a call that is no function value may reach outside (a `dsl`
 		// block, a library's trait) does not come back into this program but
 		// through a function value.
 		let closed = !program || !function.opaque.iter().any(fn(call) { call.value })
+		continue if k >= edges.len()
 		edges[k].retain(fn(to) { !(to == k && loops) && !(to == unknown && closed) })
 	}
 	if !program {
@@ -345,22 +352,24 @@ fn depth_reached(
 	}
 	for from in 0..<edges.len() {
 		for to in edges[from] {
+			continue if to < 0 || to >= callers.len()
 			callers[to].push(from)
 		}
 	}
 	let mut deep: Vec[bool] = [false; edges.len()]
 	let mut todo: Vec[i64] = []
-	for k in 0..<edges.len() {
+	for k in 0..<edges.len().min(deep.len()) {
 		let seeded = k < count && seeds.contains(graph.functions[k].key)
-		if seeded || (group[k] >= 0 && cycle[group[k]]) {
+		if seeded || (cycle.get(group.get(k) ?? -1) ?? false) {
 			deep[k] = true
 			todo.push(k)
 		}
 	}
 	while !todo.is_empty() {
 		let at = todo.pop() ?? break
+		continue if at < 0 || at >= callers.len()
 		for from in callers[at] {
-			if !deep[from] {
+			if from >= 0 && from < deep.len() && !deep[from] {
 				deep[from] = true
 				todo.push(from)
 			}
@@ -369,8 +378,9 @@ fn depth_reached(
 	if program {
 		// A library calls it: no call in the program does.
 		let main = graph.index.get("main") ?? return deep
+		return deep if main < 0 || main >= deep.len()
 		for k in 0..<count {
-			if deep[k] && answers.contains(graph.functions[k].key) {
+			if (deep.get(k) ?? false) && answers.contains(graph.functions[k].key) {
 				deep[main] = true
 			}
 		}
@@ -440,7 +450,7 @@ fn depth_call_fits(
 		}
 		// Made in the turn before, it can only be handed on by value.
 		if answers[k] == TAIL_MADE
-			&& !rec_plain_type(function.types[k])
+			&& !rec_plain_type(function.types.get(k) ?? return false)
 			&& !contract.keeps.contains(function.params[k])
 			&& !contract.by_value.contains(function.params[k]) {
 			return false
@@ -584,14 +594,14 @@ fn depth_grammar(
 		let mut todo: Vec[i64] = [k]
 		while !todo.is_empty() {
 			let at = todo.pop() ?? break
-			if seen[at] {
-				continue
-			}
+			continue if at < 0 || at >= seen.len() || seen[at]
 			seen[at] = true
-			entry.recurses = entry.recurses || deep[at] || cycle[group[at]]
-			entry.again = entry.again || again[at]
-			entry.calls.extend(calls[at].clone())
-			todo.extend(edges[at].clone())
+			entry.recurses = entry.recurses
+				|| (deep.get(at) ?? false)
+				|| (cycle.get(group.get(at) ?? -1) ?? false)
+			entry.again = entry.again || (again.get(at) ?? false)
+			entry.calls.extend(calls.get(at)?.clone() ?? collections::BTreeSet())
+			todo.extend(edges.get(at)?.clone() ?? [])
 		}
 		entries.push(entry)
 	}

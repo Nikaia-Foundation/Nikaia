@@ -1,0 +1,82 @@
+// ADR-prover-found-facts-v1 D11: `self.ahead(at)` in an `impl` of a type that
+// defines `ahead` itself is that method, never the one so named in another
+// file. `Reader::ahead` stands in `src/reader.nika` and every call of it there
+// holds `at < self.letters.len()`; `src/plan.nika` has its own `Plan::ahead` and
+// calls it on `self`, so the index stays proved. A call on another value than
+// `self` (`plan.ahead(turns)`) may be of any type, and the index stays checked.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+comptime READER = "pub struct Reader {
+	pub letters: Vec[i64],
+}
+
+impl Reader {
+	fn ahead(ref self, at: i64) -> i64 {
+		return self.letters[at]
+	}
+
+	pub fn first(ref self) -> i64 {
+		if self.letters.len() >= 1 {
+			return self.ahead(0)
+		}
+		return 0
+	}
+}
+"
+
+comptime PLAN = "pub struct Plan {
+	pub turns: i64,
+}
+
+impl Plan {
+	fn ahead(ref self, by: i64) -> i64 {
+		return self.turns + by
+	}
+
+	pub fn next(ref self, by: i64) -> i64 {
+		return self.ahead(by)
+	}
+}
+"
+
+comptime OTHER = "pub fn other(plan: ref Plan, turns: i64) -> i64 {
+	return plan.ahead(turns)
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"own\"\nversion = \"0.1.0\"\n")
+	fs::write("src/reader.nika", tmp, READER)
+	fs::write("src/plan.nika", tmp, PLAN)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn main() throws {\n\tprintln(f\"{Reader { letters: [4, 5] }.first()} {Plan { turns: 3 }.next(2)}\")\n}\n",
+	)
+	for other in [false, true] {
+		if other {
+			println("with a call on another value than self")
+			fs::write("src/other.nika", tmp, OTHER)
+		}
+		let out = process::command(
+			toolchain(),
+			["check", "--bounds", "src/main.nika"],
+		).dir(dir).run()
+		for line in f"{out.stdout}{out.stderr}".lines() {
+			if line.contains("[at]") || line.contains("derived") || line.contains("error") {
+				println(line.trim())
+			}
+		}
+	}
+}

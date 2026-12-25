@@ -862,7 +862,7 @@ pub(crate) fn views_a_local_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, h
     if names.len() != 1 { return false; }
     let bound = asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
     let mut lent: i64 = 0;
-    for j in unsafe { nikaia_std::proven::add::<i64>(at, 1) }..block.stmts.len() as i64 { for each in visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.node) { lent += read_by_a_method_call(unit, asked, here, each, bound); } }
+    for j in unsafe { nikaia_std::proven::add::<i64>(at, 1) }..block.stmts.len() as i64 { for each in visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.node) { lent = lent.saturating_add(read_by_a_method_call(unit, asked, here, each, bound)); } }
     let handed = struct_handed_back(asked.names, block, at, bound, &literal, &unit.readonly, &unit.package.read_by_free, lent);
     if handed == 0 { return true; }
     let result = match here.ours.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -1012,7 +1012,10 @@ pub(crate) fn only_lent(asked: &Asked<'_, '_, '_>, callee: &str, at: i64, follow
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return false };
     let position = if signature.takes_a_receiver() { unsafe { nikaia_std::proven::add::<i64>(at, 1) } } else { at };
-    if !followed && contract.mutates && signature.takes_a_receiver() && rsrc_ty_holds_view(asked, &(&signature.params[0]).1.unseen()) { return false; }
+    if !followed && contract.mutates && signature.takes_a_receiver() {
+        let receiver = &match signature.params.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if rsrc_ty_holds_view(asked, &receiver.1.unseen()) { return false; }
+    }
     position < signature.params.len() as i64 && !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (position) as usize) }.0) && hands_no_view_on(asked, callee, &unsafe { nikaia_std::proven::read(&signature.params, (position) as usize) }.0)
 }
 

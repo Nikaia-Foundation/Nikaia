@@ -224,11 +224,12 @@ impl CheckState {
 			}
 		}
 		let mut ahead = !effects.hides && judge.judged.len() == 0 && judge.values.len() > 0
+		let handed = judge.values.get(0)?.clone() ?? ""
 		for value in judge.values {
-			ahead = ahead && value != "" && value == judge.values[0]
+			ahead = ahead && value != "" && value == handed
 		}
 		for add in judge.adds {
-			ahead = ahead && add.added == judge.values[0]
+			ahead = ahead && add.added == handed
 		}
 		return TailAdds {
 			ahead: ahead,
@@ -386,7 +387,7 @@ impl CheckState {
 			},
 			Expr::Path(segments, _) => {
 				// A type parameter's own (`T::fields`) is written once per type.
-				let first = world.words.resolve(segments[0])
+				let first = world.words.resolve(segments.get(0) ?? return false)
 				return !self.type_parameters.contains_key(first)
 			},
 			Expr::Variable(name, _) => return true,
@@ -477,7 +478,8 @@ fn tail_adds_taken(
 	for k in 0..<function.params.len() {
 		let name = function.params[k]
 		let given = contract.keeps.contains(name) || contract.by_value.contains(name)
-		if given && !rec_plain_type(function.types[k]) {
+		let ty = function.types.get(k) ?? return false
+		if given && !rec_plain_type(ty) {
 			return false
 		}
 	}

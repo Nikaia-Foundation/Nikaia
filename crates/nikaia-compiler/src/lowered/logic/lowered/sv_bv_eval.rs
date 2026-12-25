@@ -188,7 +188,7 @@ impl SvBvEval {
         sv_bv_eval_apply(&op, &args)
     }
     pub(crate) fn indexed_application(&mut self, items: &[LgSexp]) -> Option<SvWv> {
-        let head = match (*(&items[0])).clone() {
+        let head = match (*unsafe { nikaia_std::proven::read(&items, (0) as usize) }).clone() {
             LgSexp::List(inside) => inside,
             LgSexp::Atom(_) => { return None; },
         };

@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "57.1"
+pub comptime WALK_VERSION: ref String = "57.2"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -1640,7 +1640,7 @@ fn bp_measures(
 				if function.is_empty() && !(context.measures.loops && bp_has_while(body)) {
 					continue
 				}
-				inner.owner = owners[k].clone()
+				inner.owner = owners.get(k)?.clone() ?? ""
 				inner.measuring = function
 				let walked = bounds_aggressive(
 					walked_params(args, config),

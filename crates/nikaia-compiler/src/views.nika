@@ -1490,7 +1490,7 @@ fn views_a_local_struct(
 	let mut lent = 0
 	for j in (at + 1)..<block.stmts.len() {
 		for each in visited_in_stmt(block.stmts[j].node) {
-			lent += read_by_a_method_call(unit, asked, here, each, bound)
+			lent = lent.saturating_add(read_by_a_method_call(unit, asked, here, each, bound))
 		}
 	}
 	let handed = struct_handed_back(
@@ -1743,9 +1743,11 @@ fn only_lent(asked: ref Asked, callee: String, at: i64, followed: bool) -> bool 
 	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return false
 	let signature = contract.signature?.clone() ?? return false
 	let position = if signature.takes_a_receiver() { at + 1 } else { at }
-	if !followed && contract.mutates && signature.takes_a_receiver()
-		&& rsrc_ty_holds_view(asked, signature.params[0].1.unseen()) {
-		return false
+	if !followed && contract.mutates && signature.takes_a_receiver() {
+		let receiver = signature.params.get(0) ?? return false
+		if rsrc_ty_holds_view(asked, receiver.1.unseen()) {
+			return false
+		}
 	}
 	return position < signature.params.len()
 		&& !contract.keeps.contains(signature.params[position].0)

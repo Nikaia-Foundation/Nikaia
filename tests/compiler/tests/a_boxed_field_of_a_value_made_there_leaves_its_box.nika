@@ -10,7 +10,7 @@ struct Cell {
 
 fn made(levels: i64) -> Cell {
 	let mut top = Cell { value: 1, next: null }
-	for k in 2..levels {
+	for k in 2..levels { // the end included
 		top = Cell { value: k, next: top }
 	}
 	return top

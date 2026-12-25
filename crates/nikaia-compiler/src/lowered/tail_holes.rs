@@ -80,7 +80,7 @@ pub(crate) fn tail_hole_place(own: &TailFunction<'_>, expr: &Expr) -> i64 {
             },
             None => { },
         }
-        at += 1;
+        at = at.saturating_add(1);
     }
     found
 }
@@ -177,8 +177,8 @@ impl CheckState {
                 let written = words.resolve(name);
                 let last = nikaia_std::index::or(written.rsplit("::").next(), || "");
                 if contract.variants.is_empty() { holds = contract.fields.copy_owned(); } else { for variant in contract.variants.iter() { if variant.name == last { holds = variant.holds.copy_owned(); } } }
-                if place >= fields.len() as i64 { return None; }
-                field = nikaia_std::block::Text::from(words.resolve((&fields[nikaia_std::index::at(place)]).name).to_string());
+                if place < 0 || place >= fields.len() as i64 { return None; }
+                field = nikaia_std::block::Text::from(words.resolve(unsafe { nikaia_std::proven::read(&fields, (place) as usize) }.name).to_string());
             },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -204,14 +204,14 @@ impl CheckState {
         for one in holds.iter() {
             let wanted = if positional { at == place } else { one.name == field };
             if wanted { into = Some(one.ty.clone()); }
-            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            at = at.saturating_add(1);
         }
         let hole = match tail_hole_type(&match into { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if hole.0 != owner || handed.1 && !hole.1 { return None; }
         at = 0;
         for part in tail_hole_parts(cell) {
             let here: i64 = at;
-            at += 1;
+            at = at.saturating_add(1);
             let value = match part {
                 Some(one) => one,
                 None => {
@@ -235,7 +235,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn tail_hole_shorthand_after(&self, judge: &TailJudge<'_, '_, '_, '_>, cell: &Expr, at: i64, call: &Expr, names: &[TailName<'_>]) -> bool {
         let name = match cell {
-            Expr::StructLit { fields, .. } => judge.world.words.resolve((&fields[(at) as usize]).name),
+            Expr::StructLit { fields, .. } => {
+                let field = match fields.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                judge.world.words.resolve(field.name)
+            },
             _ => return false,
         };
         self.tail_hole_unchanged(judge, name, call, names, names.len() as i64)
@@ -248,10 +251,11 @@ impl CheckState {
         for local in scope.iter() { if local.name == name { a_copy = below == names.len() as i64 && copies_plainly(&local.ty) && !local.ty.is_a_view(); } }
         let bound = self.tail_bound(names, name, below);
         if bound < 0 { return false; }
-        let param = (&names[nikaia_std::index::at(bound)]).param;
+        let place = match names.get(nikaia_std::count::of(bound)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let param = place.param;
         if param >= 0 { return param >= judge.mutable.len() as i64 || !*unsafe { nikaia_std::proven::read(&judge.mutable, (param) as usize) }; }
         if a_copy { return true; }
-        let from = match unsafe { nikaia_std::proven::read(&names, (bound) as usize) }.from.clone() { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let from = match place.from { Some(__nikaia_value) => __nikaia_value, None => return true };
         for node in check_visit_preorder(from) {
             let read = match node {
                 Expr::Variable(read, _) => { let read = *read; read },

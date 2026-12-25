@@ -42,6 +42,11 @@ comptime COMPARE_CONTAINERS: Array[ref String, 15] = [
 	"Seen",
 ]
 
+/// Whether a name is a primitive or a container the language itself compares.
+pub fn compares_by_itself(name: String) -> bool {
+	return COMPARE_PLAIN.contains(name) || COMPARE_CONTAINERS.contains(name)
+}
+
 /// The maps and sets not kept in order, which have no order.
 // What `.clone()` does not reach: a task's handle and a lock (#1245), and
 // the handles of a socket, a file, a child process, a channel's end and a

@@ -109,7 +109,7 @@ fn measures_handed(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
-	let at = k - shift
+	let at = k.saturating_sub(shift)
 	if at < 0 || at >= args.len() {
 		return null
 	}
@@ -128,7 +128,7 @@ fn measures_handed_length(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
-	let at = k - shift
+	let at = k.saturating_sub(shift)
 	if at < 0 || at >= args.len() {
 		return null
 	}
@@ -208,7 +208,7 @@ fn measures_call(
 	let callee = context.measures.calls.get(node) ?? return
 	let mine = context.measures.forms.get(context.measuring) ?? return
 	let theirs = context.measures.forms.get(callee) ?? return
-	if args.len() + shift != (context.measures.counts.get(callee) ?? -1) {
+	if args.len().saturating_add(shift) != (context.measures.counts.get(callee) ?? -1) {
 		return
 	}
 	for j in 0..<theirs.len() {
@@ -467,8 +467,10 @@ fn measures_of_loop(
 	measures_of_body(walk, body, facts, context, program, words, found)
 	measures_of_reads(walk, body, changed, facts, words, found)
 	for i in 0..<tests {
-		for j in i + 1..<tests {
-			let both = walk.arena.add(found[i].0, found[j].0)
+		for j in i.saturating_add(1)..<tests {
+			let one = found.get(i) ?? continue
+			let other = found.get(j) ?? continue
+			let both = walk.arena.add(one.0, other.0)
 			found.push((both, "the condition"))
 		}
 	}
@@ -581,12 +583,16 @@ fn measures_loop(
 			// **Two terms compared from the left** (D2's tuple): the first
 			// smaller, or no larger with the second smaller.
 			let pairs = measures_pairs(candidates.len())
-			for (a, b) in pairs {
+			for pair in pairs {
+				let a = pair.0
+				let b = pair.1
+				let one = candidates.get(a) ?? continue
+				let other = candidates.get(b) ?? continue
 				let first = walk.arena.var(f"measure{a}~{start}")
 				let second = walk.arena.var(f"measure{b}~{start}")
-				let less = walk.arena.lt(candidates[a].0, first)
-				let kept_so = walk.arena.le(candidates[a].0, first)
-				let next = walk.arena.lt(candidates[b].0, second)
+				let less = walk.arena.lt(one.0, first)
+				let kept_so = walk.arena.le(one.0, first)
+				let next = walk.arena.lt(other.0, second)
 				let both = walk.arena.and([kept_so, next])
 				let either = walk.arena.or([less, both])
 				guesses.push(either)
@@ -636,16 +642,18 @@ fn measures_loop(
 				}
 			}
 			for k in 0..<pairs.len() {
-				let (a, b) = pairs[k]
+				let pair = pairs[k]
+				let one = candidates.get(pair.0) ?? continue
+				let other = candidates.get(pair.1) ?? continue
 				let floors = held.len() + 1
 				if !turned.failed.contains(held.len() + 2 * candidates.len() + k)
-					&& !turned.failed.contains(floors + 2 * a)
-					&& !turned.failed.contains(floors + 2 * b) {
-					let first = measures_shown(walk.arena.text(candidates[a].0))
-					let second = measures_shown(walk.arena.text(candidates[b].0))
+					&& !turned.failed.contains(floors.saturating_add(pair.0.saturating_mul(2)))
+					&& !turned.failed.contains(floors.saturating_add(pair.1.saturating_mul(2))) {
+					let first = measures_shown(walk.arena.text(one.0))
+					let second = measures_shown(walk.arena.text(other.0))
 					walk.proven.ended.insert(
 						start,
-						f"({first}, {second})|{candidates[a].1} and {candidates[b].1}",
+						f"({first}, {second})|{one.1} and {other.1}",
 					)
 					return
 				}

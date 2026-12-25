@@ -281,6 +281,26 @@ fn check_core_call_on_fallback(
 	return null
 }
 
+/// **Whether a type holds nothing the program declares**, so comparing two of
+/// its values runs none of the program's code. `false` where that is not known.
+fn check_core_call_on_outside(state: ref CheckState, world: ref CheckWorld, on: ref Ty) -> bool sync {
+	match on {
+		Ty::Named { name, args, .. } => {
+			if world.own.types.contains_key(name) || state.type_parameters.contains_key(name) {
+				return false
+			}
+			if !compares_by_itself(name) && !world.library.types.contains_key(name) {
+				return false
+			}
+			return args.iter().all(fn(arg) { check_core_call_on_outside(state, world, arg) })
+		}
+		Ty::Tuple(parts) => {
+			return parts.iter().all(fn(part) { check_core_call_on_outside(state, world, part) })
+		}
+		else => return false,
+	}
+}
+
 /// **`compare` and `eq` are the language's** (ADR-traits-order-v1 D2): by a bound, or by
 /// what the language orders or equates.
 fn check_core_call_on_comparable(
@@ -533,6 +553,9 @@ fn check_core_call_on_undescribed[H: CheckHost](
 			let given = check_core_expr(state, world, host, args[0], span)
 			let code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
 			state.facts.standard_compares.insert(id_of(receiver) as i64, code)
+			if check_core_call_on_outside(state, world, on) {
+				state.facts.compares_outside.insert(id_of(receiver) as i64)
+			}
 			if wants_order {
 				check_core_call_on_reached(state, "Ord::compare")
 			} else {

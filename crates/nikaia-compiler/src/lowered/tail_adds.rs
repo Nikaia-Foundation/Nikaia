@@ -116,8 +116,12 @@ impl CheckState {
             if !nodes.contains(&node) { return None; }
         }
         let mut ahead = !effects.hides && judge.judged.is_empty() && !judge.values.is_empty();
-        for value in judge.values.iter() { ahead = ahead && value != "" && *value == *(&judge.values[0]); }
-        for add in judge.adds.iter() { ahead = ahead && add.added == *(&judge.values[0]); }
+        let handed = nikaia_std::index::or(match judge.values.get(0) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        for value in judge.values.iter() { ahead = ahead && value != "" && *value == handed; }
+        for add in judge.adds.iter() { ahead = ahead && add.added == handed; }
         Some(TailAdds { ahead, adds, times, calls: effects.calls, plain: effects.plain })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -244,7 +248,7 @@ impl CheckState {
                 return true;
             },
             Expr::Path(segments, _) => {
-                let first = world.words.resolve(*(&segments[0]));
+                let first = world.words.resolve(match segments.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return false });
                 return !self.type_parameters.contains_key(nikaia_std::index::as_text(&first));
             },
             Expr::Variable(name, _) => return true,
@@ -312,7 +316,8 @@ pub(crate) fn tail_adds_taken(function: &RecFunction, facts: &CheckFacts, own: &
     for k in 0..function.params.len() as i64 {
         let name = unsafe { nikaia_std::proven::read(&function.params, (k) as usize) };
         let given = nikaia_std::list::contains(&contract.keeps, &name) || nikaia_std::list::contains(&contract.by_value, &name);
-        if given && !rec_plain_type((&function.types[(k) as usize])) { return false; }
+        let ty = match function.types.get(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if given && !rec_plain_type(&ty) { return false; }
     }
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.narrows_by_kind.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 == function.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) || facts.walks_fields.contains_key(nikaia_std::index::as_text(&function.key)) { return false; }
     for add in found.adds.iter() { if !depth_call_fits(function, contract, facts, &add.call) { return false; } }

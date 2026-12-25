@@ -436,24 +436,26 @@ pub(crate) fn bounds_constructors(program: &Program, words: &winnow_grammar::Int
 
 pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext) -> BoundsBeside {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for item in program.items.iter() { derived_item_names(&item.node, words, &mut names); }
-    for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut names); }
+    for item in program.items.iter() { derived_names_beside(&item.node, &derived_answered(&item.node, words), words, &mut names); }
+    for item in program.set_aside.iter() { derived_names_beside(&item.node, &derived_answered(&item.node, words), words, &mut names); }
     let mut calls = derived_scan();
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { args, config, body, .. } => { derived_body(args, config, body, words, &mut calls); },
             Item::Impl { methods, .. } => {
+                calls.answered = derived_answered(&item.node, words);
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { args, config, body, .. } => { derived_body(args, config, body, words, &mut calls); },
                         _ => { },
                     }
                 }
+                calls.answered = collections::BTreeSet::new();
             },
             _ => { derived_item_names(&item.node, words, &mut calls.values); },
         }
     }
-    for item in program.set_aside.iter() { derived_item_names(&item.node, words, &mut calls.values); }
+    for item in program.set_aside.iter() { derived_names_beside(&item.node, &derived_answered(&item.node, words), words, &mut calls.values); }
     let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, _) in calls.calls.iter() { if !calls.values.contains(nikaia_std::index::as_text(&name)) { called.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let mut scan = fields_recording(program, words);

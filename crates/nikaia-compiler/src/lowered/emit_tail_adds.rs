@@ -114,7 +114,8 @@ impl EmitState {
             planned.adds.first = turn == 0;
             walk.tail = planned.clone();
             let mut inner = EmitOut::empty();
-            self.emit_function_body(world, walk, &mut inner, host, body, depth + turn + if turn == 1 && plain { 1 } else { 0 }, throws_, true, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            let deeper: i64 = if turn == 1 && plain { 1 } else { 0 };
+            self.emit_function_body(world, walk, &mut inner, host, body, depth.saturating_add(turn).saturating_add(deeper), throws_, true, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
             let all = (walk.tail.adds.taken.len() as i64) == found.adds.len() as i64;
             let broken = walk.tail.adds.broken;
             value = EmitOut::empty();
@@ -135,7 +136,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_tail_added_up(&self, planned: &EmitTailLoop, first: Option<&EmitOut>, turn: &EmitOut, names: &[String], plain: bool, depth: i64) -> EmitOut {
         let adds = &planned.adds;
-        let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
+        let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth.saturating_add(1))));
         #[allow(unused_mut)] let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut lets = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
         let mut puts = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;
@@ -149,10 +150,12 @@ impl EmitState {
         for place in 0..names.len() as i64 { if adds.again == "" && !planned.changed.contains(&place) && emit_tail_words(&used, unsafe { nikaia_std::proven::read(&names, (place) as usize) }).is_empty() { { lets.write_fmt_in(format_args!("{}let _ = &{};\n", pad, *unsafe { nikaia_std::proven::read(&names, (place) as usize) }), nikaia_std::block::place::Block); }; } }
         types.reserve_in(planned.changed.iter().size_hint().0, nikaia_std::block::place::Block); for place in planned.changed.iter() {
             let place = *place;
-            let name = emit_tail_name((&planned.params[nikaia_std::index::at(place)]));
+            let param = match planned.params.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let named = match names.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let name = emit_tail_name(&param);
             let part = if planned.changed.len() == 1 { String::from("") } else { format!(".{}", types.len() as i64) };
-            types.push_in(emit_tail_type(unsafe { nikaia_std::proven::read(&planned.params, (place) as usize) }), nikaia_std::block::place::Block);
-            let begins = if adds.ahead { nikaia_std::block::Text::from((*(&names[nikaia_std::index::at(place)])).to_string()) } else { format!("__nikaia_put{}", part) };
+            types.push_in(emit_tail_type(&param), nikaia_std::block::place::Block);
+            let begins = if adds.ahead { nikaia_std::block::Text::from(named.to_string()) } else { format!("__nikaia_put{}", part) };
             { lets.write_fmt_in(format_args!("{}let mut {} = {};\n", pad, name, begins), nikaia_std::block::place::Block); };
             { puts.write_fmt_in(format_args!("{}        {} = __nikaia_next{};\n", pad, name, part), nikaia_std::block::place::Block); };
             if plain {
@@ -293,7 +296,7 @@ impl EmitState {
         let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         types.reserve_in(planned.changed.iter().size_hint().0, nikaia_std::block::place::Block); for place in planned.changed.iter() {
             let place = *place;
-            types.push_in(emit_tail_type((&planned.params[nikaia_std::index::at(place)])), nikaia_std::block::place::Block);
+            types.push_in(emit_tail_type(match planned.params.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block);
         }
         let ty = if types.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&types, (0) as usize) }).to_string()) } else { format!("({})", nikaia_std::block::Text::from(types.join(", "))) };
         out.push(&format!("let __nikaia_put: {} = ", ty));

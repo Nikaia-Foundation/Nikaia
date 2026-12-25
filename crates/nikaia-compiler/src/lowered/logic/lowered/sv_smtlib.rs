@@ -747,7 +747,7 @@ impl SvSmtReader {
     }
     #[inline(never)]
     pub(crate) fn indexed_application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> SvGot {
-        let head = match (*(&items[0])).clone() {
+        let head = match (*unsafe { nikaia_std::proven::read(&items, (0) as usize) }).clone() {
             LgSexp::List(inside) => inside,
             LgSexp::Atom(_) => { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); },
         };

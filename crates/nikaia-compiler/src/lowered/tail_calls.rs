@@ -281,7 +281,7 @@ pub(crate) fn tail_walked(state: &mut CheckState, expr: &Expr, ty: &Ty) {
     state.flow.tails.types.insert(at, ty.clone());
     if !state.flow.tails.calls.contains(&at) { return; }
     let mut seen: Vec<CheckLocal> = vec![];
-    let mut frame = state.flow.tails.depth - 1;
+    let mut frame = state.flow.tails.depth.saturating_sub(1);
     while frame >= 0 && frame < state.scope.len() as i64 {
         seen.reserve((*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).iter().size_hint().0); for local in (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).iter() { seen.push(local.clone()); }
         frame = unsafe { nikaia_std::proven::add::<i64>(frame, 1) };
@@ -357,7 +357,8 @@ impl CheckState {
         let mut at = below;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if (&names[nikaia_std::index::at(at)]).name == name { return at; }
+            let one = match names.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if one.name == name { return at; }
         }
         -1
     }
@@ -378,7 +379,7 @@ impl CheckState {
                 let name = *name;
                 let at = self.tail_bound(names, words.resolve(name), below);
                 if at < 0 { return false; }
-                let bound = (&names[nikaia_std::index::at(at)]);
+                let bound = match names.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 if bound.param >= 0 { return bound.param < lent.len() as i64 && *unsafe { nikaia_std::proven::read(&lent, (bound.param) as usize) }; }
                 let from = match bound.from { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -535,7 +536,7 @@ impl CheckState {
         let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return (vec![], None, None) };
         let mut lent: Vec<bool> = vec![];
         lent.reserve(params.iter().size_hint().0); for param in params.iter() { lent.push(!nikaia_std::list::contains(&contract.keeps, &param) && !nikaia_std::list::contains(&contract.by_value, &param)); }
-        if self.facts.by_value_self.contains(nikaia_std::index::as_text(&key)) { { let __nikaia_stored = false; (lent)[0usize] = __nikaia_stored; } }
+        if self.facts.by_value_self.contains(nikaia_std::index::as_text(&key)) && !lent.is_empty() { { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut lent, (0) as usize, __nikaia_stored) }; } }
         for arg in args.iter() { if arg.is_comptime || arg.maybe_comptime { return (vec![], None, None); } }
         let mut mutable: Vec<bool> = vec![];
         match receiver {
@@ -592,15 +593,18 @@ impl CheckState {
         match on {
             Some(subject) => {
                 receives = self.tail_answer(world, words, subject, names, 0, lent);
-                if receives == TAIL_SAME && !*(&lent[0]) { moved.insert(0); }
+                let stays = match lent.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if receives == TAIL_SAME && !stays { moved.insert(0); }
                 if receives != TAIL_SAME && !self.type_parameters.is_empty() { fits = false; }
             },
             None => { },
         }
         for i in 0..handed.len() as i64 {
-            let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, i + recv, lent);
+            let at = i.saturating_add(recv);
+            let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, at, lent);
             answers.push(one);
-            if !*(&lent[nikaia_std::index::at(i + recv)]) {
+            let stays = match lent.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !stays {
                 match *unsafe { nikaia_std::proven::read(&handed, (i) as usize) } {
                     Expr::Variable(given, _) => {
                         let given = *given;
@@ -611,7 +615,7 @@ impl CheckState {
             }
             if one != TAIL_SAME && !self.type_parameters.is_empty() {
                 let found = self.flow.tails.types.get(&node_key(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }));
-                let wanted = self.tail_param_type(&scope, (&params[nikaia_std::index::at(i + recv)]));
+                let wanted = self.tail_param_type(&scope, match params.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None });
                 match found {
                     Some(ty) => {
                         let numbers = copies_plainly(ty) && !ty.is_a_view();
@@ -626,7 +630,7 @@ impl CheckState {
             let mut one = TAIL_OUTSIDE;
             for passed in options.iter() {
                 if words.resolve(passed.name) == named {
-                    one = self.tail_answer(world, words, &passed.value, names, recv + answers.len() as i64, lent);
+                    one = self.tail_answer(world, words, &passed.value, names, recv.saturating_add(answers.len() as i64), lent);
                     if !self.type_parameters.is_empty() && one != TAIL_SAME { fits = false; }
                 }
             }
@@ -643,10 +647,11 @@ impl CheckState {
                 break;
             }
             if moved.contains(&bound) { continue; }
-            let param = (&names[nikaia_std::index::at(bound)]).param;
-            if param >= 0 && *(&lent[nikaia_std::index::at(param)]) { continue; }
-            if unsafe { nikaia_std::proven::read(&names, (bound) as usize) }.from.is_some() && self.tail_by_reference(world, &local.ty) {
-                let from = match unsafe { nikaia_std::proven::read(&names, (bound) as usize) }.from.clone() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let one = match names.get(nikaia_std::count::of(bound)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let param = one.param;
+            if param >= 0 && nikaia_std::index::or(lent.get(nikaia_std::count::of(param)).copied(), || false) { continue; }
+            if one.from.is_some() && self.tail_by_reference(world, &local.ty) {
+                let from = match one.from { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if self.tail_walked_from(world, words, from, &local.ty, names, bound, lent) { continue; }
             }
             if !local.lent && !tail_harmless_type(world, &local.ty) {
@@ -660,8 +665,10 @@ impl CheckState {
             if !self.tail_ends_unseen(world, around) { unseen = false; }
         }
         for i in 0..handed.len() as i64 {
-            if !unseen || *unsafe { nikaia_std::proven::read(&answers, (i) as usize) } == TAIL_SAME { continue; }
-            if *(&lent[nikaia_std::index::at(i + recv)]) { unseen = self.tail_ends_unseen(world, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }); } else { for part in check_visit_children(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }) { unseen = unseen && self.tail_ends_unseen(world, part); } }
+            let answer = match answers.get(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !unseen || answer == TAIL_SAME { continue; }
+            let stays = match lent.get(nikaia_std::count::of(i.saturating_add(recv))).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if stays { unseen = self.tail_ends_unseen(world, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }); } else { for part in check_visit_children(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }) { unseen = unseen && self.tail_ends_unseen(world, part); } }
         }
         match on {
             Some(subject) => { if receives != TAIL_SAME { unseen = unseen && self.tail_ends_unseen(world, subject); } },

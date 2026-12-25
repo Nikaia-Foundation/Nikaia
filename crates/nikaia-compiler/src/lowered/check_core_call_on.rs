@@ -201,6 +201,20 @@ pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_outside(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
+    match on {
+        Ty::Named { name, args, .. } => {
+            if world.own.types.contains_key(nikaia_std::index::as_text(&name)) || state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { return false; }
+            if !compares_by_itself(name) && !world.library.types.contains_key(nikaia_std::index::as_text(&name)) { return false; }
+            return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { check_core_call_on_outside(state, world, arg) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+        },
+        Ty::Tuple(parts) => { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_call_on_outside(state, world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }); },
+        _ => return false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_comparable(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, wants_order: bool) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
@@ -313,6 +327,7 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
             let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
             let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) };
             state.facts.standard_compares.insert(id_of(receiver) as i64, code);
+            if check_core_call_on_outside(&state, world, on) { state.facts.compares_outside.insert(id_of(receiver) as i64); }
             if wants_order { check_core_call_on_reached(state, Some("Ord::compare")); } else { check_core_call_on_reached(state, Some("Eq::eq")); }
             check_core_call_on_quiet(state, receiver);
             if wants_order { return check_core_call_on_named("Ordering"); }

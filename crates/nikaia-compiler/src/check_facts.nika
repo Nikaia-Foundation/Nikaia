@@ -369,6 +369,11 @@ pub struct CheckFacts {
 	/// (ADR-traits-order-v1 D2), by the receiver: which side is a view (bit 0 the receiver,
 	/// bit 1 the argument), so the emitter writes `std::cmp::Ord::cmp(&*a, &b)`.
 	pub standard_compares: collections::BTreeMap[i64, i64],
+	/// **Of those, the ones that run nothing of the program**, by the
+	/// receiver: the type is the language's or a library's, and so is all it
+	/// holds, so no `compare` or `eq` written here is meant. What asks whether
+	/// a function comes back to itself follows none (`recursion.nika`).
+	pub compares_outside: collections::BTreeSet[i64],
 	pub count_args: collections::BTreeSet[i64],
 	pub path_methods: collections::BTreeMap[i64, bool],
 	pub map_keys: collections::BTreeMap[(i64, bool), FactKeyForm],
@@ -1825,6 +1830,7 @@ impl CheckFacts {
 			bytes_splits: collections::BTreeSet(),
 			char_patterns: collections::BTreeMap(),
 			standard_compares: collections::BTreeMap(),
+			compares_outside: collections::BTreeSet(),
 			count_args: collections::BTreeSet(),
 			path_methods: collections::BTreeMap(),
 			map_keys: collections::BTreeMap(),

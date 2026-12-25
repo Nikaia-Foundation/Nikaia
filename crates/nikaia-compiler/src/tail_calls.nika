@@ -448,7 +448,7 @@ fn tail_walked(mut state: CheckState, expr: ref Expr, ty: ref Ty) sync {
 		return
 	}
 	let mut seen: Vec[CheckLocal] = []
-	let mut frame = state.flow.tails.depth - 1
+	let mut frame = state.flow.tails.depth.saturating_sub(1)
 	while frame >= 0 && frame < state.scope.len() as i64 {
 		for local in state.scope[frame] {
 			seen.push(local.clone())
@@ -592,7 +592,8 @@ impl CheckState {
 		let mut at = below
 		while at > 0 {
 			at = at - 1
-			if names[at].name == name {
+			let one = names.get(at) ?? continue
+			if one.name == name {
 				return at
 			}
 		}
@@ -626,7 +627,7 @@ impl CheckState {
 				if at < 0 {
 					return false
 				}
-				let bound = names[at]
+				let bound = names.get(at) ?? return false
 				if bound.param >= 0 {
 					return bound.param < lent.len() && lent[bound.param]
 				}
@@ -912,7 +913,7 @@ impl CheckState {
 		for param in params {
 			lent.push(!contract.keeps.contains(param) && !contract.by_value.contains(param))
 		}
-		if self.facts.by_value_self.contains(key) {
+		if self.facts.by_value_self.contains(key) && lent.len() > 0 {
 			lent[0] = false
 		}
 		for arg in args {
@@ -1007,7 +1008,8 @@ impl CheckState {
 		match on {
 			subject => {
 				receives = self.tail_answer(world, words, subject, names, 0, lent)
-				if receives == TAIL_SAME && !lent[0] {
+				let stays = lent.get(0) ?? return null
+				if receives == TAIL_SAME && !stays {
 					moved.insert(0)
 				}
 				if receives != TAIL_SAME && self.type_parameters.len() > 0 {
@@ -1017,10 +1019,12 @@ impl CheckState {
 			null => {},
 		}
 		for i in 0..<handed.len() {
-			let one = self.tail_answer(world, words, handed[i], names, i + recv, lent)
+			let at = i.saturating_add(recv)
+			let one = self.tail_answer(world, words, handed[i], names, at, lent)
 			answers.push(one)
 			// **Handed on whole**, so it does not end here.
-			if !lent[i + recv] {
+			let stays = lent.get(at) ?? return null
+			if !stays {
 				match handed[i] {
 					Expr::Variable(given, _) => {
 						moved.insert(self.tail_bound(names, words.resolve(given), below))
@@ -1032,7 +1036,7 @@ impl CheckState {
 			// others stays a call).
 			if one != TAIL_SAME && self.type_parameters.len() > 0 {
 				let found = self.flow.tails.types.get(node_key(handed[i]))
-				let wanted = self.tail_param_type(scope, params[i + recv])
+				let wanted = self.tail_param_type(scope, params.get(at) ?? return null)
 				match found {
 					ty => {
 						let numbers = copies_plainly(ty) && !ty.is_a_view()
@@ -1056,7 +1060,7 @@ impl CheckState {
 						words,
 						passed.value,
 						names,
-						recv + answers.len() as i64,
+						recv.saturating_add(answers.len() as i64),
 						lent,
 					)
 					if self.type_parameters.len() > 0 && one != TAIL_SAME {
@@ -1085,13 +1089,14 @@ impl CheckState {
 			if moved.contains(bound) {
 				continue
 			}
-			let param = names[bound].param
-			if param >= 0 && lent[param] {
+			let one = names.get(bound) ?? return null
+			let param = one.param
+			if param >= 0 && (lent.get(param) ?? false) {
 				continue
 			}
 			// A name of a place outside is a reference to it.
-			if names[bound].from != null && self.tail_by_reference(world, local.ty) {
-				let from = names[bound].from ?? continue
+			if one.from != null && self.tail_by_reference(world, local.ty) {
+				let from = one.from ?? continue
 				if self.tail_walked_from(world, words, from, local.ty, names, bound, lent) {
 					continue
 				}
@@ -1110,12 +1115,14 @@ impl CheckState {
 			}
 		}
 		for i in 0..<handed.len() {
-			if !unseen || answers[i] == TAIL_SAME {
+			let answer = answers.get(i) ?? return null
+			if !unseen || answer == TAIL_SAME {
 				continue
 			}
 			// What is handed over by value does not end here; what it is
 			// made of does.
-			if lent[i + recv] {
+			let stays = lent.get(i.saturating_add(recv)) ?? return null
+			if stays {
 				unseen = self.tail_ends_unseen(world, handed[i])
 			} else {
 				for part in check_visit_children(handed[i]) {

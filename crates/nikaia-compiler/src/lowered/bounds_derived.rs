@@ -68,11 +68,12 @@ pub(crate) struct DerivedScan {
     pub(crate) taken: collections::BTreeMap<String, Vec<String>>,
     pub(crate) tall: TallTypes,
     pub(crate) limits: Vec<i64>,
+    pub(crate) answered: collections::BTreeSet<String>,
 }
 
 pub(crate) fn most_claims() -> i64 { 12 }
 
-pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new(), beside: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), tall: no_tall_types(), limits: vec![] } }
+pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new(), beside: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), tall: no_tall_types(), limits: vec![], answered: collections::BTreeSet::new() } }
 
 pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeMap::new(), order: vec![], walked: 0, answers: collections::BTreeMap::new(), entry: collections::BTreeMap::new(), gates: collections::BTreeMap::new(), foreign: collections::BTreeMap::new() } }
 
@@ -514,6 +515,7 @@ pub(crate) fn derived_body(args: &[FnArg], config: &[ConfigParam], body: &Block,
     for (name, _) in defaults.calls.iter() { scan.values.insert(nikaia_std::block::Text::from(name.to_string())); }
     for name in defaults.values.iter() { scan.values.insert(nikaia_std::block::Text::from(name.to_string())); }
     let mut own = derived_scan();
+    own.answered = scan.answered.copy_owned();
     derived_bound_block(body, &derived_arg_names(args), words, &mut own);
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, sites) in own.calls.iter() {
@@ -1907,14 +1909,44 @@ pub(crate) fn derived_symbol(name: Option<winnow_grammar::Symbol>, words: &winno
     scan.values.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
 }
 
-pub(crate) fn derived_method_site(call: &Expr, method: winnow_grammar::Symbol, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_method_site(call: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
     let text = nikaia_std::block::Text::from(words.resolve(method).to_string());
+    if scan.answered.contains(nikaia_std::index::as_text(&text)) && derived_on_self(receiver, words) { return; }
     let mut sites = nikaia_std::index::or(match *nikaia_std::index::get(&scan.calls, &text) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into());
     sites.push((node_key(call), at));
     scan.calls.insert(text, sites);
+}
+
+pub(crate) fn derived_on_self(receiver: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match receiver {
+        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "self" },
+        _ => false,
+    }
+}
+
+pub fn derived_answered(item: &Item, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    match item {
+        Item::Impl { trait_name, methods, .. } => {
+            let trait_name = *trait_name;
+            if trait_name.is_some() { return out; }
+            for method in methods.iter() {
+                match &method.node {
+                    Item::Fn { name, receiver, .. } => {
+                        let name = *name;
+                        let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        if receiver.is_some() { out.insert(nikaia_std::block::Text::from(words.resolve(named).to_string())); }
+                    },
+                    _ => { },
+                }
+            }
+        },
+        _ => { },
+    }
+    out
 }
 
 pub(crate) fn derived_field(name: winnow_grammar::Symbol, value: Option<&Expr>, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
@@ -1964,14 +1996,14 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            derived_method_site(expr, method, at, words, scan);
+            derived_method_site(expr, receiver, method, at, words, scan);
             derived_expr(receiver, at, words, scan);
             derived_all(args, at, words, scan);
             derived_settings(config, at, words, scan);
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            derived_method_site(expr, method, at, words, scan);
+            derived_method_site(expr, receiver, method, at, words, scan);
             derived_expr(receiver, at, words, scan);
             derived_all(args, at, words, scan);
             derived_settings(config, at, words, scan);
@@ -2084,14 +2116,17 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
     }
 }
 
-pub(crate) fn derived_item_names(item: &Item, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn derived_item_names(item: &Item, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { derived_names_beside(item, &collections::BTreeSet::new(), words, out); }
+
+pub fn derived_names_beside(item: &Item, answered: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
     let mut scan = derived_scan();
+    scan.answered = answered.copy_owned();
     match item {
         Item::Fn { args, config, body, .. } => {
             for param in config.iter() { derived_expr(&param.default, 0, words, &mut scan); }
             derived_bound_block(body, &derived_arg_names(args), words, &mut scan);
         },
-        Item::Impl { methods, .. } => { for method in methods.iter() { derived_item_names(&method.node, words, out); } },
+        Item::Impl { methods, .. } => { for method in methods.iter() { derived_names_beside(&method.node, answered, words, out); } },
         Item::Struct { fields, rules, .. } => {
             for field in fields.iter() {
                 let given = match field.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };

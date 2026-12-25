@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "57.1";
+pub const WALK_VERSION: &str = "57.2";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -741,7 +741,10 @@ pub(crate) fn bp_measures(out: &mut BoundsAllProven, bodies: &[&Spanned<Item>], 
                     None => None,
                 }, || "".into());
                 if function.is_empty() && !(context.measures.loops && bp_has_while(body)) { continue; }
-                inner.owner = nikaia_std::block::Text::from((*(&owners[(k) as usize])).to_string());
+                inner.owner = nikaia_std::index::or(match owners.get(nikaia_std::count::of(k)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
                 inner.measuring = function;
                 let walked = bounds_aggressive(&walked_params(args, config), body, bp_names(&nonnegative_locals(body, (context.handed).as_ref()), words), &inner, program, words, &mut *ask);
                 for (key, level) in walked.measures.iter() {

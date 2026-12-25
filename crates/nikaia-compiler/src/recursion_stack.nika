@@ -30,7 +30,7 @@ pub fn recursion_stack_report(
 		let function = graph.functions[k]
 		let mut class: String = "A"
 		let mut reason: String = "not recursive"
-		let answer = answers.get(graph.known[k])
+		let answer = answers.get(rec_known(graph, k))
 		if answer != null {
 			let found = answer ?? continue
 			class = found.class.clone()
@@ -38,7 +38,7 @@ pub fn recursion_stack_report(
 		}
 		if rec_through_unknown(graph, k) {
 			let (said, value) = rec_unknown(graph, k)
-			otherwise.insert(class.clone(), (otherwise.get(class) ?? 0) + 1)
+			otherwise.insert(class.clone(), (otherwise.get(class) ?? 0).saturating_add(1))
 			reason = f"unknown call: {said}; without it {class}, {reason}"
 			class = "E"
 			unknown += 1
@@ -55,9 +55,12 @@ pub fn recursion_stack_report(
 			reason = f"{reason}; pauses, so its frames are on the heap"
 			heap += 1
 		}
-		counts.insert(class.clone(), (counts.get(class) ?? 0) + 1)
-		let line = rec_line(graph.starts[function.unit], function.at)
-		out[function.unit].push_str(f"{graph.paths[function.unit]}:{line}: {class} `{function.key}`: {reason}\n")
+		counts.insert(class.clone(), (counts.get(class) ?? 0).saturating_add(1))
+		let unit = function.unit
+		let line = rec_line(graph.starts.get(unit) ?? continue, function.at)
+		let path = graph.paths.get(unit) ?? continue
+		continue if unit < 0 || unit >= out.len()
+		out[unit].push_str(f"{path}:{line}: {class} `{function.key}`: {reason}\n")
 	}
 	if !out.is_empty() {
 		let last = out.len() - 1
@@ -86,18 +89,19 @@ pub fn recursion_stack_report(
 /// first such call of a function of the group of `k`, its own first. The
 /// `bool` says whether it is a call through a function value.
 fn rec_unknown(graph: ref RecGraph, k: i64) -> (String, bool) {
-	let group = graph.group[k]
-	for call in graph.functions[k].opaque {
+	let mine = graph.functions.get(k) ?? return ("a call", false)
+	let group = graph.group.get(k) ?? return ("a call", false)
+	for call in mine.opaque {
 		return (f"{call.said}", call.value)
 	}
-	for site in graph.functions[k].sites {
+	for site in mine.sites {
 		let why = graph.open.get(site.callee)
 		if why != null {
 			return (f"the function value `{site.callee}`: {why ?? ""}", true)
 		}
 	}
 	for other in 0..<graph.functions.len() {
-		if graph.group[other] != group || other == k {
+		if (graph.group.get(other) ?? -1) != group || other == k {
 			continue
 		}
 		for call in graph.functions[other].opaque {
@@ -105,7 +109,7 @@ fn rec_unknown(graph: ref RecGraph, k: i64) -> (String, bool) {
 		}
 	}
 	for p in 0..<graph.places.len() {
-		if graph.group[graph.functions.len() + p] == group {
+		if (graph.group.get(graph.functions.len() + p) ?? -1) == group {
 			let why = graph.open.get(graph.places[p])
 			if why != null {
 				return (f"the function value `{graph.places[p]}`: {why ?? ""}", true)
@@ -117,6 +121,6 @@ fn rec_unknown(graph: ref RecGraph, k: i64) -> (String, bool) {
 
 /// Whether the cycle `k` lies on runs, or may run, through `?`.
 fn rec_through_unknown(graph: ref RecGraph, k: i64) -> bool {
-	let unknown = graph.group.len() - 1
-	return graph.group[k] == graph.group[unknown]
+	let unknown = graph.group.last() ?? return false
+	return (graph.group.get(k) ?? -1) == unknown
 }

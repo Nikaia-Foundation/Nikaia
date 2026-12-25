@@ -267,13 +267,14 @@ impl EmitState {
 			planned.adds.first = turn == 0
 			walk.tail = planned.clone()
 			let mut inner = EmitOut::empty()
+			let deeper = if turn == 1 && plain { 1 } else { 0 }
 			self.emit_function_body(
 				world,
 				walk,
 				inner,
 				host,
 				body,
-				depth + turn + (if turn == 1 && plain { 1 } else { 0 }),
+				depth.saturating_add(turn).saturating_add(deeper),
 				throws_,
 				true,
 				awaited,
@@ -313,7 +314,7 @@ impl EmitState {
 		depth: i64,
 	) -> EmitOut sync {
 		let adds = planned.adds
-		let pad = "    ".repeat(depth + 1)
+		let pad = "    ".repeat(depth.saturating_add(1))
 		let mut types: Vec[String] = []
 		let mut lets = String()
 		let mut puts = String()
@@ -338,10 +339,12 @@ impl EmitState {
 			}
 		}
 		for place in planned.changed {
-			let name = emit_tail_name(planned.params[place])
+			let param = planned.params.get(place) ?? continue
+			let named = names.get(place) ?? continue
+			let name = emit_tail_name(param)
 			let part = if planned.changed.len() == 1 { "" } else { f".{types.len()}" }
-			types.push(emit_tail_type(planned.params[place]))
-			let begins = if adds.ahead { names[place].clone() } else { f"__nikaia_put{part}" }
+			types.push(emit_tail_type(param))
+			let begins = if adds.ahead { named.clone() } else { f"__nikaia_put{part}" }
 			lets.push_str(f"{pad}let mut {name} = {begins};\n")
 			puts.push_str(f"{pad}        {name} = __nikaia_next{part};\n")
 			if plain {
@@ -526,7 +529,7 @@ impl EmitState {
 		out.append(lets)
 		let mut types: Vec[String] = []
 		for place in planned.changed {
-			types.push(emit_tail_type(planned.params[place]))
+			types.push(emit_tail_type(planned.params.get(place) ?? continue))
 		}
 		let ty = if types.len() == 1 { types[0].clone() } else { f"({types.join(", ")})" }
 		out.push(f"let __nikaia_put: {ty} = ")

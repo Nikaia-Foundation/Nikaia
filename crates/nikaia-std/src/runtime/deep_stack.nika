@@ -42,7 +42,9 @@ pub fn stack_given(
 	while size > today && !given(size) {
 		size /= 2
 	}
-	let share = size / 2 / threads().max(1)
+	let asking = threads()
+	let parts = if asking < 1 { 1 } else { asking }
+	let share = size / 2 / parts
 	return if share > today { share } else { null }
 }
 

@@ -61,14 +61,18 @@ pub(crate) fn emit_tail_lead(body: &Block, kind: i64) -> Option<EmitTailLead> {
     match first {
         Expr::If { cond, then_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            let inner = (&then_branch.stmts[0]);
+            let inner = match then_branch.stmts.get(0) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let value = match &inner.node {
                 Stmt::Return(handed) => match handed { Some(__nikaia_value) => __nikaia_value, None => return None },
                 _ => return None,
             };
             Some(EmitTailLead { asked: cond.clone(), pattern: None, value: value.clone(), at: inner.span.start as i64 })
         },
-        Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); Some(EmitTailLead { asked: value.clone(), pattern: Some((&arms[0]).pattern.clone()), value: unsafe { nikaia_std::proven::read(&arms, (0) as usize) }.body.clone(), at: -1 }) },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            let arm = match arms.get(0) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(EmitTailLead { asked: value.clone(), pattern: Some(arm.pattern.clone()), value: arm.body.clone(), at: -1 })
+        },
         _ => None,
     }
 }
@@ -89,7 +93,11 @@ impl EmitState {
         let first = walk.tail.clone();
         let mut planned = first.clone();
         planned.params = signed.copy_owned();
-        planned.recv = if method && emit_tail_name((&signed[0])) == "__nikaia_self" { 1 } else { 0 };
+        let head = nikaia_std::index::or(match signed.get(0) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        planned.recv = if method && emit_tail_name(&head) == "__nikaia_self" { 1 } else { 0 };
         let mut holes: Vec<TailHole> = vec![];
         for hole in facts.holes.iter() { if emit_rule_checks_of(&self.facts, hole.cell).is_none() && self.emit_tail_fits(&mut planned, &hole.call) { holes.push(hole.clone()); } }
         if holes.is_empty() { return Ok(beside); }
@@ -156,7 +164,10 @@ impl EmitState {
                     beside.front.push(&if throws_ { String::from(" { return Ok(") } else { String::from(" { return ") });
                     self.emit_tail_ended(world, walk, &mut beside.front, host, lead, depth, flow, &scope)?;
                     beside.front.push(&if throws_ { String::from(") }") } else { String::from(" }") });
-                    beside.front.record(&(&body.stmts[0]).span, st);
+                    match body.stmts.get(0) {
+                        Some(stmt) => { beside.front.record(&stmt.span, st); },
+                        None => { },
+                    }
                     walk.here_block = outer_here;
                     walk.tail = first;
                 },
@@ -222,7 +233,7 @@ impl EmitState {
         #[allow(unused_mut)] let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         types.reserve_in(planned.changed.iter().size_hint().0, nikaia_std::block::place::Block); for place in planned.changed.iter() {
             let place = *place;
-            types.push_in(emit_tail_type((&planned.params[nikaia_std::index::at(place)])), nikaia_std::block::place::Block);
+            types.push_in(emit_tail_type(match planned.params.get(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block);
         }
         let several = types.len() > 1;
         let empty = if held.facts.option { String::from("None") } else {
@@ -244,7 +255,7 @@ impl EmitState {
         placed.push(&format!("{} }}", empty));
         walk.tail.holes.hole = hole.call.node;
         walk.tail.holes.placed = placed;
-        walk.tail.holes.count += 1;
+        walk.tail.holes.count = walk.tail.holes.count.saturating_add(1);
         let mut cell = EmitOut::empty();
         self.emit_expr_as_written(world, walk, &mut cell, host, node, depth, flow, scope)?;
         walk.tail.holes.hole = 0;
