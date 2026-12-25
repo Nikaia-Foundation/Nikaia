@@ -1,0 +1,61 @@
+// An arm that ends in a text moves it into the name it is assigned to. It is
+// no view of that text, so nothing keeps the text for longer than its block.
+struct Line { from: String, n: i64 }
+
+fn site_of(n: i64) -> String {
+	return f"x{n}::y"
+}
+
+fn matched(n: i64) -> String {
+	let mut made = f"start{n}"
+	if n > 9 {
+		return made
+	}
+	let site = site_of(n)
+	made = match site.split_once("::") {
+		null => site,
+		parts => f"{parts.0}",
+	}
+	return made
+}
+
+fn chosen(n: i64) -> String {
+	let mut made = f"start{n}"
+	if n > 9 {
+		return made
+	}
+	let site = site_of(n)
+	if n < 5 {
+		let inner = site_of(n)
+		made = if n == 1 { inner } else { f"{site}!" }
+	}
+	return made
+}
+
+fn from_a_block(n: i64) -> String {
+	let mut made = f"start{n}"
+	if n > 9 {
+		return made
+	}
+	made = if n == 1 {
+		let site = site_of(n)
+		site
+	} else {
+		f"n{n}"
+	}
+	return made
+}
+
+fn main() throws {
+	let mut line = Line { from: "", n: 0 }
+	let mut n = 0
+	while n < 3 {
+		let site = site_of(n)
+		line.from = match site.split_once("::") {
+			null => site,
+			parts => f"{parts.0}",
+		}
+		println(f"{matched(n)} {chosen(n)} {from_a_block(n)} {line.from}")
+		n = n + 1
+	}
+}

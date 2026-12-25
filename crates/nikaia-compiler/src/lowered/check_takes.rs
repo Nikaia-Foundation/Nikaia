@@ -682,7 +682,7 @@ impl CheckState {
                 None => { },
                 Some((why, label)) => {
                     finding.notes.insert(0, why);
-                    finding.labels.push(CheckLabel { span: finding.span.clone(), word: String::from(""), text: String::from(""), main: true });
+                    finding.labels.push(CheckLabel { span: finding.span, word: String::from(""), text: String::from(""), main: true });
                     finding.labels.push(label);
                 },
             }
@@ -1483,7 +1483,7 @@ impl CheckState {
             if !names.contains(nikaia_std::index::as_text(&own)) || beside.contains(nikaia_std::index::as_text(&said)) { continue; }
             match &item.node {
                 Item::Fn { body, .. } => {
-                    let itself = own_calls_handed_back(&nikaia_std::block::Text::from(own.to_string()), body, world.words);
+                    let itself = own_calls_handed_back(&own, body, world.words);
                     let calls = nikaia_std::index::or(match read.get(nikaia_std::index::as_text(&own)) {
                         Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                         None => None,
@@ -1520,7 +1520,7 @@ impl CheckState {
             also.push(CheckEditPart { span: head.unwrap(), text: String::from("ref "), line: -2 });
             help = format!("Delete `.clone()` and write the result as `ref`; it is then a view of `{}`.", parameter);
         }
-        let edit: Option<CheckEdit> = Some(CheckEdit { span: at.clone(), text: String::from(""), also });
+        let edit: Option<CheckEdit> = Some(CheckEdit { span: at, text: String::from(""), also });
         self.a_needless_clone(&at, format!("`{}` hands back a copy of `{}`, and every caller only reads it.", own, parameter), vec![String::from("A function that returns its parameter, or a part of it, hands back a view (ADR-views-v5 D12).")], help, edit);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

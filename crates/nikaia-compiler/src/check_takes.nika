@@ -1427,7 +1427,7 @@ impl CheckState {
 				(why, label) => {
 					finding.notes.insert(0, why)
 					finding.labels.push(
-						CheckLabel { span: finding.span.clone(), word: "", text: "", main: true },
+						CheckLabel { span: finding.span, word: "", text: "", main: true },
 					)
 					finding.labels.push(label)
 				},
@@ -2955,7 +2955,7 @@ impl CheckState {
 			if !names.contains(own) || beside.contains(said) { continue }
 			match item.node {
 				Item::Fn { body, .. } => {
-					let itself = own_calls_handed_back(own.clone(), body, world.words)
+					let itself = own_calls_handed_back(own, body, world.words)
 					let calls = (read.get(own)?.len() ?? 0) as i64
 					if calls == 0 || calls + itself.len() as i64 != (mentions.get(own) ?? 0) {
 						continue
@@ -3006,7 +3006,7 @@ impl CheckState {
 			also.push(CheckEditPart { span: head, text: "ref ", line: -2 })
 			help = f"Delete `.clone()` and write the result as `ref`; it is then a view of `{parameter}`."
 		}
-		let edit: CheckEdit? = CheckEdit { span: at.clone(), text: "", also: also }
+		let edit: CheckEdit? = CheckEdit { span: at, text: "", also: also }
 		self.a_needless_clone(
 			at,
 			f"`{own}` hands back a copy of `{parameter}`, and every caller only reads it.",

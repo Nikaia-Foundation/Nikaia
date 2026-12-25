@@ -2740,7 +2740,7 @@ fn prover_field_valued(
 	mut walk: ProverWalk,
 	scope: ref ProverScope,
 	value: ref Expr?,
-	field_name: ref String,
+	field_name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
 	if value == null {
@@ -2764,7 +2764,7 @@ fn prover_field_valued(
 fn prover_let_valued(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -9500,7 +9500,7 @@ fn raw_sink_carried_param(
 /// that text (`for a in lines(dir)`).
 fn raw_sink_carried_each(
 	walk: ref ProverWalk,
-	kind: ref String,
+	kind: String,
 	text: bool,
 	part: ref Expr,
 ) -> bool {
@@ -11432,7 +11432,7 @@ fn raw_sink_few_words(
 /// program without data (`prover_value_enum`). A float is not one: `NaN`
 /// is not equal to itself.
 fn prover_value_type(
-	ty: ref String,
+	ty: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -11443,7 +11443,7 @@ fn prover_value_type(
 /// D1): declared once in the program, every case without data, and no
 /// `impl Eq` for it, whose `==` is a function.
 fn prover_value_enum(
-	ty: ref String,
+	ty: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -11506,7 +11506,7 @@ fn prover_pin_cases(
 /// **A value name forgotten** (ADR-prover-opaque-values-v1 D3): one a write
 /// or a call changes the walk cannot read stays a value name, of no known
 /// value.
-fn prover_value_forgotten(mut walk: ProverWalk, mut scope: ProverScope, n: ref String) -> bool {
+fn prover_value_forgotten(mut walk: ProverWalk, mut scope: ProverScope, n: String) -> bool {
 	let key = value_key(n)
 	if !scope.ints.contains(key) {
 		return false

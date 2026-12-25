@@ -58,7 +58,7 @@ fn in_a_match(xs: ref Vec[String]) -> Vec[String] {
 			else => {
 				let put = made(x) ?? continue
 				put
-			},
+			}
 		}
 		out.push(left)
 	}

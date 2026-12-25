@@ -20416,7 +20416,7 @@ fn bounding_by_frame(
 	let mut landed: collections::BTreeSet[String] = collections::BTreeSet()
 	for at in lands ?? [] {
 		let name = handed.get(at) ?? continue
-		landed.insert((name ?? continue).clone())
+		landed.insert(name.clone())
 	}
 	let mut grown: Vec[(String, i64)] = []
 	for name in changed.lengths {

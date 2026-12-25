@@ -1,0 +1,18 @@
+// A generic function that only reads its list hands back a view of the element
+// (ADR-views-v5 D12): no copy, no bound on `T`, and the list stays usable.
+struct Item { name: String, n: i64 }
+
+fn second[T](xs: Vec[T]) -> T? {
+	return xs[1]
+}
+
+fn main() throws {
+	let v: Vec[i64] = [1, 2]
+	println(second(v) ?? 0)
+	let ws: Vec[String] = [f"a", f"b"]
+	println(second(ws) ?? "none")
+	let items: Vec[Item] = [Item { name: f"x", n: 1 }, Item { name: f"y", n: 2 }]
+	let got = second(items)
+	println(got?.name ?? "none")
+	println(items.len())
+}

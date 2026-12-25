@@ -12292,7 +12292,7 @@ fn check_core_lent_in_block(
 					}
 					let site = check_core_box_site(state, world, value)
 					made = match site.split_once("::") {
-						null => site.clone(),
+						null => site,
 						parts => f"{parts.0}",
 					}
 				}

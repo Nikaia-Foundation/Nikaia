@@ -1,0 +1,28 @@
+// Known defect: An element of a list that is not lent, handed back by value, is an internal compiler error (NK1343) (#3724)
+struct P {
+	s: String,
+}
+
+fn second[T](keep a: T, keep b: T) -> T? {
+	let xs: Vec[T] = [a, b]
+	return xs[1]
+}
+
+fn picked(xs: Vec[P], i: i64) -> P {
+	if xs.len() > 3 {
+		return P { s: "c" }
+	}
+	return xs[i]
+}
+
+fn made() -> P? {
+	let xs: Vec[P] = [P { s: "a" }, P { s: "b" }]
+	return xs[1]
+}
+
+fn main() throws {
+	println(second(1, 2) ?? 0)
+	let ps: Vec[P] = [P { s: "a" }, P { s: "b" }]
+	println(picked(ps, 1).s)
+	println(made()?.s ?? "")
+}

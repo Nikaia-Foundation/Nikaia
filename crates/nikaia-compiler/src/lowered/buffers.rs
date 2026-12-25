@@ -1737,7 +1737,7 @@ pub(crate) fn buffer_block(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
         match &last.node {
             Stmt::Expr(value) => {
                 walk.statement = last.span.start as i64;
-                let origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+                let origins = moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
                 walk.tails.insert(last.span.start as i64, origins);
             },
             _ => { },
@@ -1774,7 +1774,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             spawns_in(value, ask, &mut &mut *holes_of, walk);
             nested_blocks(value, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             walk.held_bases = held_receivers(value, ask);
-            let mut origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            let mut origins = if op.is_none() && !is_the_buffer(value, ask, &walk) { moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) } else { origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) };
             walk.held_bases.clear();
             let root = match root_of(ask.names, target) { Some(__nikaia_value) => __nikaia_value, None => return };
             let whole = op.is_none() && matches!(target, Expr::Variable(_, _));
@@ -2944,6 +2944,7 @@ pub(crate) fn put_by_method(root: &str, method: &str, args: &[Expr], ask: &Buffe
 
 pub(crate) fn moved_origins(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
     let none: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+    if ask.viewed.contains(&node_key(expr)) { return origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); }
     if is_the_buffer(expr, ask, &walk) { return none; }
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
@@ -2974,8 +2975,9 @@ pub(crate) fn moved_tail_origins(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, 
         Stmt::Expr(value) => {
             let outer = walk.statement;
             walk.statement = last.span.start as i64;
-            let origins = moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            let mut origins = moved_origins(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             walk.statement = outer;
+            for each in nikaia_std::index::or(walk.tails.get(&(last.span.start as i64)), || &none) { origins.insert(each.clone()); }
             origins
         },
         _ => none,
