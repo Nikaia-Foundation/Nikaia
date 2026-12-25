@@ -1421,10 +1421,15 @@ impl EmitState {
 			out.push(before)
 			// **A value lent into a `ref` field** (D37); a `T?` of its own
 			// lent inside its option is opened instead (#4290).
-			let opened: String = self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
+			let named = match value {
+				Expr::Variable(v, _) => emit_text(world, v),
+				else => "",
+			}
+			let opening = self.emit_stmt_field_opening(walk, named, node_key(value))
+			let opened: String = opening?.clone() ?? ""
 			if opened != "" {
 				out.push("(")
-			} else if self.facts.lent_fields.contains(node_key(value)) {
+			} else if opening == null && self.facts.lent_fields.contains(node_key(value)) {
 				out.push("&")
 			}
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
@@ -1463,10 +1468,11 @@ impl EmitState {
 					// **A name lent into a `ref` field** (D37), opened where it
 					// is a `T?` of its own (#4290), as the written pair is.
 					let key = field_key(node, fields, field)
-					let opened: String = self.facts.opened_fields.get(key)?.clone() ?? ""
+					let opening = self.emit_stmt_field_opening(walk, plain, key)
+					let opened: String = opening?.clone() ?? ""
 					if opened != "" {
 						put = f"({written}){opened}"
-					} else if self.facts.lent_fields.contains(key) {
+					} else if opening == null && self.facts.lent_fields.contains(key) {
 						put = f"&{written}"
 					}
 					if self.facts.kept_byte_fields.contains((node_key(node), plain.clone())) {

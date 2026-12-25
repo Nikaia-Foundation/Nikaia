@@ -329,6 +329,10 @@ struct BufferWalk {
 	copied_into: collections::BTreeSet[(i64, String)],
 	taken: collections::BTreeMap[String, String],
 	reassigned: collections::BTreeMap[i64, i64],
+	/// The last assignment to each local as a whole, by its `let`, noted as a
+	/// change is: a local put into the caller's keep whole goes there after
+	/// it (#4871).
+	rebound: collections::BTreeMap[i64, Mutated],
 	/// An assignment of a whole buffer local to another, by the `let` of the
 	/// local handed over (#883).
 	handed: collections::BTreeMap[i64, i64],
@@ -2330,6 +2334,7 @@ fn walked_body(
 		copied_into: collections::BTreeSet(),
 		taken: collections::BTreeMap(),
 		reassigned: collections::BTreeMap(),
+		rebound: collections::BTreeMap(),
 		handed: collections::BTreeMap(),
 		captured: collections::BTreeMap(),
 		statement: 0,
@@ -2634,8 +2639,19 @@ fn held_in(
 fn late_puts(walk: ref BufferWalk, mut plan: BufferPlan) {
 	let mut found: Vec[(i64, Mutated)] = []
 	for (at, _) in plan.puts {
-		let changed = walk.mutated.get(at) ?? continue
-		found.push((at, changed.clone()))
+		let changed = walk.mutated.get(at)
+		let rebound = if plan.opaque_puts.contains(at) && !reput_somewhere(at, walk, plan) {
+			walk.rebound.get(at)
+		} else {
+			null
+		}
+		if (rebound?.last ?? -1) > (changed?.last ?? -1) {
+			let whole = rebound ?? continue
+			found.push((at, whole.clone()))
+			continue
+		}
+		let part = changed ?? continue
+		found.push((at, part.clone()))
 	}
 	for (at, changed) in found {
 		let mut reassigned = false
@@ -2654,6 +2670,32 @@ fn late_puts(walk: ref BufferWalk, mut plan: BufferPlan) {
 			LatePut { after: changed.after, name: changed.name.clone(), reassigned: reassigned },
 		)
 	}
+}
+
+// Whether an assignment to the buffer bound at `at` puts it into its keep
+// again: its first put stays at its `let`.
+fn reput_somewhere(at: i64, walk: ref BufferWalk, plan: ref BufferPlan) -> bool {
+	for (statement, bound) in walk.reassigned {
+		if bound == at && plan.reputs.contains_key(statement) {
+			return true
+		}
+	}
+	return false
+}
+
+// An assignment to a local as a whole, by the statement of the local's own
+// block that holds it (#4871).
+fn note_rebound(root: String, at: i64, mut walk: BufferWalk) {
+	let local = local_of(root, walk) ?? return
+	if local.parameter || local.at <= 0 {
+		return
+	}
+	let depth = local.path.len()
+	let mut after = at
+	if walk.path.len() > depth {
+		after = walk.path[depth].0
+	}
+	walk.rebound.insert(local.at, Mutated { after: after, last: at, name: root.clone() })
 }
 
 // A change of a local after its `let` (#1276): a method called for its effect
@@ -3117,6 +3159,7 @@ fn walked_statement(
 			}
 			if whole {
 				let bound = local_of(root, walk)
+				note_rebound(root, at, walk)
 				if bound != null && (bound?.buffer ?? false) {
 					walk.reassigned.insert(at, bound?.at ?? 0)
 					given_up_inside(bound?.at ?? 0, ask, walk)
@@ -7071,6 +7114,11 @@ fn untethered_let(
 		Expr::With { .. } => true,
 		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
 		Expr::Call { func, .. } => untethered_made_by(func, ask),
+		// **A `T?` of its own that starts as `null`** (#4871).
+		Expr::LitNull(_) => match ty {
+			null => false,
+			written => written.is_nullable && !written.is_view,
+		},
 		else => false,
 	}
 	if owned {
@@ -7318,8 +7366,13 @@ fn untethered_made_by(func: ref Expr, ask: ref BufferAsk) -> bool {
 	}
 	let signature = contract.signature ?? return false
 	let result = signature.result ?? return false
-	return match result {
-		Ty::Named { view, .. } => !view && !a_struct_of_views(result, ask),
+	// **A `T?` it hands back is owned as its `T` is** (#4871).
+	let held: ref Ty = match result {
+		Ty::Nullable(inner) => inner,
+		else => result,
+	}
+	return match held {
+		Ty::Named { view, .. } => !view && !a_struct_of_views(held, ask),
 		else => false,
 	}
 }

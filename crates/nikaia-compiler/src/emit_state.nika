@@ -656,6 +656,9 @@ pub struct EmitWalk {
 	/// Each with where its `let` starts: a use the check resolved to
 	/// another binding of the name is no kept buffer (#1073).
 	pub kept_names: collections::BTreeMap[String, i64],
+	/// The `let`s of kept buffers written as the `Some` of their view (#3405),
+	/// by where each stands: such a name is an option of a view already.
+	pub hulled_lets: collections::BTreeSet[i64],
 	/// **The body of a `for` over a `@stream` call, as the parser's `each`**
 	/// (ADR-grammar-typed-read-v2 D7, #2708): written by `emit_stmt_for_each`
 	/// with the item bound as `__wg_one`, and taken by the call's lowering
@@ -814,6 +817,7 @@ impl EmitWalk {
 			statements_open: 0,
 			declare_at: -1,
 			kept_names: collections::BTreeMap(),
+			hulled_lets: collections::BTreeSet(),
 			each_body: null,
 			deferred_streams: collections::BTreeMap(),
 			closure_types: collections::BTreeMap(),

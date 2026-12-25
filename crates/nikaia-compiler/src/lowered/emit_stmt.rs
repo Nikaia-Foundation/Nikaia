@@ -112,7 +112,10 @@ impl EmitState {
             _ => return false,
         };
         let at = match walk.kept_names.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
-        let found = match self.facts.declared.get(&node_key(arg)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        self.emit_stmt_bound_at(node_key(arg), at)
+    }
+    pub(crate) fn emit_stmt_bound_at(&self, key: i64, at: i64) -> bool {
+        let found = match self.facts.declared.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return true };
         match found {
             CheckDeclared::Binding(id) => {
                 let id = *id;
@@ -121,6 +124,15 @@ impl EmitState {
             },
             _ => true,
         }
+    }
+    pub(crate) fn emit_stmt_field_opening(&self, walk: &EmitWalk, name: &str, key: i64) -> Option<String> {
+        let opened = match match self.facts.opened_fields.get(&key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let at = match walk.kept_names.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return Some(opened) };
+        if walk.hulled_lets.contains(&at) && self.emit_stmt_bound_at(key, at) { return Some(String::from("")); }
+        Some(opened)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -919,6 +931,7 @@ impl EmitState {
                 _ => false,
             };
             if hulled {
+                walk.hulled_lets.insert(at);
                 let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed") && either_keep.is_none();
                 let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
                 out.push(&format!(" let {}{} = Some({});", mut_word, local, view));

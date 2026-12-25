@@ -1,0 +1,30 @@
+// A local assigned again as a whole moves into the caller's keep with its last
+// value (ADR-tether-v1 D23, #4871).
+
+struct Tree { n: i64 }
+struct V { t: ref Tree }
+
+fn make(on: bool) -> V {
+	let mut t = Tree { n: 1 }
+	if on { t = Tree { n: 5 } }
+	return V { t }
+}
+fn change(on: bool) -> V {
+	let mut t = Tree { n: 1 }
+	if on { t = Tree { n: 5 } }
+	t.n += 1
+	return V { t }
+}
+fn change2(on: bool) -> V {
+	let mut t = Tree { n: 1 }
+	t.n += 1
+	if on { t = Tree { n: 5 } }
+	return V { t }
+}
+
+fn main() throws {
+	println(make(true).t.n)
+	println(make(false).t.n)
+	println(change(true).t.n)
+	println(change2(false).t.n)
+}

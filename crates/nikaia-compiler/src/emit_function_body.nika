@@ -153,6 +153,7 @@ impl EmitState {
 	) sync throws {
 		walk.keep_function = key.clone()
 		walk.kept_names.clear()
+		walk.hulled_lets.clear()
 		// **The result type of the group's function**, where this body is
 		// the body of a pausing group (ADR-async-v7 D21, #3103); a body
 		// written inside it is not.

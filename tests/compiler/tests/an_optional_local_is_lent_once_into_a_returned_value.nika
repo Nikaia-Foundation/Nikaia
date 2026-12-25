@@ -1,0 +1,50 @@
+// An optional struct bound in a function and put into a `ref` field of the
+// value it returns is put into the caller's keep once (ADR-tether-v1 D23) and
+// lent once, whatever its `let` starts with (#4871).
+
+struct Tree { n: i64 }
+struct V { t: ref Tree? }
+
+fn one(n: i64) -> Tree? {
+	if n < 0 { return null }
+	return Tree { n: n }
+}
+
+fn literal() -> V {
+	let t: Tree? = Tree { n: 1 }
+	V { t }
+}
+
+fn called(n: i64) -> V {
+	let t = one(n)
+	return V { t: t }
+}
+
+fn nothing() -> V {
+	let t: Tree? = null
+	return V { t }
+}
+
+fn assigned_later(on: bool) -> V {
+	let mut t: Tree? = null
+	if on { t = Tree { n: 5 } }
+	return V { t }
+}
+
+fn assigned_twice(n: i64) -> V {
+	let mut t: Tree? = Tree { n: 0 }
+	for i in 0..<n {
+		t = Tree { n: i * 2 }
+	}
+	return V { t: t }
+}
+
+fn main() throws {
+	println(literal().t?.n ?? 0)
+	println(called(3).t?.n ?? 0)
+	println(called(-3).t?.n ?? 0)
+	println(nothing().t?.n ?? 0)
+	println(assigned_later(true).t?.n ?? 0)
+	println(assigned_later(false).t?.n ?? 0)
+	println(assigned_twice(4).t?.n ?? 0)
+}

@@ -929,6 +929,12 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		if !opening.is_empty() && placed && !ends {
 			state.facts.lent_fields.insert(key)
 			state.facts.opened_fields.insert(key, opening)
+			// **A shorthand is a use of the local it names**, noted as one so
+			// a name bound again inside is told from it (#4871).
+			let shorthand = if value == null { state.binding_id(field) } else { null }
+			if shorthand != null {
+				state.facts.declared.insert(key, CheckDeclared::Binding(shorthand ?? -1))
+			}
 			found = want.clone()
 		}
 	}

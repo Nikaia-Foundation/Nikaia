@@ -1,4 +1,4 @@
-// Known defect: An optional struct put into a `ref` field of a returned value is an internal compiler error (#4871)
+// An optional struct put into a `ref` field of a returned value is lent once (#4871).
 
 struct Tree { n: i64 }
 struct V { t: ref Tree? }

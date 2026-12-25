@@ -182,7 +182,13 @@ impl EmitState {
 			else => return false,
 		}
 		let at = walk.kept_names.get(name) ?? return false
-		let found = self.facts.declared.get(node_key(arg)) ?? return true
+		return self.emit_stmt_bound_at(node_key(arg), at)
+	}
+
+	/// Whether the use noted under `key` names what the `let` at `at` binds;
+	/// one the checker noted nothing for is taken to.
+	fn emit_stmt_bound_at(ref self, key: i64, at: i64) -> bool {
+		let found = self.facts.declared.get(key) ?? return true
 		return match found {
 			CheckDeclared::Binding(id) => {
 				let (span, _) = self.facts.bound_at.get(id) ?? return true
@@ -190,6 +196,18 @@ impl EmitState {
 			},
 			else => true,
 		}
+	}
+
+	/// **What opens a `T?` of its own put into a `ref T?` field** (#4290):
+	/// nothing where `name` is a kept buffer's view in its `Some` already
+	/// (#4871), which goes into the field as it is.
+	fn emit_stmt_field_opening(ref self, walk: ref EmitWalk, name: String, key: i64) -> String? {
+		let opened = self.facts.opened_fields.get(key)?.clone() ?? return null
+		let at = walk.kept_names.get(name) ?? return opened
+		if walk.hulled_lets.contains(at) && self.emit_stmt_bound_at(key, at) {
+			return ""
+		}
+		return opened
 	}
 
 	/// A block, with `opening` (one line) written before its statements where
@@ -1794,6 +1812,7 @@ impl EmitState {
 			// A text or bytes buffer is viewed in it, as a view of its own
 			// type is: `Some(&**t)`.
 			if hulled {
+				walk.hulled_lets.insert(at)
 				let viewed = (kept.put ?? "").contains(".put_viewed") && either_keep == null
 				let view = if viewed { f"&**{local}" } else { local.clone() }
 				out.push(f" let {mut_word}{local} = Some({view});")

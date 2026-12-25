@@ -548,6 +548,8 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         if !opening.is_empty() && placed && !ends {
             state.facts.lent_fields.insert(key);
             state.facts.opened_fields.insert(key, opening);
+            let shorthand = if value.is_none() { state.binding_id(field) } else { None };
+            if shorthand.is_some() { state.facts.declared.insert(key, CheckDeclared::Binding(nikaia_std::index::or(shorthand, || -1))); }
             found = want.clone();
         }
     }
