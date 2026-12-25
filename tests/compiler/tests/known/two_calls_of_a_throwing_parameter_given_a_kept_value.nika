@@ -1,0 +1,9 @@
+// Known defect: two calls of a throwing function parameter in one expression, given a kept value, draw NK1343 `future cannot be sent between threads safely` (#5286)
+fn plain(n: i64) -> i64 { return n }
+
+fn twice(f: fn(i64) -> i64 throws) -> i64 throws { return f(1) + f(2) }
+
+fn main() throws {
+	let f: fn(i64) -> i64 throws = plain
+	println(twice(f))
+}
