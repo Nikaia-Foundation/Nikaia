@@ -1923,7 +1923,7 @@ pub(crate) fn rules_settle<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
     }
     let mut ruled: collections::BTreeSet<String> = collections::BTreeSet::new();
     for rule in context.around.rules.iter() { ruled.insert(nikaia_std::block::Text::from(rule.owner.to_string())); }
-    for of in ruled.iter() { for place in rules_places(&values, of, &context.around.rule_types) { roots.insert(place, nikaia_std::block::Text::from(of.to_string())); } }
+    for of in ruled.iter() { for place in rules_places(&values, of, &context.around.rule_fields) { roots.insert(place, nikaia_std::block::Text::from(of.to_string())); } }
     let locals = rules_element_locals(&owner, args, body, &roots, context, words);
     if roots.is_empty() && locals.is_empty() { return found; }
     let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -2361,24 +2361,32 @@ pub(crate) fn rules_locals(owner: &str, args: &[FnArg], body: &Block, self_of: &
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let typed = rules_typed(args, body, self_of, &collections::BTreeSet::new(), context, words);
     for (name, of) in typed.iter() { if of == owner && name != "self" { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(of.to_string())); } }
-    let places = rules_places(&typed, owner, &context.around.rule_types);
+    let places = rules_places(&typed, owner, &context.around.rule_fields);
     if places.is_empty() { return out; }
     let changed = bounding_changed(body, context, words);
     for place in places { if rules_writes(&changed, &place) { out.insert(place, nikaia_std::block::Text::from(owner.to_string())); } }
     out
 }
 
-pub(crate) fn rules_places(values: &collections::BTreeMap<String, String>, owner: &str, held: &collections::BTreeMap<String, String>) -> Vec<String> {
+pub fn rules_plain_fields(types: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, Vec<(String, String)>> {
+    let mut out: collections::BTreeMap<String, Vec<(String, String)>> = collections::BTreeMap::new();
+    for (key, of) in types.iter() {
+        let (ty, field) = match key.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if field.contains('[') || field.contains('(') { continue; }
+        out.entry(nikaia_std::block::Text::from(ty.to_string())).or_insert(vec![]).push((nikaia_std::block::Text::from(field.to_string()), nikaia_std::block::Text::from(of.to_string())));
+    }
+    out
+}
+
+pub(crate) fn rules_places(values: &collections::BTreeMap<String, String>, owner: &str, fields: &collections::BTreeMap<String, Vec<(String, String)>>) -> Vec<String> {
     #[allow(unused_mut)] let mut out: Vec<String> = vec![];
     let mut now: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     now.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, ty) in values.iter() { now.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(ty.to_string())), nikaia_std::block::place::Block); }
     for _ in 0..3 {
         let mut next: Vec<(String, String)> = vec![];
         for (path, ty) in now.iter() {
-            let from = format!("{}.", ty);
-            next.reserve(held.iter().size_hint().0); for (key, of) in held.iter() {
-                let field = match key.strip_prefix(&*from) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if field.contains('[') || field.contains('(') { continue; }
+            let held = match fields.get(nikaia_std::index::as_text(&ty)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            next.reserve(held.iter().size_hint().0); for (field, of) in held.iter() {
                 if of == owner { out.push(format!("{}.{}", path, field)); }
                 next.push((format!("{}.{}", path, field), nikaia_std::block::Text::from(of.to_string())));
             }
@@ -5191,3 +5199,25 @@ pub(crate) fn rules_check_passes<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
     }
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut types: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    types.insert(String::from("Outer.inner"), String::from("Inner"));
+    types.insert(String::from("Outer.inners[]"), String::from("Inner"));
+    types.insert(String::from("Outer.made()"), String::from("Inner"));
+    types.insert(String::from("Outers.inner"), String::from("Inner"));
+    types.insert(String::from("Inner.deep"), String::from("Outer"));
+    let mut values: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    values.insert(String::from("o"), String::from("Outer"));
+    let fields = rules_plain_fields(&types);
+    if !(rules_places(&values, "Inner", &fields) == vec!["o.inner", "o.inner.deep.inner"]) { nikaia_std::abort::assertion_failed("assert(rules_places(values, \"Inner\", fields) == [\"o.inner\", \"o.inner.deep.inner\"])", None, &[("rules_places(values, \"Inner\", fields)", (&&nikaia_std::abort::Operand(&(rules_places(&values, "Inner", &fields)))).shown()), ("[\"o.inner\", \"o.inner.deep.inner\"]", (&&nikaia_std::abort::Operand(&(vec!["o.inner", "o.inner.deep.inner"]))).shown()), ]) };
+    if !(rules_places(&values, "Outers", &fields).is_empty()) { nikaia_std::abort::assertion_failed("assert(rules_places(values, \"Outers\", fields).is_empty())", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn bounds_rules_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("bounds_rules::a_place_is_a_field_of_a_type_held_not_a_list_s_items_or_a_method_s_result", __nikaia_test_0),
+    ]
+}

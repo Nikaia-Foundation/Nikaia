@@ -15,6 +15,8 @@ has no heading here; `CLAUDE.md` draws the line.
 - **A found rule over a list's elements survives a list assigned as a whole.** (#4802)
 - **The height of a value reaches through lists, maps, options and types that hold each other.** (Part of #4793)
 - **A `??` fallback that holds a `continue`, `break` or `return` on the way to its value compiles.** It was written as a closure, which rustc refuses, and showed as an internal compiler error.
+- **The bounds prover looks up where a rule's places are by the fields of the type.** What is proved does not
+  change; checking the compiler's own package for unproved places took 249 s instead of 419 s.
 
 ## [0.0.1815] — 2026-12-25
 
