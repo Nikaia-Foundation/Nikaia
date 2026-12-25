@@ -1,0 +1,64 @@
+// #5280: `tools/nik_crab` joins the Rust text of a program with what Rust's own
+// tools say about it into the data the crab's country on the home page is drawn
+// from. `small.rs` stands beside the tool with what `rust-analyzer parse` and
+// `rustc --emit=mir` say about it; the four steps here are the test's own. The
+// tool is copied to a scratch package beside the package `json` it reads with.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let tool = fs::Root::Dir(f"{repo}/tools/nik_crab")
+	fs::create_dir("src", tmp)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	fs::write("src/main.nika", tmp, fs::read_to_string("src/main.nika", tool))
+	for name in ["small.rs", "small.tree", "small.mir"] {
+		fs::write(name, tmp, fs::read_to_string(f"example/{name}", tool))
+	}
+	fs::write("small.nika", tmp, "fn half(n: i64) -> i64 {\n\treturn n / 2\n}\n")
+	fs::write(
+		"small.order",
+		tmp,
+		"# by hand\ntyped half\ntyped small::clone\nbuilt half\ntyped main\n",
+	)
+	let args: Vec[String] = [
+		"run",
+		"--",
+		"--nika",
+		"small.nika",
+		"--name",
+		"small.nika",
+		"--rust",
+		"small.rs",
+		"--tree",
+		"small.tree",
+		"--mir",
+		"small.mir",
+		"--order",
+		"small.order",
+		"--plan",
+		"half",
+		"--out",
+		"crab.json",
+	]
+	let out = process::command(nikaia, args).dir(tmp.path().display()).run()
+	println(f"exit {out.code}")
+	print(out.stdout)
+	print(fs::read_to_string("crab.json", tmp))
+}
