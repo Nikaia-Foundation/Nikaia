@@ -1,0 +1,48 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/tree/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 973 (ledger 972)
+  buffers.nika index 3 (ledger 2)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+c1422453ef Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+97d491de68 A list, a map or a struct viewed past its block lives in the keep of what views it
+8d60822241 The known defect of a list made in an inner block and viewed past it
+270e616993 known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+86bff74a82 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+74eeb9a2b7 The syntax tree says how nested names are bound, and the views count their indexes again
+66c6d84937 Merge remote-tracking branch 'origin/develop' into develop
+7152726a8b The syntax tree's nodes say the words, marks and further names written with them
+5779116f1f An option made in the call is bound before it is opened
+0279b08ffe A struct of views lent to a method of a loop variable is not kept
+44770fc803 The known defect of a struct of views lent to a method of a loop variable
+a49a0e0117 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+63cbc85374 A name lent into a `ref` field of a struct literal is not taken for a move
+703f9999ea A view out of a lent struct can be stored in a `mut` parameter
+004fc1a1dd The known defect of a view out of a lent struct stored in a `mut` parameter
+b58839c6e6 A node's place in the tree ends at its last token
+c27e12d382 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+12cccdf948 Merge origin/develop into the tree lane
+0fe9025e33 The methods that only read a struct of views are asked for at the call, not gathered up front
+7c1f33d8f3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+38cd0d0e8d The new unproved checks of the batch are guarded where their values arrive
+a51f8b0388 A local struct of views lent to a method is not kept past the call
+76c90c6f8a The syntax tree says the words written with a node, and what a typed rule is in it
+ebb752642f A program's syntax tree as JSON: the walk and its document (ADR-check-tree-v1)
+81467bdd69 Three lowering defects a walk over the syntax tree met
+d950873ef4 The compiler's own package has its syntax tree printed too (ADR-check-tree-v1 D8)
+3083f8ddf1 Decide `check --tree`: a program's syntax tree as JSON
+
+Briefs and reports of this batch (docs/briefs/tree/unpushed.txt, untracked working files):
+docs/briefs/tree/qa/qa-task.md
+docs/briefs/tree/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/tree/issue-5179.md
+/home/user/Nikaia/docs/briefs/tree/issue-5179.md.report.md
