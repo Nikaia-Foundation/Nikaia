@@ -218,6 +218,19 @@ impl CheckState {
 		if self.tuple_parts_fit(world, value, want, span) {
 			return
 		}
+		// **A `T?` beside a value asks what its `T` does** (Part I 2.3,
+		// #4749): `let n: u32? = 0xFFFFFFFF`.
+		if want != null {
+			let beside = want ?? return
+			match beside {
+				Ty::Nullable(inner) => {
+					let one: Ty? = inner.clone()
+					self.constant_fits(world, value, one, span)
+					return
+				},
+				else => {},
+			}
+		}
 		// **A type beside a value is a use of the numbers in it** (ADR-285
 		// D24), whether or not the value folds.
 		self.number_asked_beside(world, value, want, span)

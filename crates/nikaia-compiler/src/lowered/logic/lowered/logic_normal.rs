@@ -31,10 +31,10 @@ pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
         lg_write(arena, fact, true, true, &mut vars, &mut shapes);
         let one = LgOrdered { shape_at, shape_end: shapes.as_bytes().len() as i64, vars_at, vars_end: vars.len() as i64, fact };
         let mut at = ordered.len() as i64;
-        while at > 0 && nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::at(one.shape_at..one.shape_end)) < nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_end)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
+        while at > 0 && nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(one.shape_at..one.shape_end)) < nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_end)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
         let mut seen = false;
         let mut same = at;
-        while !seen && same > 0 && nikaia_std::same!(nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::at(one.shape_at..one.shape_end)), nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(same, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(same, 1)) as usize) }.shape_end))) {
+        while !seen && same > 0 && nikaia_std::same!(nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(one.shape_at..one.shape_end)), nikaia_std::index::get(&shapes.as_bytes(), nikaia_std::index::part(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(same, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(same, 1)) as usize) }.shape_end))) {
             same = unsafe { nikaia_std::proven::sub::<i64>(same, 1) };
             seen = lg_same_vars(arena, &vars, &one, unsafe { nikaia_std::proven::read(&ordered, (same) as usize) });
         }

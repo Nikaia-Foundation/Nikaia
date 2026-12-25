@@ -1458,7 +1458,7 @@ pub(crate) fn rules_item_type(path: &str, typed: &collections::BTreeMap<String, 
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    for step in nikaia_std::index::get(&steps, nikaia_std::index::at(1..unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) })).iter() {
+    for step in nikaia_std::index::get(&steps, nikaia_std::index::part(1..unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) })).iter() {
         let step = *step;
         ty = match match field_types.get(nikaia_std::index::as_text(&(format!("{}.{}", ty, step)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
