@@ -367,7 +367,9 @@ pub struct CheckFacts {
 	pub char_patterns: collections::BTreeMap[i64, String],
 	/// **`a.compare(b)` and `a.eq(b)` on a type the language orders or equates**
 	/// (ADR-traits-order-v1 D2), by the receiver: which side is a view (bit 0 the receiver,
-	/// bit 1 the argument), so the emitter writes `std::cmp::Ord::cmp(&*a, &b)`.
+	/// bit 1 the argument), so the emitter writes `std::cmp::Ord::cmp(&*a, &b)`,
+	/// and bit 2 that no `impl` of the package can answer it, so the call graph
+	/// has no edge for it (ADR-recursion-depth-v1 D6).
 	pub standard_compares: collections::BTreeMap[i64, i64],
 	pub count_args: collections::BTreeSet[i64],
 	pub path_methods: collections::BTreeMap[i64, bool],

@@ -787,6 +787,10 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
         rec_handed(walk, args, words, stored, around);
         return;
     }
+    if nikaia_std::index::or(facts.standard_compares.get(&(id_of(receiver) as i64)), || 0) / 4 % 2 == 1 {
+        rec_handed(walk, args, words, stored, around);
+        return;
+    }
     let calls = methods.get(nikaia_std::index::as_text(&walk.key));
     let mut fields = 0;
     if calls.is_some() {

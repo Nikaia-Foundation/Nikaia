@@ -1287,6 +1287,11 @@ fn rec_method(
 		rec_handed(walk, args, words, stored, around)
 		return
 	}
+	// The language's own order of a type of `std` calls nothing here.
+	if ((facts.standard_compares.get(id_of(receiver) as i64) ?? 0) / 4) % 2 == 1 {
+		rec_handed(walk, args, words, stored, around)
+		return
+	}
 	let calls = methods.get(walk.key)
 	let mut fields = 0
 	if calls != null {

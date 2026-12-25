@@ -318,6 +318,39 @@ fn check_core_call_on_comparable(
 	)
 }
 
+/// **Whether comparing two of `on` may run an `impl` of this package**: it is,
+/// or holds, a type the package declares, a type parameter or a type not known.
+fn check_core_call_on_holds_own(state: ref CheckState, world: ref CheckWorld, on: ref Ty) -> bool sync {
+	match on {
+		Ty::Named { name, args, .. } => {
+			if state.type_parameters.contains_key(name)
+				|| state.structs.contains_key(name)
+				|| state.enums.contains_key(name)
+				|| world.parts_beside.contains_key(name)
+				|| world.own.types.contains_key(name) {
+				return true
+			}
+			for arg in args {
+				if check_core_call_on_holds_own(state, world, arg) {
+					return true
+				}
+			}
+			return false
+		},
+		Ty::Tuple(parts) => {
+			for part in parts {
+				if check_core_call_on_holds_own(state, world, part) {
+					return true
+				}
+			}
+			return false
+		},
+		Ty::Nullable(inner) => return check_core_call_on_holds_own(state, world, inner),
+		Ty::Pointed { item, .. } => return check_core_call_on_holds_own(state, world, item),
+		else => return true,
+	}
+}
+
 /// Whether `on` is a type parameter in scope bound by the language's `Clone`.
 fn check_core_call_on_cloned_parameter(
 	state: ref CheckState,
@@ -531,7 +564,10 @@ fn check_core_call_on_undescribed[H: CheckHost](
 		let wants_order = entry == "compare"
 		if check_core_call_on_comparable(state, world, on, wants_order) {
 			let given = check_core_expr(state, world, host, args[0], span)
-			let code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
+			let mut code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
+			if !check_core_call_on_holds_own(state, world, on) {
+				code += 4
+			}
 			state.facts.standard_compares.insert(id_of(receiver) as i64, code)
 			if wants_order {
 				check_core_call_on_reached(state, "Ord::compare")
