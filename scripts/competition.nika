@@ -74,14 +74,14 @@ fn main() throws {
 	for a in cli::args() {
 		args.push(a)
 	}
-	if args.len() != 3 || (args[1] != "sat" && args[1] != "smt") || !process::is_operand(args[2]) {
+	let out = args.get(2)?.clone() ?? ""
+	if args.len() != 3 || (args[1] != "sat" && args[1] != "smt") || !process::is_operand(out) {
 		eprintln("usage: nikaia run scripts/competition.nika -- sat|smt DIR")
 		process::exit(2)
 	}
 	let main = env::current_main()?.display() ?? ""
 	let repo = (main.strip_suffix("/scripts/competition.nika") ?? ".").clone()
 	let nikaia = (env::current_exe()?.display() ?? "nikaia").clone()
-	let out = args[2].clone()
 	run_or_stop(
 		"making the directory",
 		"[ ! -e \"$1\" ] || { echo \"$1 exists\" >&2; exit 1; }; mkdir -p \"$1\"",
