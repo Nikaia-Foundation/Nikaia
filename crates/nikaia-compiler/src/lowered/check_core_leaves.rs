@@ -105,6 +105,34 @@ pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckStat
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, base: &Expr, read: &str, list: &str, root: &str, span: &Span) {
+    if state.a_mut_parameter(world, root) { return; }
+    let ty = check_core_expr(state, world, host, value, span).unseen();
+    if !state.facts.list_indices.contains(&(id_of(base) as i64)) { return; }
+    let held: Ty = match ty {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => ty.clone(),
+    };
+    if ty.is_a_view() || !state.does_not_copy(world, &held) { return; }
+    let unbounded: Option<String> = match held {
+        Ty::Named { ref name, ref args, .. } => {
+            let bounds = state.type_parameters.get(nikaia_std::index::as_text(&name));
+            if !args.is_empty() || bounds.is_none() { None } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match match bounds { Some(__nikaia_value) => __nikaia_value, None => return }.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { ::core::convert::AsRef::<str>::as_ref(&(b)) == ::core::convert::AsRef::<str>::as_ref(&("Clone")) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { None } else { Some(nikaia_std::block::Text::from(name.to_string())) }
+        },
+        _ => None,
+    };
+    if unbounded.is_none() {
+        check_core_leaves_an_element_read_given_away(state, read, list, read, read, false, span);
+        return;
+    }
+    let parameter = match unbounded { Some(__nikaia_value) => __nikaia_value, None => return };
+    let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", read, list, list, list, list)];
+    state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is an element of `{}`, which keeps it.", read, list), notes, Some(format!("Declare `{}: Clone` and write `{}.clone()` for a copy.", parameter, read))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, handed_back: bool, keeps: bool) {
     let mut element = false;
     let mut in_an_element = false;
