@@ -960,7 +960,8 @@ pub(crate) fn vc_view_read_after(callee: &str, args: &[Expr], at: &Span, views: 
             }
             if vc_variable(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, ask).is_some() { continue; }
             let read = match vc_captured_view(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, &root, &path, views, ask, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !(&views[nikaia_std::index::at(vc_last_named(views, &read))]).reference {
+            let named = vc_last_named(views, &read);
+            if named >= 0 && named < views.len() as i64 && !unsafe { nikaia_std::proven::read(&views, (named) as usize) }.reference {
                 walk.view_reads.insert(id_of(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) as i64);
                 continue;
             }
