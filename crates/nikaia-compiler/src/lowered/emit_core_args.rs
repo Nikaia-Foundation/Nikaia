@@ -536,8 +536,13 @@ impl EmitState {
                 let mut one = EmitOut::empty();
                 self.emit_core_argument(world, walk, &mut one, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?;
                 let lent_inside = one.buf.starts_with("Some(&") && one.buf.ends_with(')') && !one.buf.starts_with("Some(&*") && !one.buf.starts_with("Some(&mut ") && emit_leaf_wrapped(&self.facts.nullable_args, node_key(arg))?.0 == "Some(";
+                let opening = self.emit_arg_opening(world, callee, (method_callee).as_deref(), i);
+                let opened = opening != "" && one.buf.starts_with('(') && !one.buf.starts_with("(*") && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.buf)), ::core::convert::AsRef::<str>::as_ref(&(opening)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix(")")).is_some() });
                 lets.push(&format!("let __nikaia_arg{} = ", i));
-                if lent_inside {
+                if opened {
+                    lets.append(&one.without("(", &format!("){}", opening)));
+                    out.push(&format!("__nikaia_arg{}{}", i, opening));
+                } else if lent_inside {
                     lets.append(&one.without("Some(&", ")"));
                     out.push(&format!("Some(&__nikaia_arg{})", i));
                 } else {

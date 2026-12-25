@@ -1,0 +1,55 @@
+// An argument that reads what the call changes is bound before the call. One
+// that makes an option of its own is bound as that option and lent at the call.
+struct Row {
+	n: i64,
+}
+
+struct Out {
+	said: Vec[String],
+}
+
+impl Out {
+	fn text(ref self, n: i64) -> String? {
+		if n == 0 {
+			return null
+		}
+		return f"t {n + self.said.len()}"
+	}
+
+	fn numbers(ref self) -> Vec[i64]? {
+		return [self.said.len(), 7]
+	}
+
+	fn row(ref self) -> Row? {
+		return Row { n: self.said.len() }
+	}
+
+	fn note(ref mut self, name: String?, kind: String) {
+		self.said.push(f"{name ?? "-"} {kind}")
+	}
+}
+
+fn joined(parts: Vec[String]) -> String? {
+	if parts.is_empty() {
+		return null
+	}
+	return parts.join("+")
+}
+
+fn say(mut out: Out, name: String?, more: String?) {
+	out.said.push(f"{name ?? "-"}/{more ?? "-"}")
+}
+
+fn count(mut out: Out, all: Vec[i64]?, row: Row?) {
+	out.said.push(f"{all?.len() ?? 0} {row?.n ?? 0}")
+}
+
+fn main() throws {
+	let mut out = Out { said: [] }
+	say(out, out.text(4), joined([f"{out.said.len()}", "b"]))
+	say(out, out.text(0), joined([]))
+	count(out, out.numbers(), out.row())
+	out.note(out.text(1), "k")
+	say(out, if out.said.len() > 9 { null } else { out.text(2) }, out.text(3) ?? "x")
+	println(out.said.join(";"))
+}
