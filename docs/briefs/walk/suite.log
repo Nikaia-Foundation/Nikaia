@@ -1,0 +1,57 @@
+Gate: red short-checks
+cargo build --profile fast -p nikaia
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error[E0609]: no field `optional_puts` on type `&buffers_lowered::BufferPlan`
+   --> crates/nikaia-compiler/src/lowered/emit_stmt.rs:702:44
+    |
+702 | ...   EmitStmtKept { put, optional: plan.optional_puts.contains(&at), packed, holding, placed, replaced: emit_stmt_replaced(plan, a...
+    |                                          ^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `key`, `first`, `takes_keep`, `frame_keep`, `task_keep` ... and 26 others
+
+error[E0609]: no field `optional_puts` on type `&buffers_lowered::BufferPlan`
+   --> crates/nikaia-compiler/src/lowered/emit_stmt.rs:759:21
+    |
+759 |             if plan.optional_puts.contains(&at) {
+    |                     ^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `key`, `first`, `takes_keep`, `frame_keep`, `task_keep` ... and 26 others
+
+error[E0609]: no field `optional_puts` on type `&buffers_lowered::BufferPlan`
+   --> crates/nikaia-compiler/src/lowered/emit_stmt.rs:812:14
+    |
+812 |         plan.optional_puts.contains(&at)
+    |              ^^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `key`, `first`, `takes_keep`, `frame_keep`, `task_keep` ... and 26 others
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
