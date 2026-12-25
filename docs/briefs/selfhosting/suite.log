@@ -1,0 +1,79 @@
+Gate: red short-checks
+2 steps red: nikaia test of the changed tests, scripts and areas; nikaia run scripts/unproved.nika -- --check
+
+nikaia test of the changed tests, scripts and areas
+running 42 tests
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "a_package_may_declare_an_expected_of_its_own_beside_a_grammar" (tests/a_package_may_declare_an_expected_of_its_own_beside_a_grammar.nika) ... ok
+program "a_parse_error_over_a_stream_counts_from_the_streams_start" (tests/a_parse_error_over_a_stream_counts_from_the_streams_start.nika) ... ok
+program "a_parse_error_says_where_it_stopped_and_what_was_expected" (tests/a_parse_error_says_where_it_stopped_and_what_was_expected.nika) ... ok
+program "an_arm_naming_one_of_several_errors_has_that_error" (tests/an_arm_naming_one_of_several_errors_has_that_error.nika) ... ok
+program "comptime_grammar_cuts_its_end" (tests/comptime_grammar_cuts_its_end.nika) ... ok
+program "generic_constructor_takes_the_arguments_types" (tests/generic_constructor_takes_the_arguments_types.nika) ... ok
+program "grammar_entry_without_a_type_is_called" (tests/grammar_entry_without_a_type_is_called.nika) ... ok
+program "grammar_move_leaves_no_rule_behind" (tests/grammar_move_leaves_no_rule_behind.nika) ... FAILED
+program "grammar_span_ends_in_fail" (tests/grammar_span_ends_in_fail.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "match_arm_hand_over_then_read_after_is_refused" (tests/match_arm_hand_over_then_read_after_is_refused.nika) ... ok
+program "match_arms_each_hand_over_the_same_name" (tests/match_arms_each_hand_over_the_same_name.nika) ... ok
+program "parser_grammar_finds_the_comments" (tests/parser_grammar_finds_the_comments.nika) ... ok
+program "parser_grammar_fn_head" (tests/parser_grammar_fn_head.nika) ... ok
+program "parser_grammar_literals" (tests/parser_grammar_literals.nika) ... ok
+program "parser_grammar_numbers" (tests/parser_grammar_numbers.nika) ... ok
+program "parser_grammar_reads_rare_shapes" (tests/parser_grammar_reads_rare_shapes.nika) ... ok
+program "parser_grammar_reads_the_same_trees" (tests/parser_grammar_reads_the_same_trees.nika) ... ok
+program "parser_grammar_refuses_alike" (tests/parser_grammar_refuses_alike.nika) ... ok
+program "parser_grammar_trivia" (tests/parser_grammar_trivia.nika) ... ok
+program "parser_grammar_words" (tests/parser_grammar_words.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "span_and_text_end_at_the_last_match_everywhere" (tests/span_and_text_end_at_the_last_match_everywhere.nika) ... ok
+program "span_ends_at_the_last_match" (tests/span_ends_at_the_last_match.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+
+failures:
+
+--- program "grammar_move_leaves_no_rule_behind" (tests/grammar_move_leaves_no_rule_behind.nika)
+standard output (- expected, + printed):
+  exit 0
+- left out: next_stmt
+  left out: mut_name
++ not the Rust grammar's words: NK2115: `async` before `fn`
++ not the Rust grammar's words: NK1307: `mut` before one name
++ not the Rust grammar's words: NK2115: `async` before `let`
++ not the Rust grammar's words: NK2115: `async` before `for`
++ not the Rust grammar's words: NK2115: `async` before `while`
++ not the Rust grammar's words: NK2112: `limit:` on one task
+- not the Rust grammar's words: `async` stands before a function's declaration, but whether a function pauses is inferred. Remove `async`. To run a call beside the code after it, write `async` before the call: `let x = async f()`.
+- not the Rust grammar's words: `async` stands before a `let`, but `async` is a prefix of an expression. Write it before the value: `let x = async f()`.
+- not the Rust grammar's words: `async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.
+- not the Rust grammar's words: `async` stands before a loop, but `async` is a prefix of an expression and no loop has a value. To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.
+- not the Rust grammar's words: `limit:` stands on a form that starts one task. Remove `limit:`, or write it on the `async { … }` around the tasks it should hold back.
+  refusals compared: true
+
+test result: FAILED. 41 passed; 1 failed
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 982 (ledger 978)
+  check_core_flow.nika index 15 (ledger 12)
+  parser_compare.nika index 1 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: nikaia test of the changed tests, scripts and areas; nikaia run scripts/unproved.nika -- --check
