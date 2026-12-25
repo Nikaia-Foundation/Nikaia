@@ -1447,6 +1447,7 @@ test "an action of a rule is a function of its own" {
 	let rule = GrammarRule {
 		name: words.intern_string("day"),
 		is_entry: true,
+		is_main: false,
 		stream: false,
 		frame: null,
 		ret_type: check_tree_test_type(words, "String", []),
