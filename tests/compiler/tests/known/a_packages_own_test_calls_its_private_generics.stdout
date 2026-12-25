@@ -1,0 +1,3 @@
+lib typed: exit 0
+app other: exit 1
+error[NK1110]: You can't use `Priv::read` from here: it's private to `lib`.

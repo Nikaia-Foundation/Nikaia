@@ -1,0 +1,52 @@
+// Known defect: A package's own test cannot call an entry of its private grammar that takes types: NK1110 (#5161)
+// ADR-403 D1, D2: a program in a package's own `tests/` reaches what the
+// package keeps private, also where the call makes a copy for its types: an
+// entry that takes types of a private grammar, a private function that hands
+// its type to one, and a private function that walks a type's shape. The test
+// of a package that depends on it is still refused (`NK1110`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn tested(tmp: ref fs::Root, package: String, name: String, body: String) throws {
+	let at = f"{tmp.path().to_text()}/{package}"
+	fs::write(f"{package}/tests/{name}.nika", tmp, body)
+	fs::write(f"{package}/tests/{name}.stdout", tmp, "2\n3\n4\n2\n")
+	let out = process::command(toolchain(), ["test", "--filter", name.clone()]).dir(at).run()
+	println(f"{package} {name}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".split("\n") {
+		if line.starts_with("error") { println(line) }
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command(
+		"mkdir",
+		["-p", f"{at}/lib/src", f"{at}/lib/tests", f"{at}/app/src", f"{at}/app/tests"],
+	).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/lib.nika",
+		tmp,
+		"grammar Priv {\n\tentry rule read[T] -> T = d:dec[T](digit+) -> { d }\n}\n\nfn hands[T](text: String) -> T throws { return Priv::read[T](text) }\n\nstruct Pair { a: i64, b: i64 }\n\nfn walked[T: Struct](value: ref T) -> i64 {\n\tlet mut n = 0\n\tfor f in T::fields { n += 1 }\n\treturn n\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write("app/src/lib.nika", tmp, "pub fn one() -> i64 { return 1 }\n")
+	let entry = "\tprintln(f\"{lib::Priv::read[i64](\"2\")}\")\n"
+	let more = "\tprintln(f\"{l::Priv::read[u8](\"3\")}\")\n\tprintln(f\"{l::hands[i64](\"4\")}\")\n\tprintln(f\"{l::walked(l::Pair { a: 1, b: 2 })}\")\n"
+	let renamed = "\tprintln(f\"{l::Priv::read[i64](\"2\")}\")\n"
+	tested(tmp, "lib", "typed", f"use lib as l\n\nfn main() throws {{\n{renamed}{more}}}\n")
+	tested(tmp, "app", "other", f"use lib\n\nfn main() throws {{\n{entry}}}\n")
+}
