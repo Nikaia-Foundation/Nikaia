@@ -33,6 +33,11 @@ pub fn emit_out_placed(entries: &mut Vec<EmitMapEntry>, by: i64, unit: i64) {
     }
 }
 
+pub(crate) fn emit_after_cut(at: i64, cut: i64, length: i64) -> i64 {
+    if cut < 0 || at <= cut { return 0; }
+    (unsafe { nikaia_std::proven::sub::<i64>(at, cut) }).clamp(0, length)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitOut {
     pub buf: String,
@@ -202,6 +207,19 @@ impl EmitOut {
         }
         for check in inner.checks.iter() { self.checks.push(EmitCheck { at: check.at + offset, what: nikaia_std::block::Text::from(check.what.to_string()), proved: check.proved }); }
         self.buf.push_str({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } });
+    }
+    pub(crate) fn without(&self, lead: &str, tail: &str) -> EmitOut {
+        let mut out = EmitOut::empty();
+        let rest = nikaia_std::index::or(self.buf.strip_prefix(::core::convert::AsRef::<str>::as_ref(lead)), || "");
+        out.buf.push_str(nikaia_std::index::or(rest.strip_suffix(::core::convert::AsRef::<str>::as_ref(tail)), || std::convert::AsRef::<str>::as_ref(rest)));
+        let cut = lead.as_bytes().len() as i64;
+        let length = out.buf.as_bytes().len() as i64;
+        for entry in self.entries.iter() {
+            let entry = *entry;
+            out.entries.push(EmitMapEntry { start: emit_after_cut(entry.start, cut, length), end: emit_after_cut(entry.end, cut, length), source: entry.source, unit: entry.unit });
+        }
+        for check in self.checks.iter() { out.checks.push(EmitCheck { at: emit_after_cut(check.at, cut, length), what: nikaia_std::block::Text::from(check.what.to_string()), proved: check.proved }); }
+        out
     }
     pub fn append(&mut self, other: &EmitOut) {
         let offset = self.buf.as_bytes().len() as i64;

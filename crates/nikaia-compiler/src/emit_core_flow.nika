@@ -596,6 +596,11 @@ impl EmitState {
 		if from_a_let {
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
 			types = self.emit_flow_param_types(world, walk, host, names.len(), by_use)
+			for at in 0..<types.len() {
+				if types[at] == "_" && (lent.get(at) ?? false) {
+					types[at] = "&mut _"
+				}
+			}
 			spelled = emit_flow_typed_names(names, types)
 		}
 		let mut bound: Vec[String] = []
@@ -706,20 +711,11 @@ impl EmitState {
 		// **One an untyped `let` bound** (#1043) names no type for the
 		// closure to be unsized to: cast to the `dyn Fn` of its parameters.
 		if from_a_let {
-			// One its function type lends `mut` is that address (Part I 5.4 C).
-			let mut each: Vec[String] = []
-			k = 0
-			for p in params {
-				let is_lent = lent.get(k) ?? false
-				let said = types.get(k) ?? "_"
-				each.push(if is_lent && said == "_" { "&mut _" } else { said.clone() })
-				k += 1
-			}
 			let mut crossing: String = ""
 			if host.overlaps_user_code() {
 				crossing = " + std::marker::Send + std::marker::Sync"
 			}
-			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({each.join(", ")}) -> _{crossing}>)")
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
 		} else {
 			out.push("))")
 		}
@@ -748,15 +744,17 @@ impl EmitState {
 			}
 			// A parameter lent `mut` is that address (Part I 5.4 C).
 			let changed: Ty? = lent_mut(given[at])
-			let is_lent = changed != null
-			let read = self.emit_code_part_read(
+			if changed != null {
+				out.push(f"&mut {plain_rust_spelling(changed)}")
+				continue
+			}
+			out.push(self.emit_code_part_read(
 				world,
 				walk,
 				host.crossings_are_possible(),
 				host.overlaps_user_code(),
-				changed ?? given[at].clone(),
-			)
-			out.push(if is_lent { f"&mut {read}" } else { read })
+				given[at],
+			))
 		}
 		return out
 	}
@@ -1246,11 +1244,7 @@ impl EmitState {
 		value: ref Expr,
 	) -> bool {
 		return match value {
-			Expr::Variable(name, _) => self.stream_counted(
-				walk,
-				scope.function,
-				emit_text(world, name),
-			),
+			Expr::Variable(name, _) => self.stream_counted(walk, scope.function, emit_text(world, name)),
 			else => false,
 		}
 	}
@@ -1325,12 +1319,7 @@ impl EmitState {
 		// both text; a fallback that jumps is the `match`'s own arm, and one
 		// of text of its own makes both sides owned.
 		let walked = match value {
-			Expr::MethodCall { receiver, .. } => self.kept_walk_plan(
-				walk,
-				scope.function,
-				node_key(receiver),
-			)
-				!= null,
+			Expr::MethodCall { receiver, .. } => self.kept_walk_plan(walk, scope.function, node_key(receiver)) != null,
 			else => false,
 		}
 		if walked {
@@ -1340,9 +1329,7 @@ impl EmitState {
 				out.push(" { Some(__nikaia_value) => __nikaia_value, None => nikaia_std::tether::Held::literal(")
 				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 				out.push(") }")
-			} else if jumps_at_the_end(fallback) || emit_flow_never_returns(world,
-				self.facts,
-				fallback) {
+			} else if jumps_at_the_end(fallback) || emit_flow_never_returns(world, self.facts, fallback) {
 				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
 				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 				out.push(" }")

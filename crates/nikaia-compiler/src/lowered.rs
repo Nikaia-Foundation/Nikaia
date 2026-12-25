@@ -1356,6 +1356,17 @@ mod check_texts_lowered {
 pub use check_texts_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_tree_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_tree.rs");
+}
+#[allow(unused_imports)]
+pub use check_tree_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_types_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3639,6 +3650,10 @@ pub mod check_takes {
 }
 pub mod check_task_pauses {}
 pub mod check_texts {}
+pub mod check_tree {
+    #[allow(unused_imports)]
+    pub use super::{check_tree_file, check_tree_document};
+}
 pub mod check_types {
     #[allow(unused_imports)]
     pub use super::{type_last_segment, moves_away};
@@ -4284,6 +4299,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(check_tree_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4346,4 +4362,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "aa24fef5a303dc7c3222254355784b0eefd502ab70a2b7fec6a2fdc1a287551d";
+pub const LOWERED_DIGEST: &str = "2a645b4ea572ab3c08933e5b8712ddc9f1425332502ae85faf1fd766bdfa8d6d";
