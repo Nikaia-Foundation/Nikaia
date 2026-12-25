@@ -267,6 +267,8 @@ struct Local {
 	/// The type its value's form shows where none is written: `Vec` for
 	/// `let xs = [" x", "y "]` (#3257).
 	shape: String?,
+	/// Bound to a `.clone()` of anything: it holds a value of its own.
+	copied: bool,
 }
 
 // A buffer made in the body and the blocks it was made inside.
@@ -503,6 +505,7 @@ fn a_local(
 		number: false,
 		parts: [],
 		shape: null,
+		copied: false,
 	}
 }
 
@@ -2375,6 +2378,7 @@ fn walked_body(
 			number: false,
 			parts: [],
 			shape: null,
+			copied: false,
 		}
 		bind_local(ask.names.resolve(arg.name).clone(), parameter, walk)
 	}
@@ -2397,6 +2401,7 @@ fn walked_body(
 				number: false,
 				parts: [],
 				shape: null,
+				copied: false,
 			},
 			walk,
 		)
@@ -3072,19 +3077,31 @@ fn walked_statement(
 		Stmt::Assign { target, op, value } => {
 			spawns_in(value, ask, holes_of, walk)
 			nested_blocks(value, at, ask, holes_of, unaliased, walk)
-			walk.held_bases = held_receivers(value, ask)
-			let mut origins = origins_of(value, ask, holes_of, unaliased, walk)
-			walk.held_bases.clear()
-			let root = root_of(ask.names, target) ?? return
 			let whole = op == null && match target {
 				Expr::Variable(_, _) => true,
 				else => false,
 			}
+			walk.held_bases = held_receivers(value, ask)
+			// **An arm that names a buffer moves it** into a name of text of
+			// its own, as `xs.push(if c { a } else { b })` does (#969): `why =
+			// if c { made } else { f"{n}" }` views nothing of `made`. A name
+			// bound to a `.clone()` holds a value of its own whatever was
+			// copied: `let mut why = said.split(" ").collect()[0].clone()`.
+			let arms = whole
+				&& (a_text_name(target, ask, walk) || a_copied_name(target, ask, walk))
+				&& !is_the_buffer(value, ask, walk)
+			let mut origins = if arms {
+				moved_origins(value, ask, holes_of, unaliased, walk)
+			} else {
+				origins_of(value, ask, holes_of, unaliased, walk)
+			}
+			walk.held_bases.clear()
+			let root = root_of(ask.names, target) ?? return
 			// **A copy assigned to a name of text is text of its own**: the
 			// name holds a `String` (NK1105 asks for the `.clone()` of a view
 			// put into it), so `n = head[0].clone()` points into nothing,
 			// whatever the list `head` holds views of.
-			if whole && (text_local(root, ask, walk) || a_buffer_local(root, walk)) {
+			if whole && a_text_name(target, ask, walk) {
 				match value {
 					Expr::MethodCall { method, .. } => {
 						if ask.names.resolve(method) == "clone" {
@@ -3517,6 +3534,10 @@ fn let_statement(
 		},
 		false => null,
 	}
+	let copied = names.len() == 1 && match value {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
+		else => false,
+	}
 	// **A view of a plain view, bound once, is one too** (#2842).
 	let fixed = match stmt {
 		Stmt::Let { mutable, .. } => !mutable,
@@ -3528,6 +3549,7 @@ fn let_statement(
 		local.number = number
 		local.parts = parts.clone()
 		local.shape = shape?.clone()
+		local.copied = copied
 		bind_local(ask.names.resolve(bound).clone(), local, walk)
 		if plain {
 			walk.plain.insert((at, ask.names.resolve(bound).clone()))
@@ -5371,6 +5393,29 @@ fn origins_of_local(
 ) -> collections::BTreeSet[(i64, String)] {
 	let local = local_of(name, walk) ?? return collections::BTreeSet()
 	return local.origins.clone()
+}
+
+// Whether `target` is a name that holds text of its own: one declared a
+// `String`, or bound to a buffer made here.
+fn a_text_name(target: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	return match target {
+		Expr::Variable(name, _) => {
+			let named = ask.names.resolve(name)
+			text_local(named, ask, walk) || a_buffer_local(named, walk)
+		}
+		else => false,
+	}
+}
+
+// Whether `target` is a name bound to a `.clone()`.
+fn a_copied_name(target: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	return match target {
+		Expr::Variable(name, _) => {
+			let local = local_of(ask.names.resolve(name), walk) ?? return false
+			local.copied
+		}
+		else => false,
+	}
 }
 
 fn a_buffer_local(name: String, walk: ref BufferWalk) -> bool {

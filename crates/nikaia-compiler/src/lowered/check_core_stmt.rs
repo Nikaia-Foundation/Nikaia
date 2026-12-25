@@ -6994,7 +6994,6 @@ pub(crate) fn check_core_lent_in_body(state: &mut CheckState, world: &CheckWorld
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn check_core_lent_in_block(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, owner: &str, ends_the_task: bool, own: Option<&Block>, whole: &collections::BTreeSet<String>, in_block: &collections::BTreeSet<String>, bare: &collections::BTreeSet<String>) {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     for at in 0..block.stmts.len() as i64 {
         match &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node {
             Stmt::Let { names, shape, ty, value, .. } => {
@@ -7019,7 +7018,7 @@ pub(crate) fn check_core_lent_in_block(state: &mut CheckState, world: &CheckWorl
                 } else {
                     in_turn = state.facts.placed_in_turn.contains(&key);
                     if in_turn == ends_the_task || !state.facts.placed_in_block.contains(&key) { continue; }
-                    let site = __keep_frame.put(check_core_box_site(&state, world, value));
+                    let site = check_core_box_site(&state, world, value);
                     made = match site.split_once("::") {
                         None => nikaia_std::block::Text::from(site.to_string()),
                         Some(parts) => format!("{}", parts.0),
