@@ -677,7 +677,7 @@ pub(crate) fn found_walked(
         &mut |text, names| crate::prove::condition_nodes(text, names),
         &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
-                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
+                crate::proofs::ask_walk(arena, known, goal, how)
             })
         },
         &mut |function, at, texts, how| {
@@ -1041,7 +1041,7 @@ fn added(sums: &mut [u64; 3], more: [u64; 3], taken: bool) {
 }
 
 /// What the walk reads of one function of a ledger (its signature,
-/// `ensures`, `ensures_each`, `requires`, `from`), by its key
+/// `ensures`, `ensures_each`, `requires`, `from`, `height`), by its key
 /// ([`hashed_thrice`]).
 fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
     hashed_thrice(|out| {
@@ -1054,7 +1054,8 @@ fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
                 &c.ensures,
                 &c.ensures_each,
                 &c.requires,
-                &c.from
+                &c.from,
+                &c.height
             )
         );
     })
@@ -1252,12 +1253,10 @@ fn proven_run(
         &crate::proofs::file_here(),
         &crate::proofs::rules_here(),
         &mut |text, names| crate::prove::condition_nodes(text, names),
-        &mut |arena, known, goal| {
-            crate::proofs::ask(arena, known, goal) == crate::proofs::Asked::Proved
-        },
+        &mut |arena, known, goal| crate::proofs::ask(arena, known, goal),
         &mut |function, at, how, arena, known, goal| {
             crate::proofs::in_function(function, at as usize, || {
-                crate::proofs::ask_walk(arena, known, goal, how) == crate::proofs::Asked::Proved
+                crate::proofs::ask_walk(arena, known, goal, how)
             })
         },
         &mut |function, at, texts, how| {

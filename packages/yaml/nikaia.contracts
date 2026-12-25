@@ -377,7 +377,7 @@ signature = "(input: ref Bytes, offset: i64, keep kind: ErrorKind, keep message:
 
 [fn."error_of"]
 sync = true
-panics = true
+panics = false
 touches = []
 views = ["input: borrowed", "rendered: borrowed"]
 signature = "(input: ref Bytes, rendered: String) -> Error"
@@ -825,7 +825,7 @@ signature = "(a: u32) -> Event"
 
 [fn."offset_of"]
 sync = true
-panics = true
+panics = false
 touches = []
 views = ["input: borrowed"]
 signature = "(input: ref Bytes, line: i64, column: i64) -> i64"
@@ -878,7 +878,6 @@ sync = true
 throws = ["Error"]
 returns = "from input"
 keeps = ["input", "limits"]
-panics = true
 reaches = ["stack"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
@@ -1040,6 +1039,7 @@ panics = false
 reaches = ["stack"]
 touches = []
 views = ["<result>: borrowed"]
+height = ["0"]
 signature = "(keep t: String) -> Node"
 
 [fn."style_mark"]
@@ -1050,7 +1050,7 @@ signature = "(s: Style) -> ref String"
 
 [fn."syntax_error"]
 sync = true
-panics = true
+panics = false
 touches = []
 views = ["input: borrowed", "rendered: borrowed"]
 signature = "(input: ref Bytes, rendered: String, depth: i64) -> Error"

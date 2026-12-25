@@ -885,24 +885,25 @@ impl EmitState {
                         Some(r) => self.seeds.count(world.words, r) > 0,
                         None => false,
                     };
-                    if ret_holds {
-                        let mut flows: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
-                        for e in visited_in_block(body) {
-                            match e {
-                                Expr::Call { func, .. } => {
-                                    let func = nikaia_std::boxed::open(func);
-                                    let callee = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                                    let parts: Vec<&str> = callee.split("::").collect::<Vec<_>>();
-                                    let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
-                                    let shape = match host.seeds_shape(&last) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                                    flows.insert(last, shape.into_result.copy_owned());
-                                },
-                                _ => { },
-                            }
+                    let mut flows: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+                    for e in visited_in_block(body) {
+                        match e {
+                            Expr::Call { func, .. } => {
+                                let func = nikaia_std::boxed::open(func);
+                                let callee = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                let parts: Vec<&str> = callee.split("::").collect::<Vec<_>>();
+                                let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
+                                let shape = match host.seeds_shape(&last) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                flows.insert(last, shape.into_result.copy_owned());
+                            },
+                            _ => { },
                         }
-                        emit_seeds_returned_names(&self.seeds, &flows, world.words, body, true, &mut walk.returned_names);
-                        emit_seeds_flowing(&self.seeds, &flows, world.words, body, &mut walk.returned_names);
                     }
+                    if ret_holds { emit_seeds_returned_names(&self.seeds, &flows, world.words, body, true, &mut walk.returned_names); }
+                    let mut held: collections::BTreeSet<String> = collections::BTreeSet::new();
+                    emit_seeds_held(&self.seeds, world.words, &args, begun.in_seeded_impl, body, &mut held);
+                    walk.returned_names.extend(held);
+                    emit_seeds_flowing(&self.seeds, &flows, world.words, body, &mut walk.returned_names);
                     emit_seeds_pinned(world.words, body, &walk.returned_names, &mut walk.pinned_values);
                 }
                 let mut vis: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;

@@ -43,7 +43,7 @@ pub(crate) const MEASURES_TRIES: i64 = 3;
 
 pub fn measures_key(node: i64, mine: i64, theirs: i64) -> String { format!("{}|{}|{}", node, mine, theirs) }
 
-pub(crate) fn measures_at_entry<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, form: &MeasureForm) -> Option<i64> {
+pub(crate) fn measures_at_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, form: &MeasureForm) -> Option<i64> {
     if form.kind == "value" { return Some(walk.arena.var(&form.first)); }
     if form.kind == "length" { return Some(bounding_length_named(walk, &form.first, true)); }
     if form.kind == "gap" {
@@ -60,14 +60,14 @@ pub(crate) fn measures_at_entry<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn measures_handed<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, k: i64, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn measures_handed<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, k: i64, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let at = k - shift;
     if at < 0 || at >= args.len() as i64 { return None; }
     bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, facts, context, program, words)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn measures_handed_length<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, k: i64, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn measures_handed_length<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, k: i64, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let at = k - shift;
     if at < 0 || at >= args.len() as i64 { return None; }
     match unsafe { nikaia_std::proven::read(&args, (at) as usize) } {
@@ -93,7 +93,7 @@ pub(crate) fn measures_handed_length<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn measures_at_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, form: &MeasureForm, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+pub(crate) fn measures_at_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, form: &MeasureForm, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     if form.kind == "value" { return measures_handed(walk, form.a, shift, args, facts, context, program, words); }
     if form.kind == "length" { return measures_handed_length(walk, form.a, shift, args, facts, context, program, words); }
     if form.kind != "gap" && form.kind != "rest" { return None; }
@@ -107,7 +107,7 @@ pub(crate) fn measures_at_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn measures_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+pub(crate) fn measures_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, expr: &Expr, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     if !context.measures.on || walk.collecting || walk.checking { return; }
     let node = node_key(expr);
     let callee = match context.measures.calls.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -126,7 +126,7 @@ pub(crate) fn measures_call<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<
     }
 }
 
-pub(crate) fn measures_compare<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, own: i64, handed: i64, facts: &BoundsFacts, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) -> i64 {
+pub(crate) fn measures_compare<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, own: i64, handed: i64, facts: &BoundsFacts, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> i64 {
     let kept = walk.arena.le(handed, own);
     if !bounding_proves(walk, facts, kept, &mut *ask) { return MEASURE_OPEN; }
     let zero = walk.arena.int(0);
@@ -141,7 +141,7 @@ pub(crate) fn measures_compare<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn measures_of_comparison<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, cond: &Expr, holds: bool, origin: String, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, out: &mut Vec<(i64, String)>) {
+pub(crate) fn measures_of_comparison<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, cond: &Expr, holds: bool, origin: String, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, out: &mut Vec<(i64, String)>) {
     let mut cond = cond;
     let mut holds = holds;
     loop {
@@ -186,7 +186,7 @@ pub(crate) fn measures_of_comparison<__S0: nikaia_std::hash::Seed>(walk: &mut Bo
     }
 }
 
-pub(crate) fn measures_of_body<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, body: &Block, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, out: &mut Vec<(i64, String)>) {
+pub(crate) fn measures_of_body<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, body: &Block, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, out: &mut Vec<(i64, String)>) {
     for stmt in body.stmts.iter() {
         let expr = match &stmt.node {
             Stmt::Expr(expr) => expr,
@@ -211,7 +211,7 @@ pub(crate) fn measures_of_body<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
     }
 }
 
-pub(crate) fn measures_of_reads<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, body: &Block, changed: &BoundsChanged, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, out: &mut Vec<(i64, String)>) {
+pub(crate) fn measures_of_reads<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, body: &Block, changed: &BoundsChanged, facts: &BoundsFacts, words: &winnow_grammar::InternerContext, out: &mut Vec<(i64, String)>) {
     for expr in visited_in_block(body) {
         match expr {
             Expr::Index { base, index, .. } => {
@@ -229,7 +229,7 @@ pub(crate) fn measures_of_reads<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn measures_of_loop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, cond: &Expr, body: &Block, changed: &BoundsChanged, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<(i64, String)> {
+pub(crate) fn measures_of_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, cond: &Expr, body: &Block, changed: &BoundsChanged, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<(i64, String)> {
     let mut found: Vec<(i64, String)> = vec![];
     measures_of_comparison(walk, cond, true, String::from("the condition"), facts, context, program, words, &mut found);
     let tests = found.len() as i64;
@@ -252,7 +252,7 @@ pub(crate) fn measures_of_loop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
     out
 }
 
-pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, stmt: &Stmt, entry: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, stmt: &Stmt, entry: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
     if !context.measures.loops || walk.collecting || walk.checking { return; }
     let start = walk.at;
     if walk.proven.ended.contains_key(&start) { return; }

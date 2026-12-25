@@ -137,6 +137,12 @@ This is an exception to D14 there (derived is not promised): a package that
 later reads deeper values makes its users' functions take another step, never
 an error.
 
+*Amended 2026-12-25 (#4793):* the ledger's column is `height`, a number or a
+parameter no lower than the result; a relation to a depth stays in the package.
+A file reads it, and the parts of the types, of the packages it uses itself
+(`use json`). A type of `std` has no height: its ledger entry says what a
+caller needs, not all it holds.
+
 ### D4 — A reader's limit is where the height of outside data comes from.
 
 A reader that has a limit counts the nesting and throws past it: `json::parse`

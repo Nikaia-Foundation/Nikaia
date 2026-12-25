@@ -470,7 +470,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
             classes.push(nikaia_std::index::or(read, || Class { members: vec![], count: Count::Atomic }));
         }
         entry.sharing = classes;
-    } else if key == "maps" { entry.maps = entries(value, n)?; } else if key == "ends_by_length" { entry.ends_by_length = value == "true"; } else if key == "places" { entry.places = value == "true"; } else if key == "reaches" { entry.reaches = entries(value, n)?; } else if key == "pieces" { entry.pieces = value == "true"; } else if key == "interns" { entry.interns = value == "true"; } else if key == "iterates" {
+    } else if key == "maps" { entry.maps = entries(value, n)?; } else if key == "ends_by_length" { entry.ends_by_length = value == "true"; } else if key == "places" { entry.places = value == "true"; } else if key == "reaches" { entry.reaches = entries(value, n)?; } else if key == "pieces" { entry.pieces = value == "true"; } else if key == "interns" { entry.interns = value == "true"; } else if key == "height" { entry.height = entries(value, n)?; } else if key == "iterates" {
         let said = unquoted(value, n)?;
         if said != "stream" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `iterates` on a fn is `stream` and nothing else, not `{}` - a sequence that reads no stream says nothing", n, said)), &"function_key")); }
         entry.streams = true;
@@ -1367,7 +1367,7 @@ pub(crate) fn from_as_pointed(result: &str) -> String {
     if at < 0 { return text; }
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut names: Vec<String> = vec![];
-    for part in slice(&c, at + 6, c.len() as i64).split('|') {
+    for part in slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 6) }, c.len() as i64).split('|') {
         let name = part.trim();
         let n: Vec<scalar> = nikaia_std::list::scalars(name.chars());
         if n.is_empty() || !(is_lower(*unsafe { nikaia_std::proven::read(&n, (0) as usize) }) || *unsafe { nikaia_std::proven::read(&n, (0) as usize) } == '_') { return text; }
