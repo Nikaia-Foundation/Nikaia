@@ -974,7 +974,7 @@ pub(crate) fn sv_sat_test_query(vars: u32, clauses: Vec<Vec<u32>>) -> SvQuery {
         atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
         v = unsafe { nikaia_std::proven::add::<u32>(v, 1) };
     }
-    SvQuery { atoms, clauses, columns: 0, reals: vec![], xors: vec![], apps: vec![] }
+    SvQuery { atoms, clauses, columns: 0u32, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_sat_test_pos(v: u32) -> u32 { sv_lit(v, false) }

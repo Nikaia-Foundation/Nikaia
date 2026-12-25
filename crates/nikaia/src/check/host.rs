@@ -422,8 +422,20 @@ impl CheckWalkedPasses for Host<'_> {
             true => Some(&runner),
             false => None,
         };
-        let proved =
-            crate::prove::prove(self.parsed, self.own, self.library, &keys, &comptimes, run);
+        // What the bounds walk finds of each result (#4841).
+        let related = || {
+            crate::bounds::found_walked(self.parsed, self.beside, facts, &[self.own, self.library])
+                .returns
+        };
+        let proved = crate::prove::prove(
+            self.parsed,
+            self.own,
+            self.library,
+            &keys,
+            &comptimes,
+            run,
+            &related,
+        );
         CheckWalkedProved {
             findings: proved.findings,
             held: proved.held,
@@ -465,6 +477,8 @@ impl CheckWalkedPasses for Host<'_> {
         cut_gives: &BTreeSet<i64>,
         positions: &crate::view_changes::Positions,
         lent_fields: &BTreeSet<i64>,
+        lent_args: &BTreeSet<i64>,
+        read_ahead: &BTreeSet<i64>,
     ) -> Vec<Finding> {
         crate::view_changes::analyse(
             self.parsed,
@@ -477,6 +491,8 @@ impl CheckWalkedPasses for Host<'_> {
             cut_gives,
             positions,
             lent_fields,
+            lent_args,
+            read_ahead,
         )
         .0
     }

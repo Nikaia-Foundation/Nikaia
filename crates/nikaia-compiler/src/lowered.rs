@@ -135,6 +135,17 @@ mod bounds_frame_lowered {
 pub use bounds_frame_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_height_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_height.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_height_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_interval_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3338,6 +3349,10 @@ pub mod bounds_frame {
     #[allow(unused_imports)]
     pub use super::{FieldsSeen, BoundsBeside, bounds_beside};
 }
+pub mod bounds_height {
+    #[allow(unused_imports)]
+    pub use super::{TallPart, TallTypes, height_of};
+}
 pub mod bounds_interval {
     #[allow(unused_imports)]
     pub use super::{Range, candidate};
@@ -3509,7 +3524,7 @@ pub mod check_extern {
 }
 pub mod check_facts {
     #[allow(unused_imports)]
-    pub use super::{FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, CheckFacts, CheckRace, PointerOperation, check_claims_report};
+    pub use super::{FactWrap, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, CheckFacts, CheckRace, PointerOperation, check_claims_report};
 }
 pub mod check_fallible {
     #[allow(unused_imports)]
@@ -3962,7 +3977,7 @@ pub mod package_graph {
 }
 pub mod package_plan {
     #[allow(unused_imports)]
-    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_weight, bounds_package_plan, bounds_package_handed, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
+    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_plan, bounds_package_handed, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4315,4 +4330,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "872d26d7f248431c3a55f23dc9ca50c4a120a0a43de952830b293d79889dd64f";
+pub const LOWERED_DIGEST: &str = "604c98d012de07d66349a168e5c2559d2ebeda4a3662c2403f63e02ab78970c2";

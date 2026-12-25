@@ -104,7 +104,7 @@ impl<'a> AsciiClass<'a> {
         let b = s.as_bytes();
         let mut n: i64 = 0;
         loop {
-            n += self.run(&nikaia_std::index::get(&b, nikaia_std::index::at(n..)));
+            n += self.run(&nikaia_std::index::get(&b, nikaia_std::index::part_from(n..)));
             if n == b.len() as i64 || *(&b[nikaia_std::index::at(n)]) < 128 { return n; }
             let at = match nikaia_std::text::forward_bytes(&s, s.start(), n) { Some(__nikaia_value) => __nikaia_value, None => panic("a scan stops at a scalar boundary") };
             let c = match { let __nikaia_at = (at).byte(); unsafe { nikaia_std::proven::text_from(&s, __nikaia_at) } }.chars().next() { Some(__nikaia_value) => __nikaia_value, None => panic("a scalar starts short of the end") };
@@ -130,7 +130,7 @@ pub(crate) fn by_byte_not(class: &AsciiClass<'_>, b: &[u8]) -> i64 { b.iter().co
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn first_byte(class: &AsciiClass<'_>, member: bool) -> u8 {
-    for b in 0i32..256i32 { if class.contains(b as u8) == member { return b as u8; } }
+    for b in 0..256 { if class.contains(b as u8) == member { return b as u8; } }
     panic("every class has members and leaves bytes out")
 }
 
@@ -142,7 +142,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     for (name, class) in ascii_classes() {
         let member = first_byte(&class, true);
         for offset in 0i64..20i64 {
-            for byte in 0i32..256i32 {
+            for byte in 0..256 {
                 let mut buf: Vec<u8> = vec![member; 20];
                 { let __nikaia_stored = u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); (buf)[(offset) as usize] = __nikaia_stored; }
                 let scanned = class.run(&Bytes(buf.copy_owned()));
@@ -157,7 +157,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     for (name, class) in ascii_classes() {
         for len in 0..9 {
-            for byte in 0i32..256i32 {
+            for byte in 0..256 {
                 let buf: Vec<u8> = vec![u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); nikaia_std::count::of(len)];
                 let scanned = class.run(&Bytes(buf.copy_owned()));
                 let defined = by_byte(&class, &buf);
@@ -202,7 +202,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     for (name, class) in ascii_classes() {
         let other = first_byte(&class, false);
         for offset in 0i64..20i64 {
-            for byte in 0i32..256i32 {
+            for byte in 0..256 {
                 let mut buf: Vec<u8> = vec![other; 20];
                 { let __nikaia_stored = u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); (buf)[(offset) as usize] = __nikaia_stored; }
                 let scanned = class.run_not(&Bytes(buf.copy_owned()));
@@ -211,7 +211,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
             }
         }
         for len in 0..9 {
-            for byte in 0i32..256i32 {
+            for byte in 0..256 {
                 let buf: Vec<u8> = vec![u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); nikaia_std::count::of(len)];
                 let scanned = class.run_not(&Bytes(buf.copy_owned()));
                 let defined = by_byte_not(&class, &buf);

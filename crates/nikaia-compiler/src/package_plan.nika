@@ -380,6 +380,7 @@ fn bounds_returns_met(old: ref BoundsReturns, new: ref BoundsReturns) -> BoundsR
 	bounds_set_join(out.within, old.within)
 	bounds_set_join(out.under, old.under)
 	bounds_set_join(out.at_most, old.at_most)
+	bounds_set_join(out.ties, old.ties)
 	bounds_set_join(out.listed, old.listed)
 	bounds_set_join(out.filled, old.filled)
 	bounds_set_join(out.alike, old.alike)

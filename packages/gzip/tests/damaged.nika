@@ -1,0 +1,112 @@
+// What the decoder refuses, each with what is wrong and the byte it stands at.
+use gzip
+
+/// `gzip -n -9` of `gzip, gzip, gzip` and a newline: a header of 10 bytes, a
+/// block with the fixed codes, the CRC-32 and the size.
+comptime GOOD: ref String = "1f8b08000000000002034bafca2cd0514887935c004bf6423211000000"
+/// The same with a header CRC (flag 2) after the ten bytes.
+comptime WITH_HEADER_SUM: ref String = "1f8b080200000000020325154bafca2cd0514887935c004bf6423211000000"
+
+fn bytes_of(hex: String) -> Vec[u8] {
+	let mut out: Vec[u8] = []
+	let mut half = 0
+	let mut odd = false
+	for c in hex.bytes {
+		let digit = if c >= 'a' { c - 87 } else { c - 48 }
+		if odd {
+			out.push(half * 16 + digit)
+		} else {
+			half = digit
+		}
+		odd = !odd
+	}
+	return out
+}
+
+/// What `input` gives, whole and a byte at a time: the same error at the same
+/// byte.
+fn tried(name: String, input: Array[u8]) throws {
+	let whole = said(input, input.len().max(1))
+	let single = said(input, 1)
+	println(f"{name}: {whole}")
+	if whole != single {
+		println(f"  a byte at a time: {single}")
+	}
+}
+
+fn said(input: Array[u8], size: i64) -> String {
+	let mut decoder = gzip::Decoder()
+	let mut text: Vec[u8] = []
+	let mut at = 0
+	while at < input.len() {
+		let end = (at + size).min(input.len())
+		decoder.feed(Bytes(input[at..<end].clone()))
+		at = end
+		while true {
+			let piece = decoder.piece() catch {
+				return f"{text.len()} bytes, then {error}"
+			}
+			text.extend(piece ?? break)
+		}
+	}
+	decoder.end() catch {
+		return f"{text.len()} bytes, then {error}"
+	}
+	return f"{text.len()} bytes"
+}
+
+/// `GOOD` with the byte at `at` changed to `byte`.
+fn with_byte(at: i64, byte: u8) -> Vec[u8] {
+	let mut out = bytes_of(GOOD)
+	if at >= 0 && at < out.len() {
+		out[at] = byte
+	}
+	return out
+}
+
+/// A header and `blocks`, a deflate stream written as hex.
+fn stream(blocks: String) -> Vec[u8] {
+	let mut out = bytes_of("1f8b0800000000000003")
+	out.extend(bytes_of(blocks))
+	return out
+}
+
+fn main() throws {
+	let good = bytes_of(GOOD)
+	let size = good.len()
+	tried("good", good)
+	tried("nothing", [])
+	tried("another first byte", with_byte(0, 0x50))
+	tried("another second byte", with_byte(1, 0x8c))
+	tried("method 7", with_byte(2, 7))
+	tried("a reserved flag", with_byte(3, 0x20))
+	tried("a header CRC", bytes_of(WITH_HEADER_SUM))
+	let mut header = bytes_of(WITH_HEADER_SUM)
+	header[11] = header[11] ^ 1
+	tried("a damaged header CRC", header)
+	tried("a damaged CRC-32", with_byte(size - 8, 0))
+	tried("a damaged size", with_byte(size - 1, 1))
+	tried("block type 3", stream("07"))
+	tried("a stored length that does not match", stream("010500ffff"))
+	tried("too many lengths", stream("fdffff"))
+	tried("lengths that make no code", stream("05c0ffffffffffffffffff"))
+	tried("no end-of-block code", stream("05c001090000000090adfc3f010000000000000000"))
+	tried("a distance before the start", stream("4b04420000000000000000"))
+	tried("a distance symbol nothing has", stream("4b043e0000000000000000"))
+	for cut in [1, 10, 14, size - 9, size - 8, size - 4, size - 1] {
+		tried(f"cut after {cut}", good[0..<cut.max(0).min(size)])
+	}
+	let mut two = good.clone()
+	two.extend(with_byte(1, 0))
+	tried("a second member's magic", two)
+	let mut garbage = good.clone()
+	garbage.push(0)
+	garbage.push(7)
+	tried("garbage after zero bytes", garbage)
+	garbage = good
+	garbage.push(7)
+	tried("garbage", garbage)
+	gzip::decompress(Bytes(with_byte(size - 7, 0))) catch {
+		println(f"decompress: {error}, byte {error.offset}")
+	}
+}
