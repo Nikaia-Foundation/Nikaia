@@ -778,11 +778,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
                     if !context.lent.contains(nikaia_std::index::as_text(&parameter)) {
                         let mut whole: collections::BTreeSet<String> = collections::BTreeSet::new();
                         whole.insert(parameter);
-                        for arm in arms.iter() {
-                            let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
-                            names_a_pattern_binds(&arm.pattern, interner, &mut bound);
-                            for one in bound.iter() { alias(nikaia_std::block::Text::from(one.to_string()), &whole, &mut walk.aliases); }
-                        }
+                        keeps_alias_arms(value, arms, &whole, interner, context, own, library, walk);
                     }
                 }
                 if an_arm_hands_on_what_it_binds(value, arms, interner, context, own, library, &walk.parts) {
@@ -801,11 +797,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             let mut whole: collections::BTreeSet<String> = collections::BTreeSet::new();
             whole.insert(name);
             keeps_note_arms(value, arms, interner, context, own, library, walk);
-            for arm in arms.iter() {
-                let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
-                names_a_pattern_binds(&arm.pattern, interner, &mut bound);
-                for one in bound.iter() { alias(nikaia_std::block::Text::from(one.to_string()), &whole, &mut walk.aliases); }
-            }
+            keeps_alias_arms(value, arms, &whole, interner, context, own, library, walk);
         },
         Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); keep_what_a_task_names(body, interner, &mut *holes_of, context, walk); },
         Expr::Call { func, args, config, .. } => {
@@ -1520,6 +1512,24 @@ pub(crate) fn an_arm_hands_on_what_it_binds(subject: &Expr, arms: &[MatchArm], i
 pub(crate) fn keeps_note_arms(subject: &Expr, arms: &[MatchArm], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     let ty = keeps_place_type(subject, interner, context, own, library, &walk.parts);
     for arm in arms.iter() { keeps_bound_types(&arm.pattern, &ty, interner, own, library, &mut walk.parts); }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keeps_alias_arms(subject: &Expr, arms: &[MatchArm], whole: &collections::BTreeSet<String>, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
+    let ty = keeps_place_type(subject, interner, context, own, library, &walk.parts);
+    for arm in arms.iter() {
+        let mut types: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+        keeps_bound_types(&arm.pattern, &ty, interner, own, library, &mut types);
+        let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+        names_a_pattern_binds(&arm.pattern, interner, &mut bound);
+        for one in bound.iter() {
+            let ty_of_it = nikaia_std::index::or(match *nikaia_std::index::get(&types, one) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Unknown);
+            if !keeps_a_copied_value(&ty_of_it, own, library) { alias(nikaia_std::block::Text::from(one.to_string()), whole, &mut walk.aliases); }
+        }
+    }
 }
 
 pub(crate) fn keeps_note_part(name: &str, ty: &Ty, into: &mut collections::BTreeMap<String, Ty>) {

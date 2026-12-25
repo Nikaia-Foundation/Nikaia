@@ -1873,13 +1873,7 @@ fn classify(
 					if !context.lent.contains(parameter) {
 						let mut whole: collections::BTreeSet[String] = collections::BTreeSet()
 						whole.insert(parameter)
-						for arm in arms {
-							let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-							names_a_pattern_binds(arm.pattern, interner, bound)
-							for one in bound {
-								alias(one.clone(), whole, walk.aliases)
-							}
-						}
+						keeps_alias_arms(value, arms, whole, interner, context, own, library, walk)
 					}
 				}
 				// **A name an outer arm bound is a part of the parameter that
@@ -1916,13 +1910,7 @@ fn classify(
 			let mut whole: collections::BTreeSet[String] = collections::BTreeSet()
 			whole.insert(name)
 			keeps_note_arms(value, arms, interner, context, own, library, walk)
-			for arm in arms {
-				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-				names_a_pattern_binds(arm.pattern, interner, bound)
-				for one in bound {
-					alias(one.clone(), whole, walk.aliases)
-				}
-			}
+			keeps_alias_arms(value, arms, whole, interner, context, own, library, walk)
 		}
 		// **A task keeps everything it names** (ADR-312 D1).
 		Expr::Spawn { body, .. } => keep_what_a_task_names(body, interner, holes_of, context, walk),
@@ -3318,6 +3306,36 @@ fn keeps_note_arms(
 	let ty = keeps_place_type(subject, interner, context, own, library, walk.parts)
 	for arm in arms {
 		keeps_bound_types(arm.pattern, ty, interner, own, library, walk.parts)
+	}
+}
+
+/// **What the arms bind is a part of `whole`** (ADR-views-v5 D1, #2417),
+/// unless it is a value that copies: a number an arm binds is a copy, so what
+/// it goes into keeps nothing of the caller's (D2, #4981). The type is the
+/// arm's own (`keeps_bound_types`), not the name's in `KeepsWalk.parts`: a
+/// `let` of the same name outside the arm stays the part it is.
+fn keeps_alias_arms(
+	subject: ref Expr,
+	arms: ref Vec[MatchArm],
+	whole: ref collections::BTreeSet[String],
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let ty = keeps_place_type(subject, interner, context, own, library, walk.parts)
+	for arm in arms {
+		let mut types: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		keeps_bound_types(arm.pattern, ty, interner, own, library, types)
+		let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+		names_a_pattern_binds(arm.pattern, interner, bound)
+		for one in bound {
+			let ty_of_it = types[one]?.clone() ?? Ty::Unknown
+			if !keeps_a_copied_value(ty_of_it, own, library) {
+				alias(one.clone(), whole, walk.aliases)
+			}
+		}
 	}
 }
 
