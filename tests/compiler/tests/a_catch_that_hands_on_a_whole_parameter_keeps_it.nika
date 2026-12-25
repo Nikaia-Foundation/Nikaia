@@ -1,0 +1,21 @@
+//! A `catch` whose handler hands a text parameter on whole, beside a view of
+//! other bytes: the parameter is kept, as an arm of an `if` keeps it, and the
+//! result is text of either kind (no NK2302).
+
+fn direct(b: Bytes, other: String) -> String {
+    return b.text() catch { other }
+}
+
+fn by_a_let(b: Bytes, other: String) -> String {
+    let t = b.text() catch { other }
+    return t
+}
+
+fn main() throws {
+    let good = Bytes([97, 98])
+    let bad = Bytes([97, 255])
+    println(direct(good, f"made {1}"))
+    println(direct(bad, f"made {2}"))
+    println(by_a_let(good, "literal"))
+    println(by_a_let(bad, "literal"))
+}

@@ -1,0 +1,71 @@
+// A step of a walk fails as a call does (ADR-loop-failure-v2 D1, #5147), so
+// none that can fail stands between taking `c.names` out of a `mut` parameter
+// and giving it back (ADR-views-v5 D18): a `for` over a `@stream` entry, over
+// `io::lines()`, and a walk by `collect`. A `for` with its own `catch` may.
+use std::io
+use std::winnow_grammar
+
+grammar Lines {
+	rule WS = "" -> { }
+
+	@stream
+	entry rule sizes -> i64 = L*
+
+	entry rule all -> Vec[i64] = found:L* -> { found }
+
+	rule L -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+struct C {
+	pub names: Vec[String],
+}
+
+fn keep(names: Vec[String]) -> Vec[Vec[String]] sync {
+	let mut out: Vec[Vec[String]] = []
+	out.push(names)
+	return out
+}
+
+fn over_a_grammar(mut c: C, text: String) -> i64 throws {
+	let mut n = keep(c.names).len()
+	for size in Lines::sizes(text) {
+		n += size
+	}
+	c.names = ["back"]
+	return n
+}
+
+fn over_the_input(mut c: C) -> i64 throws {
+	let mut n = keep(c.names).len()
+	for line in io::lines() {
+		n += line.bytes.len()
+	}
+	c.names = ["back"]
+	return n
+}
+
+fn collected(mut c: C, text: String) -> i64 throws {
+	let kept = keep(c.names)
+	let sizes = Lines::sizes(text).collect()
+	c.names = ["back"]
+	return kept.len() + sizes.len()
+}
+
+fn caught(mut c: C, text: String) -> i64 {
+	let mut n = keep(c.names).len()
+	for size in Lines::sizes(text) {
+		n += size
+	} catch {
+		n = -1
+	}
+	c.names = ["back"]
+	return n
+}
+
+fn main() throws {
+	let mut c = C { names: ["a", "b"] }
+	println(over_a_grammar(c, "ab\nc"))
+	println(over_the_input(c))
+	println(collected(c, "ab\nc"))
+	println(caught(c, "ab\nc"))
+}

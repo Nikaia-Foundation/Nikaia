@@ -134,12 +134,13 @@ pub trait CheckHost {
 	/// The type parameters an `impl` head declares, in the order it writes
 	/// them (`contracts::impl_parameters`, ADR-295 D4).
 	fn impl_parameters(ref self, target: ref Type) -> Vec[String] sync
-	/// **What the program's other files called this unit's shape walks with**
-	/// (ADR-304 D6), keyed by (function, type), for the walks in `mine`.
+	/// **What the file `at` of `beside` calls the package's shape walks with**
+	/// (ADR-304 D6), keyed by (function, type), and the package's grammars
+	/// (#4977), keyed by (grammar, `Bytes` or `String`).
 	fn instantiations_beside(
 		ref self,
+		at: i64,
 		modules: ref collections::BTreeSet[String],
-		mine: ref collections::BTreeSet[String],
 	) -> Vec[((String, String), Vec[FieldContract])] sync
 }
 

@@ -2501,7 +2501,7 @@ pub fn project_drive_ran_write(
 /// one only the built program reads while it runs: `NIKAIA_TEST_DIR`, a
 /// directory of its own `nikaia test` gives each test (`fs::scratch`), would
 /// build every script a test runs once per test.
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 56] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 57] = [
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BUILD_ARTIFACT",
 	"NIKAIA_BUILD_TARGET",
@@ -2512,6 +2512,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 56] = [
 	"NIKAIA_COMPILER",
 	"NIKAIA_COMPTIME_CPU",
 	"NIKAIA_CPU",
+	"NIKAIA_DENY_WARNINGS",
 	"NIKAIA_DUMP_ACCEPTED",
 	"NIKAIA_DUMP_QUERIES",
 	"NIKAIA_ENVIRONMENT",

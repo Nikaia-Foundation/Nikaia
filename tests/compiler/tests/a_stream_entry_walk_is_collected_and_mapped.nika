@@ -1,0 +1,41 @@
+// Known defect: `.collect()` on a `@stream` walk is an internal error (NK1343) (#5148)
+// The call of a `@stream` entry is a sequence as any other
+// (ADR-grammar-typed-read-v2 D7): it is collected, mapped, filtered, summed,
+// zipped and held, and the `ParseError` of a step fails the call that ends
+// the walk.
+
+grammar Lines {
+	rule WS = "" -> { }
+
+	@stream entry rule all -> i64 = line*
+
+	rule line -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+fn doubled(text: String) -> Vec[i64] throws {
+	return Lines::all(text).map(fn(n) { n * 2 }).collect()
+}
+
+fn main() throws {
+	let text = "ab\nc\nabcd\n"
+	println(f"{Lines::all(text).collect():?}")
+	println(f"{doubled(text):?}")
+	println(f"{Lines::all(text).filter(fn(n) { n > 1 }).take(1).collect():?}")
+	println(f"{Lines::all(text).sum()} {Lines::all(text).count()}")
+	println(f"{Lines::all(text).zip(["x", "y"].iter()).collect():?}")
+	let held = Lines::all(text)
+	println(f"{held.collect():?}")
+	for (i, n) in Lines::all(text).enumerate() {
+		println(f"{i}: {n}")
+	}
+	for n in Lines::all(text).map(fn(n) { n + 1 }) {
+		println(n)
+	}
+	let broken = doubled("ab\nc") catch {
+		ParseError => {
+			println("the second line has no end")
+			[]
+		}
+	}
+	println(broken.len())
+}
