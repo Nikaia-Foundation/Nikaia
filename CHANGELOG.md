@@ -8,6 +8,32 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1816] — 2026-12-25
+
+**A found rule holds on every way out of a body, and over a list assigned as a whole (#4802)**
+- **A found rule is asked for where a failure nobody catches leaves the body** (ADR-369 D4, amended). Between `self.start.push(v)` and `self.size.push(n)` a call that throws left the method with lists of two lengths, and the prover still took the rule `self.size.len() == self.start.len()` as kept: the check of `size[k]` was left out and the program read past the list. The rule is now asked for there as at a `throw`.
+- **A found rule over a list's elements survives a list assigned as a whole.** (#4802)
+- **The height of a value reaches through lists, maps, options and types that hold each other.** (Part of #4793)
+- **A `??` fallback that holds a `continue`, `break` or `return` on the way to its value compiles.** It was written as a closure, which rustc refuses, and showed as an internal compiler error.
+- **The bounds prover looks up where a rule's places are by the fields of the type.** What is proved does not
+  change; checking the compiler's own package for unproved places took 249 s instead of 419 s.
+
+## [0.0.1815] — 2026-12-25
+
+**A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453, #4920)**
+- A changing method called through `?.` (`v?.push(x)`) changes the value in place, also over several hops and behind an index; the receiver needs `mut` as with `.`, and a view made through `?.` that is still used refuses the change with NK2305 (#4764).
+- `packages/logic`: the solver checks its proof log while the search runs, so its memory stays small; `keep=0` keeps the whole log (#4453).
+- A `ParseError` answers where the parse stopped (`offset()`), what was expected (`expected()`, `also()`), what stood there (`found()`) and why a `fail` ended it (`reason()`); a guard's text is what was expected, not the reason (#4785, #4896).
+- A `catch` arm that names one of several errors reaches that error's own fields and methods (Part of #4785).
+- A `span(..)`, `text(..)` or `bytes(..)` in a grammar ends where its last part that matched something ended: whitespace skipped before an absent last part is no longer in it (Part of #4781).
+- In a grammar, a labelled `span(..)` that ends in `fail("…")` no longer stops with NK1343, whether or not it binds names (#4032).
+- `Pair(value, 1)`, the constructor of a generic struct, has its arguments' types, an `entry rule` without a type can be called as a statement, and a `match` whose arms each hand over the same name is no longer refused with NK2105 (#4032).
+- The compiler's grammar written in Nikaia refuses with the same words and finds the same comments as the Rust one (#4783).
+- A choice or a sum of a literal and made text is lent from the kept text (Part of #4993).
+- `packages/logic`: the SAT search shrinks a learned clause per decision level (#4487), eliminates variables and works on its clauses between searches (Part of #4435), and `scripts/solver.nika judge` has its answers checked by drat-trim and VeriPB (#4993).
+- `nikaia test` in a package lowers the packages under it without their `test` blocks, so their committed ledgers and locks stay as they are (#4920).
+- A `std` or tools file with tests, and the proofs of a package's ledger, are worked out once instead of twice; what is printed does not change (Part of #727).
+
 ## [0.0.1814] — 2026-12-25
 
 **The official package gzip, and five compiler fixes met on the way to it (#4749)**

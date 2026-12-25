@@ -280,6 +280,10 @@ pub struct CheckFlow {
 	/// Method calls whose callee's contract says it can fail, and the ones
 	/// where that could not be established.
 	pub fallible_methods: collections::BTreeSet[i64],
+	/// The innermost expression being walked, by node, and how many failures
+	/// left the function so far (`a_failure_leaves`).
+	pub expression: i64,
+	pub failures: i64,
 	pub opaque_methods: collections::BTreeSet[i64],
 	/// The same pair for the calls whose callee pauses.
 	pub pausing_methods: collections::BTreeSet[i64],
@@ -877,6 +881,8 @@ impl CheckFlow {
 			async_one_at_a_time: collections::BTreeSet(),
 			async_depth: 0,
 			fallible_methods: collections::BTreeSet(),
+			expression: -1,
+			failures: 0,
 			opaque_methods: collections::BTreeSet(),
 			pausing_methods: collections::BTreeSet(),
 			settled_methods: collections::BTreeSet(),

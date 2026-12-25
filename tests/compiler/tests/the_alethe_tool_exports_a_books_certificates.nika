@@ -4,7 +4,8 @@
 // or `S` certificate it writes `<hex>.alethe` beside the script, and counts.
 // With `NIKAIA_CARCARA` naming no program nothing is checked: `valid 0`. A question the
 // book does not prove, or proves with a certificate the script does not
-// check, is not exported. `NIKAIA_ALETHE_PART` splits the dump between
+// check, is not exported, and named on standard error (#4752).
+// `NIKAIA_ALETHE_PART` splits the dump between
 // jobs. The tool is copied to a scratch package beside the
 // package `logic` it writes with.
 use std::env
@@ -66,6 +67,7 @@ fn main() throws {
 		["run", "--", f"{dir}/dump", f"{dir}/book"]).dir(dir).env("NIKAIA_CARCARA", "carcara-not-installed").env_remove("NIKAIA_DUMP_QUERIES").run()
 	println(f"exit {out.code}")
 	print(out.stdout)
+	println(f"cc named: {out.stderr.contains("dump/cc.smt2: a certificate the script does not check")}")
 	for name in ["aa", "bb", "cc", "dd"] {
 		println(f"{name}.alethe written: {fs::exists(f"dump/{name}.alethe", tmp)}")
 	}

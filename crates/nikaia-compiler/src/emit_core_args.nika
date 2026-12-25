@@ -1419,6 +1419,16 @@ impl EmitState {
 							} else {
 								""
 							}
+							// **A choice of views and text made there whose text the
+							// result reads** goes into the keep as well (D13): lent
+							// for the call only, it would be gone when the result
+							// leaves.
+							let either_keep = if !lend && self.a_mixed_choice_of_text(arg) {
+								self.argument_keep(walk, scope.function, flow.statement, callee, i)
+									?? ""
+							} else {
+								""
+							}
 							// **A struct of views made in the call** goes into a slot
 							// beside the statement, not the keep (#3394).
 							let slot = if keep != "" {
@@ -1443,6 +1453,9 @@ impl EmitState {
 									out.push("&")
 								}
 								out.push(f"({keep}).put(")
+								kept_here = true
+							} else if either_keep != "" {
+								out.push(f"nikaia_std::either_text::put_either({either_keep}, ")
 								kept_here = true
 							} else if self.facts.lent_arms.contains(node) {
 								// **Arms that are views and values made there** (#894):

@@ -530,7 +530,10 @@ impl CheckState {
         }
         let path = nikaia_std::block::Text::from((&self.reads_on_paths[nikaia_std::index::at(at)]).path.to_string());
         let seq = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.seq;
+        let choices = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }.choices.copy_owned();
+        let before = self.handed.len() as i64;
         self.hands_over_path_of(world, node_key(value), &path, ty, seq, to, span);
+        if before >= 0 && before < self.handed.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut self.handed, (before) as usize) }).choices = choices; }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
