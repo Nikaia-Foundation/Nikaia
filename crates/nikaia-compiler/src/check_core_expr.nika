@@ -1328,8 +1328,17 @@ fn check_core_expr_shape_element(
 		if bound == "Struct" && member == "fields" {
 			return "meta::Field"
 		}
+		// Only of a type a copy is made for: the type an arm binds lists none.
+		if bound == "Struct"
+			&& member == "functions"
+			&& check_functions_listed(state, state.current?.clone() ?? "").contains(ty) {
+			return "$Function"
+		}
 		if bound == "Enum" && member == "variants" {
 			return "$Variant"
+		}
+		if bound == "Fn" && member == "params" {
+			return "meta::Field"
 		}
 	}
 	return ""
@@ -1390,7 +1399,7 @@ fn check_core_expr_path(
 		// **`T::fields` is a list of the type's fields** (ADR-304 D2).
 		let mut walks = false
 		for (_, walked) in state.walks_fields {
-			if walked == ty {
+			if walked == ty || (walked.contains(", ") && check_walk_names(walked).contains(ty)) {
 				walks = true
 			}
 		}

@@ -27,7 +27,7 @@ fn check_base(name: String) -> String {
 fn check_implements_in(ledger: ref Ledger, teardown: String, base: String) -> bool {
 	let types = ledger.implementations[teardown] ?? return false
 	for one in types {
-		if check_base(one) == base {
+		if one.ends_with(base) && check_base(one) == base {
 			return true
 		}
 	}
@@ -51,7 +51,7 @@ fn check_teardown_in(
 		if qualified {
 			hit = one == name || name.ends_with(ref tail)
 		} else {
-			hit = check_base(one) == base
+			hit = one.ends_with(base) && check_base(one) == base
 		}
 		if hit {
 			return one.clone()

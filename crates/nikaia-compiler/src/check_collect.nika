@@ -165,6 +165,20 @@ impl CheckState {
 					self.facts.docs.insert(file.text(name), (item.doc ?? "").clone())
 				}
 			},
+			// What `f.doc` answers in a loop over `S::functions`.
+			Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
+				let owner = f"{file.text(target.name)}::functions"
+				for method in methods {
+					let doc = method.doc ?? continue
+					match method.node {
+						Item::Fn { name, .. } => {
+							let named = name ?? continue
+							self.facts.docs.insert(f"{owner}.{file.text(named)}", doc.clone())
+						},
+						else => {},
+					}
+				}
+			},
 			else => {},
 		}
 	}
