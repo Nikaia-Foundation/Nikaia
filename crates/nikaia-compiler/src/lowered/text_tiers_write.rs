@@ -12,9 +12,9 @@ pub struct TierBeside {
     pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>>,
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
 
-pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
+pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
     TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
 }
@@ -369,9 +369,9 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
             let Expr::AsyncGroup(block, _, a, b, c) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let a = nikaia_std::boxed::open(a); let b = nikaia_std::boxed::open(b); let c = nikaia_std::boxed::open(c);
             *expr = Expr::AsyncGroup(block, id, nikaia_std::block::Boxed::new(a), nikaia_std::block::Boxed::new(b), nikaia_std::block::Boxed::new(c));
         },
-        Expr::Dsl { target: _, package: _, context: _, content: _, .. } => {
-            let Expr::Dsl { target, package, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
-            *expr = Expr::Dsl { target, package, context, content, id };
+        Expr::Dsl { target: _, package: _, entry: _, context: _, content: _, .. } => {
+            let Expr::Dsl { target, package, entry, context, content, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
+            *expr = Expr::Dsl { target, package, entry, context, content, id };
         },
         Expr::Path(_, _) => {
             let Expr::Path(path, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };

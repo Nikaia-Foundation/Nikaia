@@ -1,0 +1,54 @@
+// Known defect: NK1110 for a private grammar of a package proposes `pub fn` instead of `pub grammar` (#5124)
+//
+// A grammar offers its entries to other packages by `pub grammar`, and a rule
+// is never `pub` on its own (Part II 10.2, ADR-grammar-syntax-v1 D6), so that
+// is what `NK1110` proposes for an entry of a private grammar: called, walked,
+// by the name `use … as` gives the package, and run by a `dsl` block. A
+// private method is made `pub` in its type's `impl`, a function as before.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, uses: String, body: String) throws {
+	let at = tmp.path().to_text()
+	fs::write("app/src/main.nika", tmp, f"{uses}\n\nfn main() throws {{\n\t{body}\n}}\n")
+	let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{at}/app").run()
+	println(f"{body}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".split("\n") {
+		if line.starts_with("error") || line.contains("= help") { println(line) }
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub struct Count { pub n: i64, }\n\nimpl Count {\n\tfn of(n: i64) -> Count { return Count { n: n } }\n}\n\nfn secret() -> i64 { return 1 }\n",
+	)
+	fs::write(
+		"lib/src/g.nika",
+		tmp,
+		"grammar Priv {\n\tentry rule n -> i64 = d:dec[i64](digit+) -> { d }\n\t@stream entry rule items -> i64 = one*\n\trule one -> i64 = d:dec[i64](digit+) \"\\n\" -> { d }\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	said(tmp, "use lib", "println(f\"{lib::Priv::n(\"2\")}\")")
+	said(tmp, "use lib", "for n in lib::Priv::items(\"2\\n\") { println(f\"{n}\") }")
+	said(tmp, "use lib as l", "println(f\"{l::Priv::n(\"2\")}\")")
+	said(tmp, "use lib", "println(f\"{dsl lib::Priv::n { 2 } eod}\")")
+	said(tmp, "use lib", "println(f\"{lib::Count::of(2).n}\")")
+	said(tmp, "use lib", "println(f\"{lib::secret()}\")")
+}
