@@ -1,0 +1,73 @@
+// `judge` believes neither the solver nor a checker's exit code (#4993): the
+// solver here is a stand-in that answers by the file's name, once a model
+// that holds, once a wrong one, and a refutation without a proof. The
+// stand-in for `drat-trim` accepts every proof that is there, the one for
+// VeriPB finds no conclusion in any, which the real one says with exit 0.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia`: the nearest ancestor whose executable has that name
+// (`nikaia run` replaces itself with its program, #1305).
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	let here = tmp.path().to_text()
+	let dir = tmp.join("files")
+	process::command("mkdir", [dir.path().to_text()]).run()
+	// The second clause runs over two lines.
+	let cnf = "c two clauses\np cnf 3 2\n1 -2 0\n2\n3 0\n"
+	fs::write("a_right.cnf", dir, cnf)
+	fs::write("b_wrong.cnf", dir, cnf)
+	fs::write("c_both.cnf", dir, cnf)
+	fs::write("d_proof.cnf", dir, "p cnf 1 2\n1 0\n-1 0\n")
+	fs::write("e_missing.cnf", dir, "p cnf 1 2\n1 0\n-1 0\n")
+	fs::write("f_unknown.cnf", dir, cnf)
+	fs::write(
+		"solver",
+		tmp,
+		"#!/bin/sh
+case $1 in
+*right*) echo 's SATISFIABLE'; echo 'v 1 -2'; echo 'v 3 0'; exit 10;;
+*wrong*) echo 's SATISFIABLE'; echo 'v 1 -2 -3 0'; exit 10;;
+*both*) echo 's SATISFIABLE'; echo 'v 1 2 -2 3 0'; exit 10;;
+*proof*) echo 0 > \"$2/proof.out\"; echo 's UNSATISFIABLE'; exit 20;;
+*missing*) echo 's UNSATISFIABLE'; exit 20;;
+*) echo 's UNKNOWN';;
+esac
+",
+	)
+	fs::write("drat", tmp, "#!/bin/sh\ntest -f \"$2\" && echo 's VERIFIED'\n")
+	fs::write("veripb", tmp, "#!/bin/sh\necho 's VERIFIED NO CONCLUSION'\n")
+	process::command("chmod", ["+x", f"{here}/solver", f"{here}/drat", f"{here}/veripb"]).run()
+	let out = process::command(
+		"env",
+		[
+			f"NIKAIA_SOLVER={here}/solver",
+			f"DRAT_TRIM={here}/drat",
+			f"VERIPB={here}/veripb",
+			nikaia,
+			"run",
+			f"{repo}/scripts/solver.nika",
+			"--",
+			"judge",
+			"files",
+		],
+	).dir(here).run()
+	println(f"exit {out.code}")
+	print(out.stdout)
+}

@@ -1,0 +1,270 @@
+// Calls and data. A call is a rainbow from the place that calls to the foot of
+// the mountain that is called; the values are small beings that walk the
+// paths, go over with the arguments and come back with the result.
+const RADIUS = 0.62, DEEP = 0.5, PACE = 3.4;
+
+export function bridges(THREE, map, field, shared, LIT) {
+  const byId = new Map(map.order.map((node) => [node.id, node]));
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+  const own = map.feet.map((foot) => ({ foot, name: foot.name }));
+  const foot = (word) => own.find((one) => one.name.includes(word)).foot;
+  const calls = [
+    [271, "Json_", "text", "tree"], [279, "longest", "tree", "number"], [282, "show", "tree", null],
+    [222, "unescape", "text", "text"], [116, "show", "tree", null], [155, "show", "tree", null],
+    [228, "longest", "tree", "number"], [241, "longest", "tree", "number"],
+    // examples/inventory
+    [20020, "read", "text", "tree"], [20032, "total", "tree", "number"], [20036, "render", "tree", "text"],
+    [10000, "Stock", "text", "tree"], [10007, "weight", "tree", "number"],
+  ].filter(([id]) => byId.has(id));
+
+  // ---- the ways
+  const ground = (x, z) => ({ p: V(x, field.heightAt(x, z) + 0.06, z), up: UP });
+  const between = (a, b, k) => a + (b - a) * k;
+  function walk(node) {
+    const chain = [];
+    for (let at = node; at && at.ridge; at = at.parent && typeof at.parent === "object" ? at.parent : byId.get(at.parent)) chain.unshift(at);
+    const line = [];
+    for (const one of chain) one.ridge.forEach(([x, z], i) => {
+      if (!i) { if (!line.length) line.push([x, z]); return; }
+      const [ax, az] = line[line.length - 1], n = Math.max(1, Math.ceil(Math.hypot(x - ax, z - az) / 0.28));
+      for (let k = 1; k <= n; k++) line.push([between(ax, x, k / n), between(az, z, k / n)]);
+    });
+    for (let round = 0; round < 6; round++) for (let i = 1; i < line.length - 1; i++) for (const c of [0, 1]) line[i][c] = (line[i - 1][c] + 2 * line[i][c] + line[i + 1][c]) / 4;
+    return line.map(([x, z]) => ground(x, z));
+  }
+
+  const lists = () => ({ position: [], push: [], around: [], along: [], length: [], index: [] }), strip = lists();
+  const landed = new Map();
+  function rainbow(node, end, { position, push, around, along, length, index } = strip, given) {
+    const n = landed.get(end) || 0;
+    if (given === undefined) landed.set(end, n + 1);
+    // Several rainbows at one foot stand side by side.
+    const turn = given ?? Math.atan2(end.x, end.z) + 0.9 + n * 0.75, bx = end.x + Math.sin(turn) * 1.5, bz = end.z + Math.cos(turn) * 1.5;
+    const a = V(node.x, field.heightAt(node.x, node.z), node.z), b = V(bx, field.heightAt(bx, bz), bz);
+    const flat = Math.hypot(b.x - a.x, b.z - a.z), N = 72;
+    let high = Math.max(3.2, flat * 0.34);
+    const at = (t) => V(between(a.x, b.x, t), between(a.y, b.y, t) + high * 4 * t * (1 - t), between(a.z, b.z, t));
+    for (let tries = 0; tries < 30; tries++) {
+      let clear = true;
+      for (let i = 5; i < N - 4; i++) { const p = at(i / N); if (p.y < field.heightAt(p.x, p.z) + Math.min(1.6, i * 0.12, (N - i) * 0.12)) clear = false; }
+      if (clear) break;
+      high *= 1.12;
+    }
+    const line = [], side = V(b.z - a.z, 0, a.x - b.x).normalize();
+    let long = 0;
+    for (let i = 0; i <= N; i++) {
+      const p = at(i / N), t = at(Math.min(1, i / N + 0.004)).sub(at(Math.max(0, i / N - 0.004))).normalize();
+      const up = V().crossVectors(side, t).normalize();
+      if (up.y < 0) up.multiplyScalar(-1);
+      if (i) long += p.distanceTo(at((i - 1) / N));
+      const base = position.length / 3, M = 14;
+      for (let k = 0; k <= M; k++) {
+        const w = (k / M) * Math.PI, q = V().addScaledVector(side, Math.cos(w) * RADIUS).addScaledVector(up, Math.sin(w) * DEEP);
+        position.push(p.x, p.y, p.z); push.push(q.x, q.y, q.z); around.push(k / M * 2 - 1); along.push(i / N); length.push(long);
+        if (i && k) { const c = base + k, d = c - M - 1; index.push(d - 1, d, c, d - 1, c, c - 1); }
+      }
+      line.push({ p: p.clone().addScaledVector(up, DEEP + 0.02), up });
+    }
+    return line;
+  }
+  const deepest = (end) => map.order.filter((node) => map.feet[node.fn] === end).reduce((a, b) => (b.depth > a.depth ? b : a));
+
+  const trips = calls.map(([id, word, out, back], i) => {
+    const node = byId.get(id), end = foot(word), home = walk(node), over = rainbow(node, end), inside = walk(deepest(end));
+    const there = measured([...home, ...over, ...inside]), again = measured([...inside].reverse().concat([...over].reverse()));
+    return { id, end, out, back, there, again, over: [home.length, home.length + over.length - 1], start: i * 7.3 + 11 };
+  });
+  function measured(line) {
+    const far = [0];
+    for (let i = 1; i < line.length; i++) far.push(far[i - 1] + line[i].p.distanceTo(line[i - 1].p));
+    return { line, far, long: far[far.length - 1] };
+  }
+  function on(way, s) {
+    s = Math.min(way.long - 0.001, Math.max(0, s));
+    let a = 0, b = way.far.length - 1;
+    while (b - a > 1) { const m = (a + b) >> 1; way.far[m] <= s ? (a = m) : (b = m); }
+    const k = (s - way.far[a]) / Math.max(1e-6, way.far[b] - way.far[a]), p = way.line[a], q = way.line[b];
+    return { p: p.p.clone().lerp(q.p, k), up: p.up.clone().lerp(q.up, k).normalize() };
+  }
+
+  const colours = band();
+  function shaped({ position, push, around, along, length, index }) {
+  const geometry = new THREE.BufferGeometry();
+  const put = (name, list, size) => geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), size));
+  put("position", position, 3); put("push", push, 3); put("around", around, 1); put("along", along, 1); put("len", length, 1);
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
+  return new THREE.Mesh(geometry, colours);
+  }
+  const bow = shaped(strip);
+  function band() { return new THREE.ShaderMaterial({
+    uniforms: shared, transparent: true, side: THREE.DoubleSide,
+    vertexShader: `attribute vec3 push; attribute float around,along,len; varying vec3 vW,vN; varying float vA,vT,vL;
+      void main(){float far=smoothstep(25.,130.,length(position-cameraPosition));vW=position+push*(1.+far*1.3);vN=normalize(push);vA=around;vT=along;vL=len;
+      gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
+    fragmentShader: `varying vec3 vW,vN; varying float vA,vT,vL; uniform float time; ${LIT}
+      vec3 hue(float b){
+        vec3 c=vec3(.9,.055,.07);
+        c=mix(c,vec3(1.,.27,.02),smoothstep(.12,.2,b)); c=mix(c,vec3(1.,.72,.06),smoothstep(.29,.37,b));
+        c=mix(c,vec3(.13,.62,.14),smoothstep(.46,.54,b)); c=mix(c,vec3(.05,.33,.9),smoothstep(.63,.71,b));
+        return mix(c,vec3(.33,.09,.68),smoothstep(.8,.88,b));}
+      void main(){
+      vec3 c=hue(abs(vA));
+      float light=.62+.38*max(dot(normalize(vN),toSun),0.);
+      c=c*(light*(sunColour*.5+skyLight*.45)+.3);
+      c+=.16*pow(.5+.5*sin(vL*1.3-time*1.6),14.);
+      float ends=smoothstep(0.,.035,vT)*smoothstep(1.,.965,vT);
+      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),mix(.25,.9,ends));
+      #include <colorspace_fragment>
+      }`,
+  }); }
+
+  // ---- the beings
+  const paint = (colour, rough = 0.62) => new THREE.MeshStandardMaterial({ color: new THREE.Color(colour), roughness: rough });
+  const ball = new THREE.SphereGeometry(1, 32, 24);
+  const brick = block(THREE);
+  const white = paint("#ffffff", 0.2), black = paint("#15131a", 0.12), dark = paint("#3a2b2a");
+  const solid = (shape, material, size, at, to) => {
+    const mesh = new THREE.Mesh(shape, material);
+    Array.isArray(size) ? mesh.scale.set(...size) : mesh.scale.setScalar(size);
+    mesh.position.set(...at);
+    to.add(mesh);
+    return mesh;
+  };
+  function eyes(to, y, z, apart, size) {
+    for (const s of [-1, 1]) {
+      solid(ball, white, size, [s * apart, y, z], to);
+      solid(ball, black, size * 0.66, [s * apart * 0.94, y + size * 0.06, z + size * 0.46], to);
+      solid(ball, white, size * 0.2, [s * apart * 0.94 + size * 0.24, y + size * 0.38, z + size * 1.0], to);
+    }
+  }
+  function sign(text, colour, ratio = 1) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256 * ratio; canvas.height = 256;
+    const pen = canvas.getContext("2d");
+    pen.fillStyle = colour; pen.textAlign = "center"; pen.textBaseline = "middle";
+    pen.font = "800 210px ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif";
+    pen.fillText(text, canvas.width / 2, 140, canvas.width - 10);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = "srgb"; map.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  const page = new THREE.PlaneGeometry(1, 1);
+  const smile = (to, y, z, size) => { for (let i = -3; i <= 3; i++) solid(ball, dark, size * 0.17, [i * size * 0.2, y + i * i * size * 0.045, z - i * i * 0.0025], to); };
+
+  // A text is a caterpillar of letter blocks.
+  function text(word) {
+    const colours = ["#f2675c", "#f6b03c", "#58b368", "#4c9be8", "#a071d6"], parts = [];
+    [...word].forEach((letter, i) => {
+      const part = new THREE.Group(), body = new THREE.Group(), S = 0.27;
+      part.add(body);
+      solid(brick, paint(colours[i % 5]), S, [0, S + 0.1, 0], body);
+      const ink = sign(letter, "#fffdf5");
+      for (const s of [-1, 1]) {
+        const face = solid(page, ink, S * 1.5, [s * (S + 0.004), S + 0.1, 0], body);
+        face.rotation.y = s * Math.PI / 2;
+        solid(ball, dark, [0.08, 0.07, 0.1], [s * 0.17, 0.06, 0], part);
+      }
+      const top = solid(page, ink, S * 1.5, [0, 2 * S + 0.104, 0], body);
+      top.rotation.set(-Math.PI / 2, 0, Math.PI);
+      if (!i) {
+        eyes(body, 0.5, 0.25, 0.115, 0.115);
+        smile(body, 0.25, 0.285, 0.13);
+        for (const s of [-1, 1]) { solid(ball, dark, [0.018, 0.13, 0.018], [s * 0.13, 0.72, 0.08], body).rotation.z = -s * 0.3; solid(ball, paint("#ffd45a"), 0.055, [s * 0.17, 0.85, 0.08], body); }
+      }
+      parts.push({ part, body, lag: i * 0.57 });
+    });
+    return parts;
+  }
+  // A number is a round one with its value on the belly.
+  function number(value) {
+    const part = new THREE.Group(), body = new THREE.Group();
+    part.add(body);
+    solid(ball, paint("#35b6a6", 0.4), 0.42, [0, 0.52, 0], body);
+    const patch = new THREE.SphereGeometry(0.425, 24, 16, Math.PI / 2 - 0.62, 1.24, 1.45, 0.86);
+    solid(patch, sign(value, "#ffffff", 1.3), 1, [0, 0.52, 0], body);
+    eyes(body, 0.72, 0.31, 0.15, 0.135);
+    for (const s of [-1, 1]) { solid(ball, dark, [0.12, 0.07, 0.17], [s * 0.18, 0.07, 0.04], part); solid(ball, paint("#35b6a6", 0.4), [0.07, 0.15, 0.07], [s * 0.45, 0.5, 0.05], body).rotation.z = s * 0.7; }
+    return [{ part, body, lag: 0 }];
+  }
+  // A Json value holds other values: an open parcel, the small ones look out.
+  function tree() {
+    const part = new THREE.Group(), body = new THREE.Group(), card = paint("#d39a5b", 0.8), inside = paint("#8d5d31", 0.9), tape = paint("#f3dfb4", 0.7);
+    part.add(body);
+    solid(brick, card, [0.46, 0.34, 0.4], [0, 0.46, 0], body);
+    solid(brick, tape, [0.075, 0.345, 0.406], [0, 0.46, 0], body);
+    solid(brick, inside, [0.4, 0.03, 0.34], [0, 0.79, 0], body);
+    for (const s of [-1, 1]) {
+      solid(brick, card, [0.2, 0.022, 0.38], [s * 0.6, 0.86, 0], body).rotation.z = s * 0.45;
+      solid(ball, dark, [0.13, 0.08, 0.18], [s * 0.22, 0.08, 0.05], part);
+    }
+    eyes(body, 0.57, 0.39, 0.17, 0.145);
+    smile(body, 0.3, 0.415, 0.2);
+    solid(brick, paint("#4c9be8"), 0.17, [-0.2, 0.93, 0.02], body).rotation.y = 0.3;
+    eyes(body.children[body.children.length - 1], 0.35, 0.95, 0.42, 0.36);
+    solid(ball, paint("#35b6a6", 0.4), 0.18, [0.19, 0.95, 0.06], body);
+    eyes(body.children[body.children.length - 1], 0.35, 0.85, 0.4, 0.38);
+    return [{ part, body, lag: 0 }];
+  }
+  const make = { text: () => text("Hello"), number: () => number("42"), tree };
+  const crowd = new THREE.Group();
+  for (const trip of trips) for (const way of ["out", "back"]) {
+    const kind = trip[way];
+    trip[`${way}s`] = kind ? make[kind]() : [];
+    for (const { part } of trip[`${way}s`]) { part.visible = false; crowd.add(part); }
+  }
+  const eye = V();
+  function pose(parts, way, s, camera, time) {
+    const lead = on(way, s), size = Math.min(4.2, Math.max(1, camera.position.distanceTo(lead.p) / 24));
+    parts.forEach(({ part, body, lag }, i) => {
+      const at = s - lag * size, here = on(way, at), next = on(way, at + 0.35), prior = on(way, at - 0.35);
+      part.visible = at > 0 || !i;
+      const ahead = next.p.sub(prior.p), step = at * 2.6 / Math.sqrt(size), hop = parts.length > 1 ? 0.07 * Math.max(0, Math.sin(step * 1.2 )) : 0.2 * Math.abs(Math.sin(step));
+      if (ahead.lengthSq() < 1e-6) ahead.set(0, 0, 1);
+      part.position.copy(here.p);
+      // Whoever meets Nik on the path jumps over him.
+      const gap = here.p.distanceTo(shared.nik.value) / (1.6 + size * 0.9);
+      if (gap < 1) part.position.y += 1.75 * (1 - gap * gap) ** 0.6;
+      part.up.copy(here.up);
+      part.lookAt(eye.copy(here.p).add(ahead));
+      part.scale.setScalar(size);
+      body.position.y = hop;
+      const squash = 1 - 0.12 * Math.max(0, 1 - hop * 14) * (parts.length > 1 ? 0 : 1);
+      body.scale.set(2 - squash - 0.0, squash, 2 - squash);
+    });
+  }
+  // Seconds into a trip, for whoever wants to come along.
+  const REST = 1.5;
+  const round = (trip) => (trip.there.long + (trip.back ? trip.again.long : 0)) / PACE + (trip.back ? 2 : 1) * REST;
+  const before = (trip, steps) => Math.max(0, trip.there.far[trip.over[0]] - steps) / PACE;
+  function where(trip, t) {
+    const back = Boolean(trip.back) && t > trip.there.long / PACE + REST, way = back ? trip.again : trip.there;
+    const s = Math.min(way.long, Math.max(0, (back ? t - trip.there.long / PACE - REST : t) * PACE));
+    const a = on(way, Math.max(0, Math.min(s, way.long - 0.8) - 0.8)).p, b = on(way, Math.min(way.long, Math.max(s, 0.8) + 0.8)).p;
+    return { p: on(way, s).p, heading: Math.atan2(b.x - a.x, b.z - a.z), back };
+  }
+  function move(time, camera) {
+    for (const trip of trips) {
+      const rest = 1.5, there = trip.there.long / PACE, again = trip.back ? trip.again.long / PACE : 0, round = there + again + 2 * rest;
+      const t = trip.fixed ?? (time + trip.start) % round;
+      const outward = t < there + rest;
+      for (const { part } of trip.outs) part.visible = false;
+      for (const { part } of trip.backs) part.visible = false;
+      if (outward) pose(trip.outs, trip.there, t * PACE, camera, time);
+      else if (trip.back) pose(trip.backs, trip.again, (t - there - rest) * PACE, camera, time);
+    }
+  }
+  const kit = { rainbow, band: shaped, lists, solid, paint, ball, brick, page, eyes, sign, smile, text, number, tree, walk, measured, on, pose };
+  return { bow, crowd, move, trips, PACE, where, before, round, kit };
+}
+
+// A cube with round edges, made from a ball.
+function block(THREE) {
+  const shape = new THREE.SphereGeometry(1, 48, 36), at = shape.attributes.position, normal = shape.attributes.normal, n = 7;
+  for (let i = 0; i < at.count; i++) {
+    const p = [at.getX(i), at.getY(i), at.getZ(i)], r = Math.pow(p.reduce((sum, v) => sum + Math.abs(v) ** n, 0), -1 / n), q = p.map((v) => v * r);
+    const g = q.map((v) => Math.sign(v) * Math.abs(v) ** (n - 1)), l = Math.hypot(...g);
+    at.setXYZ(i, ...q);
+    normal.setXYZ(i, ...g.map((v) => v / l));
+  }
+  return shape;
+}

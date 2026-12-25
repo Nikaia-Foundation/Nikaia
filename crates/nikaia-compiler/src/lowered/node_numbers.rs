@@ -37,8 +37,8 @@ pub(crate) struct NodeNumbersState {
     pub(crate) spread_left: bool,
 }
 
-pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, plan: SpreadPlan) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], plan: Some(plan), spreads: vec![], spread_left: false };
+pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
+    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], plan, spreads: vec![], spread_left: false };
     let numbered = numbers_items(items, &mut st);
     NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left }
 }

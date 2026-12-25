@@ -67,11 +67,19 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     let said_before = state.flow.unknown_said;
     if check_spread_call(state, world, host, expr, span) { return Ty::Unknown; }
     let found_before = state.findings.len() as i64;
+    let around = state.flow.expression;
+    let failures = state.flow.failures;
+    state.flow.expression = id_of(expr) as i64;
     let walked = match expr {
         Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
         _ => check_core_value_of(state, world, host, expr, span),
     };
     check_spread_noted(state, world, expr, found_before);
+    match expr {
+        Expr::LitInterpolated { .. } => { if state.flow.failures > failures { state.a_failure_leaves(); } },
+        _ => { },
+    }
+    state.flow.expression = around;
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
     let flat = check_core_expr_flat_get(state, world, expr, opened);
@@ -967,8 +975,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_56217 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_56217);
+        let __keep_56623 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_56623);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
@@ -1231,6 +1239,7 @@ pub(crate) fn check_core_walk_timed_out(state: &mut CheckState, span: &Span) {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error: &str, message: &str, note: &str, help: &str) {
     let fails: Vec<String> = vec![nikaia_std::block::Text::from(error.to_string())];
+    state.a_failure_leaves();
     if state.flow.guarded.is_some() {
         let held: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

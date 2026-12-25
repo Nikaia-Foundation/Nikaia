@@ -84,7 +84,7 @@ pub fn node_numbers_items(
 	items: Vec[Spanned[Item]],
 	first: u32,
 	weight_words: Vec[winnow_grammar::Symbol],
-	plan: SpreadPlan,
+	plan: SpreadPlan?,
 ) -> NodeNumbersItems {
 	let mut st = NodeNumbersState {
 		next: first,
