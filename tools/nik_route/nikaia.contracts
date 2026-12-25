@@ -25,6 +25,13 @@ touches = []
 views = ["path: borrowed"]
 signature = "(path: String) -> String"
 
+[fn."between_quotes"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["line: borrowed"]
+signature = "(line: ref String) -> Vec[String]"
+
 [fn."calc_of"]
 sync = "inferred"
 panics = false
@@ -304,6 +311,20 @@ touches = []
 views = ["page: borrowed", "one: borrowed"]
 signature = "(mut page: Page, keep one: Function) -> i64"
 
+[fn."promised"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["one: borrowed"]
+signature = "(one: Function, ledger: Vec[Promise]) -> String"
+
+[fn."promises_of"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["ledger: borrowed"]
+signature = "(ledger: String) -> Vec[Promise]"
+
 [fn."quoted"]
 sync = "inferred"
 mixed = ["s"]
@@ -325,6 +346,13 @@ panics = false
 touches = []
 views = ["name: borrowed"]
 signature = "(tree: json::Value, name: String) -> Vec[json::Value]"
+
+[fn."walks_of"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+signature = "(file: json::Value) -> String"
 
 [fn."word_of"]
 sync = "inferred"
@@ -362,6 +390,12 @@ compares = true
 equates = true
 hashes = true
 tethered = ["functions"]
+
+[type."Promise"]
+fields = ["name: String", "fails: bool", "pauses: bool", "views: bool", "borrows: bool"]
+compares = true
+equates = true
+hashes = true
 
 [type."Spot"]
 fields = ["up: i64", "kind: String", "line: i64", "start: i64", "end: i64"]
