@@ -1190,13 +1190,38 @@ pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_
                     },
                     Some(v) => v,
                 };
-                if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else { vc_lent_parts(given, ask, out); }
+                if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } else {
+                    vc_lent_ways(given, ask, out);
+                    vc_lent_parts(given, ask, out);
+                }
             }
         },
         Expr::Tuple(items, _) => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         Expr::ListLit { items, .. } => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         _ => { },
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    match given {
+        Expr::If { then_branch, else_branch, .. } => {
+            vc_lent_tail(then_branch, ask, out);
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+            vc_lent_tail(otherwise, ask, out);
+        },
+        Expr::Match { arms, .. } => { for arm in arms.iter() { vc_lent_ways(&arm.body, ask, out); } },
+        Expr::Block(block, _) => { vc_lent_tail(block, ask, out); },
+        _ => { if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn vc_lent_tail(block: &Block, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return };
+    vc_lent_ways(tail, ask, out);
 }
 
 #[inline(always)]

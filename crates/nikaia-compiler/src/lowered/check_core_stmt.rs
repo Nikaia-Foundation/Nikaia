@@ -1264,6 +1264,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             element_view = if viewed == 1 { 3 } else { viewed };
         }
         if element_view == 0 && state.lend_choice_beside_null(world, value, &want) { element_view = 3; }
+        if element_view == 0 && state.lent_choice_viewed(world, value, &found, &want).is_some() { element_view = 3; }
     }
     let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && state.a_text_bytes_view(world, value);
     let lent_cut = !mutable && !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value);

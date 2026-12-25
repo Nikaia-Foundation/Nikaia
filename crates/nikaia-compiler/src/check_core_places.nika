@@ -1042,8 +1042,13 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	if check_core_places_a_closure(init.value) || made_here {
 		state.flow.lambda_expected = expected
 	}
-	let given = check_core_places_given(state, world, host, init.value, field, span)
+	let mut given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
+	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
+	if init.value != null {
+		let v: ref Expr = init.value ?? return true
+		given = state.lent_choice_viewed(world, v, given, field_ty) ?? given
+	}
 	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
 	if check_core_places_lent_field(field_ty, given) {
 		state.facts.lent_fields.insert(key)

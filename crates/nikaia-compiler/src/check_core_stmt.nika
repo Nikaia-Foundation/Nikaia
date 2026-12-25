@@ -1964,6 +1964,10 @@ fn check_core_stmt_let[H: CheckHost](
 			// The arms are lent one by one; the `let` itself is not.
 			element_view = 3
 		}
+		// **A choice of places is lent arm by arm** (#5055), as under a field.
+		if element_view == 0 && state.lent_choice_viewed(world, value, found, want) != null {
+			element_view = 3
+		}
 	}
 	// **A name bound to `s.bytes` is the view** (ADR-320 D11): nothing is
 	// handed over, and the name is copied where it is kept. A `let mut` keeps

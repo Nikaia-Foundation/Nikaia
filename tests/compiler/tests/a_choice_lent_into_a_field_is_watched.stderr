@@ -1,0 +1,26 @@
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_choice_lent_into_a_field_is_watched.nika:17:2
+    |
+ 16 | 	let h = Holds { p: if c { b } else { x }, k: 1 }
+    |      - `h` keeps a view into `x` here
+ 17 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 18 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK1106]: `Holds.p` holds a view of a `Part`, but you're giving it a `Part` of its own.
+   --> tests/a_choice_lent_into_a_field_is_watched.nika:22:21
+    |
+ 22 | 	let h = Holds { p: if c { a } else { Part { n: [3] } }, k: 1 }
+    |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK1106]: `Holds.p` holds a view of a `Part`, but you're giving it a `Part` of its own.
+   --> tests/a_choice_lent_into_a_field_is_watched.nika:28:6
+    |
+ 28 | 		p: if c {
+    |      ^^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+2 type errors, 1 change to data a view still to be used may point into

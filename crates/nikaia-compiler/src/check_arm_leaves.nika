@@ -186,6 +186,101 @@ impl CheckState {
 		return true
 	}
 
+	/// **A choice going into a position that holds a view is lent arm by arm**
+	/// (ADR-views-v5 D5, #5055): `Holds { p: if c { a } else { b } }` over a
+	/// `ref Part` field is a view of the place it comes to, as `Holds { p: a }`
+	/// is. An arm that is a view already goes in as it is, `null` stays
+	/// `None`. The view the whole is then, or null where the rule has nothing
+	/// to say: an arm makes its value, or names one that is gone when the
+	/// choice ends. Text is the tiers' (ADR-text-representation-v2 D13).
+	fn lent_choice_viewed(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+		want: ref Ty,
+	) -> Ty? sync {
+		let a_block = match value {
+			Expr::Block(_, _) => true,
+			else => false,
+		}
+		if !a_block && !is_a_choice(value) {
+			return null
+		}
+		let (wanted, optional) = match want {
+			Ty::Nullable(inner) => (inner.clone(), true),
+			else => (want.clone(), false),
+		}
+		if !wanted.is_a_view() || is_text_type(wanted) {
+			return null
+		}
+		let mut lent: Vec[i64] = []
+		let mut nulls = 0
+		let mut whole: Ty? = null
+		let leaves = self.value_leaves(world, value)
+		for leaf in leaves {
+			if ends_in_null(check_peeled(leaf)) {
+				nulls += 1
+				continue
+			}
+			// A block's own value has the type the whole has.
+			let alone = a_block && leaves.len() == 1
+			let ty = self.arm_type_of(leaf) ?? if alone { found.clone() } else { return null }
+			let viewed = a_view_of_type(ty) ?? return null
+			if is_text_type(viewed) || !viewed.fits(wanted) {
+				return null
+			}
+			whole = viewed
+			if ty.is_a_view() {
+				continue
+			}
+			let placed = check_core_places_a_local_lent(self, world, leaf)
+				|| check_core_stmt_element_view(self, world, leaf, ty, want) == 1
+			if !placed || !self.names_what_stands_here(world, leaf) {
+				return null
+			}
+			// A parameter the function lends is the reference already below.
+			if !self.a_lent_parameter(world, leaf) || !self.takes_away(world, ty) {
+				lent.push(node_key(leaf))
+			}
+		}
+		let view = whole ?? return null
+		if nulls > 0 && !optional {
+			return null
+		}
+		// By both: the first writes the `&`, the second tells the walk of changes
+		// what the field looks at (`vc_lent_ways`).
+		self.facts.lent_fields.extend(lent.clone())
+		self.facts.lent_reads.extend(lent)
+		// The arms meet as the view, so they do not disagree.
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		return if nulls > 0 { Ty::Nullable(view) } else { view }
+	}
+
+	/// Whether the name a place is read from still means, here, what it meant
+	/// where the place was written: not a name a block or an arm bound, which
+	/// is gone once the block or the arm ends.
+	fn names_what_stands_here(ref self, world: ref CheckWorld, place: ref Expr) -> bool sync {
+		return match place {
+			Expr::Variable(symbol, _) => {
+				let name = world.words.resolve(symbol)
+				if name == "self" {
+					return true
+				}
+				let read = self.facts.declared.get(node_key(place)) ?? return false
+				match read {
+					CheckDeclared::Binding(id) => (self.binding_id(name) ?? -1) == id,
+					else => false,
+				}
+			},
+			Expr::Field { base, .. } => self.names_what_stands_here(world, base),
+			Expr::Index { base, .. } => self.names_what_stands_here(world, base),
+			else => false,
+		}
+	}
+
 	/// **A `let` over a choice whose arms are places, one of them read
 	/// through something lent** (ADR-views-v5 D5, #4322): `let c = if k {
 	/// all[i].names } else { empty.names }` over `all: ref Vec[F]` is a view

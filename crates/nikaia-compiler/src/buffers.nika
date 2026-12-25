@@ -6876,7 +6876,7 @@ struct UntetheredWalk {
 	/// The locals bound to a view of a place, with the variable it starts from.
 	views: collections::BTreeMap[String, String],
 	/// The locals bound to the result's struct with a view of an owned local.
-	carrying: collections::BTreeMap[String, String],
+	carrying: collections::BTreeMap[String, Vec[String]],
 	/// The `let` each owned local is bound by.
 	lets: collections::BTreeMap[String, Source],
 	/// The owned locals that are lists declared with their type and bound to
@@ -7073,8 +7073,8 @@ fn untethered_let(
 	}
 	if owned {
 		let carried = untethered_struct(value, asked, ask, walk)
-		if carried != null {
-			walk.carrying.insert(name.clone(), carried ?? "")
+		if carried.len() > 0 {
+			walk.carrying.insert(name.clone(), carried)
 		}
 		walk.lets.insert(
 			name.clone(),
@@ -7339,28 +7339,28 @@ fn untethered_root(expr: ref Expr, ask: ref BufferAsk, walk: ref UntetheredWalk)
 	}
 }
 
-// The owned local a view of which a literal of the result's struct holds.
+// The owned locals a view of which a literal of the result's struct holds: of
+// each field, and of each way a field's choice comes out (#5055).
 fn untethered_struct(
 	value: ref Expr,
 	asked: ref UntetheredAsk,
 	ask: ref BufferAsk,
 	walk: ref UntetheredWalk,
-) -> String? {
+) -> Vec[String] {
+	let mut out: Vec[String] = []
 	let (name, fields) = match value {
 		Expr::StructLit { name, fields, .. } => (name, fields),
-		else => return null,
+		else => return out,
 	}
 	if (asked.fields.len() == 0 && asked.text_fields.len() == 0)
 		|| ask.names.resolve(name) != asked.struct_name {
-			return null
+			return out
 		}
 	for field in fields {
 		let named = ask.names.resolve(field.name).clone()
 		if asked.text_fields.contains(named) && field.value != null {
-			let text_root = untethered_text_root(field.value ?? continue, ask, walk)
-			if text_root != null {
-				return text_root
-			}
+			let text_root = untethered_text_root(field.value ?? continue, ask, walk) ?? continue
+			out.push(text_root)
 		}
 	}
 	for field in fields {
@@ -7368,16 +7368,21 @@ fn untethered_struct(
 		if !asked.fields.contains(named) {
 			continue
 		}
-		let mut root: String? = walk.views[named]?.clone() ?? named
-		if field.value != null {
-			root = untethered_root(field.value ?? continue, ask, walk)
+		if field.value == null {
+			let root = walk.views[named]?.clone() ?? named
+			if walk.owned.contains(root) {
+				out.push(root)
+			}
+			continue
 		}
-		let found = root ?? continue
-		if walk.owned.contains(found) {
-			return found
+		for tail in untethered_tails(field.value ?? continue) {
+			let root = untethered_root(tail, ask, walk) ?? continue
+			if walk.owned.contains(root) {
+				out.push(root)
+			}
 		}
 	}
-	return null
+	return out
 }
 
 fn untethered_returned(
@@ -7431,30 +7436,34 @@ fn untethered_returned_one(
 	mut walk: UntetheredWalk,
 ) {
 	untethered_unplaced(value, at, asked, ask, walk)
-	let mut found: String? = null
+	let mut found: Vec[String] = []
 	if asked.text {
-		found = untethered_text_root(value, ask, walk)
-	}
-	if found == null && asked.bare {
-		let root = untethered_root(value, ask, walk) ?? ""
-		if root != "" && walk.owned.contains(root) {
-			found = root
+		let root = untethered_text_root(value, ask, walk)
+		if root != null {
+			found.push(root ?? "")
 		}
 	}
-	if found == null {
+	if found.len() == 0 && asked.bare {
+		let root = untethered_root(value, ask, walk) ?? ""
+		if root != "" && walk.owned.contains(root) {
+			found.push(root)
+		}
+	}
+	if found.len() == 0 {
 		found = untethered_struct(value, asked, ask, walk)
 	}
-	if found == null {
+	if found.len() == 0 {
 		match value {
 			Expr::Variable(name, _) => {
-				found = walk.carrying[ask.names.resolve(name)]?.clone()
+				found = walk.carrying[ask.names.resolve(name)]?.clone() ?? []
 			}
 			else => {}
 		}
 	}
-	let root = found ?? return
-	let bound = walk.lets[root] ?? return
-	walk.anchored.insert(source_at(bound), bound.clone())
+	for root in found {
+		let bound = walk.lets[root]?.clone() ?? continue
+		walk.anchored.insert(source_at(bound), bound)
+	}
 }
 
 // **An element of a made local handed back as text of its own** (#1368):

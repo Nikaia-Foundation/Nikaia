@@ -610,8 +610,12 @@ pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckS
         made_here = check_simd_wanted(world, made, (expected).as_ref()).is_some();
     }
     if check_core_places_a_closure((init.value).as_ref()) || made_here { state.flow.lambda_expected = expected; }
-    let given = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
+    let mut given = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
     state.flow.lambda_expected = None;
+    if init.value.is_some() {
+        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+        given = nikaia_std::index::or(state.lent_choice_viewed(world, v, &given, &field_ty), || given.into());
+    }
     if check_core_places_lent_field(&field_ty, &given) { state.facts.lent_fields.insert(key); }
     if code_field { check_core_places_stored(state, world, host, (init.value).as_ref(), &format!("{}.{}", name, field)); }
     if declared.is_none() { return true; }
