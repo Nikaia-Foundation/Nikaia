@@ -468,7 +468,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, boxed: &[String], handed_from: i64, gives_from: i64, from: i64, until: Option<i64>) {
-        for repeat in self.repeats.iter() { if repeat.what == "lambda" { return; } }
+        let root = a_root_segment(path);
+        let given = nikaia_std::index::or(self.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false);
+        let a_view = !given && self.a_changing_view(&root);
+        for repeat in self.repeats.iter() { if repeat.what == "lambda" && !a_view { return; } }
         if self.scope.is_empty() { return; }
         let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
         let mut found: Vec<(String, i64)> = vec![];
@@ -480,8 +483,14 @@ impl CheckState {
                 }
             }
         }
-        let subject_binding = self.binding_id_around(&a_root_segment(path));
-        if self.parts_given_back_in_place(world, path, subject_binding, &found, boxed, handed_from, gives_from) { return; }
+        let subject_binding = self.binding_id_around(&root);
+        let mut view: String = String::from("");
+        let mut around: i64 = -1;
+        if a_view {
+            view = self.a_view_described(&root);
+            around = self.frame_of(&root);
+        }
+        if self.parts_given_back_in_place(world, path, subject_binding, &found, boxed, handed_from, gives_from, &view, around) { return; }
         let mut any = false;
         for (part, binding) in found.iter() {
             let binding = *binding;
@@ -496,7 +505,7 @@ impl CheckState {
                 at = -1;
             }
             any = true;
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, subject_binding, handed: at, given_out, until, view: String::from(""), frame: -1, ends: -1, from, choices: self.branch.copy_owned(), whole: true });
+            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, subject_binding, handed: at, given_out, until, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, from, choices: self.branch.copy_owned(), whole: true });
         }
         if !any { return; }
         for (target, part) in self.flow.parts_assigned.iter() {
@@ -510,7 +519,6 @@ impl CheckState {
         let node = id_of(body) as i64;
         let placeholder = match self.a_placeholder(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.facts.taking_arms.insert(node, placeholder);
-        for local in frame.iter() { if self.copied(world, &local.ty) { self.facts.taking_guard_copies.insert((node, nikaia_std::block::Text::from(local.name.to_string()))); } }
         let mut nested: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for (part_binding, arm) in self.narrowing.in_place_arms.iter() {
             let part_binding = *part_binding;let arm = *arm;
@@ -520,13 +528,18 @@ impl CheckState {
             }
         }
         let mut kept: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
-        for one in self.facts.copied_bindings.iter() { if one.0 != node && !nested.contains(&one.0) { let added = kept.insert(one.clone()); } }
+        let mut guarded: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for one in self.facts.copied_bindings.iter() {
+            if one.0 == node { guarded.insert(nikaia_std::block::Text::from(one.1.to_string())); }
+            if one.0 != node && !nested.contains(&one.0) { let added = kept.insert(one.clone()); }
+        }
+        if !guarded.is_empty() { self.facts.taking_guard_copies.insert(node, guarded); }
         self.facts.copied_bindings = kept;
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], boxed: &[String], handed_from: i64, gives_from: i64) -> bool {
+    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], boxed: &[String], handed_from: i64, gives_from: i64, view: &str, around: i64) -> bool {
         let mut ids: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for (name, id) in found.iter() {
             let id = *id;
@@ -559,7 +572,7 @@ impl CheckState {
         }
         for (taken, handed, stand_in) in takes {
             self.facts.taken_parts.insert(taken.node, nikaia_std::block::Text::from(stand_in.to_string()));
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: String::from(""), frame: -1, ends: -1, from: -1, choices: vec![], whole: false });
+            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, from: -1, choices: vec![], whole: false });
         }
         true
     }

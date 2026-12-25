@@ -1,0 +1,17 @@
+error[NK1131]: You can't give away `held.asked` here: `held` is only borrowed.
+   --> tests/a_field_of_a_narrowed_mut_parameter_is_not_given_back.nika:13:2
+    |
+ 13 | 	return held.asked
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: `held` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `held.asked` is an `Asked`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `held.asked.clone()` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.
+error[NK1131]: You can't give away `held.asked` here: `held` is only borrowed.
+   --> tests/a_field_of_a_narrowed_mut_parameter_is_not_given_back.nika:20:2
+    |
+ 20 | 	held.asked
+    |  ^^^^^^^^^^
+    |
+    = note: `held` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `held.asked` is an `Asked`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `held.asked.clone()` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.
+2 type errors

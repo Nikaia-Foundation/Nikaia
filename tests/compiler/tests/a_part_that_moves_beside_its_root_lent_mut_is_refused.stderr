@@ -42,10 +42,10 @@ error[NK2305]: `c` is read here, but `use_code` changes it in the same call.
    --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:53:18
     |
  53 | 	use_code(fn() { c.hits }, c)
-    |                  ^ `use_code` changes `c` and is handed a view into it
+    |                  ^ `use_code` changes `c`, and the lambda handed to it reads `c`
     |
-    = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
-    = help: Read what `use_code` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+    = note: `use_code` changes `c` for the whole call and runs the lambda while it does, so the lambda does not read `c`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
 error[NK2305]: `c` is read here, but `use_text` changes it in the same call.
    --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:56:23
     |

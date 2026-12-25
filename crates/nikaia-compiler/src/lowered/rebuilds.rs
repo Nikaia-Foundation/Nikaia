@@ -3,7 +3,7 @@
 
 pub(crate) const REBUILDS_OWNED: &str = "__owned";
 
-pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) {
+pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) {
     let mut found: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for view in units.iter() { for item in view.items.iter() { rebuilds_of(view, &item.node, &ledger, &mut found); } }
     for (key, parameter) in found.iter() {
@@ -13,7 +13,7 @@ pub fn keeps_rebuilds(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, ledger: &Ledger, found: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, ledger: &Ledger, found: &mut collections::BTreeMap<String, String>) {
     match item {
         Item::Fn { name, receiver, generics, args, config, spread, ret_type, body, .. } => {
             let name = *name; let spread = *spread;
@@ -391,7 +391,7 @@ impl CheckState {
             let one = call.one.clone();
             let mut used = RebuildUse { itself: false, at: -1 };
             if self.facts.landed_reads.contains_key(&one.node) || !rebuilds_last_use(words, body, one.node, &one.name, &mut used) { continue; }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.landed_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |read| { match self.reads_on_paths.get(nikaia_std::count::of(read)) { Some(__nikaia_value) => __nikaia_value, None => return false }.at == used.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.landed_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |read| { match self.reads_on_paths.get::<usize>(nikaia_std::count::of(read)) { Some(__nikaia_value) => __nikaia_value, None => return false }.at == used.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_drops.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_ends_before.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_ends_at.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             if !used.itself && (call.again || self.a_clone_read_after(&one)) { continue; }
             let mut lent = false;

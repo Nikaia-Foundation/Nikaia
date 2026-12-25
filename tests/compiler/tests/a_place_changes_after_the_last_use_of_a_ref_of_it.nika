@@ -1,0 +1,26 @@
+// `let v = ref w[1]` holds `w` until its last use, and a `ref` of one field
+// leaves the others alone; a new value given to the variable is no change, the
+// `ref` keeps the old one (ADR-views-v5 D9, #4922).
+struct S {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+fn main() throws {
+	let mut w: Vec[Vec[i64]] = [[1], [2, 3]]
+	let v = ref w[1]
+	println(f"{v.len()}")
+	w.push([4])
+	println(f"{w.len()}")
+
+	let mut s = S { a: [1, 2], b: [1] }
+	let a = ref s.a
+	s.b.push(2)
+	s.b.retain fn(x) { x != a[0] }
+	println(f"{a.len()} {s.b.len()}")
+
+	let mut n: Vec[i64] = [1]
+	let old = ref n
+	n = [2, 3]
+	println(f"{old.len()} {n.len()}")
+}

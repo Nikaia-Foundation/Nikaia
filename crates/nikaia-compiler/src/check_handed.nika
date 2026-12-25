@@ -1060,7 +1060,7 @@ fn check_handed_pattern_names(view: ref ParsedView, pattern: ref MatchPattern) -
 /// by` one. The compiler follows such a list through the locals of the
 /// function that called the declaration and the parameters it lends
 /// it to; where the list would go on past that, into a parameter that keeps
-/// it, out of the function, into a field, a container or another name, it is
+/// it, out of the function, into a field or a container, it is
 /// `NK2509` and the program writes `.clone()` (D17: how far the compiler
 /// follows decides how often a `.clone()` is asked for, never whether one is
 /// made unseen). A growing call on such a list whose declaration says no
@@ -1120,7 +1120,8 @@ fn check_handed_c_owned(mut state: CheckState, world: ref CheckWorld) sync {
 }
 
 /// The declaration whose list `expr` is, where it is one: a call of it, the
-/// value of an `unsafe` block or a block ending in one, `?`, or `??`'s left.
+/// value of an `unsafe` block or a block ending in one, `?`, `??`'s left, or
+/// an `if` or a `match` with a branch that is one.
 fn check_handed_c_origin(
 	world: ref CheckWorld,
 	released: ref collections::BTreeMap[String, String],
@@ -1148,6 +1149,24 @@ fn check_handed_c_origin(
 		Expr::Coalesce { value, .. } => {
 			return check_handed_c_origin(world, released, owned, value)
 		},
+		Expr::If { then_branch, else_branch, .. } => {
+			let chosen = check_handed_c_tail(world, released, owned, then_branch)
+			if chosen != null {
+				return chosen
+			}
+			match else_branch {
+				null => {},
+				other => return check_handed_c_tail(world, released, owned, other),
+			}
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let chosen = check_handed_c_origin(world, released, owned, arm.body)
+				if chosen != null {
+					return chosen
+				}
+			}
+		},
 		else => {},
 	}
 	return null
@@ -1170,8 +1189,11 @@ fn check_handed_c_tail(
 	}
 }
 
-/// The names `block` binds to such a list, its nested blocks' too.
+/// The names `block` binds to such a list, by a call or by another name that
+/// holds one, its loops' too, and the `let`s whose written type the emitter
+/// leaves to the value (`CheckFacts.c_owned_lets`).
 fn check_handed_c_lets(
+	mut state: CheckState,
 	world: ref CheckWorld,
 	released: ref collections::BTreeMap[String, String],
 	mut owned: collections::BTreeMap[String, String],
@@ -1184,11 +1206,12 @@ fn check_handed_c_lets(
 					let origin = check_handed_c_origin(world, released, owned, value)
 					if origin != null {
 						owned.insert(world.here.text(names[0]), origin ?? continue)
+						state.facts.c_owned_lets.insert(stmt.span.start as i64)
 					}
 				}
 			},
-			Stmt::For { body, .. } => check_handed_c_lets(world, released, owned, body),
-			Stmt::While { body, .. } => check_handed_c_lets(world, released, owned, body),
+			Stmt::For { body, .. } => check_handed_c_lets(state, world, released, owned, body),
+			Stmt::While { body, .. } => check_handed_c_lets(state, world, released, owned, body),
 			else => {},
 		}
 	}
@@ -1204,17 +1227,17 @@ fn check_handed_c_owned_in(
 	span: ref Span,
 ) sync {
 	let mut owned: collections::BTreeMap[String, String] = collections::BTreeMap()
-	check_handed_c_lets(world, released, owned, body)
+	check_handed_c_lets(state, world, released, owned, body)
 	let visited = visited_in_block(body)
 	for each in visited {
 		match each {
-			Expr::Block(inner, _) => check_handed_c_lets(world, released, owned, inner),
-			Expr::Unsafe(inner, _) => check_handed_c_lets(world, released, owned, inner),
+			Expr::Block(inner, _) => check_handed_c_lets(state, world, released, owned, inner),
+			Expr::Unsafe(inner, _) => check_handed_c_lets(state, world, released, owned, inner),
 			Expr::If { then_branch, else_branch, .. } => {
-				check_handed_c_lets(world, released, owned, then_branch)
+				check_handed_c_lets(state, world, released, owned, then_branch)
 				match else_branch {
 					null => {},
-					other => check_handed_c_lets(world, released, owned, other),
+					other => check_handed_c_lets(state, world, released, owned, other),
 				}
 			},
 			else => {},
@@ -1350,15 +1373,31 @@ fn check_handed_c_owned_in(
 			Expr::Return(value, _) => {
 				check_handed_c_lost_maybe(state, world, released, owned, value, span)
 			},
+			Expr::Block(inner, _) => {
+				check_handed_c_moved_in(state, world, released, owned, inner, span, false)
+			},
+			Expr::Unsafe(inner, _) => {
+				check_handed_c_moved_in(state, world, released, owned, inner, span, false)
+			},
+			Expr::If { then_branch, else_branch, .. } => {
+				check_handed_c_moved_in(state, world, released, owned, then_branch, span, false)
+				match else_branch {
+					null => {},
+					other => {
+						check_handed_c_moved_in(state, world, released, owned, other, span, false)
+					},
+				}
+			},
 			else => {},
 		}
 	}
 	check_handed_c_moved_in(state, world, released, owned, body, span, true)
 }
 
-/// The statements of `block` that hand such a list on: a `let` or an
-/// assignment of a name holding one, a `return` of one, and the function's
-/// own value where `last` is its body.
+/// The statements of `block` that hand such a list on: an assignment of one
+/// to anything but a name that holds a list of the same declaration, a
+/// `return` of one, and the function's own value where `last` is its body. A
+/// `let` binds a name the list is followed in (`check_handed_c_lets`).
 fn check_handed_c_moved_in(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1373,22 +1412,15 @@ fn check_handed_c_moved_in(
 	for stmt in block.stmts {
 		at += 1
 		match stmt.node {
-			Stmt::Let { value, .. } => {
-				match value {
-					Expr::Variable(..) => check_handed_c_lost(
-						state,
-						world,
-						released,
-						owned,
-						value,
-						"into another name",
-						"The compiler follows such a list in the name the call's value was bound to.",
-						span,
-					),
-					else => {},
+			Stmt::Assign { target, value, .. } => {
+				let origin = check_handed_c_origin(world, released, owned, value) ?? continue
+				let held = match target {
+					Expr::Variable(name, _) => owned.get(world.here.text(name)) ?? "",
+					else => "",
 				}
-			},
-			Stmt::Assign { value, .. } => {
+				if held == origin {
+					continue
+				}
 				check_handed_c_lost(
 					state,
 					world,
@@ -1396,7 +1428,7 @@ fn check_handed_c_moved_in(
 					owned,
 					value,
 					"into what is assigned",
-					"The compiler follows such a list in the name the call's value was bound to.",
+					f"What is assigned holds lists in this language's memory, or in another declaration's, and can't give back `{origin}`'s.",
 					span,
 				)
 			},
@@ -1522,6 +1554,30 @@ fn check_handed_c_lost(
 	why: ref String,
 	span: ref Span,
 ) sync {
+	// A choice hands on what its branches are, so the branch is named.
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			check_handed_c_lost_tail(state, world, released, owned, then_branch, into, why, span)
+			match else_branch {
+				null => {},
+				other => {
+					check_handed_c_lost_tail(state, world, released, owned, other, into, why, span)
+				},
+			}
+			return
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				check_handed_c_lost(state, world, released, owned, arm.body, into, why, span)
+			}
+			return
+		},
+		Expr::Block(inner, _) => {
+			check_handed_c_lost_tail(state, world, released, owned, inner, into, why, span)
+			return
+		},
+		else => {},
+	}
 	let origin = check_handed_c_origin(world, released, owned, expr) ?? return
 	let written = written_expression(world.words, expr)
 	let release = released[origin] ?? ""
@@ -1535,6 +1591,29 @@ fn check_handed_c_lost(
 		],
 		f"Write `{written}.clone()` to hand on a copy in this language's memory.",
 	))
+}
+
+/// `check_handed_c_lost` of a block's value, its last statement.
+fn check_handed_c_lost_tail(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	released: ref collections::BTreeMap[String, String],
+	owned: ref collections::BTreeMap[String, String],
+	block: ref Block,
+	into: ref String,
+	why: ref String,
+	span: ref Span,
+) sync {
+	let count = block.stmts.len()
+	if count == 0 {
+		return
+	}
+	match block.stmts[count - 1].node {
+		Stmt::Expr(value) => {
+			check_handed_c_lost(state, world, released, owned, value, into, why, span)
+		},
+		else => {},
+	}
 }
 
 /// `NK2510`: a growing call on such a list whose declaration says no `grown

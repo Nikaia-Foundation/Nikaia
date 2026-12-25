@@ -846,6 +846,7 @@ impl EmitState {
             return format!(": {}<{}", hull, shared);
         }
         if kept || self.facts.text_bytes_typed_lets.contains(&at) { return String::from(""); }
+        if self.facts.c_owned_lets.contains(&at) { return String::from(""); }
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = self.emit_core_ty_counted(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), own, &EmitLifetimes::Elided, &count);
         if emit_text(world, own.name) == "Vec" && own.generics.len() == 1 && !own.is_nullable && !own.is_slice { written = a_list_read_as_a_slice(written); }
@@ -2293,6 +2294,7 @@ impl EmitState {
         let at = span.start as i64;
         let is_return = matches!(tail, EmitTail::Return);
         let is_statement = matches!(tail, EmitTail::Statement);
+        if is_statement { walk.dropped_value = node_key(expr); }
         match expr {
             Expr::If { cond, then_branch, else_branch, .. } => {
                 let cond = nikaia_std::boxed::open(cond);
