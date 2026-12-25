@@ -5,7 +5,7 @@
 import * as THREE from "../js/vendor/three-0.187.0.min.js";
 import { FUR_VERTEX, furFragment, EYE_VERTEX, EYE_FRAGMENT, hairTexture } from "./nik-parts.js";
 import { forest, plant } from "./trees.js";
-import { heightsOf, mesh, GRAIN_SIZE, HAZE, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
+import { heightsOf, mesh, aired, GRAIN_SIZE, HAZE, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
 import { plan } from "./route.js";
 import { instrument, sum } from "./sound.js";
 import { landmarks, typeBoard, PICK } from "./landmarks.js";
@@ -341,11 +341,13 @@ export async function open(where, team = false) {
   await breath();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }));
   sky.frustumCulled = false;
-  sky.renderOrder = -1;
+  // Last of all solid things, so that only the sky one sees is worked out.
+  sky.renderOrder = 9;
   const flakes = snowfall(1300);
   gates(map, field);
   const { things, tops, make } = landmarks(THREE, map, field, shared, LIT), coat = { hairs: { value: hairTexture(THREE) }, pixel: { value: 0.002 } }, calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, shared, LIT, coat, make, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, LIT, sheets, make, calls.kit);
   scene.add(sky, ground, woods.group, plants.group, trails(map, field, sheets), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
+  scene.traverse(({ material }) => { if (material?.isMeshStandardMaterial) aired(material, shared); });
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2), sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.copy(toSun);
   scene.add(hemi, sun);
@@ -651,7 +653,7 @@ export async function open(where, team = false) {
     const floor = field.heightAt(camera.position.x, camera.position.z) + 0.45;
     if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(target);
-    shared.hazeFar.value = 290 + view.distance * 3;
+    shared.hazeFar.value = 290 + view.distance * 5;
     flakes.visible = view.distance < 60;
   }
 
@@ -833,7 +835,7 @@ export async function open(where, team = false) {
     camera.position.set(Math.sin(view.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(view.yaw) * Math.cos(pitch)).multiplyScalar(far).add(target);
     camera.position.y = Math.max(camera.position.y, field.heightAt(camera.position.x, camera.position.z) + 0.6);
     camera.lookAt(target);
-    shared.hazeFar.value = 290 + far * 3;
+    shared.hazeFar.value = 290 + far * 5;
     flakes.visible = far < 60;
     const { line, what, more } = camp.said(aside.gone);
     $("done").style.transform = `scaleX(${aside.gone / camp.round})`;

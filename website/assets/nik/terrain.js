@@ -302,6 +302,16 @@ vec3 withHaze(vec3 c,vec3 world,vec3 eye){
   return mix(c,a,f);
 }`;
 
+// The same air for three's own materials: a figure far away fades like the
+// mountain it stands on.
+export function aired(material, shared) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared);
+    shader.vertexShader = shader.vertexShader.replace("void main() {", "varying vec3 vAir;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\nvAir=(inverse(viewMatrix)*mvPosition).xyz;");
+    shader.fragmentShader = shader.fragmentShader.replace("void main() {", `varying vec3 vAir;${HAZE}\nvoid main() {`).replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb=withHaze(gl_FragColor.rgb,vAir,cameraPosition);");
+  };
+}
+
 export const GROUND_VERTEX = `varying vec3 vW,vN;
 void main(){vW=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`;
 
@@ -404,23 +414,38 @@ export const SKY_VERTEX = `varying vec3 vD; void main(){vD=position;vec4 p=proje
 export const SKY_FRAGMENT = `varying vec3 vD; uniform vec3 cloud,skyLight; uniform float time;
 ${NOISE}${HAZE}
 float puffs(vec2 q){return fbm(q+.9*vec2(fbm(q*1.3+time*.004),fbm(q*1.3+5.)));}
-// The next range, a day's walk behind the last peaks: only its outline, its
-// snow and the air before it.
-float crests(vec2 a){float h=0.,w=.55;vec2 p=a*4.3+2.;for(int i=0;i<5;i++){float n=1.-abs(2.*vnoise(p)-1.);h+=w*n*n;p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;w*=.46;}return h;}
-vec3 range_(vec3 d,vec3 c,float size,float shift,float deep){
-  vec2 a=normalize(d.xz);float e=.004,t=d.y/length(d.xz);vec2 b=vec2(-a.y,a.x)*e;
-  vec2 bent=a*size+shift+vec2(0.,t*.6);
-  float top=(.004+.052*crests(a*size+shift)*(.55+.6*vnoise(a*1.7+shift)))*(1.+deep*.35),in_=smoothstep(0.,.0012+fwidth(t),top-t);
-  if(in_<=0.)return c;
-  float fall=(top-t)/.045,down=clamp(fall,0.,1.),side=crests(bent+b*size)-crests(bent-b*size);
-  float face=clamp(.5+side*9.*sign(dot(toSun.xz,vec2(-a.y,a.x)))*-1.,0.,1.);
-  float bare=smoothstep(.42,.80,vnoise(bent*vec2(38.)+fall*2.)*.75+down*.5);
-  vec3 stuff=mix(vec3(.80,.85,.92),vec3(.20,.20,.22),bare)*(skyLight*.55+sunColour*.62*face);
-  return mix(c,mix(stuff,air(normalize(vec3(d.x,.05,d.z))),min(.97,.52+.24*deep+.40*smoothstep(.3,2.2,fall))),in_);
+// The country behind the last peaks: a meadow plain and three ranges, each at
+// its own distance, so that they sink and open up when the eye climbs.
+float crests(vec2 p){float h=0.,w=.55;p+=2.;for(int i=0;i<5;i++){float n=1.-abs(2.*vnoise(p)-1.);h+=w*n*n;p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;w*=.46;}return h;}
+vec4 country(vec3 d){
+  float flat_=length(d.xz),t=d.y/max(flat_,.001),soft=fwidth(t),far=330.,high=58.,eye=cameraPosition.y,blue=.40;
+  vec2 a=d.xz/max(flat_,.001);vec4 all=vec4(0.);
+  for(int i=0;i<3;i++){
+    float y=eye+t*far;
+    if(y<high*1.15){
+      vec2 out_=a*far;float top=high*(.10+.95*crests(out_*.0105+float(i)*7.)*(.5+.6*vnoise(out_*.004+float(i)*3.))),in_=smoothstep(0.,far*soft*1.5+.05,top-y);
+      if(in_>0.){
+        // Lower on a slope is nearer; under its foot lies the plain.
+        float down=max(top-max(y,0.),0.);vec2 p=y<0.?a*max(eye,1.)/max(-t,.001):a*(far-down*1.5);
+        vec2 b=vec2(-a.y,a.x)*1.6;float side=crests((p+b)*.034)-crests((p-b)*.034),rough=fbm(p*.11);
+        float steep=y<0.?0.:1.,face=clamp(.55+side*1.7*steep*sign(dot(toSun.xz,vec2(-a.y,a.x)))*-1.,0.,1.);
+        float white=smoothstep(.36,.52,y/high+(rough-.5)*.55)*smoothstep(1.,.75,abs(side)*1.6);
+        vec3 green=mix(vec3(.105,.150,.035),vec3(.022,.050,.026),mix(smoothstep(.40,.56,fbm(p*.035+9.)+(rough-.5)*.5),.4,smoothstep(150.,420.,length(p))*(1.-steep)));
+        vec3 stuff=mix(mix(green,vec3(.17,.16,.155)*(.6+.8*rough),smoothstep(.10,.30,y/high+(rough-.5)*.3)),vec3(.80,.85,.92),white);
+        vec3 lit=stuff*(skyLight*.55+sunColour*.75*face),haze=mix(air(normalize(vec3(d.x,.05,d.z))),hazeHigh,.45);
+        float thick=y<0.?mix(blue*min(1.,length(p)/330.),.86,smoothstep(200.,900.,length(p))):blue;
+        all+=vec4(mix(lit,haze,thick),1.)*in_*(1.-all.a);
+        if(all.a>.995)break;
+      }
+    }
+    far*=1.75;high*=1.55;blue+=.17;
+  }
+  return all;
 }
 void main(){
   vec3 d=normalize(vD); float up=max(d.y,0.),s=max(dot(d,toSun),0.);
-  vec3 c=air(d);
+  vec3 c=air(d); vec4 land=country(d);
+  if(land.a<.995){
   // Two layers of cloud: heaps, and thin ice high above.
   vec2 q=d.xz/(up+.11)*.62+time*.003; vec2 on=toSun.xz*.10;
   float here=puffs(q),heap=smoothstep(.50,.68,here)*smoothstep(.015,.16,up);
@@ -434,7 +459,7 @@ void main(){
   vec2 g=vec2(atan(d.z,d.x)*60.,asin(d.y)*60.);
   float h=hash(floor(g)); vec2 o=fract(g)-.5;
   c+=stars*step(.965,h)*smoothstep(.13,.0,length(o))*(.3+2.4*pow(fract(h*71.),6.))*smoothstep(.04,.3,up)*clear*(.8+.2*sin(time*3.+h*400.));
-  c=range_(d,c,1.7,7.,1.);c=range_(d,c,1.,0.,0.);
-  gl_FragColor=vec4(c,1.);
+  }
+  gl_FragColor=vec4(c*(1.-land.a)+land.rgb,1.);
   #include <colorspace_fragment>
 }`;

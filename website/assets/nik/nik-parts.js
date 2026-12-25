@@ -58,7 +58,7 @@ void main(){
   c=c*l*depth
    +sunColour*lit*furry*(mix(vec3(.5),c,.6)*shine*.10*vH+(c*.6+.05)*pow(edge,2.5)*vH*(.08+.75*behind)*smoothstep(-.75,.3,nl))
    +skyLight*c*pow(edge,3.)*.55*(.5+.5*N.y);
-  gl_FragColor=vec4(c,a);
+  gl_FragColor=vec4(withHaze(c,vW,cameraPosition),a);
   #include <colorspace_fragment>
 }`;
 

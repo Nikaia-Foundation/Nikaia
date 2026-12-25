@@ -116,7 +116,7 @@ export function bridges(THREE, map, field, shared, LIT) {
       c=c*(.62+.5*dot(sunColour,vec3(.2))+.55*rim+.35*flow)+vec3(.9,.95,1.)*(.10*rim+drop*.9*smoothstep(40.,12.,length(vW-cameraPosition)));
       float ends=smoothstep(0.,.10,vT)*smoothstep(1.,.90,vT);
       float a=mix(.60,.90,rim)+.12*flow+drop*.4;
-      gl_FragColor=vec4(mix(c,withHaze(c,vW,cameraPosition),.6),min(a,.95)*smoothstep(1.,.90,side)*mix(.12,1.,ends));
+      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),min(a,.95)*smoothstep(1.,.90,side)*mix(.12,1.,ends));
       #include <colorspace_fragment>
       }`,
   }); }
