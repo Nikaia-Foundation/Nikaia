@@ -693,10 +693,10 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(changed.contains("a")) { nikaia_std::abort::assertion_failed("assert(changed.contains(\"a\"))", None, &[]) };
     stated.ensures = vec![String::from("result > 0")];
     now.functions.insert(String::from("a"), stated);
-    if !(only_requires_changed(&before, &now).is_none()) { nikaia_std::abort::assertion_failed("assert(only_requires_changed(before, now) == null)", None, &[("only_requires_changed(before, now)", (&&nikaia_std::abort::Operand(&(only_requires_changed(&before, &now)))).shown()), ]) };
+    match (&(only_requires_changed(&before, &now)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(only_requires_changed(before, now) == null)", None, &[("only_requires_changed(before, now)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let mut more = before.clone();
     more.functions.insert(String::from("c"), FnContract::empty());
-    if !(only_requires_changed(&before, &more).is_none()) { nikaia_std::abort::assertion_failed("assert(only_requires_changed(before, more) == null)", None, &[("only_requires_changed(before, more)", (&&nikaia_std::abort::Operand(&(only_requires_changed(&before, &more)))).shown()), ]) };
+    match (&(only_requires_changed(&before, &more)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(only_requires_changed(before, more) == null)", None, &[("only_requires_changed(before, more)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
