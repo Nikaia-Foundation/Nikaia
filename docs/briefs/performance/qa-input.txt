@@ -1,0 +1,69 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from 64e57463f5
+PERF check.gate 1128385055 1062689445 +6.18 per token 38697.65 37740.23 +2.54 counted again with the release build
+PERF check.chain 480774306 505379362 -4.87 per token 18183.59 19803.26 -8.18
+PERF brc.nikaia 16051021 16120481 -0.43
+PERF fannkuch-redux-v3.nikaia 23145545 23270516 -0.54
+PERF reverse-complement-v3.nikaia 4680969 4838225 -3.25
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 64e57463f5
+PERF check.gate 1123153986 1062689445 +5.69 per token 38518.26 37740.23 +2.06 over 2%
+Perf: red check.gate
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+64e57463f5 ledgers: regenerate for the tree under test
+564c5e9cc4 Lowered output regenerated for the merge of develop's walk 52.0
+bc9e369293 Merge origin/develop: walk 53.0, the nearness split takes a name's number beside full places (#4803)
+56c610d72e ledgers: regenerate for the tree under test
+cdb989b0cc Lowered output regenerated for the merge of develop's line table
+4adda76427 Merge origin/develop into the performance lane: walk version 43.0 kept
+4bb84a3e40 Lowered output regenerated for the cheap tier counter's key
+bd6d53ae1c Lowered output regenerated for the merge of develop: the walk version 43.0, the tie rule of #4737 in bounding_near_reach
+47add78b7a Merge remote-tracking branch 'origin/develop' into develop
+8d8dd67d46 The proofs book's maps are cloned whole where nothing lies beneath, and a comparison's level is counted without a new check
+cac6661e70 badges: regenerate for the tree under test
+8472eb6efd Lowered output regenerated for the merge of develop at 42eb3277: the walk version 41.1
+4971a75e2f Merge remote-tracking branch 'origin/develop' into develop
+a21ba2d5a4 Lists, tuples and options are compared by what their parts are, a view or a value
+1b2a66131d Known defect: a list literal holding an element read past a jump is compared with a list of owned values
+6b7688189e Lowered output regenerated for the merge of develop at b535ed61: the walk version 40.1
+7245915244 Merge remote-tracking branch 'origin/develop' into develop
+2273ddcb7f A `for` between two literals is written with the type its number got
+03220ede4a Known defect: a `for` between two literals leaves its number's type to rustc
+a0f489f2a7 ledgers: regenerate for the tree under test
+0479ebda27 Lowered output regenerated for the merge of develop: the walk version 36.1, develop's left_open folded into the cheap map
+b25ee00926 Merge remote-tracking branch 'origin/develop' into develop
+c44c7a2fdb The proofs book keys a question asked before by its text, not its SHA-256, and the walk's one new unproved addition is gone
+0e7fc2ddbd ledgers: regenerate for the tree under test
+293a180613 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+972f619084 A text or value read past a jump is compared as what it refers to, whichever way the read is spelled
+56dc68a48f Known defect: a text or value read past a jump is compared with an owned one
+22092053c4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+50c1650173 Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point with the merged one
+b59427dad8 Merge remote-tracking branch 'origin/develop' into develop
+66b1d9fdeb logic: the cheap tier builds no clause past the first its fast paths do not read
+42fa814b3a Bounds walk: the ways between names are made once for the questions of one point, and a package's heaviest file is proved first
+40458dc52d The proofs book: a pass's workers read what the cheap tier came to in the passes before
+dc34dcb5bb A name a choice reads past a jump is a reference, and a lent value beside a proved optional is compared as it is
+d07daa782b Lowered output regenerated for the merge of develop: lowered with develop's compiler, then to the fixed point
+bc7269b191 Merge remote-tracking branch 'origin/develop' into develop
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-4988.md
+/home/user/Nikaia/docs/briefs/performance/issue-4988.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-4990.md
+/home/user/Nikaia/docs/briefs/performance/issue-4990.md.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
+docs/briefs/performance/qa/qa-task.md
+docs/briefs/performance/qa/qa-task.md.report.md
+docs/briefs/performance/qa/qa-task.report.md
