@@ -2305,7 +2305,9 @@ impl EmitState {
 					// `T?` (#1996), as at a named call.
 					let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node_key(arg))
 					out.push(before)
-					self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
+					// An element of a list is lent as a place (#814), as at a named call.
+					let lent = if change && emit_arg_through_index(arg) { flow.place() } else { flow }
+					self.emit_expr(world, walk, out, host, arg, depth, lent, scope)
 					out.push(after)
 				}
 				out.push(")")

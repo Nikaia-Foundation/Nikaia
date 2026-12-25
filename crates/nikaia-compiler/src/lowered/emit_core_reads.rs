@@ -453,7 +453,8 @@ impl EmitState {
             if change && self.facts.reborrowed_args.contains(&node_key(arg)) { out.push("&mut *"); } else if change { out.push("&mut "); } else if self.facts.lent_args.contains(&node_key(arg)) && !self.facts.views_handed_on.contains(&node_key(arg)) { out.push("&"); }
             let (before, after) = emit_leaf_wrapped(&self.facts.nullable_args, node_key(arg))?;
             out.push(&before);
-            self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
+            let lent = if change && emit_arg_through_index(arg) { flow.place() } else { flow };
+            self.emit_expr(world, walk, out, host, arg, depth, lent, scope)?;
             out.push(&after);
         }
         out.push(")");
