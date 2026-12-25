@@ -1,0 +1,57 @@
+// Known defect: a call through a code field typed without `throws` is taken for one that can fail (#5157)
+//
+// A function type without `throws` holds only code that never fails (Part I
+// 7.1), so a call through such a field needs no `throws`, whoever fills the
+// field: another package may (a `pub` field), a call's result may, or a `pub`
+// function's parameter (ADR-351 D3).
+
+pub struct Step {
+	pub run: fn(mut String) sync,
+}
+
+pub struct Held[T] {
+	pub held: T,
+	pub run: fn(T) -> T,
+}
+
+struct Inner {
+	run: fn(i64) -> i64 sync,
+}
+
+impl Step {
+	pub fn go(ref self) -> String {
+		let mut name = f"cd{2}"
+		self.run(name)
+		return name
+	}
+}
+
+fn called(s: Step) -> String {
+	let mut name = f"ab{1}"
+	s.run(name)
+	return name
+}
+
+fn generic(h: Held[i64]) -> i64 {
+	return h.run(h.held)
+}
+
+fn pick(n: i64) -> fn(i64) -> i64 sync {
+	return fn(x) { x + n }
+}
+
+pub fn made(keep f: fn(i64) -> i64 sync) -> Inner {
+	return Inner { run: f }
+}
+
+fn inner(s: Inner) -> i64 {
+	return s.run(2)
+}
+
+fn main() throws {
+	println(called(Step { run: fn(mut t) { t.push_str("x") } }))
+	println(Step { run: fn(mut t) { t.push_str("y") } }.go())
+	println(generic(Held { held: 3, run: fn(x) { x * 2 } }))
+	println(inner(Inner { run: pick(3) }))
+	println(inner(made(fn(x) { x + 10 })))
+}
