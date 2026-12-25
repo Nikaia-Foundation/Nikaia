@@ -1,0 +1,37 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/tree/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from 7c1f33d8f3
+PERF check.gate 1131663905 1062689445 +6.49 per token 38855.41 37740.23 +2.95 counted again with the release build
+PERF check.chain 492584020 505379362 -2.53 per token 18654.24 19803.26 -5.80
+PERF brc.nikaia 16051080 16120481 -0.43
+PERF fannkuch-redux-v3.nikaia 23138280 23270516 -0.57
+PERF reverse-complement-v3.nikaia 4680979 4838225 -3.25
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 7c1f33d8f3
+PERF check.gate 1126454969 1062689445 +6.00 per token 38676.56 37740.23 +2.48 over 2%
+Perf: red check.gate
+
+Unpushed commits (git log HEAD ^origin/develop ^origin/red/next; briefs and reports are never among them):
+7c1f33d8f3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+38cd0d0e8d The new unproved checks of the batch are guarded where their values arrive
+a51f8b0388 A local struct of views lent to a method is not kept past the call
+76c90c6f8a The syntax tree says the words written with a node, and what a typed rule is in it
+ebb752642f A program's syntax tree as JSON: the walk and its document (ADR-check-tree-v1)
+81467bdd69 Three lowering defects a walk over the syntax tree met
+d950873ef4 The compiler's own package has its syntax tree printed too (ADR-check-tree-v1 D8)
+3083f8ddf1 Decide `check --tree`: a program's syntax tree as JSON
+
+Briefs and reports of this batch (docs/briefs/tree/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/tree/issue-5034.md
+/home/user/Nikaia/docs/briefs/tree/issue-5034.md.report.md
+/home/user/Nikaia/docs/briefs/tree/issue-5051.md
+/home/user/Nikaia/docs/briefs/tree/issue-5051.md.report.md
+docs/briefs/tree/qa/qa-task.md
+docs/briefs/tree/qa/qa-task.md.report.md
