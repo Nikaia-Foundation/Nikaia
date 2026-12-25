@@ -1,0 +1,30 @@
+warning[NK1308]: `listed` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_list_under_a_new_name_keeps_its_operand_proof.nika:48:5
+    |
+ 48 |     process::command("git", listed).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `listed` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `listed` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `listed` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_list_under_a_new_name_keeps_its_operand_proof.nika:58:5
+    |
+ 58 |     process::command("git", listed).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `listed` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `listed` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `listed` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_list_under_a_new_name_keeps_its_operand_proof.nika:65:5
+    |
+ 65 |     process::command("git", listed).run()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `listed` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `listed` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.

@@ -1,0 +1,9 @@
+error[NK1102]: This lambda takes `mut b`, but `fn(Box) -> i64` lends parameter 1 without `mut`.
+   --> tests/a_mut_lambda_parameter_for_a_plain_fn_param_is_nk1102.nika:21:6
+    |
+ 21 | 	ask(fn(mut b) { b.bump() })
+    |      ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `fn(S)` and `fn(mut S)` are different types: the code a `fn(S)` stands for may not change that argument.
+    = help: Write `b`; to change a copy, write `let mut c = b.clone()` in the body.
+1 type error
