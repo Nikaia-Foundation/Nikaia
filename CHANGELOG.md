@@ -22,6 +22,12 @@ has no heading here; `CLAUDE.md` draws the line.
 - The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
 - Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
 
+## [0.0.1827] — 2026-12-25
+
+**An arm of an assigned `if` hands its text over whole**
+- `why = if why == "" { changed } else { f"{why}; {changed}" }` builds: a name that holds text of its own, or was bound to a `.clone()`, takes the text an arm names whole (was NK1343).
+- A field written in a list of structs of views that another file of the package declares builds: the compiler read the struct's field types in the wrong file's names and could stop with `Key out of bounds`.
+
 ## [0.0.1826] — 2026-12-25
 
 **A change of what a view or a lambda still reads is refused by the checker, `match` and `??` change a value in place, and `nikaia check --walk` prints the checker's way through a program**
