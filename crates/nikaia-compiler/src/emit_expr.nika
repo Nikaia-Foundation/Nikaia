@@ -574,6 +574,12 @@ impl EmitState {
 				self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)
 				return
 			}
+			// **An optional view is copied inside its option** (#4869).
+			if self.facts.optional_text_bytes.contains(node_key(node)) {
+				self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+				out.push(".map(nikaia_std::bytes::Bytes::from)")
+				return
+			}
 			out.push("nikaia_std::bytes::Bytes::from(")
 			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")

@@ -28,7 +28,7 @@ pub(crate) fn sv_row_keys(r: &SvRow) -> (i64, i64) {
     (s, n)
 }
 
-pub(crate) fn sv_tidy(h: SvHeld, book: &mut SvBook) -> Option<SvHeld> {
+pub(crate) fn sv_tidy(h: &SvHeld, book: &mut SvBook) -> Option<SvHeld> {
     let mut row = h.row.clone();
     let mut src = h.src;
     if !sv_row_same(&sv_row_reduced(row.clone()), &row) {
@@ -590,7 +590,7 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
             let t_at = *t_at;
             if !(&held[nikaia_std::index::at(t_at)]).row.cols.is_empty() && nikaia_std::index::or(sv_row_content(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row), || 2) == 1 { continue; }
             if sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row) { continue; }
-            let t = match sv_tidy((*unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }).clone(), book) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
+            let t = match sv_tidy(&(*unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }).clone(), book) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
             if t.row.cols.is_empty() && t.row.constant > 0 {
                 let clause = match book.farkas(vec![t.src], vec![1]) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
                 return SvChecked::Conflict(clause);

@@ -353,7 +353,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let lent_value = check_core_a_lent_tuple(&state, world, world.words.resolve(name), &read) || check_core_a_got_value(&state, world, expr, &read);
             if lent_value { state.flow.lent_value_reads.insert(node_key(expr), read.clone()); }
             let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
-            if bound_id.is_some() && state.text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.text_bytes_reads.insert(node_key(expr)); }
+            if bound_id.is_some() && state.text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) {
+                state.flow.text_bytes_reads.insert(node_key(expr));
+                if check_function_is_nullable(&read) { state.facts.optional_text_bytes.insert(node_key(expr)); }
+            }
             if bound_id.is_some() && state.flow.made_elements.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.made_element_reads.insert(node_key(expr)); }
             read
         },
@@ -422,7 +425,9 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             check_core_expr_a_made_base(state, base);
-            check_core_field(state, world, host, expr, true, base, name, span)
+            let read = check_core_field(state, world, host, expr, true, base, name, span);
+            if state.facts.text_bytes.contains(&node_key(expr)) { state.facts.optional_text_bytes.insert(node_key(expr)); }
+            read
         },
         Expr::StructLit { name, fields, .. } => { let name = *name; check_core_struct_literal(state, world, host, expr, name, fields, span) },
         Expr::With { base, fields, .. } => { let base = nikaia_std::boxed::open(base); check_core_with(state, world, host, expr, base, fields, span) },

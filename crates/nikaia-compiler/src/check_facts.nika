@@ -1486,6 +1486,10 @@ pub struct CheckFacts {
 	/// `s.bytes`, or a name a `let` bound to it, where the program keeps it
 	/// beyond the text: copied into a `Bytes` of its own (ADR-320 D11).
 	pub kept_text_bytes: collections::BTreeSet[i64],
+	/// `s?.bytes`, or a read of a name a `let` bound to it: an optional view.
+	/// Kept, what is in the option is copied, not the option (ADR-320 D11,
+	/// #4869). Read only beside `kept_text_bytes`.
+	pub optional_text_bytes: collections::BTreeSet[i64],
 	/// The `let`s, by start, that declare `Bytes` and are bound to a text's
 	/// own bytes: the view, written without the annotation (ADR-320 D11,
 	/// ADR-views-v5 D15, #1271).
@@ -2117,6 +2121,7 @@ impl CheckFacts {
 			bytes_cuts: collections::BTreeSet(),
 			counted_cuts: collections::BTreeSet(),
 			kept_text_bytes: collections::BTreeSet(),
+			optional_text_bytes: collections::BTreeSet(),
 			text_bytes_typed_lets: collections::BTreeSet(),
 			byte_copies: collections::BTreeSet(),
 			map_drains: collections::BTreeSet(),

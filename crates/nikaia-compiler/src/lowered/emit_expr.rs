@@ -313,6 +313,11 @@ impl EmitState {
                 self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)?;
                 return Ok(());
             }
+            if self.facts.optional_text_bytes.contains(&node_key(node)) {
+                self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
+                out.push(".map(nikaia_std::bytes::Bytes::from)");
+                return Ok(());
+            }
             out.push("nikaia_std::bytes::Bytes::from(");
             self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
             out.push(")");

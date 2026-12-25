@@ -1556,6 +1556,13 @@ fn check_function_tail_checks[H: CheckHost](
 				if !tail_view {
 					state.narrowed_reads_given_back(value)
 				}
+				// **`s.bytes` handed back is kept beyond the text**, as at a
+				// `return` (ADR-320 D11, #4869).
+				if !tail_view && !expected.is_a_view() {
+					for leaf in state.value_leaves(world, value) {
+						state.a_text_bytes_kept(world, leaf)
+					}
+				}
 				let mut result: Ty? = state.text_literal(world, expected, value, true)
 				if result == null {
 					result = state.tuple_literal(world, shown, expected, value)

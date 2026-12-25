@@ -1807,7 +1807,7 @@ pub(crate) fn vc_pointer_ends(block: &Block, j: i64, name: &str, value: &Expr, a
             let ended = VcEnded { name: nikaia_std::block::Text::from(name.to_string()), root: nikaia_std::block::Text::from(root.to_string()), made: at.clone(), ends: Some(ends) };
             match vc_pointer_used_after(block, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, name, ask, &mut *holes_of) {
                 None => { if !declared.contains_key(nikaia_std::index::as_text(&name)) { walk.ended.push(ended); } },
-                Some(used) => { vc_refuse_ended(ended, used, walk); },
+                Some(used) => { vc_refuse_ended(&ended, used, walk); },
             }
             return;
         },
@@ -1828,7 +1828,7 @@ pub(crate) fn vc_ended_after(block: &Block, j: i64, from: i64, declared: &collec
         if ended.ends.is_none() { ended.ends = Some(at); }
         match vc_pointer_used_after(block, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, &ended.name, ask, &mut *holes_of) {
             None => { if !declared.contains_key(nikaia_std::index::as_text(&ended.name)) { walk.ended.push(ended); } },
-            Some(used) => { vc_refuse_ended(ended, used, walk); },
+            Some(used) => { vc_refuse_ended(&ended, used, walk); },
         }
     }
 }
@@ -1942,19 +1942,19 @@ pub(crate) fn vc_temporary_of(place: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn vc_refuse_ended(ended: VcEnded, used: Span, walk: &mut VcWalk) {
+pub(crate) fn vc_refuse_ended(ended: &VcEnded, used: Span, walk: &mut VcWalk) {
     let root = nikaia_std::block::Text::from(ended.root.to_string());
-    let name = ended.name;
+    let name = &ended.name;
     let ends = nikaia_std::index::or(ended.ends, || ended.made);
     let said = if root.starts_with("the value of") { nikaia_std::block::Text::from(root.to_string()) } else { format!("`{}`", root) };
     let into = if root.starts_with("the value of") { format!("a pointer into {}", root) } else { format!("a pointer into `{}`", root) };
     let at_once = ends.start == ended.made.start && ends.end == ended.made.end;
     let mut labels: Vec<CheckLabel> = vec![];
-    if at_once { labels.push(vc_label(ends, &name, format!("`{}` is taken here, {}, which ends with this statement", name, into), true)); } else {
+    if at_once { labels.push(vc_label(ends, name, format!("`{}` is taken here, {}, which ends with this statement", name, into), true)); } else {
         labels.push(vc_label(ends, &root, format!("{} ends with this statement", said), true));
-        labels.push(vc_label(ended.made, &name, format!("`{}` is taken here, {}", name, into), false));
+        labels.push(vc_label(ended.made, name, format!("`{}` is taken here, {}", name, into), false));
     }
-    labels.push(vc_label(used, &name, format!("`{}` is used here, after it", name), false));
+    labels.push(vc_label(used, name, format!("`{}` is used here, after it", name), false));
     walk.findings.push(Finding { code: String::from("NK2306"), span: ends, message: format!("{} ends with this statement, but the raw pointer `{}` into it is used later.", said, name), notes: vec![nikaia_std::block::Text::from("A pointer into a place holds until the place is moved, changed other than through the pointer, or ends.")], help: Some(format!("Keep the place `{}` points into for as long as `{}` is used: declare it where `{}` is declared, or before.", name, name, name)), warning: false, labels });
 }
 

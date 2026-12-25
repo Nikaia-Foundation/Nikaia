@@ -212,7 +212,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
-    for entry in all { cx_wrapper(words, &ctx, contracts, &entry, &mut build)?; }
+    for entry in all.iter() { cx_wrapper(words, &ctx, contracts, entry, &mut build)?; }
     if build.any_pause {
         for own in ["cancel", "op_free"] { cx_claim(&mut build.symbols, &format!("{}_{}", prefix, own), own)?; }
         build.rust.push_str(&cx_ticket(prefix));

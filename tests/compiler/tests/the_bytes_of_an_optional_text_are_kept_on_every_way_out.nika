@@ -1,0 +1,82 @@
+// `s?.bytes` is an optional view of the text. Kept beyond the text, what the
+// option holds is copied into a `Bytes`; an absent text stays absent.
+
+struct Held {
+	bytes: Bytes?,
+}
+
+fn returned(label: String?) -> Bytes? {
+	return label?.bytes
+}
+
+fn last(label: String?) -> Bytes? {
+	label?.bytes
+}
+
+fn from_an_arm(label: String?, b: bool) -> Bytes? {
+	return if b { label?.bytes } else { null }
+}
+
+fn from_a_last_arm(label: String?, b: bool) -> Bytes? {
+	if b { label?.bytes } else { null }
+}
+
+fn named(label: String?) -> Bytes? {
+	let b = label?.bytes
+	return b
+}
+
+fn named_last(label: String?) -> Bytes? {
+	let b = label?.bytes
+	b
+}
+
+fn in_a_field(label: String?) -> Held {
+	return Held { bytes: label?.bytes }
+}
+
+fn in_a_list(label: String?) -> Vec[Bytes?] {
+	let mut out: Vec[Bytes?] = []
+	out.push(label?.bytes)
+	return out
+}
+
+fn a_plain_text(label: String) -> Bytes? {
+	return label.bytes
+}
+
+fn a_plain_text_last(label: String) -> Bytes? {
+	label.bytes
+}
+
+fn a_plain_text_in_an_arm(label: String, b: bool) -> Bytes? {
+	if b { label.bytes } else { null }
+}
+
+fn size(b: ref Bytes?) -> i64 {
+	return b?.len() ?? 0
+}
+
+fn main() throws {
+	println(size(returned("abc")))
+	println(size(returned(null)))
+	println(size(last("abc")))
+	println(size(last(null)))
+	println(size(from_an_arm("abc", true)))
+	println(size(from_an_arm("abc", false)))
+	println(size(from_an_arm(null, true)))
+	println(size(from_a_last_arm("abc", true)))
+	println(size(from_a_last_arm("abc", false)))
+	println(size(named("abc")))
+	println(size(named(null)))
+	println(size(named_last("abc")))
+	println(size(named_last(null)))
+	println(size(in_a_field("abc").bytes))
+	println(size(in_a_field(null).bytes))
+	println(size(in_a_list("abc")[0]))
+	println(size(in_a_list(null)[0]))
+	println(size(a_plain_text("abcd")))
+	println(size(a_plain_text_last("abcd")))
+	println(size(a_plain_text_in_an_arm("abcd", true)))
+	println(size(a_plain_text_in_an_arm("abcd", false)))
+}
