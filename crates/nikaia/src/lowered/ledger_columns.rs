@@ -322,7 +322,8 @@ pub(crate) fn keep_given_up(parsed: &Parsed, ledger: &compiler::Ledger, library:
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let no_positions: collections::BTreeMap<i64, Vec<(String, compiler::Expr)>> = collections::BTreeMap::new();
     let no_callees: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
-    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, method_callees: &no_callees, lent_args: &none, read_ahead: &none };
+    let not_handed: collections::BTreeMap<i64, compiler::HandedAs> = collections::BTreeMap::new();
+    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, method_callees: &no_callees, lent_args: &none, read_ahead: &none, handed_as: &not_handed };
     compiler::vc_analyse(&asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }).give_ups.kept
 }
 

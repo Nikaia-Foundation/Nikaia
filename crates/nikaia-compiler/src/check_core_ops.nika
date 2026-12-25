@@ -1387,8 +1387,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& leaves
 		&& check_core_ops_a_word(inner)
 		&& (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
-			state.facts.copied_jump_reads.insert(id_of(expr) as i64)
-		}
+		state.facts.copied_jump_reads.insert(id_of(expr) as i64)
+	}
 	// **A list element past a jump, bound by a `let`, is a view of it** (#819,
 	// ADR-text-representation-v2 D7): neither moved out of the list nor copied.
 	// A block that ends in a jump is one (`?? { found = false; break }`), as
@@ -2037,8 +2037,14 @@ fn check_core_ops_written_fits(
 	if !wholly_known(given) || !wholly_known(written) || given.fits(written) {
 		return
 	}
+	// **One lent `mut` is written as a function's `mut` parameter is**
+	// (Part I 5.4 C): `fn(mut t: String)` fits `fn(mut String)`.
+	let place: Ty = lent_mut(given) ?? given.clone()
+	if place.fits(written) {
+		return
+	}
 	let was = written.text()
-	let wanted = given.text()
+	let wanted = place.text()
 	state.findings.push(check_refusal(
 		"NK1102",
 		span,

@@ -635,6 +635,7 @@ fn keep_given_up(
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
 	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
 	let no_callees: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let not_handed: collections::BTreeMap[i64, compiler::HandedAs] = collections::BTreeMap()
 	let asked = compiler::VcAsk {
 		names: parsed.interner,
 		items: parsed.program.items,
@@ -654,6 +655,7 @@ fn keep_given_up(
 		method_callees: no_callees,
 		lent_args: none,
 		read_ahead: none,
+		handed_as: not_handed,
 	}
 	return compiler::vc_analyse(asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)
