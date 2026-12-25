@@ -575,6 +575,8 @@ pub fn keep_buffer_plans_indexed(
 		positions: no_positions,
 		lent_fields: none,
 		copied: none,
+		lent_args: none,
+		read_ahead: none,
 	}
 	let given_up = compiler::vc_analyse(asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)

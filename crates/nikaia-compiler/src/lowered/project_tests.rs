@@ -1496,7 +1496,7 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
             true => 1,
             false => one.outcomes.len() as i64,
         };
-        for (setting, outcome) in nikaia_std::index::get(&one.outcomes, nikaia_std::index::at(0..shown)).iter() {
+        for (setting, outcome) in nikaia_std::index::get(&one.outcomes, nikaia_std::index::part(0..shown)).iter() {
             if !agree { nikaia_std::io::println(format_args!("at user-pool = {}:", setting))?; }
             match &one.output {
                 None => {

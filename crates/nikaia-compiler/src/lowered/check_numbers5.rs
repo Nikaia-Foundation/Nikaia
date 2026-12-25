@@ -139,6 +139,18 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn constant_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: Option<&Ty>, span: &Span) {
         if self.tuple_parts_fit(world, value, want, span) { return; }
+        if want.is_some() {
+            let beside = match want { Some(__nikaia_value) => __nikaia_value, None => return };
+            match beside {
+                Ty::Nullable(inner) => {
+                    let inner = nikaia_std::boxed::open(inner);
+                    let one: Option<Ty> = Some(inner.clone());
+                    self.constant_fits(world, value, (one).as_ref(), span);
+                    return;
+                },
+                _ => { },
+            }
+        }
         self.number_asked_beside(world, value, want, span);
         let open = self.open_numbers_in(world, value);
         if want.is_none() && !open.is_empty() { return; }
@@ -153,15 +165,6 @@ impl CheckState {
         }
         let folded = match self.constant_of(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
         let ty = match self.type_it_answers_to((named).as_deref(), &folded) { Some(__nikaia_value) => __nikaia_value, None => return };
-        self.a_folded_number_fits(world, value, &folded, &ty, span);
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub(crate) fn a_field_number_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: &Ty, span: &Span) {
-        let beside: Option<Ty> = Some(want.clone());
-        let ty = match named_beside((beside).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if self.flow.overflowed.contains(&(span.start as i64)) || shifts_literals(value) || self.an_open_shift_in(world, value) { return; }
-        let folded = match self.constant_of(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.a_folded_number_fits(world, value, &folded, &ty, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

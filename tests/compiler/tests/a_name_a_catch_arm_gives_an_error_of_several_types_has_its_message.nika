@@ -1,0 +1,32 @@
+// **A name an arm gives the caught error says its message** (ADR-280 D30),
+// also where what may arrive are errors of several types: what `read` throws,
+// and what `println` does.
+
+struct Bad { at: i64 }
+
+impl Error for Bad {
+	fn message(self) -> String {
+		return f"bad {self.at}"
+	}
+}
+
+fn read(at: i64) -> i64 throws {
+	throw Bad { at: at } if at > 5
+	return at
+}
+
+fn show(n: i64) throws {
+	println(n)
+}
+
+fn main() throws {
+	println(read(9)) catch {
+		e => println(e.message()),
+	}
+	show(read(7)) catch {
+		loop => println(f"{loop.message()}!"),
+	}
+	println(read(1)) catch {
+		e => println(e.message()),
+	}
+}

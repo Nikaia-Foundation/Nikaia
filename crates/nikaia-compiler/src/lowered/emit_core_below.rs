@@ -273,7 +273,7 @@ pub(crate) fn zero_part(text: &str, bs: &[i64], at: i64) -> i64 {
     }
     if b < 0 || !zero_word_byte(b) { return -1; }
     let e = zero_word_end(bs, i, b >= 48 && b <= 57);
-    let word = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(i..e))) {
+    let word = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::part(i..e))) {
         Ok(value) => value,
         Err(_error) => { return -1; },
     };
@@ -318,7 +318,7 @@ pub(crate) fn zero_literal(word: &str) -> bool {
 
 pub(crate) fn zero_struct(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &str, bs: &[i64]) -> Option<String> {
     let e = zero_word_end(bs, 0, false);
-    let name = match nikaia_std::bytes::text_of_a_cut(&*value, nikaia_std::index::get(&value.as_bytes(), nikaia_std::index::at(0..e))) {
+    let name = match nikaia_std::bytes::text_of_a_cut(&*value, nikaia_std::index::get(&value.as_bytes(), nikaia_std::index::part(0..e))) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };
@@ -329,7 +329,7 @@ pub(crate) fn zero_struct(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>,
     let mut i = zero_space(bs, unsafe { nikaia_std::proven::add::<i64>(open, 1) });
     while zero_at(bs, i) != 125 {
         let fe = zero_word_end(bs, i, false);
-        let field = match nikaia_std::bytes::text_of_a_cut(&*value, nikaia_std::index::get(&value.as_bytes(), nikaia_std::index::at(i..fe))) {
+        let field = match nikaia_std::bytes::text_of_a_cut(&*value, nikaia_std::index::get(&value.as_bytes(), nikaia_std::index::part(i..fe))) {
             Ok(value) => value,
             Err(_error) => { return None; },
         };

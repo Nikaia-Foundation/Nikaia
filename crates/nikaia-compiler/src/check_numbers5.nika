@@ -222,6 +222,19 @@ impl CheckState {
 		if self.tuple_parts_fit(world, value, want, span) {
 			return
 		}
+		// **A `T?` beside a value asks what its `T` does** (Part I 2.3,
+		// #4749): `let n: u32? = 0xFFFFFFFF`.
+		if want != null {
+			let beside = want ?? return
+			match beside {
+				Ty::Nullable(inner) => {
+					let one: Ty? = inner.clone()
+					self.constant_fits(world, value, one, span)
+					return
+				},
+				else => {},
+			}
+		}
 		// **A type beside a value is a use of the numbers in it** (ADR-285
 		// D24), whether or not the value folds.
 		self.number_asked_beside(world, value, want, span)
@@ -255,27 +268,6 @@ impl CheckState {
 		}
 		let folded = self.constant_of(world, value) ?? return
 		let ty = self.type_it_answers_to(named, folded) ?? return
-		self.a_folded_number_fits(world, value, folded, ty, span)
-	}
-
-	/// **A number given to a field of a struct literal, measured against the
-	/// field's type** (`NK1116`): only measured, since the field gives the
-	/// number its type below already.
-	fn a_field_number_fits(
-		ref mut self,
-		world: ref CheckWorld,
-		value: ref Expr,
-		want: ref Ty,
-		span: ref Span,
-	) sync {
-		let beside: Ty? = want.clone()
-		let ty = named_beside(beside) ?? return
-		if self.flow.overflowed.contains(span.start as i64)
-			|| shifts_literals(value)
-			|| self.an_open_shift_in(world, value) {
-			return
-		}
-		let folded = self.constant_of(world, value) ?? return
 		self.a_folded_number_fits(world, value, folded, ty, span)
 	}
 

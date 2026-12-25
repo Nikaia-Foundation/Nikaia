@@ -501,6 +501,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     let mut found: Ty = given.clone();
     if value.is_some() {
         let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.constant_fits(world, v, Some(&want), &check_span_at(world, v, span));
         found = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &found, &want, v, span), || found.into());
     }
     let mut owns_it = match found {
@@ -545,10 +546,6 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         }
     }
     if state.lends_where_a_function_type_reads(world, value, &found, &want) { found = want.clone(); }
-    if value.is_some() {
-        let given = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
-        state.a_field_number_fits(world, given, &want, span);
-    }
     let keeper = format!("`{}` keeps its `{}` after this line", name, field);
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);
     if how.is_some() {
@@ -745,6 +742,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         said = check_span_at(world, v, span);
+        state.constant_fits(world, v, Some(&want), &said);
         given = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &given, &want, v, span), || given.into());
     }
     let pushed = state.findings.len() as i64;

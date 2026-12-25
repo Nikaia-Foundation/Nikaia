@@ -41,8 +41,31 @@ pub(crate) fn emit_stmt_indexes_by(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
     false
 }
 
+pub(crate) fn emit_stmt_indexes_from(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: &winnow_grammar::Symbol, body: &Block, proven: &collections::BTreeSet<i64>) -> bool {
+    let counter = emit_text(world, *binding);
+    for each in visited_in_block(body) {
+        match each {
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                if proven.contains(&node_key(base)) { continue; }
+                for part in visited_in_expr(index) {
+                    match part {
+                        Expr::Variable(v, _) => {
+                            let v = *v;
+                            if emit_text(world, v) == counter { return true; }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
 pub(crate) fn emit_stmt_first(buf: &str, what: &str, from: i64) -> i64 {
-    let tail = match nikaia_std::bytes::text_of_a_cut(&*buf, nikaia_std::index::get(&buf.as_bytes(), nikaia_std::index::at(from..))) {
+    let tail = match nikaia_std::bytes::text_of_a_cut(&*buf, nikaia_std::index::get(&buf.as_bytes(), nikaia_std::index::part_from(from..))) {
         Ok(value) => value,
         Err(_error) => { return 9223372036854775807i64; },
     };
@@ -1588,7 +1611,7 @@ impl EmitState {
     pub(crate) fn kani_loop(&self, walk: &mut EmitWalk, out: &mut EmitOut, key: i64, mark: i64, span: &Span, contracted: bool, lets: &collections::BTreeMap<String, bool>) {
         let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let place = format!("<nikaia-at {}>", span.start);
-        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(mark..))) {
+        let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::part_from(mark..))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
@@ -1615,7 +1638,7 @@ impl EmitState {
         }
         let mut facts = found.facts.copy_owned();
         if !self.kani_weaken.is_empty() && self.kani_weaken == walk.kani_function && facts.len() > 1 { facts.pop(); }
-        let before: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(0..mark))) {
+        let before: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::part(0..mark))) {
             Ok(value) => value,
             Err(_error) => { return; },
         };
@@ -1980,7 +2003,7 @@ impl EmitState {
         }
         if timed { out.push("nikaia_std::par::listed("); }
         let lends = is_a_place(iter) && !self.facts.owned_loops.contains(&at) && !timed;
-        let indexed = self.emit_stmt_for_iter_indexed(world, bindings, body);
+        let indexed = if is_a_range(iter) { self.emit_stmt_for_range_indexed(world, bindings, body, at) } else { self.emit_stmt_for_iter_indexed(world, bindings, body) };
         self.emit_stmt_for_iter(world, walk, out, host, iter, lends, indexed, depth, flow, scope)?;
         if timed { out.push(")?"); }
         if self.facts.replayed_loops.contains(&at) { out.push(".clone()"); }
@@ -2198,13 +2221,17 @@ impl EmitState {
     }
     pub(crate) fn emit_stmt_proved_index(&self, node: i64) -> bool { self.proven_indices.contains(&node) || self.tested_indices.contains(&node) }
     pub(crate) fn emit_stmt_for_iter_indexed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool { emit_stmt_indexes_by(world, bindings, body) }
+    pub(crate) fn emit_stmt_for_range_indexed(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block, at: i64) -> bool { bindings.len() == 1 && nikaia_std::index::or(self.facts.number_lets.get(&at), || "") == "i64" && emit_stmt_indexes_from(world, unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }, body, &self.proven_indices) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_for_iter<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, iter: &Expr, lends: bool, indexed: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         match iter {
-            Expr::Range { .. } => {
-                self.emit_core_bare_range(world, walk, out, host, iter, depth, flow, scope)?;
+            Expr::Range { start, end, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                let typed = indexed && only_literals(start) && only_literals(end);
+                let each = if typed { flow.widened() } else { flow };
+                self.emit_core_bare_range(world, walk, out, host, iter, depth, each, scope)?;
                 return Ok(());
             },
             Expr::ListLit { items, .. } => {

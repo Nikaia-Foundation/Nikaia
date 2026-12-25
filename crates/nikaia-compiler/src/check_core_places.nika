@@ -834,6 +834,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	let mut found: Ty = given.clone()
 	if value != null {
 		let v: ref Expr = value ?? return true
+		// **A number written into it is of its type** (ADR-285 D24, #4749): one
+		// that does not fit is `NK1116`, as after a `let` that says the type.
+		state.constant_fits(world, v, want, check_span_at(world, v, span))
 		found = check_core_literal_by_use(state, world, host, found, want, v, span) ?? found
 	}
 	// **A run this body owns, in a field that views one** (ADR-179 D2):
@@ -915,11 +918,6 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	// type lends it** (ADR-views-v5 D2, D14, #1254), as a `let` and an argument do.
 	if state.lends_where_a_function_type_reads(world, value, found, want) {
 		found = want.clone()
-	}
-	// **A number a field's type does not hold** (`NK1116`), as at an argument.
-	if value != null {
-		let given = value ?? return true
-		state.a_field_number_fits(world, given, want, span)
 	}
 	let keeper = f"`{name}` keeps its `{field}` after this line"
 	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
@@ -1290,6 +1288,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		said = check_span_at(world, v, span)
+		state.constant_fits(world, v, want, said)
 		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
 	}
 	let pushed = state.findings.len() as i64
