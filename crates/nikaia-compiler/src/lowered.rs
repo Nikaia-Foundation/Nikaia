@@ -3413,7 +3413,7 @@ pub mod buffers {
 }
 pub mod build_eval {
     #[allow(unused_imports)]
-    pub use super::{BtRan, BtRead, BtHost, BtRefusal, bt_evaluate, bt_may_not_run, bt_known_default};
+    pub use super::{BtRan, BtRead, BtHost, BtRefusal, bt_evaluate, bt_may_not_run, bt_known_default, bt_known_defaults};
 }
 pub mod build_values {
     #[allow(unused_imports)]
@@ -4362,4 +4362,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3d9d327b9f156f1b86f38ba8ec75093463410d7773ddd8426b3a7e83c63bc437";
+pub const LOWERED_DIGEST: &str = "14ee47505658c7601aaa4a32e8675043944b3886dec59d01981afd9dbad8eabc";

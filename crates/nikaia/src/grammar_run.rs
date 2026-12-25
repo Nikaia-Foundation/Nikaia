@@ -363,7 +363,8 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
             ledger,
             &std::sync::Arc::new(crate::contracts::Ledger::blank()),
             false,
-            &crate::assets::Reads::none(),
+            // The run's own sub-program computes nothing itself (#2153).
+            &crate::assets::Reads::none().building_nowhere(),
             None,
             std::collections::BTreeMap::new(),
             crate::emit::PackageTables::default(),
