@@ -1,0 +1,6 @@
+units, keep 1: unsat
+units, keep 2: unsat
+units, keep 3: unsat
+units and an XOR, keep 1: unsat
+units and an XOR, keep 2: unsat
+units and an XOR, keep 3: unsat

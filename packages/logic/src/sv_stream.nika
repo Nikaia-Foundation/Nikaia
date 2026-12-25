@@ -18,6 +18,9 @@ comptime SV_STREAM_STEPS: i64 = 32768
 pub struct SvStream {
 	/// Whether the log is replayed as it is written.
 	on: bool,
+	/// Whether a loader is still logging the inputs, which only it can hand
+	/// to `stream_take`.
+	reading: bool,
 	/// How many numbers the log holds before they are replayed.
 	keep: i64,
 	/// The steps replayed.
@@ -53,6 +56,7 @@ pub struct SvRich {
 fn sv_stream() -> SvStream {
 	return SvStream {
 		on: false,
+		reading: false,
 		keep: 0,
 		done: 0,
 		rich: null,
@@ -277,10 +281,13 @@ fn sv_stream_ids(named: ref Vec[SvEntry]) -> Vec[u32] {
 
 impl SvLog {
 	/// Replays the log as it is written from here on (`SvStream`), each time
-	/// it holds `keep` numbers: nothing may be logged yet. The steps are gone once they are replayed, so what
-	/// reads the log afterwards, an export or a trim, does not start it.
+	/// it holds `keep` numbers: nothing may be logged yet. The steps are gone
+	/// once they are replayed, so what reads the log afterwards, an export or
+	/// a trim, does not start it. Until `stream_inputs_read` the log is
+	/// replayed only where the loader calls `stream_take` with its inputs.
 	fn stream_on(ref mut self, keep: i64) {
 		self.stream.start(self.atoms as i64, keep)
+		self.stream.reading = true
 	}
 
 	/// `stream_on` with the whole checker over `query`: the steps already
@@ -304,6 +311,13 @@ impl SvLog {
 	fn stream_take(ref mut self, inputs: ref SvInputs) {
 		self.stream.replay(inputs, self.steps)
 		self.steps.truncate(0)
+	}
+
+	/// Every input of `inputs` is logged: replays the steps held, and from
+	/// here on the log replays itself (`SvLog.add`).
+	fn stream_inputs_read(ref mut self, inputs: ref SvInputs) {
+		self.stream_take(inputs)
+		self.stream.reading = false
 	}
 
 	/// The verdict on the whole log, once the search has ended.

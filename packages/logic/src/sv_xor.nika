@@ -2219,7 +2219,7 @@ impl SvSat {
 			k += 1
 		}
 		if self.book.log.stream.on {
-			self.book.log.stream_take(inputs)
+			self.book.log.stream_inputs_read(inputs)
 		}
 		for g in sv_xor_gather(inputs.clauses, gather) {
 			let mut ids: Vec[u32] = []

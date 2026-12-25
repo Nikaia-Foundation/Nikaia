@@ -1058,6 +1058,13 @@ panics = false
 touches = []
 signature = "(ref self) -> bool"
 
+[fn."SvLog::stream_inputs_read"]
+sync = "inferred"
+panics = true
+places = true
+views = ["inputs: borrowed"]
+signature = "(ref mut self, inputs: ref SvInputs)"
+
 [fn."SvLog::stream_on"]
 sync = "inferred"
 panics = false
@@ -12630,7 +12637,7 @@ hashes = true
 
 [type."SvStream"]
 pub = true
-fields = ["on: bool", "keep: i64", "done: i64", "rich: SvRich?", "atoms: i64", "place: Vec[u32]", "words: Vec[u32]", "dead: i64", "value: Vec[i64]", "odd_in: Vec[bool]", "refuted: bool", "failed: i64", "why: String"]
+fields = ["on: bool", "reading: bool", "keep: i64", "done: i64", "rich: SvRich?", "atoms: i64", "place: Vec[u32]", "words: Vec[u32]", "dead: i64", "value: Vec[i64]", "odd_in: Vec[bool]", "refuted: bool", "failed: i64", "why: String"]
 compares = true
 equates = true
 hashes = true

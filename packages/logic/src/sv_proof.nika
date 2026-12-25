@@ -825,7 +825,8 @@ impl SvLog {
 		let id = self.entries
 		if self.stream.on {
 			// Nothing a replay beside the search reads needs `walk`.
-			if self.stream_due() {
+			// While the inputs are logged, the loader replays them (#5407).
+			if self.stream_due() && !self.stream.reading {
 				self.stream_take(SvInputs { clauses: sv_clauses(), xors: [] })
 			}
 		} else {
