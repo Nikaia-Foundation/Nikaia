@@ -766,6 +766,50 @@ What the owner expects from such a round:
 | Main session (supervisor) | the session the owner started, all tools | Talks to the owner; decides what is built next and how; writes ADR and specification text, briefs and issues; runs `scripts/drive.nika`; raises versions; watches CI and cost; improves the process |
 | Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, reports, ends; the driver runs the short checks and pushes |
 | QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
+| Lane session | a main session on one entry of *Lanes*, with its own driver | Works its lane's issues; pushes only `queue/<lane>` (and, by its driver, the two marks) |
+| Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator` |
+| Integrator's helper | one or two sessions the integrator starts, tag `integrator-helper` | Prepares the next package and the one after it with `--package`; pushes new `queue/<day.month>` branches |
+| Red lane | one session (*Lanes*) | Repairs a red `develop` or `stage` and watches the nightly and weekly runs; hands the repair over as a priority package |
+| Collector | one session | Checks queue refs that no driver has marked for 12 hours, with `--check-branch`, so that the work of an ended session is not lost |
+| Accelerator | one session | Watches how long the way from a lane to `main` takes and makes it shorter; measures before and after, recommends to the others, lands nothing itself |
+
+"Integrator" and "red lane" are often said for one another; they are two
+sessions (*Trunk, CI and issues*).
+
+### The way from a lane to `main` (as of 2026-12-25)
+
+1. **Lane**: its driver builds the issues, pushes `queue/<lane>` and, once the
+   newest `develop` is merged in and the checks are green, sets the mark
+   (*The checked mark*).
+2. **Collector**: a ref that nobody has marked for 12 hours gets its check
+   from this session.
+3. **Helper**: puts marked states into one package of at most 15 issues, with
+   `develop` merged in, regenerated and checked (`--package`, *Packages*).
+4. **Integrator**: takes the next package, priority packages first, writes the
+   version and the changelog and pushes `ci/integrator`
+   (`--integrate-package`). One full CI run answers for it.
+5. **Green**: CI's `promote` moves `develop` and `stage` to that commit by
+   itself. `develop` is not tested a second time.
+   **Red**: the lane that caused it is taken out of the package at once. The
+   search takes at most 30 minutes, the package is started again at most once,
+   and the lane gets its work back with the reason.
+6. **Stage**: its slow tests start directly. Green moves `main`, publishes the
+   website and closes the issues. Red is the red lane's.
+
+### Starting and ending the process sessions
+
+* **Order of a new start**, for instance in another account: the integrator,
+  which starts its helpers; the red lane; the collector; the bug lane and the
+  improvement lane; then the other lanes, as many as the integrator can land;
+  the accelerator last. Each reads `CLAUDE.md` and this file, then its entry
+  in *Lanes* and the newest open `note` issue about its work.
+* **What a session knows stands in the repository or in an issue**, never only
+  in its chat (owner, 2026-12-25). An open point, a finding or a decision that
+  waits becomes an issue the moment it appears, not at the end: the session's
+  account may run out of tokens at any time.
+* **Ending a session**: its work is on its queue ref, its open points are
+  issues, and a `note` issue "Handover of ..." names its branches, what waits
+  for whom and the next step. Then the owner has it archived.
 
 The supervisor coordinates by briefs, and `drive.nika` runs them. A builder
 that hit an error does not go on: its report comes to the supervisor, whose
