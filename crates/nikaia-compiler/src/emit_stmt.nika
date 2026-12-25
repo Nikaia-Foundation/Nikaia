@@ -1549,7 +1549,12 @@ impl EmitState {
 	) -> String {
 		if ty == null {
 			let found = self.facts.number_lets.get(at) ?? return ""
-			return f": {found}"
+			// A `Shared` over an empty list its walk typed (#3774) is written
+			// as a declared one is, by what counts it (ADR-281 D2).
+			let shared = found.strip_prefix("Shared<") ?? return f": {found}"
+			let crossings = host.crossings_are_possible()
+			let hull = self.written_name(world, crossings, walk.trusting, "Shared", count)
+			return f": {hull}<{shared}"
 		}
 		if kept || self.facts.text_bytes_typed_lets.contains(at) {
 			return ""

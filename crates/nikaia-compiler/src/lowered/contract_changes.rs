@@ -26,7 +26,7 @@ pub fn changed_contracts(now: &Ledger, committed: &Ledger, keepers: &collections
         if !new.public || !mine(key) || old.rules.is_empty() && new.rules.is_empty() { continue; }
         let names = field_names(new);
         let was = rule_claims(&old.rules);
-        let is = rule_claims(&new.rules); #[allow(clippy::redundant_locals)] let was = was;
+        let is = rule_claims(&new.rules);
         if !implies(&was, &is, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: the rule of `{}` asks more of its consumers than the committed ledger says.\n   = note: it was {}, and now is {}.\n   = note: a consumer's value of it that kept the rule before may now stop where it is built or written.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&was), conditions_said(&is))); }; }
         if !implies(&is, &was, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: the rule of `{}` promises less than the committed ledger says.\n   = note: it was {}, and now is {}.\n   = note: a consumer's proof that relied on the rule may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&was), conditions_said(&is))); }; }
     }

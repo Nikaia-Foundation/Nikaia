@@ -8,10 +8,7 @@ pub struct CheckCleanup {
     pub pauses: bool,
 }
 
-pub(crate) fn check_base(name: &str) -> String {
-    let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
-    nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string())
-}
+pub(crate) fn check_base(name: &str) -> String { nikaia_std::block::Text::from(after_last_path(name).to_string()) }
 
 #[inline(always)]
 pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -> bool {
