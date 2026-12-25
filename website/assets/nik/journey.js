@@ -286,7 +286,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
         const tablet = put("tablet", Math.sin(HOME) * 0.62, Math.cos(HOME) * 0.62, HOME + Math.PI - 0.55, 1.2, "reading", 1, clock, 0.16);
         write(tablet, nikaText, done, "nikaia");
         const out = ease(span(t, 2.2, 4.4)) * (1 - ease(span(t, 8.3, 10)));
-        from(0, mix(0.72, 7, out), 0, HOME + Math.PI - mix(1.05, 0.1, out) + t * 0.02, mix(0.32, 0.46, out), mix(3.9, 62, out));
+        from(0, mix(0.72, 7, out), 0, HOME + Math.PI - mix(1.05, 0.1, out) + t * 0.02, mix(0.32, 0.46, out), mix(3.9, 50, out));
         return { fn: data.source, count: `Line ${line + 1} of ${nika.length}`, code: nika[line].trim() || nika[Math.max(0, line - 1)].trim(), type: `The tree of this text gives the mountains`, sum: "Real source, real tree. Nik and his tablet are drawn", done };
       },
       // Woods, buildings and lights stand again once the last mountain is up.
@@ -389,7 +389,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
         put("egg", -0.25, -0.75, Math.PI, 0.95, t < 1.4 ? "wobble" : t < 2.6 ? "crack" : "open", t < 1.4 ? t / 1.4 : t < 2.6 ? (t - 1.4) / 1.2 : span(t, 2.6, 3.6));
         if (t > 3.1) put("chick", -0.25, -0.75 - 0.95 * (figures?.chick.nest ?? 0), Math.PI, 0.95, t < 5.4 ? "hatch" : t < 6.8 ? "shake" : "idle", t < 5.4 ? span(t, 3.6, 5.4) : span(t, 5.4, 6.8));
         from(-0.2, 0.65, -0.4, Math.PI + 0.12 - 0.1 * span(t, 0, 8), 0.14, 4.6);
-        return { fn: "The finished program", count: "Machine code", code: `nikaia build ${data.source}`, type: t < 3 ? "The last parts are joined" : "One file that runs without a compiler", sum: "Drawn, not measured", done: t / 8 };
+        return { fn: "The finished program", count: "Machine code", code: `nikaia build --project ${data.source.split("/src/")[0]}`, type: t < 3 ? "The last parts are joined" : "One file that runs without a compiler", sum: "Drawn, not measured", done: t / 8 };
       },
     },
     {
