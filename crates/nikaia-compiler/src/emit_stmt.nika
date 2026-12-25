@@ -181,10 +181,20 @@ struct EmitStmtKept {
 	/// It is put into the keep again, and its place bound again beside it
 	/// (#2848), so the place is `mut`.
 	replaced: bool,
+	/// The buffer is optional (#3598): the keep holds the option, and the
+	/// binding is the view in it.
+	optional: bool,
 }
 
 fn emit_stmt_kept_none() -> EmitStmtKept {
-	return EmitStmtKept { put: null, packed: false, holding: null, placed: false, replaced: false }
+	return EmitStmtKept {
+		put: null,
+		packed: false,
+		holding: null,
+		placed: false,
+		replaced: false,
+		optional: false,
+	}
 }
 
 /// The name of the mark taken before the `let` of `value` (ADR-327 D21): a
@@ -1341,12 +1351,14 @@ impl EmitState {
 		if plan.element_keepers.contains(bound) {
 			holding = plan.widths.get(bound) ?? 1
 		}
+		let optional = put != null && plan.optional_puts.contains(at)
 		return EmitStmtKept {
 			put: put,
 			packed: packed,
 			holding: holding,
 			placed: placed,
 			replaced: emit_stmt_replaced(plan, at),
+			optional: optional,
 		}
 	}
 
@@ -1833,6 +1845,11 @@ impl EmitState {
 				let viewed = (kept.put ?? "").contains(".put_viewed") && either_keep == null
 				let view = if viewed { f"&**{local}" } else { local.clone() }
 				out.push(f" let {mut_word}{local} = Some({view});")
+			} else if kept.optional && either_keep == null {
+				// **An optional buffer is viewed in its option** (ADR-tether-v1
+				// D9/D23, #3598): the keep holds the `Option`, and the name is
+				// the view in it, as a hulled one is.
+				out.push(f" let {mut_word}{local} = {local}.as_deref();")
 			}
 			return
 		}

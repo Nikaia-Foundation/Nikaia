@@ -11,7 +11,11 @@ pub enum Callee {
 
 pub fn callee_of(names: &winnow_grammar::InternerContext, expr: &Expr, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
     let name = match expr {
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match called_name(names, func) { Some(__nikaia_value) => __nikaia_value, None => return Some(Callee::Opaque(None)) } },
+        Expr::Call { func, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let written = match called_name(names, func) { Some(__nikaia_value) => __nikaia_value, None => return Some(Callee::Opaque(None)) };
+            return callee_of_call(names, &written, config, own, library, items);
+        },
         Expr::MethodCall { .. } => return Some(Callee::Method),
         Expr::SafeMethod { .. } => return Some(Callee::Method),
         Expr::Spawn { .. } => return Some(Callee::Opaque(None)),
@@ -19,6 +23,26 @@ pub fn callee_of(names: &winnow_grammar::InternerContext, expr: &Expr, own: &Led
         _ => return None,
     };
     callee_named(names, name, own, library, items)
+}
+
+pub(crate) fn callee_of_call(names: &winnow_grammar::InternerContext, written: &str, config: &[ConfigArg], own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
+    let plain = callee_named(names, nikaia_std::block::Text::from(written.to_string()), own, library, items);
+    if written.ends_with(')') { return plain; }
+    let mut within = false;
+    for option in config.iter() { if names.resolve(option.name) == "within" { within = true; } }
+    if !within { return plain; }
+    let entry = match callee_named(names, format!("{}(within)", written), own, library, items) { Some(__nikaia_value) => __nikaia_value, None => return plain };
+    let found = matches!(entry, Callee::Own(_) | Callee::Library { .. });
+    if !found { return plain; }
+    let resolved = match plain { Some(__nikaia_value) => __nikaia_value, None => return Some(entry) };
+    let contract = match resolved {
+        Callee::Own(ref key) => *nikaia_std::index::get(&own.functions, key),
+        Callee::Library { ref key, .. } => *nikaia_std::index::get(&library.functions, key),
+        _ => None,
+    };
+    let signature = match contract.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return Some(entry) };
+    for option in signature.config.iter() { if option.name == "within" { return Some(resolved); } }
+    Some(entry)
 }
 
 pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, written: String, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
