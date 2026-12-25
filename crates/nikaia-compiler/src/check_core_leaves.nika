@@ -238,6 +238,11 @@ fn check_core_leaves_an_owned_element_handed_back[H: CheckHost](
 	if !state.facts.list_indices.contains(id_of(base) as i64) {
 		return
 	}
+	// A cut of a `Bytes` is a `Bytes` of its own that holds the block
+	// (ADR-320 D7), no element of it.
+	if state.facts.bytes_cuts.contains(node_key(value)) {
+		return
+	}
 	let held: Ty = match ty {
 		Ty::Nullable(inner) => inner.clone(),
 		else => ty.clone(),
@@ -464,15 +469,9 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			root = state.rooted_at(world, base) ?? return
 			element = true
 			in_an_element = true
-			// **A cut is no element**: `whole[7..<13]` over `Bytes` is the same
-			// owner at a count (ADR-373 D3), and a list's is a view.
-			let a_cut = match index {
-				Expr::Range { .. } => true,
-				else => false,
-			}
 			// A name no longer in scope (a tail read after its block ended) is
 			// not typed again here: it would read as undeclared (NK1117).
-			if !a_cut && handed_back && keeps && root != "self" && !state.lent_here(root)
+			if handed_back && keeps && root != "self" && !state.lent_here(root)
 				&& state.binding(root) != null {
 				let at: String = match index {
 					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {

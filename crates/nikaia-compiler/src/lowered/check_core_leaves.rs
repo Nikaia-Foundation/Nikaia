@@ -110,6 +110,7 @@ pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state
     if state.a_mut_parameter(world, root) { return; }
     let ty = check_core_expr(state, world, host, value, span).unseen();
     if !state.facts.list_indices.contains(&(id_of(base) as i64)) { return; }
+    if state.facts.bytes_cuts.contains(&node_key(value)) { return; }
     let held: Ty = match ty {
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
         _ => ty.clone(),
@@ -239,8 +240,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             root = match state.rooted_at(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             element = true;
             in_an_element = true;
-            let a_cut = matches!(index, Expr::Range { .. });
-            if !a_cut && handed_back && keeps && root != "self" && !state.lent_here(&root) && state.binding(&root).is_some() {
+            if handed_back && keeps && root != "self" && !state.lent_here(&root) && state.binding(&root).is_some() {
                 let at: String = match index {
                     Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
                     Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },

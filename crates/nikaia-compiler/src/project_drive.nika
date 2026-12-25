@@ -1574,8 +1574,15 @@ fn project_drive_cargo_resolved[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
 ) -> i32 throws {
-	let mut args: Vec[String] = ["metadata", "--format-version", "1", f"--manifest-path={cargo.manifest.to_text()}"]
-	for config in cargo.config { args.push(f"--config={config}") }
+	let mut args: Vec[String] = [
+		"metadata",
+		"--format-version",
+		"1",
+		f"--manifest-path={cargo.manifest.to_text()}",
+	]
+	for config in cargo.config {
+		args.push(f"--config={config}")
+	}
 	let more: Vec[(String, String)] = []
 	let ran = process::command(
 		project_drive_cargo_program(),
