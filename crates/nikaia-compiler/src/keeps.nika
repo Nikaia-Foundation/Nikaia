@@ -4254,6 +4254,7 @@ pub fn keeps_infer(
 			}
 		}
 		contract.signature = Signature {
+			type_params: signature.type_params.clone(),
 			bounds: signature.bounds.clone(),
 			params: params,
 			mutable: signature.mutable.clone(),
@@ -5575,6 +5576,7 @@ fn keeps_test_node(
 fn keeps_test_contract(keeps: bool) -> FnContract {
 	let mut contract = FnContract::empty()
 	contract.signature = Signature {
+		type_params: [],
 		bounds: [],
 		params: [("x", Ty::Named { name: "String", args: [], view: false })],
 		mutable: [],

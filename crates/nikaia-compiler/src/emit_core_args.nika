@@ -5290,7 +5290,7 @@ impl EmitState {
 	/// **`path::f[T](…)`, the type parameters of a function reached by a
 	/// path** (ADR-type-kinds-v1 D9, ADR-grammar-typed-read-v2 D11): `::<T>`, written after the
 	/// callee's name, where `base` is a path to a function of a ledger whose
-	/// signature names one type parameter and every type written is a name or a
+	/// signature has type parameters and every type written is a name or a
 	/// type no expression spells (#1079);
 	/// `null` where the brackets are an index.
 	fn emit_call_path_types[H: EmitHost](
@@ -5312,8 +5312,8 @@ impl EmitState {
 		}
 		let found: FnContract = contract ?? return null
 		let signature: Signature = found.signature?.clone() ?? return null
-		// The one type parameter the signature names, as the checker reads it.
-		if signature_type_variables(signature).len() != 1 {
+		// Its type parameters, as the checker reads them.
+		if signature_type_variables(signature).len() == 0 {
 			return null
 		}
 		let parts: Vec[Expr] = match index {

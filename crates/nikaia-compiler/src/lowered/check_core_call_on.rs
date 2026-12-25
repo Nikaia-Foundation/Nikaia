@@ -1846,7 +1846,6 @@ pub(crate) fn check_core_call_on_named_types(world: &CheckWorld<'_, '_, '_, '_, 
         let mut of_self: Vec<String> = vec![];
         if !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "self" { check_core_call_variables_in(&unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, &mut of_self); }
         for name in signature_type_variables(&signature) { if !nikaia_std::list::contains(&of_self, &name) { own.push(nikaia_std::block::Text::from(name.to_string())); } }
-        if own.len() != 1 { return; }
     }
     let mut at: i64 = 0;
     for name in own.iter() {

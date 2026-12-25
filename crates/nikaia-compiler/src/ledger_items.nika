@@ -325,6 +325,7 @@ fn declared_grammar(
 			})
 		}
 		contract.signature = Signature {
+			type_params: [],
 			bounds: [],
 			mutable: [],
 			reads: [],

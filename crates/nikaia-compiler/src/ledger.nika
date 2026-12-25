@@ -1416,7 +1416,9 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 	}
 	let mut variables: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut bounds: Vec[(String, Vec[String])] = []
+	let mut type_params: Vec[String] = []
 	for declared in parts.declared {
+		type_params.push(declared.name.clone())
 		variables.insert(declared.name.clone())
 		// A ledger's entry lists the parameters that have a bound, which is
 		// what the contract records; a signature read on its own (no `key`)
@@ -1532,6 +1534,7 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 	}
 	return Spelling {
 		signature: Signature {
+			type_params: type_params,
 			bounds: bounds,
 			params: params,
 			mutable: changed,
@@ -1837,8 +1840,8 @@ pub fn spell(
 		borrows_said = true
 	}
 
-	// **Type variables declared in brackets**, the bounded ones first and in
-	// their order, then every other in the order it first appears.
+	// **Type variables declared in brackets**, those the declaration writes in
+	// its order, then every other (an `impl`'s) in the order it first appears.
 	let mut seen: Vec[String] = []
 	for entry in declared {
 		seen.push(before_colon(entry))

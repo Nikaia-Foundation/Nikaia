@@ -1832,6 +1832,10 @@ pub struct ConfigContract {
 /// **What a function's parameters and result are**, as the ledger writes them:
 /// `[H: Handler](mut out: Vec[i64], text: ref String; limit: i64 = 10) -> T`.
 pub struct Signature {
+	/// **The type parameters in the order written** (ADR-295 D18), one without a
+	/// bound too: what the brackets of a call fill in order, `lib::f[A, B](…)`
+	/// (ADR-type-kinds-v1 D9).
+	pub type_params: Vec[String],
 	/// The type parameters and what each must implement (ADR-295 D18).
 	pub bounds: Vec[(String, Vec[String])],
 	pub params: Vec[(String, Ty)],
@@ -1859,6 +1863,7 @@ impl Signature {
 	/// A signature that says nothing: no parameters and no result.
 	pub fn empty() -> Signature {
 		return Signature {
+			type_params: [],
 			bounds: [],
 			params: [],
 			mutable: [],
@@ -1943,12 +1948,31 @@ impl Signature {
 				inside.push_str(ref f"{option.name}: {typed} = {option.default}")
 			}
 		}
-		// **In front, where the declaration writes them** (ADR-295 D18).
+		// **In front, where the declaration writes them** (ADR-295 D18): in the
+		// ledger every one, in the order written, in a message those with a
+		// bound.
+		let mut declared: Vec[(String, Vec[String])] = []
+		if !said {
+			for name in self.type_params {
+				let mut traits: Vec[String] = []
+				for bound in self.bounds {
+					if bound.0 == name {
+						traits = bound.1.clone()
+					}
+				}
+				declared.push((name.clone(), traits))
+			}
+		}
+		for bound in self.bounds {
+			if said || !self.type_params.contains(bound.0) {
+				declared.push((bound.0.clone(), bound.1.clone()))
+			}
+		}
 		let mut before: String = ""
-		if self.bounds.len() > 0 {
+		if declared.len() > 0 {
 			before.push('[')
 			let mut first = true
-			for (name, traits) in self.bounds {
+			for (name, traits) in declared {
 				if !first {
 					before.push_str(", ")
 				}

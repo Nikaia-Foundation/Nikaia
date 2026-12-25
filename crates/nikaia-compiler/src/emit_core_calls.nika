@@ -2030,9 +2030,10 @@ impl EmitState {
 		// ADR-grammar-typed-read-v2 D11), its types written after the callee's name.
 		match func {
 			Expr::Index { base, index, .. } => {
-				let types: String = self.emit_call_path_types(world, walk, host, base, index) ?? ""
-				if types != "" {
-					walk.path_types = types
+				// **Brackets the arguments already say** (NK1233, #1498): the
+				// plain call, unless the type picks a walking copy.
+				if self.facts.plain_bracket_calls.contains(node_key(base))
+					&& !self.facts.unrolled_calls.contains_key(node_key(base)) {
 					self.emit_core_call_inner(
 						world,
 						walk,
@@ -2047,10 +2048,9 @@ impl EmitState {
 					)
 					return
 				}
-				// **Brackets the arguments already say** (NK1233, #1498): the
-				// plain call, unless the type picks a walking copy.
-				if self.facts.plain_bracket_calls.contains(node_key(base))
-					&& !self.facts.unrolled_calls.contains_key(node_key(base)) {
+				let types: String = self.emit_call_path_types(world, walk, host, base, index) ?? ""
+				if types != "" {
+					walk.path_types = types
 					self.emit_core_call_inner(
 						world,
 						walk,

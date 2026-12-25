@@ -2564,7 +2564,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if signature_type_variables(&signature).len() != 1 { return None; }
+        if signature_type_variables(&signature).is_empty() { return None; }
         let parts: Vec<Expr> = match index {
             Expr::Tuple(parts, _) => parts.copy_owned(),
             _ => vec![index.clone()],

@@ -3266,9 +3266,7 @@ fn check_core_call_on_a_lambda(
 /// **The type arguments a method call names bind its own type parameters**
 /// (Part I 5, #3610), in the order they are declared: `p.cast[U]()` binds
 /// `cast`'s `U`, and `T` stays the receiver's. A method this file declares
-/// keeps that order in its `impl`; a ledger's entry keeps only the order
-/// its signature first names them in, so there the brackets bind one
-/// parameter, as at a pathed function's call.
+/// has that order in its `impl`, any other in its ledger's entry (ADR-295 D18).
 fn check_core_call_on_named_types(
 	world: ref CheckWorld,
 	key: String,
@@ -3290,9 +3288,6 @@ fn check_core_call_on_named_types(
 			if !of_self.contains(name) {
 				own.push(name.clone())
 			}
-		}
-		if own.len() != 1 {
-			return
 		}
 	}
 	let mut at: i64 = 0

@@ -1103,13 +1103,13 @@ impl EmitState {
         match func {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                let types: String = nikaia_std::index::or(self.emit_call_path_types(world, walk, host, base, index), || "".into());
-                if types != "" {
-                    walk.path_types = types;
+                if self.facts.plain_bracket_calls.contains(&node_key(base)) && !self.facts.unrolled_calls.contains_key(&node_key(base)) {
                     self.emit_core_call_inner(world, walk, out, host, base, args, config, depth, flow, scope)?;
                     return Ok(());
                 }
-                if self.facts.plain_bracket_calls.contains(&node_key(base)) && !self.facts.unrolled_calls.contains_key(&node_key(base)) {
+                let types: String = nikaia_std::index::or(self.emit_call_path_types(world, walk, host, base, index), || "".into());
+                if types != "" {
+                    walk.path_types = types;
                     self.emit_core_call_inner(world, walk, out, host, base, args, config, depth, flow, scope)?;
                     return Ok(());
                 }

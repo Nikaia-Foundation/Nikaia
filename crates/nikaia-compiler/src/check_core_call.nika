@@ -2456,8 +2456,8 @@ fn check_core_call_a_typed_constructor(
 /// Whether `name`, written with types in brackets, is another package's own,
 /// refused here (`NK1110`). In a package's own tests a generic that is copied
 /// for its types is called by its copy already (#5161); what is left is one
-/// whose brackets are not read yet, a function with two type parameters, so
-/// `check_access_in_own_tests` does not let the name through.
+/// whose brackets are not read, a type's own function with two type
+/// parameters, so `check_access_in_own_tests` does not let the name through.
 fn check_core_call_private_filled(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2559,10 +2559,13 @@ fn check_core_call_filled[H: CheckHost](
 	let signature: Signature = resolved.contract.signature?.clone() ?? return null
 	let mut parameters: Vec[String] = []
 	if pathed {
-		// A ledger's entry keeps only the type parameters with a bound, not
-		// the order written: one that the signature names is the order.
 		parameters = signature_type_variables(signature)
-		if parameters.len() != 1 {
+		// A type's own function with several is not decided (ADR-type-kinds-v1
+		// D9: a function's form; a method's is not decided).
+		let owner = name.rsplit_once("::")?.0 ?? ""
+		if parameters.len() == 0
+			|| parameters.len() > 1
+			&& (world.own.types.contains_key(owner) || world.library.types.contains_key(owner)) {
 			// **What the package keeps private is refused as such**: read as
 			// an index, the brackets' type was said to be undeclared
 			// (`lib::first[i64, i64](a, b)`, `NK1117`).
@@ -2600,6 +2603,7 @@ fn check_core_call_filled[H: CheckHost](
 		}
 		at += 1
 	}
+	let warned = state.findings.len()
 	if !needed {
 		let note: String = "Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type."
 		state.findings.push(CheckFinding {
@@ -2634,6 +2638,11 @@ fn check_core_call_filled[H: CheckHost](
 		span,
 		true,
 	)
+	// A function refused as private (`NK1110`) is not called without its
+	// brackets either.
+	if !needed && state.findings.iter().skip(warned).any(fn(found) { found.code == "NK1110" }) {
+		state.findings.remove(warned)
+	}
 	// **The brackets bind what no argument does** (#1562):
 	// `channel::bounded[String](4)` is a `(Sender[String], Receiver[String])`,
 	// not a pair over an unknown item, so a literal handed on beside the
@@ -2642,15 +2651,13 @@ fn check_core_call_filled[H: CheckHost](
 	if !needed {
 		return got
 	}
-	// No value parameter names the type parameter (`needed`), so no
-	// argument bound it: the brackets alone say it.
+	// Every type written is the call's (`f::<T, U>`), so each is the
+	// result's too, one an argument names as well: `both[u8, u8](3).0`.
 	let declared: Ty = signature.result?.clone() ?? return got
 	let mut by_brackets: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	at = 0
 	for parameter in parameters {
-		if at < filled.len() as i64
-			&& !filled[at].is_unknown()
-			&& !check_core_call_param_names(signature, parameter) {
+		if at < filled.len() as i64 && !filled[at].is_unknown() {
 			by_brackets.insert(parameter.clone(), filled[at].clone())
 		}
 		at += 1
@@ -2682,23 +2689,17 @@ fn check_core_call_type_parameters(world: ref CheckWorld, name: String) -> Vec[S
 	return found
 }
 
-/// **The type parameters a ledger's signature names**, each once, in the
-/// order its parameters and then its result first name them.
+/// **The type parameters of a ledger's signature**, each once: those the
+/// declaration writes in its order (ADR-295 D18), then any other its
+/// parameters and its result name, an `impl`'s.
 fn signature_type_variables(signature: ref Signature) -> Vec[String] sync {
-	let mut found: Vec[String] = []
+	let mut found: Vec[String] = signature.type_params.clone()
 	for param in signature.params {
 		check_core_call_variables_in(param.1, found)
 	}
 	if signature.result != null {
 		let result: Ty = signature.result?.clone() ?? Ty::Unknown
 		check_core_call_variables_in(result, found)
-	}
-	// **One only the brackets say** (ADR-pointers-v1 D16, `raw::size_of[T]()`)
-	// is kept by the ledger as a bound without traits.
-	if found.len() == 0 {
-		for bound in signature.bounds {
-			found.push(bound.0.clone())
-		}
 	}
 	return found
 }
