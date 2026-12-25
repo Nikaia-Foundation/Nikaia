@@ -362,7 +362,15 @@ pub(super) fn proved_for_the_ledger(
 ) -> (nikaia_compiler::ledger_items::UnitPreconditions, ProveKept) {
     let empty = crate::check::CheckFacts::empty();
     let (claims, comptimes) = asked_with(parsed, facts.unwrap_or(&empty));
-    let proved = crate::prove::prove(parsed, own, library, &claims, &comptimes, None);
+    let proved = crate::prove::prove(
+        parsed,
+        own,
+        library,
+        &claims,
+        &comptimes,
+        None,
+        &BTreeMap::new,
+    );
     let spelled = parsed.words_spelled();
     let kept = prove_run::prove_kept(
         claims,
@@ -398,7 +406,18 @@ fn with_summaries(
         .filter(|kept| prove_run::prove_still_holds(kept, &claims, &comptimes, &spelled, own))
     {
         Some(kept) => kept.summaries.clone(),
-        None => crate::prove::prove(parsed, own, library, &claims, &comptimes, None).summaries,
+        None => {
+            crate::prove::prove(
+                parsed,
+                own,
+                library,
+                &claims,
+                &comptimes,
+                None,
+                &BTreeMap::new,
+            )
+            .summaries
+        }
     };
     summed
 }

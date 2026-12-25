@@ -1,0 +1,10 @@
+bounds in tests/a_height_found_of_a_call_holds_where_it_returned.nika: 2 indexes, 0 proved; 3 operations, 2 proved
+    22  xs[at]     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    41  depth + 1  proved
+    55  xs[d]      checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    64  far += x   checked: a counter the loop on line 63 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    66  far - 10   proved
+  derived  first: 0 <= d, proved at the calls on lines 60, 61, 68
+  derived  kind: t.height <= 2, proved at the calls on lines 66, 67
+  derived  read: 0 <= depth, proved at the calls on lines 41, 49
+  derived  read: result.height <= 2 - depth where depth <= 2, result.height <= 4 - depth where depth <= 4, result.height <= 3 - depth

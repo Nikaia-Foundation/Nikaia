@@ -1,0 +1,22 @@
+// A constant a field, a variant's part or an assigned place cannot hold is
+// `NK1116`, as `let x: u8 = 300` is (ADR-285 D24, #4749); it reached rustc.
+struct Small {
+	byte: u8,
+}
+
+enum Part {
+	One(u8),
+}
+
+fn main() throws {
+	let mut small = Small { byte: 300 }
+	small.byte = 256
+	let part = Part::One(257)
+	let mut wide: u32 = 0
+	wide = 5000000000
+	let maybe: u8? = 301
+	println(f"{small.byte} {wide} {maybe ?? 0}")
+	match part {
+		Part::One(byte) => println(f"{byte}"),
+	}
+}

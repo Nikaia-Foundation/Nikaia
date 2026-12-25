@@ -286,6 +286,10 @@ fn prove_whole(below: String) -> bool {
 /// book is the thread's, so the adapter asks it (`asked_so_far`,
 /// `invariants_here`, `ask_again_from`, `record`). `searched` counts each
 /// walk's invariants, `counted` each round's extra queries.
+///
+/// **What the bounds walk finds of a call's result** (#4841,
+/// ADR-prover-found-facts-v1 D8) is searched (`related_of`) only where a
+/// claim is left open without it, once, and the walk repeated with it.
 pub fn prove_rounds(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -307,7 +311,10 @@ pub fn prove_rounds(
 	unaliased: fn(ref String) -> String sync,
 	written_of: fn(ref Expr) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	related_of: fn() -> collections::BTreeMap[String, BoundsReturns] sync,
 ) -> ProveWalked sync {
+	let mut related: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+	let mut searched_related = false
 	let mut pinned = comptimes.by_name.clone()
 	let mut not_run: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut stopped: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -328,6 +335,7 @@ pub fn prove_rounds(
 			library,
 			claims,
 			prove_state(pinned, comptimes, not_run, stopped, recorded, plans),
+			related,
 			ask,
 			model,
 			escape,
@@ -352,6 +360,7 @@ pub fn prove_rounds(
 				library,
 				claims,
 				prove_state(pinned, comptimes, not_run, stopped, recorded, plans),
+				related,
 				ask,
 				model,
 				escape,
@@ -373,6 +382,13 @@ pub fn prove_rounds(
 			call.clone()
 		}).collect()
 		if wanted.is_empty() || round > PROVE_RUN_ROUNDS || run == null {
+			if !searched_related && prove_left_open(walked.walk) {
+				searched_related = true
+				related = related_of()
+				if !related.is_empty() {
+					continue
+				}
+			}
 			walked.summaries = prove_summaries(walked.walk, program, words)
 			return walked
 		}
@@ -438,6 +454,7 @@ fn prove_walked(
 	library: ref Ledger,
 	claims: ref collections::BTreeSet[(i64, i64)],
 	state: ProverState,
+	related: ref collections::BTreeMap[String, BoundsReturns],
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	escape: fn(ref String) -> String sync,
@@ -463,7 +480,9 @@ fn prove_walked(
 		free_functions: prove_free_functions(program, words),
 		rule_loops: collections::BTreeMap(),
 		reshaped: collections::BTreeSet(),
+		related: collections::BTreeMap(),
 	}
+	prove_related(walk, related, program, words)
 	prover_pin_cases(walk.state.pinned, program, words)
 	let answers = prover_passes(
 		walk,
@@ -480,6 +499,79 @@ fn prove_walked(
 		condition,
 	)
 	return ProveWalked { walk: walk, answers: answers, summaries: collections::BTreeMap() }
+}
+
+/// Whether the walk left a claim open: one checked where it is reached.
+fn prove_left_open(walk: ref ProverWalk) -> bool {
+	return walk.held.iter().any(fn((_, how)) {
+		match how {
+			ClaimHeld::AtRunTime(_) => true,
+			else => false,
+		}
+	})
+}
+
+/// **The relations the bounds walk found of each result** (#4841,
+/// ADR-prover-found-facts-v1 D8), as the walk reads a postcondition: over
+/// `result`, the callee's parameters and their lengths. A field of a
+/// parameter or of `self` it lies below is left out: a call gives the prover
+/// no term for it.
+fn prove_related(
+	mut walk: ProverWalk,
+	related: ref collections::BTreeMap[String, BoundsReturns],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	for (name, found) in related {
+		if found.each || found.pending || !found.plain || !found.projected.is_empty() {
+			continue
+		}
+		let key = name.replace(".", "::")
+		let function = prover_summed_function(program, words, key) ?? continue
+		if !function.whole_result {
+			continue
+		}
+		let result = walk.arena.var(result_name())
+		let zero = walk.arena.int(0)
+		let mut terms: Vec[i64] = []
+		for (k, param) in function.params.iter().enumerate() {
+			let value = walk.arena.var(param)
+			let length = walk.arena.var(length_of(param))
+			if found.at_least.contains(k) {
+				terms.push(walk.arena.ge(result, value))
+			}
+			// It holds where the top is not below zero (#3683).
+			if found.at_most.contains(k) {
+				let negative = walk.arena.lt(value, zero)
+				let within = walk.arena.le(result, value)
+				terms.push(walk.arena.or([negative, within]))
+			}
+			for tie in found.ties {
+				let (of, _, _) = tie
+				if of == k {
+					terms.push(bounding_tie(walk.arena, result, value, tie))
+				}
+			}
+			if found.under.contains(k) {
+				terms.push(walk.arena.lt(result, length))
+			} else if found.within.contains(k) {
+				terms.push(walk.arena.le(result, length))
+			}
+			if found.scaled.contains(k) {
+				let scale = walk.arena.int(found.scale)
+				let top = walk.arena.mul(scale, length)
+				terms.push(walk.arena.lt(result, top))
+			}
+		}
+		if terms.is_empty() {
+			continue
+		}
+		let mut posts: Vec[PostClaim] = []
+		for term in terms {
+			posts.push(PostClaim { term: term, written: walk.arena.text(term) })
+		}
+		walk.related.insert(key, posts)
+	}
 }
 
 /// **The names of the program's free functions** (#3286): what
