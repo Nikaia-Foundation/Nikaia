@@ -89,7 +89,8 @@ node_modules/
 /tests/compiler/target
 
 # A package built in place keeps its build tree beside it.
-packages/*/target
+# One may lie deeper: packages/logic/rod.
+packages/**/target
 
 # Session state of the main-session scripts (agent.nika, cycle.nika, drive.nika)
 docs/briefs/**/RED

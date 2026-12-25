@@ -100,7 +100,7 @@ fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     if kind.starts_with("declared") { sh(work, f"printf 'one\\ntwo\\nthree\\nfour\\nfive\\n' > {std}/std.contracts; git add -A; git commit -q -m contracts; git push -q origin develop") }
     sh(base, "git clone -q -b develop origin.git other")
     let other = f"{base}/other"
-    let lowered = kind == "lowered" || kind == "both" || kind == "emitter" || kind.starts_with("declared")
+    let lowered = kind == "lowered" || kind == "both" || kind.starts_with("emitter") || kind.starts_with("declared")
     let mut theirs = if kind == "both" { "echo theirs > crates/src/a.nika; " } else { "echo theirs-side > crates/src/b.nika; " }
     if kind == "docs" { theirs = "mkdir -p docs; echo theirs > docs/x.md; " }
     if kind.starts_with("example") { theirs = "mkdir -p examples/a/src; echo theirs > examples/a/src/main.nika; " }
@@ -156,6 +156,13 @@ fn case_built(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kin
         // the tree it was built from, and the declarations built into it.
         let refuse = if kind == "declared unbuilt" { "if grep -qx our_fn crates/nikaia-std/std.contracts; then echo \"error: our_fn does not build\"; exit 1; fi\\n" } else { "" }
         sh(work, f"mkdir -p bin; printf '#!/bin/sh\\n{refuse}mkdir -p \"$CARGO_TARGET_DIR/fast\"\\n(ls crates/src; cat crates/nikaia-std/std.contracts 2>/dev/null || true) > \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > bin/cargo; chmod +x bin/cargo; echo bin/ >> .git/info/exclude")
+    }
+    // "emitter own": the checkout's binary refuses, the one the stub `cargo`
+    // builds in the tree worktree lowers.
+    if kind == "emitter own" {
+        fs::write(f"{name.replace(" ", "-")}/work/bin/lowering", tmp, "#!/bin/sh\ncat crates/src/*.nika > crates/nikaia-compiler/src/lowered/a.rs; echo new > crates/nikaia-compiler/src/lowered/new.rs\n")
+        sh(work, "mkdir -p target/fast; printf '#!/bin/sh\\necho \"error: the old emitter\"; exit 1\\n' > target/fast/nikaia; chmod +x target/fast/nikaia bin/lowering")
+        sh(work, f"printf '#!/bin/sh\\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\\ncp {work}/bin/lowering \"$CARGO_TARGET_DIR/fast/nikaia\"\\n' > bin/cargo")
     }
     // The stub badges: the sources of the tree they are measured on.
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
@@ -237,5 +244,14 @@ fn main() throws {
     // Their compiler does not build with it: the same.
     let unbuilt = f"{tmp.path().to_text()}/merged-declarations-unbuilt/work/target/ledger-target/fast/nikaia"
     let as_it_is = f"if ! grep -qx b.nika '{unbuilt}' 2>/dev/null; then echo 'error: the old emitter'; exit 1; fi; {lower}"
-    case_built(nikaia, repo, tmp, "merged declarations unbuilt", "declared unbuilt", as_it_is, refuses_old)
+    case_built(nikaia, repo, tmp, "merged declarations unbuilt", "declared unbuilt", as_it_is, refuses_old.clone())
+    // The same where LOWER names the checkout's own binary, as a check's merge
+    // does (drive_check_suite): that binary refuses the merged sources, so the
+    // first lowering with their emitter runs the compiler just built in the
+    // tree target (the stub `cargo` writes it as a script that lowers); the
+    // merge's build then makes the checkout's binary from the merged tree.
+    let own_work = f"{tmp.path().to_text()}/their-emitter,-own-binary/work"
+    let own_exe = f"{own_work}/target/fast/nikaia"
+    let own_build = f"{refuses_old} && cp '{own_work}/target/ledger-target/fast/nikaia' '{own_exe}'"
+    case_built(nikaia, repo, tmp, "their emitter, own binary", "emitter own", f"'{own_exe}' lower-std", own_build)
 }

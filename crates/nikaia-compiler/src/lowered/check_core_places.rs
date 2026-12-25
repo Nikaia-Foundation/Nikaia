@@ -166,9 +166,11 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, name: winnow_grammar::Symbol, span: &Span) -> Ty {
-    let got = check_core_field_walked(state, world, host, expr, safe, base, name, span);
-    if safe { return got; }
-    check_narrow_path_read(state, world, expr, &got, span)
+    let read = check_core_expr(state, world, host, base, span);
+    let mut got = check_core_field_walked(state, world, host, expr, safe, base, &read, name, span);
+    if !safe { got = check_narrow_path_read(state, world, expr, &got, span); }
+    if state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Field(read.shown(), format!("{}", world.words.resolve(name)), got.shown())); }
+    got
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -181,8 +183,7 @@ pub(crate) fn stamped_if(seen: bool, got: Ty) -> Ty {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, name: winnow_grammar::Symbol, span: &Span) -> Ty {
-    let read = check_core_expr(state, world, host, base, span);
+pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, read: &Ty, name: winnow_grammar::Symbol, span: &Span) -> Ty {
     let seen_base = read.is_seen();
     let on = read.unseen();
     let field: String = format!("{}", world.words.resolve(name));

@@ -175,7 +175,11 @@ pub fn guarded(jump: Stmt, cond: Expr, span: Span) -> Stmt {
 ///
 /// **The nodes it makes are not numbered yet**: the numbering pass gives them
 /// their ids in input order ([ADR-383](../../docs/specification/adr/adr-383.md) D1).
-pub fn fold_binary(head: Expr, tail: Vec[(BinaryOp, Expr, Span)]) -> Expr {
+///
+/// **The place on a node's id is another**: from the chain's `start` to the
+/// end of the node's right operand, the last part of a step (#5042), as
+/// `fold_postfix` does.
+pub fn fold_binary(head: Expr, start: u32, tail: Vec[(BinaryOp, Expr, Span, u32)]) -> Expr {
 	let mut lhs = head
 	for step in tail.drain() {
 		lhs = Expr::Binary {
@@ -184,10 +188,21 @@ pub fn fold_binary(head: Expr, tail: Vec[(BinaryOp, Expr, Span)]) -> Expr {
 			rhs: step.1,
 			span: step.2,
 			grouped: false,
-			id: node_id::NodeId::parsed(),
+			id: node_id::NodeId::parsed().at(start, step.3),
 		}
 	}
 	return lhs
+}
+
+/// Left-associative too: `a as i32 as i64` is `(a as i32) as i64`. Each step
+/// is a type and the byte it ends at, and each node spans from the chain's
+/// `start` to there (#5042).
+pub fn fold_casts(head: Expr, start: u32, tail: Vec[(Type, u32)]) -> Expr {
+	let mut value = head
+	for (ty, end) in tail.drain() {
+		value = Expr::Cast { expr: value, ty: ty, id: node_id::NodeId::parsed().at(start, end) }
+	}
+	return value
 }
 
 /// A parenthesised expression, which is the expression - with a bit operation
