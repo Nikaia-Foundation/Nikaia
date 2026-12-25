@@ -1,0 +1,4 @@
+/home/user/Nikaia/docs/briefs/registry/issue-4609.md 812991 15 721440 80481 11048
+/home/user/Nikaia/docs/briefs/registry/issue-4609.md 1616773 25 1500640 93889 22204
+/home/user/Nikaia/docs/briefs/registry/issue-5379.md 440496 4 433014 5602 1872
+/home/user/Nikaia/docs/briefs/registry/issue-4611.md 4529008 82 4158725 298345 71826
