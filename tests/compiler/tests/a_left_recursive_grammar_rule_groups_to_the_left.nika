@@ -1,0 +1,35 @@
+// A grammar rule may begin an alternative with itself, and then groups to the
+// left (Part II 10.8, *Left recursion*, #1216).
+
+grammar Arith {
+	entry rule expr -> i64 =
+		a:expr "+" b:term -> { a + b }
+		| a:expr "-" b:term -> { a - b }
+		| t:term -> { t }
+	rule term -> i64 =
+		a:term "*" b:factor -> { a * b }
+		| a:term "/" b:factor -> { a / b }
+		| f:factor -> { f }
+	rule factor -> i64 =
+		n:NUM -> { n }
+		| "(" e:expr ")" -> { e }
+	rule NUM -> i64 = n:dec[i64](digit+) -> { n }
+}
+
+// The shape it reads, written back with its parentheses.
+grammar Shape {
+	entry rule expr -> String =
+		a:expr "-" b:NAME -> { f"({a}-{b})" }
+		| n:NAME -> { n.clone() }
+	rule NAME -> String = s:alpha1 -> { s }
+}
+
+fn main() throws {
+	println(f"{Arith::expr("10-3-2")}")
+	println(f"{Arith::expr("100 / 5 / 2 - 1 + 4")}")
+	println(f"{Arith::expr("2 * (8 - 3 - 1) * 2")}")
+	println(f"{Arith::expr("7")}")
+	println(Shape::expr("a-b-c-d"))
+	let failed = Arith::expr("10-3-") catch { -1 }
+	println(f"{failed}")
+}
