@@ -29,6 +29,9 @@ pub struct KeepContext {
 pub struct DeclaredStruct {
 	pub generic: bool,
 	pub fields: Vec[(String, Type)],
+	/// The fields that hold text of their own (`owns_text`), read where the
+	/// struct is declared: a type name is read with its own file's interner.
+	pub owned: collections::BTreeSet[String],
 }
 
 impl KeepContext {
@@ -48,12 +51,16 @@ impl KeepContext {
 				}
 				Item::Struct { name, generics, fields, .. } => {
 					let mut written: Vec[(String, Type)] = []
+					let mut owned: collections::BTreeSet[String] = collections::BTreeSet()
 					for field in fields {
+						if owns_text(names, field.ty) {
+							owned.insert(names.resolve(field.name).clone())
+						}
 						written.push((names.resolve(field.name).clone(), field.ty.clone()))
 					}
 					structs.insert(
 						names.resolve(name).clone(),
-						DeclaredStruct { generic: generics.len() > 0, fields: written },
+						DeclaredStruct { generic: generics.len() > 0, fields: written, owned: owned },
 					)
 				}
 				else => {}
@@ -154,6 +161,14 @@ impl KeepContext {
 		}
 		return false
 	}
+}
+
+/// Text of its own: `String` the tier pass left so (#1368).
+fn owns_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	if ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable || ty.lasting {
+		return false
+	}
+	return last_segment(names.resolve(ty.name)) == "String"
 }
 
 /// The struct of views a written type names, outermost first.

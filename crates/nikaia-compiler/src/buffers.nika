@@ -5299,10 +5299,14 @@ fn origins_of(
 		}
 		// **A buffer handed to a field whole is moved there**, and takes
 		// nothing of this frame's along: `Seg { text }` holds the text.
-		Expr::StructLit { fields, .. } => field_origins(fields, ask, holes_of, unaliased, walk),
+		Expr::StructLit { name, fields, .. } => {
+			let owned = owned_text_fields(ask.names.resolve(name), ask)
+			field_origins(fields, owned, ask, holes_of, unaliased, walk)
+		}
 		Expr::With { base, fields, .. } => {
 			let mut out = origins_of(base, ask, holes_of, unaliased, walk)
-			add_all(field_origins(fields, ask, holes_of, unaliased, walk), out)
+			let owned = owned_text_fields(receiver_written_type(base, ask, walk) ?? "", ask)
+			add_all(field_origins(fields, owned, ask, holes_of, unaliased, walk), out)
 			out
 		}
 		// **And into a list or a tuple whole**, for the same reason.
@@ -5386,9 +5390,13 @@ fn add_all(
 }
 
 // What the values given to the fields of a literal or of a `with` view: a
-// buffer handed over whole is moved into its field and views nothing.
+// buffer handed over whole is moved into its field and views nothing, and a
+// field that holds text of its own (`owned`) takes a copy, so whatever it is
+// given is viewed by nothing: `Named { name: parts[0].clone(), file }` views
+// only `file` where `name` is owned (#5098).
 fn field_origins(
 	fields: ref Vec[FieldInit],
+	owned: ref collections::BTreeSet[String],
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	unaliased: fn(ref String) -> String sync,
@@ -5397,19 +5405,30 @@ fn field_origins(
 	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	for field in fields {
 		if field.value == null {
-			let local = local_of(ask.names.resolve(field.name), walk) ?? continue
-			if !local.buffer {
+			let named = ask.names.resolve(field.name)
+			let local = local_of(named, walk) ?? continue
+			if !local.buffer && !owned.contains(named) {
 				add_all(local.origins, out)
 			}
 			continue
 		}
 		let value = field.value ?? continue
 		let of = origins_of(value, ask, holes_of, unaliased, walk)
+		if owned.contains(ask.names.resolve(field.name)) {
+			continue
+		}
 		if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
 			add_all(of, out)
 		}
 	}
 	return out
+}
+
+// The fields of the program's struct `named` that hold text of their own,
+// whichever file of the package declares it.
+fn owned_text_fields(named: String, ask: ref BufferAsk) -> collections::BTreeSet[String] {
+	let declared = ask.context.structs[last_segment(named)] ?? return collections::BTreeSet()
+	return declared.owned.clone()
 }
 
 fn items_origins(
@@ -5978,14 +5997,16 @@ fn stored_arguments(
 		if !lends_in(contract, k, copying) {
 			continue
 		}
-		if !makes_a_source(args[k]) {
+		// **A call that hands back a view is no source either**: the view carries
+		// its own origins into the place, among them the buffer a callee made of
+		// its own text (`put(page, first(said))`), which lives where `page` does.
+		if !makes_a_source(args[k])
+			|| buffers_view_call(args[k], ask, unaliased)
+			|| a_view_on_a_keep(args[k], ask, unaliased) {
 			if k < each.len() {
 				let root = root_of(ask.names, args[place]) ?? continue
 				flow_into(root, each[k].clone(), walk)
 			}
-			continue
-		}
-		if buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
 		let root = root_of(ask.names, args[place]) ?? continue
@@ -6121,6 +6142,27 @@ fn buffers_view_call(
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
 			name != "clone" && buffers_a_trim(name, ask) && !made_in_the_call(receiver)
+		}
+		else => false,
+	}
+}
+
+/// **A call that hands back a view and takes a keep** (ADR-tether-v1 D10): the
+/// buffer it makes is a source of its own already, named by the call's origins,
+/// so the view stored in a place puts that keep where the place lives.
+fn a_view_on_a_keep(
+	arg: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	return match arg {
+		Expr::Call { func, .. } => {
+			let callee = written_callee(ask.names, func, unaliased)
+			let named = callee?.clone() ?? ""
+			let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return false
+			let signature = contract.signature ?? return false
+			let result = signature.result ?? return false
+			takes_a_keep(contract) && a_result_of_views(result, ask)
 		}
 		else => false,
 	}
@@ -6822,7 +6864,7 @@ fn untethered_returns(
 	let bare = untethered_view(written, ask)
 	let text_fields = untethered_fields(written, ask, 1)
 	let text = untethered_text_view(written, ask)
-	let owned_text = untethered_owned_text(written, ask)
+	let owned_text = owns_text(ask.names, written)
 	let owned_text_fields = untethered_fields(written, ask, 2)
 	if !bare
 		&& !text
@@ -6910,14 +6952,6 @@ fn untethered_view(ty: ref Type, ask: ref BufferAsk) -> bool {
 	return true
 }
 
-// Text of its own: `String` the tier pass left so (#1368).
-fn untethered_owned_text(ty: ref Type, ask: ref BufferAsk) -> bool {
-	if ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable || ty.lasting {
-		return false
-	}
-	return last_segment(ask.names.resolve(ty.name)) == "String"
-}
-
 // A text view: `String` the tier pass made a view (ADR-text-representation-v2).
 fn untethered_text_view(ty: ref Type, ask: ref BufferAsk) -> bool {
 	if !ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable {
@@ -6942,7 +6976,7 @@ fn untethered_fields(ty: ref Type, ask: ref BufferAsk, kind: i64) -> collections
 					for field in fields {
 						if (kind == 0 && untethered_view(field.ty, ask))
 							|| (kind == 1 && untethered_text_view(field.ty, ask))
-							|| (kind == 2 && untethered_owned_text(field.ty, ask)) {
+							|| (kind == 2 && owns_text(ask.names, field.ty)) {
 								out.insert(ask.names.resolve(field.name).clone())
 							}
 					}
@@ -7255,7 +7289,7 @@ fn untethered_owned_list(ty: ref Type, ask: ref BufferAsk) -> bool {
 		|| !is_a_container_name(ask.names.resolve(ty.name)) {
 			return false
 		}
-	return untethered_owned_text(ty.generics[0], ask)
+	return owns_text(ask.names, ty.generics[0])
 }
 
 // The made local (`made`) whose element `value` reads whole: `xs[0]`, or a

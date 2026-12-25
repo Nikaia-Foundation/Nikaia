@@ -425,6 +425,22 @@ panics = true
 touches = []
 signature = "(xs: Vec[i64], i: i64) -> i64"
 
+[fn."owned_text_beside_made"]
+pub = true
+sync = "inferred"
+keeps = ["file"]
+panics = false
+touches = []
+signature = "(keep file: String) -> OwnedTextBeside"
+
+[fn."owned_text_beside_spread"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+inferred = ["result == cedar + dogwood + (elm + (alder + birch)) + 1 + 1 + 1 + 1 + 1 + 1 + 1"]
+signature = "(alder: i64, birch: i64, cedar: i64, dogwood: i64, elm: i64) -> i64"
+
 [fn."package_trait_holder"]
 pub = true
 sync = "inferred"
@@ -773,6 +789,21 @@ fields = ["pub name: String"]
 compares = true
 equates = true
 hashes = true
+
+[type."OwnedTextBeside"]
+pub = true
+fields = ["pub count: OwnedTextBesideCount", "pub label: String", "pub source: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."OwnedTextBesideCount"]
+pub = true
+fields = ["pub many: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."PackageTraitHolder"]
 pub = true
