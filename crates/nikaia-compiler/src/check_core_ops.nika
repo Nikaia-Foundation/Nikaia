@@ -179,6 +179,17 @@ fn check_core_ops_variable(value: ref Expr) -> bool sync {
 	}
 }
 
+/// A place lent by hand: `ref name`, `ref p.name`, `ref xs[i]`.
+fn check_core_ops_lent_by_hand(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Unary { op, expr: inner, .. } => match op {
+			UnaryOp::Ref => check_core_ops_place(inner) || check_core_ops_index(inner),
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// A name or a field: a place.
 fn check_core_ops_place(value: ref Expr) -> bool sync {
 	return match value {
@@ -1567,6 +1578,30 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& check_core_ops_text_base(other) {
 			state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
 		}
+	// **A place lent by hand beside a view** (ADR-279 D7, #3941): `?? ref name`
+	// is viewed where it stands, so the answer is a view, as `?? name` beside
+	// what a map holds is. Text is read as `str`, whatever the place is below,
+	// and never `(&name).into()`, which no `From` makes.
+	let read_in_place = from_a_map || state.flow.list_ends.contains(id_of(value) as i64)
+	if nullable && other.is_a_view() && check_core_ops_lent_by_hand(fallback) {
+		let of_a_list = !from_a_map && check_core_ops_index(value)
+		let text_in_place = inner == check_core_ops_named("String") && (read_in_place || of_a_list)
+		if check_core_ops_text_base(other) {
+			if inner == check_core_ops_view("str") || text_in_place {
+				if of_a_list {
+					state.facts.lent_list_reads.insert(id_of(expr) as i64)
+				}
+				state.facts.text_view_fallbacks.insert(id_of(expr) as i64)
+				return check_core_ops_view("str")
+			}
+		} else if (read_in_place || inner.is_a_view())
+			&& other == view_of_type(inner)
+			&& moves(unviewed_type(inner))
+			&& !a_word_held {
+			state.facts.view_coalesces.insert(id_of(expr) as i64)
+			return other
+		}
+	}
 	// **A name that is a view of text beside text** (#752): the left may be
 	// `Option<String>` or a list's `Option<&String>` below, and the fallback
 	// `&str` or `&String`; each is made the `String` the answer is. A name on
@@ -1584,7 +1619,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **And a name of the type the map holds** (ADR-279 D7), one that is not
 	// a word by its kind, which is copied (D8, #1842).
 	if nullable
-		&& from_a_map
+		&& read_in_place
 		&& check_core_ops_variable(fallback)
 		&& !other.is_a_view()
 		&& check_core_ops_held_matches(inner, other)
@@ -1600,7 +1635,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// Text both sides hold, or a view of text both sides are (a map and a
 	// name of text made from literals are views): `&k` is the left's type.
 	if nullable
-		&& from_a_map
+		&& read_in_place
 		&& check_core_ops_variable(fallback)
 		&& (check_core_ops_plain_text(inner) && check_core_ops_plain_text(other) || inner == check_core_ops_view("str") && other == check_core_ops_view("str")) {
 			state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)

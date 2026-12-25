@@ -87,6 +87,18 @@ pub(crate) fn check_core_ops_variable(value: &Expr) -> bool { matches!(value, Ex
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_lent_by_hand(value: &Expr) -> bool {
+    match value {
+        Expr::Unary { op, expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); match op {
+            UnaryOp::Ref => check_core_ops_place(inner) || check_core_ops_index(inner),
+            _ => false,
+        } },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_place(value: &Expr) -> bool { matches!(value, Expr::Variable(_, _) | Expr::Field { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -842,12 +854,27 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         return check_core_ops_view("str");
     }
     if nullable && inner == check_core_ops_view("str") && !from_a_map && !check_core_ops_index(value) && check_core_ops_variable(fallback) && other.is_a_view() && check_core_ops_text_base(&other) { state.facts.text_view_fallbacks.insert(id_of(expr) as i64); }
+    let read_in_place = from_a_map || state.flow.list_ends.contains(&(id_of(value) as i64));
+    if nullable && other.is_a_view() && check_core_ops_lent_by_hand(fallback) {
+        let of_a_list = !from_a_map && check_core_ops_index(value);
+        let text_in_place = inner == check_core_ops_named("String") && (read_in_place || of_a_list);
+        if check_core_ops_text_base(&other) {
+            if inner == check_core_ops_view("str") || text_in_place {
+                if of_a_list { state.facts.lent_list_reads.insert(id_of(expr) as i64); }
+                state.facts.text_view_fallbacks.insert(id_of(expr) as i64);
+                return check_core_ops_view("str");
+            }
+        } else if (read_in_place || inner.is_a_view()) && other == view_of_type(&inner) && moves(&unviewed_type(&inner)) && !a_word_held {
+            state.facts.view_coalesces.insert(id_of(expr) as i64);
+            return other;
+        }
+    }
     if nullable && !place && inner == check_core_ops_named("String") && !from_a_map && !check_core_ops_index(value) && check_core_ops_variable(fallback) && other.is_a_view() && check_core_ops_text_base(&other) { state.facts.text_owned_fallbacks.insert(id_of(expr) as i64); }
-    if nullable && from_a_map && check_core_ops_variable(fallback) && !other.is_a_view() && check_core_ops_held_matches(&inner, &other) && moves(&other) && !a_word_held {
+    if nullable && read_in_place && check_core_ops_variable(fallback) && !other.is_a_view() && check_core_ops_held_matches(&inner, &other) && moves(&other) && !a_word_held {
         state.facts.lent_map_fallbacks.insert(id_of(expr) as i64);
         return view_of_type(&other);
     }
-    if nullable && from_a_map && check_core_ops_variable(fallback) && (check_core_ops_plain_text(&inner) && check_core_ops_plain_text(&other) || inner == check_core_ops_view("str") && other == check_core_ops_view("str")) {
+    if nullable && read_in_place && check_core_ops_variable(fallback) && (check_core_ops_plain_text(&inner) && check_core_ops_plain_text(&other) || inner == check_core_ops_view("str") && other == check_core_ops_view("str")) {
         state.facts.lent_map_fallbacks.insert(id_of(expr) as i64);
         return check_core_ops_view("str");
     }
