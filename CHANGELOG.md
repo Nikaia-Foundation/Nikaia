@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1827] — 2026-12-25
+## [0.0.1825] — 2026-12-25
 
 **A function value may change what it is lent `mut`, and a change through one is watched by the views of it**
 - Changing a value through a function value, or as a `mut` argument of a method, while a view of it is still read is NK2305 and no longer an internal compiler error; `s.add(xs, xs.len())` through a function value builds. (#5153)
