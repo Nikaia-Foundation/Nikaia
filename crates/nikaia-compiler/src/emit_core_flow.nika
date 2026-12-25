@@ -1427,6 +1427,13 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 			out.push(opened)
 			out.push(", || ")
+			// **Code is shared, not lent** (#1117, #4910): the left side is a
+			// clone by a count, and the fallback a value of its own.
+			if opened == ".clone()" {
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(")")
+				return
+			}
 			let mut a_name = false
 			match fallback {
 				Expr::Variable(_, _) => {

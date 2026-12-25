@@ -726,6 +726,11 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
             out.push(&opened);
             out.push(", || ");
+            if opened == ".clone()" {
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(")");
+                return Ok(());
+            }
             let mut a_name = false;
             match fallback {
                 Expr::Variable(_, _) => { a_name = true; },

@@ -754,8 +754,10 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let from = state.taken_so_far();
     state.flow.lending_let = lending;
     state.flow.lambda_expected = check_simd_wanted(world, fallback, Some(&check_core_ops_inside(&left)));
-    let other = check_core_expr(state, world, host, fallback, span);
+    check_core_code_wanted(state, world, fallback, &check_core_ops_inside(&left));
+    let mut other = check_core_expr(state, world, host, fallback, span);
     state.flow.lambda_expected = None;
+    other = check_core_code_kept(state, world, host, fallback, &other, &check_core_ops_inside(&left), span);
     state.flow.lending_let = false;
     let leaves = state.leaves(world, fallback);
     state.a_branch_that_leaves(from, leaves, span);
@@ -792,7 +794,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);
         return check_core_ops_view("str");
     }
-    if place && nullable && state.jumps(world, fallback) {
+    if place && nullable && !check_core_ops_nullable(&other) {
         match inner {
             Ty::Fn { .. } => {
                 state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".clone()"));
@@ -1058,11 +1060,12 @@ pub(crate) fn check_core_ops_written_against(state: &mut CheckState, world: &Che
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], body: &Block, id: i64, span: &Span) -> Ty {
-    let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
+    let mut declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
     state.flow.lambda_expected = None;
+    if declared.is_none() { declared = state.flow.leaf_lambdas.remove(&id); }
     let given: Vec<Ty> = check_core_ops_given((declared).as_ref(), params.len() as i64);
     let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
     check_core_ops_a_pair_split(state, world, (declared).as_ref(), params, span);

@@ -110,6 +110,35 @@ impl EmitState {
 			walk.unbuilt = around
 			return
 		}
+		// **A choice of function values is written in the type it is kept as**
+		// (Part I 5.3, #4910): each arm is a closure of its own type, and the
+		// `let` is where they become the one shared value.
+		if walk.choosing != at && self.facts.code_choices.contains_key(at) {
+			let kept = match self.facts.code_choices.get(at) {
+				null => null,
+				code => type_of_ty(world.words, code),
+			}
+			let around = walk.choosing
+			walk.choosing = at
+			if kept == null {
+				self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			} else {
+				let into: Type = kept ?? return
+				let written = self.emit_core_ty(
+					world,
+					walk,
+					host.crossings_are_possible(),
+					host.overlaps_user_code(),
+					into,
+					EmitLifetimes::Elided,
+				)
+				out.push(f"{{ let __nikaia_code: {written} = ")
+				self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+				out.push("; __nikaia_code }")
+			}
+			walk.choosing = around
+			return
+		}
 		// **A chain over a plain sequence joined by an `if`, a `match` or a
 		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
 		let variant: String? = walk.plain_variants.remove(at)

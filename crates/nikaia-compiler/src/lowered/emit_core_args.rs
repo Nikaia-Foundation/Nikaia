@@ -890,21 +890,32 @@ impl EmitState {
             self.emit_held_value(world, walk, out, host, arg, &joined, &held_buffers, place, &scope.function, depth, inside, scope)?;
             return Ok(());
         }
-        let kept_arity = nikaia_std::index::or(self.facts.kept_args_run_async.get(&node), || -1);
-        if kept_arity >= 0 {
-            let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for n in 0..kept_arity { names.push_in(format!("__nikaia_a{}", n), nikaia_std::block::place::Block); }
+        if self.facts.kept_runs.contains_key(&node) {
+            let run: FactKeptRun = match self.facts.kept_runs.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }.clone();
+            #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+            for n in 0..run.arity {
+                names.push_in(format!("__nikaia_a{}", n), nikaia_std::block::place::Block);
+                let by_value = ((n) as usize) < run.copies.len() && *unsafe { nikaia_std::proven::read(&run.copies, (n) as usize) };
+                handed.push_in(if by_value { format!("*__nikaia_a{}", n) } else { format!("__nikaia_a{}", n) }, nikaia_std::block::place::Block);
+            }
             let joined = nikaia_std::block::Text::from(names.join(", "));
-            if !out.buf.ends_with('&') && !out.buf.ends_with("&mut ") { out.push("&"); }
-            if host.overlaps_user_code() {
+            let given = nikaia_std::block::Text::from(handed.join(", "));
+            let open = if run.wraps { format!("{}::Ok(", self.rust_result()) } else { String::from("") };
+            let awaited = if run.awaits { ".await" } else { "" };
+            let shut = if run.wraps { ")" } else { "" };
+            if run.pauses && !out.buf.ends_with('&') && !out.buf.ends_with("&mut ") { out.push("&"); }
+            let a_place = matches!(arg, Expr::Variable(_, _) | Expr::Field { .. });
+            if host.overlaps_user_code() || !run.pauses || !a_place {
+                let head = if run.pauses { "async move" } else { "move" };
                 out.push("{ let __nikaia_kept = (");
                 self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
-                out.push(&format!(").clone(); async move |{}| (*__nikaia_kept)({}).await }}", joined, joined));
+                out.push(&format!(").clone(); {} |{}| {}(*__nikaia_kept)({}){}{} }}", head, joined, open, given, awaited, shut));
                 return Ok(());
             }
-            out.push(&format!("async |{}| (*", joined));
+            out.push(&format!("async |{}| {}(*", joined, open));
             self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
-            out.push(&format!(")({}).await", joined));
+            out.push(&format!(")({}){}{}", given, awaited, shut));
             return Ok(());
         }
         if self.facts.kept_args.contains(&node) { out.push("&*"); }
@@ -1042,11 +1053,16 @@ impl EmitState {
                 typed.push_in(format!("{}: &&str", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }), nikaia_std::block::place::Block);
                 continue;
             }
+            let lends = ((at) as usize) < viewed.len() && *unsafe { nikaia_std::proven::read(&viewed, (at) as usize) };
+            let borrow = if lends { "&" } else { "" };
+            if world.words.resolve(unsafe { nikaia_std::proven::read(&types, (at) as usize) }.name) == ARRAY && unsafe { nikaia_std::proven::read(&types, (at) as usize) }.generics.len() == 1 {
+                typed.push_in(format!("{}: {}_", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }, borrow), nikaia_std::block::place::Block);
+                continue;
+            }
             let mut ty = (*unsafe { nikaia_std::proven::read(&types, (at) as usize) }).clone();
             ty.is_view = false;
             let written = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &ty, &EmitLifetimes::Elided);
-            let lends = ((at) as usize) < viewed.len() && *unsafe { nikaia_std::proven::read(&viewed, (at) as usize) };
-            typed.push_in(format!("{}: {}{}", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }, if lends { "&" } else { "" }, written), nikaia_std::block::place::Block);
+            typed.push_in(format!("{}: {}{}", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }, borrow, written), nikaia_std::block::place::Block);
         }
         Ok(nikaia_std::block::Text::from(typed.join(", ")))
     }

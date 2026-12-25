@@ -1326,6 +1326,7 @@ fn keeps_expression(
 	mut walk: KeepsWalk,
 ) {
 	classify(expr, interner, holes_of, context, own, library, walk)
+	keeps_chosen_code(expr, interner, context, walk)
 	// **A hole only reads its value** (#1523): `f"!<{tag ?? ""}>"` keeps
 	// nothing of `tag`.
 	for hole in holes_of(expr) {
@@ -1558,6 +1559,57 @@ fn keeps_expression(
 			}
 		}
 		else => {},
+	}
+}
+
+// **Code an arm of a choice names is kept** (Part I 5.3, #4910): the arms meet
+// in one kept value, whichever of them it is, so `apply(if b { f } else { g })`
+// keeps a parameter `f` of function type.
+fn keeps_chosen_code(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut walk: KeepsWalk,
+) {
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return
+			for block in [then_branch, otherwise] {
+				keeps_code_named(tail_value_of(block) ?? continue, interner, context, walk)
+			}
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let hidden = keeps_hidden_of(keeps_arm_binds(arm, interner), context)
+				if hidden.len() == 0 {
+					keeps_code_named(arm.body, interner, context, walk)
+				} else {
+					keeps_code_named(arm.body, interner, keeps_without(context, hidden), walk)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+// One arm of `keeps_chosen_code`: a name, or a choice or block that ends in one.
+fn keeps_code_named(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	mut walk: KeepsWalk,
+) {
+	match expr {
+		Expr::Variable(name, _) => {
+			let named = interner.resolve(name)
+			if context.code_lends.contains_key(named) && !context.lent.contains(named) {
+				walk.uses.kept.insert(named.clone())
+			}
+		},
+		Expr::Block(block, _) => {
+			keeps_code_named(tail_value_of(block) ?? return, interner, context, walk)
+		},
+		else => keeps_chosen_code(expr, interner, context, walk),
 	}
 }
 

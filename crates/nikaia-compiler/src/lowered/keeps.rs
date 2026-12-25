@@ -556,6 +556,7 @@ pub(crate) fn points_into(contract: &FnContract, parameter: &str) -> bool {
 
 pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     classify(expr, interner, &mut &mut *holes_of, context, own, library, walk);
+    keeps_chosen_code(expr, interner, context, walk);
     for hole in holes_of(expr) { if a_read_option(&hole, interner, context) { keeps_read_option(&hole, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(&hole, interner, &mut &mut *holes_of, context, own, library, walk); } }
     match expr {
         Expr::Call { func, args, config, .. } => {
@@ -661,6 +662,35 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
         },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { keeps_expression(&arm.value, interner, &mut &mut *holes_of, context, own, library, walk); } },
         _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn keeps_chosen_code(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, walk: &mut KeepsWalk) {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => {
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+            for block in [then_branch, otherwise] { keeps_code_named(match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => continue }, interner, context, walk); }
+        },
+        Expr::Match { arms, .. } => {
+            for arm in arms.iter() {
+                let hidden = keeps_hidden_of(&keeps_arm_binds(arm, interner), context);
+                if hidden.is_empty() { keeps_code_named(&arm.body, interner, context, walk); } else { keeps_code_named(&arm.body, interner, &keeps_without(context, &hidden), walk); }
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn keeps_code_named(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, walk: &mut KeepsWalk) {
+    match expr {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named = interner.resolve(name);
+            if context.code_lends.contains_key(nikaia_std::index::as_text(&named)) && !context.lent.contains(nikaia_std::index::as_text(&named)) { walk.uses.kept.insert(nikaia_std::block::Text::from(named.to_string())); }
+        },
+        Expr::Block(block, _) => { keeps_code_named(match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }, interner, context, walk); },
+        _ => { keeps_chosen_code(expr, interner, context, walk); },
     }
 }
 

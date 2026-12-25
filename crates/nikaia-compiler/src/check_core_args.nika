@@ -142,6 +142,66 @@ fn check_core_args_is_lambda(arg: ref Expr, expected: ref Vec[Ty], at: i64) -> b
 	}
 }
 
+/// **A choice of function values handed to a parameter of a function type** is
+/// of that type (#4910), with what the arguments before it bound: `on(s, if b
+/// { f } else { g })` over `f: fn(T) -> R` hands each arm the `T` of `s`, by
+/// value where it is a copy. A type not told yet is what the arms come to.
+fn check_core_args_code_wanted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	want: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+) sync {
+	let choice = match arg {
+		Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => true,
+		else => false,
+	}
+	if !choice {
+		return
+	}
+	match want {
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => {
+			let mut handed: Vec[Ty] = []
+			for p in params {
+				let told = substitute(p, bound)
+				let own = unviewed_type(told)
+				let copied = match p {
+					Ty::Var { .. } => check_core_code_told(told) && state.copied(world, own),
+					else => false,
+				}
+				handed.push(if copied { own } else { told })
+			}
+			let mut code = Ty::Fn {
+				params: handed,
+				result: null,
+				is_sync: is_sync,
+				can_throw: can_throw,
+				spelled: spelled.clone(),
+			}
+			if result != null {
+				let back = substitute(result ?? Ty::Unknown, bound)
+				code = match code {
+					Ty::Fn { params: own, .. } => Ty::Fn {
+						params: own,
+						result: back,
+						is_sync: is_sync,
+						can_throw: can_throw,
+						spelled: spelled.clone(),
+					},
+					else => code,
+				}
+			}
+			if check_core_code_told(code) {
+				check_core_code_wanted(state, world, arg, code)
+			} else {
+				check_core_code_wanted(state, world, arg, Ty::Unknown)
+			}
+		},
+		else => check_core_code_wanted(state, world, arg, want),
+	}
+}
+
 /// Whether `arg` names a declared function: a path, or a name nothing binds.
 fn check_core_args_named(state: ref CheckState, world: ref CheckWorld, arg: ref Expr) -> bool {
 	return match arg {
@@ -160,6 +220,25 @@ fn check_core_args_a_run_parameter(
 ) -> bool {
 	return match arg {
 		Expr::Variable(name, _) => state.run_code.contains(world.words.resolve(name)),
+		else => false,
+	}
+}
+
+/// Whether `arg` is a place that holds a kept function value: a field, or a
+/// name that is neither code its function only runs nor a lambda an untyped
+/// `let` bound, which is a closure below (#1043).
+fn check_core_args_a_kept_place(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+) -> bool {
+	return match arg {
+		Expr::Variable(name, _) => {
+			let named = world.words.resolve(name).clone()
+			let local = state.binding(named) ?? return false
+			!state.run_code.contains(named) && !state.facts.let_lambdas.contains_key(local.id)
+		},
+		Expr::Field { .. } => true,
 		else => false,
 	}
 }
@@ -461,6 +540,7 @@ fn check_core_args_other[H: CheckHost](
 	let mut wants_never = false
 	let mut viewed: Vec[bool] = []
 	let mut generic: Vec[bool] = []
+	let mut lent_variables: Vec[bool] = []
 	let mut any_generic = false
 	if at < expected.len() as i64 {
 		lends = expected[at].is_a_view()
@@ -474,6 +554,7 @@ fn check_core_args_other[H: CheckHost](
 						Ty::Var { .. } => true,
 						else => false,
 					}
+					lent_variables.push(variable && p.is_a_view())
 					any_generic = any_generic || variable
 					generic.push(variable)
 				}
@@ -556,7 +637,23 @@ fn check_core_args_other[H: CheckHost](
 			state.discarded.insert(id_of(arg) as i64)
 			state.discarded.insert(id_of(check_peeled(arg)) as i64)
 		}
-	let found = check_core_expr(state, world, host, arg, span)
+	let mut found = check_core_expr(state, world, host, arg, span)
+	// **A choice of function values is kept as one, and lent or kept by the
+	// call as a kept value is** (Part I 5.3, #4910).
+	if wants_fn {
+		let choice = state.flow.code_wanted.remove(id_of(arg) as i64)
+		if choice != null {
+			found = check_core_code_kept(
+				state,
+				world,
+				host,
+				arg,
+				found,
+				choice ?? Ty::Unknown,
+				span,
+			)
+		}
+	}
 	if a_child_handle(found) {
 		state.a_child_handle_leaving_its_group(
 			span,
@@ -570,8 +667,12 @@ fn check_core_args_other[H: CheckHost](
 	let mut found_sync = false
 	let mut found_never = false
 	let mut arity = 0
+	let mut taken_whole: Vec[bool] = []
 	match found {
 		Ty::Fn { params, result, can_throw, is_sync, .. } => {
+			for p in params {
+				taken_whole.push(!p.is_a_view())
+			}
 			found_never = result?.is_never() ?? false
 			found_fn = true
 			found_throws = can_throw
@@ -619,12 +720,49 @@ fn check_core_args_other[H: CheckHost](
 		&& !check_core_args_a_run_parameter(state, world, arg)
 		&& !named {
 			state.facts.kept_args.insert(id_of(arg) as i64)
-			// **One that pauses, run by a parameter that may pause** (#832): the
+			// **One run by a parameter that may pause** (#832): the
 			// value is a `dyn Fn` returning a boxed future and the parameter an
 			// `AsyncFn`, so an `async` closure awaits it.
-			if wants_pausing_fn && !found_sync {
-				state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity)
+			// So does one whose own call says less than the parameter's allows
+			// (ADR-277 D7, #4910): it never pauses, it cannot fail, or it
+			// takes by value what a type variable lends.
+			let mut copies: Vec[bool] = []
+			for i in 0..<arity {
+				copies.push(i < lent_variables.len()
+					&& lent_variables[i]
+					&& i < taken_whole.len()
+					&& taken_whole[i])
 			}
+			let wraps = wants_throwing_fn && !found_throws
+			if wants_pausing_fn || wraps || any_generic {
+				state.facts.kept_runs.insert(
+					id_of(arg) as i64,
+					FactKeptRun {
+						arity: arity,
+						pauses: wants_pausing_fn,
+						awaits: !found_sync,
+						wraps: wraps,
+						copies: copies,
+					},
+				)
+			}
+		}
+	// **A kept value a library function only runs** (`xs.iter().map(f)` over
+	// `let f = twice`, #4910) is handed over as a closure that owns a clone of
+	// it: a kept value is no closure below, and the walk may outlive the name.
+	if !declared_here
+		&& wants_fn
+		&& found_fn
+		&& found_sync
+		&& runs
+		&& !found_throws
+		&& !named
+		&& check_core_args_a_kept_place(state, world, arg) {
+			state.facts.kept_args.insert(id_of(arg) as i64)
+			state.facts.kept_runs.insert(
+				id_of(arg) as i64,
+				FactKeptRun { arity: arity, pauses: false, awaits: false, wraps: false, copies: [] },
+			)
 		}
 	// **A function of this program, named where the callee keeps the value**,
 	// is the closure that calls it, as a lambda handed there is (ADR-277 D11,
@@ -706,6 +844,9 @@ fn check_core_arguments_given[H: CheckHost](
 			if at < expected.len() {
 				state.flow.lambda_expected = check_simd_wanted(world, arg, expected[at])
 			}
+			if declared_here && at < expected.len() {
+				check_core_args_code_wanted(state, world, arg, expected[at], bound)
+			}
 			out.push(check_core_args_other(
 				state,
 				world,
@@ -760,6 +901,9 @@ fn check_core_arguments_to_code[H: CheckHost](
 				span,
 			))
 		} else {
+			if at < expected.len() {
+				check_core_args_code_wanted(state, world, arg, expected[at], collections::BTreeMap())
+			}
 			let found = check_core_args_other(
 				state,
 				world,
@@ -926,6 +1070,9 @@ fn check_core_arguments_bound[H: CheckHost](
 			// parameter's type** (ADR-377 D3): `vs.push(simd::splat(0.0))`.
 			if at < expected.len() {
 				state.flow.lambda_expected = check_simd_wanted(world, arg, expected[at])
+			}
+			if declared_here && at < expected.len() {
+				check_core_args_code_wanted(state, world, arg, expected[at], bound)
 			}
 			out.push(check_core_args_other(
 				state,

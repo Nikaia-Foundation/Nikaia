@@ -72,6 +72,22 @@ pub enum FactPausing {
 	Method(String),
 }
 
+/// **How a kept function value runs behind a parameter that only runs it**
+/// (ADR-277 D7, #832, #4910): the value is one `Kept<dyn Fn>`, whose call says
+/// what its own type promises, and the parameter may allow more.
+pub struct FactKeptRun {
+	/// How many parameters its type has.
+	pub arity: i64,
+	/// The parameter may pause: the closure is an `async` one.
+	pub pauses: bool,
+	/// The kept value may pause: its call is awaited.
+	pub awaits: bool,
+	/// The parameter's type may fail and the kept value cannot.
+	pub wraps: bool,
+	/// Which parameters a type variable lends and the value takes by value.
+	pub copies: Vec[bool],
+}
+
 /// **Which text a position belongs to** (ADR-text-positions-v3 D5): the text as
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
@@ -1031,9 +1047,16 @@ pub struct CheckFacts {
 	pub field_calls: collections::BTreeMap[i64, bool],
 	pub kept_calls: collections::BTreeMap[i64, (bool, bool)],
 	pub kept_args: collections::BTreeSet[i64],
-	/// A kept value that pauses, handed to a parameter that may pause (#832):
-	/// the argument and the arity of its type.
-	pub kept_args_run_async: collections::BTreeMap[i64, i64],
+	/// A kept value handed to a parameter that only runs it, whose own call is
+	/// not the parameter's (#832, #4910), by the argument: the closure between.
+	pub kept_runs: collections::BTreeMap[i64, FactKeptRun],
+	/// **What a call hands back whose future is boxed for a kept value it
+	/// runs** (#2017, #4910), by the callee's node, a method's by the call.
+	pub sent_results: collections::BTreeMap[i64, Ty],
+	/// **A choice of function values, and the function type it is kept as**
+	/// (Part I 5.3, #4910), where no annotation says it: an argument, a `let`
+	/// without a type, the fallback of a `??`.
+	pub code_choices: collections::BTreeMap[i64, Ty],
 	pub kept_functions: collections::BTreeMap[i64, (bool, bool, i64)],
 	pub fallible_methods: collections::BTreeSet[i64],
 	pub future_lambdas: collections::BTreeSet[i64],
@@ -1992,7 +2015,9 @@ impl CheckFacts {
 			field_calls: collections::BTreeMap(),
 			kept_calls: collections::BTreeMap(),
 			kept_args: collections::BTreeSet(),
-			kept_args_run_async: collections::BTreeMap(),
+			kept_runs: collections::BTreeMap(),
+			sent_results: collections::BTreeMap(),
+			code_choices: collections::BTreeMap(),
 			kept_functions: collections::BTreeMap(),
 			fallible_methods: collections::BTreeSet(),
 			future_lambdas: collections::BTreeSet(),

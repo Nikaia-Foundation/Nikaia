@@ -1964,6 +1964,9 @@ fn check_function_fn[H: CheckHost](
 	if expected == null {
 		check_core_stmt_tail_unused(state, body)
 	}
+	// **A choice of function values at the end is of the declared result**
+	// (#4910), as after a `return`.
+	check_core_code_wanted_last(state, world, body, expected)
 	let tail = check_core_block(state, world, host, body)
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only

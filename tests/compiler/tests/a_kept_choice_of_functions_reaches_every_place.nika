@@ -1,0 +1,116 @@
+//! A kept function value (Part I 5.3) reaches a parameter that promises more
+//! than it does, a choice is made once and may leave in an arm, and `??`, a
+//! function's last expression and a chain's step take a choice or a name.
+
+struct Negative { at: i64 }
+
+impl Error for Negative {
+	fn message(ref self) -> String { return "negative" }
+}
+
+struct Step { run: fn(i64) -> i64 }
+
+impl Step {
+	fn tried(ref self, f: fn(i64) -> i64 throws, n: i64) -> i64 throws { return f(n) }
+}
+
+fn plain(n: i64) -> i64 { return n }
+
+fn other(n: i64) -> i64 { return n + 1 }
+
+fn checked(n: i64) -> i64 throws {
+	if n < 0 {
+		throw Negative { at: n }
+	}
+	return n * 10
+}
+
+fn total(xs: Array[i64]) -> i64 { return xs.len() }
+
+fn size(t: String) -> i64 { return t.bytes.len() }
+
+fn apply(f: fn(i64) -> i64) -> i64 { return f(1) }
+
+fn on[T](x: T, f: fn(T) -> i64) -> i64 { return f(x) }
+
+fn attempt(f: fn(i64) -> i64 throws, n: i64) -> i64 throws {
+	let a = f(n)
+	let b = f(n - 1)
+	return a + b
+}
+
+fn asked() -> bool throws {
+	println("asked")
+	return true
+}
+
+/// An arm may leave, and a choice may hold another.
+fn leaving(k: i64) -> i64 {
+	return apply(if k == 0 {
+		return 90
+	} else if k == 1 {
+		plain
+	} else {
+		match k {
+			2 => other,
+			3 => fn(n) { n + k },
+			else => return 80,
+		}
+	})
+}
+
+/// A choice as the last expression, without `return`.
+fn last(b: bool, k: i64) -> fn(i64) -> i64 {
+	if b { fn(n) { n + k } } else { other }
+}
+
+/// A parameter of function type is an arm.
+fn either(b: bool, f: fn(i64) -> i64) -> i64 {
+	return apply(if b { f } else { plain })
+}
+
+fn main() throws {
+	// The parameter may fail or pause where the value does not.
+	let never_fails = plain
+	println(attempt(never_fails, 5))
+	let typed: fn(i64) -> i64 sync = plain
+	println(attempt(typed, 5))
+	println(apply(typed))
+	let mixed = if never_fails(1) == 1 { checked } else { plain }
+	println(attempt(mixed, 5))
+	println(attempt(mixed, 0) catch { -1 })
+
+	println(attempt(if asked() { plain } else { other }, 2))
+	for k in 0..<5 {
+		println(leaving(k))
+	}
+	let step = Step { run: fn(n) { n + 6 } }
+	for b in [true, false] {
+		println(apply(if b { step.run } else { plain }))
+		let chosen = last(b, 9)
+		println(chosen(4))
+		println(either(b, fn(n) { n + 30 }))
+	}
+
+	let none: (fn(i64) -> i64)? = null
+	let some: (fn(i64) -> i64)? = other
+	println(apply(none ?? plain))
+	println(apply(some ?? plain))
+	let filled = none ?? { fn(n) { n + 50 } }
+	println(filled(1))
+
+	// A type variable's slot lends what the function takes by value.
+	let number = plain
+	println(on(4, number))
+	println(on(4, if number(1) == 1 { other } else { plain }))
+	println(on("abc", if number(1) == 1 { size } else { fn(_t) { 0 } }))
+	println(on([1, 2], total))
+
+	let xs = [1, 2, 3]
+	println(xs.iter().map(number).sum())
+
+	// A method takes a throwing function a `let` holds.
+	let fails = checked
+	println(step.tried(fails, 3))
+	println(step.tried(fails, -3) catch { -2 })
+}

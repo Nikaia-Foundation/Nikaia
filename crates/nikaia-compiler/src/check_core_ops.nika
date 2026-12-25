@@ -1299,8 +1299,19 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **A vector made for the fallback is of the type the left side holds**
 	// (ADR-377 D3): `m[k] ?? simd::splat(0.0)`.
 	state.flow.lambda_expected = check_simd_wanted(world, fallback, check_core_ops_inside(left))
-	let other = check_core_expr(state, world, host, fallback, span)
+	// **What stands in for a function value is of its type** (#4910).
+	check_core_code_wanted(state, world, fallback, check_core_ops_inside(left))
+	let mut other = check_core_expr(state, world, host, fallback, span)
 	state.flow.lambda_expected = null
+	other = check_core_code_kept(
+		state,
+		world,
+		host,
+		fallback,
+		other,
+		check_core_ops_inside(left),
+		span,
+	)
 	state.flow.lending_let = false
 	let leaves = state.leaves(world, fallback)
 	state.a_branch_that_leaves(from, leaves, span)
@@ -1447,8 +1458,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 		}
 	// **Code on the left of `??` is shared, never taken** (#1117): a kept
 	// function is cloned by a count, so `let run = run ?? return` reads the
-	// option as often as a loop comes by.
-	if place && nullable && state.jumps(world, fallback) {
+	// option as often as a loop comes by. So is one before a fallback that
+	// comes to a function value (#4910).
+	if place && nullable && !check_core_ops_nullable(other) {
 		match inner {
 			Ty::Fn { .. } => {
 				state.facts.lent_coalesces.insert(id_of(expr) as i64, ".clone()")
@@ -2074,8 +2086,12 @@ fn check_core_ops_closure[H: CheckHost](
 	id: i64,
 	span: ref Span,
 ) -> Ty sync {
-	let declared: Ty? = state.flow.lambda_expected?.clone()
+	let mut declared: Ty? = state.flow.lambda_expected?.clone()
 	state.flow.lambda_expected = null
+	// **One in an arm of a choice is of the type the choice goes to** (#4910).
+	if declared == null {
+		declared = state.flow.leaf_lambdas.remove(id)
+	}
 	let given: Vec[Ty] = check_core_ops_given(declared, params.len() as i64)
 	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
 	check_core_ops_a_pair_split(state, world, declared, params, span)

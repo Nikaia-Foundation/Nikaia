@@ -265,6 +265,12 @@ impl CheckState {
 				return false
 			}
 			let ty = self.arm_type_of(leaf) ?? return false
+			// **A function value's arm is kept, not lent as a value of its
+			// own** (#4910).
+			match ty {
+				Ty::Fn { .. } => return false,
+				else => {},
+			}
 			if is_text_type(ty) {
 				text = true
 			}

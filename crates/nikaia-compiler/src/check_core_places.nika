@@ -1014,6 +1014,9 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	}
 	if check_core_places_a_closure(init.value) || made_here {
 		state.flow.lambda_expected = expected
+	} else if init.value != null {
+		let made: ref Expr = init.value ?? return true
+		check_core_code_wanted(state, world, made, field_ty)
 	}
 	let given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null

@@ -1755,6 +1755,16 @@ fn check_core_stmt_let[H: CheckHost](
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		state.flow.lambda_expected = written_ty(world.words, world.here.aliases, t)
 	}
+	// **A choice of function values is of the type written, or of the one its
+	// arms come to** (#4910).
+	if ty == null {
+		if names.len() == 1 {
+			check_core_code_wanted(state, world, value, Ty::Unknown)
+		}
+	} else {
+		let t: ref Type = ty ?? return check_core_stmt_unit()
+		check_core_code_wanted(state, world, value, written_ty(world.words, world.here.aliases, t))
+	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
 	if typed_by_use {
 		let want: Ty = by_use ?? Ty::Unknown
@@ -1803,14 +1813,27 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 	}
 	state.flow.lending_let = !mutable
-	let found = check_core_expr(state, world, host, value, span)
+	let mut found = check_core_expr(state, world, host, value, span)
 	state.flow.lending_let = false
 	state.flow.lambda_expected = null
 	state.flow.views_wanted = outer_views
+	// **A choice of function values and a declared function are kept by the
+	// name** (Part I 5.3, #4910, #4912), as a `let` that writes the type
+	// keeps them; a lambda's first use says what it is (#997).
+	let a_lambda = match value {
+		Expr::Closure { .. } => true,
+		else => false,
+	}
+	if ty == null && names.len() == 1 && !a_lambda {
+		found = check_core_code_kept(state, world, host, value, found, Ty::Unknown, span)
+	}
 	// **A declared function bound without a type** (#582): called through
 	// the name with its parameters by value, as a parameter of function type
 	// is (#757).
-	if ty == null && names.len() == 1 && check_core_args_named(state, world, value) {
+	if ty == null
+		&& names.len() == 1
+		&& check_core_args_named(state, world, value)
+		&& !state.facts.code_choices.contains_key(id_of(value) as i64) {
 		match found {
 			Ty::Fn { .. } => state.facts.named_fn_values.insert(id_of(value) as i64, []),
 			else => {},
@@ -3722,6 +3745,9 @@ fn check_core_stmt_assign[H: CheckHost](
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
 	if op == null && check_simd_wanted(world, value, into) != null {
 		state.flow.lambda_expected = into.clone()
+	}
+	if op == null {
+		check_core_code_wanted(state, world, value, into)
 	}
 	let mut found = check_core_expr(state, world, host, value, span)
 	state.flow.lambda_expected = null
@@ -5787,7 +5813,14 @@ fn check_core_stmt[H: CheckHost](
 		Stmt::Break => check_core_stmt_jump(state, "break", span),
 		Stmt::Continue => check_core_stmt_jump(state, "continue", span),
 		// **One site, not two.**
-		Stmt::Expr(expr) => check_core_expr(state, world, host, expr, span),
+		Stmt::Expr(expr) => {
+			let found = check_core_expr(state, world, host, expr, span)
+			if state.flow.code_tails.remove(id_of(expr) as i64) {
+				let want = state.expected?.clone() ?? Ty::Unknown
+				check_core_a_kept_lambda(state, world, host, want, expr, span)
+			}
+			found
+		},
 		Stmt::Emit(value) => check_core_stmt_emit(state, world, host, value, span),
 	}
 }

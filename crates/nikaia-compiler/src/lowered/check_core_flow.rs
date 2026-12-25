@@ -369,6 +369,13 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
     if !then_leaves { check_core_flow_arm_type(state, then_branch, then); }
     if !other_leaves { check_core_flow_arm_type(state, otherwise, &other); }
+    if !then_leaves || !other_leaves {
+        let mut given: Vec<CheckArm<'_>> = vec![];
+        if !then_leaves { given.push(CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }); }
+        if !other_leaves { given.push(CheckArm { tail: tail_value_of(otherwise), ty: other.clone() }); }
+        let met = check_core_code_met(state, world, expr, &given);
+        if met.is_some() { return nikaia_std::index::or(met, || Ty::Unknown); }
+    }
     if *then == other || other_leaves && !then_leaves { return then.clone(); }
     if then_leaves && !other_leaves { return other; }
     let nothing = Ty::Tuple(vec![]);
@@ -1513,6 +1520,10 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     if copied { state.facts.copied_walks.insert(id_of(value) as i64); }
     state.a_pattern_of_another_type(world, &over, value, arms, span);
     if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
+    if any {
+        let met = check_core_code_met(state, world, expr, &answered);
+        if met.is_some() { return nikaia_std::index::or(met, || Ty::Unknown); }
+    }
     if any && agree { return seen; }
     if !any && !arms.is_empty() { return Ty::Never; }
     check_core_flow_meet(state, world, expr, &answered, span)

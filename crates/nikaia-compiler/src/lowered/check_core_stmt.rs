@@ -1144,6 +1144,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         state.flow.lambda_expected = Some(written_ty(world.words, world.here.aliases, t));
     }
+    if ty.is_none() { if names.len() == 1 { check_core_code_wanted(state, world, value, &Ty::Unknown); } } else {
+        let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+        check_core_code_wanted(state, world, value, &written_ty(world.words, world.here.aliases, t));
+    }
     if typed_by_use {
         let want: Ty = nikaia_std::index::or(by_use, || Ty::Unknown);
         match want {
@@ -1172,11 +1176,13 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         state.flow.views_wanted = check_core_stmt_items_viewed(&written_ty(world.words, world.here.aliases, t), value);
     }
     state.flow.lending_let = !mutable;
-    let found = check_core_expr(state, world, host, value, span);
+    let mut found = check_core_expr(state, world, host, value, span);
     state.flow.lending_let = false;
     state.flow.lambda_expected = None;
     state.flow.views_wanted = outer_views;
-    if ty.is_none() && names.len() == 1 && check_core_args_named(&state, world, value) {
+    let a_lambda = matches!(value, Expr::Closure { .. });
+    if ty.is_none() && names.len() == 1 && !a_lambda { found = check_core_code_kept(state, world, host, value, &found, &Ty::Unknown, span); }
+    if ty.is_none() && names.len() == 1 && check_core_args_named(&state, world, value) && !state.facts.code_choices.contains_key(&(id_of(value) as i64)) {
         match found {
             Ty::Fn { .. } => { state.facts.named_fn_values.insert(id_of(value) as i64, vec![]); },
             _ => { },
@@ -2103,6 +2109,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if !code_keys.is_empty() { state.stored_frames.push(CheckStoredCode::empty()); }
     if op.is_none() && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(&into) { state.flow.lambda_expected = Some(into.clone()); }
     if op.is_none() && check_simd_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
+    if op.is_none() { check_core_code_wanted(state, world, value, &into); }
     let mut found = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
     if op.is_none() && state.flow.map_read_sites.contains(&(id_of(value) as i64)) && check_core_stmt_a_map_view_name(&state, world, target) {
@@ -3182,7 +3189,17 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Return(value) => check_core_stmt_return(state, world, host, (value).as_ref(), span),
         Stmt::Break => check_core_stmt_jump(state, "break", span),
         Stmt::Continue => check_core_stmt_jump(state, "continue", span),
-        Stmt::Expr(expr) => check_core_expr(state, world, host, expr, span),
+        Stmt::Expr(expr) => {
+            let found = check_core_expr(state, world, host, expr, span);
+            if state.flow.code_tails.remove(&(id_of(expr) as i64)) {
+                let want = nikaia_std::index::or(match state.expected.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || Ty::Unknown);
+                check_core_a_kept_lambda(state, world, host, &want, expr, span);
+            }
+            found
+        },
         Stmt::Emit(value) => check_core_stmt_emit(state, world, host, value, span),
     }
 }

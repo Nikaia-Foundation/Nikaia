@@ -160,6 +160,10 @@ impl CheckState {
         for leaf in self.value_leaves(world, given) {
             if ends_in_null(check_peeled(leaf)) { return false; }
             let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            match ty {
+                Ty::Fn { .. } => { return false; },
+                _ => { },
+            }
             if is_text_type(&ty) { text = true; }
             let (named, literal) = match leaf {
                 Expr::Variable(_, _) => (true, false),

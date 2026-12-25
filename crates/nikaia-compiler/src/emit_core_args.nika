@@ -1842,36 +1842,51 @@ impl EmitState {
 		}
 		// A kept value handed to a parameter that only runs it: the closure it
 		// holds.
-		// One that pauses, run by a parameter that may pause (#832): an
-		// `async` closure that awaits the future the value returns.
-		let kept_arity = self.facts.kept_args_run_async.get(node) ?? -1
-		if kept_arity >= 0 {
+		// **Where its own call is not the parameter's** (#832, #4910), the
+		// closure between: an `async` one for a parameter that may pause, which
+		// awaits what the value returns, and `Ok(…)` around what cannot fail.
+		if self.facts.kept_runs.contains_key(node) {
+			let run: FactKeptRun = (self.facts.kept_runs.get(node) ?? return).clone()
 			let mut names: Vec[String] = []
-			for n in 0..<kept_arity {
+			let mut handed: Vec[String] = []
+			for n in 0..<run.arity {
 				names.push(f"__nikaia_a{n}")
+				let by_value = n < run.copies.len() && run.copies[n]
+				handed.push(if by_value { f"*__nikaia_a{n}" } else { f"__nikaia_a{n}" })
 			}
 			let joined = names.join(", ")
+			let given = handed.join(", ")
+			let open = if run.wraps { f"{self.rust_result()}::Ok(" } else { "" }
+			let awaited = if run.awaits { ".await" } else { "" }
+			let shut = if run.wraps { ")" } else { "" }
 			// **One `&` only** (ADR-views-v5 D2, #1254): behind two, Rust no
 			// longer reads the closure's signature off the `AsyncFn` bound,
 			// and a lent parameter's lifetime is then not general enough. The
 			// `&mut ` of code that changes what it captures is that one.
-			if !out.buf.ends_with("&") && !out.buf.ends_with("&mut ") {
+			if run.pauses && !out.buf.ends_with("&") && !out.buf.ends_with("&mut ") {
 				out.push("&")
 			}
 			// **Where tasks run on threads, the closure owns a clone of the
 			// value** (#2017): one that borrows it, or holds a `dyn` of its
 			// own, makes rustc's `Send` of the future around the call "not
 			// general enough", and the call's future is boxed for the same
-			// reason (`emit_call_sends_a_kept_value`).
-			if host.overlaps_user_code() {
+			// reason (`emit_call_sends_a_kept_value`). So does one that does
+			// not pause, and one around a value the argument makes, which is
+			// made once, before the call, and not at each run (#4910).
+			let a_place = match arg {
+				Expr::Variable(_, _) | Expr::Field { .. } => true,
+				else => false,
+			}
+			if host.overlaps_user_code() || !run.pauses || !a_place {
+				let head = if run.pauses { "async move" } else { "move" }
 				out.push("{ let __nikaia_kept = (")
 				self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-				out.push(f").clone(); async move |{joined}| (*__nikaia_kept)({joined}).await }}")
+				out.push(f").clone(); {head} |{joined}| {open}(*__nikaia_kept)({given}){awaited}{shut} }}")
 				return
 			}
-			out.push(f"async |{joined}| (*")
+			out.push(f"async |{joined}| {open}(*")
 			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-			out.push(f")({joined}).await")
+			out.push(f")({given}){awaited}{shut}")
 			return
 		}
 		if self.facts.kept_args.contains(node) {
@@ -2171,6 +2186,15 @@ impl EmitState {
 				typed.push(f"{names[at]}: &&str")
 				continue
 			}
+			let lends = at < viewed.len() && viewed[at]
+			let borrow = if lends { "&" } else { "" }
+			// **An `Array[T]` parameter takes whatever holds the run**
+			// (ADR-184 D3, #4910): what the variable is bound to, a `Vec` or a
+			// view, which the slot says and the function's own type does not.
+			if world.words.resolve(types[at].name) == ARRAY && types[at].generics.len() == 1 {
+				typed.push(f"{names[at]}: {borrow}_")
+				continue
+			}
 			let mut ty = types[at].clone()
 			ty.is_view = false
 			let written = self.emit_core_ty(
@@ -2181,8 +2205,7 @@ impl EmitState {
 				ty,
 				EmitLifetimes::Elided,
 			)
-			let lends = at < viewed.len() && viewed[at]
-			typed.push(f"{names[at]}: {if lends { "&" } else { "" }}{written}")
+			typed.push(f"{names[at]}: {borrow}{written}")
 		}
 		return typed.join(", ")
 	}

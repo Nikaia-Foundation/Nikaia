@@ -2197,7 +2197,15 @@ impl EmitState {
 			out.push(")")
 		}
 		if sends {
-			out.push(f") as {emit_boxed_future_in(true)}<'_, _>)")
+			let sent = self.emit_call_sent_result(world, walk, host, node_key(func), call_can_fail(
+				world.words,
+				world.aliases,
+				self.own_contracts,
+				world.library,
+				self.described,
+				func,
+			))
+			out.push(f") as {emit_boxed_future_in(true)}<'_, {sent}>)")
 		}
 		// **ADR-055 D2: the `.await` goes before the `?`**, and the order is not a
 		// choice: the future is what can fail, so it has to be driven before
@@ -2289,11 +2297,39 @@ impl EmitState {
 			return false
 		}
 		for arg in args {
-			if self.facts.kept_args_run_async.contains_key(node_key(arg)) {
+			let pauses = self.facts.kept_runs[node_key(arg)]?.pauses ?? false
+			if pauses {
 				return true
 			}
 		}
 		return false
+	}
+
+	/// What such a call's future comes to, as its box writes it: a `Result`
+	/// whose value the `?` after the box could not tell rustc (#4910), and `_`
+	/// where nothing fails.
+	fn emit_call_sent_result[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		callee: i64,
+		fails: bool,
+	) -> String {
+		if !fails {
+			return "_"
+		}
+		let sent = self.facts.sent_results.get(callee) ?? return "_"
+		let into = type_of_ty(world.words, sent) ?? return "_"
+		let written = self.emit_core_ty(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			into,
+			EmitLifetimes::Elided,
+		)
+		return f"{self.rust_result()}<{written}, _>"
 	}
 
 	fn emit_call_awaits_a_parameter(ref self, func: ref Expr, scope: ref EmitScope) -> bool {
@@ -4785,7 +4821,14 @@ impl EmitState {
 			out.push(")")
 		}
 		if sends {
-			out.push(f") as {emit_boxed_future_in(true)}<'_, _>)")
+			let sent = self.emit_call_sent_result(
+				world,
+				walk,
+				host,
+				on_node,
+				self.facts.fallible_methods.contains(on_node),
+			)
+			out.push(f") as {emit_boxed_future_in(true)}<'_, {sent}>)")
 		}
 		// **A walk of a pausing sequence that has no pausing form** (ADR-172 D5,
 		// ADR-234). Every walk `Seq` has today has one; an entry added without one

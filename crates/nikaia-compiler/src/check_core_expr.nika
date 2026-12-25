@@ -608,6 +608,7 @@ fn check_core_value_of[H: CheckHost](
 			if never && !check_core_call_the_prelude_claim(state, world, func, "panic") {
 				state.facts.never_values.insert(id_of(expr) as i64)
 			}
+			check_core_expr_sent(state, args, id_of(func) as i64, called)
 			if never { Ty::Never } else { called }
 		},
 		Expr::MethodCall { receiver, method, args, config, .. } => {
@@ -624,6 +625,7 @@ fn check_core_value_of[H: CheckHost](
 				span,
 			)
 			check_core_expr_declared_method(state, expr, receiver)
+			check_core_expr_sent(state, args, id_of(receiver) as i64, read)
 			if args.len() == 0 && world.words.resolve(method) == "clone" {
 				state.a_clone_seen(world, expr, receiver, read, span)
 			}
@@ -659,6 +661,7 @@ fn check_core_value_of[H: CheckHost](
 				span,
 			)
 			check_core_expr_declared_method(state, expr, receiver)
+			check_core_expr_sent(state, args, id_of(receiver) as i64, read)
 			read
 		},
 		Expr::Field { base, name, .. } => {
@@ -1174,6 +1177,23 @@ fn check_core_expr_a_never_method(
 	let signature = contract.signature ?? return false
 	let result = signature.result ?? return false
 	return result.is_never()
+}
+
+/// **What a call that runs a kept value comes to** (#2017, #4910): its future
+/// is boxed where tasks run on threads, and the box writes the type. Kept by
+/// the callee's node, a method's by its receiver's.
+fn check_core_expr_sent(
+	mut state: CheckState,
+	args: ref Vec[Expr],
+	callee: i64,
+	came_to: ref Ty,
+) sync {
+	for arg in args {
+		let pauses = state.facts.kept_runs[id_of(arg) as i64]?.pauses ?? false
+		if pauses {
+			state.facts.sent_results.insert(callee, came_to.clone())
+		}
+	}
 }
 
 fn check_core_expr_declared_method(mut state: CheckState, expr: ref Expr, receiver: ref Expr) sync {

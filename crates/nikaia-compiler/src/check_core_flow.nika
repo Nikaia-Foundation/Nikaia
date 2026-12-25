@@ -574,6 +574,21 @@ fn check_core_flow_else[H: CheckHost](
 	if !other_leaves {
 		check_core_flow_arm_type(state, otherwise, other)
 	}
+	// **A choice of function values comes to the type its place asks for**
+	// (#4910).
+	if !then_leaves || !other_leaves {
+		let mut given: Vec[CheckArm] = []
+		if !then_leaves {
+			given.push(CheckArm { tail: tail_value_of(then_branch), ty: then.clone() })
+		}
+		if !other_leaves {
+			given.push(CheckArm { tail: tail_value_of(otherwise), ty: other.clone() })
+		}
+		let met = check_core_code_met(state, world, expr, given)
+		if met != null {
+			return met ?? Ty::Unknown
+		}
+	}
 	if then == other || (other_leaves && !then_leaves) {
 		return then.clone()
 	}
@@ -2604,6 +2619,12 @@ fn check_core_flow_match[H: CheckHost](
 	state.a_pattern_of_another_type(world, over, value, arms, span)
 	if over_error {
 		state.a_type_that_cannot_arrive(world, over, value, arms, span)
+	}
+	if any {
+		let met = check_core_code_met(state, world, expr, answered)
+		if met != null {
+			return met ?? Ty::Unknown
+		}
 	}
 	if any && agree {
 		return seen

@@ -496,6 +496,9 @@ pub struct EmitWalk {
 	/// **The chain over a named list that is not built, being written**
 	/// (#4770): `-1` where none is.
 	pub unbuilt: i64,
+	/// **The choice of function values being written** in its type (#4910):
+	/// `-1` where none is.
+	pub choosing: i64,
 	/// **The names the function being written hands back** (#3750), where
 	/// its positions are parameters.
 	pub returned_names: collections::BTreeSet[String],
@@ -798,6 +801,7 @@ impl EmitWalk {
 			unpinned: false,
 			weighing: -1,
 			unbuilt: -1,
+			choosing: -1,
 			returned_names: collections::BTreeSet(),
 			open_fills: collections::BTreeSet(),
 			pinned_values: collections::BTreeSet(),

@@ -72,6 +72,23 @@ impl EmitState {
             walk.unbuilt = around;
             return Ok(());
         }
+        if walk.choosing != at && self.facts.code_choices.contains_key(&at) {
+            let kept = match self.facts.code_choices.get(&at) {
+                None => None,
+                Some(code) => type_of_ty(world.words, code),
+            };
+            let around = walk.choosing;
+            walk.choosing = at;
+            if kept.is_none() { self.emit_expr(world, walk, out, host, node, depth, flow, scope)?; } else {
+                let into: Type = match kept { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                let written = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &into, &EmitLifetimes::Elided);
+                out.push(&format!("{{ let __nikaia_code: {} = ", written));
+                self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+                out.push("; __nikaia_code }");
+            }
+            walk.choosing = around;
+            return Ok(());
+        }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
             out.push(nikaia_std::index::or(variant.as_deref(), || ""));

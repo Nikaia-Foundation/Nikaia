@@ -590,11 +590,333 @@ fn check_core_a_kept_lambda[H: CheckHost](
 						)
 					}
 				}
+				// **Each arm of a choice is kept as the choice is** (#4910).
+				Expr::If { then_branch, else_branch, .. } => {
+					let otherwise = else_branch ?? return
+					for block in [then_branch, otherwise] {
+						let tail = tail_value_of(block) ?? continue
+						check_core_a_kept_lambda(state, world, host, want, tail, span)
+					}
+				}
+				Expr::Match { arms, .. } => {
+					for arm in arms {
+						check_core_a_kept_lambda(state, world, host, want, arm.body, span)
+					}
+				}
+				Expr::Block(block, _) => {
+					let tail = tail_value_of(block) ?? return
+					check_core_a_kept_lambda(state, world, host, want, tail, span)
+				}
 				else => {}
 			}
 		}
 		else => {}
 	}
+}
+
+/// **A choice of function values goes to a place of `want`** (Part I 5.3,
+/// #4910): each lambda in its arms is typed by it, and the arms meet in it.
+/// `?` where only the arms say the type. Anything but a choice is left alone.
+fn check_core_code_wanted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	want: ref Ty,
+) sync {
+	let code: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	match code {
+		Ty::Fn { .. } | Ty::Unknown => {},
+		else => return,
+	}
+	match value {
+		Expr::Closure { .. } => {
+			if !code.is_unknown() {
+				state.flow.leaf_lambdas.insert(id_of(value) as i64, code)
+			}
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return
+			state.flow.code_wanted.insert(id_of(value) as i64, code.clone())
+			for block in [then_branch, otherwise] {
+				let tail = tail_value_of(block) ?? continue
+				check_core_code_wanted(state, world, tail, code)
+			}
+		},
+		Expr::Match { arms, .. } => {
+			state.flow.code_wanted.insert(id_of(value) as i64, code.clone())
+			for arm in arms {
+				check_core_code_wanted(state, world, arm.body, code)
+			}
+		},
+		Expr::Block(block, _) => {
+			let tail = tail_value_of(block) ?? return
+			state.flow.code_wanted.insert(id_of(value) as i64, code.clone())
+			check_core_code_wanted(state, world, tail, code)
+		},
+		else => {},
+	}
+}
+
+/// The same for the choice a function's body ends in, whose place is the
+/// declared result.
+fn check_core_code_wanted_last(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	want: ref Ty?,
+) sync {
+	let last = tail_value_of(body) ?? return
+	if is_a_choice(last) {
+		check_core_code_wanted(state, world, last, want ?? return)
+		state.flow.code_tails.insert(id_of(last) as i64)
+	}
+}
+
+/// **The function type the arms of a choice meet in** (#4910): the one its
+/// place asks for, where every arm fits it; where the place asks for none, the
+/// arms' own, which may pause or fail where one of them may (ADR-277 D7).
+/// `null` where they are no such choice, and the arms are met as any others.
+fn check_core_code_met(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	arms: ref Vec[CheckArm],
+) -> Ty? sync {
+	let want = state.flow.code_wanted.get(id_of(expr) as i64)?.clone() ?? return null
+	let mut met: Ty? = null
+	for arm in arms {
+		let mut own = arm.ty.clone()
+		if arm.tail != null {
+			let tail = arm.tail ?? continue
+			own = check_core_code_as_kept(state, world, tail, own)
+		}
+		match own {
+			Ty::Fn { .. } => {},
+			else => return null,
+		}
+		if !want.is_unknown() {
+			if !own.fits(want) {
+				return null
+			}
+			met = want.clone()
+			continue
+		}
+		met = match met {
+			null => own,
+			before => check_core_code_either(before, own) ?? return null,
+		}
+	}
+	return met
+}
+
+/// Two function types of the same parameters and result as one that allows
+/// what either does (ADR-277 D7); `null` where they differ in more.
+fn check_core_code_either(a: ref Ty, b: ref Ty) -> Ty? sync {
+	return match a {
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => match b {
+			Ty::Fn {
+				params: others,
+				result: other,
+				is_sync: other_sync,
+				can_throw: other_throws,
+				..
+			} => if params == others && result == other {
+				Ty::Fn {
+					params: params.clone(),
+					result: result?.clone(),
+					is_sync: is_sync && other_sync,
+					can_throw: can_throw || other_throws,
+					spelled: spelled.clone(),
+				}
+			} else { null },
+			else => null,
+		},
+		else => null,
+	}
+}
+
+/// **A declared function's type as a function value's** (ADR-views-v5 D2,
+/// #4910): a parameter the function only lends is a view of the value's, as
+/// `fn(s: String)` lends its text; a number, a `bool` and a `char` are copied.
+/// Any other value's type is its own.
+fn check_core_code_as_kept(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	ty: Ty,
+) -> Ty sync {
+	let key = match value {
+		Expr::Block(block, _) => {
+			let tail = tail_value_of(block) ?? return ty
+			return check_core_code_as_kept(state, world, tail, ty)
+		},
+		else => check_core_code_named(state, world, value) ?? return ty,
+	}
+	let contract = ledger_function(world, key) ?? return ty
+	return match ty {
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => {
+			let mut lent: Vec[Ty] = []
+			for at in 0..<params.len() {
+				let part = params[at]
+				if a_copy_by_value(part) || !lends_in(contract, at, [world.library]) {
+					lent.push(part.clone())
+				} else {
+					lent.push(a_view_of_type(part) ?? part.clone())
+				}
+			}
+			Ty::Fn {
+				params: lent,
+				result: result?.clone(),
+				is_sync: is_sync,
+				can_throw: can_throw,
+				spelled: spelled.clone(),
+			}
+		},
+		else => ty.clone(),
+	}
+}
+
+/// The key of the function of this program `value` names, by its name or by
+/// its path; `null` where it names none.
+fn check_core_code_named(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> String? sync {
+	let key: String = match value {
+		Expr::Variable(name, _) => {
+			let named = world.words.resolve(name).clone()
+			if state.lookup(named) != null {
+				return null
+			}
+			named
+		},
+		Expr::Path(segments, _) => {
+			let mut names: Vec[String] = []
+			for segment in segments {
+				names.push(world.words.resolve(segment).clone())
+			}
+			names.join("::")
+		},
+		else => return null,
+	}
+	return if world.own.functions.contains_key(key) { key } else { null }
+}
+
+/// **Whether every value of a choice can be kept as `want`** (#4910): a
+/// lambda, a function of this program, or a value kept already whose own type
+/// says the same. A parameter the function only runs is none, and neither is
+/// a function of a library.
+fn check_core_code_keepable(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	want: ref Ty,
+) -> bool sync {
+	return match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return false
+			for block in [then_branch, otherwise] {
+				let tail = tail_value_of(block) ?? continue
+				if !check_core_code_keepable(state, world, tail, want) {
+					return false
+				}
+			}
+			true
+		},
+		Expr::Match { arms, .. } => arms.iter().all fn(arm) {
+			check_core_code_keepable(state, world, arm.body, want)
+		},
+		Expr::Block(block, _) => {
+			let tail = tail_value_of(block) ?? return true
+			check_core_code_keepable(state, world, tail, want)
+		},
+		Expr::Path(_, _) => check_core_code_named(state, world, value) != null,
+		Expr::Variable(name, _) => {
+			let named = world.words.resolve(name).clone()
+			let local = state.binding(named)
+				?? return check_core_code_named(state, world, value) != null
+			if state.facts.let_lambdas.contains_key(local.id) {
+				return true
+			}
+			!state.run_code.contains(named) && check_core_code_same_promises(local.ty, want)
+		},
+		Expr::Field { .. } | Expr::Index { .. } => {
+			let ty = state.arm_type_of(value) ?? return true
+			check_core_code_same_promises(ty, want)
+		},
+		else => true,
+	}
+}
+
+/// Whether two function types say the same of pausing and of failing.
+fn check_core_code_same_promises(a: ref Ty, b: ref Ty) -> bool sync {
+	return match a {
+		Ty::Fn { is_sync, can_throw, .. } => match b {
+			Ty::Fn { is_sync: other_sync, can_throw: other_throws, .. } => is_sync == other_sync
+				&& can_throw == other_throws,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// Whether a type is wholly known, with no variable left in it: one the
+/// lowering can write.
+fn check_core_code_told(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } | Ty::Seq { .. } => false,
+		Ty::Nullable(inner) => check_core_code_told(inner),
+		Ty::Tuple(parts) => parts.iter().all fn(part) { check_core_code_told(part) },
+		Ty::Named { args, .. } => args.iter().all fn(arg) { check_core_code_told(arg) },
+		Ty::Pointed { item, .. } => check_core_code_told(item),
+		Ty::Fn { params, result, .. } => params.iter().all(fn(part) { check_core_code_told(part) })
+			&& check_core_code_told(result?.clone() ?? Ty::Tuple([])),
+		else => true,
+	}
+}
+
+/// **A choice of function values is kept, in the type its place says or its
+/// arms come to** (Part I 5.3, #4910): each arm is the shared closure of that
+/// type, and the choice is written with it, since no annotation does. `found`
+/// is what the choice came to; what comes back is the type it is kept as, or
+/// `found` where it is no such choice.
+fn check_core_code_kept[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+	span: ref Span,
+) -> Ty sync {
+	match found {
+		Ty::Fn { .. } => {},
+		else => return found.clone(),
+	}
+	let made = match value {
+		Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) | Expr::Closure { .. } => true,
+		else => check_core_code_named(state, world, value) != null,
+	}
+	let into = if want.is_unknown() {
+		check_core_code_as_kept(state, world, value, found.clone())
+	} else { want.clone() }
+	let code = match into {
+		Ty::Fn { .. } => true,
+		else => false,
+	}
+	if !made
+		|| !code
+		|| !check_core_code_told(into)
+		|| !check_core_code_keepable(state, world, value, into) {
+		return found.clone()
+	}
+	check_core_a_kept_lambda(state, world, host, into, value, span)
+	state.facts.code_choices.insert(id_of(value) as i64, into.clone())
+	return into
 }
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
@@ -1346,6 +1668,9 @@ fn check_core_returns[H: CheckHost](
 	}
 	if closure {
 		state.flow.lambda_expected = state.expected?.clone()
+	} else if value != null && state.expected != null {
+		let given = value ?? return
+		check_core_code_wanted(state, world, given, state.expected?.clone() ?? Ty::Tuple([]))
 	}
 	let mut found: Ty = Ty::Tuple([])
 	if value != null {

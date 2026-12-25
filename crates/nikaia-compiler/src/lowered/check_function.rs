@@ -1229,6 +1229,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let outer_walks = state.flow.last_walks.copy_owned();
     state.flow.last_walks = check_last_walks(world.here.words, body);
     if expected.is_none() { check_core_stmt_tail_unused(state, body); }
+    check_core_code_wanted_last(state, world, body, (expected).as_ref());
     let tail = check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
