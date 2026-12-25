@@ -1697,17 +1697,19 @@ fn check_core_call_on_given[H: CheckHost](
 			&& check_core_call_on_lends(world, contract, i - 1 + offset, own) {
 			continue
 		}
+		// **A view of a value that copies, where the value is wanted**
+		// (ADR-387 D1): `kept.push(e)` copies out of `e`, and into a `T?`
+		// slot inside the `Some` (#4817). **Not where an own method lends the
+		// position** (ADR-views-v5 D1): it takes the view as it is, as a free
+		// function does.
+		let lent_here = own && lends_in_own(contract, i - 1 + offset, [world.library])
+		let copied = !lent_here && state.a_view_copied_out(world, have, want, given)
 		let how = check_widened_slot(state, world, host, have, want, given, span)
 		if how != null {
 			state.facts.nullable_args.insert(id_of(given) as i64, how ?? continue)
 			continue
 		}
-		// **A view of a value that copies, where the value is wanted**
-		// (ADR-387 D1): `kept.push(e)` copies out of `e`. **Not where an own
-		// method lends the position** (ADR-views-v5 D1): it takes the view as
-		// it is, as a free function does.
-		let lent_here = own && lends_in_own(contract, i - 1 + offset, [world.library])
-		if !lent_here && state.a_view_copied_out(world, have, want, given) {
+		if copied {
 			continue
 		}
 		if !is_a_literal(given) && an_integer_that_does_not_widen(have, want) {

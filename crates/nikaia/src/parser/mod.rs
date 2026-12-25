@@ -472,6 +472,7 @@ impl Parsed {
             next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
+            origin: self.origin.clone(),
             comments: self.comments.clone(),
             dumped_source: None,
             typed_rules: self.typed_rules.clone(),
@@ -855,6 +856,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
         weights,
+        origin: nikaia_compiler::source_place::source_nowhere(),
         comments,
         dumped_source: crate::check::accepted_dump_dir().map(|_| input.to_text()),
         typed_rules: None,
@@ -5666,10 +5668,13 @@ grammar! {
         // `[…]` is read only where a `(` follows it on the line, and kept as
         // the index of the name it follows, so the checker tells a generic
         // function's type arguments from an index into a value.
-        rule path_expr -> Expr =
+        rule path_expr -> Expr @=
             head:NAME tail:path_segment* types:type_arguments? args:called?
             lambda:trailing_lambda?
             -> {
+                // A call stands where its callee begins, in a chain and in an
+                // operation too, which span only themselves (#4753).
+                let at = _state.user().cut(_span);
                 let mut segments = vec![head];
                 segments.extend(tail);
                 let mut base = if segments.len() == 1 {
@@ -5686,13 +5691,13 @@ grammar! {
                         Expr::Call {
                             func: nikaia_std::block::Boxed::new(base),
                             args,
-                            config, id: NodeId::parsed()
+                            config, id: NodeId::parsed().at(at.start, at.end)
                         }
                     }
                     (None, Some(lambda)) => Expr::Call {
                         func: nikaia_std::block::Boxed::new(base),
                         args: vec![lambda],
-                        config: Vec::new(), id: NodeId::parsed()
+                        config: Vec::new(), id: NodeId::parsed().at(at.start, at.end)
                     },
                     (None, None) => base,
                 }

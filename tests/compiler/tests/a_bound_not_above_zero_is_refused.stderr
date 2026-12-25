@@ -1,0 +1,50 @@
+error[NK1102]: `steps` takes a number above 0, and this one is not.
+   --> tests/a_bound_not_above_zero_is_refused.nika:10:1
+    |
+ 10 | comptime(steps: -5) A = one()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Write a number, like `steps: 50G`.
+error[NK1102]: `ram` takes a number above 0, and this one is not.
+   --> tests/a_bound_not_above_zero_is_refused.nika:11:1
+    |
+ 11 | comptime(ram: 0) B = one()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Write a number of bytes, like `ram: 16Gi`.
+error[NK1102]: `steps` takes a number above 0, and this one is not.
+   --> tests/a_bound_not_above_zero_is_refused.nika:12:1
+    |
+ 12 | comptime(steps: 0) C = one()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Write a number, like `steps: 50G`.
+error[NK1102]: `ram` takes a number above 0, and this one is not.
+   --> tests/a_bound_not_above_zero_is_refused.nika:13:1
+    |
+ 13 | comptime(ram: -1) D = one()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Write a number of bytes, like `ram: 16Gi`.
+error[NK1102]: `steps` takes a number above 0, and this one is not.
+   --> tests/a_bound_not_above_zero_is_refused.nika:14:1
+    |
+ 14 | comptime(steps: ZERO) E = one()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Write a number, like `steps: 50G`.
+error[NK1102]: `steps` takes a whole number the build knows, and this is not one.
+   --> tests/a_bound_not_above_zero_is_refused.nika:15:1
+    |
+ 15 | comptime(steps: one()) F = one()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Write a number, like `steps: 50G`.
+error[NK1102]: `ram` takes a whole number the build knows, and this is not one.
+   --> tests/a_bound_not_above_zero_is_refused.nika:16:1
+    |
+ 16 | comptime(ram: one()) G = one()
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Write a number of bytes, like `ram: 16Gi`.
+7 type errors

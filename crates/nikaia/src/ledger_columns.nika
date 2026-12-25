@@ -654,6 +654,7 @@ fn keep_given_up(
 		lent_args: none,
 		read_ahead: none,
 		handed_as: not_handed,
+		copied: none,
 	}
 	return compiler::vc_analyse(asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)

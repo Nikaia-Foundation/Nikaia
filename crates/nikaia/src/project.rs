@@ -1850,7 +1850,7 @@ impl LowerHost<'_> {
         });
         *self.book.borrow_mut() = Some(book);
         let mut program = program?;
-        program.entry_shown_as = SHOWN_AS.with(|cell| cell.borrow().clone());
+        program.entry_shown_as = shown_as();
         // **Said in the build's trace** (`NIKAIA_WRAPPER_TRACE`): which
         // lowering inferred a ledger, and so which one a cache hit spared.
         block_on(project_settings::project_settings_trace(
@@ -1929,14 +1929,19 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // lowering cached for `/abs/one.nika` and reused for `one.nika` named the
         // first path in the second program's aborts. A choice, and not part of
         // the source, because the source's hash is the lockfile's.
-        let shown_as = SHOWN_AS.with(|cell| cell.borrow().clone());
+        let shown_as = shown_as();
         let choices = self
             .choices
             .borrow_mut()
             .take()
             .expect("the choices are set");
-        *self.choices.borrow_mut() =
-            Some(choices.naming(gathered.shown_paths(shown_as.as_deref()).join("\n")));
+        // **And what each file was read as** (ADR-source-place-v1): the
+        // package's name and version stand in its manifest, not in a source.
+        *self.choices.borrow_mut() = Some(choices.naming(format!(
+            "{}\n{}",
+            gathered.shown_paths(shown_as.as_deref()).join("\n"),
+            gathered.packages_read(),
+        )));
         *self.gathered.borrow_mut() = Some(gathered);
         Ok(())
     }
@@ -3597,6 +3602,11 @@ thread_local! {
     /// entry's settings (ADR-270 D23, #4231): the member's `nikaia.proofs`
     /// keeps what it held besides what this lowering asks.
     static AS_DEPENDENCY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The file the entry lowered now is a copy of, where it is one.
+pub(crate) fn shown_as() -> Option<String> {
+    SHOWN_AS.with(|cell| cell.borrow().clone())
 }
 
 /// **Whether the member lowered now has its `nikaia.proofs` written after**

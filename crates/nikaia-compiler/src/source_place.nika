@@ -1,0 +1,293 @@
+// crates/nikaia-compiler/src/source_place.nika
+//
+// **Where a program stands** (ADR-source-place-v1, #4753): `meta::here()` and
+// `meta::package()` are calls the compiler answers itself, from what a file
+// was read as. The folder answers them for a build-time value
+// (`build_eval.nika`), the emitter for code, and a call that leaves out an
+// option whose whole default is `meta::here()` gets its own place there
+// (`emit_core_args.nika`, `emit_core_leaves.nika`).
+
+use std::collections
+use std::hash
+use std::winnow_grammar
+
+/// The call that is the place it is written at, and its spelling as an
+/// option's default in the ledger (ADR-option-default-v1 D8).
+comptime SOURCE_HERE: ref String = "meta::here"
+
+comptime SOURCE_HERE_DEFAULT: ref String = "meta::here()"
+
+/// The call that is the package it is written in (D4).
+comptime SOURCE_PACKAGE: ref String = "meta::package"
+
+/// The parts `meta::Place::new` takes, in its order.
+comptime SOURCE_PLACE_NEW: ref String = "meta::Place::new"
+
+comptime SOURCE_PACKAGE_NEW: ref String = "meta::Package::new"
+
+/// One named function of a file: where it stands, and the name a place in it
+/// gives, with the type or trait it is a method of.
+pub struct SourceFunction {
+	pub start: u32,
+	pub end: u32,
+	pub owner: winnow_grammar::Symbol?,
+	pub name: winnow_grammar::Symbol,
+}
+
+/// **What a file was read as**: the parts of a place that are the file's, its
+/// text, and its named functions as the source has them - a pass that drops or
+/// renames a function leaves this alone.
+pub struct SourceOrigin {
+	/// The file from its package's root, with `/` (D2); the file's own name
+	/// for one run without a manifest.
+	pub file: String,
+	/// The package's name and version from its manifest; empty without one.
+	pub package: String,
+	pub version: String,
+	pub source: String,
+	pub functions: Vec[SourceFunction],
+}
+
+impl SourceOrigin {
+	/// **What a kept answer computed from this file depends on beside its
+	/// tree**: the package's name and version, which its manifest says, and
+	/// the text, since a line that moved changes the place and no node.
+	pub fn stamp(ref self) -> String sync {
+		let said = f"{self.file:?} {self.package:?} {self.version:?}"
+		return f"{said} {hash::sha256_hex(self.source.bytes().collect())}\n"
+	}
+}
+
+/// A file nothing said the place of.
+pub fn source_nowhere() -> SourceOrigin {
+	return SourceOrigin { file: "", package: "", version: "", source: "", functions: [] }
+}
+
+/// Every named function of `items` and where it stands.
+pub fn source_functions(items: ref Vec[Spanned[Item]]) -> Vec[SourceFunction] {
+	let mut found: Vec[SourceFunction] = []
+	for item in items {
+		match item.node {
+			Item::Fn { name, .. } => source_function(found, item.span, null, name),
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => source_function(
+							found,
+							method.span,
+							target.name,
+							name,
+						),
+						else => {},
+					}
+				}
+			},
+			Item::Trait { name, methods, .. } => {
+				for method in methods {
+					source_function(found, method.span, name, method.node.name)
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+fn source_function(
+	mut into: Vec[SourceFunction],
+	span: ref Span,
+	owner: winnow_grammar::Symbol?,
+	name: winnow_grammar::Symbol?,
+) {
+	let name = name ?? return
+	into.push(SourceFunction { start: span.start, end: span.end, owner: owner, name: name })
+}
+
+/// **The module of a file**, `net::client` for `src/net/client.nika`, and
+/// empty in the package's root: a file directly in `src/` declares its names
+/// in the package itself (ADR-286 D1).
+fn source_module(file: String) -> String {
+	let below = file.strip_prefix("src/") ?? return ""
+	if !below.contains("/") {
+		return ""
+	}
+	return (below.strip_suffix(".nika") ?? below).split("/").join("::")
+}
+
+/// The named function around the byte `at`, a method with its type; empty at
+/// item level.
+fn source_function_at(
+	origin: ref SourceOrigin,
+	words: ref winnow_grammar::InternerContext,
+	at: i64,
+) -> String {
+	for function in origin.functions {
+		if function.start as i64 <= at && at < function.end as i64 {
+			let name = words.resolve(function.name)
+			let owner = function.owner ?? return name.clone()
+			return f"{words.resolve(owner)}::{name}"
+		}
+	}
+	return ""
+}
+
+/// The line and the column of the byte `at`, both from 1, the column in
+/// characters, as a diagnostic counts them.
+fn source_line_column(source: String, at: i64) -> (i64, i64) {
+	let mut line = 1
+	let mut column = 1
+	let mut offset = 0
+	for c in source.scalars {
+		if offset >= at {
+			break
+		}
+		offset = offset.saturating_add(utf8_width(c))
+		if c == '\n' {
+			line = line.saturating_add(1)
+			column = 1
+		} else {
+			column = column.saturating_add(1)
+		}
+	}
+	return (line, column)
+}
+
+/// **The place of the byte `at` of a file**, as the build-time value a
+/// `meta::Place` is (D1).
+pub fn source_place(
+	origin: ref SourceOrigin,
+	words: ref winnow_grammar::InternerContext,
+	at: i64,
+) -> BuildValue {
+	let (line, column) = source_line_column(origin.source, at)
+	return BuildValue::Constant {
+		constructor: SOURCE_PLACE_NEW.clone(),
+		parts: [
+			BuildValue::Text(origin.file.clone()),
+			BuildValue::Int(integer(line as u64, false)),
+			BuildValue::Int(integer(column as u64, false)),
+			BuildValue::Text(source_function_at(origin, words, at)),
+			BuildValue::Text(source_module(origin.file)),
+			BuildValue::Text(origin.package.clone()),
+		],
+	}
+}
+
+/// The package a file is a part of, as a `meta::Package` (D4).
+pub fn source_package(origin: ref SourceOrigin) -> BuildValue {
+	return BuildValue::Constant {
+		constructor: SOURCE_PACKAGE_NEW.clone(),
+		parts: [
+			BuildValue::Text(origin.package.clone()),
+			BuildValue::Text(origin.version.clone()),
+		],
+	}
+}
+
+/// **What `name` is in a value the compiler answered**: a `meta::Place`'s
+/// `line`, a `meta::Package`'s `version`; nothing for another type's.
+pub fn source_field(constructor: String, parts: ref Vec[BuildValue], name: String) -> BuildValue? {
+	let fields: Vec[String] = if constructor == SOURCE_PLACE_NEW {
+		["file", "line", "column", "function", "module", "package"]
+	} else if constructor == SOURCE_PACKAGE_NEW {
+		["name", "version"]
+	} else {
+		return null
+	}
+	for (at, field) in fields.iter().enumerate() {
+		if field == name {
+			return parts.get(at)?.clone()
+		}
+	}
+	return null
+}
+
+/// **Which of the two an expression asks**: `meta::here` or `meta::package`,
+/// with the file's aliases resolved; nothing for any other expression.
+pub fn source_asked(
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	expr: ref Expr,
+) -> String? {
+	return match expr {
+		Expr::Call { func, args, config, .. } if args.is_empty() && config.is_empty() => {
+			source_asked_by(words, aliases, func)
+		},
+		else => null,
+	}
+}
+
+/// `source_asked` for a call with nothing between its parentheses, by its
+/// callee.
+fn source_asked_by(
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	func: ref Expr,
+) -> String? {
+	let path = match func {
+		Expr::Path(path, _) if path.len() == 2 => path,
+		else => return null,
+	}
+	let first = path.get(0) ?? return null
+	let second = path.get(1) ?? return null
+	let last = words.resolve(second)
+	if last != "here" && last != "package" {
+		return null
+	}
+	let name = unaliased_in(aliases, f"{words.resolve(first)}::{last}")
+	if name == SOURCE_HERE || name == SOURCE_PACKAGE {
+		return name
+	}
+	return null
+}
+
+/// **The place of an expression as Rust writes it**: the node's own, or the
+/// byte `otherwise` for a call the compiler wrote, which stands nowhere.
+fn source_place_written(world: ref EmitWorld, node: i64, otherwise: i64) -> String {
+	let mut at = otherwise.max(0)
+	if node >= 0 {
+		match world.spans.get(node as u32) {
+			null => {},
+			span => { at = span.start as i64 },
+		}
+	}
+	return source_written(source_place(world.origin, world.words, at))
+}
+
+/// A value the compiler answered as Rust writes it, a `const fn` over texts
+/// and numbers.
+fn source_written(value: ref BuildValue) -> String {
+	return f"nikaia_std::{literal_of(value, fn(number) { f"{number}" }) ?? ""}"
+}
+
+/// Whether an option's default is the place of the call: `meta::here()` and
+/// nothing else (D3).
+pub fn source_is_here(
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	expr: ref Expr,
+) -> bool {
+	return (source_asked(words, aliases, expr) ?? "") == SOURCE_HERE
+}
+
+/// Whether `meta::here()` stands anywhere in `expr`.
+pub fn source_holds_here(
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	expr: ref Expr,
+) -> bool {
+	for one in visited_in_expr(expr) {
+		if source_is_here(words, aliases, one) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether an option may be `null`, which its place is wrapped for.
+fn source_optional(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+}

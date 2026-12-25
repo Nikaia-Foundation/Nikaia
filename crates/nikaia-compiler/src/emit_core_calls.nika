@@ -2036,6 +2036,24 @@ impl EmitState {
 					)
 					return
 				}
+				// **A generic call with no copy is the plain call with its types
+				// after the name**, whose `.await` and `?` that call writes: left
+				// for what follows, each would be written twice.
+				if !self.facts.unrolled_calls.contains_key(node_key(base))
+					&& self.emit_call_filled(
+						world,
+						walk,
+						out,
+						host,
+						func,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					) {
+						return
+					}
 				// **Brackets the arguments already say** (NK1233, #1498): the
 				// plain call, unless the type picks a walking copy.
 				if self.facts.plain_bracket_calls.contains(node_key(base))

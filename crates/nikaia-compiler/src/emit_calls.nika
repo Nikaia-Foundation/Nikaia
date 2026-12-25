@@ -23,6 +23,9 @@ fn call_written_name(words: ref winnow_grammar::InternerContext, func: ref Expr)
 			}
 			return parts.join("::")
 		},
+		// `f[T](…)` calls `f`, its type parameters filled (ADR-type-kinds-v1
+		// D9), as `called_name` answers it.
+		Expr::Index { base, .. } => return call_written_name(words, base),
 		else => {},
 	}
 	return null

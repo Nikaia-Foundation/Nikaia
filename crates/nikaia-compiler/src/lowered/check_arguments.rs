@@ -145,9 +145,9 @@ pub(crate) fn check_arguments_a_choice(value: &Expr) -> bool { matches!(value, E
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_arguments_a_variable(value: Option<&Expr>) -> bool {
+pub(crate) fn check_arguments_a_name_or_call(value: Option<&Expr>) -> bool {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
-    matches!(given, Expr::Variable(_, _))
+    matches!(given, Expr::Variable(_, _) | Expr::Call { .. } | Expr::MethodCall { .. })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -654,7 +654,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         let widened_inside = state.flow.widened_inside.remove(&(span.start as i64));
         if !open && !widened_inside && state.fits_through_deref(world, &found_here, &want) { continue; }
-        if state.a_view_that_copies(world, &found_here) && unviewed_type(&found_here) == want && check_arguments_a_variable(given_here) {
+        if state.a_view_that_copies(world, &found_here) && unviewed_type(&found_here) == want && check_arguments_a_name_or_call(given_here) {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.facts.copied_args.insert(id_of(value) as i64);
             continue;

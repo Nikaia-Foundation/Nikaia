@@ -1,0 +1,70 @@
+// `count[T](…)` of a function that walks `T::fields` calls the copy for `T`
+// (Part II 10.3), and does what `count` does: its failure leaves the caller or
+// reaches its `catch`, and its pause is awaited. The failure of a call written
+// as a statement was dropped, and the program went on (#1108).
+
+use std::time
+
+struct Bad { n: i64 }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return f"bad {self.n}"
+	}
+}
+
+struct Contact {
+	name: String,
+	age: i64,
+}
+
+fn refuse[T: Struct]() throws {
+	for f in T::fields {
+		if f.name == "age" {
+			throw Bad { n: 1 }
+		}
+	}
+}
+
+fn count[T: Struct](n: i64) -> i64 throws {
+	let mut m = n
+	for f in T::fields {
+		if f.name == "name" && n > 1 {
+			throw Bad { n: n }
+		}
+		m += 1
+	}
+	return m
+}
+
+fn slow[T: Struct](n: i64) -> i64 {
+	let mut m = n
+	for f in T::fields {
+		time::sleep(1.millis())
+		if f.name == "name" {
+			m += 1
+		}
+	}
+	return m
+}
+
+fn twice() -> i64 throws {
+	return count[Contact](0) + count[Contact](1)
+}
+
+fn runs_on() throws {
+	refuse[Contact]()
+	println("never")
+}
+
+fn main() throws {
+	let c = Contact { name: "Ann", age: 7 }
+	println(f"{c.name} {c.age}")
+	let x = count[Contact](1)
+	println(f"{x} {count[Contact](0)} {twice()}")
+	println(f"{count[Contact](5) catch { 7 }}")
+	refuse[Contact]() catch { println(f"caught {error.message()}") }
+	runs_on() catch { println(f"left with {error.message()}") }
+	let y = slow[Contact](1)
+	println(f"{y} {slow[Contact](2) + slow[Contact](3)}")
+}

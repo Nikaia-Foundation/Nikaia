@@ -734,6 +734,41 @@ pub(crate) fn check_core_args_a_closure(value: &Expr) -> bool { matches!(value, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_copied_elements(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: Option<&Ty>, items: &[Expr], walked: &mut Vec<Ty>) {
+    let mut wanted: Option<Ty> = check_core_args_element(declared);
+    if wanted.is_none() {
+        for found in walked.iter() {
+            if found.is_a_view() && state.a_view_that_copies(world, found) {
+                let value = unviewed_type(found);
+                if walked.contains(&value) {
+                    wanted = Some(value);
+                    break;
+                }
+            }
+        }
+    }
+    let want = match wanted { Some(__nikaia_value) => __nikaia_value, None => return };
+    let mut at: i64 = 0;
+    for item in items.iter() {
+        if ((at) as usize) >= walked.len() { break; }
+        let found = (*unsafe { nikaia_std::proven::read(&walked, (at) as usize) }).clone();
+        if found.is_a_view() && state.a_view_copied_out(world, &found, &want, Some(item)) { { let __nikaia_stored = unviewed_type(&found); unsafe { nikaia_std::proven::write(&mut *walked, (at) as usize, __nikaia_stored) }; } }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_element(declared: Option<&Ty>) -> Option<Ty> {
+    let ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match ty {
+        Ty::Named { name, args, .. } => if (name == "Vec" || name == "Array") && !args.is_empty() { Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()) } else { None },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, items: &[Expr], span: &Span) -> Ty {
     let mut agreed: Ty = Ty::Unknown;
     let mut has_kind = false;
@@ -758,6 +793,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         state.flow.lambda_expected = None;
         walked.push(found);
     }
+    check_core_args_copied_elements(state, world, (declared).as_ref(), items, &mut walked);
     let mut at: i64 = 0;
     for item in items.iter() {
         state.hands_over(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, "put into a list", span);

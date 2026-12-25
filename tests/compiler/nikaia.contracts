@@ -291,6 +291,20 @@ reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
 
+[fn."here_beside_line"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "(; at: meta::Place = meta::here()) -> String"
+
+[fn."here_beside_through"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
 [fn."keeps_beside_flag"]
 pub = true
 sync = "inferred"

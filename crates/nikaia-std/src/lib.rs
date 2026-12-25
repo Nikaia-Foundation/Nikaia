@@ -230,6 +230,9 @@ pub mod text {
     include!("text_pos.rs");
     /// The bytes a grammar's `span(p)` covered (ADR-grammar-syntax-v1 D16).
     pub use crate::grammar::Span;
+    /// Text the build fixed, a view of the program's own constants: what a
+    /// `meta::Place` and a `meta::Package` hold (ADR-source-place-v1).
+    pub type Fixed = &'static str;
     /// One match of a search, a view of the searched text (ADR-text-positions-v3, without
     /// its positions until that is built): what `std::regex` hands back.
     pub use crate::regex::Match;
@@ -240,10 +243,44 @@ pub mod text {
 
 /// **`std::meta`, what a program may keep of reflection at run time**
 /// ([ADR-type-kinds-v1](../../../docs/specification/adr/adr-type-kinds-v1.md) D8): `Access`, how a
-/// value is reached, written in `runtime/meta.nika`. `meta::Type` stays at
+/// value is reached, and `Place` and `Package`, what `meta::here()` and
+/// `meta::package()` are (ADR-source-place-v1), written in `runtime/meta.nika`. `meta::Type` stays at
 /// build time (D6) and has no Rust here.
 pub mod meta {
-    pub use crate::runtime::Access;
+    pub use crate::runtime::{Access, Package, Place};
+
+    use crate::text::Fixed;
+
+    /// What the lowering writes for `meta::here()` (ADR-source-place-v1 D1):
+    /// a `const fn`, so a `comptime` holds one.
+    impl Place {
+        #[doc(hidden)]
+        pub const fn new(
+            file: Fixed,
+            line: i64,
+            column: i64,
+            function: Fixed,
+            module: Fixed,
+            package: Fixed,
+        ) -> Place {
+            Place {
+                file,
+                line,
+                column,
+                function,
+                module,
+                package,
+            }
+        }
+    }
+
+    /// What the lowering writes for `meta::package()` (D4).
+    impl Package {
+        #[doc(hidden)]
+        pub const fn new(name: Fixed, version: Fixed) -> Package {
+            Package { name, version }
+        }
+    }
 }
 
 /// **`std`'s own Nikaia, which every program runs** (#723): one package in

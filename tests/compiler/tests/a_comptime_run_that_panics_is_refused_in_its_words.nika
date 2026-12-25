@@ -1,0 +1,13 @@
+// A build-time run that takes its `panic` stops the build, in the words of the
+// panic (Part II 10.2, `NK1244`, #1108).
+
+fn pick(n: i64) -> i64 sync {
+	if n > 10 { panic("too big") }
+	return n * 2
+}
+
+comptime X: i64 = pick(30)
+
+fn main() throws {
+	print(f"{X}")
+}

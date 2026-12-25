@@ -7590,6 +7590,50 @@ compares = true
 copies = true
 variants = ["Owned", "Shared", "SharedMut"]
 
+# **A place in the program's source** ([ADR-source-place-v1](../../docs/specification/adr/adr-source-place-v1.md)
+# D1): what `meta::here()` is. Each text is a view of the program's constants;
+# only the compiler makes a place, which `made` says to a literal.
+[type."meta::Place"]
+pub = true
+crosses = true
+compares = true
+equates = true
+hashes = true
+copies = true
+fields = ["pub file: ref String", "pub line: i64", "pub column: i64", "pub function: ref String", "pub module: ref String", "pub package: ref String", "made: bool"]
+constant = "meta::Place::new(file: String, line: i64, column: i64, function: String, module: String, package: String)"
+
+# **The package a line is written in** (ADR-source-place-v1 D4): what
+# `meta::package()` is.
+[type."meta::Package"]
+pub = true
+crosses = true
+compares = true
+equates = true
+hashes = true
+copies = true
+fields = ["pub name: ref String", "pub version: ref String", "made: bool"]
+constant = "meta::Package::new(name: String, version: String)"
+
+# The place it is written at, and as an option's whole default the place of
+# the call that leaves the option out (ADR-source-place-v1 D1, D3). The
+# compiler answers it; nothing runs.
+[fn."meta::here"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> meta::Place"
+
+# The package it is written in, as its manifest names it (ADR-source-place-v1
+# D4). The compiler answers it; nothing runs.
+[fn."meta::package"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> meta::Package"
+
 # **What a program sizes parallel work by** ([ADR-372](../../docs/specification/adr/adr-372.md)
 # D1): the threads that run user code, not the machine's total, which a
 # container or an affinity mask makes larger than what runs at once.
@@ -8074,6 +8118,7 @@ signature = "(ref self, span: time::Duration) -> time::HostInstant"
 pub = true
 panics = true
 sync = true
+touches = []
 locks = "?"
 signature = "(ref self, span: time::Duration) -> time::HostInstant"
 
@@ -11157,6 +11202,17 @@ compares = true
 # that was searched.
 [type."regex::Captures"]
 pub = true
+
+# **Text the build fixed**, a view of the program's own constants: what the
+# texts of a `meta::Place` are held as (`runtime/meta.nika`), so that it copies
+# and allocates nothing. No program is handed one: it reads each as a `String`.
+[type."text::Fixed"]
+pub = true
+crosses = true
+compares = true
+equates = true
+hashes = true
+copies = true
 
 # The bytes a grammar's `span(p)` covered over a `Bytes`: two byte offsets
 # into the input (Part II 10.8, ADR-grammar-syntax-v1 D16). `here` is a `u32` of the same kind.

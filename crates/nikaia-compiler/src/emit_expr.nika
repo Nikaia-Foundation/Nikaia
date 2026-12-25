@@ -599,6 +599,20 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **A call that hands back a view of a value that copies, where the
+		// value is wanted** (ADR-387 D1, #4817): copied out of what it hands
+		// back, inside the wrap its slot asks for. A name writes its own `*`.
+		let key = node_key(node)
+		if self.facts.copied_views.contains(key) && !self.facts.copied_args.contains(key) {
+			let a_call = match node {
+				Expr::Call { .. } => true,
+				Expr::MethodCall { .. } => true,
+				else => false,
+			}
+			if a_call {
+				out.push("*")
+			}
+		}
 		if self.facts.kept_text_bytes.contains(node_key(node)) {
 			// **A cut of a `Bytes` kept is the same owner at a count**
 			// (ADR-373 D1, D3, #2190); a text's bytes are copied (ADR-320 D11).
@@ -661,6 +675,8 @@ impl EmitState {
 						&& !self.emit_stmt_a_kept_name(world, walk, node) {
 						out.push("&")
 					}
+					let outer_call = walk.calling
+					walk.calling = at
 					self.emit_expr_method(
 						world,
 						walk,
@@ -675,6 +691,7 @@ impl EmitState {
 						flow,
 						scope,
 					)
+					walk.calling = outer_call
 					if self.facts.never_values.contains(at) {
 						out.push(".absurd()")
 					}
@@ -743,6 +760,8 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
+		let outer_call = walk.calling
+		walk.calling = at
 		if self.facts.pushed_cuts.contains(at) {
 			// **A cut at a `text::Pos` or a trim pushed as text of its
 			// own takes its source's buffer**, as an index cut does
@@ -788,6 +807,7 @@ impl EmitState {
 				out.push(".absurd()")
 			}
 		}
+		walk.calling = outer_call
 	}
 
 	/// Every form of `emit_expr_written` but a method call.
@@ -1007,9 +1027,32 @@ impl EmitState {
 				if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {
 					return
 				}
+				if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
+					return
+				}
 				let mut path: Vec[String] = []
 				for s in segments {
 					path.push(emit_text(world, s))
+				}
+				// **A type reached through its module or package is its
+				// constructor here too**, as its bare name is (#2113).
+				let qualified = unaliased_in(world.aliases, path.join("::"))
+				let constructor = f"{qualified}::new"
+				if self.own_contracts.functions.contains_key(constructor) {
+					out.push(constructor)
+					return
+				}
+				if path.len() == 2 && world.library.functions.contains_key(constructor) {
+					let written = path[0].clone()
+					let module: String = (world.aliases[written] ?? written).clone()
+					let made = self.path(
+						world,
+						walk.trusting,
+						walk.unpinned,
+						[path[1].clone(), "new"],
+					)
+					out.push(f"{module}::{made}")
+					return
 				}
 				out.push(self.path(world, walk.trusting, walk.unpinned, path))
 			},
@@ -1145,7 +1188,10 @@ impl EmitState {
 				if copied {
 					out.push("::core::clone::Clone::clone(")
 				}
+				let outer_call = walk.calling
+				walk.calling = at
 				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
+				walk.calling = outer_call
 				if copied {
 					out.push(")")
 				}
@@ -1160,6 +1206,8 @@ impl EmitState {
 			// (ADR-279 D13, `plain_reaches`); Part I 3.5 onto a method
 			// otherwise (ADR-278).
 			Expr::SafeMethod { receiver, method, args, config, .. } => {
+				let outer_call = walk.calling
+				walk.calling = at
 				if self.facts.pos_moves.contains_key(at) {
 					// **A move behind a `?.`** (ADR-text-positions-v3 D4, #743):
 					// the plain move of what is there, `None` where nothing is.
@@ -1212,6 +1260,7 @@ impl EmitState {
 						scope,
 					)
 				}
+				walk.calling = outer_call
 			},
 			Expr::Match { value, arms, .. } => self.emit_core_match(
 				world,
@@ -1981,10 +2030,16 @@ impl EmitState {
 		// value position is `Summary::new`, where only a type this file
 		// declares or one the library publishes with a constructor.
 		if self.constructs_by_name(world, text) {
+			if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
+				return
+			}
 			out.push(self.path(world, walk.trusting, walk.unpinned, [text.clone(), "new"]))
 			return
 		}
 		if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
+		if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
 			return
 		}
 		// **An integer `comptime` where a use asks a type is its value in that
@@ -2095,7 +2150,13 @@ impl EmitState {
 			names.push(emit_text(world, n))
 		}
 		out.push(f"nikaia_std::func::Kept(std::sync::Arc::new(move |{names.join(", ")}| ")
-		let inside = EmitFlow::plain() with { can_throw: fails, statement: flow.statement }
+		// The call the checker built stands where the name does, which is what
+		// `meta::here()` as a default says (ADR-option-default-v1 D9).
+		let named_at = match world.spans.get(at as u32) {
+			null => flow.statement,
+			place => place.start as i64,
+		}
+		let inside = EmitFlow::plain() with { can_throw: fails, statement: named_at }
 		if pauses {
 			out.push("std::boxed::Box::pin(async move ")
 		}

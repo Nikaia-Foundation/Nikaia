@@ -180,10 +180,12 @@ fn check_arguments_a_choice(value: ref Expr) -> bool sync {
 	}
 }
 
-fn check_arguments_a_variable(value: ref Expr?) -> bool sync {
+fn check_arguments_a_name_or_call(value: ref Expr?) -> bool sync {
 	let given = value ?? return false
 	return match given {
 		Expr::Variable(_, _) => true,
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
 		else => false,
 	}
 }
@@ -1260,10 +1262,11 @@ fn check_arguments[H: CheckHost](
 		}
 		// **A view of a value that copies, where the value is wanted**
 		// (ADR-233 D4): the copy out of it is the compiler's to write - for a
-		// **name**, because a `*` on what an operator made is not Rust.
+		// **name** or a call (ADR-387 D1, #4817), because a `*` on what an
+		// operator made is not Rust.
 		if state.a_view_that_copies(world, found_here)
 			&& unviewed_type(found_here) == want
-			&& check_arguments_a_variable(given_here) {
+			&& check_arguments_a_name_or_call(given_here) {
 			let value = given_here ?? continue
 			state.facts.copied_args.insert(id_of(value) as i64)
 			continue

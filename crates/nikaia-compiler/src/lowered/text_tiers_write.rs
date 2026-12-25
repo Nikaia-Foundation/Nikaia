@@ -12,9 +12,9 @@ pub struct TierBeside {
     pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<bool>)>>,
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
 
-pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
+pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
     TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
 }

@@ -53,6 +53,12 @@ fn escaped_name(name: String) -> String {
 	return name.clone()
 }
 
+/// Whether a constant of this name is one Rust's `non_upper_case_globals`
+/// warns of: Nikaia asks for no upper case in a `comptime`'s name (#1110).
+fn names_a_lower_case(name: String) -> bool {
+	return name.scalars.any(fn(c) { c.is_lowercase() })
+}
+
 /// **A binding's name as the language below writes it** (#703): one that
 /// shadows a `comptime` of the package is written under a name of its own,
 /// because the language below reads a binding named like a constant as the
@@ -293,6 +299,39 @@ fn emit_field_type(contract: ref FieldContract?) -> Ty {
 }
 
 impl EmitState {
+	/// [`emit_slot_of`], and for a function another file of the package
+	/// declares (Part I 9.1, #4690) what its signature says.
+	fn slot_of(ref self, world: ref EmitWorld, name: String) -> i64 {
+		let here = emit_slot_of(world, name)
+		if here >= 0 {
+			return here
+		}
+		let contract = self.own_contracts.functions.get(name) ?? return -1
+		let signature = contract.signature ?? return -1
+		for (at, param) in signature.params.iter().enumerate() {
+			if param.0 == "" {
+				return at as i64
+			}
+		}
+		return -1
+	}
+
+	/// [`emit_field_slot_of`], and the same for another file's function.
+	fn field_slot_of(ref self, world: ref EmitWorld, name: String) -> i64 {
+		let here = emit_field_slot_of(world, name)
+		if here >= 0 {
+			return here
+		}
+		let contract = self.own_contracts.functions.get(name) ?? return -1
+		let signature = contract.signature ?? return -1
+		for (at, param) in signature.params.iter().enumerate() {
+			if check_reflect_a_field(param.1) {
+				return at as i64
+			}
+		}
+		return -1
+	}
+
 	/// Whether the checker found the method call on the receiver whose node
 	/// is `on` pauses (ADR-340 D5).
 	fn method_pauses(ref self, on: i64) -> bool {

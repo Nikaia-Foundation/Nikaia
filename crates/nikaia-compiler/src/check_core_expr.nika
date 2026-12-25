@@ -557,7 +557,7 @@ fn check_core_value_of[H: CheckHost](
 				world.here.unaliased(check_core_call_joined(world, segments)),
 			)
 			check_reflect_path(state, world, expr, segments, span)
-				?? check_core_expr_path(state, world, segments, span)
+				?? check_core_expr_path(state, world, expr, segments, span)
 		},
 		Expr::Block(block, _) => {
 			// **A block used as a statement drops its tail** (#3127), as a
@@ -1263,6 +1263,7 @@ fn check_core_expr_variable[H: CheckHost](
 	let as_value: Ty? = state.function_as_a_value(world, name)
 	if as_value != null {
 		state.declared_path(world, expr, name)
+		state.marks_an_optioned_function(world, expr, name)
 		// **Its callers are no longer all in sight** (ADR-351 D4).
 		let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE)
 			?? CheckStoredCode::empty()
@@ -1329,6 +1330,7 @@ fn check_core_expr_a_bare_case(ledger: ref Ledger, owner: String, variant: Strin
 fn check_core_expr_path(
 	mut state: CheckState,
 	world: ref CheckWorld,
+	expr: ref Expr,
 	segments: ref Vec[winnow_grammar::Symbol],
 	span: ref Span,
 ) -> Ty sync {
@@ -1353,9 +1355,10 @@ fn check_core_expr_path(
 			return constant ?? Ty::Unknown
 		}
 		// **A method named as a value** (#507): `Summary::merge`.
-		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")
+		let key = world.here.unaliased(f"{ty}::{member}")
+		let as_value: Ty? = state.function_as_a_value(world, key)
 		if as_value != null {
-			let key = f"{ty}::{member}"
+			state.marks_an_optioned_function(world, expr, key)
 			// **Its callers are no longer all in sight** (ADR-351 D4).
 			let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE)
 				?? CheckStoredCode::empty()

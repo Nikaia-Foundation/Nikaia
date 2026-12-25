@@ -1,0 +1,72 @@
+// A default written as a literal is refused at the default where its option
+// or field is of another type, with the code a `let` of that type gets
+// (ADR-option-default-v1 D7): another type (#4812), a number the type does not
+// hold (#4814), and `null` where the type is not a `T?` (#4815).
+
+struct Point { a: i64 }
+
+struct Row {
+	text: i64 = "x",
+	large: u8 = 300,
+	below: u8 = -1,
+	maybe_large: u8? = 300,
+	nothing: i64 = null,
+	beyond: f32 = 1e39,
+}
+
+trait Reads {
+	fn read(ref self; at: i64 = "x") -> i64
+}
+
+impl Point {
+	fn named(ref self; at: String = 3) -> i64 {
+		return self.a + at.bytes.len()
+	}
+}
+
+fn structs(at: Point = 3) -> i64 {
+	return at.a
+}
+
+fn text(at: i64 = "x") -> i64 {
+	return at
+}
+
+fn fraction(at: i64 = 1.5) -> i64 {
+	return at
+}
+
+fn truth(at: String = true) -> String {
+	return at
+}
+
+fn whole(at: f64 = 3) -> f64 {
+	return at
+}
+
+fn large(at: u8 = 300) -> u8 {
+	return at
+}
+
+fn below(at: u8 = -1) -> u8 {
+	return at
+}
+
+fn maybe_large(at: u8? = 300) -> u8 {
+	return at ?? 0
+}
+
+fn maybe_text(at: i64? = "x") -> i64 {
+	return at ?? 0
+}
+
+fn nothing(at: i64 = null) -> i64 {
+	return at
+}
+
+fn main() throws {
+	let point = Point { a: 1 }
+	let row = Row {}
+	println(f"{structs()} {text()} {fraction()} {truth()} {whole()} {large()} {below()}")
+	println(f"{maybe_large()} {maybe_text()} {nothing()} {point.named()} {row.text}")
+}

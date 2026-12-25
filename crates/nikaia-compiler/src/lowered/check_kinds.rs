@@ -17,8 +17,13 @@ pub(crate) fn kind_unknown_bound_help(name: &str) -> String {
 
 pub(crate) fn kind_bound_value(folded: Option<&CheckConstant>) -> Option<u64> {
     let constant = match folded { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if constant.beyond || constant.value.negative { return None; }
+    if constant.beyond || kind_not_above_zero(folded) { return None; }
     Some(constant.value.magnitude)
+}
+
+pub(crate) fn kind_not_above_zero(folded: Option<&CheckConstant>) -> bool {
+    let constant = match folded { Some(__nikaia_value) => __nikaia_value, None => return false };
+    constant.value.negative || constant.value.magnitude == 0u64
 }
 
 pub(crate) fn kind_a_slice_pointer(ty: &Ty) -> bool {
@@ -192,11 +197,14 @@ impl CheckState {
                 refused = true;
                 continue;
             }
-            let value = kind_bound_value((self.constant_of(world, &bound.value)).as_ref());
+            let folded = self.constant_of(world, &bound.value);
+            let value = kind_bound_value((folded).as_ref());
             if value.is_none() {
                 let mut help: String = String::from("Write a number of bytes, like `ram: 16Gi`.");
                 if name == "steps" { help = String::from("Write a number, like `steps: 50G`."); }
-                self.findings.push(check_refusal("NK1102", span, format!("`{}` takes a whole number the build knows, and this is not one.", name), vec![], Some(help)));
+                let mut message: String = format!("`{}` takes a whole number the build knows, and this is not one.", name);
+                if kind_not_above_zero((folded).as_ref()) { message = format!("`{}` takes a number above 0, and this one is not.", name); }
+                self.findings.push(check_refusal("NK1102", span, message, vec![], Some(help)));
                 refused = true;
                 continue;
             }

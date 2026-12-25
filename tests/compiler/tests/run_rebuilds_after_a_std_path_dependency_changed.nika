@@ -4,6 +4,10 @@
 // run bundle; an edit to task-block (a path dependency of std) must make the
 // second run build the bundle again, and so fail on the error put there,
 // instead of running the old one.
+// Between the two, std gains a dependency of its own, and the bundle built
+// next optimizes it as the rest of std's tree (ADR-002 D7): the list of the
+// tree's crates is not the one kept from before the lock changed, so no build
+// compiles a second, different std into the shared target directory.
 use std::env
 use std::fs
 use std::process
@@ -32,6 +36,13 @@ fn main() throws {
 	let env: Vec[(String, String)] = [("NIKAIA_SYSROOT", f"{tmp.path().to_text()}/sr/crates"), ("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")]
 	let first = process::command(nikaia, ["run", "t.nika"]).dir(f"{tmp.path().to_text()}/p").envs(env.clone()).run()
 	println(f"first: {first.stdout.trim()} (exit {first.code})")
+	let crate_dir = f"{tmp.path().to_text()}/sr/crates/unsafe/added-crate"
+	process::command("mkdir", ["-p", f"{crate_dir}/src"]).run()
+	process::command("sh", ["-c", f"printf '[package]\\nname = \"added-crate\"\\nversion = \"0.1.0\"\\nedition = \"2024\"\\n[workspace]\\n' > '{crate_dir}/Cargo.toml' && : > '{crate_dir}/src/lib.rs' && sed -i 's|^\\[dependencies\\]$|&\\nadded-crate = {{ path = \"../unsafe/added-crate\" }}|' '{tmp.path().to_text()}/sr/crates/nikaia-std/Cargo.toml'"]).run()
+	let added = process::command(nikaia, ["run", "t.nika"]).dir(f"{tmp.path().to_text()}/p").envs(env.clone()).run()
+	println(f"with a new dependency: {added.stdout.trim()} (exit {added.code})")
+	let optimized = process::command("sh", ["-c", f"grep -l 'package.added-crate' '{tmp.path().to_text()}'/cache/*/*/bundle/Cargo.toml"]).run()
+	println(f"the new dependency is optimized: {optimized.ok}")
 	let lib = f"{tmp.path().to_text()}/sr/crates/unsafe/task-block/src/lib.rs"
 	process::command("sh", ["-c", f"echo 'compile_error!(\"task-block edited\");' >> '{lib}'"]).run()
 	let second = process::command(nikaia, ["run", "t.nika"]).dir(f"{tmp.path().to_text()}/p").envs(env).run()
