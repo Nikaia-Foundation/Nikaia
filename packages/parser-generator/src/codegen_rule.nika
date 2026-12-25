@@ -30,8 +30,14 @@ impl Codegen {
 			match param.ty {
 				t => {
 					let name = ident(param.name)
-					params_tokens.push(q("mut #name: #t", [("name", name.clone()), ("t", ty_toks(t))]))
-					inner_params_tokens.push(q("#name: #t", [("name", name.clone()), ("t", ty_toks(t))]))
+					params_tokens.push(q(
+						"mut #name: #t",
+						[("name", name.clone()), ("t", ty_toks(t))],
+					))
+					inner_params_tokens.push(q(
+						"#name: #t",
+						[("name", name.clone()), ("t", ty_toks(t))],
+					))
 					// Not spanned at the parameter: with the user's span, clippy
 					// takes the call for the user's code and reports
 					// `clone_on_copy` on every `isize` parameter.
@@ -47,7 +53,9 @@ impl Codegen {
 		// pieces, and the chunk count would change the result - the same
 		// reason its entry point skips nothing (`entry_body`). Its body is the
 		// fold and nothing else, so the rule is lexical in all but name.
-		let is_lexical = rule.is_lexical || is_ws_rule || self.frames.par_folds.contains_key(rule_name_str)
+		let is_lexical = rule.is_lexical
+			|| is_ws_rule
+			|| self.frames.par_folds.contains_key(rule_name_str)
 		let body = self.rule_body(rule, is_lexical)
 
 		let vis = rule.vis.clone()
@@ -71,7 +79,14 @@ impl Codegen {
 		}
 
 		let (rule_lifetimes, rule_others) = split_generics(gen_params)
-		let outer_generics = q("'a, #lifetimes #ctx_param #others", [("lifetimes", each_followed(rule_lifetimes, ",")), ("ctx_param", ctx_param), ("others", each_preceded(rule_others, ","))])
+		let outer_generics = q(
+			"'a, #lifetimes #ctx_param #others",
+			[
+				("lifetimes", each_followed(rule_lifetimes, ",")),
+				("ctx_param", ctx_param),
+				("others", each_preceded(rule_others, ",")),
+			],
+		)
 
 		let outer_fn_body = self.entry_body(rule, arg_names)
 
@@ -82,7 +97,9 @@ impl Codegen {
 		for a in rule.attrs {
 			if a.len() == 2 {
 				match a[1] {
-					Tok::Group(_, inner) => if inner.len() > 0 && is_ident(inner[0], "doc") && (inner.len() == 1 || !is_punct_tok(inner[1], ":")) {
+					Tok::Group(_, inner) => if inner.len() > 0
+						&& is_ident(inner[0], "doc")
+						&& (inner.len() == 1 || !is_punct_tok(inner[1], ":")) {
 						append(docs, ty_toks(a))
 					}
 					else => {}
@@ -136,15 +153,35 @@ impl Codegen {
 
 		if recursive_refs.len() == 0 {
 			// is_rule_start=true
-			return self.generate_variants_body(rule.variants, ret_type, is_lexical, true, rule.label)
+			return self.generate_variants_body(
+				rule.variants,
+				ret_type,
+				is_lexical,
+				true,
+				rule.label,
+			)
 		}
 		if base_refs.len() == 0 {
-			return q("compile_error!(\"Left-recursive rule requires at least one non-recursive base variant.\")", [])
+			return q(
+				"compile_error!(\"Left-recursive rule requires at least one non-recursive base variant.\")",
+				[],
+			)
 		}
 		let lhs_ident = ident("lhs")
 
-		let base_parser = self.generate_variants_body(base_refs, ret_type, is_lexical, true, rule.label)
-		let loop_body = self.generate_recursive_loop_body(recursive_refs, ret_type, lhs_ident, is_lexical)
+		let base_parser = self.generate_variants_body(
+			base_refs,
+			ret_type,
+			is_lexical,
+			true,
+			rule.label,
+		)
+		let loop_body = self.generate_recursive_loop_body(
+			recursive_refs,
+			ret_type,
+			lhs_ident,
+			is_lexical,
+		)
 
 		return q("
 			let mut #lhs = #base_parser?;
@@ -159,7 +196,13 @@ impl Codegen {
 	// `parse_<rule>_inner`: the rule's body, generic over the error type,
 	// labelled with the rule's name and - while it runs - on the stack of
 	// rule names that recorded errors pick up.
-	fn inner_fn(ref self, rule: ref Rule, inner_params_tokens: ref Vec[Vec[Tok]], body: ref Vec[Tok], where_preds: ref Vec[Tok]) -> Vec[Tok] {
+	fn inner_fn(
+		ref self,
+		rule: ref Rule,
+		inner_params_tokens: ref Vec[Vec[Tok]],
+		body: ref Vec[Tok],
+		where_preds: ref Vec[Tok],
+	) -> Vec[Tok] {
 		let rt_error = self.rt_error()
 		let input_ty = self.input_ty()
 		let state_bound = self.state_bound()
@@ -277,8 +320,30 @@ impl Codegen {
 				::core::result::Result::Ok(result)
 			}
 		"
-		let fast = q(pass_template, [("input_ty", input_ty.clone()), ("ret_type", ret_type.clone()), ("err", fast_err), ("ws_before", ws_before.clone()), ("inner_fn_name", inner_fn_name.clone()), ("args", args.clone()), ("ws_after", ws_after.clone())])
-		let slow = q(pass_template, [("input_ty", input_ty.clone()), ("ret_type", ret_type.clone()), ("err", slow_err), ("ws_before", ws_before), ("inner_fn_name", inner_fn_name), ("args", args), ("ws_after", ws_after)])
+		let fast = q(
+			pass_template,
+			[
+				("input_ty", input_ty.clone()),
+				("ret_type", ret_type.clone()),
+				("err", fast_err),
+				("ws_before", ws_before.clone()),
+				("inner_fn_name", inner_fn_name.clone()),
+				("args", args.clone()),
+				("ws_after", ws_after.clone()),
+			],
+		)
+		let slow = q(
+			pass_template,
+			[
+				("input_ty", input_ty.clone()),
+				("ret_type", ret_type.clone()),
+				("err", slow_err),
+				("ws_before", ws_before),
+				("inner_fn_name", inner_fn_name),
+				("args", args),
+				("ws_after", ws_after),
+			],
+		)
 		// A `par_fold` rule replays from the item the fast pass stopped in.
 		let mut entry = q("::winnow_grammar::rt::entry", [])
 		if is_par_fold {
@@ -442,7 +507,13 @@ impl Codegen {
 	// rule: its input read from a `std::io::Read` in blocks, each cut at
 	// the last boundary in it and parsed with `parse_<rule>_pieces_with`
 	// (ADR 27 §1). A text grammar's block is checked as UTF-8 first.
-	fn generate_reader_fns(ref self, rule: ref Rule, boundary: String, inner_fn: ref Vec[Tok], merge_fn: ref Vec[Tok]) -> Vec[Tok] {
+	fn generate_reader_fns(
+		ref self,
+		rule: ref Rule,
+		boundary: String,
+		inner_fn: ref Vec[Tok],
+		merge_fn: ref Vec[Tok],
+	) -> Vec[Tok] {
 		// The input of a block, whose lifetime is the block's: the result
 		// does not borrow it.
 		let mut input_ty_elided = q("::winnow_grammar::ParseInput<'_, __WgS>", [])

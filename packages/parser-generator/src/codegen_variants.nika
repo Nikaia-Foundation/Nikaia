@@ -1,7 +1,14 @@
 // A rule's alternatives: `winnow-grammar-macros/src/codegen/variants.rs`.
 
 impl Codegen {
-	pub fn generate_variants_body(mut self, variants: ref Vec[RuleVariant], ret_type: ref Vec[Tok], is_lexical: bool, is_rule_start: bool, label: String?) -> Vec[Tok] {
+	pub fn generate_variants_body(
+		mut self,
+		variants: ref Vec[RuleVariant],
+		ret_type: ref Vec[Tok],
+		is_lexical: bool,
+		is_rule_start: bool,
+		label: String?,
+	) -> Vec[Tok] {
 		let ws = self.ws()
 
 		// A rule-level `# "…"` substitutes for the expectations of *every*
@@ -26,7 +33,13 @@ impl Codegen {
 		}
 		let mut variant_parsers: Vec[Vec[Tok]] = []
 		for v in variants {
-			variant_parsers.push(self.alternative_parser(v, ret_type, is_lexical, hoist, skip_inside))
+			variant_parsers.push(self.alternative_parser(
+				v,
+				ret_type,
+				is_lexical,
+				hoist,
+				skip_inside,
+			))
 		}
 		let alt = alt_of(variant_parsers)
 		let mut body = q("#alt.parse_next(input)", [("alt", alt)])
@@ -47,7 +60,12 @@ impl Codegen {
 	// The steps of one alternative before its action: the leading skip
 	// when it is its own, its elements, and the `_span` they cover when the
 	// alternative asked for it.
-	fn variant_steps(mut self, v: ref RuleVariant, is_lexical: bool, skip_inside: bool) -> Vec[Tok] {
+	fn variant_steps(
+		mut self,
+		v: ref RuleVariant,
+		is_lexical: bool,
+		skip_inside: bool,
+	) -> Vec[Tok] {
 		let ws = self.ws()
 		let origin = self.origin()
 		let mut steps_code: Vec[Tok] = []
@@ -59,7 +77,13 @@ impl Codegen {
 
 		// 2. Capture Start
 		if v.with_span {
-			append(steps_code, q("let start = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;", [("origin", origin.clone())]))
+			append(
+				steps_code,
+				q(
+					"let start = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
+					[("origin", origin.clone())],
+				),
+			)
 		}
 
 		// 3. Parse Steps
@@ -67,7 +91,13 @@ impl Codegen {
 
 		// 4. Capture End and Define _span
 		if v.with_span {
-			append(steps_code, q("let end = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;", [("origin", origin)]))
+			append(
+				steps_code,
+				q(
+					"let end = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
+					[("origin", origin)],
+				),
+			)
 			append(steps_code, q("#[allow(unused_variables)] let _span = start..end;", []))
 		}
 		return steps_code
@@ -86,7 +116,14 @@ impl Codegen {
 
 	// One alternative of several, as the parser `alt` tries: labelled,
 	// guarded by the bytes it can begin with, and kept when it had begun.
-	fn alternative_parser(mut self, v: ref RuleVariant, ret_type: ref Vec[Tok], is_lexical: bool, hoist: bool, skip_inside: bool) -> Vec[Tok] {
+	fn alternative_parser(
+		mut self,
+		v: ref RuleVariant,
+		ret_type: ref Vec[Tok],
+		is_lexical: bool,
+		hoist: bool,
+		skip_inside: bool,
+	) -> Vec[Tok] {
 		let input_ty = self.input_ty()
 		let steps_code = self.variant_steps(v, is_lexical, skip_inside)
 		let action = v.action.clone()
@@ -95,7 +132,10 @@ impl Codegen {
 		let mut final_expr: Vec[Tok] = []
 		if v.with_span && !v.is_explicit {
 			// Implicit action -> use WithSpan
-			final_expr = q("::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))", [("ret_type", ty_toks(ret_type)), ("action", action)])
+			final_expr = q(
+				"::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))",
+				[("ret_type", ty_toks(ret_type)), ("action", action)],
+			)
 		} else {
 			// Explicit action (user handles _span if needed) OR no span requested
 			final_expr = q("::core::result::Result::Ok({ #action })", [("action", action)])
@@ -112,7 +152,10 @@ impl Codegen {
 		// name counts as the expectation. Until now the label was parsed
 		// and discarded.
 		let labelled = match v.label {
-			label => q("::winnow_grammar::rt::labelled(#label, #closure)", [("label", str_lit(label)), ("closure", closure)])
+			label => q(
+				"::winnow_grammar::rt::labelled(#label, #closure)",
+				[("label", str_lit(label)), ("closure", closure)],
+			)
 			null => closure
 		}
 		// An alternative that cannot begin with the next byte is not tried
@@ -124,7 +167,16 @@ impl Codegen {
 			guard = self.first_bytes.alternative(v.pattern, !is_lexical)
 		}
 		let guarded = match guard {
-			set => q("::winnow_grammar::rt::first_byte(::winnow_grammar::rt::ByteSet([#a, #b, #c, #d]), #labelled)", [("a", u64_lit(set.w0)), ("b", u64_lit(set.w1)), ("c", u64_lit(set.w2)), ("d", u64_lit(set.w3)), ("labelled", labelled)])
+			set => q(
+				"::winnow_grammar::rt::first_byte(::winnow_grammar::rt::ByteSet([#a, #b, #c, #d]), #labelled)",
+				[
+					("a", u64_lit(set.w0)),
+					("b", u64_lit(set.w1)),
+					("c", u64_lit(set.w2)),
+					("d", u64_lit(set.w3)),
+					("labelled", labelled),
+				],
+			)
 			null => labelled
 		}
 		// What an alternative found is kept when it had begun - see
@@ -134,7 +186,13 @@ impl Codegen {
 
 	// The body of a rule of one alternative: its steps and action inline,
 	// no closure for `alt` to call.
-	fn single_variant_body(mut self, v: ref RuleVariant, ret_type: ref Vec[Tok], is_lexical: bool, skip_inside: bool) -> Vec[Tok] {
+	fn single_variant_body(
+		mut self,
+		v: ref RuleVariant,
+		ret_type: ref Vec[Tok],
+		is_lexical: bool,
+		skip_inside: bool,
+	) -> Vec[Tok] {
 		let input_ty = self.input_ty()
 		let steps_code = self.variant_steps(v, is_lexical, skip_inside)
 		let action = v.action.clone()
@@ -142,7 +200,10 @@ impl Codegen {
 
 		let mut final_expr: Vec[Tok] = []
 		if v.with_span && !v.is_explicit {
-			final_expr = q("::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))", [("ret_type", ty_toks(ret_type)), ("action", action)])
+			final_expr = q(
+				"::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, _span))",
+				[("ret_type", ty_toks(ret_type)), ("action", action)],
+			)
 		} else if v.is_explicit {
 			// An action written by the user comes without its braces and
 			// may contain statements (`-> { let x = …; x }`); it gets the
@@ -188,7 +249,13 @@ impl Codegen {
 	//
 	// The leading whitespace skip is emitted here, outside the label, for the
 	// reason `skip_inside` gives.
-	fn wrap_in_rule_label(ref self, body: Vec[Tok], label: String?, is_rule_start: bool, is_lexical: bool) -> Vec[Tok] {
+	fn wrap_in_rule_label(
+		ref self,
+		body: Vec[Tok],
+		label: String?,
+		is_rule_start: bool,
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let ws = self.ws()
 		let input_ty = self.input_ty()
 		let l = label ?? return body
@@ -208,7 +275,13 @@ impl Codegen {
 		", [("lead", lead), ("label", str_lit(l)), ("input_ty", input_ty), ("body", body)])
 	}
 
-	pub fn generate_recursive_loop_body(mut self, variants: ref Vec[RuleVariant], ret_type: ref Vec[Tok], lhs_ident: ref Vec[Tok], is_lexical: bool) -> Vec[Tok] {
+	pub fn generate_recursive_loop_body(
+		mut self,
+		variants: ref Vec[RuleVariant],
+		ret_type: ref Vec[Tok],
+		lhs_ident: ref Vec[Tok],
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let ws = self.ws()
 		let origin = self.origin()
 
@@ -240,14 +313,23 @@ impl Codegen {
 			// pattern[1] follows LHS.
 			// If !is_lexical, we must consume ws between LHS and pattern[1].
 			if !is_lexical && !self.ws_empty {
-				append(steps_code, q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws.clone())]))
+				append(
+					steps_code,
+					q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws.clone())]),
+				)
 			}
 
 			append(steps_code, self.generate_sequence_steps(patterns, false, is_lexical))
 
 			// Capture end and define _span
 			if use_with_span {
-				append(steps_code, q("let end = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;", [("origin", origin.clone())]))
+				append(
+					steps_code,
+					q(
+						"let end = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
+						[("origin", origin.clone())],
+					),
+				)
 				// For recursive steps, _span refers to the suffix extension.
 				append(steps_code, q("#[allow(unused_variables)] let _span = start..end;", []))
 			}
@@ -290,7 +372,10 @@ impl Codegen {
 			// 'start' here refers to start of suffix
 			let mut start_capture: Vec[Tok] = []
 			if use_with_span {
-				start_capture = q("let start = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;", [("origin", origin.clone())])
+				start_capture = q(
+					"let start = ::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)? #origin;",
+					[("origin", origin.clone())],
+				)
 			}
 
 			append(arms, q("

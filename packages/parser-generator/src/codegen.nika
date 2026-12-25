@@ -58,7 +58,11 @@ fn empty_ws(grammar_: ref GrammarDefinition) -> bool {
 	if v.pattern.len() == 1 {
 		matches_nothing = match v.pattern[0] {
 			ModelPattern::Lit(binding, lit) => binding == null && is_empty_str(lit)
-			ModelPattern::RuleCall(binding, path, generics, args) => binding == null && args.len() == 0 && generics.len() == 0 && path_is_ident(path, "empty") && !has_rule(grammar_, "empty")
+			ModelPattern::RuleCall(binding, path, generics, args) => binding == null
+				&& args.len() == 0
+				&& generics.len() == 0
+				&& path_is_ident(path, "empty")
+				&& !has_rule(grammar_, "empty")
 			else => false
 		}
 	}
@@ -390,7 +394,10 @@ impl Codegen {
 			let emits = self.emits_bound()
 			let rule = self.current_rule
 			let shelves = self.shelves_bound(rule)
-			return q("__WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #bound> #emits #shelves", [("bound", bound.clone()), ("emits", emits), ("shelves", shelves)])
+			return q(
+				"__WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #bound> #emits #shelves",
+				[("bound", bound.clone()), ("emits", emits), ("shelves", shelves)],
+			)
 		}
 		return q("__WgS: ::std::fmt::Debug + Clone #bound", [("bound", bound.clone())])
 	}
@@ -563,9 +570,15 @@ impl Codegen {
 	pub fn state_binding(ref self, input: ref Vec[Tok]) -> Vec[Tok] {
 		let rule = self.current_rule
 		if self.rule_emit_items(rule).len() == 0 && !self.shelves(rule) {
-			return q("let _state = ::winnow_grammar::Ctx::cx_mut(&mut #input.state);", [("input", input.clone())])
+			return q(
+				"let _state = ::winnow_grammar::Ctx::cx_mut(&mut #input.state);",
+				[("input", input.clone())],
+			)
 		}
-		return q("let _state = &mut ::winnow_grammar::Act(&mut #input.state);", [("input", input.clone())])
+		return q(
+			"let _state = &mut ::winnow_grammar::Act(&mut #input.state);",
+			[("input", input.clone())],
+		)
 	}
 
 	// The bound on a rule's error type parameter `__WgEr`, for this grammar's
@@ -684,7 +697,10 @@ impl Codegen {
 		self.current_rule = "WS"
 		let ws_param = self.ctx_param([])
 
-		let class = q("#rts::class::<#wgc, __WgEr>(::winnow_grammar::ascii::AsciiClass::MULTISPACE, 0)", [("rts", rts), ("wgc", wgc)])
+		let class = q(
+			"#rts::class::<#wgc, __WgEr>(::winnow_grammar::ascii::AsciiClass::MULTISPACE, 0)",
+			[("rts", rts), ("wgc", wgc)],
+		)
 		let default_ws = self.edge(class, null)
 
 		// If user defined WS, we alias WS to parse_WS_inner so that internal usage (and wrappers) call the inner parser directly.
@@ -1490,7 +1506,11 @@ fn space_between(a: ref Tok, b: ref Tok) -> bool {
 			if open == "(" {
 				match a {
 					Tok::Ident(name) => {
-						if !reserved_word(name) || name == "fn" || name == "Self" || name == "pub" || name.starts_with("r#") {
+						if !reserved_word(name)
+							|| name == "fn"
+							|| name == "Self"
+							|| name == "pub"
+							|| name.starts_with("r#") {
 							return false
 						}
 					}
@@ -1513,7 +1533,60 @@ fn punct_tok(t: ref Tok) -> bool {
 // rustc's reserved names (`Ident::is_reserved`, edition 2021): the keywords,
 // the reserved ones and `_`.
 fn reserved_word(s: String) -> bool {
-	let words = ["_", "as", "break", "const", "continue", "crate", "else", "enum", "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "async", "await", "dyn", "abstract", "become", "box", "do", "final", "macro", "override", "priv", "typeof", "unsized", "virtual", "yield", "try"]
+	let words = [
+		"_",
+		"as",
+		"break",
+		"const",
+		"continue",
+		"crate",
+		"else",
+		"enum",
+		"extern",
+		"false",
+		"fn",
+		"for",
+		"if",
+		"impl",
+		"in",
+		"let",
+		"loop",
+		"match",
+		"mod",
+		"move",
+		"mut",
+		"pub",
+		"ref",
+		"return",
+		"self",
+		"Self",
+		"static",
+		"struct",
+		"super",
+		"trait",
+		"true",
+		"type",
+		"unsafe",
+		"use",
+		"where",
+		"while",
+		"async",
+		"await",
+		"dyn",
+		"abstract",
+		"become",
+		"box",
+		"do",
+		"final",
+		"macro",
+		"override",
+		"priv",
+		"typeof",
+		"unsized",
+		"virtual",
+		"yield",
+		"try",
+	]
 	for w in words {
 		if w == s {
 			return true

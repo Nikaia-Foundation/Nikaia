@@ -162,7 +162,9 @@ pub fn frame_attr(rule: ref Rule) -> FrameAttr? throws {
 					unchecked = parsed.unchecked
 				}
 				else => {
-					throw GrammarError { message: f"`#[frame = …]` is not a form; write {attr_help()}" }
+					throw GrammarError {
+						message: f"`#[frame = …]` is not a form; write {attr_help()}"
+					}
 				}
 			}
 		}
@@ -193,7 +195,9 @@ fn frame_nested_meta(keep inner: Vec[Tok], mut out: FrameAttr) throws {
 		} else if path.len() == 1 && path[0] == "unchecked" {
 			out.unchecked = true
 		} else {
-			throw GrammarError { message: "unknown key in `#[frame(…)]`; the keys are `boundary = \"…\"` and `unchecked`" }
+			throw GrammarError {
+				message: "unknown key in `#[frame(…)]`; the keys are `boundary = \"…\"` and `unchecked`"
+			}
 		}
 		if s.is_empty() {
 			return
@@ -246,7 +250,9 @@ fn boundary_literal(lit: ref Tok) -> String throws {
 		c => return c
 		null => {}
 	}
-	throw GrammarError { message: "the frame boundary is a non-empty string or char literal: `boundary = \"\\n\"`" }
+	throw GrammarError {
+		message: "the frame boundary is a non-empty string or char literal: `boundary = \"\\n\"`"
+	}
 }
 
 // What the frame check establishes, for the code generator.
@@ -263,7 +269,11 @@ pub struct Frames {
 }
 
 pub fn frames_new() -> Frames {
-	return Frames { frames: collections::HashMap(), bounded: collections::HashMap(), par_folds: collections::HashMap() }
+	return Frames {
+		frames: collections::HashMap(),
+		bounded: collections::HashMap(),
+		par_folds: collections::HashMap(),
+	}
 }
 
 impl Frames {
@@ -303,7 +313,10 @@ pub fn frame_end_name() -> String {
 // `frame::check`: the frame check over the whole grammar. `builtins` are the
 // names the backend provides; anything not a user rule and not a built-in is
 // left to the ordinary "undefined rule" validation.
-pub fn frame_check(g: ref GrammarDefinition, builtins: ref collections::HashSet[String]) -> Frames throws {
+pub fn frame_check(
+	g: ref GrammarDefinition,
+	builtins: ref collections::HashSet[String],
+) -> Frames throws {
 	let mut out = frames_new()
 	let mut user_rules: collections::HashSet[String] = collections::HashSet()
 	for r in g.rules {
@@ -353,7 +366,9 @@ pub fn frame_check(g: ref GrammarDefinition, builtins: ref collections::HashSet[
 			let rule = find_rule(g, name) ?? g.rules[0].clone()
 			match out.bounded[name] {
 				other => if other != boundary && uses_frame_end(rule, user_rules) {
-					throw GrammarError { message: f"rule `{name}` writes `frame_end` but is reached from two frames with different boundaries ({debug_str(other)} via one, {debug_str(boundary)} via `{frame_name}`); a rule that names its frame's boundary is part of one frame's format" }
+					throw GrammarError {
+						message: f"rule `{name}` writes `frame_end` but is reached from two frames with different boundaries ({debug_str(other)} via one, {debug_str(boundary)} via `{frame_name}`); a rule that names its frame's boundary is part of one frame's format"
+					}
 				}
 				null => out.bounded.insert(name.clone(), boundary.clone())
 			}
@@ -375,7 +390,9 @@ pub fn frame_check(g: ref GrammarDefinition, builtins: ref collections::HashSet[
 	// 3. `frame_end` outside every frame has nothing to stand for.
 	for rule in g.rules {
 		if !out.bounded.contains_key(rule.name) && uses_frame_end(rule, user_rules) {
-			throw GrammarError { message: f"rule `{rule.name}` writes `frame_end`, but no `#[frame]` rule reaches it, so there is no boundary for it to stand for" }
+			throw GrammarError {
+				message: f"rule `{rule.name}` writes `frame_end`, but no `#[frame]` rule reaches it, so there is no boundary for it to stand for"
+			}
 		}
 	}
 
@@ -491,7 +508,11 @@ fn any_writes_frame_end(ps: ref Vec[ModelPattern]) -> bool {
 fn infer_boundary(rule: ref Rule) -> String throws {
 	let mut found: String? = null
 	for v in rule.variants {
-		let last: String? = if v.pattern.len() > 0 { literal_text(v.pattern[v.pattern.len() - 1]) } else { null }
+		let last: String? = if v.pattern.len() > 0 {
+			literal_text(v.pattern[v.pattern.len() - 1])
+		} else {
+			null
+		}
 		let agrees = match last {
 			b => match found {
 				f => b == f
@@ -503,13 +524,17 @@ fn infer_boundary(rule: ref Rule) -> String throws {
 			null => false
 		}
 		if !agrees {
-			throw GrammarError { message: f"cannot infer the boundary of frame `{rule.name}`: every alternative must end in the same string literal; otherwise say which it is: `#[frame(boundary = \"\\n\")]`" }
+			throw GrammarError {
+				message: f"cannot infer the boundary of frame `{rule.name}`: every alternative must end in the same string literal; otherwise say which it is: `#[frame(boundary = \"\\n\")]`"
+			}
 		}
 	}
 	return match found {
 		f => f
 		null => {
-			throw GrammarError { message: f"frame `{rule.name}` has no alternatives to infer a boundary from" }
+			throw GrammarError {
+				message: f"frame `{rule.name}` has no alternatives to infer a boundary from"
+			}
 		}
 	}
 }
@@ -518,18 +543,32 @@ fn infer_boundary(rule: ref Rule) -> String throws {
 // boundary: the literal, `line_ending` for a newline boundary, `eof`, or a
 // group of those. That is what makes every frame end exactly at a boundary,
 // so that the piece that finds a frame's end is the one that owns it.
-fn check_terminators(rule: ref Rule, boundary: String, user_rules: ref collections::HashSet[String], lits: ref collections::HashMap[String, Vec[String]]) throws {
+fn check_terminators(
+	rule: ref Rule,
+	boundary: String,
+	user_rules: ref collections::HashSet[String],
+	lits: ref collections::HashMap[String, Vec[String]],
+) throws {
 	for v in rule.variants {
 		if v.pattern.len() == 0 {
-			throw GrammarError { message: f"frame `{rule.name}` has an empty alternative; a frame must end in its boundary" }
+			throw GrammarError {
+				message: f"frame `{rule.name}` has an empty alternative; a frame must end in its boundary"
+			}
 		}
 		if !is_terminator(v.pattern[v.pattern.len() - 1], boundary, user_rules, lits) {
-			throw GrammarError { message: f"frame `{rule.name}` must end in its boundary {debug_str(boundary)} (the literal, `line_ending`, `eof`, or a group of those); this alternative ends in something else" }
+			throw GrammarError {
+				message: f"frame `{rule.name}` must end in its boundary {debug_str(boundary)} (the literal, `line_ending`, `eof`, or a group of those); this alternative ends in something else"
+			}
 		}
 	}
 }
 
-fn is_terminator(p: ref ModelPattern, boundary: String, user_rules: ref collections::HashSet[String], lits: ref collections::HashMap[String, Vec[String]]) -> bool {
+fn is_terminator(
+	p: ref ModelPattern,
+	boundary: String,
+	user_rules: ref collections::HashSet[String],
+	lits: ref collections::HashMap[String, Vec[String]],
+) -> bool {
 	return match p {
 		ModelPattern::Lit(_, _) => match literal_text(p) {
 			t => t == boundary
@@ -601,7 +640,11 @@ fn literal_text(p: ref ModelPattern) -> String? {
 // `line_ending`, `eof`, or a group of such. `null` if any alternative is
 // something else (a rule call, a repetition) - its stopping points are not
 // known here.
-fn terminator_alternatives(p: ref ModelPattern, user_rules: ref collections::HashSet[String], lits: ref collections::HashMap[String, Vec[String]]) -> Vec[TermAlt]? {
+fn terminator_alternatives(
+	p: ref ModelPattern,
+	user_rules: ref collections::HashSet[String],
+	lits: ref collections::HashMap[String, Vec[String]],
+) -> Vec[TermAlt]? {
 	return match p {
 		ModelPattern::Lit(_, _) => match literal_text(p) {
 			t => [TermAlt::Lit(t)]
@@ -706,7 +749,9 @@ struct FrameCx {
 
 impl FrameCx {
 	fn err(ref self, what: String) -> GrammarError {
-		return GrammarError { message: f"{what} can consume the boundary {debug_str(self.boundary)} of frame `{self.frame}`; cutting the input at the next boundary would then land inside a frame" }
+		return GrammarError {
+			message: f"{what} can consume the boundary {debug_str(self.boundary)} of frame `{self.frame}`; cutting the input at the next boundary would then land inside a frame"
+		}
 	}
 
 	// Would a literal of this text overlap the boundary? For a one-character
@@ -760,11 +805,18 @@ fn check_rule(rule: ref Rule, is_frame: bool, cx: ref FrameCx) throws {
 	}
 }
 
-fn check_sequence(seq: ref Vec[ModelPattern], lexical: bool, rule: ref Rule, cx: ref FrameCx) throws {
+fn check_sequence(
+	seq: ref Vec[ModelPattern],
+	lexical: bool,
+	rule: ref Rule,
+	cx: ref FrameCx,
+) throws {
 	// A syntactic rule skips whitespace before every element, the first
 	// included, so one element is enough to be exposed.
 	if !lexical && !cx.has_user_ws && seq.len() > 0 && cx.builtin_overlaps("multispace0") {
-		throw GrammarError { message: f"rule `{rule.name}` is syntactic (lowercase), so the implicit whitespace before its elements can consume the boundary {debug_str(cx.boundary)} of frame `{cx.frame}`; make the rule lexical (uppercase, or wrap the sequence in `lex(…)`), or define `WS` so it cannot" }
+		throw GrammarError {
+			message: f"rule `{rule.name}` is syntactic (lowercase), so the implicit whitespace before its elements can consume the boundary {debug_str(cx.boundary)} of frame `{cx.frame}`; make the rule lexical (uppercase, or wrap the sequence in `lex(…)`), or define `WS` so it cannot"
+		}
 	}
 	for p in seq {
 		check_pattern(p, lexical, rule, cx)
@@ -808,9 +860,24 @@ fn check_pattern(p: ref ModelPattern, lexical: bool, rule: ref Rule, cx: ref Fra
 		ModelPattern::SpanBinding(inner, _) => check_pattern(inner, lexical, rule, cx)
 		// A repetition in a syntactic context skips whitespace before each
 		// element, which is the same concern as a sequence of two.
-		ModelPattern::Repeat(inner) => check_sequence([inner.clone(), inner.clone()], lexical, rule, cx)
-		ModelPattern::Plus(inner) => check_sequence([inner.clone(), inner.clone()], lexical, rule, cx)
-		ModelPattern::Bounded(q, _, _, _) => check_sequence([q.clone(), q.clone()], lexical, rule, cx)
+		ModelPattern::Repeat(inner) => check_sequence(
+			[inner.clone(), inner.clone()],
+			lexical,
+			rule,
+			cx,
+		)
+		ModelPattern::Plus(inner) => check_sequence(
+			[inner.clone(), inner.clone()],
+			lexical,
+			rule,
+			cx,
+		)
+		ModelPattern::Bounded(q, _, _, _) => check_sequence(
+			[q.clone(), q.clone()],
+			lexical,
+			rule,
+			cx,
+		)
 		ModelPattern::Count(_, q) => check_sequence([q.clone(), q.clone()], lexical, rule, cx)
 		// Two items in a row, with the separator between them when there is
 		// one.
@@ -828,7 +895,13 @@ fn check_pattern(p: ref ModelPattern, lexical: bool, rule: ref Rule, cx: ref Fra
 	}
 }
 
-fn check_delimited(delims: String, inner: ref Vec[ModelPattern], lexical: bool, rule: ref Rule, cx: ref FrameCx) throws {
+fn check_delimited(
+	delims: String,
+	inner: ref Vec[ModelPattern],
+	lexical: bool,
+	rule: ref Rule,
+	cx: ref FrameCx,
+) throws {
 	if cx.literal_overlaps(delims) {
 		throw cx.err(f"the delimiters `{delims}` in rule `{rule.name}`")
 	}
@@ -838,7 +911,13 @@ fn check_delimited(delims: String, inner: ref Vec[ModelPattern], lexical: bool, 
 // A rule call under a frame: its argument patterns are checked, and a
 // built-in that can consume the boundary (or `frame_end` itself) is an
 // error. A user rule is checked as a rule of its own.
-fn check_call(path: ref Vec[Tok], args: ref Vec[Argument], lexical: bool, rule: ref Rule, cx: ref FrameCx) throws {
+fn check_call(
+	path: ref Vec[Tok],
+	args: ref Vec[Argument],
+	lexical: bool,
+	rule: ref Rule,
+	cx: ref FrameCx,
+) throws {
 	let name = path_last(path) ?? ""
 	for a in args {
 		match a.pattern() {
@@ -865,13 +944,17 @@ fn check_until(q: ref ModelPattern, rule: ref Rule, cx: ref FrameCx) throws {
 		null => false
 	}
 	if !covered {
-		throw GrammarError { message: f"`until(…)` in rule `{rule.name}` can run through the boundary {debug_str(cx.boundary)} of frame `{cx.frame}`; add the boundary as an alternative of the terminator so the scan stops there: `until(… | frame_end)`" }
+		throw GrammarError {
+			message: f"`until(…)` in rule `{rule.name}` can run through the boundary {debug_str(cx.boundary)} of frame `{cx.frame}`; add the boundary as an alternative of the terminator so the scan stops there: `until(… | frame_end)`"
+		}
 	}
 }
 
 // The error for `recover(…)` under a frame, which is never sound there.
 fn recover_under_frame(rule: ref Rule, cx: ref FrameCx) -> GrammarError {
-	return GrammarError { message: f"`recover(…)` in rule `{rule.name}` skips input up to a synchronization token that is then consumed; under the boundary {debug_str(cx.boundary)} of frame `{cx.frame}` that skip cannot be kept inside the frame. Recover per frame instead, with an alternative that takes the rest of the frame: `(… | until(frame_end)) frame_end`" }
+	return GrammarError {
+		message: f"`recover(…)` in rule `{rule.name}` skips input up to a synchronization token that is then consumed; under the boundary {debug_str(cx.boundary)} of frame `{cx.frame}` that skip cannot be kept inside the frame. Recover per frame instead, with an alternative that takes the rest of the frame: `(… | until(frame_end)) frame_end`"
+	}
 }
 
 // Can the built-in ever consume this character? Conservative: an unknown
@@ -904,7 +987,12 @@ fn builtin_may_consume(name: String, c: scalar) -> bool {
 		}
 	}
 	if name == "f32" || name == "f64" {
-		return is_ascii_alpha(c) || is_ascii_digit(c) || c == '-' || c == '+' || c == '.' || c == '_'
+		return is_ascii_alpha(c)
+			|| is_ascii_digit(c)
+			|| c == '-'
+			|| c == '+'
+			|| c == '.'
+			|| c == '_'
 	}
 	if name == "bool" {
 		return is_ascii_alpha(c)
@@ -950,7 +1038,15 @@ pub fn is_whitespace(c: scalar) -> bool {
 	if v < 0x80 {
 		return false
 	}
-	return v == 0x85 || v == 0xA0 || v == 0x1680 || (v >= 0x2000 && v <= 0x200A) || v == 0x2028 || v == 0x2029 || v == 0x202F || v == 0x205F || v == 0x3000
+	return v == 0x85
+		|| v == 0xA0
+		|| v == 0x1680
+		|| (v >= 0x2000 && v <= 0x200A)
+		|| v == 0x2028
+		|| v == 0x2029
+		|| v == 0x202F
+		|| v == 0x205F
+		|| v == 0x3000
 }
 
 // `char::is_alphabetic`, exact on ASCII; beyond it, a letter is taken to be
@@ -985,7 +1081,10 @@ pub fn is_numeric(c: scalar) -> bool {
 // roots included, and the grammar's own `WS` where a syntactic rule among
 // them skips with it. Lookahead counts: what `peek(X)` runs is reached as
 // much as what is consumed.
-pub fn reached_rules(g: ref GrammarDefinition, roots: ref Vec[String]) -> collections::HashSet[String] {
+pub fn reached_rules(
+	g: ref GrammarDefinition,
+	roots: ref Vec[String],
+) -> collections::HashSet[String] {
 	let mut user_rules: collections::HashSet[String] = collections::HashSet()
 	for r in g.rules {
 		user_rules.insert(r.name.clone())
@@ -1006,7 +1105,13 @@ pub fn reached_rules(g: ref GrammarDefinition, roots: ref Vec[String]) -> collec
 // calls that only lookahead reaches are not followed: `peek(X)` and `not(X)`
 // run `X` without consuming anything, so nothing `X` contains can carry the
 // parser past the boundary.
-fn frame_walk(g: ref GrammarDefinition, frame: String, user_rules: ref collections::HashSet[String], has_user_ws: bool, consuming_only: bool) -> Vec[String] {
+fn frame_walk(
+	g: ref GrammarDefinition,
+	frame: String,
+	user_rules: ref collections::HashSet[String],
+	has_user_ws: bool,
+	consuming_only: bool,
+) -> Vec[String] {
 	let mut out: Vec[String] = []
 	let mut seen: collections::HashSet[String] = collections::HashSet()
 	let mut stack: Vec[String] = [frame.clone()]
@@ -1041,14 +1146,22 @@ fn frame_walk(g: ref GrammarDefinition, frame: String, user_rules: ref collectio
 }
 
 // `collect_calls` without what only lookahead reaches.
-fn collect_consuming_calls(seq: ref Vec[ModelPattern], user_rules: ref collections::HashSet[String], mut out: Vec[String]) {
+fn collect_consuming_calls(
+	seq: ref Vec[ModelPattern],
+	user_rules: ref collections::HashSet[String],
+	mut out: Vec[String],
+) {
 	for p in seq {
 		collect_outside_lookahead(p, user_rules, out)
 	}
 }
 
 // Everything reached in `p` without passing through a lookahead.
-fn collect_outside_lookahead(p: ref ModelPattern, user_rules: ref collections::HashSet[String], mut out: Vec[String]) {
+fn collect_outside_lookahead(
+	p: ref ModelPattern,
+	user_rules: ref collections::HashSet[String],
+	mut out: Vec[String],
+) {
 	match p {
 		ModelPattern::Peek(_, _) => {}
 		ModelPattern::Not(_) => {}
@@ -1129,13 +1242,21 @@ fn append_patterns(mut out: Vec[ModelPattern], ps: ref Vec[ModelPattern]) {
 	}
 }
 
-fn collect_calls(seq: ref Vec[ModelPattern], user_rules: ref collections::HashSet[String], mut out: Vec[String]) {
+fn collect_calls(
+	seq: ref Vec[ModelPattern],
+	user_rules: ref collections::HashSet[String],
+	mut out: Vec[String],
+) {
 	for p in seq {
 		collect_calls_in(p, user_rules, out)
 	}
 }
 
-fn collect_calls_in(p: ref ModelPattern, user_rules: ref collections::HashSet[String], mut out: Vec[String]) {
+fn collect_calls_in(
+	p: ref ModelPattern,
+	user_rules: ref collections::HashSet[String],
+	mut out: Vec[String],
+) {
 	match p {
 		ModelPattern::RuleCall(_, path, _, args) => {
 			match path_last(path) {
@@ -1166,7 +1287,11 @@ fn collect_calls_in(p: ref ModelPattern, user_rules: ref collections::HashSet[St
 // A `par_fold` must be the whole body of its rule - one alternative, one
 // element - and fold over a frame rule. Anything before or after it in the
 // sequence would have to be parsed by every piece, or by none.
-fn check_par_fold(rule: ref Rule, frames: ref collections::HashMap[String, String], mut par_folds: collections::HashMap[String, String]) throws {
+fn check_par_fold(
+	rule: ref Rule,
+	frames: ref collections::HashMap[String, String],
+	mut par_folds: collections::HashMap[String, String],
+) throws {
 	// Is there a par_fold anywhere in this rule?
 	let mut found: Vec[ModelPattern] = []
 	for v in rule.variants {
@@ -1178,12 +1303,16 @@ fn check_par_fold(rule: ref Rule, frames: ref collections::HashMap[String, Strin
 		return
 	}
 	let item = found[0].clone()
-	let sole = rule.variants.len() == 1 && rule.variants[0].pattern.len() == 1 && match rule.variants[0].pattern[0] {
+	let sole = rule.variants.len() == 1
+		&& rule.variants[0].pattern.len() == 1
+		&& match rule.variants[0].pattern[0] {
 		ModelPattern::Fold(f) => f.merge != null
 		else => false
 	}
 	if !sole || found.len() > 1 {
-		throw GrammarError { message: f"`par_fold` must be the whole body of rule `{rule.name}`: one alternative, nothing before or after it - the input is cut into pieces that are each folded on their own, and a prefix or suffix would belong to none of them" }
+		throw GrammarError {
+			message: f"`par_fold` must be the whole body of rule `{rule.name}`: one alternative, nothing before or after it - the input is cut into pieces that are each folded on their own, and a prefix or suffix would belong to none of them"
+		}
 	}
 	let item_name: String? = match item {
 		ModelPattern::RuleCall(_, path, _, _) => path_last(path)
@@ -1195,10 +1324,14 @@ fn check_par_fold(rule: ref Rule, frames: ref collections::HashMap[String, Strin
 				par_folds.insert(rule.name.clone(), name.clone())
 				return
 			}
-			throw GrammarError { message: f"`par_fold` folds over `{name}`, which is not a frame; mark it `#[frame]` so the input can be cut at its boundary" }
+			throw GrammarError {
+				message: f"`par_fold` folds over `{name}`, which is not a frame; mark it `#[frame]` so the input can be cut at its boundary"
+			}
 		}
 		null => {
-			throw GrammarError { message: "`par_fold` folds over a rule, not an inline pattern: name a `#[frame]` rule here" }
+			throw GrammarError {
+				message: "`par_fold` folds over a rule, not an inline pattern: name a `#[frame]` rule here"
+			}
 		}
 	}
 }

@@ -137,12 +137,16 @@ pub fn validate(g: ref GrammarDefinition) -> Validated throws {
 			match culprit {
 				name => if through_ws {
 					let upper = name.to_uppercase()
-					throw GrammarError { message: f"rule `{name}` is used by `WS` but is syntactic (lowercase): a syntactic rule skips whitespace at its start by calling `WS`, so `{cycle_str}` recurses without consuming input. Rules used for whitespace must be lexical - name it `{upper}`." }
+					throw GrammarError {
+						message: f"rule `{name}` is used by `WS` but is syntactic (lowercase): a syntactic rule skips whitespace at its start by calling `WS`, so `{cycle_str}` recurses without consuming input. Rules used for whitespace must be lexical - name it `{upper}`."
+					}
 				}
 				null => {}
 			}
 
-			throw GrammarError { message: f"Indirect left recursion detected (unsupported): {cycle_str}" }
+			throw GrammarError {
+				message: f"Indirect left recursion detected (unsupported): {cycle_str}"
+			}
 		}
 	}
 
@@ -200,7 +204,9 @@ fn check_attrs(attrs: ref Vec[Vec[Tok]], what: String) throws {
 			continue
 		}
 		let name = attr_path(attr).join("::")
-		throw GrammarError { message: f"unknown attribute `{name}` on {what}; a rule takes `#[frame(…)]`, `#[stream]` and doc comments, and nothing else here reads an attribute" }
+		throw GrammarError {
+			message: f"unknown attribute `{name}` on {what}; a rule takes `#[frame(…)]`, `#[stream]` and doc comments, and nothing else here reads an attribute"
+		}
 	}
 }
 
@@ -210,13 +216,21 @@ fn validate_rule(rule: ref Rule, all_defs: ref collections::HashSet[String]) thr
 	}
 }
 
-fn validate_pattern_sequence(patterns: ref Vec[ModelPattern], all_defs: ref collections::HashSet[String], params: ref Vec[RuleParameter]) throws {
+fn validate_pattern_sequence(
+	patterns: ref Vec[ModelPattern],
+	all_defs: ref collections::HashSet[String],
+	params: ref Vec[RuleParameter],
+) throws {
 	for pattern in patterns {
 		validate_pattern(pattern, all_defs, params)
 	}
 }
 
-fn validate_pattern(pattern: ref ModelPattern, all_defs: ref collections::HashSet[String], params: ref Vec[RuleParameter]) throws {
+fn validate_pattern(
+	pattern: ref ModelPattern,
+	all_defs: ref collections::HashSet[String],
+	params: ref Vec[RuleParameter],
+) throws {
 	match pattern {
 		ModelPattern::RuleCall(_, path, _, args) => validate_rule_call(path, args, all_defs, params)
 		ModelPattern::Repeat(inner) => validate_pattern(inner, all_defs, params)
@@ -234,7 +248,9 @@ fn validate_pattern(pattern: ref ModelPattern, all_defs: ref collections::HashSe
 					// The separator's value is dropped and `step` sees only
 					// the item, so a name bound in it would name nothing.
 					if analysis_collect_bindings([sep.clone()]).len() > 0 {
-						throw GrammarError { message: "a fold's `sep` binds no names: its value is dropped" }
+						throw GrammarError {
+							message: "a fold's `sep` binds no names: its value is dropped"
+						}
 					}
 				}
 				null => {}
@@ -265,7 +281,12 @@ fn validate_pattern(pattern: ref ModelPattern, all_defs: ref collections::HashSe
 
 // Checks a rule call: a local name must be a rule, a grammar parameter or a
 // portable built-in, and each argument pattern is validated in turn.
-fn validate_rule_call(path: ref Vec[Tok], args: ref Vec[Argument], all_defs: ref collections::HashSet[String], params: ref Vec[RuleParameter]) throws {
+fn validate_rule_call(
+	path: ref Vec[Tok],
+	args: ref Vec[Argument],
+	all_defs: ref collections::HashSet[String],
+	params: ref Vec[RuleParameter],
+) throws {
 	// A path of more than one segment (an imported call) is assumed a valid
 	// external reference.
 	match path_ident(path) {
@@ -281,10 +302,14 @@ fn validate_rule_call(path: ref Vec[Tok], args: ref Vec[Argument], all_defs: ref
 			let is_portable_builtin = rule_name == "separated" || rule_name == "repeated"
 			if !all_defs.contains(rule_name) && !is_param && !is_portable_builtin {
 				if rule_name == bytes_builtin() {
-					throw GrammarError { message: "`bytes(p)` exists only in a grammar that declares `input bytes;`; a text grammar's input is already text, so `text(p)` is what captures it" }
+					throw GrammarError {
+						message: "`bytes(p)` exists only in a grammar that declares `input bytes;`; a text grammar's input is already text, so `text(p)` is what captures it"
+					}
 				}
 				if rule_name == byte_builtin() {
-					throw GrammarError { message: "`byte` exists only in a grammar that declares `input bytes;`; a text grammar's input is characters, so `any` is what reads one" }
+					throw GrammarError {
+						message: "`byte` exists only in a grammar that declares `input bytes;`; a text grammar's input is characters, so `any` is what reads one"
+					}
 				}
 				throw GrammarError { message: f"Undefined rule: '{rule_name}'" }
 			}
@@ -354,7 +379,9 @@ fn validate_no_bindings(pattern: ref ModelPattern) throws {
 			validate_no_bindings(inner)
 		}
 		ModelPattern::SpanBinding(_, _) => {
-			throw GrammarError { message: "Span bindings (@) are not allowed inside 'until' patterns." }
+			throw GrammarError {
+				message: "Span bindings (@) are not allowed inside 'until' patterns."
+			}
 		}
 		ModelPattern::Recover(b, body, sync_) => {
 			if b != null {
@@ -397,9 +424,13 @@ fn check_call_args(args: ref Vec[Argument], rule_name_str: String, target_rule: 
 	if n != args.len() {
 		// Check if user likely forgot arguments
 		if args.len() == 0 && n > 0 {
-			throw GrammarError { message: f"Rule '{rule_name_str}' expects {n} argument(s). To pass arguments, use named arguments like '{rule_name_str}(arg=value)'." }
+			throw GrammarError {
+				message: f"Rule '{rule_name_str}' expects {n} argument(s). To pass arguments, use named arguments like '{rule_name_str}(arg=value)'."
+			}
 		}
-		throw GrammarError { message: f"Rule '{rule_name_str}' expects {n} argument(s), but got {args.len()}." }
+		throw GrammarError {
+			message: f"Rule '{rule_name_str}' expects {n} argument(s), but got {args.len()}."
+		}
 	}
 	// A value goes to a typed parameter only: one that takes a parser is
 	// given a pattern (ADR 26 D2).
@@ -413,7 +444,9 @@ fn check_call_args(args: ref Vec[Argument], rule_name_str: String, target_rule: 
 					null => true
 				}
 				if takes_parser {
-					throw GrammarError { message: f"`{param.name}` of rule '{rule_name_str}' takes a parser, not a value" }
+					throw GrammarError {
+						message: f"`{param.name}` of rule '{rule_name_str}' takes a parser, not a value"
+					}
 				}
 			}
 			else => {}
@@ -422,7 +455,10 @@ fn check_call_args(args: ref Vec[Argument], rule_name_str: String, target_rule: 
 	}
 }
 
-fn validate_args_recursive(patterns: ref Vec[ModelPattern], rule_map: ref collections::HashMap[String, Rule]) throws {
+fn validate_args_recursive(
+	patterns: ref Vec[ModelPattern],
+	rule_map: ref collections::HashMap[String, Rule],
+) throws {
 	for pattern in patterns {
 		match pattern {
 			ModelPattern::RuleCall(_, path, _, args) => {
@@ -444,8 +480,14 @@ fn validate_args_recursive(patterns: ref Vec[ModelPattern], rule_map: ref collec
 			ModelPattern::Repeat(inner) => validate_args_recursive([inner.clone()], rule_map)
 			ModelPattern::Plus(inner) => validate_args_recursive([inner.clone()], rule_map)
 			ModelPattern::Optional(inner) => validate_args_recursive([inner.clone()], rule_map)
-			ModelPattern::Bounded(inner, _, _, _) => validate_args_recursive([inner.clone()], rule_map)
-			ModelPattern::SpanBinding(inner, _) => validate_args_recursive([inner.clone()], rule_map)
+			ModelPattern::Bounded(inner, _, _, _) => validate_args_recursive(
+				[inner.clone()],
+				rule_map,
+			)
+			ModelPattern::SpanBinding(inner, _) => validate_args_recursive(
+				[inner.clone()],
+				rule_map,
+			)
 			ModelPattern::Peek(inner, _) => validate_args_recursive([inner.clone()], rule_map)
 			ModelPattern::Count(_, inner) => validate_args_recursive([inner.clone()], rule_map)
 			ModelPattern::Not(inner) => validate_args_recursive([inner.clone()], rule_map)

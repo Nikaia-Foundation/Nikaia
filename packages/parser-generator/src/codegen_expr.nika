@@ -98,7 +98,11 @@ fn guard_reads_a_label(seq: ref Vec[ModelPattern]) -> bool {
 // it, and the closure yields the same flat tuple as `seq_of`. The
 // parsers are built inside the closure, so it borrows what they read (a
 // rule's arguments) instead of moving it.
-fn seq_bound(parsers: ref Vec[Vec[Tok]], names_: ref Vec[String?], input_ty: ref Vec[Tok]) -> Vec[Tok] {
+fn seq_bound(
+	parsers: ref Vec[Vec[Tok]],
+	names_: ref Vec[String?],
+	input_ty: ref Vec[Tok],
+) -> Vec[Tok] {
 	let mut os: Vec[Vec[Tok]] = []
 	let mut n = 0
 	while n < names_.len() {
@@ -151,10 +155,19 @@ fn pattern_args_error() -> Vec[Tok] {
 // `set_binding`: the pattern with its binding replaced.
 pub fn set_binding(pattern: ref ModelPattern, new_binding: String?) -> ModelPattern {
 	return match pattern {
-		ModelPattern::RuleCall(_, path, generics, args) => ModelPattern::RuleCall(new_binding, path.clone(), generics.clone(), args.clone())
+		ModelPattern::RuleCall(_, path, generics, args) => ModelPattern::RuleCall(
+			new_binding,
+			path.clone(),
+			generics.clone(),
+			args.clone(),
+		)
 		ModelPattern::Group(_, alts) => ModelPattern::Group(new_binding, alts.clone())
 		ModelPattern::Lit(_, lit) => ModelPattern::Lit(new_binding, lit.clone())
-		ModelPattern::Recover(_, body, sync_) => ModelPattern::Recover(new_binding, body.clone(), sync_.clone())
+		ModelPattern::Recover(_, body, sync_) => ModelPattern::Recover(
+			new_binding,
+			body.clone(),
+			sync_.clone(),
+		)
 		ModelPattern::Until(_, p) => ModelPattern::Until(new_binding, p.clone())
 		ModelPattern::Peek(p, _) => ModelPattern::Peek(p.clone(), new_binding)
 		ModelPattern::Count(_, p) => ModelPattern::Count(new_binding, p.clone())
@@ -166,15 +179,35 @@ pub fn set_binding(pattern: ref ModelPattern, new_binding: String?) -> ModelPatt
 		ModelPattern::Optional(inner) => ModelPattern::Optional(set_binding(inner, new_binding))
 		ModelPattern::Repeat(inner) => ModelPattern::Repeat(set_binding(inner, new_binding))
 		ModelPattern::Plus(inner) => ModelPattern::Plus(set_binding(inner, new_binding))
-		ModelPattern::Bounded(inner, min, max, d) => ModelPattern::Bounded(set_binding(inner, new_binding), min, max, d?.clone())
-		ModelPattern::SpanBinding(inner, id) => ModelPattern::SpanBinding(set_binding(inner, new_binding), id.clone())
-		ModelPattern::LexicalScope(inner) => ModelPattern::LexicalScope(set_binding(inner, new_binding))
-		ModelPattern::SpacedScope(inner) => ModelPattern::SpacedScope(set_binding(inner, new_binding))
+		ModelPattern::Bounded(inner, min, max, d) => ModelPattern::Bounded(
+			set_binding(inner, new_binding),
+			min,
+			max,
+			d?.clone(),
+		)
+		ModelPattern::SpanBinding(inner, id) => ModelPattern::SpanBinding(
+			set_binding(inner, new_binding),
+			id.clone(),
+		)
+		ModelPattern::LexicalScope(inner) => ModelPattern::LexicalScope(set_binding(
+			inner,
+			new_binding,
+		))
+		ModelPattern::SpacedScope(inner) => ModelPattern::SpacedScope(set_binding(
+			inner,
+			new_binding,
+		))
 		ModelPattern::Not(inner) => ModelPattern::Not(set_binding(inner, new_binding))
 		// Only with exactly one element is it unambiguous what the
 		// binding refers to.
-		ModelPattern::Parenthesized(inner) => ModelPattern::Parenthesized(set_single_binding(inner, new_binding))
-		ModelPattern::Bracketed(inner) => ModelPattern::Bracketed(set_single_binding(inner, new_binding))
+		ModelPattern::Parenthesized(inner) => ModelPattern::Parenthesized(set_single_binding(
+			inner,
+			new_binding,
+		))
+		ModelPattern::Bracketed(inner) => ModelPattern::Bracketed(set_single_binding(
+			inner,
+			new_binding,
+		))
 		ModelPattern::Braced(inner) => ModelPattern::Braced(set_single_binding(inner, new_binding))
 		else => pattern.clone()
 	}
@@ -190,15 +223,31 @@ fn set_single_binding(inner: ref Vec[ModelPattern], new_binding: String?) -> Vec
 // Substitutes type parameters in a type (`replace_type`): a path of one
 // segment named in `subst` - its generic arguments with it - becomes the
 // type it stands for, wherever it stands in `ty`.
-pub fn replace_type(ty: ref Vec[Tok], subst: ref collections::HashMap[String, Vec[Tok]]) -> Vec[Tok] {
+pub fn replace_type(
+	ty: ref Vec[Tok],
+	subst: ref collections::HashMap[String, Vec[Tok]],
+) -> Vec[Tok] {
 	let mut out: Vec[Tok] = []
 	let mut i = 0
 	while i < ty.len() {
 		let t = ty[i]
 		match t {
 			Tok::Ident(s) => {
-				let after_path = i >= 1 && (is_punct_tok(ty[i - 1], ".") || (is_punct_tok(ty[i - 1], ":") && i >= 2 && is_joint_punct(ty[i - 2], ":")) || is_punct_tok(ty[i - 1], "'"))
-				let before_path = i + 1 < ty.len() && is_joint_punct(ty[i + 1], ":") && i + 2 < ty.len() && is_punct_tok(ty[i + 2], ":")
+				let after_path = i >= 1
+					&& (is_punct_tok(ty[i - 1], ".") || (is_punct_tok(
+						ty[i - 1],
+						":",
+					) && i >= 2 && is_joint_punct(
+						ty[i - 2],
+						":",
+					)) || is_punct_tok(
+						ty[i - 1],
+						"'",
+					))
+				let before_path = i + 1 < ty.len()
+					&& is_joint_punct(ty[i + 1], ":")
+					&& i + 2 < ty.len()
+					&& is_punct_tok(ty[i + 2], ":")
 				match subst[s] {
 					new_ty => if !after_path && !before_path {
 						append(out, new_ty)
@@ -209,13 +258,15 @@ pub fn replace_type(ty: ref Vec[Tok], subst: ref collections::HashMap[String, Ve
 							while i < ty.len() {
 								if is_punct_tok(ty[i], "<") {
 									depth += 1
-								} else if is_punct_tok(ty[i], ">") && !is_joint_punct(ty[i - 1], "-") {
-									depth -= 1
-									if depth == 0 {
-										i += 1
-										break
-									}
-								}
+								} else if is_punct_tok(ty[i],
+									">") && !is_joint_punct(ty[i - 1],
+										"-") {
+											depth -= 1
+											if depth == 0 {
+												i += 1
+												break
+											}
+										}
 								i += 1
 							}
 						}
@@ -401,7 +452,11 @@ fn ascii_class(name: String) -> (String, i64)? {
 
 // Substitutes the parser parameters (`subst`) and the type parameters
 // (`type_subst`) in a template. One traversal for both.
-pub fn substitute_pattern(pattern: ref ModelPattern, subst: ref collections::HashMap[String, ModelPattern], type_subst: ref collections::HashMap[String, Vec[Tok]]) -> ModelPattern {
+pub fn substitute_pattern(
+	pattern: ref ModelPattern,
+	subst: ref collections::HashMap[String, ModelPattern],
+	type_subst: ref collections::HashMap[String, Vec[Tok]],
+) -> ModelPattern {
 	return match pattern {
 		ModelPattern::RuleCall(binding, path, generics, args) => {
 			match path_last(path) {
@@ -427,8 +482,15 @@ pub fn substitute_pattern(pattern: ref ModelPattern, subst: ref collections::Has
 			let mut new_args: Vec[Argument] = []
 			for arg in args {
 				new_args.push(match arg {
-					Argument::Positional(p) => Argument::Positional(substitute_pattern(p, subst, type_subst))
-					Argument::Named(n, p) => Argument::Named(n.clone(), substitute_pattern(p, subst, type_subst))
+					Argument::Positional(p) => Argument::Positional(substitute_pattern(
+						p,
+						subst,
+						type_subst,
+					))
+					Argument::Named(n, p) => Argument::Named(
+						n.clone(),
+						substitute_pattern(p, subst, type_subst),
+					)
 					Argument::Value(_, _) => arg.clone()
 				})
 			}
@@ -437,20 +499,58 @@ pub fn substitute_pattern(pattern: ref ModelPattern, subst: ref collections::Has
 		ModelPattern::Group(b, alts) => {
 			let mut new_alts: Vec[GroupAlt] = []
 			for a in alts {
-				new_alts.push(GroupAlt { seq: substitute_all(a.seq, subst, type_subst), action: a.action?.clone(), label: a.label?.clone() })
+				new_alts.push(GroupAlt {
+					seq: substitute_all(a.seq, subst, type_subst),
+					action: a.action?.clone(),
+					label: a.label?.clone(),
+				})
 			}
 			ModelPattern::Group(b?.clone(), new_alts)
 		}
-		ModelPattern::Optional(inner) => ModelPattern::Optional(substitute_pattern(inner, subst, type_subst))
-		ModelPattern::Repeat(inner) => ModelPattern::Repeat(substitute_pattern(inner, subst, type_subst))
-		ModelPattern::Plus(inner) => ModelPattern::Plus(substitute_pattern(inner, subst, type_subst))
-		ModelPattern::Bounded(inner, min, max, d) => ModelPattern::Bounded(substitute_pattern(inner, subst, type_subst), min, max, d?.clone())
-		ModelPattern::SpanBinding(inner, id) => ModelPattern::SpanBinding(substitute_pattern(inner, subst, type_subst), id.clone())
-		ModelPattern::Peek(inner, b) => ModelPattern::Peek(substitute_pattern(inner, subst, type_subst), b?.clone())
+		ModelPattern::Optional(inner) => ModelPattern::Optional(substitute_pattern(
+			inner,
+			subst,
+			type_subst,
+		))
+		ModelPattern::Repeat(inner) => ModelPattern::Repeat(substitute_pattern(
+			inner,
+			subst,
+			type_subst,
+		))
+		ModelPattern::Plus(inner) => ModelPattern::Plus(substitute_pattern(
+			inner,
+			subst,
+			type_subst,
+		))
+		ModelPattern::Bounded(inner, min, max, d) => ModelPattern::Bounded(
+			substitute_pattern(inner, subst, type_subst),
+			min,
+			max,
+			d?.clone(),
+		)
+		ModelPattern::SpanBinding(inner, id) => ModelPattern::SpanBinding(
+			substitute_pattern(inner, subst, type_subst),
+			id.clone(),
+		)
+		ModelPattern::Peek(inner, b) => ModelPattern::Peek(
+			substitute_pattern(inner, subst, type_subst),
+			b?.clone(),
+		)
 		ModelPattern::Not(inner) => ModelPattern::Not(substitute_pattern(inner, subst, type_subst))
-		ModelPattern::Count(b, inner) => ModelPattern::Count(b?.clone(), substitute_pattern(inner, subst, type_subst))
-		ModelPattern::LexicalScope(inner) => ModelPattern::LexicalScope(substitute_pattern(inner, subst, type_subst))
-		ModelPattern::SpacedScope(inner) => ModelPattern::SpacedScope(substitute_pattern(inner, subst, type_subst))
+		ModelPattern::Count(b, inner) => ModelPattern::Count(
+			b?.clone(),
+			substitute_pattern(inner, subst, type_subst),
+		)
+		ModelPattern::LexicalScope(inner) => ModelPattern::LexicalScope(substitute_pattern(
+			inner,
+			subst,
+			type_subst,
+		))
+		ModelPattern::SpacedScope(inner) => ModelPattern::SpacedScope(substitute_pattern(
+			inner,
+			subst,
+			type_subst,
+		))
 		ModelPattern::Fold(f) => {
 			let mut g = f.clone()
 			g.pattern = substitute_pattern(f.pattern, subst, type_subst)
@@ -460,16 +560,39 @@ pub fn substitute_pattern(pattern: ref ModelPattern, subst: ref collections::Has
 			}
 			ModelPattern::Fold(g)
 		}
-		ModelPattern::Parenthesized(inner) => ModelPattern::Parenthesized(substitute_all(inner, subst, type_subst))
-		ModelPattern::Bracketed(inner) => ModelPattern::Bracketed(substitute_all(inner, subst, type_subst))
-		ModelPattern::Braced(inner) => ModelPattern::Braced(substitute_all(inner, subst, type_subst))
-		ModelPattern::Recover(b, body, sync_) => ModelPattern::Recover(b?.clone(), substitute_pattern(body, subst, type_subst), substitute_pattern(sync_, subst, type_subst))
-		ModelPattern::Until(b, inner) => ModelPattern::Until(b?.clone(), substitute_pattern(inner, subst, type_subst))
+		ModelPattern::Parenthesized(inner) => ModelPattern::Parenthesized(substitute_all(
+			inner,
+			subst,
+			type_subst,
+		))
+		ModelPattern::Bracketed(inner) => ModelPattern::Bracketed(substitute_all(
+			inner,
+			subst,
+			type_subst,
+		))
+		ModelPattern::Braced(inner) => ModelPattern::Braced(substitute_all(
+			inner,
+			subst,
+			type_subst,
+		))
+		ModelPattern::Recover(b, body, sync_) => ModelPattern::Recover(
+			b?.clone(),
+			substitute_pattern(body, subst, type_subst),
+			substitute_pattern(sync_, subst, type_subst),
+		)
+		ModelPattern::Until(b, inner) => ModelPattern::Until(
+			b?.clone(),
+			substitute_pattern(inner, subst, type_subst),
+		)
 		else => pattern.clone()
 	}
 }
 
-fn substitute_all(ps: ref Vec[ModelPattern], subst: ref collections::HashMap[String, ModelPattern], type_subst: ref collections::HashMap[String, Vec[Tok]]) -> Vec[ModelPattern] {
+fn substitute_all(
+	ps: ref Vec[ModelPattern],
+	subst: ref collections::HashMap[String, ModelPattern],
+	type_subst: ref collections::HashMap[String, Vec[Tok]],
+) -> Vec[ModelPattern] {
 	let mut out: Vec[ModelPattern] = []
 	for p in ps {
 		out.push(substitute_pattern(p, subst, type_subst))
@@ -530,7 +653,12 @@ impl Codegen {
 	// The steps of a sequence. One holding a cut `=>` is a cut scope: what
 	// was recorded before the cut does not compete with an error after it,
 	// and competes again once the sequence matched (the cut is then over).
-	pub fn generate_sequence_steps(mut self, patterns: ref Vec[ModelPattern], in_cut: bool, is_lexical: bool) -> Vec[Tok] {
+	pub fn generate_sequence_steps(
+		mut self,
+		patterns: ref Vec[ModelPattern],
+		in_cut: bool,
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let steps = self.generate_sequence_steps_unscoped(patterns, in_cut, is_lexical)
 		if !has_cut(patterns) {
 			return steps
@@ -545,13 +673,21 @@ impl Codegen {
 		let n = self.cut_counter
 		self.cut_counter = n + 1
 		let depth = ident(f"__wg_cut_{n}")
-		return (q("let #depth = ::winnow_grammar::rt::cut_begin(input);", [("depth", depth.clone())]), q("::winnow_grammar::rt::cut_end(input, #depth);", [("depth", depth)]))
+		return (
+			q("let #depth = ::winnow_grammar::rt::cut_begin(input);", [("depth", depth.clone())]),
+			q("::winnow_grammar::rt::cut_end(input, #depth);", [("depth", depth)]),
+		)
 	}
 
 	// `generate_sequence_steps` without the cut scope: for a caller that
 	// closes the scope itself, or whose steps are split where the scope
 	// cannot be closed.
-	pub fn generate_sequence_steps_unscoped(mut self, patterns: ref Vec[ModelPattern], in_cut_in: bool, is_lexical: bool) -> Vec[Tok] {
+	pub fn generate_sequence_steps_unscoped(
+		mut self,
+		patterns: ref Vec[ModelPattern],
+		in_cut_in: bool,
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let mut in_cut = in_cut_in
 		// A lexical sequence skips nothing between its elements, so a run of
 		// fixed-shape ones can be matched by index (ADR 24 §8).
@@ -604,19 +740,48 @@ impl Codegen {
 			return q("", [])
 		}
 		if in_cut {
-			return q("::winnow_grammar::rt::skip_trivia_cut(#ws, #input)?;", [("ws", ws), ("input", input.clone())])
+			return q(
+				"::winnow_grammar::rt::skip_trivia_cut(#ws, #input)?;",
+				[("ws", ws), ("input", input.clone())],
+			)
 		}
-		return q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", [("ws", ws), ("input", input.clone())])
+		return q(
+			"::winnow_grammar::rt::skip_trivia(#ws, #input)?;",
+			[("ws", ws), ("input", input.clone())],
+		)
 	}
 
-	pub fn generate_step(mut self, pattern: ref ModelPattern, in_cut: bool, is_lexical: bool) -> Vec[Tok] {
+	pub fn generate_step(
+		mut self,
+		pattern: ref ModelPattern,
+		in_cut: bool,
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		match pattern {
 			ModelPattern::Group(_, alts) => if alts.len() == 1 {
 				return self.generate_sequence_steps(alts[0].seq, in_cut, is_lexical)
 			}
-			ModelPattern::Parenthesized(inner) => return self.generate_delimited_step(inner, "(", ")", in_cut, is_lexical)
-			ModelPattern::Bracketed(inner) => return self.generate_delimited_step(inner, "[", "]", in_cut, is_lexical)
-			ModelPattern::Braced(inner) => return self.generate_delimited_step(inner, "{", "}", in_cut, is_lexical)
+			ModelPattern::Parenthesized(inner) => return self.generate_delimited_step(
+				inner,
+				"(",
+				")",
+				in_cut,
+				is_lexical,
+			)
+			ModelPattern::Bracketed(inner) => return self.generate_delimited_step(
+				inner,
+				"[",
+				"]",
+				in_cut,
+				is_lexical,
+			)
+			ModelPattern::Braced(inner) => return self.generate_delimited_step(
+				inner,
+				"{",
+				"}",
+				in_cut,
+				is_lexical,
+			)
 			else => {}
 		}
 
@@ -638,7 +803,11 @@ impl Codegen {
 				// unless it is a run of characters, which is text.
 				ModelPattern::Repeat(inner) => self.bind_collected(name, inner, parser_expr)
 				ModelPattern::Plus(inner) => self.bind_collected(name, inner, parser_expr)
-				ModelPattern::Bounded(inner, _, _, _) => self.bind_collected(name, inner, parser_expr)
+				ModelPattern::Bounded(inner, _, _, _) => self.bind_collected(
+					name,
+					inner,
+					parser_expr,
+				)
 				// A fold's value is the accumulator, whose type comes from
 				// `init`, and a count's is the `usize` it mapped to - neither
 				// is a collection, so neither must be annotated as one.
@@ -652,17 +821,34 @@ impl Codegen {
 					#moved
 				", [("span_var", ident(span_var)), ("parser_expr", parser_expr), ("moved", self.span_moved(span_var))])
 				// Explicitly discard result for unbinded repetitions to help type inference (e.g. Accumulate<()>)
-				ModelPattern::Repeat(_) => q("let _: () = #parser_expr.parse_next(input)?;", [("parser_expr", parser_expr)])
-				ModelPattern::Plus(_) => q("let _: () = #parser_expr.parse_next(input)?;", [("parser_expr", parser_expr)])
-				ModelPattern::Bounded(_, _, _, _) => q("let _: () = #parser_expr.parse_next(input)?;", [("parser_expr", parser_expr)])
-				else => q("let _ = #parser_expr.parse_next(input)?;", [("parser_expr", parser_expr)])
+				ModelPattern::Repeat(_) => q(
+					"let _: () = #parser_expr.parse_next(input)?;",
+					[("parser_expr", parser_expr)],
+				)
+				ModelPattern::Plus(_) => q(
+					"let _: () = #parser_expr.parse_next(input)?;",
+					[("parser_expr", parser_expr)],
+				)
+				ModelPattern::Bounded(_, _, _, _) => q(
+					"let _: () = #parser_expr.parse_next(input)?;",
+					[("parser_expr", parser_expr)],
+				)
+				else => q(
+					"let _ = #parser_expr.parse_next(input)?;",
+					[("parser_expr", parser_expr)],
+				)
 			}
 		}
 	}
 
 	// A bound repetition's step: annotated as the collection unless it is
 	// a run of characters.
-	fn bind_collected(ref self, name: String, inner: ref ModelPattern, parser_expr: ref Vec[Tok]) -> Vec[Tok] {
+	fn bind_collected(
+		ref self,
+		name: String,
+		inner: ref ModelPattern,
+		parser_expr: ref Vec[Tok],
+	) -> Vec[Tok] {
 		if !self.is_char_class(inner) {
 			let list = self.collection()
 			return q("
@@ -691,10 +877,20 @@ impl Codegen {
 	fn delimiter(ref self, d: String) -> Vec[Tok] {
 		let rts = self.rts()
 		let byte = d.bytes[0] as i64
-		return q("#rts::lit_byte(#byte, #d, ::core::option::Option::None)", [("rts", rts), ("byte", u8_lit(byte)), ("d", str_lit(d))])
+		return q(
+			"#rts::lit_byte(#byte, #d, ::core::option::Option::None)",
+			[("rts", rts), ("byte", u8_lit(byte)), ("d", str_lit(d))],
+		)
 	}
 
-	pub fn generate_delimited_step(mut self, inner: ref Vec[ModelPattern], open: String, close: String, in_cut: bool, is_lexical: bool) -> Vec[Tok] {
+	pub fn generate_delimited_step(
+		mut self,
+		inner: ref Vec[ModelPattern],
+		open: String,
+		close: String,
+		in_cut: bool,
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let input = ident("input")
 
 		// Sequence: Open, (ws), Inner, (ws), Close
@@ -702,7 +898,10 @@ impl Codegen {
 		let open_parser = self.edge(self.delimiter(open), null)
 		let mut open_stmt = q("let _ = #p.parse_next(input)?;", [("p", open_parser.clone())])
 		if in_cut {
-			open_stmt = q("let _ = ::winnow::combinator::cut_err(#p).parse_next(input)?;", [("p", open_parser)])
+			open_stmt = q(
+				"let _ = ::winnow::combinator::cut_err(#p).parse_next(input)?;",
+				[("p", open_parser)],
+			)
 		}
 
 		// Infix WS between Open and Inner
@@ -733,7 +932,10 @@ impl Codegen {
 		let close_parser = self.edge(self.delimiter(close), null)
 		let mut close_stmt = q("let _ = #p.parse_next(input)?;", [("p", close_parser.clone())])
 		if final_cut {
-			close_stmt = q("let _ = ::winnow::combinator::cut_err(#p).parse_next(input)?;", [("p", close_parser)])
+			close_stmt = q(
+				"let _ = ::winnow::combinator::cut_err(#p).parse_next(input)?;",
+				[("p", close_parser)],
+			)
 		}
 
 		return q("
@@ -755,7 +957,10 @@ impl Codegen {
 			// a clone, because the call may sit in a closure that runs again
 			// - an element of `*` - and a value that is not `Copy` cannot be
 			// moved out of it; for a number the clone is the copy.
-			Argument::Value(_, e) => return q("::core::clone::Clone::clone(&(#e))", [("e", expr_toks(e))])
+			Argument::Value(_, e) => return q(
+				"::core::clone::Clone::clone(&(#e))",
+				[("e", expr_toks(e))],
+			)
 		}
 
 		match pattern {
@@ -991,7 +1196,10 @@ impl Codegen {
 		for l in set.lits {
 			lits.push(str_lit(l))
 		}
-		return q("#rts::scan_to_any(&[#lits], #line_ending)", [("rts", rts), ("lits", joined(lits, ",")), ("line_ending", line_ending)])
+		return q(
+			"#rts::scan_to_any(&[#lits], #line_ending)",
+			[("rts", rts), ("lits", joined(lits, ",")), ("line_ending", line_ending)],
+		)
 	}
 
 	// The terminator of a *character loop*: an element that is one or more
@@ -1033,7 +1241,8 @@ impl Codegen {
 		// (`AsciiClass::run_not`).
 		let last = seq[n - 1]
 		let is_any = match last {
-			ModelPattern::RuleCall(b, path, _, _) => b == null && (path_is_ident(path, "any") || (self.is_bytes() && path_is_ident(path, "byte")))
+			ModelPattern::RuleCall(b, path, _, _) => b == null
+				&& (path_is_ident(path, "any") || (self.is_bytes() && path_is_ident(path, "byte")))
 			else => false
 		}
 		if n == 1 || !is_any || !self.is_char_class(last) {
@@ -1066,7 +1275,13 @@ impl Codegen {
 	//
 	// The first `min` elements run as written, so that `+` fails exactly as
 	// it did, with the same error; the rest is the scan.
-	fn char_loop_text(mut self, element: ref ModelPattern, min: i64, max: i64?, is_lexical: bool) -> Vec[Tok]? {
+	fn char_loop_text(
+		mut self,
+		element: ref ModelPattern,
+		min: i64,
+		max: i64?,
+		is_lexical: bool,
+	) -> Vec[Tok]? {
 		if max != null {
 			return null
 		}
@@ -1099,7 +1314,13 @@ impl Codegen {
 		}
 	}
 
-	pub fn generate_rule_call_parser(mut self, rule_path: ref Vec[Tok], call_generics: ref Vec[Vec[Tok]], args: ref Vec[Argument], is_lexical: bool) -> Vec[Tok] {
+	pub fn generate_rule_call_parser(
+		mut self,
+		rule_path: ref Vec[Tok],
+		call_generics: ref Vec[Vec[Tok]],
+		args: ref Vec[Argument],
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let name_str = path_last(rule_path) ?? ""
 
 		if self.user_rules.contains(name_str) {
@@ -1120,13 +1341,19 @@ impl Codegen {
 			// --- Normal function call for NON-template rules ---
 			let fn_name = self.inner_name(name_str, self.edge_copy())
 			if args.len() == 0 {
-				return q("(|i: &mut #input_ty| #fn_name(i))", [("input_ty", input_ty), ("fn_name", fn_name)])
+				return q(
+					"(|i: &mut #input_ty| #fn_name(i))",
+					[("input_ty", input_ty), ("fn_name", fn_name)],
+				)
 			}
 			let mut arg_exprs: Vec[Vec[Tok]] = []
 			for arg in args {
 				arg_exprs.push(self.generate_argument_expr(arg, is_lexical))
 			}
-			return q("(|i: &mut #input_ty| #fn_name(i, #args))", [("input_ty", input_ty), ("fn_name", fn_name), ("args", joined(arg_exprs, ","))])
+			return q(
+				"(|i: &mut #input_ty| #fn_name(i, #args))",
+				[("input_ty", input_ty), ("fn_name", fn_name), ("args", joined(arg_exprs, ","))],
+			)
 		}
 
 		return self.builtin_call_parser(rule_path, name_str, call_generics, args, is_lexical)
@@ -1134,7 +1361,13 @@ impl Codegen {
 
 	// A call of a template rule: its body inlined, with the parser
 	// parameters and the type parameters substituted (ADR 26).
-	fn inline_template_call(mut self, target_rule: ref Rule, call_generics: ref Vec[Vec[Tok]], args: ref Vec[Argument], is_lexical: bool) -> Vec[Tok] {
+	fn inline_template_call(
+		mut self,
+		target_rule: ref Rule,
+		call_generics: ref Vec[Vec[Tok]],
+		args: ref Vec[Argument],
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let input_ty = self.input_ty()
 		// 3b. Parser parameters -> argument patterns
 		let mut arg_patterns: Vec[ModelPattern?] = []
@@ -1212,7 +1445,13 @@ impl Codegen {
 		let combined_lexical = is_lexical || target_rule.is_lexical || target_rule.name == "WS"
 		// The inlined rule keeps its own label: what it is called is a
 		// property of the rule, not of where it was written out.
-		let body = self.generate_variants_body(inlined_variants, ret_type, combined_lexical, true, target_rule.label)
+		let body = self.generate_variants_body(
+			inlined_variants,
+			ret_type,
+			combined_lexical,
+			true,
+			target_rule.label,
+		)
 		let inner_err_type = q("::winnow::error::ErrMode<__WgEr>", [])
 
 		return q("
@@ -1233,9 +1472,15 @@ impl Codegen {
 		return match self.grammar_.interner {
 			ty => {
 				if self.is_bytes() {
-					return q("#rts::intern_declared::<#ty, _, _, _, _>(#inner)", [("rts", rts), ("ty", ty_toks(ty)), ("inner", inner.clone())])
+					return q(
+						"#rts::intern_declared::<#ty, _, _, _, _>(#inner)",
+						[("rts", rts), ("ty", ty_toks(ty)), ("inner", inner.clone())],
+					)
 				}
-				q("#rts::intern_in::<#ty, _, _, _, _>(#inner)", [("rts", rts), ("ty", ty_toks(ty)), ("inner", inner.clone())])
+				q(
+					"#rts::intern_in::<#ty, _, _, _, _>(#inner)",
+					[("rts", rts), ("ty", ty_toks(ty)), ("inner", inner.clone())],
+				)
 			}
 			null => q("#rts::intern(#inner)", [("rts", rts), ("inner", inner.clone())])
 		}
@@ -1243,7 +1488,14 @@ impl Codegen {
 
 	// A call of a built-in, or of a hand-written parser the grammar does not
 	// define.
-	fn builtin_call_parser(mut self, rule_path: ref Vec[Tok], name_str: String, call_generics: ref Vec[Vec[Tok]], args: ref Vec[Argument], is_lexical: bool) -> Vec[Tok] {
+	fn builtin_call_parser(
+		mut self,
+		rule_path: ref Vec[Tok],
+		name_str: String,
+		call_generics: ref Vec[Vec[Tok]],
+		args: ref Vec[Argument],
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let input_ty = self.input_ty()
 		let rts = self.rts()
 		let wgc = self.ctx_ty()
@@ -1308,9 +1560,15 @@ impl Codegen {
 			// bytes too; `byte` is the raw one.
 			p = q("#rts::char_except(b\"\")", [("rts", rts)])
 		} else if name == "byte" && self.is_bytes() {
-			p = q("::winnow::token::any::<#input_type, #inner_err_type>", [("input_type", input_type), ("inner_err_type", inner_err_type)])
+			p = q(
+				"::winnow::token::any::<#input_type, #inner_err_type>",
+				[("input_type", input_type), ("inner_err_type", inner_err_type)],
+			)
 		} else if name == "any" {
-			p = q("::winnow::token::any::<#input_type, #inner_err_type>", [("input_type", input_type), ("inner_err_type", inner_err_type)])
+			p = q(
+				"::winnow::token::any::<#input_type, #inner_err_type>",
+				[("input_type", input_type), ("inner_err_type", inner_err_type)],
+			)
 		} else if name == "digit" {
 			// A single digit, as opposed to `digit1`'s greedy run of them.
 			// Fixed-width numeric formats are written with it and a bounded
@@ -1331,7 +1589,10 @@ impl Codegen {
 				)
 			", [("rts", rts), ("wgc", wgc), ("class", ident(c.0)), ("min", [Tok::Lit(f"{c.1}")])])
 		} else if name == "line_ending" {
-			p = q("::winnow::ascii::line_ending::<#input_type, #inner_err_type>", [("input_type", input_type), ("inner_err_type", inner_err_type)])
+			p = q(
+				"::winnow::ascii::line_ending::<#input_type, #inner_err_type>",
+				[("input_type", input_type), ("inner_err_type", inner_err_type)],
+			)
 		} else if name == "empty" {
 			p = q("::winnow::combinator::empty", [])
 		} else if name == "eof" {
@@ -1342,11 +1603,24 @@ impl Codegen {
 			// reaches, so the fallback only keeps the generator total.
 			return self.frame_end_parser()
 		} else if name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "u128" || name == "usize" {
-			p = q("::winnow_grammar::rt::dec_uint::<_, #wgc, #ty, __WgEr>", [("wgc", wgc), ("ty", ident(name))])
+			p = q(
+				"::winnow_grammar::rt::dec_uint::<_, #wgc, #ty, __WgEr>",
+				[("wgc", wgc), ("ty", ident(name))],
+			)
 		} else if name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "i128" || name == "isize" {
-			p = q("::winnow_grammar::rt::dec_int::<_, #wgc, #ty, __WgEr>", [("wgc", wgc), ("ty", ident(name))])
+			p = q(
+				"::winnow_grammar::rt::dec_int::<_, #wgc, #ty, __WgEr>",
+				[("wgc", wgc), ("ty", ident(name))],
+			)
 		} else if name == "f32" || name == "f64" {
-			p = q("::winnow::ascii::float::<#input_type, #ty, #inner_err_type>", [("input_type", input_type), ("ty", ident(name)), ("inner_err_type", inner_err_type)])
+			p = q(
+				"::winnow::ascii::float::<#input_type, #ty, #inner_err_type>",
+				[
+					("input_type", input_type),
+					("ty", ident(name)),
+					("inner_err_type", inner_err_type),
+				],
+			)
 		} else if name == "bool" {
 			p = q("
 				::winnow::combinator::alt((
@@ -1362,7 +1636,10 @@ impl Codegen {
 		// from here - otherwise an `ident` branch would contribute nothing at
 		// all to `expected one of: …`.
 		return match builtin_expectation(name) {
-			what => q("::winnow_grammar::rt::expected(#what, #p)", [("what", str_lit(what)), ("p", p)])
+			what => q(
+				"::winnow_grammar::rt::expected(#what, #p)",
+				[("what", str_lit(what)), ("p", p)],
+			)
 			null => p
 		}
 	}
@@ -1453,7 +1730,12 @@ impl Codegen {
 	}
 
 	// `dec<T>(p)`: the text `p` matched, read as a number.
-	fn capture_dec(mut self, call_generics: ref Vec[Vec[Tok]], args: ref Vec[Argument], is_lexical: bool) -> Vec[Tok] {
+	fn capture_dec(
+		mut self,
+		call_generics: ref Vec[Vec[Tok]],
+		args: ref Vec[Argument],
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let rts = self.rts()
 		if args.len() == 0 {
 			return compile_error("`dec` takes the pattern whose text to read, and got none")
@@ -1480,9 +1762,15 @@ impl Codegen {
 			let ty = ty_toks(call_generics[0])
 			// The byte driver's `dec` also names what `p` yields.
 			if self.is_bytes() {
-				return q("#rts::dec::<_, #ty, _, _, _>(#taken)", [("rts", rts), ("ty", ty), ("taken", taken)])
+				return q(
+					"#rts::dec::<_, #ty, _, _, _>(#taken)",
+					[("rts", rts), ("ty", ty), ("taken", taken)],
+				)
 			}
-			return q("#rts::dec::<_, #ty, _, _>(#taken)", [("rts", rts), ("ty", ty), ("taken", taken)])
+			return q(
+				"#rts::dec::<_, #ty, _, _>(#taken)",
+				[("rts", rts), ("ty", ty), ("taken", taken)],
+			)
 		}
 		return q("#rts::dec(#taken)", [("rts", rts), ("taken", taken)])
 	}
@@ -1575,21 +1863,32 @@ impl Codegen {
 		let rts = self.rts()
 		let b = self.current_boundary?.clone() ?? ""
 		if b.bytes.len() == 1 && b.bytes[0] < 0x80 {
-			return q("#rts::lit_byte(#byte, #b, ::core::option::Option::None)", [("rts", rts), ("byte", u8_lit(b.bytes[0] as i64)), ("b", str_lit(b))])
+			return q(
+				"#rts::lit_byte(#byte, #b, ::core::option::Option::None)",
+				[("rts", rts), ("byte", u8_lit(b.bytes[0] as i64)), ("b", str_lit(b))],
+			)
 		}
 		let p = q("
 			literal(#b)
 				.context(::winnow::error::StrContext::Expected(::winnow::error::StrContextValue::StringLiteral(#b)))
 		", [("b", str_lit(b))])
 		return match builtin_expectation(frame_end_name()) {
-			what => q("::winnow_grammar::rt::expected(#what, #p)", [("what", str_lit(what)), ("p", p)])
+			what => q(
+				"::winnow_grammar::rt::expected(#what, #p)",
+				[("what", str_lit(what)), ("p", p)],
+			)
 			null => p
 		}
 	}
 
 	// A parser the grammar names but does not define: a hand-written one,
 	// called as it stands.
-	fn external_parser_call(mut self, rule_path: ref Vec[Tok], args: ref Vec[Argument], is_lexical: bool) -> Vec[Tok] {
+	fn external_parser_call(
+		mut self,
+		rule_path: ref Vec[Tok],
+		args: ref Vec[Argument],
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let input_ty = self.input_ty()
 		let path = ty_toks(rule_path)
 		if args.len() == 0 {
@@ -1698,7 +1997,8 @@ impl Codegen {
 		return match p {
 			ModelPattern::Repeat(inner) => !is_any_call(inner) && !is_byte_call(inner)
 			ModelPattern::Plus(inner) => !is_any_call(inner) && !is_byte_call(inner)
-			ModelPattern::Bounded(pattern, _, _, _) => !is_any_call(pattern) && !is_byte_call(pattern)
+			ModelPattern::Bounded(pattern, _, _, _) => !is_any_call(pattern)
+				&& !is_byte_call(pattern)
 			else => false
 		}
 	}
@@ -1724,19 +2024,45 @@ impl Codegen {
 	// numeric run belongs in a lexical rule. Anything else yields its
 	// elements. A repetition nobody named yields nothing and collects
 	// nothing either way.
-	fn generate_repetition(mut self, inner: ref ModelPattern, min: i64, max: i64?, is_lexical: bool, is_discarded: bool) -> Vec[Tok] {
+	fn generate_repetition(
+		mut self,
+		inner: ref ModelPattern,
+		min: i64,
+		max: i64?,
+		is_lexical: bool,
+		is_discarded: bool,
+	) -> Vec[Tok] {
 		let max_ts = match max {
 			m => q("::core::option::Option::Some(#m)", [("m", usize_lit(m))])
 			null => q("::core::option::Option::None", [])
 		}
-		return self.generate_repetition_with(inner, true, min, max, usize_lit(min), max_ts, is_lexical, is_discarded)
+		return self.generate_repetition_with(
+			inner,
+			true,
+			min,
+			max,
+			usize_lit(min),
+			max_ts,
+			is_lexical,
+			is_discarded,
+		)
 	}
 
 	// `generate_repetition` with the bounds as expressions, `min: usize`
 	// and `max: Option<usize>`. `fixed` says whether the bounds are the
 	// literals `fmin` and `fmax`, which is when a character loop may be a
 	// scan.
-	fn generate_repetition_with(mut self, inner: ref ModelPattern, fixed: bool, fmin: i64, fmax: i64?, min: ref Vec[Tok], max: ref Vec[Tok], is_lexical: bool, is_discarded: bool) -> Vec[Tok] {
+	fn generate_repetition_with(
+		mut self,
+		inner: ref ModelPattern,
+		fixed: bool,
+		fmin: i64,
+		fmax: i64?,
+		min: ref Vec[Tok],
+		max: ref Vec[Tok],
+		is_lexical: bool,
+		is_discarded: bool,
+	) -> Vec[Tok] {
 		let ws = self.ws()
 		let input_ty = self.input_ty()
 		// A character loop nobody looks at is a scan. One that is bound still
@@ -1746,7 +2072,10 @@ impl Codegen {
 			match self.char_loop_text(inner, fmin, fmax, is_lexical) {
 				run => {
 					if self.is_bytes() && loop_element_ends_in_any(inner) {
-						return q("::winnow::Parser::void(::winnow_grammar::rt::bytes::text(#run))", [("run", run)])
+						return q(
+							"::winnow::Parser::void(::winnow_grammar::rt::bytes::text(#run))",
+							[("run", run)],
+						)
 					}
 					return q("::winnow::Parser::void(#run)", [("run", run)])
 				}
@@ -1758,10 +2087,16 @@ impl Codegen {
 				cw => {
 					// `digit+` is `digit1`: one word scan, not a call per digit.
 					let rts = self.rts()
-					let mut run = q("#rts::class(::winnow_grammar::ascii::AsciiClass::#class, #fmin)", [("rts", rts), ("class", ident(cw.0)), ("fmin", usize_lit(fmin))])
+					let mut run = q(
+						"#rts::class(::winnow_grammar::ascii::AsciiClass::#class, #fmin)",
+						[("rts", rts), ("class", ident(cw.0)), ("fmin", usize_lit(fmin))],
+					)
 					if fmin == 1 {
 						// The expectation the first element's failure gave.
-						run = q("::winnow_grammar::rt::expected(#what, #run)", [("what", str_lit(cw.1)), ("run", run)])
+						run = q(
+							"::winnow_grammar::rt::expected(#what, #run)",
+							[("what", str_lit(cw.1)), ("run", run)],
+						)
 					}
 					if is_discarded {
 						return q("::winnow::Parser::void(#run)", [("run", run)])
@@ -1775,9 +2110,15 @@ impl Codegen {
 		let mut elem = p.clone()
 		if !is_lexical && !self.ws_empty {
 			// `WS` is a function and `preceded` wants a parser.
-			elem = q("::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)", [("input_ty", input_ty), ("ws", ws), ("p", p)])
+			elem = q(
+				"::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)",
+				[("input_ty", input_ty), ("ws", ws), ("p", p)],
+			)
 		}
-		let counting = q("::winnow_grammar::rt::repeat_counting_bounded(#min, #max, #elem)", [("min", min.clone()), ("max", max.clone()), ("elem", elem.clone())])
+		let counting = q(
+			"::winnow_grammar::rt::repeat_counting_bounded(#min, #max, #elem)",
+			[("min", min.clone()), ("max", max.clone()), ("elem", elem.clone())],
+		)
 		if is_discarded {
 			// `take` and throw the slice away, rather than `.map(|_| ())` over
 			// the same loop. Both discard the count and both run element for
@@ -1785,35 +2126,65 @@ impl Codegen {
 			// 200_000 digits (500 us against 184; `benches/repetition.rs`),
 			// so the cheaper spelling of "nothing" is the one that also
 			// produces a value.
-			return q("::winnow::Parser::void(::winnow::Parser::take(#counting))", [("counting", counting)])
+			return q(
+				"::winnow::Parser::void(::winnow::Parser::take(#counting))",
+				[("counting", counting)],
+			)
 		}
 		if self.is_char_class(inner) {
 			// A run of digits is text in a byte grammar too (ADR 25 D2); a
 			// run of `any` there is checked text, as `any` is a checked
 			// character, and a run of `byte` is bytes.
 			if self.is_bytes() && is_any_call(inner) {
-				return q("::winnow_grammar::rt::bytes::text(::winnow::Parser::take(#counting))", [("counting", counting)])
+				return q(
+					"::winnow_grammar::rt::bytes::text(::winnow::Parser::take(#counting))",
+					[("counting", counting)],
+				)
 			}
 			if self.is_bytes() && !is_byte_call(inner) {
-				return q("::winnow_grammar::rt::bytes::ascii_run(::winnow::Parser::take(#counting))", [("counting", counting)])
+				return q(
+					"::winnow_grammar::rt::bytes::ascii_run(::winnow::Parser::take(#counting))",
+					[("counting", counting)],
+				)
 			}
 			return q("::winnow::Parser::take(#counting)", [("counting", counting)])
 		}
 		return match self.grammar_.collect {
 			// `collect L;`: the same loop, into `L<_>` (SYNTAX.md, *Collections*).
-			list => q("::winnow_grammar::rt::repeat_collecting_bounded::<#list<_>, _, _, _, _, _>(#min, #max, #elem)", [("list", ty_toks(list)), ("min", min.clone()), ("max", max.clone()), ("elem", elem)])
-			null => q("::winnow_grammar::rt::repeat_recording_bounded(#min, #max, #elem)", [("min", min.clone()), ("max", max.clone()), ("elem", elem)])
+			list => q(
+				"::winnow_grammar::rt::repeat_collecting_bounded::<#list<_>, _, _, _, _, _>(#min, #max, #elem)",
+				[
+					("list", ty_toks(list)),
+					("min", min.clone()),
+					("max", max.clone()),
+					("elem", elem),
+				],
+			)
+			null => q(
+				"::winnow_grammar::rt::repeat_recording_bounded(#min, #max, #elem)",
+				[("min", min.clone()), ("max", max.clone()), ("elem", elem)],
+			)
 		}
 	}
 
 	// The parser for `pattern` - in a grammar that tracks edges, wrapped in
 	// `rt::edge` at every level (ADR 27 §3).
-	pub fn generate_parser_expr(mut self, pattern: ref ModelPattern, is_lexical: bool, is_discarded: bool) -> Vec[Tok] {
+	pub fn generate_parser_expr(
+		mut self,
+		pattern: ref ModelPattern,
+		is_lexical: bool,
+		is_discarded: bool,
+	) -> Vec[Tok] {
 		let p = self.parser_expr_node(pattern, is_lexical, is_discarded)
 		return self.edge(p, pattern)
 	}
 
-	fn parser_expr_node(mut self, pattern: ref ModelPattern, is_lexical: bool, is_discarded: bool) -> Vec[Tok] {
+	fn parser_expr_node(
+		mut self,
+		pattern: ref ModelPattern,
+		is_lexical: bool,
+		is_discarded: bool,
+	) -> Vec[Tok] {
 		match pattern {
 			ModelPattern::SpanBinding(inner, _) => {
 				let p = self.generate_parser_expr(inner, is_lexical, false)
@@ -1821,7 +2192,12 @@ impl Codegen {
 			}
 			// `if(cond)` (ADR 26 D4): evaluated where the parser gets here.
 			ModelPattern::Guard(cond, message) => return self.guard_parser(cond, message)
-			ModelPattern::RuleCall(_, path, generics, args) => return self.generate_rule_call_parser(path, generics, args, is_lexical)
+			ModelPattern::RuleCall(_, path, generics, args) => return self.generate_rule_call_parser(
+				path,
+				generics,
+				args,
+				is_lexical,
+			)
 			ModelPattern::Lit(_, lit) => return self.lit_parser(lit)
 			ModelPattern::Group(_, alts) => return self.group_parser(alts, is_lexical, is_discarded)
 			ModelPattern::Optional(inner) => {
@@ -1852,14 +2228,39 @@ impl Codegen {
 				self.in_repetition_end(was)
 				return r
 			}
-			ModelPattern::Parenthesized(inner) => return self.generate_delimited_expr(inner, "(", ")", is_lexical, is_discarded)
-			ModelPattern::Bracketed(inner) => return self.generate_delimited_expr(inner, "[", "]", is_lexical, is_discarded)
-			ModelPattern::Braced(inner) => return self.generate_delimited_expr(inner, "{", "}", is_lexical, is_discarded)
+			ModelPattern::Parenthesized(inner) => return self.generate_delimited_expr(
+				inner,
+				"(",
+				")",
+				is_lexical,
+				is_discarded,
+			)
+			ModelPattern::Bracketed(inner) => return self.generate_delimited_expr(
+				inner,
+				"[",
+				"]",
+				is_lexical,
+				is_discarded,
+			)
+			ModelPattern::Braced(inner) => return self.generate_delimited_expr(
+				inner,
+				"{",
+				"}",
+				is_lexical,
+				is_discarded,
+			)
 			ModelPattern::Cut => {
 				let input_ty = self.input_ty()
-				return q("(|i: &mut #input_ty| ::winnow_grammar::rt::commit(i))", [("input_ty", input_ty)])
+				return q(
+					"(|i: &mut #input_ty| ::winnow_grammar::rt::commit(i))",
+					[("input_ty", input_ty)],
+				)
 			}
-			ModelPattern::Recover(_, body, sync_) => return self.recover_parser(body, sync_, is_lexical)
+			ModelPattern::Recover(_, body, sync_) => return self.recover_parser(
+				body,
+				sync_,
+				is_lexical,
+			)
 			// Unbound, what `peek` matched is never read either.
 			ModelPattern::Peek(inner, _) => {
 				let p = self.generate_parser_expr(inner, is_lexical, is_discarded)
@@ -1913,7 +2314,12 @@ impl Codegen {
 	// A discarded group's alternatives may yield different values (`x:any |
 	// ":"` is a `char` and a `&str`), which `alt` cannot join, so each is
 	// voided first: nobody looks at the value.
-	fn group_parser(mut self, alts: ref Vec[GroupAlt], is_lexical: bool, is_discarded: bool) -> Vec[Tok] {
+	fn group_parser(
+		mut self,
+		alts: ref Vec[GroupAlt],
+		is_lexical: bool,
+		is_discarded: bool,
+	) -> Vec[Tok] {
 		if alts.len() == 1 {
 			return self.generate_sequence_parser(alts[0].seq, is_lexical, is_discarded)
 		}
@@ -1931,7 +2337,12 @@ impl Codegen {
 
 	// `recover(body, sync)`: the body, or - when it fails - a skip to the
 	// synchronization point and the point itself.
-	fn recover_parser(mut self, body: ref ModelPattern, sync_: ref ModelPattern, is_lexical: bool) -> Vec[Tok] {
+	fn recover_parser(
+		mut self,
+		body: ref ModelPattern,
+		sync_: ref ModelPattern,
+		is_lexical: bool,
+	) -> Vec[Tok] {
 		let body_parser = self.generate_parser_expr(body, is_lexical, false)
 		// What the synchronization point matched is never read.
 		let sync_parser = self.generate_parser_expr(sync_, is_lexical, true)
@@ -1957,7 +2368,10 @@ impl Codegen {
 		// Only the matches are counted; their values are never read.
 		let p = self.generate_parser_expr(pattern, is_lexical, true)
 		if !is_lexical && !self.ws_empty {
-			return q("::winnow_grammar::rt::repeat_counting(0, ::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p))", [("input_ty", input_ty), ("ws", ws), ("p", p)])
+			return q(
+				"::winnow_grammar::rt::repeat_counting(0, ::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p))",
+				[("input_ty", input_ty), ("ws", ws), ("p", p)],
+			)
 		}
 		return q("::winnow_grammar::rt::repeat_counting(0, #p)", [("p", p)])
 	}
@@ -1984,9 +2398,20 @@ impl Codegen {
 					for s in v.scalars {
 						c = s
 					}
-					char_lit = q("::core::option::Option::Some(#c)", [("c", [Tok::Lit(lit_char(c))])])
+					char_lit = q(
+						"::core::option::Option::Some(#c)",
+						[("c", [Tok::Lit(lit_char(c))])],
+					)
 				}
-				return q("#rts::lit_byte(#byte, #text, #char_lit)", [("rts", rts), ("byte", u8_lit(byte)), ("text", str_lit(v)), ("char_lit", char_lit)])
+				return q(
+					"#rts::lit_byte(#byte, #text, #char_lit)",
+					[
+						("rts", rts),
+						("byte", u8_lit(byte)),
+						("text", str_lit(v)),
+						("char_lit", char_lit),
+					],
+				)
 			}
 		}
 		// Pure literal, no ws wrapping
@@ -2008,7 +2433,13 @@ impl Codegen {
 	// A repetition with computed bounds (ADR 26 D3): the bounds are
 	// evaluated where the parser gets here, then the same loop as a
 	// literal bound's, without the scans a literal bound allows.
-	fn dynamic_repetition(mut self, pattern: ref ModelPattern, d: ref DynBounds, is_lexical: bool, is_discarded: bool) -> Vec[Tok] {
+	fn dynamic_repetition(
+		mut self,
+		pattern: ref ModelPattern,
+		d: ref DynBounds,
+		is_lexical: bool,
+		is_discarded: bool,
+	) -> Vec[Tok] {
 		let input_ty = self.input_ty()
 		// Computed bounds (ADR 26 D3): evaluated where the parser
 		// gets here, then the same loop as a literal bound's, without
@@ -2025,7 +2456,16 @@ impl Codegen {
 				::winnow_grammar::rt::bounds(#lo, ::core::option::Option::Some(#hi))
 			", [("lo", lo), ("hi", expr_toks(hi))])
 		}
-		let rep = self.generate_repetition_with(pattern, false, 0, null, q("__lo", []), q("__hi", []), is_lexical, is_discarded)
+		let rep = self.generate_repetition_with(
+			pattern,
+			false,
+			0,
+			null,
+			q("__lo", []),
+			q("__hi", []),
+			is_lexical,
+			is_discarded,
+		)
 		return q("
 			(|i: &mut #input_ty| match #bounds {
 				::core::option::Option::Some((__lo, __hi)) => ::winnow::Parser::parse_next(&mut #rep, i),
@@ -2047,7 +2487,10 @@ impl Codegen {
 		// the fold's zero-progress guard left out (`rt::fold_recording`).
 		let may_be_empty = bool_lit(!always_consumes(f.pattern, self.consuming_rules))
 		if !is_lexical && !self.ws_empty {
-			p = q("::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)", [("input_ty", input_ty.clone()), ("ws", ws.clone()), ("p", p)])
+			p = q(
+				"::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)",
+				[("input_ty", input_ty.clone()), ("ws", ws.clone()), ("p", p)],
+			)
 		}
 		let init = expr_toks(f.init)
 		let step = expr_toks(f.step)
@@ -2069,7 +2512,10 @@ impl Codegen {
 					if is_lexical || self.ws_empty {
 						sq
 					} else {
-						q("::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #q)", [("input_ty", input_ty.clone()), ("ws", ws), ("q", sq)])
+						q(
+							"::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #q)",
+							[("input_ty", input_ty.clone()), ("ws", ws), ("q", sq)],
+						)
 					}
 				}
 				null => q("::winnow_grammar::rt::no_sep", [])
@@ -2088,7 +2534,10 @@ impl Codegen {
 					}
 					let hi = match c.max {
 						e => q("::core::option::Option::Some(#e)", [("e", expr_toks(e))])
-						null => q("{ let __m: ::core::option::Option<usize> = #max; __m }", [("max", max.clone())])
+						null => q(
+							"{ let __m: ::core::option::Option<usize> = #max; __m }",
+							[("max", max.clone())],
+						)
 					}
 					return q("
 						(|i: &mut #input_ty| match ::winnow_grammar::rt::bounds(#lo, #hi) {
@@ -2104,7 +2553,19 @@ impl Codegen {
 				}
 				null => {}
 			}
-			return q("#fold(#min, #may_be_empty, #max, #sep, #p, #init, #step)", [("fold", fold), ("min", usize_lit(f.min)), ("may_be_empty", may_be_empty), ("max", max), ("sep", sep), ("p", p), ("init", init), ("step", step)])
+			return q(
+				"#fold(#min, #may_be_empty, #max, #sep, #p, #init, #step)",
+				[
+					("fold", fold),
+					("min", usize_lit(f.min)),
+					("may_be_empty", may_be_empty),
+					("max", max),
+					("sep", sep),
+					("p", p),
+					("init", init),
+					("step", step),
+				],
+			)
 		}
 		let has_merge = f.merge != null
 		let mut fold = q("::winnow_grammar::rt::fold_recording", [])
@@ -2115,7 +2576,16 @@ impl Codegen {
 		} else if !has_merge && in_place {
 			fold = q("::winnow_grammar::rt::fold_in_place_recording", [])
 		}
-		return q("#fold(0, #may_be_empty, #p, #init, #step)", [("fold", fold), ("may_be_empty", may_be_empty), ("p", p), ("init", init), ("step", step)])
+		return q(
+			"#fold(0, #may_be_empty, #p, #init, #step)",
+			[
+				("fold", fold),
+				("may_be_empty", may_be_empty),
+				("p", p),
+				("init", init),
+				("step", step),
+			],
+		)
 	}
 
 	// A sequence, with `discard` saying whether anyone will look at the
@@ -2127,7 +2597,12 @@ impl Codegen {
 	// the sequence of a group nobody reads (an unbound one in `?`, `*`,
 	// `peek`, `not`, `until`, `count`, a `recover` synchronization point):
 	// a choice in it may then have alternatives of different shapes.
-	pub fn generate_sequence_parser(mut self, seq: ref Vec[ModelPattern], is_lexical: bool, discard: bool) -> Vec[Tok] {
+	pub fn generate_sequence_parser(
+		mut self,
+		seq: ref Vec[ModelPattern],
+		is_lexical: bool,
+		discard: bool,
+	) -> Vec[Tok] {
 		let ws = self.ws()
 		let input_ty = self.input_ty()
 		let mut parsers: Vec[Vec[Tok]] = []
@@ -2163,7 +2638,10 @@ impl Codegen {
 			if is_cut(p) {
 				in_cut = true
 				if i > 0 && !is_lexical && !self.ws_empty {
-					parsers.push(q("(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i))", [("input_ty", input_ty.clone()), ("ws", ws.clone())]))
+					parsers.push(q(
+						"(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i))",
+						[("input_ty", input_ty.clone()), ("ws", ws.clone())],
+					))
 				}
 				let p_expr = self.generate_parser_expr(p, is_lexical, discard)
 				parsers.push(q("::winnow::combinator::cut_err(#p)", [("p", p_expr)]))
@@ -2174,9 +2652,15 @@ impl Codegen {
 			// Infix WS - under the cut once it is passed
 			if i > 0 && !is_lexical && !self.ws_empty {
 				if in_cut {
-					parsers.push(q("(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia_cut(#ws, i))", [("input_ty", input_ty.clone()), ("ws", ws.clone())]))
+					parsers.push(q(
+						"(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia_cut(#ws, i))",
+						[("input_ty", input_ty.clone()), ("ws", ws.clone())],
+					))
 				} else {
-					parsers.push(q("(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i))", [("input_ty", input_ty.clone()), ("ws", ws.clone())]))
+					parsers.push(q(
+						"(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i))",
+						[("input_ty", input_ty.clone()), ("ws", ws.clone())],
+					))
 				}
 			}
 
@@ -2217,7 +2701,14 @@ impl Codegen {
 		return parser
 	}
 
-	pub fn generate_delimited_expr(mut self, inner: ref Vec[ModelPattern], open: String, close: String, is_lexical: bool, is_discarded: bool) -> Vec[Tok] {
+	pub fn generate_delimited_expr(
+		mut self,
+		inner: ref Vec[ModelPattern],
+		open: String,
+		close: String,
+		is_lexical: bool,
+		is_discarded: bool,
+	) -> Vec[Tok] {
 		let ws = self.ws()
 		let input_ty = self.input_ty()
 		let inner_parser = self.generate_sequence_parser(inner, is_lexical, is_discarded)
@@ -2229,7 +2720,10 @@ impl Codegen {
 		// `generate_delimited_step`.
 		let mut close_t = close_p.clone()
 		if !is_lexical && !self.ws_empty {
-			close_t = q("preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #close_p)", [("input_ty", input_ty.clone()), ("ws", ws.clone()), ("close_p", close_p)])
+			close_t = q(
+				"preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #close_p)",
+				[("input_ty", input_ty.clone()), ("ws", ws.clone()), ("close_p", close_p)],
+			)
 		}
 		if has_cut(inner) {
 			close_t = q("::winnow::combinator::cut_err(#close)", [("close", close_t)])
@@ -2292,9 +2786,13 @@ fn push_new(mut lits: Vec[String], text: String) {
 fn step_takes_mut(step: ref Vec[Tok]) -> bool {
 	let mut i = 0
 	// `move`, `async`, `static` before the parameters.
-	while i < step.len() && (is_ident(step[i], "move") || is_ident(step[i], "async") || is_ident(step[i], "static")) {
-		i += 1
-	}
+	while i < step.len()
+		&& (is_ident(
+			step[i],
+			"move",
+		) || is_ident(step[i], "async") || is_ident(step[i], "static")) {
+			i += 1
+		}
 	if i >= step.len() || !is_punct_tok(step[i], "|") {
 		return false
 	}

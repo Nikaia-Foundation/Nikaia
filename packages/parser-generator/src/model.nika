@@ -276,7 +276,9 @@ pub fn has_binding(p: ref ModelPattern) -> bool {
 		ModelPattern::Plus(q) => has_binding(q)
 		ModelPattern::Bounded(q, _, _, _) => has_binding(q)
 		ModelPattern::SpanBinding(_, _) => true
-		ModelPattern::Recover(b, body, sync_) => b != null || has_binding(body) || has_binding(sync_)
+		ModelPattern::Recover(b, body, sync_) => b != null
+			|| has_binding(body)
+			|| has_binding(sync_)
 		ModelPattern::Peek(q, b) => b != null || has_binding(q)
 		ModelPattern::Not(q) => has_binding(q)
 		ModelPattern::Until(b, q) => b != null || has_binding(q)

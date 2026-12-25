@@ -49,7 +49,14 @@ impl Codegen {
 		let rt_error = self.rt_error()
 		let emits_bound = self.path_emits_bound(path)
 		let end_fn = self.step_name(f"__stream_{rule.name}_end")
-		let mut helpers = end_def(end_fn, self.end_skip(ws), state_bound, emits_bound, rt_error, input_ty)
+		let mut helpers = end_def(
+			end_fn,
+			self.end_skip(ws),
+			state_bound,
+			emits_bound,
+			rt_error,
+			input_ty,
+		)
 		// The reader's body: a prefix, a suffix and the end call their plain
 		// copy under `Pass::last`, the fold's item does not (`plain_items`).
 		let body = self.with_plain_calls(false, fn(mut c) {
@@ -71,12 +78,26 @@ impl Codegen {
 			self.plain_steps = true
 			self.streaming = false
 			let plain_end = self.step_name(f"__stream_{rule.name}_end")
-			append(helpers, end_def(plain_end, self.end_skip(self.ws()), state_bound, emits_bound, rt_error, input_ty))
+			append(
+				helpers,
+				end_def(
+					plain_end,
+					self.end_skip(self.ws()),
+					state_bound,
+					emits_bound,
+					rt_error,
+					input_ty,
+				),
+			)
 			self.stream_level(path, 0, view, helpers, false)
 			self.streaming = true
 			self.plain_steps = false
 		}
-		let async_finish: Vec[Tok]? = if path.asynch { finish_of(kind, view, end_fn, self.dual, true) } else { null }
+		let async_finish: Vec[Tok]? = if path.asynch {
+			finish_of(kind, view, end_fn, self.dual, true)
+		} else {
+			null
+		}
 		let finish = finish_of(kind, view, end_fn, self.dual, false)
 		let slice_finish = finish_of(kind, view, end_fn, self.dual, false)
 		let slice_entry = self.stream_slice_fn(rule, slice_body, slice_finish, params, names)
@@ -127,7 +148,15 @@ impl Codegen {
 	// called again after the read is awaited (`awaited`), so that only the
 	// read is awaited (Nikaia issue 3431). The blocking reader's body is
 	// another copy, which knows nothing of this.
-	fn stream_async_fns(mut self, rule: ref Rule, path: ref StreamPath, view: ref Vec[Tok], kind: ref Vec[Tok], finish: ref Vec[Tok], params: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	fn stream_async_fns(
+		mut self,
+		rule: ref Rule,
+		path: ref StreamPath,
+		view: ref Vec[Tok],
+		kind: ref Vec[Tok],
+		finish: ref Vec[Tok],
+		params: ref Vec[Vec[Tok]],
+	) -> Vec[Tok] {
 		let state_bound = self.state_bound()
 		let vis = rule.vis.clone()
 		let ret = ty_toks(rule.return_type)
@@ -210,7 +239,14 @@ impl Codegen {
 	// in a text grammar `parse_<rule>_str`, the same over a `&str`, which is
 	// not checked as UTF-8 again. Both call one function, which takes
 	// whether the input is checked.
-	fn stream_slice_fn(mut self, rule: ref Rule, slice_body: ref Vec[Tok], slice_finish: ref Vec[Tok], params: ref Vec[Vec[Tok]], names: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	fn stream_slice_fn(
+		mut self,
+		rule: ref Rule,
+		slice_body: ref Vec[Tok],
+		slice_finish: ref Vec[Tok],
+		params: ref Vec[Vec[Tok]],
+		names: ref Vec[Vec[Tok]],
+	) -> Vec[Tok] {
 		let state_bound = self.state_bound()
 		let vis = rule.vis.clone()
 		let ret = ty_toks(rule.return_type)
@@ -220,7 +256,14 @@ impl Codegen {
 		let slice_fn = ident(f"parse_{rule.name}_slice")
 		let whole_fn = ident(f"__wg_{rule.name}_whole")
 		let doc = slice_doc(f"parse_{rule.name}_reader")
-		let str_entry = self.str_entry(rule, whole_fn, q("::core::result::Result<#ret, ::winnow_grammar::ParseError>", [("ret", ret.clone())]), params, names, [])
+		let str_entry = self.str_entry(
+			rule,
+			whole_fn,
+			q("::core::result::Result<#ret, ::winnow_grammar::ParseError>", [("ret", ret.clone())]),
+			params,
+			names,
+			[],
+		)
 		let mut cloned: Vec[Vec[Tok]] = []
 		for n in names {
 			cloned.push(q("::core::clone::Clone::clone(&#n)", [("n", n.clone())]))
@@ -265,7 +308,15 @@ impl Codegen {
 	// `parse_<rule>_str` / `parse_<rule>_str_each` in a text grammar: the
 	// slice entry over a `&str`, whose bytes the stream does not check as
 	// UTF-8 again. Nothing in a byte grammar.
-	fn str_entry(ref self, rule: ref Rule, whole_fn: ref Vec[Tok], ret: ref Vec[Tok], params: ref Vec[Vec[Tok]], names: ref Vec[Vec[Tok]], each: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	fn str_entry(
+		ref self,
+		rule: ref Rule,
+		whole_fn: ref Vec[Tok],
+		ret: ref Vec[Tok],
+		params: ref Vec[Vec[Tok]],
+		names: ref Vec[Vec[Tok]],
+		each: ref Vec[Vec[Tok]],
+	) -> Vec[Tok] {
 		if self.is_bytes() {
 			return []
 		}
@@ -297,7 +348,17 @@ impl Codegen {
 
 	// `parse_<rule>_reader_each` of a stream rule whose fold has `each`: the
 	// reader function, showing every item to a callback.
-	fn stream_each_fn(mut self, rule: ref Rule, path: ref StreamPath, view: ref Vec[Tok], kind: ref Vec[Tok], finish: ref Vec[Tok], slice_finish: ref Vec[Tok], params: ref Vec[Vec[Tok]], names: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	fn stream_each_fn(
+		mut self,
+		rule: ref Rule,
+		path: ref StreamPath,
+		view: ref Vec[Tok],
+		kind: ref Vec[Tok],
+		finish: ref Vec[Tok],
+		slice_finish: ref Vec[Tok],
+		params: ref Vec[Vec[Tok]],
+		names: ref Vec[Vec[Tok]],
+	) -> Vec[Tok] {
 		let state_bound = self.state_bound()
 		let vis = rule.vis.clone()
 		let ret = ty_toks(rule.return_type)
@@ -330,10 +391,16 @@ impl Codegen {
 		let str_each = self.str_entry(
 			rule,
 			whole_each_fn,
-			q("::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError>", [("ret", ret.clone())]),
+			q(
+				"::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError>",
+				[("ret", ret.clone())],
+			),
 			params,
 			names,
-			[q("mut each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,", [("item", item.clone())])],
+			[q(
+				"mut each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,",
+				[("item", item.clone())],
+			)],
 		)
 		let spare = spare_for(body)
 		let spare_slice = spare_for(slice_body)
@@ -424,7 +491,10 @@ impl Codegen {
 		let shelving = self.shelves(path.levels[0].rule)
 		self.shelf_body = shelving
 		if shelving {
-			return (q(", false, ::winnow_grammar::rt::Shelved", []), q(", ::winnow_grammar::rt::Shelved", []))
+			return (
+				q(", false, ::winnow_grammar::rt::Shelved", []),
+				q(", ::winnow_grammar::rt::Shelved", []),
+			)
 		}
 		return ([], [])
 	}
@@ -432,7 +502,14 @@ impl Codegen {
 	// `parse_<rule>_reader_each_held` and the family of its items,
 	// `<rule>_item` (`rt::HeldItem`): the reader function whose `each` gets a
 	// `rt::Hold` beside every item, to keep it past the turn (ADR 29).
-	fn stream_held_fn(ref self, rule: ref Rule, path: ref StreamPath, body: ref Vec[Tok], finish: ref Vec[Tok], params: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	fn stream_held_fn(
+		ref self,
+		rule: ref Rule,
+		path: ref StreamPath,
+		body: ref Vec[Tok],
+		finish: ref Vec[Tok],
+		params: ref Vec[Vec[Tok]],
+	) -> Vec[Tok] {
 		let state_bound = self.state_bound()
 		let vis = rule.vis.clone()
 		let ret = ty_toks(rule.return_type)
@@ -482,7 +559,14 @@ impl Codegen {
 
 	// The code of level `j` of the path, as a block whose value is the value
 	// of the rule; its step functions go to `helpers`.
-	fn stream_level(mut self, path: ref StreamPath, j: i64, view: ref Vec[Tok], mut helpers: Vec[Tok], each: bool) -> Vec[Tok] {
+	fn stream_level(
+		mut self,
+		path: ref StreamPath,
+		j: i64,
+		view: ref Vec[Tok],
+		mut helpers: Vec[Tok],
+		each: bool,
+	) -> Vec[Tok] {
 		let level = path.levels[j]
 		let rule = self.rule(level.rule)
 		let v = rule.variants[0]
@@ -523,7 +607,9 @@ impl Codegen {
 
 		// --- The action, between steps, with the context.
 		let ret = ty_toks(rule.return_type)
-		let action = if v.is_explicit { q("{ #action }", [("action", v.action.clone())]) } else { v.action.clone() }
+		let action = if v.is_explicit { q("{ #action }", [("action", v.action.clone())]) } else {
+			v.action.clone()
+		}
 		// A cut before `at` is one scope from the prefix through the suffix,
 		// as the rule's sequence is in memory: what it set aside competes
 		// again once the suffix matched (`Stream::cut_end`).
@@ -597,7 +683,13 @@ impl Codegen {
 	// rule's own at its start, its elements before `at`, and the skip before
 	// the element at `at`. Its function goes to `helpers`; returned are the
 	// statement that runs it and whether it has a cut.
-	fn stream_prefix(mut self, path: ref StreamPath, j: i64, view: ref Vec[Tok], mut helpers: Vec[Tok]) -> (Vec[Tok], bool) {
+	fn stream_prefix(
+		mut self,
+		path: ref StreamPath,
+		j: i64,
+		view: ref Vec[Tok],
+		mut helpers: Vec[Tok],
+	) -> (Vec[Tok], bool) {
 		let ws = self.ws()
 		let level = path.levels[j]
 		let rule = self.rule(level.rule)
@@ -605,7 +697,12 @@ impl Codegen {
 		let at = level.at
 		let lexical = rule.is_lexical
 		let input = ident(self.input_ident)
-		let skip: Vec[Tok] = if self.ws_empty { [] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", [("ws", ws), ("input", input.clone())]) }
+		let skip: Vec[Tok] = if self.ws_empty { [] } else {
+			q(
+				"::winnow_grammar::rt::skip_trivia(#ws, #input)?;",
+				[("ws", ws), ("input", input.clone())],
+			)
+		}
 		let params = value_params(rule)
 		let prefix_fn = self.step_name(f"__stream_{path.levels[0].rule}_{j}_prefix")
 		let mut steps: Vec[Tok] = []
@@ -664,11 +761,36 @@ impl Codegen {
 		", [("prefix_fn", prefix_fn.clone()), ("state_bound", state_bound), ("emits_bound", emits_bound), ("rt_error", rt_error), ("input", input), ("input_ty", input_ty), ("p_typed", joined(p_typed, ",")), ("c_types", each_followed(c_types, ",")), ("a_types", each_followed(a_types, ",")), ("steps", steps), ("c_names", each_followed(c_names, ",")), ("next_args", each_followed(next_args, ","))]))
 		let a_names = stream_names(next_params)
 		let rules = path_rules(path, j)
-		let prefix_call = step_call(view, prefix_fn, clones(params), self.plain_calls, self.each_body, self.held_body, self.shelf_body)
-		let prefix_keep = step_keep(self.stream_kind(), view, prefix_fn, clones(params), self.async_body)
+		let prefix_call = step_call(
+			view,
+			prefix_fn,
+			clones(params),
+			self.plain_calls,
+			self.each_body,
+			self.held_body,
+			self.shelf_body,
+		)
+		let prefix_keep = step_keep(
+			self.stream_kind(),
+			view,
+			prefix_fn,
+			clones(params),
+			self.async_body,
+		)
 		let stopped = chunk_stopped(self.each_body)
 		let chunk = chunk_fn(self.each_body)
-		let step = awaited(self.async_body, q("__stream.#chunk(&[#rules], #prefix_call, #prefix_keep)", [("chunk", chunk), ("rules", joined(rules, ",")), ("prefix_call", prefix_call), ("prefix_keep", prefix_keep)]))
+		let step = awaited(
+			self.async_body,
+			q(
+				"__stream.#chunk(&[#rules], #prefix_call, #prefix_keep)",
+				[
+					("chunk", chunk),
+					("rules", joined(rules, ",")),
+					("prefix_call", prefix_call),
+					("prefix_keep", prefix_keep),
+				],
+			),
+		)
 		let prefix = q("
 			let __wg_chunk = #step;
 			#stopped
@@ -682,7 +804,15 @@ impl Codegen {
 	// carried and the value at `at` (when that is bound and is the next
 	// level's); its function goes to `helpers`, the statement that runs it
 	// is returned.
-	fn stream_suffix(mut self, path: ref StreamPath, j: i64, view: ref Vec[Tok], mut helpers: Vec[Tok], binding: String?, path_param: Vec[Tok]?) -> Vec[Tok] {
+	fn stream_suffix(
+		mut self,
+		path: ref StreamPath,
+		j: i64,
+		view: ref Vec[Tok],
+		mut helpers: Vec[Tok],
+		binding: String?,
+		path_param: Vec[Tok]?,
+	) -> Vec[Tok] {
 		let level = path.levels[j]
 		let rule = self.rule(level.rule)
 		let v = rule.variants[0]
@@ -727,11 +857,36 @@ impl Codegen {
 			}
 		", [("suffix_fn", suffix_fn.clone()), ("state_bound", state_bound), ("emits_bound", emits_bound), ("rt_error", rt_error), ("input", input), ("input_ty", input_ty), ("s_typed", joined(s_typed, ",")), ("r_types", each_followed(r_types, ",")), ("steps", steps), ("r_names", each_followed(r_names, ","))]))
 		let rules = path_rules(path, j)
-		let suffix_call = step_call(view, suffix_fn, clones(s_in), self.plain_calls, self.each_body, self.held_body, self.shelf_body)
-		let suffix_keep = step_keep(self.stream_kind(), view, suffix_fn, clones(s_in), self.async_body)
+		let suffix_call = step_call(
+			view,
+			suffix_fn,
+			clones(s_in),
+			self.plain_calls,
+			self.each_body,
+			self.held_body,
+			self.shelf_body,
+		)
+		let suffix_keep = step_keep(
+			self.stream_kind(),
+			view,
+			suffix_fn,
+			clones(s_in),
+			self.async_body,
+		)
 		let stopped = chunk_stopped(self.each_body)
 		let chunk = chunk_fn(self.each_body)
-		let step = awaited(self.async_body, q("__stream.#chunk(&[#rules], #suffix_call, #suffix_keep)", [("chunk", chunk), ("rules", joined(rules, ",")), ("suffix_call", suffix_call), ("suffix_keep", suffix_keep)]))
+		let step = awaited(
+			self.async_body,
+			q(
+				"__stream.#chunk(&[#rules], #suffix_call, #suffix_keep)",
+				[
+					("chunk", chunk),
+					("rules", joined(rules, ",")),
+					("suffix_call", suffix_call),
+					("suffix_keep", suffix_keep),
+				],
+			),
+		)
 		return q("
 			let __wg_chunk = #step;
 			#stopped
@@ -743,7 +898,16 @@ impl Codegen {
 	// separator before it, past the first item) and the identity function
 	// that makes the step take items of any buffer's lifetime. Returns
 	// whether the step changes its accumulator in place.
-	fn stream_fold_fns(mut self, stream_rule: String, item_rule: String, pattern: ref ModelPattern, sep: ModelPattern?, step: ref Vec[Tok], lexical: bool, mut helpers: Vec[Tok]) -> bool {
+	fn stream_fold_fns(
+		mut self,
+		stream_rule: String,
+		item_rule: String,
+		pattern: ref ModelPattern,
+		sep: ModelPattern?,
+		step: ref Vec[Tok],
+		lexical: bool,
+		mut helpers: Vec[Tok],
+	) -> bool {
 		let ws = self.ws()
 		let item_rule = self.rule(item_rule)
 		let input = ident(self.input_ident)
@@ -769,7 +933,12 @@ impl Codegen {
 			a_cloned.push(q("::core::clone::Clone::clone(&#a)", [("a", a)]))
 			i += 1
 		}
-		let skip: Vec[Tok] = if lexical || self.ws_empty { [] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", [("ws", ws), ("input", input.clone())]) }
+		let skip: Vec[Tok] = if lexical || self.ws_empty { [] } else {
+			q(
+				"::winnow_grammar::rt::skip_trivia(#ws, #input)?;",
+				[("ws", ws), ("input", input.clone())],
+			)
+		}
 		// A separator comes before every item but the first, and is taken
 		// only with the item after it, as in memory.
 		let sep_param: Vec[Tok] = if sep != null { q("__sep: bool,", []) } else { [] }
@@ -786,7 +955,17 @@ impl Codegen {
 			}
 			null => []
 		}
-		let item_parser = self.edge(q("(|i: &mut #input_ty| #item_inner(i, #args))", [("input_ty", input_ty.clone()), ("item_inner", item_inner), ("args", joined(a_cloned, ","))]), pattern)
+		let item_parser = self.edge(
+			q(
+				"(|i: &mut #input_ty| #item_inner(i, #args))",
+				[
+					("input_ty", input_ty.clone()),
+					("item_inner", item_inner),
+					("args", joined(a_cloned, ",")),
+				],
+			),
+			pattern,
+		)
 		// A step whose accumulator is written `&mut` changes it in place, as
 		// in the fold everywhere else (ADR 24 §11).
 		let in_place = closure_takes_mut_ref(step)
@@ -820,7 +999,14 @@ impl Codegen {
 	}
 
 	// The fold of the last rule of the path: `__path` is its value.
-	fn stream_fold(mut self, path: ref StreamPath, j: i64, view: ref Vec[Tok], mut helpers: Vec[Tok], each: bool) -> Vec[Tok] {
+	fn stream_fold(
+		mut self,
+		path: ref StreamPath,
+		j: i64,
+		view: ref Vec[Tok],
+		mut helpers: Vec[Tok],
+		each: bool,
+	) -> Vec[Tok] {
 		let level = path.levels[j]
 		let rule = self.rule(level.rule)
 		let stream_rule = path.levels[0].rule
@@ -837,7 +1023,15 @@ impl Codegen {
 		let item_fn = self.step_name(f"__stream_{stream_rule}_item")
 		let step_fn = self.step_name(f"__stream_{stream_rule}_step")
 		let held_view = self.held_view()
-		let in_place = self.stream_fold_fns(stream_rule, item_rule, fold.pattern, fold.sep, fold.step, lexical, helpers)
+		let in_place = self.stream_fold_fns(
+			stream_rule,
+			item_rule,
+			fold.pattern,
+			fold.sep,
+			fold.step,
+			lexical,
+			helpers,
+		)
 		let sep_arg: Vec[Tok] = if fold.sep != null { q("__item > 1,", []) } else { [] }
 		let mut args: Vec[Vec[Tok]] = []
 		for a in call_args {
@@ -860,7 +1054,12 @@ impl Codegen {
 		let sink = each && (self.rule_emit_items(stream_rule).len() > 0 || self.shelf_body)
 		let (tap, untap, stopped) = each_tap(each, sink, held)
 		let shelf_param = shelf_param(held, self.shelf_body)
-		let (bounds, at_max, short) = fold_bounds(fold.computed, fold.min, fold.max, self.async_body)
+		let (bounds, at_max, short) = fold_bounds(
+			fold.computed,
+			fold.min,
+			fold.max,
+			self.async_body,
+		)
 		let item_keep = item_keep(
 			self.stream_kind(),
 			view,
@@ -908,7 +1107,13 @@ impl Codegen {
 	// (`sink`), the item parses with a sink for what its actions emit, typed
 	// by the items with the window's lifetime, bound as `__wg_sink`; the tap
 	// hands it to `each` before the item, where the fold takes it (ADR 28).
-	fn item_parse(ref self, sink: bool, item_fn: ref Vec[Tok], sep_arg: ref Vec[Tok], args: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	fn item_parse(
+		ref self,
+		sink: bool,
+		item_fn: ref Vec[Tok],
+		sep_arg: ref Vec[Tok],
+		args: ref Vec[Vec[Tok]],
+	) -> Vec[Tok] {
 		let plain_item = self.plain_item_call(item_fn, sep_arg, args)
 		let parse = q("
 			#plain_item if pass.diagnose() {
@@ -942,7 +1147,12 @@ impl Codegen {
 	// With the input all there, the item function from the plain rules, as
 	// for a step (`step_call`): the start of an `if … else` before the
 	// tracked calls, or nothing where the grammar has one copy.
-	fn plain_item_call(ref self, item_fn: ref Vec[Tok], sep_arg: ref Vec[Tok], args: ref Vec[Vec[Tok]]) -> Vec[Tok] {
+	fn plain_item_call(
+		ref self,
+		item_fn: ref Vec[Tok],
+		sep_arg: ref Vec[Tok],
+		args: ref Vec[Vec[Tok]],
+	) -> Vec[Tok] {
 		if !self.plain_items {
 			return []
 		}
@@ -995,9 +1205,15 @@ impl Codegen {
 	// The input of one step.
 	fn stream_view(ref self) -> Vec[Tok] {
 		if self.is_bytes() {
-			return q("::winnow_grammar::ParseBytesOf<'_, &mut ::winnow_grammar::ParseContext<__WgS>>", [])
+			return q(
+				"::winnow_grammar::ParseBytesOf<'_, &mut ::winnow_grammar::ParseContext<__WgS>>",
+				[],
+			)
 		}
-		return q("::winnow_grammar::ParseInputOf<'_, &mut ::winnow_grammar::ParseContext<__WgS>>", [])
+		return q(
+			"::winnow_grammar::ParseInputOf<'_, &mut ::winnow_grammar::ParseContext<__WgS>>",
+			[],
+		)
 	}
 
 	fn rule(ref self, name: String) -> Rule {
@@ -1013,7 +1229,14 @@ impl Codegen {
 // The helper every reader's steps end with: the skip of the trivia after the
 // last element (the closure `end_def` of `generate_stream_fns`), whose body
 // is `Codegen::end_skip`.
-fn end_def(end_fn: ref Vec[Tok], end_body: ref Vec[Tok], state_bound: ref Vec[Tok], emits_bound: ref Vec[Tok], rt_error: ref Vec[Tok], input_ty: ref Vec[Tok]) -> Vec[Tok] {
+fn end_def(
+	end_fn: ref Vec[Tok],
+	end_body: ref Vec[Tok],
+	state_bound: ref Vec[Tok],
+	emits_bound: ref Vec[Tok],
+	rt_error: ref Vec[Tok],
+	input_ty: ref Vec[Tok],
+) -> Vec[Tok] {
 	return q("
 		#[allow(dead_code, non_snake_case)]
 		fn #end_fn<'a, __WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #state_bound> #emits_bound, __WgEr: #rt_error>(
@@ -1026,7 +1249,13 @@ fn end_def(end_fn: ref Vec[Tok], end_body: ref Vec[Tok], state_bound: ref Vec[To
 
 // What `Stream::finish` runs: the end step's call and its replay (the
 // closure `finish` of `generate_stream_fns`).
-fn finish_of(kind: ref Vec[Tok], view: ref Vec[Tok], end_fn: ref Vec[Tok], plain: bool, send: bool) -> Vec[Tok] {
+fn finish_of(
+	kind: ref Vec[Tok],
+	view: ref Vec[Tok],
+	end_fn: ref Vec[Tok],
+	plain: bool,
+	send: bool,
+) -> Vec[Tok] {
 	let call = step_call(view, end_fn, [], plain, false, false, false)
 	let keep = step_keep(kind, view, end_fn, [], send)
 	return q("#call, #keep", [("call", call), ("keep", keep)])
@@ -1084,9 +1313,16 @@ fn closure_takes_mut_ref(step: ref Vec[Tok]) -> bool {
 			i += 1
 		}
 	}
-	while i < n && (is_ident(step[i], "const") || is_ident(step[i], "static") || is_ident(step[i], "async") || is_ident(step[i], "move")) {
-		i += 1
-	}
+	while i < n
+		&& (is_ident(
+			step[i],
+			"const",
+		) || is_ident(step[i],
+			"static") || is_ident(step[i],
+				"async") || is_ident(step[i],
+					"move")) {
+						i += 1
+					}
 	if i >= n || !is_punct_tok(step[i], "|") {
 		return false
 	}
@@ -1215,7 +1451,15 @@ fn slice_doc(reader: String) -> String {
 
 // The closure `Stream::chunk` runs a step function `f` with: in the
 // diagnosing pass with `ParseError`, otherwise with `EmptyError`.
-fn step_call(view: ref Vec[Tok], f: ref Vec[Tok], args: ref Vec[Vec[Tok]], plain: bool, each: bool, held: bool, shelving: bool) -> Vec[Tok] {
+fn step_call(
+	view: ref Vec[Tok],
+	f: ref Vec[Tok],
+	args: ref Vec[Vec[Tok]],
+	plain: bool,
+	each: bool,
+	held: bool,
+	shelving: bool,
+) -> Vec[Tok] {
 	// With the input all there, the step function from the plain rules: the
 	// end of the window cannot be what a parse depended on.
 	let mut plain_call: Vec[Tok] = []
@@ -1290,7 +1534,15 @@ fn replayer_fn(send: bool) -> Vec[Tok] {
 // The item of a streamed fold as the diagnosing pass parses it again
 // (`rt::stream::Replayer`): its arguments as they are when the fold ends,
 // nothing taken.
-fn item_keep(kind: ref Vec[Tok], view: ref Vec[Tok], item_fn: ref Vec[Tok], sep_arg: ref Vec[Tok], args: ref Vec[Vec[Tok]], at_max: ref Vec[Tok], send: bool) -> Vec[Tok] {
+fn item_keep(
+	kind: ref Vec[Tok],
+	view: ref Vec[Tok],
+	item_fn: ref Vec[Tok],
+	sep_arg: ref Vec[Tok],
+	args: ref Vec[Vec[Tok]],
+	at_max: ref Vec[Tok],
+	send: bool,
+) -> Vec[Tok] {
 	let mut lets: Vec[Tok] = []
 	let mut cloned: Vec[Vec[Tok]] = []
 	let mut i = 0
@@ -1321,7 +1573,13 @@ fn item_keep(kind: ref Vec[Tok], view: ref Vec[Tok], item_fn: ref Vec[Tok], sep_
 // What `step_call` runs, as the diagnosing pass runs it again
 // (`rt::stream::Replayer`): the arguments taken once, when the stream asks,
 // and cloned for every replay.
-fn step_keep(kind: ref Vec[Tok], view: ref Vec[Tok], f: ref Vec[Tok], args: ref Vec[Vec[Tok]], send: bool) -> Vec[Tok] {
+fn step_keep(
+	kind: ref Vec[Tok],
+	view: ref Vec[Tok],
+	f: ref Vec[Tok],
+	args: ref Vec[Vec[Tok]],
+	send: bool,
+) -> Vec[Tok] {
 	let mut lets: Vec[Tok] = []
 	let mut cloned: Vec[Vec[Tok]] = []
 	let mut i = 0
@@ -1350,7 +1608,12 @@ fn step_keep(kind: ref Vec[Tok], view: ref Vec[Tok], f: ref Vec[Tok], args: ref 
 // The bounds of a streamed fold, as the code before its loop (computed
 // sides, ADR 26 D3), the check that ends it at `max`, and the check after it
 // that fails short of `min`.
-fn fold_bounds(computed: FoldBounds?, min: i64, max: i64?, deferred: bool) -> (Vec[Tok], Vec[Tok], Vec[Tok]) {
+fn fold_bounds(
+	computed: FoldBounds?,
+	min: i64,
+	max: i64?,
+	deferred: bool,
+) -> (Vec[Tok], Vec[Tok], Vec[Tok]) {
 	// A deferring stream's `short` may stop for the rest of a token: the
 	// complete error comes back from the read.
 	let fail = if deferred {

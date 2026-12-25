@@ -341,9 +341,16 @@ pub fn parse_vis(mut s: Stream) -> Vec[Tok] {
 	match s.nth(0) ?? Tok::Punct("", false) {
 		Tok::Group(d, inner) => if d == "(" && inner.len() > 0 {
 			let first = inner[0].clone()
-			if (inner.len() == 1 && (is_ident(first, "crate") || is_ident(first, "self") || is_ident(first, "super"))) || is_ident(first, "in") {
-				s.pos += 1
-			}
+			if (inner.len() == 1 && (is_ident(first, "crate") || is_ident(
+				first,
+				"self",
+			) || is_ident(
+				first,
+				"super",
+			)))
+				|| is_ident(first, "in") {
+					s.pos += 1
+				}
 		}
 		else => {}
 	}
@@ -486,7 +493,11 @@ fn path_type(mut s: Stream) throws {
 	while true {
 		// `PathSegment::parse_helper`: `super`, `self`, `Self`, `crate` and
 		// `try` by `Ident::parse_any`, any other segment by `parse::<Ident>()`.
-		let path_keyword = s.peek_word(0, "super") || s.peek_word(0, "self") || s.peek_word(0, "Self") || s.peek_word(0, "crate") || s.peek_word(0, "try")
+		let path_keyword = s.peek_word(0, "super")
+			|| s.peek_word(0, "self")
+			|| s.peek_word(0, "Self")
+			|| s.peek_word(0, "crate")
+			|| s.peek_word(0, "try")
 		if !path_keyword && !s.peek_ident(0) {
 			throw s.ident_error()
 		}
@@ -809,7 +820,13 @@ fn parse_extern_rule(mut s: Stream) -> ExternRule throws {
 	s.punct("->")
 	let ret = parse_type(s)
 	s.punct(";")
-	return ExternRule { name: name, generics: generics, params: params, return_type: ret, attrs: attrs }
+	return ExternRule {
+		name: name,
+		generics: generics,
+		params: params,
+		return_type: ret,
+		attrs: attrs,
+	}
 }
 
 fn parse_rule(mut s: Stream, mut cx: Scope) -> Rule throws {
@@ -862,7 +879,11 @@ fn parse_variants(mut s: Stream, capture: bool, mut cx: Scope) -> Vec[RuleVarian
 	while true {
 		cx.reset(rule_scope)
 		let mut pattern: Vec[ModelPattern] = []
-		while !s.is_empty() && !s.peek_punct("->") && !s.peek_punct("|") && !s.peek_punct("#") && !s.peek_word(0, "rule") {
+		while !s.is_empty()
+			&& !s.peek_punct("->")
+			&& !s.peek_punct("|")
+			&& !s.peek_punct("#")
+			&& !s.peek_word(0, "rule") {
 			if s.peek_ident(0) && s.peek_punct_at(1, "=") && !s.peek_punct_at(1, "=>") {
 				break
 			}
@@ -1156,7 +1177,11 @@ fn parse_atom(mut s: Stream, mut cx: Scope) -> ModelPattern throws {
 	if s.peek_lit() {
 		return ModelPattern::Lit(binding, s.lit())
 	}
-	if s.peek_group("[") || s.peek_group("{") || s.peek_word(0, "paren") || s.peek_word(0, "brace") || s.peek_group("(") {
+	if s.peek_group("[")
+		|| s.peek_group("{")
+		|| s.peek_word(0, "paren")
+		|| s.peek_word(0, "brace")
+		|| s.peek_group("(") {
 		return parse_delimited(s, binding, cx)
 	}
 	if s.peek_word(0, "recover") {
@@ -1188,7 +1213,10 @@ fn parse_atom(mut s: Stream, mut cx: Scope) -> ModelPattern throws {
 		s.pos += 1
 		let mut content = s.group("(")
 		let inner = parse_pattern(content, cx)
-		reject_inner_binding(inner, "bind the lookahead instead: write `name:peek(…)`, not `peek(name:…)`")
+		reject_inner_binding(
+			inner,
+			"bind the lookahead instead: write `name:peek(…)`, not `peek(name:…)`",
+		)
 		return ModelPattern::Peek(inner, binding)
 	}
 	if s.peek_word(0, "not") {
@@ -1198,7 +1226,10 @@ fn parse_atom(mut s: Stream, mut cx: Scope) -> ModelPattern throws {
 		s.pos += 1
 		let mut content = s.group("(")
 		let inner = parse_pattern(content, cx)
-		reject_inner_binding(inner, "a binding inside `not(…)` has no value: `not` succeeds only when nothing matched")
+		reject_inner_binding(
+			inner,
+			"a binding inside `not(…)` has no value: `not` succeeds only when nothing matched",
+		)
 		return ModelPattern::Not(inner)
 	}
 	if s.peek_word(0, "until") {
@@ -1391,7 +1422,8 @@ fn parse_rule_call(mut s: Stream, keep binding: String?, mut cx: Scope) -> Model
 		let named = content.peek_ident(0) && content.peek_punct_at(1, "=")
 		let simple = path.len() == 1
 		let word = if simple { show(path) } else { "" }
-		let builtin = simple && (word == "separated" || word == "repeated" || word == "intern" || word == "text" || word == "bytes" || word == "dec")
+		let builtin = simple
+			&& (word == "separated" || word == "repeated" || word == "intern" || word == "text" || word == "bytes" || word == "dec")
 		if named || builtin || mentions_value(content, cx) {
 			args = parse_args(s, cx)
 		}
@@ -1492,7 +1524,11 @@ fn resolve_value_arguments(mut rules: Vec[Rule], extern_rules: ref Vec[ExternRul
 		while j < rules[i].variants.len() {
 			let mut k = 0
 			while k < rules[i].variants[j].pattern.len() {
-				rules[i].variants[j].pattern[k] = resolve_walk(rules[i].variants[j].pattern[k], names, typed)
+				rules[i].variants[j].pattern[k] = resolve_walk(
+					rules[i].variants[j].pattern[k],
+					names,
+					typed,
+				)
 				k += 1
 			}
 			j += 1
@@ -1512,7 +1548,11 @@ fn value_flags(params: ref Vec[RuleParameter]) -> Vec[bool] {
 	return out
 }
 
-fn resolve_walk(p: ref ModelPattern, names: ref Vec[String], typed: ref Vec[Vec[bool]]) -> ModelPattern throws {
+fn resolve_walk(
+	p: ref ModelPattern,
+	names: ref Vec[String],
+	typed: ref Vec[Vec[bool]],
+) -> ModelPattern throws {
 	return match p {
 		ModelPattern::RuleCall(b, path, gs, args) => {
 			let mut callee: Vec[bool]? = null
@@ -1549,22 +1589,38 @@ fn resolve_walk(p: ref ModelPattern, names: ref Vec[String], typed: ref Vec[Vec[
 		ModelPattern::Group(b, alts) => {
 			let mut out: Vec[GroupAlt] = []
 			for a in alts {
-				out.push(GroupAlt { seq: resolve_all(a.seq, names, typed), action: a.action?.clone(), label: a.label?.clone() })
+				out.push(GroupAlt {
+					seq: resolve_all(a.seq, names, typed),
+					action: a.action?.clone(),
+					label: a.label?.clone(),
+				})
 			}
 			ModelPattern::Group(b?.clone(), out)
 		}
 		ModelPattern::Bracketed(ps) => ModelPattern::Bracketed(resolve_all(ps, names, typed))
 		ModelPattern::Braced(ps) => ModelPattern::Braced(resolve_all(ps, names, typed))
-		ModelPattern::Parenthesized(ps) => ModelPattern::Parenthesized(resolve_all(ps, names, typed))
+		ModelPattern::Parenthesized(ps) => ModelPattern::Parenthesized(resolve_all(
+			ps,
+			names,
+			typed,
+		))
 		ModelPattern::Optional(q) => ModelPattern::Optional(resolve_walk(q, names, typed))
 		ModelPattern::Repeat(q) => ModelPattern::Repeat(resolve_walk(q, names, typed))
 		ModelPattern::Plus(q) => ModelPattern::Plus(resolve_walk(q, names, typed))
-		ModelPattern::SpanBinding(q, n) => ModelPattern::SpanBinding(resolve_walk(q, names, typed), n.clone())
+		ModelPattern::SpanBinding(q, n) => ModelPattern::SpanBinding(
+			resolve_walk(q, names, typed),
+			n.clone(),
+		)
 		ModelPattern::Peek(q, b) => ModelPattern::Peek(resolve_walk(q, names, typed), b?.clone())
 		ModelPattern::Not(q) => ModelPattern::Not(resolve_walk(q, names, typed))
 		ModelPattern::LexicalScope(q) => ModelPattern::LexicalScope(resolve_walk(q, names, typed))
 		ModelPattern::SpacedScope(q) => ModelPattern::SpacedScope(resolve_walk(q, names, typed))
-		ModelPattern::Bounded(q, lo, hi, d) => ModelPattern::Bounded(resolve_walk(q, names, typed), lo, hi, d?.clone())
+		ModelPattern::Bounded(q, lo, hi, d) => ModelPattern::Bounded(
+			resolve_walk(q, names, typed),
+			lo,
+			hi,
+			d?.clone(),
+		)
 		ModelPattern::Until(b, q) => ModelPattern::Until(b?.clone(), resolve_walk(q, names, typed))
 		ModelPattern::Count(b, q) => ModelPattern::Count(b?.clone(), resolve_walk(q, names, typed))
 		ModelPattern::Fold(f) => {
@@ -1576,12 +1632,20 @@ fn resolve_walk(p: ref ModelPattern, names: ref Vec[String], typed: ref Vec[Vec[
 			}
 			ModelPattern::Fold(g)
 		}
-		ModelPattern::Recover(b, body, sync_) => ModelPattern::Recover(b?.clone(), resolve_walk(body, names, typed), resolve_walk(sync_, names, typed))
+		ModelPattern::Recover(b, body, sync_) => ModelPattern::Recover(
+			b?.clone(),
+			resolve_walk(body, names, typed),
+			resolve_walk(sync_, names, typed),
+		)
 		else => p.clone()
 	}
 }
 
-fn resolve_all(ps: ref Vec[ModelPattern], names: ref Vec[String], typed: ref Vec[Vec[bool]]) -> Vec[ModelPattern] throws {
+fn resolve_all(
+	ps: ref Vec[ModelPattern],
+	names: ref Vec[String],
+	typed: ref Vec[Vec[bool]],
+) -> Vec[ModelPattern] throws {
 	let mut out: Vec[ModelPattern] = []
 	for q in ps {
 		out.push(resolve_walk(q, names, typed))

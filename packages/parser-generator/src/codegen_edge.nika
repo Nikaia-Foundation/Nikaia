@@ -56,7 +56,11 @@ fn edge_walk(p: ref ModelPattern, k_in: i64) -> i64 {
 			let mut n = 1
 			// A character decoded from UTF-8, or a run that stops at
 			// one: up to four bytes.
-			if name == "any" || name == "alpha1" || name == "ident" || name == "raw_ident" || name == "string" {
+			if name == "any"
+				|| name == "alpha1"
+				|| name == "ident"
+				|| name == "raw_ident"
+				|| name == "string" {
 				n = 4
 			} else if name == "char" {
 				// `'\n'`, `'𝄞'`: the quotes and four bytes.
@@ -297,7 +301,11 @@ fn atomic(p: ref ModelPattern, rules: ref collections::HashMap[String, Rule]) ->
 
 // Does `p` hold a swallowing point whose attempt is not atomic? Collects the
 // rules it calls.
-fn swallows_far(p: ref ModelPattern, rules: ref collections::HashMap[String, Rule], mut todo: Vec[String]) -> bool {
+fn swallows_far(
+	p: ref ModelPattern,
+	rules: ref collections::HashMap[String, Rule],
+	mut todo: Vec[String],
+) -> bool {
 	return match p {
 		ModelPattern::Optional(q) => !atomic(q, rules) || swallows_far(q, rules, todo)
 		ModelPattern::Repeat(q) => !atomic(q, rules) || swallows_far(q, rules, todo)
@@ -357,7 +365,11 @@ fn swallows_far(p: ref ModelPattern, rules: ref collections::HashMap[String, Rul
 	}
 }
 
-fn swallows_far_any(seq: ref Vec[ModelPattern], rules: ref collections::HashMap[String, Rule], mut todo: Vec[String]) -> bool {
+fn swallows_far_any(
+	seq: ref Vec[ModelPattern],
+	rules: ref collections::HashMap[String, Rule],
+	mut todo: Vec[String],
+) -> bool {
 	for q in seq {
 		if swallows_far(q, rules, todo) {
 			return true
@@ -450,7 +462,8 @@ impl Codegen {
 		let k = usize_lit(self.edge_k)
 		let quoted = match pattern {
 			pat => match pat {
-				ModelPattern::RuleCall(_, path, _, _) => path_is_ident(path, "string") && !self.user_rules.contains("string")
+				ModelPattern::RuleCall(_, path, _, _) => path_is_ident(path, "string")
+					&& !self.user_rules.contains("string")
 				else => false
 			}
 			null => false
@@ -460,7 +473,10 @@ impl Codegen {
 			edge = q("::winnow_grammar::rt::edge_reach", [])
 		}
 		if quoted {
-			return q("::winnow_grammar::rt::edge_quoted(#k, b'\"', #edge(#k, #p))", [("k", k), ("edge", edge), ("p", p.clone())])
+			return q(
+				"::winnow_grammar::rt::edge_quoted(#k, b'\"', #edge(#k, #p))",
+				[("k", k), ("edge", edge), ("p", p.clone())],
+			)
 		}
 		let exact = match pattern {
 			pat => !self.inexact && ends_exact(pat, self.grammar_.rules, [])

@@ -30,7 +30,10 @@ pub fn macro_spans(text: String) -> Vec[(i64, i64)] {
 			i = skip_string(bs, i)
 			continue
 		}
-		if c == 'r' && i + 1 < bs.len() && (bs[i + 1] == '"' || bs[i + 1] == '#') && (i == 0 || !ident_byte(bs[i - 1])) {
+		if c == 'r'
+			&& i + 1 < bs.len()
+			&& (bs[i + 1] == '"' || bs[i + 1] == '#')
+			&& (i == 0 || !ident_byte(bs[i - 1])) {
 			i = skip_raw_string(bs, i)
 			continue
 		}
@@ -176,7 +179,10 @@ fn skip_group(bs: Bytes, from: i64) -> i64 {
 			i = skip_string(bs, i)
 			continue
 		}
-		if c == 'r' && i + 1 < bs.len() && (bs[i + 1] == '"' || bs[i + 1] == '#') && !ident_byte(bs[i - 1]) {
+		if c == 'r'
+			&& i + 1 < bs.len()
+			&& (bs[i + 1] == '"' || bs[i + 1] == '#')
+			&& !ident_byte(bs[i - 1]) {
 			i = skip_raw_string(bs, i)
 			continue
 		}

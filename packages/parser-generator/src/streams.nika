@@ -77,7 +77,9 @@ fn stream_is_stream(rule: ref Rule) -> StreamFlags? throws {
 		if !attr_is(a, stream_attr_name()) {
 			continue
 		}
-		let wrong = GrammarError { message: "`#[stream]` takes no arguments but `each` and `async`: the path to the fold is found, not named; `#[stream(each)]` adds `parse_<rule>_reader_each`, `#[stream(async)]` adds `parse_<rule>_reader_async`" }
+		let wrong = GrammarError {
+			message: "`#[stream]` takes no arguments but `each` and `async`: the path to the fold is found, not named; `#[stream(each)]` adds `parse_<rule>_reader_each`, `#[stream(async)]` adds `parse_<rule>_reader_async`"
+		}
 		let rest = attr_after_path(a)
 		if rest.len() == 0 {
 			return StreamFlags { each: false, asynch: false }
@@ -141,7 +143,9 @@ pub fn streams_check(g: ref GrammarDefinition, frames: ref Frames) -> Streams th
 		}
 		let name = rule.name.clone()
 		if frames.par_folds.contains_key(name) || frames.frames.contains_key(name) {
-			throw GrammarError { message: f"rule `{name}` is a frame or a `par_fold`, which `parse_{name}_reader` already reads from a stream by its frames (ADR 27 §1); `#[stream]` is for a grammar whose items are not cut at a boundary" }
+			throw GrammarError {
+				message: f"rule `{name}` is a frame or a `par_fold`, which `parse_{name}_reader` already reads from a stream by its frames (ADR 27 §1); `#[stream]` is for a grammar whose items are not cut at a boundary"
+			}
 		}
 		let mut levels: Vec[Level] = []
 		let mut seen: collections::HashSet[String] = collections::HashSet()
@@ -151,7 +155,12 @@ pub fn streams_check(g: ref GrammarDefinition, frames: ref Frames) -> Streams th
 				throw stream_err(name, f"the path returns to rule `{current.name}`")
 			}
 			let next = stream_step(current, rules, name)
-			levels.push(Level { rule: current.name.clone(), at: next.at, carried: [], returned: [] })
+			levels.push(Level {
+				rule: current.name.clone(),
+				at: next.at,
+				carried: [],
+				returned: [],
+			})
 			match next.next {
 				r => current = r.clone()
 				null => break
@@ -165,13 +174,18 @@ pub fn streams_check(g: ref GrammarDefinition, frames: ref Frames) -> Streams th
 			levels[k].returned = crossing.returned
 			k += 1
 		}
-		streams.paths.insert(name, StreamPath { levels: levels, each: flags.each, asynch: flags.asynch })
+		streams.paths.insert(
+			name,
+			StreamPath { levels: levels, each: flags.each, asynch: flags.asynch },
+		)
 	}
 	return streams
 }
 
 fn stream_err(stream: String, what: String) -> GrammarError {
-	return GrammarError { message: f"{what}; the stream rule `{stream}` passes through it (ADR 27 §3)" }
+	return GrammarError {
+		message: f"{what}; the stream rule `{stream}` passes through it (ADR 27 §3)"
+	}
 }
 
 // Where a rule of the path continues: the index of the element, and the
@@ -182,22 +196,35 @@ struct StreamStep {
 }
 
 // `step`: checks one rule of the path and finds where it continues.
-fn stream_step(rule: ref Rule, rules: ref collections::HashMap[String, Rule], stream: String) -> StreamStep throws {
+fn stream_step(
+	rule: ref Rule,
+	rules: ref collections::HashMap[String, Rule],
+	stream: String,
+) -> StreamStep throws {
 	let name = rule.name.clone()
 	if rule.variants.len() != 1 {
-		throw stream_err(stream, f"rule `{name}` has {rule.variants.len()} alternatives, and a rule on a stream's path has one: an item handed out cannot be taken back by an alternative that loses")
+		throw stream_err(
+			stream,
+			f"rule `{name}` has {rule.variants.len()} alternatives, and a rule on a stream's path has one: an item handed out cannot be taken back by an alternative that loses",
+		)
 	}
 	if !generics_empty(rule.generics) {
 		throw stream_err(stream, f"rule `{name}` is generic")
 	}
 	for p in rule.params {
 		if !stream_is_value(p) {
-			throw stream_err(stream, f"rule `{name}` takes a parser and is inlined where it is called")
+			throw stream_err(
+				stream,
+				f"rule `{name}` takes a parser and is inlined where it is called",
+			)
 		}
 	}
 	let v = rule.variants[0].clone()
 	if v.with_span || rule.label != null || v.label != null {
-		throw stream_err(stream, f"rule `{name}` takes a span or a label over its whole body, which a stream does not keep")
+		throw stream_err(
+			stream,
+			f"rule `{name}` takes a span or a label over its whole body, which a stream does not keep",
+		)
 	}
 	let mut found: Vec[StreamStep] = []
 	let mut i = 0
@@ -226,10 +253,16 @@ fn stream_step(rule: ref Rule, rules: ref collections::HashMap[String, Rule], st
 		i += 1
 	}
 	if found.len() == 0 {
-		throw stream_err(stream, f"rule `{name}` neither holds a `fold(…)` as an element of its own nor calls a rule that leads to one")
+		throw stream_err(
+			stream,
+			f"rule `{name}` neither holds a `fold(…)` as an element of its own nor calls a rule that leads to one",
+		)
 	}
 	if found.len() > 1 {
-		throw stream_err(stream, f"rule `{name}` has more than one element that leads to a `fold(…)`; a stream goes through exactly one")
+		throw stream_err(
+			stream,
+			f"rule `{name}` has more than one element that leads to a `fold(…)`; a stream goes through exactly one",
+		)
 	}
 	let one = found[0].clone()
 	if one.next != null {
@@ -257,7 +290,10 @@ fn stream_step(rule: ref Rule, rules: ref collections::HashMap[String, Rule], st
 				else => false
 			}
 			if !item_ok {
-				throw stream_err(stream, "the item of a streamed `fold` is a call of a rule of the grammar, whose declared type is what the step receives")
+				throw stream_err(
+					stream,
+					"the item of a streamed `fold` is a call of a rule of the grammar, whose declared type is what the step receives",
+				)
 			}
 			match f.binding {
 				b => {
@@ -268,7 +304,10 @@ fn stream_step(rule: ref Rule, rules: ref collections::HashMap[String, Rule], st
 						k += 1
 					}
 					if used.contains(b) {
-						throw stream_err(stream, f"`{b}`, the fold's value, is used by an element after the fold; it is known only to the action")
+						throw stream_err(
+							stream,
+							f"`{b}`, the fold's value, is used by an element after the fold; it is known only to the action",
+						)
 					}
 				}
 				null => {}
@@ -287,7 +326,11 @@ fn stream_is_value(p: ref RuleParameter) -> bool {
 	}
 }
 
-fn stream_reaches_fold(rule: ref Rule, rules: ref collections::HashMap[String, Rule], mut seen: collections::HashSet[String]) -> bool {
+fn stream_reaches_fold(
+	rule: ref Rule,
+	rules: ref collections::HashMap[String, Rule],
+	mut seen: collections::HashSet[String],
+) -> bool {
 	if !seen.insert(rule.name.clone()) || rule.variants.len() != 1 {
 		return false
 	}
@@ -325,7 +368,13 @@ struct Bound {
 // `crossings`: what crosses a stop in `rule`: the values bound before `at`
 // that are used after it, and those bound after it that the action uses -
 // with types.
-fn stream_crossings(rule: ref Rule, at: i64, rules: ref collections::HashMap[String, Rule], g: ref GrammarDefinition, stream: String) -> Crossings throws {
+fn stream_crossings(
+	rule: ref Rule,
+	at: i64,
+	rules: ref collections::HashMap[String, Rule],
+	g: ref GrammarDefinition,
+	stream: String,
+) -> Crossings throws {
 	let v = rule.variants[0].clone()
 	let mut action: collections::HashSet[String] = collections::HashSet()
 	idents_of_tokens(v.action, action)
@@ -360,20 +409,32 @@ fn stream_crossings(rule: ref Rule, at: i64, rules: ref collections::HashMap[Str
 	for p in rule.params {
 		match p.ty {
 			ty => if borrows(ty) {
-				throw stream_err(stream, f"parameter `{p.name}` of rule `{rule.name}` borrows the input")
+				throw stream_err(
+					stream,
+					f"parameter `{p.name}` of rule `{rule.name}` borrows the input",
+				)
 			}
 			null => {}
 		}
 	}
 	if borrows(rule.return_type) {
-		throw stream_err(stream, f"rule `{rule.name}` returns a type that borrows the input, and its value is made after the input it was read from is gone")
+		throw stream_err(
+			stream,
+			f"rule `{rule.name}` returns a type that borrows the input, and its value is made after the input it was read from is gone",
+		)
 	}
 	return Crossings { carried: carried, returned: returned }
 }
 
 // The bound names `used` mentions, each with its type, which must be known
 // and must not borrow the input.
-fn stream_typed(bound: ref Vec[Bound], used: ref collections::HashSet[String], rules: ref collections::HashMap[String, Rule], g: ref GrammarDefinition, stream: String) -> Vec[(String, Vec[Tok])] throws {
+fn stream_typed(
+	bound: ref Vec[Bound],
+	used: ref collections::HashSet[String],
+	rules: ref collections::HashMap[String, Rule],
+	g: ref GrammarDefinition,
+	stream: String,
+) -> Vec[(String, Vec[Tok])] throws {
 	let mut out: Vec[(String, Vec[Tok])] = []
 	for b in bound {
 		if !used.contains(b.name) {
@@ -383,12 +444,18 @@ fn stream_typed(bound: ref Vec[Bound], used: ref collections::HashSet[String], r
 			ty => {
 				if borrows(ty) {
 					let shown = type_text(ty).replace("& '", "&'")
-					throw stream_err(stream, f"`{b.name}` is kept from one block of input to the next, and its type `{shown}` borrows the input")
+					throw stream_err(
+						stream,
+						f"`{b.name}` is kept from one block of input to the next, and its type `{shown}` borrows the input",
+					)
 				}
 				out.push((b.name.clone(), ty.clone()))
 			}
 			null => {
-				throw stream_err(stream, f"`{b.name}` is kept from one block of input to the next, so its type must be known: bind a call of a rule (its declared type) or a built-in of fixed type (`ident`, `u32`, `dec<T>(…)`, `count(…)`, …)")
+				throw stream_err(
+					stream,
+					f"`{b.name}` is kept from one block of input to the next, so its type must be known: bind a call of a rule (its declared type) or a built-in of fixed type (`ident`, `u32`, `dec<T>(…)`, `count(…)`, …)",
+				)
 			}
 		}
 	}
@@ -467,7 +534,11 @@ fn stream_value_source(p: ref ModelPattern) -> ModelPattern {
 
 // `binding_type`: the type of what `p` binds, where it is known without
 // inference.
-fn stream_binding_type(p: ref ModelPattern, rules: ref collections::HashMap[String, Rule], g: ref GrammarDefinition) -> Vec[Tok]? {
+fn stream_binding_type(
+	p: ref ModelPattern,
+	rules: ref collections::HashMap[String, Rule],
+	g: ref GrammarDefinition,
+) -> Vec[Tok]? {
 	return match p {
 		ModelPattern::Count(_, _) => tokens("usize")
 		ModelPattern::SpanBinding(_, _) => tokens("::core::ops::Range<usize>")

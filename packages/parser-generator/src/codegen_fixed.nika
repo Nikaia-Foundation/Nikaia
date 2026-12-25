@@ -145,7 +145,9 @@ fn action_inlines(action: ref Vec[Tok], input: String) -> bool {
 	while k < action.len() {
 		let ok = match action[k] {
 			Tok::Ident(i) => {
-				let is_macro = k + 2 < action.len() && is_punct_tok(action[k + 1], "!") && is_group(action[k + 2])
+				let is_macro = k + 2 < action.len()
+					&& is_punct_tok(action[k + 1], "!")
+					&& is_group(action[k + 2])
 				!(is_macro || i == "return" || i == "_span" || i == "self" || i == input)
 			}
 			Tok::Punct(p, _) => p != "?"
@@ -252,7 +254,8 @@ impl Codegen {
 				if outer && generics.len() == 0 && args.len() == 0 {
 					// The frame boundary, a literal the frame check resolved for this
 					// rule (§8a).
-					if path_is_ident(path, frame_end_name()) && !self.user_rules.contains(frame_end_name()) {
+					if path_is_ident(path, frame_end_name())
+						&& !self.user_rules.contains(frame_end_name()) {
 						let b = self.current_boundary ?? return null
 						if b == "" {
 							return null
@@ -264,7 +267,11 @@ impl Codegen {
 							for rule in self.grammar_.rules {
 								if rule.name == name {
 									match self.inlined_rule(rule) {
-										elements => return Fixed::Call(elements, rule.clone(), binding?.clone())
+										elements => return Fixed::Call(
+											elements,
+											rule.clone(),
+											binding?.clone(),
+										)
 										null => {}
 									}
 								}
@@ -367,7 +374,12 @@ impl Codegen {
 			return null
 		}
 		let v = rule.variants[0]
-		if !rule.is_lexical || rule.params.len() > 0 || generic_params(rule.generics).len() > 0 || where_predicates(rule.generics) != null || v.with_span || !action_inlines(v.action, self.input_ident) {
+		if !rule.is_lexical
+			|| rule.params.len() > 0
+			|| generic_params(rule.generics).len() > 0
+			|| where_predicates(rule.generics) != null
+			|| v.with_span
+			|| !action_inlines(v.action, self.input_ident) {
 			return null
 		}
 		let mut elements: Vec[Fixed] = []
@@ -387,7 +399,11 @@ impl Codegen {
 	// fixed-shape elements matched by index (see the module comment).
 	// `null` when there is no such run, so the caller generates the
 	// sequence as before.
-	pub fn fixed_sequence_steps(mut self, patterns: ref Vec[ModelPattern], in_cut_in: bool) -> Vec[Tok]? {
+	pub fn fixed_sequence_steps(
+		mut self,
+		patterns: ref Vec[ModelPattern],
+		in_cut_in: bool,
+	) -> Vec[Tok]? {
 		let mut shapes: Vec[Fixed?] = []
 		for p in patterns {
 			shapes.push(self.fixed_element(p, true))
@@ -476,7 +492,14 @@ impl Codegen {
 	// The indexed match of one element `f`, its value in `v`. What the
 	// match yields is pushed to `yields`; what has to run once the whole
 	// run matched - a called rule's action (§8d) - goes to `after`.
-	fn fixed_match(ref self, f: ref Fixed, v: String, fail: ref Vec[Tok], mut yields: Vec[String], mut after: Vec[Tok]) -> Vec[Tok] {
+	fn fixed_match(
+		ref self,
+		f: ref Fixed,
+		v: String,
+		fail: ref Vec[Tok],
+		mut yields: Vec[String],
+		mut after: Vec[Tok],
+	) -> Vec[Tok] {
 		let bound = f.binding() != null
 		if bound && !f.is_call() {
 			yields.push(v.clone())
@@ -492,7 +515,15 @@ impl Codegen {
 			// action runs on what they bound once the whole run matched, so
 			// that a mismatch after it leaves nothing done twice when the
 			// elements run as written.
-			Fixed::Call(elements, rule, _) => self.fixed_call_match(elements, rule, v, v_pat, fail, yields, after)
+			Fixed::Call(elements, rule, _) => self.fixed_call_match(
+				elements,
+				rule,
+				v,
+				v_pat,
+				fail,
+				yields,
+				after,
+			)
 			Fixed::Lit(_, _) => self.lit_match(f, v, v_pat, fail)
 			Fixed::OptLit(_, _) => self.lit_match(f, v, v_pat, fail)
 			Fixed::Digit(class, _) => q("
@@ -513,7 +544,10 @@ impl Codegen {
 				let mut value: Vec[Tok] = []
 				if b_ != null {
 					if self.is_bytes() {
-						value = q("let #v = ::winnow_grammar::rt::bytes::class_text(#ascii, &__fixed_s[start..__fixed_at]);", [("v", ident(v)), ("ascii", class.ascii_class())])
+						value = q(
+							"let #v = ::winnow_grammar::rt::bytes::class_text(#ascii, &__fixed_s[start..__fixed_at]);",
+							[("v", ident(v)), ("ascii", class.ascii_class())],
+						)
 					} else {
 						value = q("let #v = &__fixed_s[start..__fixed_at];", [("v", ident(v))])
 					}
@@ -533,7 +567,13 @@ impl Codegen {
 
 	// The match of a literal, optional or not, its text in `v` when it is
 	// bound.
-	fn lit_match(ref self, f: ref Fixed, v: String, v_pat: ref Vec[Tok], fail: ref Vec[Tok]) -> Vec[Tok] {
+	fn lit_match(
+		ref self,
+		f: ref Fixed,
+		v: String,
+		v_pat: ref Vec[Tok],
+		fail: ref Vec[Tok],
+	) -> Vec[Tok] {
 		return match f {
 			// An element nobody named is matched and not sliced: a cut
 			// of the text is two character-boundary checks (#23).
@@ -557,7 +597,10 @@ impl Codegen {
 				let lit = [Tok::Lit(lit_byte_str(bytes))]
 				let mut value: Vec[Tok] = []
 				if b_ != null {
-					value = q("let #v = &__fixed_s[__fixed_at..__fixed_at + #n];", [("v", ident(v)), ("n", n.clone())])
+					value = q(
+						"let #v = &__fixed_s[__fixed_at..__fixed_at + #n];",
+						[("v", ident(v)), ("n", n.clone())],
+					)
 				}
 				q("
 					if !__fixed_b[__fixed_at..].starts_with(#lit) { break 'fixed #fail; }
@@ -604,7 +647,16 @@ impl Codegen {
 	// The match of a called rule taken in (ADR 24 §8d): its elements in
 	// the call's place, and its action pushed to `after`, to run on what
 	// they bound once the whole run matched.
-	fn fixed_call_match(ref self, elements: ref Vec[Fixed], rule: ref Rule, v: String, v_pat: ref Vec[Tok], fail: ref Vec[Tok], mut yields: Vec[String], mut after: Vec[Tok]) -> Vec[Tok] {
+	fn fixed_call_match(
+		ref self,
+		elements: ref Vec[Fixed],
+		rule: ref Rule,
+		v: String,
+		v_pat: ref Vec[Tok],
+		fail: ref Vec[Tok],
+		mut yields: Vec[String],
+		mut after: Vec[Tok],
+	) -> Vec[Tok] {
 		let mut matches: Vec[Tok] = []
 		let mut lets: Vec[Tok] = []
 		let mut k = 0
@@ -641,14 +693,24 @@ impl Codegen {
 	// the one `str::parse` gives. No digit at all is `dec`'s error, left
 	// to the elements (`min` is at least one), and `max` is at most 38,
 	// the most any type takes.
-	fn dec_match(ref self, ty: ref Vec[Tok], min: i64, max: i64, v_pat: ref Vec[Tok], fail: ref Vec[Tok]) -> Vec[Tok] {
+	fn dec_match(
+		ref self,
+		ty: ref Vec[Tok],
+		min: i64,
+		max: i64,
+		v_pat: ref Vec[Tok],
+		fail: ref Vec[Tok],
+	) -> Vec[Tok] {
 		let t = ty_toks(ty)
 		// One test per digit, written out: a short field is a
 		// few compares, not a loop with a counter.
 		let mut digits: Vec[Tok] = []
 		let mut k = 0
 		while k < max {
-			let mut step = q("value = value.wrapping_mul(10).wrapping_add((c - b'0') as #ty);", [("ty", t.clone())])
+			let mut step = q(
+				"value = value.wrapping_mul(10).wrapping_add((c - b'0') as #ty);",
+				[("ty", t.clone())],
+			)
 			if k == 0 {
 				step = q("value = (c - b'0') as #ty;", [("ty", t.clone())])
 			}
@@ -703,7 +765,10 @@ impl Codegen {
 	// constant and LLVM drops its length test, and over the rest as a
 	// slice, with the tests, where fewer are.
 	fn indexed(ref self, head: i64?, matches: ref Vec[Tok], ok: ref Vec[Tok]) -> Vec[Tok] {
-		let block = q("'fixed: { #matches #ok }", [("matches", matches.clone()), ("ok", ok.clone())])
+		let block = q(
+			"'fixed: { #matches #ok }",
+			[("matches", matches.clone()), ("ok", ok.clone())],
+		)
 		let w = head ?? return block
 		return q("
 			match __fixed_b.first_chunk::<#w>() {
@@ -733,7 +798,12 @@ impl Codegen {
 	// A run of fixed-shape elements (ADR 24 §8): matched by index over the
 	// rest of the input on the fast pass, and as written otherwise or when
 	// the indexed match fails.
-	fn fixed_run(mut self, run: ref Vec[Fixed], patterns: ref Vec[ModelPattern], in_cut: bool) -> Vec[Tok] {
+	fn fixed_run(
+		mut self,
+		run: ref Vec[Fixed],
+		patterns: ref Vec[ModelPattern],
+		in_cut: bool,
+	) -> Vec[Tok] {
 		let rts = self.rts()
 
 		let slice_of_rest = self.slice_of_rest()
@@ -797,7 +867,11 @@ impl Codegen {
 		}
 		let yields_tuple = each_followed(yield_toks, ",")
 		let indexed_bare = self.indexed(head, matches, q("true", []))
-		let indexed_yields = self.indexed(head, matches, q("::core::option::Option::Some((#yields))", [("yields", yields_tuple.clone())]))
+		let indexed_yields = self.indexed(
+			head,
+			matches,
+			q("::core::option::Option::Some((#yields))", [("yields", yields_tuple.clone())]),
+		)
 		if yields.len() == 0 {
 			// Nothing yielded: no tuple, so no `()` for Clippy to point at.
 			return q("
@@ -931,11 +1005,20 @@ pub fn text_bytes(s: String) -> Vec[u8] {
 // optional one is taken into the value with a select, and only while
 // the digits before it were digits. `digits` is the test per digit,
 // for a field at the input's end.
-fn dec_word(min: i64, max: i64, digits: Vec[Tok], ty: ref Vec[Tok], fail: ref Vec[Tok]) -> Vec[Tok] {
+fn dec_word(
+	min: i64,
+	max: i64,
+	digits: Vec[Tok],
+	ty: ref Vec[Tok],
+	fail: ref Vec[Tok],
+) -> Vec[Tok] {
 	let mut body: Vec[Tok] = []
 	let mut k = 0
 	while k < min {
-		let mut step = q("value = value.wrapping_mul(10).wrapping_add(d as #ty);", [("ty", ty.clone())])
+		let mut step = q(
+			"value = value.wrapping_mul(10).wrapping_add(d as #ty);",
+			[("ty", ty.clone())],
+		)
 		if k == 0 {
 			step = q("value = d as #ty;", [("ty", ty.clone())])
 		}
