@@ -1,0 +1,113 @@
+// Known defect: an `if` whose two branches are lambdas, handed back as a function type, is an internal compiler error (#5056)
+// A choice whose arms are code keeps the arm it comes to, wherever a lambda
+// alone is kept: handed back, bound, assigned, stored, handed on.
+
+struct Holds {
+	f: fn(i64) -> i64,
+}
+
+enum Step {
+	Code(fn(i64) -> i64),
+	Nothing,
+}
+
+fn add_one(x: i64) -> i64 {
+	return x + 1
+}
+
+fn returned(c: bool, a: i64) -> fn(i64) -> i64 {
+	return if c { fn(x) { x + a } } else { fn(x) { x } }
+}
+
+fn last_value(c: bool, a: i64) -> fn(i64) -> i64 {
+	if c { fn(x) { x + a } } else { fn(x) { x } }
+}
+
+fn last_lambda(a: i64) -> fn(i64) -> i64 {
+	fn(x) { x + a }
+}
+
+fn matched(c: i64, a: i64) -> fn(i64) -> i64 sync {
+	return match c {
+		1 => fn(x) { x + a },
+		2 => {
+			let b = a * 2
+			fn(x) { x + b }
+		},
+		else => if a > 100 { fn(x) { x } } else { add_one },
+	}
+}
+
+// Each arm takes the text, of the function and of its own block.
+fn joined(c: bool, a: String) -> fn(String) -> String {
+	return if c {
+		let b = a + "!"
+		fn(x) { x + b }
+	} else {
+		fn(x) { a + x }
+	}
+}
+
+fn named_or_not(c: bool, a: i64) -> fn(i64) -> i64 {
+	let g: fn(i64) -> i64 = fn(x) { x * 10 }
+	return if c { g } else { fn(x) { g(x) + a } }
+}
+
+fn maybe(c: bool, a: i64) -> (fn(i64) -> i64)? {
+	return if c { fn(x) { x + a } } else { null }
+}
+
+fn listed(c: bool, a: i64) -> Vec[fn(i64) -> i64] {
+	return if c { [fn(x) { x + a }, add_one] } else { [fn(x) { x }] }
+}
+
+fn hold(f: fn(i64) -> i64) -> Holds {
+	return Holds { f: f }
+}
+
+fn main() throws {
+	for c in [true, false] {
+		let f = returned(c, 3)
+		let g = last_value(c, 3)
+		println(f"returned {f(1)} {g(1)}")
+		let j = joined(c, "b")
+		println(f"joined {j("a")} {j("c")}")
+		let n = named_or_not(c, 3)
+		println(f"named {n(1)}")
+		let m = maybe(c, 3)
+		if m != null { println("some") } else { println("null") }
+		for each in listed(c, 3) {
+			println(f"listed {each(1)}")
+		}
+
+		let a = 3
+		let bound: fn(i64) -> i64 = if c { fn(x) { x + a } } else { fn(x) { x } }
+		let mut given: fn(i64) -> i64 = fn(x) { x }
+		println(f"given {given(1)}")
+		given = if c { fn(x) { x - a } } else { fn(x) { x } }
+		println(f"bound {bound(1)} {given(1)}")
+		let h = Holds { f: if c { fn(x) { x + a } } else { fn(x) { x } } }
+		let w = h with { f: if c { fn(x) { x } } else { fn(x) { x + a } } }
+		let p = hold(if c { fn(x) { x + a } } else { fn(x) { x } })
+		println(f"stored {h.f(1)} {w.f(1)} {p.f(1)}")
+		match Step::Code(if c { fn(x) { x + a } } else { fn(x) { x } }) {
+			Step::Code(s) => println(f"variant {s(1)}"),
+			else => {},
+		}
+		let mut all: Vec[fn(i64) -> i64] = [if c { fn(x) { x + a } } else { fn(x) { x } }, add_one]
+		all.push(if c { fn(x) { x } } else { fn(x) { x + a } })
+		for each in all {
+			println(f"list {each(1)}")
+		}
+	}
+	match Step::Nothing {
+		Step::Code(_) => println("code"),
+		else => println("nothing"),
+	}
+	let l = last_lambda(3)
+	println(f"last {l(1)}")
+	for c in 1..3 {
+		let f = matched(c, 3)
+		println(f"matched {f(1)}")
+	}
+}
