@@ -1,0 +1,23 @@
+// A map a hull or a tuple holds takes its types from the first use that says
+// them, after a read that says none (ADR-285 D43, #3774).
+use std::collections
+
+fn main() throws {
+    let a = Shared(collections::HashMap())
+    println(f"{a.len()}")
+    let b: Shared[collections::HashMap[String, i64]] = a
+    println(f"{b.len()}")
+
+    let c = Locked(collections::HashMap())
+    c.update fn(mut m) { m["a"] = 1 }
+
+    let p = (collections::HashMap(), 1)
+    println(f"{p.0.len()}")
+    let q: collections::HashMap[String, i64] = p.0
+    println(f"{q.len()} {p.1}")
+
+    let (mut d, e) = (collections::HashMap(), 2)
+    println(f"{d.len()}")
+    d.insert("x", 1)
+    println(f"{d.len()} {e}")
+}

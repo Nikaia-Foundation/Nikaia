@@ -505,6 +505,7 @@ impl EmitState {
     }
     pub(crate) fn emit_stmt_fills_open(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, node: &Stmt) -> collections::BTreeSet<i64> {
         let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        if walk.unpinned && !walk.returned_names.is_empty() { for value in emit_seeds_joined(&self.seeds, world.words, &check_visit_stmt(node), &walk.returned_names) { self.emit_stmt_open_calls(world, value, &mut out); } }
         match node {
             Stmt::Let { names, ty, value, .. } => {
                 let one = names.len() == 1;
@@ -822,7 +823,10 @@ impl EmitState {
     pub(crate) fn emit_stmt_annotation<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: Option<&Type>, at: i64, count: &Count, kept: bool) -> String {
         if ty.is_none() {
             let found = match self.facts.number_lets.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-            return format!(": {}", found);
+            let shared = match found.strip_prefix("Shared<") { Some(__nikaia_value) => __nikaia_value, None => return format!(": {}", found) };
+            let crossings = host.crossings_are_possible();
+            let hull = self.written_name(world, crossings, walk.trusting, "Shared", &count);
+            return format!(": {}<{}", hull, shared);
         }
         if kept || self.facts.text_bytes_typed_lets.contains(&at) { return String::from(""); }
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };

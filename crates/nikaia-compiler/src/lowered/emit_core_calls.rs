@@ -1823,6 +1823,18 @@ impl EmitState {
                 return Ok(());
             }
         }
+        if args.len() == 1 && self.facts.runs_in_lists.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
+            out.push("{ let items = &");
+            match receiver {
+                None => { out.push("__nikaia_it"); },
+                Some(list) => { self.emit_core_postfix_base(world, walk, out, host, list, depth, flow, scope)?; },
+            }
+            out.push("; let at: &[_] = &");
+            self.emit_core_postfix_base(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
+            let item = "::core::convert::AsRef::<[_]>::as_ref(item)";
+            if name == "contains" { out.push(&format!("; items.iter().any(|item| {} == at) }}", item)); } else { out.push(&format!("; items.binary_search_by(|item| {}.cmp(at)) }}.ok().map(|at| at as i64)", item)); }
+            return Ok(());
+        }
         if args.len() == 1 && self.emit_call_formatted_into(world, &walk, receiver, on_node, &name, args) {
             let text = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
             match text {
@@ -2220,7 +2232,12 @@ impl EmitState {
             if name == "into_either" && args.is_empty() && receiver.is_some() {
                 let on_read = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 lent_read = self.emit_read_nested(world, &walk, &scope.function, on_read);
-                if lent_read { self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)?; }
+                if lent_read { self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)?; } else if self.facts.lent_reads.contains(&node_key(on_read)) {
+                    lent_read = true;
+                    out.push("(");
+                    self.emit_expr(world, walk, out, host, on_read, depth, flow, scope)?;
+                    out.push(")");
+                }
             }
             if !lent_read { self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)?; }
             if shunt {
@@ -4092,8 +4109,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple305466| {
-        let (i, word) = __nikaia_tuple305466;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple306600| {
+        let (i, word) = __nikaia_tuple306600;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

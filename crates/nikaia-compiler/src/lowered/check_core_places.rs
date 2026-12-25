@@ -483,7 +483,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         let to = format!("stored in `{}.{}`", name, field);
         if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) { state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
-            state.hands_over(world, v, &given, &to, span);
+            if *given == a_string_type() && either_field(&world.here, name, field) && state.a_place_of_a_lent_parameter(world, v) { state.facts.lent_reads.insert(node_key(v)); } else { state.hands_over(world, v, &given, &to, span); }
             state.a_box_moved_in(world, name, -1, field, v, &given, &want);
         }
     }
@@ -547,6 +547,10 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     }
     if state.lends_where_a_function_type_reads(world, value, &found, &want) { found = want.clone(); }
     let keeper = format!("`{}` keeps its `{}` after this line", name, field);
+    if value.is_some() {
+        let read: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.a_map_read_kept(world, &found, &want, read, span);
+    }
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -675,7 +679,7 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, base: &Expr, fields: &[FieldInit], span: &Span) -> Ty {
-    let found = check_core_expr(state, world, host, base, span);
+    let mut found = check_core_expr(state, world, host, base, span);
     let mut written: String = String::from("");
     let mut view = false;
     match found {
@@ -692,6 +696,11 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
     if state.enums.contains_key(nikaia_std::index::as_text(&name)) {
         state.a_with_over_something_else(&name, &CheckCopyable::AnEnum, span);
         return found;
+    }
+    let named: Option<Expr> = Some(base.clone());
+    if view && state.a_view_copied_out(world, &found, &unviewed_type(&found), (named).as_ref()) {
+        found = unviewed_type(&found);
+        view = false;
     }
     if view {
         state.a_with_over_something_else(&name, &CheckCopyable::AView, span);
@@ -749,6 +758,10 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     let waiting = state.slots_waiting(span);
     state.expect_type(world, &given, &want, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
     state.findings_moved(span, &said, pushed, &waiting);
+    if init.value.is_some() {
+        let read: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        state.a_map_read_kept(world, &given, &want, read, &said);
+    }
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &given, &want, (init.value).as_ref(), span);
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
