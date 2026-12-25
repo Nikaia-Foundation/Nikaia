@@ -30,7 +30,8 @@ fn pigeons(p: i64, h: i64) -> String {
 // The number after `name ` in a stats line, or -1.
 fn counter(line: String, name: String) -> i64 {
 	let at = line.find(name + " ") ?? return -1
-	let rest = line.after(at.end)
+	let tail = line.after(at.end)
+	let rest = tail.split(";").next() ?? tail
 	let digits = match rest.find(",") {
 		null => rest,
 		cut => rest.before(cut.start),
