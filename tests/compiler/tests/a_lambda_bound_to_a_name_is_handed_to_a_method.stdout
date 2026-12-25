@@ -1,0 +1,8 @@
+a literal: 3
+a name bound before: 6
+a name bound after: 9
+a chain: 18
+a field: 12
+self: 6
+a type parameter of the receiver: 2
+a type parameter of an argument: 4

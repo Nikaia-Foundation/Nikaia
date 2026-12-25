@@ -118,6 +118,20 @@ pub struct CheckValueCopy {
 	pub values: collections::BTreeMap[String, BuildValue],
 }
 
+/// **A place a body puts a name into** (#5120), as `check_function_homes`
+/// reads it off the tree before the body is walked. Its type is asked at the
+/// name's `let` (`a_view_home`).
+pub enum CheckHome {
+	/// A container or an assigned place, by its path: `bag.items`.
+	Place(String),
+	/// A field of a struct literal: the struct, the field.
+	Field(String, String),
+	/// An argument of a method: the receiver's path, the method, the position.
+	Argument(String, String, i64),
+	/// A place whose type is known already: a result, a typed `let`.
+	Typed(Ty),
+}
+
 /// **A `return` inside a lambda** (#758): what it hands back and where.
 pub struct CheckLambdaReturn {
 	pub ty: Ty,
@@ -668,6 +682,12 @@ pub struct CheckFlow {
 	/// stored into a place that is not a local, or put into a container. A
 	/// `let` over a part of a `mut` place that binds one takes the part.
 	pub kept_names: collections::BTreeSet[String],
+	/// **Where this body puts each of its names** (#5120): a `let` over a
+	/// value that copies is typed the view where one of them holds a view.
+	pub homes: collections::BTreeMap[String, Vec[CheckHome]],
+	/// The types this body's `let`s write, by name: a home declared below the
+	/// `let` that asks for it is not in scope yet.
+	pub home_types: collections::BTreeMap[String, Ty],
 	/// **The names of those that are also assigned a field read** (ADR-text-representation-v2
 	/// D13, #840): views and text of their own flow into them, so a name that
 	/// started as a literal holds `EitherText`.
@@ -1011,6 +1031,8 @@ impl CheckFlow {
 			grown_text: collections::BTreeSet(),
 			grown_only_text: collections::BTreeSet(),
 			kept_names: collections::BTreeSet(),
+			homes: collections::BTreeMap(),
+			home_types: collections::BTreeMap(),
 			mixed_text: collections::BTreeSet(),
 			widening_casts: collections::BTreeSet(),
 			unsigned_slots: collections::BTreeMap(),

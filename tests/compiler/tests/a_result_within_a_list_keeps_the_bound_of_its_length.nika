@@ -1,0 +1,43 @@
+// A call whose result is found within a list's length leaves that length the
+// bound its own reading gave it (#4974): `counted` binds `xs` once, so both
+// sums need no check after `numbered(xs, k)`. In `shadowed` one `xs` holds
+// elements that take no space, whose length has no such bound, so nothing is
+// said of either and both sums keep their check.
+
+struct Nil {}
+
+fn numbered(xs: ref Vec[i64], from: i64) -> i64 {
+	if from < xs.len() {
+		return from
+	}
+	return xs.len()
+}
+
+fn nothing(xs: ref Vec[Nil], from: i64) -> i64 {
+	if from < xs.len() {
+		return from
+	}
+	return xs.len()
+}
+
+fn counted(xs: ref Vec[i64], k: i64) -> i64 {
+	let i = numbered(xs, k)
+	let n = xs.len()
+	return if i > 0 { n + i } else { n + 4 }
+}
+
+fn shadowed(nils: ref Vec[Nil], numbers: ref Vec[i64], k: i64, first: bool) -> i64 {
+	if first {
+		let xs = nils
+		let i = nothing(xs, k)
+		return i + 4
+	}
+	let xs = numbers
+	return xs.len() + 4
+}
+
+fn main() throws {
+	println(f"{counted([1, 2], 1)}")
+	println(f"{shadowed([Nil {}, Nil {}, Nil {}], [1], 9, true)}")
+	println(f"{shadowed([Nil {}], [1], 9, false)}")
+}
