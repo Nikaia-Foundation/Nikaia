@@ -1655,12 +1655,11 @@ fn note_handed(
 	let position = at.checked_add(1) ?? return
 	let on = type_made(asked, here, receiver)
 	let signature = method_of(asked, on, method) ?? return
-	if position >= signature.params.len() {
-		return
-	}
+	let itself = signature.params.first() ?? return
+	let taking = signature.params.iter().nth(position) ?? return
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-	bind(signature.params[0].1, on, bound)
-	match signature.params[position].1 {
+	bind(itself.1, on, bound)
+	match taking.1 {
 		Ty::Fn { params, .. } => {
 			here.handed = params.iter().map(fn(each) { substitute(each, bound) }).collect()
 		},
@@ -1782,8 +1781,9 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 		Expr::MethodCall { receiver, method, .. } => {
 			let on = type_made(asked, here, receiver)
 			let signature = method_of(asked, on, method) ?? return Ty::Unknown
+			let itself = signature.params.first() ?? return Ty::Unknown
 			let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
-			bind(signature.params[0].1, on, bound)
+			bind(itself.1, on, bound)
 			substitute(signature.result?.clone() ?? return Ty::Unknown, bound)
 		},
 		else => Ty::Unknown,
@@ -1834,8 +1834,8 @@ fn lent_to_methods(
 	// Few locals are handed to a method at all: those calls alone are worth
 	// the walk that knows what is in scope at each.
 	let mut handed = false
-	for j in from..<block.stmts.len() {
-		for each in visited_in_stmt(block.stmts[j].node) {
+	for stmt in block.stmts.iter().skip(from) {
+		for each in visited_in_stmt(stmt.node) {
 			match each {
 				Expr::MethodCall { args, .. } => {
 					handed = handed || an_argument_named(asked, args, name)
@@ -1873,8 +1873,8 @@ fn lent_in_block(
 ) -> i64 {
 	let outside = here.made.len()
 	let mut lent = 0
-	for j in from..<block.stmts.len() {
-		let more = lent_in_stmt(asked, block.stmts[j].node, name, here)
+	for stmt in block.stmts.iter().skip(from) {
+		let more = lent_in_stmt(asked, stmt.node, name, here)
 		lent = lent.checked_add(more) ?? lent
 	}
 	here.made.truncate(outside)

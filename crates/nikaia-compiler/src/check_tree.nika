@@ -90,8 +90,9 @@ impl CheckTreeWalk {
 	fn line(ref self, at: i64) -> i64 {
 		let mut low = 0
 		let mut high = self.starts.len()
-		while high - low > 1 {
+		while true {
 			let width = high.checked_sub(low) ?? break
+			if width <= 1 { break }
 			let middle = low.checked_add(width / 2) ?? break
 			if middle < 0 || middle >= self.starts.len() { break }
 			if self.starts[middle] <= at {
@@ -283,6 +284,18 @@ fn check_tree_all(field: String, texts: ref Vec[String]) -> String {
 	let mut all: Vec[String] = []
 	for text in texts {
 		all.push(project_check_json(text))
+	}
+	return f"\"{field}\": [{all.join(", ")}]"
+}
+
+/// Several numbers.
+fn check_tree_numbers(field: String, numbers: ref Vec[i64]) -> String {
+	if numbers.is_empty() {
+		return ""
+	}
+	let mut all: Vec[String] = []
+	for number in numbers {
+		all.push(f"{number}")
 	}
 	return f"\"{field}\": [{all.join(", ")}]"
 }
@@ -899,7 +912,7 @@ fn check_tree_stmt(
 ) {
 	let span = check_tree_place(stmt.span)
 	match stmt.node {
-		Stmt::Let { names, mutable, mut_names, deep, ty, value, .. } => {
+		Stmt::Let { names, shape, mutable, mut_names, deep, ty, value, .. } => {
 			let here = check_tree_named_stmt(
 				walk,
 				up,
@@ -907,6 +920,7 @@ fn check_tree_stmt(
 				"Let",
 				walk.texts(names, ", "),
 				check_tree_more([
+					check_tree_numbers("shape", shape),
 					check_tree_mark("mutable", mutable),
 					check_tree_marks("mut_names", mut_names),
 					check_tree_mark("deep", deep),
@@ -939,7 +953,18 @@ fn check_tree_stmt(
 			check_tree_expr(walk, here, "target", target)
 			check_tree_expr(walk, here, "value", value)
 		},
-		Stmt::For { bindings, mutable, mut_names, iter, body, handler, caught, armed, .. } => {
+		Stmt::For {
+			bindings,
+			shape,
+			mutable,
+			mut_names,
+			iter,
+			body,
+			handler,
+			caught,
+			armed,
+			..
+		} => {
 			let here = check_tree_named_stmt(
 				walk,
 				up,
@@ -947,6 +972,7 @@ fn check_tree_stmt(
 				"For",
 				walk.texts(bindings, ", "),
 				check_tree_more([
+					check_tree_numbers("shape", shape),
 					check_tree_mark("mutable", mutable),
 					check_tree_marks("mut_names", mut_names),
 					check_tree_word(walk, "caught", caught),
@@ -1938,8 +1964,12 @@ test "the words, marks and further names written with a node are its more" {
 		value: check_tree_test_name(words, "n", 1),
 	}
 	let loop_over = Stmt::For {
-		bindings: [words.intern_string("i")],
-		shape: [],
+		bindings: [
+			words.intern_string("i"),
+			words.intern_string("j"),
+			words.intern_string("k"),
+		],
+		shape: [2, 0, 2, 0, 0],
 		mutable: false,
 		mut_names: [],
 		iter: Expr::Range {
@@ -1981,7 +2011,7 @@ test "the words, marks and further names written with a node are its more" {
 			stmts: [
 				check_tree_test_stmt(counted, 50, 63),
 				check_tree_test_stmt(pair, 64, 82),
-				check_tree_test_stmt(loop_over, 83, 99),
+				check_tree_test_stmt(loop_over, 83, 109),
 			],
 		},
 		is_sync: false,
@@ -1994,16 +2024,16 @@ test "the words, marks and further names written with a node are its more" {
 	let program = Program {
 		items: [
 			Spanned::documented(import, Span { start: 0, end: 13 }, null),
-			Spanned::documented(called, Span { start: 14, end: 101 }, null),
+			Spanned::documented(called, Span { start: 14, end: 111 }, null),
 		],
 		set_aside: [],
 	}
 	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	let source = "use http as h\npub fn f[T: Hash](x: i64?) throws {\nlet mut n = 1\nlet (a, mut b) = n\nfor i in 0..3 {}\n}\n"
+	let source = "use http as h\npub fn f[T: Hash](x: i64?) throws {\nlet mut n = 1\nlet (a, mut b) = n\nfor (i, (j, k)) in 0..3 {}\n}\n"
 	let expected = [
 		"{'file': 'a.nika', 'functions': [{'name': 'f', 'rule': null}], 'nodes': [",
 		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Import', 'name': 'http', 'value': null, 'more': {'alias': 'h'}, 'node': null, 'fn': null, 'line': 1, 'start': 0, 'end': 13},",
-		"{'at': 1, 'up': null, 'nth': 1, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'f', 'value': null, 'more': {'is_public': true, 'can_throw': true}, 'node': null, 'fn': 0, 'line': 2, 'start': 14, 'end': 101},",
+		"{'at': 1, 'up': null, 'nth': 1, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'f', 'value': null, 'more': {'is_public': true, 'can_throw': true}, 'node': null, 'fn': 0, 'line': 2, 'start': 14, 'end': 111},",
 		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'generics', 'part': 'other', 'kind': 'GenericParam', 'name': 'T', 'value': null, 'more': {'bounds': ['Hash']}, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
 		"{'at': 3, 'up': 1, 'nth': 1, 'role': 'args', 'part': 'other', 'kind': 'FnArg', 'name': 'x', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 32, 'end': 39},",
 		"{'at': 4, 'up': 3, 'nth': 0, 'role': 'ty', 'part': 'type', 'kind': 'Type', 'name': 'i64', 'value': null, 'more': {'is_nullable': true}, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
@@ -2011,7 +2041,7 @@ test "the words, marks and further names written with a node are its more" {
 		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'more': null, 'node': 0, 'fn': 0, 'line': 3, 'start': null, 'end': null},",
 		"{'at': 7, 'up': 1, 'nth': 3, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'a, b', 'value': null, 'more': {'mutable': true, 'mut_names': [null, true]}, 'node': null, 'fn': 0, 'line': 4, 'start': 64, 'end': 82},",
 		"{'at': 8, 'up': 7, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 'n', 'value': null, 'more': null, 'node': 1, 'fn': 0, 'line': 4, 'start': null, 'end': null},",
-		"{'at': 9, 'up': 1, 'nth': 4, 'role': 'body', 'part': 'stmt', 'kind': 'For', 'name': 'i', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 5, 'start': 83, 'end': 99},",
+		"{'at': 9, 'up': 1, 'nth': 4, 'role': 'body', 'part': 'stmt', 'kind': 'For', 'name': 'i, j, k', 'value': null, 'more': {'shape': [2, 0, 2, 0, 0]}, 'node': null, 'fn': 0, 'line': 5, 'start': 83, 'end': 109},",
 		"{'at': 10, 'up': 9, 'nth': 0, 'role': 'iter', 'part': 'expr', 'kind': 'Range', 'name': '..', 'value': null, 'more': null, 'node': 4, 'fn': 0, 'line': 5, 'start': null, 'end': null},",
 		"{'at': 11, 'up': 10, 'nth': 0, 'role': 'start', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '0', 'more': null, 'node': 2, 'fn': 0, 'line': 5, 'start': null, 'end': null},",
 		"{'at': 12, 'up': 10, 'nth': 1, 'role': 'end', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '3', 'more': null, 'node': 3, 'fn': 0, 'line': 5, 'start': null, 'end': null}",

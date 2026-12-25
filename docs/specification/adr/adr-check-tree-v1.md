@@ -109,6 +109,12 @@ is text, several names are a list. `T: Hash` has `{"bounds": ["Hash"]}`, a
 `pub fn` that `throws` has `{"is_public": true, "can_throw": true}`. A field
 the compiler fills for itself, which nothing in the source says, is not in it.
 
+Names bound in nested brackets have `shape`, a list of numbers, in `more`: the
+nesting read from the left, a bracket as the count of its parts and a name as
+0. `let (a, (b, c)) = ...` has `{"shape": [2, 0, 2, 0, 0]}`. One name, and
+brackets with names only, have no `shape`. A variant written there, which the
+checker refuses (`NK1259`), is `[-1]`.
+
 ### D3: `role` is the name of the field
 
 `role` is the name of the field of the parent that holds the node, as the
@@ -143,6 +149,11 @@ hands it on: one copy for each type it is used with, named like `Value__i64`,
 each with the place of the written rule. The written rule itself is not a node.
 The copies are what the type checker walks. The expressions in them were built
 by the compiler, so their `node` is `null` (D5).
+
+Two spellings the parser reads as the same thing are the same in the tree: a
+receiver `self` and `ref self`, `mut self` and `ref mut self`, and a `mut`
+parameter with or without `ref` before its type. The tree says what the program
+means there, and not which of the two was written.
 
 `test` and `bench` blocks are left out. They are set aside after parsing, and
 the numbers in `node` may have a gap where one stood. An option of its own may
@@ -187,3 +198,6 @@ file and not of the package.
   walk was built and met them (`docs/supervisor.md`, *Language decisions*;
   #5054, #5053): D4 already had everything written in the tree, and the copies
   are the only form of such a rule the parser keeps.
+* `shape` (D2) and the spellings that are one (D4) were decided the same way
+  (#5202, #5201, #5203): the nesting is structure and the parser keeps it; the
+  second spelling is none, and the parser drops it on purpose.

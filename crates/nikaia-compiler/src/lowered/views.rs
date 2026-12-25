@@ -922,11 +922,12 @@ pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: wi
     let position = match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return };
     let on = type_made(asked, &here, receiver);
     let signature = match method_of(asked, &on, method) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if position >= signature.params.len() as i64 { return; }
+    let itself = &match signature.params.first() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let taking = match signature.params.iter().nth(nikaia_std::count::of(position)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-    bind(&(&signature.params[0]).1, &on, &mut bound);
-    match &(&signature.params[nikaia_std::index::at(position)]).1 {
-        Ty::Fn { params, .. } => { here.handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { substitute(each, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); },
+    bind(&itself.1, &on, &mut bound);
+    match taking.1 {
+        Ty::Fn { ref params, .. } => { here.handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { substitute(each, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); },
         _ => { },
     }
 }
@@ -1020,8 +1021,9 @@ pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) ->
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let on = type_made(asked, here, receiver);
             let signature = match method_of(asked, &on, method) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+            let itself = &match signature.params.first() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-            bind(&(&signature.params[0]).1, &on, &mut bound);
+            bind(&itself.1, &on, &mut bound);
             substitute(&match match signature.result.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -1061,15 +1063,16 @@ pub(crate) fn type_walked(ty: &Ty) -> Ty {
 pub(crate) fn lent_to_methods(asked: &Asked<'_, '_, '_>, block: &Block, at: i64, name: &str, here: &mut Here) -> i64 {
     let from = match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
     let mut handed = false;
-    for j in from..block.stmts.len() as i64 {
-        for each in visited_in_stmt(&(&block.stmts[nikaia_std::index::at(j)]).node) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+        let stmt = __nikaia_item; 
+        for each in visited_in_stmt(&stmt.node) {
             match each {
                 Expr::MethodCall { args, .. } => { handed = handed || an_argument_named(asked, args, name); },
                 Expr::SafeMethod { args, .. } => { handed = handed || an_argument_named(asked, args, name); },
                 _ => { },
             }
         }
-    }
+    } } } }
     if !handed { return 0; }
     let around = here.made.len() as i64;
     here.made.push((nikaia_std::block::Text::from(name.to_string()), Ty::Unknown));
@@ -1083,10 +1086,11 @@ pub(crate) fn an_argument_named(asked: &Asked<'_, '_, '_>, args: &[Expr], name: 
 pub(crate) fn lent_in_block(asked: &Asked<'_, '_, '_>, block: &Block, from: i64, name: &str, here: &mut Here) -> i64 {
     let outside = here.made.len() as i64;
     let mut lent: i64 = 0;
-    for j in from..block.stmts.len() as i64 {
-        let more = lent_in_stmt(asked, &(&block.stmts[nikaia_std::index::at(j)]).node, name, here);
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+        let stmt = __nikaia_item; 
+        let more = lent_in_stmt(asked, &stmt.node, name, here);
         lent = nikaia_std::index::or(lent.checked_add(more), || lent);
-    }
+    } } } }
     here.made.truncate(nikaia_std::count::of(outside));
     lent
 }
