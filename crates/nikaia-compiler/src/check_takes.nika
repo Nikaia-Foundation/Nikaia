@@ -360,12 +360,21 @@ impl CheckState {
 		span: ref Span,
 	) -> bool sync {
 		let refusal = self.an_element_refused(world, value, ty, to, span) ?? return false
-		if to.starts_with("put into a tuple") && a_name_or_a_field(value) {
+		// A whole element of a list this body owns waits for no view slot: what
+		// would end the list under such a view is not asked.
+		if to.starts_with("put into a tuple")
+			&& (a_name_or_a_field(value) || self.an_element_of_a_loan(world, value)) {
 			self.flow.element_parts_in_tuples.push((node_key(value), refusal))
 			return false
 		}
 		self.findings.push(refusal)
 		return true
+	}
+
+	/// Whether a place is read out of `self` or of what is only lent here.
+	fn an_element_of_a_loan(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let root = self.rooted_at(world, value) ?? return false
+		return root == "self" || self.lent_here(root)
 	}
 
 	/// **The refusals of a `??` over parts of a list's element** (#4597), said
@@ -414,25 +423,33 @@ impl CheckState {
 		}
 		let mut list: String = ""
 		let mut at: String = ""
+		// Whether `list` is a name or fields of one, not itself in an element.
+		let mut plain = false
 		// **A field of the element is the element's** (#3320): `E { v:
 		// ns[0].raw }` where `E.v` must own its text gives away a part of
 		// what `ns` keeps, as `E { v: ns[0] }` gives away the whole.
 		let mut element = value
 		let mut fields: String = ""
-		// So is one put into a tuple (#3516), unless a view slot lends it:
-		// that is known only once the tuple's own slot is, so its `NK1131`
-		// waits for the body's end (`element_parts_in_tuples_said`).
+		// So is one put into a tuple (#3516) or a list (#5106). A tuple's view
+		// slot lends what it is given: that is known only once the tuple's own
+		// slot is, so its `NK1131` waits for the body's end
+		// (`element_parts_in_tuples_said`).
 		// And one given to `??` (#4597), which moves it as they do.
 		let to_a_fallback = to == "moved by `??`"
-		let mut peeling = to.starts_with("stored in")
-			|| to.starts_with("passed to")
+		let into_a_literal = to.starts_with("stored in")
 			|| to.starts_with("put into a tuple")
-			|| to_a_fallback
+			|| to.starts_with("put into a list")
+		let kept = into_a_literal
+			|| to.starts_with("passed to")
+			|| to.starts_with("put into a variant")
+		let mut peeling = kept || to_a_fallback
+		let mut peeled = 0
 		while peeling {
 			match element {
 				Expr::Field { base, name, .. } => {
 					fields = f".{world.words.resolve(name)}{fields}"
 					element = base
+					peeled += 1
 				},
 				else => {
 					peeling = false
@@ -444,21 +461,25 @@ impl CheckState {
 				if !self.facts.list_indices.contains(node_key(base)) {
 					return null
 				}
-				list = dotted_path(world, base) ?? return null
-				at = match index {
-					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
-						f"{n}"
-					},
-					Expr::Variable(name, _) => world.words.resolve(name).clone(),
-					else => "…",
+				plain = dotted_path(world, base) != null
+				if !plain && !kept {
+					return null
 				}
+				list = an_element_place(world, base) ?? return null
+				at = an_index_written(world, index)
 			},
 			else => return null,
 		}
 		let root = self.rooted_at(world, element) ?? return null
-		// A lent list's element is `NK1131`'s already (#738), but for a `??`.
-		if !to_a_fallback && (root == "self" || self.lent_here(root)) {
-			return null
+		// **A lent list's element handed back or passed is asked where that
+		// is** (#738, #792: `check_core_a_lent_place_given_away`), which knows
+		// a name's list and one field of its element, and not `self`. A literal
+		// asks nothing itself (#5106), so its parts are asked here.
+		if !to_a_fallback && !into_a_literal {
+			if self.an_element_of_a_loan(world, element)
+				&& (!kept || (root != "self" && plain && peeled < 2)) {
+				return null
+			}
 		}
 		let element_read = f"{list}[{at}]"
 		let read = f"{element_read}{fields}"
@@ -473,8 +494,8 @@ impl CheckState {
 		)
 	}
 
-	/// **The parts of a list's element put into a tuple no view slot lent**
-	/// (#3516): `es.push((1, ns[0].raw))` gives away what `ns` keeps, as
+	/// **An element, or a part of one, put into a tuple no view slot lent**
+	/// (#3516, #5106): `es.push((1, ns[0].raw))` gives away what `ns` keeps, as
 	/// `(1, ns[0])` does; `(1, ns[0].raw)` under `(i64, ref String)`, or
 	/// matched against a text literal, only reads it. Asked where the body
 	/// ends, when every tuple's slot is known.
@@ -1889,6 +1910,32 @@ fn a_copy_said(path: String, ty: ref Ty) -> String {
 		return f"{path}?.clone()"
 	}
 	return f"{path}.clone()"
+}
+
+/// **A list as the source names it**, an element of another list and its
+/// fields included: `xs`, `h.xs`, `xs[0].rows` (#5106).
+fn an_element_place(world: ref CheckWorld, place: ref Expr) -> String? sync {
+	return match place {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		Expr::Field { base, name, .. } => {
+			let held = an_element_place(world, base) ?? return null
+			f"{held}.{world.words.resolve(name)}"
+		},
+		Expr::Index { base, index, .. } => {
+			let held = an_element_place(world, base) ?? return null
+			f"{held}[{an_index_written(world, index)}]"
+		},
+		else => null,
+	}
+}
+
+/// An index as a message writes it: a literal or a name, else `…`.
+fn an_index_written(world: ref CheckWorld, index: ref Expr) -> String sync {
+	return match index {
+		Expr::LitInt { value, negative, .. } => if negative { f"-{value}" } else { f"{value}" },
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => "…",
+	}
 }
 
 // The first segment of a path: `p` for `p.name`.

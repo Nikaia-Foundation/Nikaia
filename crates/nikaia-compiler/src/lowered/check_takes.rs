@@ -138,12 +138,18 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn an_element_given_away(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> bool {
         let refusal = match self.an_element_refused(world, value, ty, to, span) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if to.starts_with("put into a tuple") && a_name_or_a_field(value) {
+        if to.starts_with("put into a tuple") && (a_name_or_a_field(value) || self.an_element_of_a_loan(world, value)) {
             self.flow.element_parts_in_tuples.push((node_key(value), refusal));
             return false;
         }
         self.findings.push(refusal);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_element_of_a_loan(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let root = match self.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        root == "self" || self.lent_here(&root)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -166,16 +172,21 @@ impl CheckState {
         if !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) { return None; }
         let mut list: String = String::from("");
         let mut at: String = String::from("");
+        let mut plain = false;
         let mut element = value;
         let mut fields: String = String::from("");
         let to_a_fallback = to == "moved by `??`";
-        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || to.starts_with("put into a tuple") || to_a_fallback;
+        let into_a_literal = to.starts_with("stored in") || to.starts_with("put into a tuple") || to.starts_with("put into a list");
+        let kept = into_a_literal || to.starts_with("passed to") || to.starts_with("put into a variant");
+        let mut peeling = kept || to_a_fallback;
+        let mut peeled = 0;
         while peeling {
             match element {
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
                     fields = format!(".{}{}", world.words.resolve(name), fields);
                     element = base;
+                    peeled += 1;
                 },
                 _ => { peeling = false; },
             }
@@ -184,17 +195,15 @@ impl CheckState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.list_indices.contains(&node_key(base)) { return None; }
-                list = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                at = match index {
-                    Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
-                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
-                    _ => String::from("…"),
-                };
+                plain = dotted_path(world, base).is_some();
+                if !plain && !kept { return None; }
+                list = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                at = an_index_written(world, index);
             },
             _ => { return None; },
         }
         let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !to_a_fallback && (root == "self" || self.lent_here(&root)) { return None; }
+        if !to_a_fallback && !into_a_literal { if self.an_element_of_a_loan(world, element) && (!kept || root != "self" && plain && peeled < 2) { return None; } }
         let element_read = format!("{}[{}]", list, at);
         let read = format!("{}{}", element_read, fields);
         let whose = if fields == "" { "an element" } else { "part of an element" };
@@ -909,6 +918,35 @@ pub(crate) fn an_item_text(ty: &Ty) -> String {
 pub(crate) fn a_copy_said(path: &str, ty: &Ty) -> String {
     if ty.text().ends_with('?') { return format!("{}?.clone()", path); }
     format!("{}.clone()", path)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn an_element_place(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    match place {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let held = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}.{}", held, world.words.resolve(name)))
+        },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let held = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}[{}]", held, an_index_written(world, index)))
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn an_index_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, index: &Expr) -> String {
+    match index {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { format!("-{}", value) } else { format!("{}", value) } },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        _ => String::from("…"),
+    }
 }
 
 pub(crate) fn a_root_segment(path: &str) -> String {

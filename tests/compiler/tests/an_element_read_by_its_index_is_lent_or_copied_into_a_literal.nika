@@ -1,0 +1,41 @@
+// **What still goes into a list or a tuple literal from a list's element**
+// (#5106): a number, a plain enum, a view and text that is static are copied,
+// a written `.clone()` is a copy, and a tuple's slot that declares a view is
+// lent the element of a lent list.
+enum Kind { A, B }
+
+struct Part { n: String }
+
+struct S { t: Vec[i64], kind: Kind, label: String }
+
+struct V { part: ref Part }
+
+fn first(pair: (ref S, i64)) -> i64 {
+	return pair.0.t[0] + pair.1
+}
+
+fn copies(all: ref Vec[S]) -> i64 {
+	let q = [all[0].t[0], all[0].t.len()]
+	let kinds = [all[0].kind]
+	let labels = [all[0].label]
+	return q[0] + q[1] + kinds.len() + labels.len() + [all[0].clone()].len()
+}
+
+fn views(all: ref Vec[V]) -> i64 {
+	let parts = [all[0].part]
+	let pair = (all[0].part, 1)
+	return parts[0].n.bytes.len() + pair.0.n.bytes.len() + pair.1
+}
+
+fn lent(all: ref Vec[S]) -> i64 {
+	let pair: (ref S, i64) = (all[0], 1)
+	return pair.0.t.len() + pair.1 + first((all[0], 2))
+}
+
+fn main() throws {
+	let all = [S { t: [5], kind: Kind::B, label: "x" }, S { t: [], kind: Kind::A, label: "y" }]
+	println(copies(all))
+	let part = Part { n: f"p{1}" }
+	println(views([V { part: part }]))
+	println(lent(all))
+}
