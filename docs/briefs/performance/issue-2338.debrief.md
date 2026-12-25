@@ -1,0 +1,11 @@
+1. **Most time:** callgrind. My first baseline (`check libraries.nika`) ran past 10 minutes under valgrind, and I had to restart it on a HEAD copy because its `lower-std` would have read my edited `.nika`. A yaml run hung the same way until I used `--fair-sched=yes`. After that came three build rounds to find how a contract names a type defined in std's own Nikaia files, and one bootstrap where a stale lowered file blocked the build.
+2. **Looked up:** how `std.contracts` describes a type and a by-value parameter (`keeps`); that `Runtime::build` is private in Rust and takes `Config` by value; that the runtime ADR is ADR-303 D4 (I first wrote a wrong number); that `--std` tests run inside the compiler process.
+3. **Checks run:** the fails-before run, `test --std` (all and filtered), the `rt::` unit tests, clippy, fmt, pre-push, the `lower-std` fixpoint, and callgrind on three runs. Wasted: the `libraries.nika` callgrind baseline, the killed yaml "after" run, and two builds spent trying `rt::Config` and `run_config::Config`.
+4. **One change:** builder.md's *Measure* rule could say to measure on a `git archive` copy with `--fair-sched=yes`, and name a small reference file that runs in seconds.
+5. **What the issue lacked:**
+   - `wrong I5`: the Found's probe cannot have compiled as written, since `Runtime::build` is private and `rt::Runtime`, `rt::UserCode` and `build` were missing from the contracts.
+   - `rules-gap`: the issue asks to "report >1 % before pushing", but a builder cannot hold a push; its only lever is `Gate: red`.
+   - `knowledge: Lowering and lower-std | A contract names a type from std's own `.nika` files by its bare name (`Config`), not `rt::Config` or `run_config::Config`, and a by-value parameter of such a type needs `keeps = ["name"]`, else the lowering passes `&`.`
+6. **Traps for the next builder:**
+   - `Fact: Core | valgrind's default scheduler can hang a nikaia run that uses the runtime's worker threads for over 10 minutes; pass `--fair-sched=yes`.`
+   - `Fact: Lowering and lower-std | After a std.contracts change that alters how a call lowers, a stale lowered file can break the next build; put HEAD's copy of your own lowered file back, build, then run lower-std.`

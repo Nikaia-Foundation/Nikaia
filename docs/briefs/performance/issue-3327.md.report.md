@@ -1,0 +1,22 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_visit.nika crates/nikaia-std/src/compiler/prover_calls.nika crates/nikaia-std/src/compiler/view_changes.nika crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/compiler/lowered/check_visit.rs crates/nikaia-std/src/compiler/lowered/prover_calls.rs crates/nikaia-std/src/compiler/lowered/view_changes.rs crates/nikaia-std/src/compiler/lowered.rs
+Commit: The checker's block walkers reuse the lists the walk owns (#3327)
+Body: `check_visit_expr_blocks_into` walks its children recursively, with no `waiting` list per call (`check_visit_child_blocks_into` follows every arm of `check_visit_children_into`). `vc_changes`, `prover_outside_block` and `outside_fills_block`/`_stmt` take one `nodes` and one `blocks` list from the caller that starts the walk: `nodes` is cleared per statement, and each statement's blocks are pushed behind those of the enclosing statements and truncated off once walked (new `check_visit_stmt_blocks_onto`). `vc_changes_in` reads its calls off one `nodes` list per block (`vc_calls`, now unused, removed). Step 1 (48f0b879) fixed the view checker's false NK2305 that this sharing ran into.
+Fixes: #3327
+Tests: filters bound, prove, visit, method, view and lent_list with --both-settings, 674/675: a_let_of_an_if_or_match_value_is_proved FAILED with the same `derived` .bounds lines on the base binary 5009d89e3 (already red, not this change). Gate check output (`check --bounds scripts/gate.nika`) byte-identical to base. clippy clean, fmt green. pre-push: adr-refs red on tests/compiler/tests/a_map_that_drops_entries_takes_owned_text_beside_views.nika:3 ADR-282 (from b613d653e, not mine)
+Gate: green
+Deviation: the grown<i64> total did not get under 30k. On the base binary 5009d89e3 the plain callgrind call count of `list::grown::<i64>` for `target/fast/nikaia check --bounds scripts/gate.nika` is 59,812, not the issue's 51.5k. It is now 35,879 (-23,933, more than the ~22k the issue gave these walkers). Ir went from 856,389,963 to 846,633,951. The largest site left, bounding_shape, is filed under Found.
+Supervisor: 2026-12-06: accepted; 23.9k fewer list growths is more than the ~22k the issue gave these walkers, the 30k bound came from a baseline (51.5k) that does not reproduce (59.8k); the largest site left, bounding_shape_key, is filed as #3332 and queued in this lane.
+Found: perf (not a defect): `bounding_shape_key` (crates/nikaia-std/src/compiler/bounds_walk.nika:2136) makes 5,266 of the 35,879 `list::grown::<i64>` calls left in `target/fast/nikaia check --bounds scripts/gate.nika` (callgrind `--separate-callers3='*list::grown*'`, 2026-12-06, HEAD 48f0b879 plus this change). Traced: each key starts as the literal `[-1, facts.len()]` and grows as `bounding_shape` pushes onto it, and the `fresh` list is made new per key. Suspected fix: reuse a cleared `fresh` owned by the walk; the key itself is stored in `walk.answers`, so it can only be made with the right capacity, not reused. Settling check: the same callgrind run before and after. The next sites are lg_normal_of via proofs_normal (2,073) and TermArena::read_by via push/var (1,492).
+Needs:
+Changelog: The checker's block walkers no longer make a list per call: `check --bounds scripts/gate.nika` grows 23.9k fewer lists (59.8k to 35.9k) and runs 1.1 % fewer instructions.
+Issue: ok, except that the 51.5k baseline does not reproduce: the same plain callgrind count on 5009d89e3 gives 59,812.
+Owner:
+Comment: #3327 grown<i64> calls of `check --bounds scripts/gate.nika`: 59,812 on 5009d89e3, 35,879 after this change (2026-12-06, callgrind). The waiting list, vc_changes, prover_outside_block, outside_fills and vc_changes_in now reuse lists the walk owns. bounding_shape_key (5,266) is left and filed separately.
+Friction: `nikaia test` takes `--filter TEXT`, not a positional filter, and one round was lost to "unexpected argument"; the system prompt's wording "one `it` filter" suggests a positional filter.
+Disk freed: target/nikaia-project-tests 2.7G kept (4.7G free on /, above 3G), no new cache entry over 100 MB; scratch callgrind files and base binary removed
+Reviewed: 6c2be2e52f10801994fd8d597004c816fbc1eb0339a9cffb34e75a7b9786dd21
+Pushed: local 5c2f8958e3a0c714e9af7789858b2484021d427f
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
