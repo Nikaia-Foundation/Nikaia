@@ -787,7 +787,7 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
         rec_handed(walk, args, words, stored, around);
         return;
     }
-    if nikaia_std::index::or(facts.standard_compares.get(&(id_of(receiver) as i64)), || 0) / 4 % 2 == 1 {
+    if facts.compares_outside.contains(&(id_of(receiver) as i64)) {
         rec_handed(walk, args, words, stored, around);
         return;
     }
@@ -1431,9 +1431,9 @@ pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTre
     let answers = rec_answers(graph, levels, own);
     let mut rows: Vec<Vec<(i64, String)>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     rows.reserve_in(graph.paths.iter().size_hint().0, nikaia_std::block::place::Block); for _ in graph.paths.iter() { rows.push_in(vec![], nikaia_std::block::place::Block); }
-    let mut ends = 0;
-    let mut forever = 0;
-    let mut open = 0;
+    let mut ends: i32 = 0;
+    let mut forever: i32 = 0;
+    let mut open: i32 = 0;
     let mut told: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for k in 0..graph.functions.len() as i64 {
         let function = unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) };
@@ -1447,21 +1447,21 @@ pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTre
             let found = endings.get(&r#loop.at);
             if r#loop.kind == "while true" {
                 said = String::from("`while true`: meant to run forever");
-                forever += 1;
+                forever = forever.saturating_add(1);
             } else if r#loop.ends {
                 said = String::from("`for`: ends, it walks what has an end");
-                ends += 1;
+                ends = ends.saturating_add(1);
             } else if found.is_some() {
                 let text: String = nikaia_std::block::Text::from(nikaia_std::index::or(found, || "").to_string());
                 let at = match nikaia_std::text::rfind(&text, &"|") { Some(__nikaia_value) => __nikaia_value, None => continue };
                 said = format!("`while`: ends, `{}` gets smaller, from {}", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } }, { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } });
-                ends += 1;
+                ends = ends.saturating_add(1);
             } else {
                 let why = if r#loop.why.is_empty() { String::from("no measure found") } else { nikaia_std::block::Text::from(r#loop.why.to_string()) };
                 let names = nikaia_std::block::Text::from(r#loop.changes.join("`, `"));
                 let changes = if names.is_empty() { String::from("it changes no name") } else { format!("it changes `{}`", names) };
                 said = format!("`{}`: unknown, {}; {}", r#loop.kind, why, changes);
-                open += 1;
+                open = open.saturating_add(1);
             }
             (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, said));
         }
@@ -1474,17 +1474,18 @@ pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTre
         let cycle = format!("recursion `{}`{}", function.key, rec_with(graph, &found.members, k));
         if found.ends {
             (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, format!("{}: ends, `{}` gets smaller, from the parameters", cycle, found.shown)));
-            ends += 1;
+            ends = ends.saturating_add(1);
         } else {
             let names = nikaia_std::block::Text::from(function.params.join("`, `"));
             let changes = if names.is_empty() { String::from("it takes nothing") } else { format!("it hands on `{}`", names) };
             let why = if found.class == "D" { format!("no whole-number measure ({})", found.reason) } else { String::from("no measure found") };
             (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, format!("{}: unknown, {}; {}", cycle, why, changes)));
-            open += 1;
+            open = open.saturating_add(1);
         }
     }
     let mut out: Vec<String> = vec![];
     for unit in 0..rows.len() as i64 {
+        let path = match graph.paths.get(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let mut ordered = (*unsafe { nikaia_std::proven::read(&rows, (unit) as usize) }).copy_owned();
         ordered.sort_by_key(|row| { row.0 });
         let path = match graph.paths.get(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };

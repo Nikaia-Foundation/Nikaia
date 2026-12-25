@@ -315,14 +315,17 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 walk.leaving.insert(floor);
             }
             let pairs = measures_pairs(candidates.len() as i64);
-            guesses.reserve(pairs.iter().size_hint().0); for (a, b) in pairs.iter() {
-                let a = *a;let b = *b;
-                if a < 0 || a >= candidates.len() as i64 || b < 0 || b >= candidates.len() as i64 { continue; }
+            guesses.reserve(pairs.iter().size_hint().0); for pair in pairs.iter() {
+                let pair = *pair;
+                let a = pair.0;
+                let b = pair.1;
+                let one = &match candidates.get(nikaia_std::count::of(a)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let other = &match candidates.get(nikaia_std::count::of(b)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let first = walk.arena.var(&format!("measure{}~{}", a, start));
                 let second = walk.arena.var(&format!("measure{}~{}", b, start));
-                let less = walk.arena.lt(unsafe { nikaia_std::proven::read(&candidates, (a) as usize) }.0, first);
-                let kept_so = walk.arena.le(unsafe { nikaia_std::proven::read(&candidates, (a) as usize) }.0, first);
-                let next = walk.arena.lt(unsafe { nikaia_std::proven::read(&candidates, (b) as usize) }.0, second);
+                let less = walk.arena.lt(one.0, first);
+                let kept_so = walk.arena.le(one.0, first);
+                let next = walk.arena.lt(other.0, second);
                 let both = walk.arena.and(vec![kept_so, next]);
                 let either = walk.arena.or(vec![less, both]);
                 guesses.push(either);

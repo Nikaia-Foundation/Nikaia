@@ -1287,8 +1287,10 @@ fn rec_method(
 		rec_handed(walk, args, words, stored, around)
 		return
 	}
-	// The language's own order of a type of `std` calls nothing here.
-	if ((facts.standard_compares.get(id_of(receiver) as i64) ?? 0) / 4) % 2 == 1 {
+	// **A comparison that runs nothing written here** names no callee: the
+	// package's own `compare` is not meant by `self.at.compare(other.at)` of
+	// two lengths of time.
+	if facts.compares_outside.contains(id_of(receiver) as i64) {
 		rec_handed(walk, args, words, stored, around)
 		return
 	}
@@ -2505,15 +2507,15 @@ pub fn recursion_terminates_report(
 			let found = endings.get(loop.at)
 			if loop.kind == "while true" {
 				said = "`while true`: meant to run forever"
-				forever += 1
+				forever = forever.saturating_add(1)
 			} else if loop.ends {
 				said = "`for`: ends, it walks what has an end"
-				ends += 1
+				ends = ends.saturating_add(1)
 			} else if found != null {
 				let text: String = (found ?? "").clone()
 				let at = text.rfind("|") ?? continue
 				said = f"`while`: ends, `{text.before(at.start)}` gets smaller, from {text.after(at.end)}"
-				ends += 1
+				ends = ends.saturating_add(1)
 			} else {
 				let why = if loop.why.is_empty() { "no measure found" } else { loop.why.clone() }
 				let names = loop.changes.join("`, `")
@@ -2521,7 +2523,7 @@ pub fn recursion_terminates_report(
 					f"it changes `{names}`"
 				}
 				said = f"`{loop.kind}`: unknown, {why}; {changes}"
-				open += 1
+				open = open.saturating_add(1)
 			}
 			rows[unit].push((line, said))
 		}
@@ -2541,7 +2543,7 @@ pub fn recursion_terminates_report(
 				line,
 				f"{cycle}: ends, `{found.shown}` gets smaller, from the parameters",
 			))
-			ends += 1
+			ends = ends.saturating_add(1)
 		} else {
 			let names = function.params.join("`, `")
 			let changes = if names.is_empty() { "it takes nothing" } else {
@@ -2551,11 +2553,12 @@ pub fn recursion_terminates_report(
 				"no measure found"
 			}
 			rows[unit].push((line, f"{cycle}: unknown, {why}; {changes}"))
-			open += 1
+			open = open.saturating_add(1)
 		}
 	}
 	let mut out: Vec[String] = []
 	for unit in 0..<rows.len() {
+		let path = graph.paths.get(unit) ?? break
 		let mut ordered = rows[unit].clone()
 		ordered.sort_by_key(fn(row) {
 			row.0

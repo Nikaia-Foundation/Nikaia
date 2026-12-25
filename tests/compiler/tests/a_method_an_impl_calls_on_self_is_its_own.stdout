@@ -1,0 +1,4 @@
+7  self.letters[at]  proved
+derived  ahead: 0 <= at, at <= self.letters.len(), at < self.letters.len(), proved at the calls on lines 12
+with a call on another value than self
+7  self.letters[at]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)

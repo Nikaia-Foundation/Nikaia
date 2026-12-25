@@ -2539,6 +2539,12 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
+		// Its type is still open, but it settles to a whole number only (Part I
+		// 2.4), so a call's result is a number of the bounds walk here too:
+		// `let mut at = 0` and then `let after = at.saturating_add(3)`.
+		if check_core_stmt_a_call(value) || check_core_stmt_a_choice(value) {
+			state.facts.whole_fields.insert(id_of(value) as i64)
+		}
 	}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a

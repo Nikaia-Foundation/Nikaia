@@ -465,6 +465,10 @@ walk does not see and derives none. A derived precondition is never a
 refusal: a caller that does not prove it removes it, and the checks it would
 have removed stay.
 
+A method called on `self` in an `impl` block of the type itself which defines
+a method of that name is that method. Such a call is not one that another
+file's method of the same name has to reckon with.
+
 *Widened (supervisor, 2026-11-15, #1673):* the length side of a proposed
 claim may be a linear term of one length and constants, `c * xs.len() + d`
 with `c` and `d` constants the walk knows (`l < 2 * value.len()`,

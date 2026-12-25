@@ -115,7 +115,7 @@ fn tail_hole_place(own: ref TailFunction, expr: ref Expr) -> i64 {
 			},
 			null => {},
 		}
-		at += 1
+		at = at.saturating_add(1)
 	}
 	return found
 }
@@ -227,7 +227,7 @@ impl CheckState {
 						}
 					}
 				}
-				if place >= fields.len() {
+				if place < 0 || place >= fields.len() {
 					return null
 				}
 				field = words.resolve(fields[place].name).clone()
@@ -260,7 +260,7 @@ impl CheckState {
 			if wanted {
 				into = one.ty.clone()
 			}
-			at += 1
+			at = at.saturating_add(1)
 		}
 		let hole = tail_hole_type(into ?? return null) ?? return null
 		// A `T?` handed into a `T` is no part of its own.
@@ -272,7 +272,7 @@ impl CheckState {
 		at = 0
 		for part in tail_hole_parts(cell) {
 			let here = at
-			at += 1
+			at = at.saturating_add(1)
 			let value = match part {
 				one => one,
 				null => {
@@ -335,7 +335,10 @@ impl CheckState {
 		names: ref Vec[TailName],
 	) -> bool sync {
 		let name = match cell {
-			Expr::StructLit { fields, .. } => judge.world.words.resolve(fields[at].name),
+			Expr::StructLit { fields, .. } => {
+				let field = fields.get(at) ?? return false
+				judge.world.words.resolve(field.name)
+			},
 			else => return false,
 		}
 		return self.tail_hole_unchanged(judge, name, call, names, names.len())
@@ -365,14 +368,15 @@ impl CheckState {
 		if bound < 0 {
 			return false
 		}
-		let param = names[bound].param
+		let place = names.get(bound) ?? return false
+		let param = place.param
 		if param >= 0 {
 			return param >= judge.mutable.len() || !judge.mutable[param]
 		}
 		if a_copy {
 			return true
 		}
-		let from = names[bound].from ?? return true
+		let from = place.from ?? return true
 		for node in check_visit_preorder(from) {
 			let read = match node {
 				Expr::Variable(read, _) => read,

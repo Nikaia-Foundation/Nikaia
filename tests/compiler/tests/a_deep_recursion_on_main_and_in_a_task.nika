@@ -20,7 +20,7 @@ fn sum(of: ref Node) -> i64 {
 
 fn built(levels: i64) -> Node {
 	let mut top = Node { value: 0, next: null }
-	for k in 1..levels {
+	for k in 1..levels { // the end included
 		top = Node { value: k, next: top }
 	}
 	return top

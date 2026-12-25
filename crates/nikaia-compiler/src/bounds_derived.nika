@@ -172,6 +172,10 @@ struct DerivedScan {
 	/// parameter's height is offered with (ADR-recursion-depth-v1 D3).
 	tall: TallTypes,
 	limits: Vec[i64],
+	/// **The methods the `impl` scanned defines itself** (`derived_answered`):
+	/// `self.m()` of one is that method, never one so named in another file.
+	/// Empty where the file's own calls are gathered.
+	answered: collections::BTreeSet[String],
 }
 
 /// The most claims one function is asked about at each call.
@@ -189,6 +193,7 @@ fn derived_scan() -> DerivedScan {
 		taken: collections::BTreeMap(),
 		tall: no_tall_types(),
 		limits: [],
+		answered: collections::BTreeSet(),
 	}
 }
 
@@ -998,6 +1003,7 @@ fn derived_body(
 		scan.values.insert(name.clone())
 	}
 	let mut own = derived_scan()
+	own.answered = scan.answered.clone()
 	derived_bound_block(body, derived_arg_names(args), words, own)
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, sites) in own.calls {
@@ -3598,18 +3604,61 @@ fn derived_symbol(
 	scan.values.insert(words.resolve(named).clone())
 }
 
-/// A method call `call` of `method`, kept with the calls of that name.
+/// A method call `call` of `method` on `receiver`, kept with the calls of
+/// that name; none where `scan.answered` says whose method it is.
 fn derived_method_site(
 	call: ref Expr,
+	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 	at: i64,
 	words: ref winnow_grammar::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	let text = words.resolve(method).clone()
+	if scan.answered.contains(text) && derived_on_self(receiver, words) {
+		return
+	}
 	let mut sites = scan.calls[text]?.clone() ?? []
 	sites.push((node_key(call), at))
 	scan.calls.insert(text, sites)
+}
+
+/// Whether `receiver` is `self` as written.
+fn derived_on_self(receiver: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match receiver {
+		Expr::Variable(name, _) => words.resolve(name) == "self",
+		else => false,
+	}
+}
+
+/// **The methods an `impl` answers on `self`** (`DerivedScan.answered`): those
+/// it defines with a receiver. A trait's `impl` answers none, since a method
+/// of the type itself, in any file, comes before the trait's.
+pub fn derived_answered(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	match item {
+		Item::Impl { trait_name, methods, .. } => {
+			if trait_name != null {
+				return out
+			}
+			for method in methods {
+				match method.node {
+					Item::Fn { name, receiver, .. } => {
+						let named = name ?? continue
+						if receiver != null {
+							out.insert(words.resolve(named).clone())
+						}
+					},
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+	return out
 }
 
 /// **A field given in a literal or a `with`**: its name is the type's, no use
@@ -3669,13 +3718,13 @@ fn derived_expr(
 		// A method's name is a call of every method so named: one of a
 		// type the scan cannot tell apart only adds a site to be proved.
 		Expr::MethodCall { receiver, method, args, config, .. } => {
-			derived_method_site(expr, method, at, words, scan)
+			derived_method_site(expr, receiver, method, at, words, scan)
 			derived_expr(receiver, at, words, scan)
 			derived_all(args, at, words, scan)
 			derived_settings(config, at, words, scan)
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
-			derived_method_site(expr, method, at, words, scan)
+			derived_method_site(expr, receiver, method, at, words, scan)
 			derived_expr(receiver, at, words, scan)
 			derived_all(args, at, words, scan)
 			derived_settings(config, at, words, scan)
@@ -3787,7 +3836,19 @@ fn derived_item_names(
 	words: ref winnow_grammar::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
+	derived_names_beside(item, collections::BTreeSet(), words, out)
+}
+
+/// [`derived_item_names`], apart from the calls on `self` that `answered`
+/// says the item's own `impl` takes (`derived_answered`).
+pub fn derived_names_beside(
+	item: ref Item,
+	answered: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
 	let mut scan = derived_scan()
+	scan.answered = answered.clone()
 	match item {
 		Item::Fn { args, config, body, .. } => {
 			for param in config {
@@ -3797,7 +3858,7 @@ fn derived_item_names(
 		},
 		Item::Impl { methods, .. } => {
 			for method in methods {
-				derived_item_names(method.node, words, out)
+				derived_names_beside(method.node, answered, words, out)
 			}
 		},
 		Item::Struct { fields, rules, .. } => {

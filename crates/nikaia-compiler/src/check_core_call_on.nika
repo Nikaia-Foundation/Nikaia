@@ -281,6 +281,26 @@ fn check_core_call_on_fallback(
 	return null
 }
 
+/// **Whether a type holds nothing the program declares**, so comparing two of
+/// its values runs none of the program's code. `false` where that is not known.
+fn check_core_call_on_outside(state: ref CheckState, world: ref CheckWorld, on: ref Ty) -> bool sync {
+	match on {
+		Ty::Named { name, args, .. } => {
+			if world.own.types.contains_key(name) || state.type_parameters.contains_key(name) {
+				return false
+			}
+			if !compares_by_itself(name) && !world.library.types.contains_key(name) {
+				return false
+			}
+			return args.iter().all(fn(arg) { check_core_call_on_outside(state, world, arg) })
+		}
+		Ty::Tuple(parts) => {
+			return parts.iter().all(fn(part) { check_core_call_on_outside(state, world, part) })
+		}
+		else => return false,
+	}
+}
+
 /// **`compare` and `eq` are the language's** (ADR-traits-order-v1 D2): by a bound, or by
 /// what the language orders or equates.
 fn check_core_call_on_comparable(
@@ -318,39 +338,6 @@ fn check_core_call_on_comparable(
 	)
 }
 
-/// **Whether comparing two of `on` may run an `impl` of this package**: it is,
-/// or holds, a type the package declares, a type parameter or a type not known.
-fn check_core_call_on_holds_own(state: ref CheckState, world: ref CheckWorld, on: ref Ty) -> bool sync {
-	match on {
-		Ty::Named { name, args, .. } => {
-			if state.type_parameters.contains_key(name)
-				|| state.structs.contains_key(name)
-				|| state.enums.contains_key(name)
-				|| world.parts_beside.contains_key(name)
-				|| world.own.types.contains_key(name) {
-				return true
-			}
-			for arg in args {
-				if check_core_call_on_holds_own(state, world, arg) {
-					return true
-				}
-			}
-			return false
-		},
-		Ty::Tuple(parts) => {
-			for part in parts {
-				if check_core_call_on_holds_own(state, world, part) {
-					return true
-				}
-			}
-			return false
-		},
-		Ty::Nullable(inner) => return check_core_call_on_holds_own(state, world, inner),
-		Ty::Pointed { item, .. } => return check_core_call_on_holds_own(state, world, item),
-		else => return true,
-	}
-}
-
 /// **`a.compare(b)` and `a.eq(b)` of what the language orders or equates**
 /// (ADR-traits-order-v1 D2, D4), a tuple among it: files how the two are
 /// lent and what the call reaches, and hands back `Ordering` or `bool`;
@@ -373,11 +360,11 @@ fn check_core_call_on_compared[H: CheckHost](
 		return null
 	}
 	let given = check_core_expr(state, world, host, args[0], span)
-	let mut code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
-	if !check_core_call_on_holds_own(state, world, on) {
-		code += 4
-	}
+	let code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
 	state.facts.standard_compares.insert(id_of(receiver) as i64, code)
+	if check_core_call_on_outside(state, world, on) {
+		state.facts.compares_outside.insert(id_of(receiver) as i64)
+	}
 	check_core_call_on_quiet(state, receiver)
 	if wants_order {
 		check_core_call_on_reached(state, "Ord::compare")

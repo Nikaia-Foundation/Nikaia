@@ -131,7 +131,7 @@ fn main() throws {
 	println(f"unchanged self {Counter { step: 7 }.up(deep)}")
 	println(f"generic {long_first(["a"; deep], 0)}")
 	println(f"while building {BUILT}")
-	for n in 0..3 {
+	for n in 0..3 { // the end included
 		println(f"{n}: {triangle(n)} {after(n)} {paths(n)} {narrow(n, 1)} {two(n, 1, 2)} {swapped(n, 1, 2)}")
 	}
 }

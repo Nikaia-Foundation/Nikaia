@@ -110,7 +110,10 @@ fn each_form_lowers_to_rusts_attribute() {
     assert_eq!(always.len(), 2, "{rust}");
     assert!(always[0].starts_with("fn twice("), "{rust}");
     assert!(always[1].starts_with("fn shifted("), "{rust}");
-    let never = hinted(&rust, "#[inline(never)]");
+    // `countdown` is written as a loop, whose cold helpers (`countdown__again`)
+    // carry the attribute from the compiler, not from the program.
+    let mut never = hinted(&rust, "#[inline(never)]");
+    never.retain(|line| !line.contains("__"));
     assert_eq!(never.len(), 1, "{rust}");
     assert!(never[0].starts_with("fn fail("), "{rust}");
 }

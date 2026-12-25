@@ -1,0 +1,56 @@
+// ADR-recursion-depth-v1, ADR-traits-order-v1 D2: an `impl Ord` whose `compare`
+// asks `self.at.compare(other.at)` of two lengths of time comes back to nothing
+// written here, so the ledger holds no "stack" for it. One whose part is a list
+// of the same type does come back.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn program(part: String) -> String {
+	return [
+		"use std::time",
+		"",
+		"pub struct Stamp {",
+		f"\tpub at: {part},",
+		"}",
+		"",
+		"impl Eq for Stamp {",
+		"\tfn eq(self, other: Stamp) -> bool {",
+		"\t\treturn self.at == other.at",
+		"\t}",
+		"}",
+		"",
+		"impl Ord for Stamp {",
+		"\tfn compare(self, other: Stamp) -> Ordering {",
+		"\t\treturn self.at.compare(other.at)",
+		"\t}",
+		"}",
+		"",
+		"fn main() {",
+		"}",
+		"",
+	].join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	for (name, part) in [
+		("time", "time::Duration"),
+		("nested", "Vec[Stamp]"),
+	] {
+		fs::write(f"{name}.nika", tmp, program(part))
+		let ran = process::command(toolchain(), ["lower", f"{dir}/{name}.nika"]).run()
+		println(f"{name}: lowered {ran.code == 0}")
+		print(ran.stderr)
+		for line in process::command("sh", ["-c", f"grep -h stack {dir}/{name}.* | sort"]).run().stdout.lines() {
+			println(line)
+		}
+	}
+}

@@ -880,10 +880,10 @@ pub fn bounds_beside(
 ) -> BoundsBeside {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
-		derived_item_names(item.node, words, names)
+		derived_names_beside(item.node, derived_answered(item.node, words), words, names)
 	}
 	for item in program.set_aside {
-		derived_item_names(item.node, words, names)
+		derived_names_beside(item.node, derived_answered(item.node, words), words, names)
 	}
 	let mut calls = derived_scan()
 	for item in program.items {
@@ -892,6 +892,7 @@ pub fn bounds_beside(
 				derived_body(args, config, body, words, calls)
 			},
 			Item::Impl { methods, .. } => {
+				calls.answered = derived_answered(item.node, words)
 				for method in methods {
 					match method.node {
 						Item::Fn { args, config, body, .. } => {
@@ -900,12 +901,13 @@ pub fn bounds_beside(
 						else => {},
 					}
 				}
+				calls.answered = collections::BTreeSet()
 			},
 			else => derived_item_names(item.node, words, calls.values),
 		}
 	}
 	for item in program.set_aside {
-		derived_item_names(item.node, words, calls.values)
+		derived_names_beside(item.node, derived_answered(item.node, words), words, calls.values)
 	}
 	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, _) in calls.calls {

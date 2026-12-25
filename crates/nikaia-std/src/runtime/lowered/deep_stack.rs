@@ -15,7 +15,9 @@ pub fn stack_given(memory: i64, today: i64, threads: &mut impl ::core::ops::FnMu
     if given(memory) { return Some(memory); }
     let mut size = memory / 2;
     while size > today && !given(size) { size /= 2; }
-    let share = size / 2 / threads().max(1);
+    let asking = threads();
+    let parts = if asking < 1 { 1 } else { asking };
+    let share = size / 2 / parts;
     if share > today { Some(share) } else { None }
 }
 

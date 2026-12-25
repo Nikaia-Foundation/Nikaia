@@ -581,15 +581,16 @@ fn measures_loop(
 			// **Two terms compared from the left** (D2's tuple): the first
 			// smaller, or no larger with the second smaller.
 			let pairs = measures_pairs(candidates.len())
-			for (a, b) in pairs {
-				if a < 0 || a >= candidates.len() || b < 0 || b >= candidates.len() {
-					continue
-				}
+			for pair in pairs {
+				let a = pair.0
+				let b = pair.1
+				let one = candidates.get(a) ?? continue
+				let other = candidates.get(b) ?? continue
 				let first = walk.arena.var(f"measure{a}~{start}")
 				let second = walk.arena.var(f"measure{b}~{start}")
-				let less = walk.arena.lt(candidates[a].0, first)
-				let kept_so = walk.arena.le(candidates[a].0, first)
-				let next = walk.arena.lt(candidates[b].0, second)
+				let less = walk.arena.lt(one.0, first)
+				let kept_so = walk.arena.le(one.0, first)
+				let next = walk.arena.lt(other.0, second)
 				let both = walk.arena.and([kept_so, next])
 				let either = walk.arena.or([less, both])
 				guesses.push(either)

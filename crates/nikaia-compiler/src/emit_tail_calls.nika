@@ -109,8 +109,11 @@ fn emit_tail_words(text: String, word: String) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	let mut at = 0
 	while at < n {
+		if at < 0 {
+			break
+		}
 		let b = (text.bytes[at]) as i64
-		let starts = at == 0 || !sysroot_package_word_byte((text.bytes[at - 1]) as i64)
+		let starts = at < 1 || !sysroot_package_word_byte((text.bytes[at - 1]) as i64)
 		let raw = if starts && (b == 114 || b == 98) {
 			sysroot_package_raw_string(text, at) ?? -1
 		} else {
@@ -119,30 +122,30 @@ fn emit_tail_words(text: String, word: String) -> Vec[i64] {
 		if raw >= 0 {
 			at = raw
 		} else if b == 34 {
-			at += 1
-			while at < n && text.bytes[at] != 34 {
+			at = at.saturating_add(1)
+			while at >= 0 && at < n && text.bytes[at] != 34 {
 				if text.bytes[at] == 92 {
-					at += 1
+					at = at.saturating_add(1)
 				}
-				at += 1
+				at = at.saturating_add(1)
 			}
-		} else if b == 39 && at + 2 < n && text.bytes[at + 1] == 92 {
+		} else if b == 39 && at < n - 2 && text.bytes[at + 1] == 92 {
 			// `'\''`; a lifetime has no closing quote.
-			at += 3
-			while at < n && text.bytes[at] != 39 {
-				at += 1
+			at = at.saturating_add(3)
+			while at >= 0 && at < n && text.bytes[at] != 39 {
+				at = at.saturating_add(1)
 			}
-		} else if b == 39 && at + 2 < n && text.bytes[at + 2] == 39 {
-			at += 2
+		} else if b == 39 && at < n - 2 && text.bytes[at + 2] == 39 {
+			at = at.saturating_add(2)
 		} else if starts && long > 0 && sysroot_package_at(text, at, word) {
-			let ends = at + long >= n
-				|| !sysroot_package_word_byte((text.bytes[at + long]) as i64)
+			let after = at + long
+			let ends = after >= n || !sysroot_package_word_byte((text.bytes[after]) as i64)
 			if ends {
 				out.push(at)
 			}
-			at += long - 1
+			at = at.saturating_add(long.saturating_sub(1))
 		}
-		at += 1
+		at = at.saturating_add(1)
 	}
 	return out
 }
@@ -185,7 +188,7 @@ impl EmitState {
 	/// are among the loop's.
 	fn emit_tail_fits(ref self, mut planned: EmitTailLoop, call: ref TailCall) -> bool sync {
 		// A parameter with no place at the call is the lowering's own.
-		if planned.recv + call.args.len() as i64 != planned.params.len() as i64 {
+		if planned.recv.saturating_add(call.args.len() as i64) != planned.params.len() as i64 {
 			return false
 		}
 		if call.loops.iter().any(fn(opened) { self.facts.turn_loops.contains(opened) }) {
@@ -198,7 +201,7 @@ impl EmitState {
 		let mut place = 0
 		for answer in answers {
 			if answer != TAIL_SAME {
-				let ty = emit_tail_type(planned.params[place])
+				let ty = emit_tail_type(planned.params.get(place) ?? return false)
 				if ty.contains("impl ") || ty.contains("for<") {
 					return false
 				}
@@ -488,7 +491,7 @@ impl EmitState {
 			},
 		}
 		for place in planned.changed {
-			let param = planned.params[place]
+			let param = planned.params.get(place) ?? return false
 			let ty = emit_tail_type(param)
 			let mut one = EmitOut::empty()
 			if place < planned.recv {
@@ -508,22 +511,24 @@ impl EmitState {
 				parts.push(one)
 				continue
 			}
-			let i = place - planned.recv
+			let i = place.saturating_sub(planned.recv)
 			// **An owned version goes on with what it takes out of its tree**
 			// (ADR-views-v5 D36); a call that hands it anything else takes the
 			// lent version, and stays a call.
 			if walk.owned_param != "" && emit_tail_name(param) == walk.owned_param {
-				if i >= args.len() || self.emit_owned_argument(walk, args) != node_key(args[i]) {
+				let handed = args.get(i) ?? return false
+				if self.emit_owned_argument(walk, args) != node_key(handed) {
 					return false
 				}
-				walk.owned_arguments.insert(node_key(args[i]))
+				walk.owned_arguments.insert(node_key(handed))
 			}
-			if call.args[i] == TAIL_SAME {
+			let answer = call.args.get(i) ?? return false
+			if answer == TAIL_SAME {
 				one.push(emit_tail_name(param))
 				parts.push(one)
 				continue
 			}
-			if i < args.len() {
+			if i >= 0 && i < args.len() {
 				self.emit_core_argument(
 					world,
 					walk,
@@ -544,7 +549,7 @@ impl EmitState {
 					scope,
 				)
 			} else {
-				let option = options[i - args.len()]
+				let option = options.get(i.saturating_sub(args.len())) ?? return false
 				self.emit_call_option(world, walk, one, host, option, config, depth, flow, scope)
 			}
 			// **What it lends has to be there in the next turn.**
@@ -573,7 +578,8 @@ impl EmitState {
 						let mut text = emit_call_bound_checks(names, bound, checks, receiver)
 						for i in 0..<args.len() {
 							if call.args[i] == TAIL_SAME {
-								let name = emit_tail_name(planned.params[i + planned.recv])
+								let at = i.saturating_add(planned.recv)
+								let name = emit_tail_name(planned.params.get(at) ?? continue)
 								text = text.replace(f"&__nikaia_arg{i})", f"&{name})")
 									.replace(f"&__nikaia_arg{i},", f"&{name},")
 							}
@@ -668,13 +674,13 @@ fn emit_tail_frame(
 	if planned.recv == 1 && planned.changed.contains(0) {
 		emit_tail_renamed(inner)
 	}
-	let pad = "    ".repeat(depth + 1)
+	let pad = "    ".repeat(depth.saturating_add(1))
 	let mut types: Vec[String] = []
 	let mut lets = String()
 	let mut puts = String()
 	let mut nth = 0
 	for place in planned.changed {
-		let param = planned.params[place]
+		let param = planned.params.get(place) ?? continue
 		let name = emit_tail_name(param)
 		let from = if name == "__nikaia_self" && !bound { "self" } else { name.clone() }
 		types.push(emit_tail_type(param))
