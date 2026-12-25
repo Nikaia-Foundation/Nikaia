@@ -54,37 +54,84 @@ pub(crate) fn sv_check(query: &SvQuery, log: &SvSteps) -> SvVerdict { sv_check_f
 pub(crate) fn sv_check_trimmed(query: &SvQuery, log: &[SvStep]) -> SvVerdict { sv_check_from(query, &sv_steps_of(log), true) }
 
 pub(crate) fn sv_check_from(query: &SvQuery, log: &SvSteps, inputs: bool) -> SvVerdict {
-    let mut replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![], euf: sv_euf_index(&query.apps, query.columns) };
-    for atom in query.atoms.iter() {
-        let why = replay.row_known(&atom.row);
-        if why != "" { return SvVerdict { ok: false, step: -1, reason: format!("a query atom: {}", why) }; }
-    }
-    if inputs {
+    let mut checker = sv_checker(query, true);
+    if inputs && checker.failed.is_none() {
         let none = match u32::try_from(log.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return SvVerdict { ok: false, step: -1, reason: String::from("overflow") } };
         let mut c: i64 = 0;
         while ((c) as usize) < query.clauses.len() {
-            let why = replay.lits_known(unsafe { nikaia_std::proven::read(&query.clauses, (c) as usize) });
+            let why = checker.replay.lits_known(unsafe { nikaia_std::proven::read(&query.clauses, (c) as usize) });
             if why != "" { return SvVerdict { ok: false, step: -1, reason: format!("query clause {}: {}", c, why) }; }
-            replay.add_clause((*unsafe { nikaia_std::proven::read(&query.clauses, (c) as usize) }).copy_owned());
-            replay.walk.made(none, 1u32);
+            checker.replay.add_clause((*unsafe { nikaia_std::proven::read(&query.clauses, (c) as usize) }).copy_owned());
+            checker.replay.walk.made(none, 1u32);
             c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
         }
     }
-    let mut at: i64 = 0;
-    while at < log.len() as i64 {
-        let step = log.at(at);
-        let why = replay.step(query, log, &step);
-        if why != "" { return SvVerdict { ok: false, step: at, reason: format!("{}: {}", sv_step_kind(&step), why) }; }
-        let made = unsafe { nikaia_std::proven::sub::<i64>(replay.entries.len() as i64, replay.walk.made_by.len() as i64) };
-        replay.walk.made(nikaia_std::index::or(u32::try_from(at).ok(), || 0u32), nikaia_std::index::or(u32::try_from(made).ok(), || 0u32));
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    checker.steps(query, log);
+    checker.done()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvChecker {
+    pub(crate) replay: SvReplay,
+    pub(crate) at: i64,
+    pub(crate) failed: Option<SvVerdict>,
+    pub(crate) whole: bool,
+}
+
+pub(crate) fn sv_checker(query: &SvQuery, whole: bool) -> SvChecker {
+    let replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![], euf: sv_euf_index(&query.apps, query.columns) };
+    let mut failed: Option<SvVerdict> = None;
+    for atom in query.atoms.iter() {
+        let why = replay.row_known(&atom.row);
+        if why != "" {
+            failed = Some(SvVerdict { ok: false, step: -1, reason: format!("a query atom: {}", why) });
+            break;
+        }
     }
-    if !replay.refuted { return SvVerdict { ok: false, step: at, reason: String::from("the log ends without the empty clause") }; }
-    SvVerdict { ok: true, step: at, reason: String::from("") }
+    SvChecker { replay, at: 0, failed, whole }
+}
+
+impl SvChecker {
+    pub(crate) fn steps(&mut self, query: &SvQuery, log: &SvSteps) {
+        let mut k: i64 = 0;
+        while k < log.len() as i64 {
+            if self.failed.is_some() {
+                self.at += log.len() as i64 - k;
+                return;
+            }
+            let step = log.at(k);
+            let why = self.step(query, log, &step);
+            if why != "" {
+                let reason = format!("{}: {}", sv_step_kind(&step), why);
+                self.failed = Some(SvVerdict { ok: false, step: self.at, reason });
+                return;
+            }
+            self.at += 1;
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+        }
+    }
+    pub(crate) fn step(&mut self, query: &SvQuery, log: &SvSteps, step: &SvStep) -> String {
+        if self.whole {
+            let why = self.replay.step(query, log, step);
+            if why == "" {
+                let made = unsafe { nikaia_std::proven::sub::<i64>(self.replay.entries.len() as i64, self.replay.walk.made_by.len() as i64) };
+                self.replay.walk.made(nikaia_std::index::or(u32::try_from(self.at).ok(), || 0u32), nikaia_std::index::or(u32::try_from(made).ok(), || 0u32));
+            }
+            return why;
+        }
+        match step {
+            SvStep::Farkas(_, _, _, _) | SvStep::BigFarkas(_, _, _, _) => { String::from("a lemma over bounds needs the whole log") },
+            _ => self.replay.step(query, log, step),
+        }
+    }
+    pub(crate) fn done(&self) -> SvVerdict {
+        if self.failed.is_some() { return self.failed.as_ref().unwrap().clone(); }
+        if !self.replay.refuted { return SvVerdict { ok: false, step: self.at, reason: String::from("the log ends without the empty clause") }; }
+        SvVerdict { ok: true, step: self.at, reason: String::from("") }
+    }
 }
 
 impl SvReplay {
-    #[inline(always)]
     pub(crate) fn step(&mut self, query: &SvQuery, log: &SvSteps, step: &SvStep) -> String {
         match step {
             SvStep::Input(c) => {
@@ -229,7 +276,6 @@ impl SvReplay {
         self.entries.push(SvEntry::Poly(kept, m));
         String::from("")
     }
-    #[inline(always)]
     pub(crate) fn poly_sum(&mut self, ids: &[u32], ks: &[bigint::BigInt]) -> String {
         if (ids.len() as i64) != ks.len() as i64 || ids.is_empty() { return format!("{} multipliers for {} entries", ks.len() as i64, ids.len() as i64); }
         let mut monos: Vec<Vec<u32>> = vec![];
@@ -260,7 +306,6 @@ impl SvReplay {
         let p = sv_poly_add(&sv_poly_atom(v), &bigint::BigInt::of(-1), q);
         self.add_poly(p, bigint::BigInt::of(0))
     }
-    #[inline(always)]
     pub(crate) fn poly_lemma(&mut self, lits: &[u32], id: u32) -> String {
         let why = self.lits_known(lits);
         if why != "" { return why; }
@@ -289,7 +334,6 @@ impl SvReplay {
         }
         self.add_clause(lits.copy_owned())
     }
-    #[inline(always)]
     pub(crate) fn define(&mut self, atom: u32, flat: &[u32], hints: &[u32]) -> String {
         let n = self.atoms.len() as i64;
         if (atom as i64) != n { return format!("atom {} is not fresh: the next atom is {}", atom, n); }
@@ -863,7 +907,6 @@ pub fn sv_rule_xor_gather(entries: &[SvEntry], atoms: i64, vars: &[u32], odd: bo
     sv_derived(SvEntry::Xor(vars.copy_owned(), odd))
 }
 
-#[inline(always)]
 pub(crate) fn sv_substitute_why(atoms: &[SvAtom], entries: &[SvEntry], lits: &[u32], witness: &[u32]) -> String {
     let n = atoms.len() as i64;
     for l in lits.iter() {

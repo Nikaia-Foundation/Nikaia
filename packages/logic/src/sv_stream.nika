@@ -7,21 +7,23 @@
 // search of 32. It is the same check as `sv_check`: every step is judged by
 // the same `sv_rule_*` (ADR-270 D30), here over the entries the step names,
 // numbered from 0, read out of one flat `Vec`. A step of any other kind (a
-// bound, a definition, a witness) is refused: a search that writes one keeps
-// its log whole.
+// bound, a definition, a witness) is refused there: a search that breaks
+// symmetries or defines atoms hands its steps to the whole checker instead
+// (`SvRich`, #4453).
 
-/// The numbers of steps the log holds before they are replayed.
-comptime SV_STREAM_WORDS: i64 = 262144
-
-/// The steps the log holds before they are replayed.
+/// The most steps the log holds before they are replayed.
 comptime SV_STREAM_STEPS: i64 = 32768
 
 /// A replay of the steps written so far.
 pub struct SvStream {
 	/// Whether the log is replayed as it is written.
 	on: bool,
+	/// How many numbers the log holds before they are replayed.
+	keep: i64,
 	/// The steps replayed.
 	done: i64,
+	/// The whole checker, which then replays in place of the fields below.
+	rich: SvRich?,
 	atoms: i64,
 	/// Per entry, one past where it starts in `words`; `0` for a deleted one.
 	place: Vec[u32],
@@ -39,11 +41,21 @@ pub struct SvStream {
 	why: String,
 }
 
+/// The checker of `sv_check` as it stands after the steps replayed: it knows
+/// every step but a lemma over bounds. It holds the query of its own, whose
+/// clauses a definition or a symmetry break is judged against.
+pub struct SvRich {
+	query: SvQuery,
+	checker: SvChecker,
+}
+
 /// No replay: the log is kept.
 fn sv_stream() -> SvStream {
 	return SvStream {
 		on: false,
+		keep: 0,
 		done: 0,
+		rich: null,
 		atoms: 0,
 		place: [],
 		words: [],
@@ -76,9 +88,10 @@ fn sv_stream_query(clauses: Vec[Vec[u32]], xors: Vec[SvXor]) -> SvQuery {
 }
 
 impl SvStream {
-	/// Starts a replay over `atoms` atoms.
-	fn start(ref mut self, atoms: i64) {
+	/// Starts a replay over `atoms` atoms, `keep` numbers at a time.
+	fn start(ref mut self, atoms: i64, keep: i64) {
 		self.on = true
+		self.keep = keep
 		self.atoms = atoms
 		for _ in 0..<atoms {
 			self.value.push(0)
@@ -88,6 +101,11 @@ impl SvStream {
 
 	/// Replays every step of `steps`, the inputs read from `inputs`.
 	fn replay(ref mut self, inputs: ref SvInputs, steps: ref SvSteps) {
+		if self.rich != null {
+			self.rich?.take(steps)
+			self.done += steps.len()
+			return
+		}
 		let mut at = 0
 		while at < steps.len() && self.failed < 0 {
 			let step = steps.at(at)
@@ -241,6 +259,12 @@ impl SvStream {
 	}
 }
 
+impl SvRich {
+	fn take(ref mut self, steps: ref SvSteps) {
+		self.checker.steps(self.query, steps)
+	}
+}
+
 /// The numbers of the entries `named`: `0`, `1`, ...
 fn sv_stream_ids(named: ref Vec[SvEntry]) -> Vec[u32] {
 	let mut out: Vec[u32] = []
@@ -252,17 +276,27 @@ fn sv_stream_ids(named: ref Vec[SvEntry]) -> Vec[u32] {
 }
 
 impl SvLog {
-	/// Replays the log as it is written from here on (`SvStream`): nothing
-	/// may be logged yet. The steps are gone once they are replayed, so what
+	/// Replays the log as it is written from here on (`SvStream`), each time
+	/// it holds `keep` numbers: nothing may be logged yet. The steps are gone once they are replayed, so what
 	/// reads the log afterwards, an export or a trim, does not start it.
-	fn stream_on(ref mut self) {
-		self.stream.start(self.atoms as i64)
+	fn stream_on(ref mut self, keep: i64) {
+		self.stream.start(self.atoms as i64, keep)
+	}
+
+	/// `stream_on` with the whole checker over `query`: the steps already
+	/// logged, the inputs and definitions, are replayed with the others.
+	fn stream_rich(ref mut self, query: SvQuery, keep: i64) {
+		let checker = sv_checker(query, false)
+		self.stream.on = true
+		self.stream.keep = keep
+		self.stream.rich = SvRich { query: query, checker: checker }
+		self.walk = sv_assumes()
 	}
 
 	/// Whether the log is replayed as it is written, and long enough.
 	fn stream_due(ref self) -> bool {
 		return self.stream.on
-			&& (self.steps.words.len() >= SV_STREAM_WORDS || self.steps.len() >= SV_STREAM_STEPS)
+			&& (self.steps.words.len() >= self.stream.keep || self.steps.len() >= SV_STREAM_STEPS)
 	}
 
 	/// Replays the steps held, the inputs among them read from `inputs`, and
@@ -275,6 +309,10 @@ impl SvLog {
 	/// The verdict on the whole log, once the search has ended.
 	fn stream_verdict(ref mut self) -> SvVerdict {
 		self.stream_take(SvInputs { clauses: sv_clauses(), xors: [] })
+		let rich = self.stream.rich?.checker?.done()
+		if rich != null {
+			return rich
+		}
 		if self.stream.failed >= 0 {
 			return SvVerdict {
 				ok: false,
@@ -305,7 +343,7 @@ fn sv_stream_test_report(query: ref SvQuery, steps: ref Vec[SvStep], chunk: i64)
 	let mut part = sv_steps()
 	let inputs = SvInputs { clauses: sv_clauses_of(query.clauses), xors: query.xors.clone() }
 	let mut stream = sv_stream()
-	stream.start(query.atoms.len())
+	stream.start(query.atoms.len(), chunk)
 	for s in steps {
 		whole.push(s.clone())
 		part.push(s.clone())

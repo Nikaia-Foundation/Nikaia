@@ -1,0 +1,11 @@
+error[NK1138]: You're changing the parameter `v`, but it wasn't declared as mutable.
+  --> tests/a_changing_method_through_a_safe_call_on_a_parameter_is_refused.nika:5:2
+   |
+ 4 | fn m(v: Vec[String]?) {
+   |      - declared here without `mut`
+ 5 | 	v?.push("x")
+   |  ^ changed here, by `push`
+   |
+   = note: A parameter declared `mut v` is changed in place, so the caller sees the change too.
+   = help: Write `mut v` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v_own = v`.
+1 type error

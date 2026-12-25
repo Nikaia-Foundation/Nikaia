@@ -31,6 +31,11 @@ pub struct SvCnfRun {
 	pub why: String,
 	/// Per variable of the file, from 1, whether it is true.
 	pub model: Vec[bool],
+	/// What the search did: its conflicts, and the rounds of inprocessing
+	/// and the variables they eliminated (`sv_inproc.nika`).
+	pub conflicts: i64,
+	pub rounds: i64,
+	pub eliminated: i64,
 	query: SvQuery,
 	steps: SvSteps,
 }
@@ -41,6 +46,9 @@ fn sv_cnf_unknown(why: String) -> SvCnfRun {
 		answer: "unknown",
 		why: why,
 		model: [],
+		conflicts: 0,
+		rounds: 0,
+		eliminated: 0,
 		query: SvQuery { atoms: [], clauses: [], columns: 0, reals: [], xors: [], apps: [] },
 		steps: sv_steps(),
 	}
@@ -71,14 +79,32 @@ pub fn sv_cnf_run(source: String, budget: i64, xor: bool, sym: i64) -> SvCnfRun 
 			if !sv_dimacs_model_holds(inputs, s) {
 				return sv_cnf_unknown("the model breaks a clause")
 			}
-			SvCnfRun { answer: "sat", why: "", model: s.model(), query: query, steps: sv_steps() }
+			SvCnfRun {
+				answer: "sat",
+				why: "",
+				model: s.model(),
+				conflicts: s.stats.conflicts,
+				rounds: s.inproc.rounds,
+				eliminated: s.inproc.eliminated,
+				query: query,
+				steps: sv_steps(),
+			}
 		},
 		SvSatAnswer::Unsat => {
 			let v = sv_check(query, s.book.log.steps)
 			if !v.ok {
 				return sv_cnf_unknown(f"the log is rejected at step {v.step}: {v.reason}")
 			}
-			SvCnfRun { answer: "unsat", why: "", model: [], query: query, steps: s.book.log.steps }
+			SvCnfRun {
+				answer: "unsat",
+				why: "",
+				model: [],
+				conflicts: s.stats.conflicts,
+				rounds: s.inproc.rounds,
+				eliminated: s.inproc.eliminated,
+				query: query,
+				steps: s.book.log.steps,
+			}
 		},
 		SvSatAnswer::Unknown => sv_cnf_unknown("the budget is spent"),
 	}

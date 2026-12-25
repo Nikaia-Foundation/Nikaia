@@ -198,6 +198,8 @@
     clippy::while_immutable_condition,
     clippy::unneeded_wildcard_pattern,
     clippy::let_unit_value,
+    // `x?.f()` of a method without a result lowers to `Some(it) => Some(it.f())`.
+    clippy::unit_arg,
     clippy::identity_op,
     clippy::unnecessary_cast,
     clippy::vec_init_then_push,

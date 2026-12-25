@@ -278,8 +278,10 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// #4448), products of clauses replaced by fresh atoms within `bva` work
 /// (none, #4447), variables eliminated between restarts unless `elim=0`,
 /// and by their gate definitions unless `elim=1` (#4435), and the local
-/// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496); a
-/// `c EXPECT: sat` or `unsat` line is held against the answer.
+/// walk given `walk` per mille of the propagations (none, kissat takes 50, #4496);
+/// `keep=N` checks and drops the proof log each time it holds `N` numbers,
+/// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
+/// against the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
 	let mut budget: i64 = 10000000
@@ -291,6 +293,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut bva: i64 = 0
 	let mut elim: i64 = 2
 	let mut walk: i64 = 0
+	let mut keep = SV_DIMACS_KEEP
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -317,6 +320,8 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 				elim = value
 			} else if name == "walk" {
 				walk = value
+			} else if name == "keep" {
+				keep = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -341,6 +346,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 		bva,
 		elim,
 		walk,
+		keep,
 		stats,
 	)
 	if (out.starts_with("sat") && expect == "unsat")
@@ -369,7 +375,18 @@ fn sv_euf_line(
 	unames: ref collections::BTreeSet[String],
 	arrays: ref collections::BTreeMap[String, SvArraySort],
 ) -> String {
-	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings, apps, unames, arrays)
+	let done = sv_euf_engine(
+		arena,
+		facts,
+		goal,
+		budget,
+		theory,
+		reals,
+		settings,
+		apps,
+		unames,
+		arrays,
+	)
 		?? return f"unknown (settings {settings}) 0"
 	let run = done.run
 	if done.why == "budget" {
@@ -381,7 +398,8 @@ fn sv_euf_line(
 			let mut why = lg_why()
 			let ar = sv_array_facts(scratch, facts, done.lemmas, apps, arrays, unames)
 				?? return f"wrong (lemma rejected) {run.work}"
-			let all = sv_euf_facts(scratch, ar.facts, done.pairs) ?? return f"wrong (query not re-derived) {run.work}"
+			let all = sv_euf_facts(scratch, ar.facts, done.pairs)
+				?? return f"wrong (query not re-derived) {run.work}"
 			let cnf = sv_cnf_euf(scratch, all, goal, reals, ar.apps, ar.unames, why)
 				?? return f"wrong (query not re-derived) {run.work}"
 			let verdict = sv_check(cnf.query, steps)

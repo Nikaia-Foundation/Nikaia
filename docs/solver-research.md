@@ -585,6 +585,67 @@ The table solves seven files more than the best single pipeline and three
 more than the hand pick, at a higher PAR-2: a solved file may cost more
 than an unsolved one, so the rank puts the unsolved count first.
 
+**Ours, judged on held-out families** (2026-12-24, on 3b7b9d7f5e, for
+"Solver changes are held to milestone sets of files, and tuned values are
+judged on families they never saw" (#4997); `nikaia run scripts/solver.nika --
+search`, 32 rounds, seed 4021, case budget 1024, proof-log budget 300000
+steps).
+The first table was judged on a random half of the files, so files of one
+family stood on both sides. Now a family is on one side only
+(`scripts/solver.nika split`). A Monte Carlo tree search per query class
+(`sv_features_class`) over pipelines (`SvPipeline`) keeps a row where it
+solves more training files than the hand pick or saves a twentieth of its
+PAR-2. `target/smtlib/qflia`, 581 files, has 371 training files, all of
+20220307-SMPT, and 210 held out, from 11 other families:
+
+| class | training files | solved, hand pick → row | PAR-2, hand pick → row | row |
+| :--- | ---: | ---: | ---: | :--- |
+| c-lin-small-sparse | 175 | 170 → 173 | 97.3 → 24.9 | `search[theory=fm]>walk@100>hermite>search[theory=simplex]` |
+| d-lin-small-sparse | 190 | 186 → 188 | 87.6 → 26.9 | `search[theory=fm]>walk@250>search` |
+
+The other six training files are of two pseudo-Boolean classes, left to the
+hand pick.
+
+With `--swap` the two sides change places, and the 210 files train:
+
+| class | training files | solved, hand pick → row | PAR-2, hand pick → row | row |
+| :--- | ---: | ---: | ---: | :--- |
+| c-lin-small-dense | 12 | 11 → 12 | 483.1 → 104.4 | `search[cut_kind=cg]` |
+| c-lin-small-sparse | 88 | 88 → 88 | 53.4 → 33.5 | `search[theory=fm]>turns>encode>search[cut_kind=cg]` |
+| d-lin-small-sparse | 21 | 6 → 8 | 1489.0 → 1326.4 | `encode>walk@100>search[theory=fm]>search[theory=fm]` |
+
+There the big classes and d-lin-small-dense (19 files, none solved) found
+nothing better than the hand pick.
+
+On the families the search did not see (PAR-2 in work units, twice the budget
+for an unsolved file):
+
+| strategy | 210 held out: solved | PAR-2 | swapped, 371 held out: solved | PAR-2 |
+| :--- | ---: | ---: | ---: | ---: |
+| hand pick (`new`) | 141 | 766.9 | 362 | 91.5 |
+| best single pipeline of the training files | 133 | 829.9 | 362 | 91.5 |
+| table | 142 | 761.7 | 367 | 39.4 |
+
+The best single pipeline is
+`search[theory=fm]>walk@100>hermite>search[theory=simplex]` in the first run
+and the hand pick itself in the swapped one. A table carries over to families
+it has not seen, but by little: one file of 210, and five of 371. Both runs
+put a Fourier-Motzkin search into every row for small sparse queries.
+
+The set is lopsided: one family holds 371 of its 581 files and another 164,
+so each run learns from few families and the numbers say little about a new
+one.
+
+The solver keeps the first table; the new one is not taken. On 57 of the
+SMT-COMP 2026 files (all 14 of 20231117-c_inference, 43 of 20220307-SMPT;
+300000 steps, at most 10 s a file) both solve the same number, 0 of 14 and 39
+of 43, and the new one takes 43.6 s on the second family against 36.0 s. On
+the regression set (`tests/compiler/tests/solver_regress.nika`) both solve 8
+of 10: the new one gains `RwMutex-PT-r0100w0010-RF-00` and loses
+`20231117-c_inference-30_30_86_7_sat.smt2`. A table acts only under a step
+budget, so neither changes a run held to a time limit, as the competition's
+are.
+
 ## 4. Quantum
 
 The survey checked the claims against Kissat, CaDiCaL and z3, not against
@@ -899,6 +960,28 @@ At 30,000 conflicts ours' learned clauses average 236, 313 and 88 literals,
 kissat's 27, 24 and 28 (the `size` column of `kissat -v`, its moving
 average): `SvSat::analyze` learns the first-UIP clause with no minimization.
 
+**With the log checked while the search runs (#4453).** A first version, which
+replayed every step through `sv_check`'s own replay; §7.10 has the figures of
+the leaner one that replaced it, with 262,144 numbers. Measured 2026-12-24, the same three files and conflicts, `VmHWM` of the whole run.
+Each time the log holds 1,048,576 numbers (4 MiB) the checker takes its steps
+and the log is emptied; `keep=0` keeps the log whole, as before. The search
+is the same with both (equal decisions, propagations and conflicts). The
+whole-log peaks are above those of the table before because the search has
+changed since.
+
+| file | conflicts | log whole | log checked on the way | the log's 4 MiB of that |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 450,000 | 2843 MiB | 109 MiB | 3.7 % |
+| hardware-verification | 880,000 | 1025 MiB | 249 MiB | 1.6 % |
+| termination-analysis | 650,000 | 325 MiB | 86 MiB | 4.7 % |
+
+What still grows with the run is the checker's own state: it keeps a slot for
+every entry ever made, also for a deleted clause. The check costs the same
+steps as at the end, only earlier, so a run that ends without a refutation
+now pays for it: termination-analysis to 60,000 conflicts takes 12.54 G
+instructions against 10.85 G with no check (+15.7 %). Emptying the log eight
+times as often (131,072 numbers) adds 0.5 %.
+
 **Instructions.** Both under `valgrind --tool=callgrind --branch-sim=yes`
 to 30,000 conflicts (ours `--stats xor:budget=30000` with
 `io-method = "blocking"`, kissat `-n --conflicts=30000`), a number kissat
@@ -1092,8 +1175,8 @@ noise. The average length at 30,000 conflicts explains it: 95.7, 42.9 and
 30.9 literals on three files, against 97.5, 59.7 and 36.3 before it and 27,
 24 and 28 in kissat. Shrinking dropped 4.5 %, 8.4 % and 2.6 % of the minimised
 literals. What keeps the first file's clauses three times as long as kissat's
-was not found here; the search without inprocessing (#4435) was the suspect,
-and §7.8 confirms it in part.
+was not found here; the search without inprocessing (#4435) was the suspect
+and explains half of it (§7.8).
 
 ### 7.6 Bounded variable addition proved by Define steps (#4447)
 
@@ -1153,6 +1236,9 @@ lane, and the engine is not yet routed from the strategy layer.
 
 ### 7.8 Variable elimination between restarts, with gates (#4435)
 
+The same change was measured twice, on two commits. This is the first
+measurement; the second is at the end of the section.
+
 Measured 2026-12-24 on 38f88a5d2b, the 128 files of §7, 60 s, three at once,
 ours only, one run after the other. The first row is 547e80bdc9, the state
 before #4435. `elim=0` keeps the rounds between restarts and eliminates
@@ -1205,6 +1291,79 @@ tseitin-formulas/42f1311c, needs XOR reasoning, which DRAT mode switches off,
 and gets no answer there. Gates are used in two of the eight,
 belpyramid-puzzle/09cd83e2 (8996 variables) and termination-analysis/ad9eb96b
 (2131). The records are `target/research/issue-4435-*.rec`, not committed.
+
+**The second measurement.** Measured 2026-12-24 on 46bee3e1ae. `sv_inproc.nika` runs a round of bounded
+variable elimination at a restart, first after 500 conflicts. `elim=1`
+resolves every pair of clauses of a variable (plain distribution); `elim=2`,
+the default, first looks for a gate that defines the variable and then
+resolves only pairs with a clause of the gate in them. `elim=0` is the search
+without elimination. Resolvents are logged as RUP steps and `sv_check`
+accepts them.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128
+files of §7, ours only, `--settings elim=N`, one run each. No answer
+disagrees with the database status.
+
+| elimination | solved | wrong | PAR-2 | peak MiB (median) |
+| :--- | ---: | ---: | ---: | ---: |
+| none | 17 | 0 | 106.2 s | 1706 (636) |
+| plain distribution | 20 | 0 | 103.7 s | 2014 (557) |
+| gates (default) | **23** | 0 | 101.9 s | 1700 (552) |
+
+Families that moved (solved, PAR-2), the ones that got worse last:
+
+| family | files | none | plain | gates |
+| :--- | ---: | ---: | ---: | ---: |
+| ktf | 1 | 0, 120.0 s | 1, 3.2 s | 1, 3.9 s |
+| maximum-constraint-partition | 1 | 0, 120.0 s | 1, 15.9 s | 1, 19.3 s |
+| purdom-instances | 2 | 0, 120.0 s | 1, 65.1 s | 2, 36.4 s |
+| termination-analysis | 1 | 0, 120.0 s | 1, 43.0 s | 1, 43.6 s |
+| ensemble-computation | 1 | 0, 120.0 s | 1, 42.0 s | 1, 58.7 s |
+| cryptography-simon | 2 | 0, 120.0 s | 0, 120.0 s | 1, 60.4 s |
+| polynomial-multiplication | 2 | 1, 61.2 s | 2, 43.3 s | 2, 23.0 s |
+| school-timetabling | 2 | 0, 120.0 s | 1, 67.3 s | 1, 86.3 s |
+| crafted-cec | 2 | 0, 120.0 s | 0, 120.0 s | 1, 88.3 s |
+| multiplier-circuits | 2 | 1, 89.8 s | 1, 80.5 s | 1, 73.7 s |
+| multiplier-verification | 2 | 2, 29.9 s | 1, 60.4 s | 1, 60.3 s |
+| influence-maximization | 2 | 1, 72.2 s | 0, 120.0 s | 0, 120.0 s |
+| hamiltonian | 2 | 2, 8.6 s | 1, 60.1 s | 1, 60.3 s |
+| summle | 1 | 1, 34.2 s | 0, 120.0 s | 0, 120.0 s |
+
+Files within 10 % of the limit, and the files lost, ran twice more, among
+only these eight files (`T` is a timeout):
+
+| file | none | plain | gates |
+| :--- | :--- | :--- | :--- |
+| crafted-cec/0876c518 | T, T, T | T, T, T | 48 s to T (solved in 2 of 3) |
+| ensemble-computation/67aa1a25 | T, T, T | 42 to 49 s | 47 s to T (2 of 3) |
+| purdom-instances/e318e2ac | T, T, T | T, T, T | 53 to 59 s |
+| multiplier-circuits/362d153b | 52 to 60 s | 41 to 49 s | 27 to 41 s |
+| multiplier-verification/3ec81fca | 59 s to T (1 of 3) | T, T, T | T, T, T |
+| influence-maximization/931621d9 | 22 to 32 s | T, T, T | T, T, T |
+| hamiltonian/22df1827 | 17 to 19 s | T, T, T | T, T, T |
+| summle/6ef090a1 | 34 to 38 s | T, T, T | T, T, T |
+
+So the files solved in every run are 16 without elimination and 21 with
+gates (the files not run again count by their one run). The last three
+losses are not noise: elimination takes these files from about half the limit
+to beyond it. Why is not found.
+
+**Average learned-clause length** at 30,000 conflicts
+(`--stats "xor:budget=30000,elim=N"`), after minimising and shrinking,
+without the resolvents, which the counter `learned` also holds. kissat's
+figures are §7.5's, before its own elimination:
+
+| file | none | plain | gates | kissat |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector/9b5f767e | 99.7 | 78.9 | 62.9 | 27 |
+| hardware-verification/d672bdbc | 44.6 | 42.9 | 38.0 | 24 |
+| termination-analysis/ad9eb96b | 34.2 | 26.8 | 26.7 | 28 |
+
+The missing elimination, §7.5's suspect, explains half of the gap on the
+first file (9323 variables eliminated, 9165 of them by a gate) and all of it
+on the third. The rest of the first file's gap, 62.9 against 27, is open.
+The runs are in `target/research/issue-4435-elim{0,1,2}.rec` and
+`near-{0,1,2}-{2,3}.rec`, which are not committed.
 
 ### 7.9 A local walk in the rephasing cycle (#4496): off by default
 
@@ -1313,8 +1472,10 @@ On the sample, 60 s, three at once, ours only:
   and takes 52.5 s now for the same search, alone on the machine; under the
   sample's load it passes 60 s. A run that stops without an answer now also
   pays for the checker, which it skipped before.
-* **Two settings keep the whole log.** With symmetry breaking (`sym`) or
-  bounded variable addition (`bva`) on, the proof is still checked at the end.
+* **Two settings replay through the whole checker.** With symmetry breaking
+  (`sym`) or bounded variable addition (`bva`) on, `sv_check`'s own replay
+  takes the steps chunk by chunk (#4453) and holds a copy of the query. The
+  peaks above do not cover these runs.
 
 The record is `target/research/issue-4432.rec`, not committed.
 

@@ -1,6 +1,6 @@
 # Entering the solver competitions: what they ask, what we have
 
-**Date:** December 23, 2026
+**Date:** December 24, 2026
 **Status:** requirements read from the organisers' own repositories; our
 output and proofs run through the outside checkers.
 **Related:** [`solver-research.md`](solver-research.md) (how strong the solver
@@ -65,11 +65,32 @@ log as VeriPB 3.0, the steps DRAT has no short form for among them: XORs
 gathered from clauses and summed, and symmetries broken by a witness. A step a
 format cannot say gives no proof and the answer `UNKNOWN`.
 
-**Checked** on 2026-12-23 with 71 generated files (pigeonhole, Tseitin on
-graphs, random 3-CNF, files not sanitized, the empty clause, no clause) in
-each of the three forms: 44 refutations accepted by VeriPB 3.0.2, `drat-trim`
-and `dpr-trim`, 27 models checked by a program of its own, no other result. Of
-48 proofs damaged on purpose the checkers rejected all.
+**Checked** on 2026-12-24, at `afc3bf8bbc` and with the
+elimination of variables switched on, by
+
+```
+nikaia run scripts/solver.nika -- judge DIR|FILE...
+```
+
+It builds the program of §3, gives each file to it once for each form of proof,
+and has the answer checked by programs that are not ours: DRAT by `drat-trim`
+(`$DRAT_TRIM`), VeriPB with and without the symmetries by VeriPB 3.0.2
+(`$VERIPB`). A model it holds against the clauses itself. No checker rejected a
+proof and no model was wrong:
+
+| files | form | proofs accepted | models hold | not judged |
+| :--- | :--- | ---: | ---: | ---: |
+| 106 generated (pigeonhole, Tseitin, random 3-CNF, not sanitized, no clause) | each of the three | 60 | 46 | 0 |
+| 24 formulas from the tests of `packages/logic` | each of the three | 10 | 7 | 7 |
+| 9 of the SAT Competition 2025 sample | DRAT | 4 | 4 | 1 |
+| the same 9 | VeriPB, with and without symmetries | 5 | 4 | 0 |
+
+The seven formulas not judged hold XOR lines, which no checker reads; the one
+file is a Tseitin formula whose DRAT proof was not done within 60 s. The
+elimination took part in 15 of the generated files (12 with symmetries) and,
+among the competition's, in a refutation of 45 369 conflicts
+(`belpyramid-puzzle`, 15 853 variables eliminated). On 2026-12-23 the checkers
+also rejected all of 48 proofs damaged on purpose.
 
 What the richer format is worth, wall time, one run, limit 40 s (kissat 4.0.5:
 60 s), every proof accepted:

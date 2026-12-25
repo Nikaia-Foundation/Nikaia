@@ -256,11 +256,11 @@ pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, 
     Some(s)
 }
 
-pub(crate) fn sv_sat_xor_stream(inputs: &SvInputs, atoms: i64, max_rows: i64, gather: i64, concat: i64) -> Option<SvSat> {
+pub(crate) fn sv_sat_xor_stream(inputs: &SvInputs, atoms: i64, max_rows: i64, gather: i64, concat: i64, keep: i64) -> Option<SvSat> {
     let vars = match u32::try_from(atoms).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut log = match sv_log(&sv_stream_query(vec![], vec![])) { Some(__nikaia_value) => __nikaia_value, None => return None };
     log.atoms = vars;
-    log.stream_on();
+    log.stream_on(keep);
     let mut s = sv_sat(vars, log);
     let mut clause_entry: Vec<u32> = vec![];
     s.loading = true;

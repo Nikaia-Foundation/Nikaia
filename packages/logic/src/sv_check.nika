@@ -11,8 +11,12 @@
 // The one exception is a `BigFarkas` lemma, whose multipliers do not fit
 // `i64` (#2749): its sum is added up in `BigInt`.
 //
-// Kept under 1 500 lines for clauses and linear integer arithmetic (D5); a
-// rule that would push it past needs a record.
+// Two callers replay with it: `sv_check` reads a log that was kept whole, and
+// a log that streams (`sv_stream.nika`, #4453) hands over its steps while the search
+// runs and forgets them.
+//
+// Kept under 2 500 lines (ADR-solver-proof-rules-v1 D1); a rule that would
+// push it past needs a record.
 
 use std::bigint
 use std::collections
@@ -93,7 +97,46 @@ fn sv_check_trimmed(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict {
 
 /// [`sv_check`], and [`sv_check_trimmed`] where `inputs` are the query's.
 fn sv_check_from(query: ref SvQuery, log: ref SvSteps, inputs: bool) -> SvVerdict {
-	let mut replay = SvReplay {
+	let mut checker = sv_checker(query, true)
+	if inputs && checker.failed == null {
+		// Made by no step of the log: a lemma's walk that reaches one
+		// finds no bound step there.
+		let none = log.len().checked_u32()
+			?? return SvVerdict { ok: false, step: -1, reason: "overflow" }
+		let mut c = 0
+		while c < query.clauses.len() {
+			let why = checker.replay.lits_known(query.clauses[c])
+			if why != "" {
+				return SvVerdict { ok: false, step: -1, reason: f"query clause {c}: {why}" }
+			}
+			checker.replay.add_clause(query.clauses[c].clone())
+			checker.replay.walk.made(none, 1)
+			c += 1
+		}
+	}
+	checker.steps(query, log)
+	return checker.done()
+}
+
+/// **The checker as it stands after some steps** (#4453): what is live of
+/// the log so far, and its first failure. A step costs the memory of what it
+/// makes until a `Delete` frees it, not of its text.
+pub struct SvChecker {
+	replay: SvReplay,
+	/// How many steps it took, those after a rejected one included.
+	at: i64,
+	/// The first step it rejected; every later step is ignored.
+	failed: SvVerdict?,
+	/// Whether the log it reads is kept whole. A Farkas lemma walks back
+	/// through the log for what its bounds assume, so without the whole log
+	/// the checker rejects such a lemma instead of missing an assumption.
+	whole: bool,
+}
+
+/// A checker for a log over `query` that took no step yet; `whole` as in
+/// `SvChecker`.
+fn sv_checker(query: ref SvQuery, whole: bool) -> SvChecker {
+	let replay = SvReplay {
 		atoms: query.atoms.clone(),
 		entries: [],
 		columns: query.columns,
@@ -104,43 +147,71 @@ fn sv_check_from(query: ref SvQuery, log: ref SvSteps, inputs: bool) -> SvVerdic
 		odd_in: [],
 		euf: sv_euf_index(query.apps, query.columns),
 	}
+	let mut failed: SvVerdict? = null
 	for atom in query.atoms {
 		let why = replay.row_known(atom.row)
 		if why != "" {
-			return SvVerdict { ok: false, step: -1, reason: f"a query atom: {why}" }
+			failed = SvVerdict { ok: false, step: -1, reason: f"a query atom: {why}" }
+			break
 		}
 	}
-	if inputs {
-		// Made by no step of the log: a lemma's walk that reaches one
-		// finds no bound step there.
-		let none = log.len().checked_u32()
-			?? return SvVerdict { ok: false, step: -1, reason: "overflow" }
-		let mut c = 0
-		while c < query.clauses.len() {
-			let why = replay.lits_known(query.clauses[c])
-			if why != "" {
-				return SvVerdict { ok: false, step: -1, reason: f"query clause {c}: {why}" }
+	return SvChecker { replay: replay, at: 0, failed: failed, whole: whole }
+}
+
+impl SvChecker {
+	/// Replays the steps of `log` after those it already took.
+	fn steps(ref mut self, query: ref SvQuery, log: ref SvSteps) {
+		let mut k = 0
+		while k < log.len() {
+			if self.failed != null {
+				// Only counted: the log's step limit still holds.
+				self.at += log.len() - k
+				return
 			}
-			replay.add_clause(query.clauses[c].clone())
-			replay.walk.made(none, 1)
-			c += 1
+			let step = log.at(k)
+			let why = self.step(query, log, step)
+			if why != "" {
+				let reason = f"{sv_step_kind(step)}: {why}"
+				self.failed = SvVerdict { ok: false, step: self.at, reason: reason }
+				return
+			}
+			self.at += 1
+			k += 1
 		}
 	}
-	let mut at = 0
-	while at < log.len() {
-		let step = log.at(at)
-		let why = replay.step(query, log, step)
-		if why != "" {
-			return SvVerdict { ok: false, step: at, reason: f"{sv_step_kind(step)}: {why}" }
+
+	/// Replays one step of `log`; `""` where it holds, else why not.
+	fn step(ref mut self, query: ref SvQuery, log: ref SvSteps, step: ref SvStep) -> String {
+		if self.whole {
+			let why = self.replay.step(query, log, step)
+			if why == "" {
+				let made = self.replay.entries.len() - self.replay.walk.made_by.len()
+				self.replay.walk.made(self.at.checked_u32() ?? 0, made.checked_u32() ?? 0)
+			}
+			return why
 		}
-		let made = replay.entries.len() - replay.walk.made_by.len()
-		replay.walk.made(at.checked_u32() ?? 0, made.checked_u32() ?? 0)
-		at += 1
+		return match step {
+			SvStep::Farkas(_, _, _, _) | SvStep::BigFarkas(_, _, _, _) => {
+				"a lemma over bounds needs the whole log"
+			},
+			else => self.replay.step(query, log, step),
+		}
 	}
-	if !replay.refuted {
-		return SvVerdict { ok: false, step: at, reason: "the log ends without the empty clause" }
+
+	/// The verdict if the log ends here.
+	fn done(ref self) -> SvVerdict {
+		if self.failed != null {
+			return self.failed.clone()
+		}
+		if !self.replay.refuted {
+			return SvVerdict {
+				ok: false,
+				step: self.at,
+				reason: "the log ends without the empty clause",
+			}
+		}
+		return SvVerdict { ok: true, step: self.at, reason: "" }
 	}
-	return SvVerdict { ok: true, step: at, reason: "" }
 }
 
 impl SvReplay {

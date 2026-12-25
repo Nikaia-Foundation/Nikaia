@@ -202,9 +202,16 @@ pub fn sv_dimacs_line_limited(
 		0,
 		2,
 		0,
+		SV_DIMACS_KEEP,
 		stats,
 	)
 }
+
+/// How many numbers of the proof log a DIMACS run gathers before it checks
+/// and drops them: 1 MB, a power of two so that the list never grows past
+/// it by doubling. A log that stays below it is checked at the end, and a
+/// satisfiable file that small pays for no check.
+pub comptime SV_DIMACS_KEEP: i64 = 262144
 
 /// `sv_dimacs_line_limited` with learned-clause minimization on or off
 /// (`minimize`, #4436) and symmetries broken within `sym` work (`0`: none,
@@ -212,7 +219,8 @@ pub fn sv_dimacs_line_limited(
 /// work (`0`: none, #4447) and variables eliminated between restarts
 /// (`elim`, `0`: none, `1`: without their gate definitions, #4435) and the
 /// local walk given `walk` per mille of the search's propagations (`0`: no
-/// walk, #4496).
+/// walk, #4496) and the proof log checked and dropped each time it holds
+/// `keep` numbers (`0`: kept whole and checked at the end, #4453).
 pub fn sv_dimacs_line_set(
 	source: String,
 	budget: i64,
@@ -225,26 +233,33 @@ pub fn sv_dimacs_line_set(
 	bva: i64,
 	elim: i64,
 	walk: i64,
+	keep: i64,
 	stats: bool,
 ) -> String sync {
 	let cnf = match sv_dimacs_parse(source) {
 		SvDimacsParsed::File(c) => c,
 		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
 	}
-	// A symmetry break and a definition are steps the replay beside the
-	// search refuses: such a run keeps its log and checks it at the end.
-	let whole = sym > 0 || bva > 0
-	let query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
+	// A symmetry break and a definition are steps for the whole checker,
+	// which wants the query beside its log, as `sv_check` does at the end.
+	let rich = sym > 0 || bva > 0
+	let whole = rich || keep == 0
+	let mut query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query([], []) }
 	let mut s = if whole {
 		sv_sat_xor_bva(query, max_rows, gather, concat, sym, bva) ?? return "unknown (overflow)"
 	} else {
-		sv_sat_xor_stream(cnf.inputs, cnf.vars, max_rows, gather, concat)
+		sv_sat_xor_stream(cnf.inputs, cnf.vars, max_rows, gather, concat, keep)
 			?? return "unknown (overflow)"
 	}
 	s.book.log.limit = steps
 	s.minimize = minimize
 	s.inproc.elim = elim
 	s.walk.effort = walk
+	if keep > 0 && rich {
+		s.book.log.stream_rich(query, keep)
+		// Moved into the log, not copied: the file's clauses are held once.
+		query = sv_stream_query([], [])
+	}
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -253,8 +268,8 @@ pub fn sv_dimacs_line_set(
 			}
 		},
 		SvSatAnswer::Unsat => {
-			let v = if whole { sv_check(query, s.book.log.steps) } else {
-				s.book.log.stream_verdict()
+			let v = if keep > 0 { s.book.log.stream_verdict() } else {
+				sv_check(query, s.book.log.steps)
 			}
 			if v.ok { "unsat" } else { f"wrong (the log is rejected at step {v.step}: {v.reason})" }
 		},
