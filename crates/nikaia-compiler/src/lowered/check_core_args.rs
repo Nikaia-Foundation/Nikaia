@@ -308,6 +308,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.discarded.insert(id_of(arg) as i64);
         state.discarded.insert(id_of(check_peeled(arg)) as i64);
     }
+    if at < expected.len() as i64 && (!runs || callee.is_none()) { check_core_kept_choice(state, world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg, span); }
     let found = check_core_expr(state, world, host, arg, span);
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is handed to a call, which may keep it past its group"); }
     state.flow.lending_let = false;
@@ -742,7 +743,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
-        } else { state.flow.lambda_expected = check_simd_wanted(world, item, (check_simd_element((declared).as_ref())).as_ref()); }
+        } else {
+            state.flow.lambda_expected = check_simd_wanted(world, item, (check_simd_element((declared).as_ref())).as_ref());
+            if element.is_some() { check_core_kept_choice(state, world, nikaia_std::index::or(element.as_ref(), || &Ty::Unknown), item, span); }
+        }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
         walked.push(found);

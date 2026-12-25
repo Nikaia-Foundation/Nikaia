@@ -1144,6 +1144,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         state.flow.lambda_expected = Some(written_ty(world.words, world.here.aliases, t));
     }
+    if ty.is_some() && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+        let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+        let declared = written_ty(world.words, world.here.aliases, t);
+        check_core_kept_choice(state, world, &declared, value, span);
+    }
     if typed_by_use {
         let want: Ty = nikaia_std::index::or(by_use, || Ty::Unknown);
         match want {
@@ -2113,6 +2118,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     state.flow.writing_index = false;
     if !code_keys.is_empty() { state.stored_frames.push(CheckStoredCode::empty()); }
     if op.is_none() && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(&into) { state.flow.lambda_expected = Some(into.clone()); }
+    if op.is_none() { check_core_kept_choice(state, world, &into, value, span); }
     if op.is_none() && check_simd_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
     let mut found = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;

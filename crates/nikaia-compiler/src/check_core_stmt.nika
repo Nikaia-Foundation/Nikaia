@@ -1755,6 +1755,11 @@ fn check_core_stmt_let[H: CheckHost](
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		state.flow.lambda_expected = written_ty(world.words, world.here.aliases, t)
 	}
+	if ty != null && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+		let t: ref Type = ty ?? return check_core_stmt_unit()
+		let declared = written_ty(world.words, world.here.aliases, t)
+		check_core_kept_choice(state, world, declared, value, span)
+	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
 	if typed_by_use {
 		let want: Ty = by_use ?? Ty::Unknown
@@ -3734,6 +3739,9 @@ fn check_core_stmt_assign[H: CheckHost](
 	// against `fn()`.
 	if op == null && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(into) {
 		state.flow.lambda_expected = into.clone()
+	}
+	if op == null {
+		check_core_kept_choice(state, world, into, value, span)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
 	if op == null && check_simd_wanted(world, value, into) != null {

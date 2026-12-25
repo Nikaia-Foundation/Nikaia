@@ -117,6 +117,17 @@ fn check_core_expr[H: CheckHost](
 	let around = state.flow.expression
 	let failures = state.flow.failures
 	state.flow.expression = id_of(expr) as i64
+	// **A value a choice comes to where code is kept** (#5056) is typed by the
+	// place, as a lambda alone there is.
+	let kept: (Ty, Span)? = if state.flow.kept_leaves.is_empty() {
+		null
+	} else {
+		state.flow.kept_leaves.remove(id_of(expr) as i64)
+	}
+	if kept != null && check_core_stmt_expects_a_lambda(expr) {
+		let (place, _) = kept?.clone() ?? return Ty::Unknown
+		state.flow.lambda_expected = place
+	}
 	let walked = match expr {
 		Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
 		else => check_core_value_of(state, world, host, expr, span),
@@ -130,6 +141,13 @@ fn check_core_expr[H: CheckHost](
 		else => {},
 	}
 	state.flow.expression = around
+	// **It is kept here, while the names of its own block still stand**: a
+	// lambda takes those too.
+	if kept != null {
+		let (place, whole) = kept ?? return walked
+		state.flow.lambda_expected = null
+		check_core_a_kept_lambda(state, world, host, place, expr, whole)
+	}
 	let said_inside = state.flow.unknown_said > said_before
 	let opened = check_core_expr_open_receiver(state, expr, walked)
 	let flat = check_core_expr_flat_get(state, world, expr, opened)

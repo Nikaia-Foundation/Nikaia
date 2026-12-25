@@ -1238,7 +1238,11 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => None,
     }, || true) {
         let last = tail_value_of(body);
-        if last.is_some() { state.leaves_handed_back(world, match last { Some(__nikaia_value) => __nikaia_value, None => return }); }
+        if last.is_some() {
+            let value: &Expr = match last { Some(__nikaia_value) => __nikaia_value, None => return };
+            state.leaves_handed_back(world, value);
+            check_core_kept_values(state, world, nikaia_std::index::or(expected.as_ref(), || &Ty::Unknown), value, &nikaia_std::index::or(check_function_last_span(body), || at.clone()));
+        }
     }
     let tail = check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;

@@ -1042,6 +1042,10 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	if check_core_places_a_closure(init.value) || made_here {
 		state.flow.lambda_expected = expected
 	}
+	if init.value != null {
+		let v: ref Expr = init.value ?? return true
+		check_core_kept_choice(state, world, field_ty, v, span)
+	}
 	let mut given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
 	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
@@ -1291,6 +1295,14 @@ fn check_core_places_a_with_field[H: CheckHost](
 	let code_field = state.a_field_holds_code(world, name, field)
 	if code_field {
 		state.stored_frames.push(CheckStoredCode::empty())
+	}
+	if init.value != null {
+		let v: ref Expr = init.value ?? return
+		for held in declared {
+			if held.name == field {
+				check_core_kept_choice(state, world, held.ty, v, span)
+			}
+		}
 	}
 	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
 	if code_field {

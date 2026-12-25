@@ -1976,7 +1976,16 @@ fn check_function_fn[H: CheckHost](
 		// **The last value is a `return` written without the word** (#4969).
 		let last = tail_value_of(body)
 		if last != null {
-			state.leaves_handed_back(world, last ?? return)
+			let value: ref Expr = last ?? return
+			state.leaves_handed_back(world, value)
+			// **Code it hands back is kept**, as a `return`'s is (#5056).
+			check_core_kept_values(
+				state,
+				world,
+				expected ?? Ty::Unknown,
+				value,
+				check_function_last_span(body) ?? at.clone(),
+			)
 		}
 	}
 	let tail = check_core_block(state, world, host, body)

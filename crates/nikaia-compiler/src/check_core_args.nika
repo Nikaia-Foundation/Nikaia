@@ -556,6 +556,12 @@ fn check_core_args_other[H: CheckHost](
 			state.discarded.insert(id_of(arg) as i64)
 			state.discarded.insert(id_of(check_peeled(arg)) as i64)
 		}
+	// **A choice between lambdas the callee keeps is kept** (#5056), as in a
+	// variant's part, which no contract describes; one that only runs its code
+	// takes a closure alone.
+	if at < expected.len() as i64 && (!runs || callee == null) {
+		check_core_kept_choice(state, world, expected[at], arg, span)
+	}
 	let found = check_core_expr(state, world, host, arg, span)
 	if a_child_handle(found) {
 		state.a_child_handle_leaving_its_group(
@@ -1442,6 +1448,9 @@ fn check_core_list_literal[H: CheckHost](
 				item,
 				check_simd_element(declared),
 			)
+			if element != null {
+				check_core_kept_choice(state, world, element ?? Ty::Unknown, item, span)
+			}
 		}
 		let found = check_core_expr(state, world, host, item, span)
 		state.flow.lambda_expected = null

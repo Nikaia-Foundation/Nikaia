@@ -597,6 +597,45 @@ fn check_core_a_kept_lambda[H: CheckHost](
 	}
 }
 
+/// **A choice is kept as the value it comes to** (#5056): where code goes into
+/// a place of type `want`, each value an `if`, a `match` or a block comes to
+/// is a lambda, a named function or a list of them as if it stood there alone.
+/// Asked before the choice is walked; `check_core_expr` keeps each value where
+/// it meets it. A value that is no choice is the caller's.
+fn check_core_kept_choice(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
+		return
+	}
+	check_core_kept_values(state, world, want, value, span)
+}
+
+/// The values `value` comes to, noted as kept in a place of type `want`:
+/// `value` itself where it is no choice.
+fn check_core_kept_values(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	let place: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	if !check_core_stmt_holds_code(place) {
+		return
+	}
+	for leaf in state.value_leaves(world, value) {
+		state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone()))
+	}
+}
+
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
 /// lambda, once, as a typed `let`'s is: named as a value (`H { f: g }`) or
 /// by a field's shorthand (`H { g }`, #3248). Whether it was code run in
@@ -1357,6 +1396,10 @@ fn check_core_returns[H: CheckHost](
 	let mut found: Ty = Ty::Tuple([])
 	if value != null {
 		let given = value ?? return
+		if state.flow.lambda_returns.len() == 0 {
+			let place: Ty = state.expected?.clone() ?? Ty::Unknown
+			check_core_kept_choice(state, world, place, given, span)
+		}
 		found = check_core_expr(state, world, host, given, span)
 		if gives_out && !lending && !refused {
 			state.parts_handed_back(world, given, found, span)
