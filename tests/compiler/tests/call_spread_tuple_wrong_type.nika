@@ -1,0 +1,10 @@
+// A value of a spread tuple that is not what its parameter takes
+// (ADR-call-spread-v1 D4, #2636).
+fn show(file: String, depth: int) throws {
+    println(f"{file} {depth}")
+}
+
+fn main() throws {
+    let t = ("areas.md", true)
+    show(..t)
+}
