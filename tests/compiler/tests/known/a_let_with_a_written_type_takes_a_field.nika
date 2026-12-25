@@ -1,6 +1,10 @@
 // Known defect: A `let` with a written type cannot save a field, replace it and give it back (NK2305), the same `let` without the type can (#4952)
 struct Walk { cur: String?, seen: i64 }
-fn make() -> String { let mut g = String(); g.push_str("hi"); return g }
+fn make() -> String {
+	let mut g = String()
+	g.push_str("hi")
+	return g
+}
 fn visit(mut walk: Walk) { walk.seen += 1 }
 fn run(mut walk: Walk) {
 	let outer: String? = walk.cur

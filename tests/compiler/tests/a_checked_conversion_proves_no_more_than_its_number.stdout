@@ -1,10 +1,10 @@
 7  xs[at]
-12  xs[n]
+12  xs[n]        proved
 14  got + xs[n]
 14  xs[n]
 21  xs[n]
 28  xs[n]
-35  xs[m]
+35  xs[m]        proved
 37  xs[m]
 exit 1
 claims.nika:3  assert(n >= a)  refused, not proved: nothing before it shows it

@@ -1107,7 +1107,7 @@ fn outside_fills_stmt(
 			}
 			return
 		},
-		Stmt::For { bindings, iter, body, .. } => {
+		Stmt::For { bindings, iter, body, handler, .. } => {
 			let outside = from_outside(iter, tainted, words, library, state, holes_of)
 			let source = outside_source(iter, tainted, sources, words, library, state, holes_of)
 				?? ""
@@ -1142,6 +1142,20 @@ fn outside_fills_stmt(
 					state,
 					holes_of, blocks,
 				)
+				if handler != null {
+					outside_fills_block(
+						handler ?? return,
+						seen,
+						named,
+						inner,
+						fills,
+						words,
+						library,
+						state,
+						holes_of,
+						blocks,
+					)
+				}
 				if turn == 0 && seen.len() == before {
 					break
 				}

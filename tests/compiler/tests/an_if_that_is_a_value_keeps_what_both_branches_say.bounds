@@ -1,0 +1,5 @@
+bounds in tests/an_if_that_is_a_value_keeps_what_both_branches_say.nika: 2 indexes, 1 proved; 0 operations, 0 proved
+    17  ys[i]  proved
+    34  xs[i]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+  derived  both: 0 <= i, proved at the calls on lines 40, 40, 40
+  derived  one: 0 <= i, proved at the calls on lines 41, 41

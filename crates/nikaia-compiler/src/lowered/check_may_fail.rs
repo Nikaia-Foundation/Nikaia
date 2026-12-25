@@ -7,12 +7,13 @@ pub(crate) fn check_is_fatal(ledger: &Ledger, error: &str) -> bool {
 }
 
 impl CheckState {
-    pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span, at: i64) {
+    pub(crate) fn a_fatal_error_passes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, guarded: &CheckGuarded, handler: &Block, span: &Span, at: i64) {
         let named = fatal_named(handler, world.words);
         let mut passing: Vec<String> = vec![];
         for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(nikaia_std::index::as_text(&error)) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
         if passing.is_empty() { return; }
         self.facts.fatal_passing.insert(at, passing.copy_owned());
+        self.a_failure_leaves();
         if self.flow.guarded.is_some() {
             let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -34,12 +35,21 @@ impl CheckState {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_raw_sink_checked<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, args: &[Expr]) {
-        if !world.raw_sinks_warn || self.flow.guarded.is_none() { return; }
+    pub(crate) fn a_failure_leaves(&mut self) {
+        if self.flow.caught { return; }
+        self.flow.failures = self.flow.failures.saturating_add(1);
+        self.facts.failure_leaves.insert(self.flow.expression);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_raw_sink_checked<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, args: &[Expr]) {
+        if !world.raw_sinks_warn { return; }
         let (error, given) = match raw_sink_error(func, args.len() as i64, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut parted = false;
         for k in 0..given { parted = parted || check_raw_sink_has_a_part(host, (&args[(k) as usize])); }
         if !parted { return; }
+        self.a_failure_leaves();
+        if self.flow.guarded.is_none() { return; }
         let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -67,10 +77,11 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn may_fail_here<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, span: &Span) {
+    pub(crate) fn may_fail_here<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, contract: &FnContract, span: &Span) {
         if !contract.fails_with.is_empty() {
             let word = type_last_segment(key);
             self.a_way_out("fails", &word, span);
+            self.a_failure_leaves();
         }
         if !contract.fails_with.is_empty() {
             if self.flow.guarded.is_some() {

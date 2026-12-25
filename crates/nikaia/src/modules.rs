@@ -307,10 +307,10 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
     Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
 }
 
-/// **Whether the package at `root` offers an entry that takes types**: a
-/// program that calls it holds a copy of the grammar (ADR-specialization-1
-/// D9), which reaches what the grammar reaches, so the package is lowered for
-/// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
+/// **Whether the package at `root` holds a grammar that takes types, or a
+/// function that walks a type's shape**: a program that calls it holds a copy
+/// (ADR-specialization-1 D9), which reaches what the library's own item
+/// reaches, so the package is lowered for it with every item `pub`, as for the package's own tests (ADR-403 D4). The
 /// refusal of a private name stays the checker's.
 pub fn offers_typed_rules(root: &Path) -> bool {
     let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
@@ -319,7 +319,11 @@ pub fn offers_typed_rules(root: &Path) -> bool {
     paths.iter().any(|path| {
         std::fs::read_to_string(path)
             .ok()
-            .filter(|text| text.contains("grammar"))
+            .filter(|text| {
+                ["grammar", "::fields", "::variants", "::kind", "::name"]
+                    .iter()
+                    .any(|word| text.contains(word))
+            })
             .and_then(|text| parser::parse_unrefined(&text).ok())
             .is_some_and(|parsed| parser::offers_typed_rules(&parsed))
     })
@@ -423,10 +427,11 @@ pub struct Program {
     /// [ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D20): read by the
     /// emitter for one question, whether a call into one can fail. Empty
     /// outside a project and for a project that declares no crate.
-    pub described: crate::contracts::Ledger,
+    pub described: std::sync::Arc<crate::contracts::Ledger>,
     /// One ledger for the project (Part III, 13.5), with every module's entries
-    /// under the name a caller writes.
-    pub contracts: crate::contracts::Ledger,
+    /// under the name a caller writes. Counted, as `described` is: every
+    /// file of the program is lowered against the same one.
+    pub contracts: std::sync::Arc<crate::contracts::Ledger>,
     /// **Each dependency's ledger as that package itself wrote it**, before
     /// `absorb` qualified its keys and the types inside them.
     ///
@@ -799,8 +804,8 @@ impl Program {
         Ok(Program {
             units,
             entry_shown_as: None,
-            described: crate::contracts::Ledger::blank(),
-            contracts,
+            described: std::sync::Arc::new(crate::contracts::Ledger::blank()),
+            contracts: std::sync::Arc::new(contracts),
             as_its_own: parts.as_its_own,
             elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
             tests: Vec::new(),
@@ -929,6 +934,7 @@ impl Program {
             build,
             reads,
             beside: self.units.iter().map(|unit| &unit.parsed).collect(),
+            tables: OnceTables::default(),
             errors: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
         };
@@ -1083,8 +1089,47 @@ struct EmitHost<'a> {
     /// asked the same question — a unit lowered against fewer files than it
     /// was checked against would refuse an item the check accepted.
     beside: Vec<&'a Parsed>,
+    /// The tables of `beside`, made once: every unit is in it, so each
+    /// unit's own are these.
+    tables: OnceTables,
     errors: RefCell<BTreeMap<usize, anyhow::Error>>,
     failed: RefCell<Option<anyhow::Error>>,
+}
+
+/// The program's emitter tables (`crate::emit::PackageTables`), each made by
+/// the first who asks: a unit on any core, or `barrier_names` for the seeds.
+#[derive(Default)]
+struct OnceTables {
+    seeds: std::sync::OnceLock<crate::emit::seeds::Seeds>,
+    graphs: std::sync::OnceLock<nikaia_compiler::emit_contracts::EmitReachGraphs>,
+    own_methods: std::sync::OnceLock<nikaia_compiler::ty::MethodIndex>,
+    results: std::sync::OnceLock<nikaia_compiler::views::ResultPackage>,
+}
+
+impl OnceTables {
+    fn seeds(&self, beside: &[&Parsed], program: &Program) -> &crate::emit::seeds::Seeds {
+        self.seeds
+            .get_or_init(|| crate::emit::seeds_of(beside, &program.described))
+    }
+
+    fn all(&self, beside: &[&Parsed], program: &Program) -> crate::emit::PackageTables<'_> {
+        let own = &program.contracts;
+        crate::emit::PackageTables {
+            graphs: Some(self.graphs.get_or_init(|| {
+                let views: Vec<_> = beside.iter().map(|file| file.view()).collect();
+                nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, own)
+            })),
+            seeds: Some(self.seeds(beside, program)),
+            own_methods: Some(
+                self.own_methods
+                    .get_or_init(|| nikaia_compiler::ty::method_index(own)),
+            ),
+            results: beside.first().map(|first| {
+                self.results
+                    .get_or_init(|| crate::views::result_package(first, own, std_ledger()))
+            }),
+        }
+    }
 }
 
 impl EmitHost<'_> {
@@ -1144,9 +1189,11 @@ impl EmitHost<'_> {
 
 /// The body of unit `at` as the emitter writes it, in its file, the
 /// generated `fn main` written from it where it is the `entry`.
+#[allow(clippy::too_many_arguments)]
 fn unit_body(
     program: &Program,
     beside: &[&Parsed],
+    tables: &OnceTables,
     build: crate::emit::Build,
     reads: &crate::assets::Reads,
     provenance: crate::contracts::Provenance,
@@ -1170,6 +1217,7 @@ fn unit_body(
                 .get(&at)
                 .cloned()
                 .unwrap_or_default(),
+            tables.all(beside, program),
         )
     })
 }
@@ -1219,7 +1267,10 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
 
     fn barrier_names(&self, all: bool) -> BTreeSet<String> {
         match all {
-            true => crate::emit::barrier_names(&self.beside, &self.program.described),
+            true => self
+                .tables
+                .seeds(&self.beside, self.program)
+                .barrier_names(),
             false => crate::emit::barrier_names(&self.own(), &self.program.described),
         }
     }
@@ -1251,6 +1302,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         let body = unit_body(
             self.program,
             &self.beside,
+            &self.tables,
             self.build,
             self.reads,
             *provenance,
@@ -1268,13 +1320,14 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         // Started in the order given, answered in it (`in_parallel` answers
         // by index).
         let order: Vec<usize> = (0..units.len()).collect();
-        let (program, beside) = (self.program, &self.beside);
+        let (program, beside, tables) = (self.program, &self.beside, &self.tables);
         let (build, reads) = (self.build, self.reads);
         let done = crate::proofs::in_parallel_deep(&order, None, true, |k| {
             let (at, entry) = units[k];
             unit_body(
                 program,
                 beside,
+                tables,
                 build,
                 reads,
                 *provenance,

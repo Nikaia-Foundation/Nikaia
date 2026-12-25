@@ -445,7 +445,7 @@ Paths: `grammar`, `parser`
   `Bytes(..)` as an entry argument. An option after `;` needs a default; a
   helper called from an action is `sync`. Remove a line when its issue closes.
 * A grammar entered with `Bytes` is lowered twice (`G` and `GOverBytes`), and `#[stream(each)]` is written in both. (issue-3465)
-* A catch arm `ParseError(error) =>` or `ParseError { .. } =>` on the struct `ParseError` is NK1343, and `ParseError =>` catches every error; in a test, use an armless `catch { … {error} }`. (issue-3465)
+* A catch arm `ParseError(error) =>` or `ParseError { .. } =>` on the struct `ParseError` is NK1343; write `ParseError =>`, which catches that error only, and call its methods on `error`. (issue-3465, #4785)
 * A `@stream` walk whose items view the input can't take a loop `catch` (NK1359); put the walk in a helper `fn … throws` and catch at the call. (issue-3465)
 * Which copy (text or bytes) an entry uses is chosen in `check_core_pilot.nika` `check_core_grammar_call` (`bytes_entries`, `bytes_grammars`, `stream_bytes`); the call is written in `emit_core_leaves.nika` (`emit_bytes_grammar`), the copies in `emit_grammar.nika` `emit_grammar_over` (commit 459834c0, 2026-12-07). (issue-3465)
 
@@ -702,6 +702,7 @@ older one.
 * Files: `.github/workflows/nikaia.yml` (the entry, calls `suite.yml` once per architecture), `.github/workflows/suite.yml` (build once, test in shards, sweep; the shard list and its comments carry the measured figures). (#2082, #2403)
 * A package landed from `ci/integrator` has no run on `develop`: whoever asks for the CI state of `develop`'s head also accepts the push run of `ci/integrator` on the same commit. (owner, 2026-12-24)
 * The build cache is keyed per commit (`cargo-incr-<Cargo.lock hash>-<sha>`) and restored from the newest prefix; the sources unchanged since the cached commit are dated to 2000-01-01 first, or the checkout's fresh mtimes rebuild every workspace crate. (#2403)
+* The big caches are saved on `ci/integrator` and `stage` only; every other branch, `develop` included, restores and never saves (10 GB for the repository, the two sets fill it). (#795, owner, 2026-12-24)
 * A CI step's shell is tested by copying it out of the workflow with awk and running it in a scratch repo with a bare origin and a depth-1 clone; a repo with no origin skips a fetch by sha silently. (issue-2403)
 * A job's duration is read from the run with `mcp__github__actions_get` / `actions_list` (a builder has no GitHub tool: the supervisor quotes it, or the report asks for it); per-test times come from the job log. (#2474)
 * Figures (2026-11-20, run 44726537733): build x86 with a warm cache of a commit 207 files back 1:56 (23 of 196 targets, `std` once); arm64 with no cache 4:53; a warm cache before the mtime fix 3:08 with no crate changed (run 44711416045). (#2403)

@@ -170,6 +170,17 @@ new length there (for an ascending list, its last element `<= n`, after its
 own truncation). Where it cannot, the rule is lost and the reads stay
 checked.
 
+*Widened (2026-12-24, #4802):* two forms of a write keep such an end for a
+**local** list.
+
+- **A number below zero** (`number.push(-1)`), which is below every length. A
+  value read is then only known to be less than the length, and is a position
+  where it is proved not negative (`number[k] >= 0`).
+- **A value written just before the other list grows** (`number.push(start.len())`,
+  then `start.push(x)` further down the same block). It has to be at most the
+  length where it is written. Nothing between the two may name the first list or
+  leave the block, so nothing reads the value while it is no position yet.
+
 ### D3 — Where D2's bound reaches: `pub` fields, ends in the same value, a list's own length (supervisor, 2026-11-08, #1397).
 
 Three questions D2 left open, decided by its own rule, *every write is
@@ -248,7 +259,12 @@ Two questions the walk left open, decided the way D2 is, *only found*:
   D12 and, like it, never published (D14). A call
   in a cycle (a recursive `find`) takes the bound as D1's third pass takes a
   loop's: assumed, then proved at every return under the assumption. A
-  written `ensures` is read as it always was.
+  written `ensures` is read as it always was. **Of a result that may be
+  `null` it holds only where it is a value** (amended 2026-12-24): of `let at
+  = find(xs, 3)` the caller's walk knows `at == null || at < xs.len()`, and
+  the bound alone once `at` is known to be there (`at != null`, `at ??
+  return`). Held without the guard it said, on the path where the search
+  found nothing, that `xs` has an element.
 * **Two lists as long as each other** (`row_value[a]` beside `atoms[a]`): a
   found relation between two lists of one value or one body, holding where
   every change of the one's length is matched by the same change of the
@@ -332,6 +348,53 @@ as a fact about the result, as D4's bound is taken. A recursive callee
 takes it as D4 does: assumed, then proved at every return under the
 assumption. It is only found and never published (D14); a written
 `ensures` is read as it always was.
+
+*Amended 2026-12-24 (#4790):* what a call gives, found or written, holds where
+the call has returned and nowhere else. It may speak of the arguments too
+(`x >= 0` of a callee that asserts it), so a question is handed it only where
+the call has returned on its path: not past an `&&`, a `??` or a branch that
+may have passed the call over.
+
+*Amended 2026-12-24 (#4841):* an `assert` may be proved by such a relation: a
+claim the compiler has the fact for is not refused. The claim prover searches
+none itself; what the bounds walk finds is handed to it, and the claims still
+open are asked once more. A relation may rest on a claim still open: it speaks
+of a call that has returned, so of claims reached before the one asked. Were a
+claim proved so false, take the first one a run reaches: every claim before it
+held, so did what was found from them, and its proof stands. A relation of
+another package's function proves no claim (`NK1263`).
+
+*Amended 2026-12-24 (#4791):* of a function that calls itself, also through
+others of its file, a relation may have a constant beside it. For a
+whole-number argument `p`, a constant `T` the body compares it with (the first
+value past the limit) and the largest number `r` it hands back as written,
+three are tried: `result + p <= T + r` where `p <= T`, `result + p <= T - 1 + r`
+of every `p` (a limit that throws), and `result <= p + r` where `p >= 0`. The
+constants are fixed before the rounds, which only drop a relation, so they end
+as before; at most four are tried of an argument. A call inside the value
+handed back is a number of its own (`return 1 + down(d - 1)`), and a relation
+left open past a loop is itself a candidate of that loop's invariant.
+
+*Amended 2026-12-24 (#4792):* a `match` or an `if` handed back is a return in
+each of its arms, with what holds there: `return match x { 0 => 0, else => t }`
+says what the two `return`s say. The height of a value whose type reaches
+itself (ADR-recursion-depth-v1 D2) is one more result: at most that of a
+parameter, or with a depth and a constant as above. A claim on a parameter's
+height (D11) is tried with the limits of the file's readers, at most four.
+
+*Amended 2026-12-25 (#4793):* the height is one number for all types that reach
+each other (`Value` and `Member`), and a list, a map or an option has the
+greatest height of what it holds. It counts the values of one type of such a
+round, where every way round passes it, and of each of them otherwise. A list
+literal, `push`, `insert` and `extend` raise a list's height to at most the
+greater of the two; `pop`, `remove`, `truncate` and `clear` leave it no higher;
+a `for`, an index and `get` hand it on. Another change of a value forgets it.
+What a call is found to give of its result's height holds where the call has
+returned, also past a `catch` whose handler leaves. Once the rounds are settled,
+a height with no upper end is looked for again with what they found, until none
+is new: a reader's `512 - depth` gives the function that calls it with `0` its
+`512`. A type that may hold what the walk does not see (a function, a type
+parameter, a type of another package) has no height.
 
 Which relations are tried is the walk's: those its [ADR-prover-walk-v1](adr-prover-walk-v1.md) D1 queries at the call
 sites need (the result against an argument it is compared with, against
@@ -475,6 +538,13 @@ everything. At a call, the walk forgets only the facts about the paths in the
 callee's frame. A frame changes no meaning and no check; it only keeps facts
 the walk now throws away. *Narrowed by D16:* a found relation of a length in
 the frame to its value before the call is a fact again after it.
+
+**A field written past an element or a call** (amended 2026-12-24): the body's
+paths end at the list whose element is reached, so `h.walks[i].at = -9` names
+`h.walks` and no field of `Walk`. The found rules over `Walk.at` are asked for
+nowhere there, so they are not taken as holding in the package; a write of one
+element of such a field's list ends only the rules over its elements. Only the
+type of the field written loses its rule, where that type can be told.
 
 ### D13 — A derived fact is kept, not searched again.
 

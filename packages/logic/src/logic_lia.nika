@@ -256,38 +256,24 @@ fn lg_terms_cmp(
 	a: ref collections::BTreeMap[String, i64],
 	b: ref collections::BTreeMap[String, i64],
 ) -> i64 {
-	let mut left_names: Vec[ref String] = []
-	let mut left_ks: Vec[i64] = []
-	for (name, k) in a {
-		left_names.push(name)
-		left_ks.push(k)
-	}
-	let mut right_names: Vec[ref String] = []
-	let mut right_ks: Vec[i64] = []
-	for (name, k) in b {
-		right_names.push(name)
-		right_ks.push(k)
-	}
-	let mut at = 0
-	while at < left_ks.len() && at < right_ks.len() {
-		if left_names[at] < right_names[at] {
+	for ((left, j), (right, k)) in a.iter().zip(b.iter()) {
+		if left < right {
 			return -1
 		}
-		if right_names[at] < left_names[at] {
+		if right < left {
 			return 1
 		}
-		if left_ks[at] < right_ks[at] {
+		if j < k {
 			return -1
 		}
-		if right_ks[at] < left_ks[at] {
+		if k < j {
 			return 1
 		}
-		at += 1
 	}
-	if left_ks.len() < right_ks.len() {
+	if a.len() < b.len() {
 		return -1
 	}
-	if left_ks.len() > right_ks.len() {
+	if a.len() > b.len() {
 		return 1
 	}
 	return 0
@@ -354,7 +340,7 @@ fn lg_linear(arena: ref TermArena, id: i64, mut why: LgWhy) -> LgLin? {
 			if !why.reads.contains(id) {
 				why.reads.push(id)
 			}
-			lg_variable(f"read#{id}")
+			lg_variable(lg_read_name(id))
 		},
 		else => {
 			why.unknown = LgUnknown::OutsideTheTheory
@@ -371,6 +357,79 @@ fn lg_overflowed(keep made: LgLin?, mut why: LgWhy) -> LgLin? {
 	return made
 }
 
+/// `into + factor·term`, made in place; `false` where the term is more than
+/// sums, differences and constant multiples of names, or a number leaves
+/// `i64` on the way: `into` is of no use then, and `lg_linear` says what holds.
+fn lg_gathered(arena: ref TermArena, id: i64, factor: i64, mut into: LgLin) -> bool {
+	return match arena.nodes[id] {
+		SolverTerm::Int(n) => {
+			let product = n.checked_mul(factor) ?? return false
+			into.constant = into.constant.checked_add(product) ?? return false
+			true
+		},
+		SolverTerm::Var(name) => {
+			let before = into.terms.get(name) ?? 0
+			let sum = before.checked_add(factor) ?? return false
+			if sum == 0 {
+				into.terms.remove(name)
+			} else {
+				into.terms.insert(name.clone(), sum)
+			}
+			true
+		},
+		SolverTerm::Add(a, b) => {
+			lg_gathered(arena, a, factor, into) && lg_gathered(arena, b, factor, into)
+		},
+		SolverTerm::Sub(a, b) => {
+			let less = factor.checked_neg() ?? return false
+			lg_gathered(arena, a, factor, into) && lg_gathered(arena, b, less, into)
+		},
+		SolverTerm::Neg(a) => {
+			lg_gathered(arena, a, factor.checked_neg() ?? return false, into)
+		},
+		SolverTerm::Mul(a, b) => {
+			let (k, other) = match arena.nodes[a] {
+				SolverTerm::Int(n) => (n, b),
+				else => match arena.nodes[b] {
+					SolverTerm::Int(n) => (n, a),
+					else => (0, a),
+				},
+			}
+			let product = factor.checked_mul(k) ?? return false
+			product != 0 && lg_gathered(arena, other, product, into)
+		},
+		else => false,
+	}
+}
+
+/// `lg_compare` of two terms `lg_gathered` reads, most of what is asked: the
+/// difference is made once, in one map, where each side's own made two more.
+/// `null` leaves it to `lg_compare`.
+fn lg_compare_plain(arena: ref TermArena, a: i64, b: i64, kind: i64) -> LgFormula? {
+	let turned = kind == 2 || kind == 3
+	let mut difference = lg_constant(0)
+	if !lg_gathered(arena, if turned { b } else { a }, 1, difference) {
+		return null
+	}
+	if !lg_gathered(arena, if turned { a } else { b }, -1, difference) {
+		return null
+	}
+	if kind == 1 || kind == 3 {
+		return LgFormula::Le(difference)
+	}
+	if kind == 0 || kind == 2 {
+		return LgFormula::Le(lg_add_constant(difference, 1))
+	}
+	let above = lg_scale(difference, -1) ?? return null
+	if kind == 5 {
+		return LgFormula::Or([
+			LgFormula::Le(lg_add_constant(difference, 1)),
+			LgFormula::Le(lg_add_constant(above, 1)),
+		])
+	}
+	return LgFormula::And([LgFormula::Le(difference), LgFormula::Le(above)])
+}
+
 /// What a comparison says, as a formula over `<= 0` (negated where it does not
 /// hold): `a < b` is `a - b + 1 <= 0` over the integers.
 fn lg_compare(
@@ -385,6 +444,10 @@ fn lg_compare(
 	let mut kind = op
 	if !holds {
 		kind = lg_negated(op)
+	}
+	let plain = lg_compare_plain(arena, a, b, kind)
+	if plain != null {
+		return plain
 	}
 	let x = lg_linear(arena, a, why) ?? return null
 	let y = lg_linear(arena, b, why) ?? return null
@@ -414,9 +477,9 @@ fn lg_compare(
 /// checked against the query itself, so a weaker bound costs an answer, never
 /// makes a wrong one. `why.weakened` says one was made.
 fn lg_at_most(keep a: LgLin, b: ref LgLin, strict: bool, mut why: LgWhy) -> LgFormula? {
-	let mut left = a
-	let mut right = b.clone()
-	if left.constant.checked_sub(right.constant) == null {
+	if a.constant.checked_sub(b.constant) == null {
+		let mut left = a
+		let mut right = b.clone()
 		why.weakened = true
 		if left.constant < 0 {
 			return LgFormula::True
@@ -425,7 +488,7 @@ fn lg_at_most(keep a: LgLin, b: ref LgLin, strict: bool, mut why: LgWhy) -> LgFo
 		right.constant = 0
 		return LgFormula::Le(lg_overflowed(lg_sub(left, right), why) ?? return null)
 	}
-	let difference = lg_overflowed(lg_sub(left, right), why) ?? return null
+	let difference = lg_overflowed(lg_sub(a, b), why) ?? return null
 	if strict {
 		return LgFormula::Le(lg_add_constant(difference, 1))
 	}
@@ -510,15 +573,17 @@ pub struct LgIndexed {
 	pub top: Vec[LgItem],
 }
 
+/// A form an alternative bounds, named by an atom that has it, and the
+/// constant of its strongest bound.
 struct LgForm {
-	terms: collections::BTreeMap[String, i64],
+	atom: i64,
 	constant: i64,
 }
 
 impl LgIndexed {
-	fn atom(ref mut self, keep lin: LgLin) -> Vec[LgItem] {
+	fn atom(ref mut self, keep lin: LgLin) -> LgItem {
 		self.atoms.push(lin)
-		return [LgItem { atom: true, n: self.atoms.len() - 1 }]
+		return LgItem { atom: true, n: self.atoms.len() - 1 }
 	}
 
 	/// The strongest bound on each form an alternative holds an atom of: `form
@@ -533,7 +598,7 @@ impl LgIndexed {
 			let mut at = 0
 			let mut placed = false
 			while at < by_form.len() {
-				let order = lg_terms_cmp(atom.terms, by_form[at].terms)
+				let order = lg_terms_cmp(atom.terms, self.atoms[by_form[at].atom].terms)
 				if order == 0 {
 					if atom.constant > by_form[at].constant {
 						by_form[at].constant = atom.constant
@@ -547,7 +612,7 @@ impl LgIndexed {
 				at += 1
 			}
 			if !placed {
-				by_form.insert(at, LgForm { terms: atom.terms.clone(), constant: atom.constant })
+				by_form.insert(at, LgForm { atom: item.n, constant: atom.constant })
 			}
 		}
 		return by_form
@@ -571,12 +636,13 @@ impl LgIndexed {
 			let mut kept: Vec[LgForm] = []
 			for form in common {
 				for other in each {
-					if lg_terms_cmp(form.terms, other.terms) == 0 {
+					if lg_terms_cmp(self.atoms[form.atom].terms, self.atoms[other.atom].terms)
+						== 0 {
 						let mut c = form.constant
 						if other.constant < c {
 							c = other.constant
 						}
-						kept.push(LgForm { terms: form.terms.clone(), constant: c })
+						kept.push(LgForm { atom: form.atom, constant: c })
 						break
 					}
 				}
@@ -585,8 +651,9 @@ impl LgIndexed {
 		}
 		let mut out: Vec[LgLin] = []
 		for form in common {
-			if form.terms.len() > 0 {
-				out.push(LgLin { terms: form.terms.clone(), constant: form.constant })
+			let terms = self.atoms[form.atom].terms
+			if terms.len() > 0 {
+				out.push(LgLin { terms: terms.clone(), constant: form.constant })
 			}
 		}
 		return out
@@ -598,50 +665,56 @@ impl LgIndexed {
 	/// It takes `formula`: each atom moves into `atoms`, not a copy of
 	/// its terms (#4297).
 	fn items(ref mut self, keep formula: LgFormula) -> Vec[LgItem] {
-		return match formula {
-			LgFormula::True => [],
-			LgFormula::False => self.atom(lg_constant(1)),
-			LgFormula::Le(lin) => self.atom(lin),
+		let mut out: Vec[LgItem] = []
+		self.items_into(formula, out)
+		return out
+	}
+
+	/// `items`, appended to `out`: no list of its own for each atom.
+	fn items_into(ref mut self, keep formula: LgFormula, mut out: Vec[LgItem]) {
+		match formula {
+			LgFormula::True => {},
+			LgFormula::False => out.push(self.atom(lg_constant(1))),
+			LgFormula::Le(lin) => out.push(self.atom(lin)),
 			LgFormula::And(parts) => {
-				let mut out: Vec[LgItem] = []
 				for part in parts.drain() {
-					out.extend(self.items(part))
+					self.items_into(part, out)
 				}
-				out
 			},
-			LgFormula::Or(parts) => self.items_of_or(parts),
+			LgFormula::Or(parts) => self.items_of_or(parts, out),
 		}
 	}
 
 	/// A disjunction of no part or of one takes no number: the script written
 	/// for the query leaves its `or` out (#4752).
-	fn items_of_or(ref mut self, mut parts: Vec[LgFormula]) -> Vec[LgItem] {
+	fn items_of_or(ref mut self, mut parts: Vec[LgFormula], mut out: Vec[LgItem]) {
 		if parts.len() == 0 {
-			return self.atom(lg_constant(1))
+			out.push(self.atom(lg_constant(1)))
+			return
 		}
 		if parts.len() == 1 {
 			for part in parts.drain() {
-				return self.items(part)
+				self.items_into(part, out)
 			}
+			return
 		}
 		let at = self.ors.len()
 		let empty: Vec[Vec[LgItem]] = []
 		self.ors.push(empty)
-		let mut alternatives: Vec[Vec[LgItem]] = []
+		let mut alternatives: Vec[Vec[LgItem]] = Vec(capacity: parts.len())
 		for part in parts.drain() {
 			alternatives.push(self.items(part))
 		}
 		for alternative in alternatives {
 			if alternative.len() == 0 {
-				return []
+				return
 			}
 		}
-		let mut items: Vec[LgItem] = [LgItem { atom: false, n: at }]
+		out.push(LgItem { atom: false, n: at })
 		for hull in self.hull(alternatives) {
-			items.extend(self.atom(hull))
+			out.push(self.atom(hull))
 		}
 		self.ors[at] = alternatives
-		return items
 	}
 }
 
@@ -654,7 +727,7 @@ pub fn lg_indexed(
 	goal: i64,
 	mut why: LgWhy,
 ) -> LgIndexed? sync {
-	let mut all: Vec[LgFormula] = []
+	let mut all: Vec[LgFormula] = Vec(capacity: facts.len() + 1)
 	for fact in facts {
 		all.push(lg_formula(arena, fact, true, why) ?? return null)
 	}
@@ -672,6 +745,7 @@ pub fn lg_indexed(
 /// congruence may read a further quotient or read, which is added in turn.
 fn lg_definitions(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]? {
 	let mut all: Vec[LgFormula] = []
+	let mut rows: collections::BTreeMap[i64, LgLin] = collections::BTreeMap()
 	let mut q = 0
 	let mut r = 0
 	while q < why.quotients.len() || r < why.reads.len() {
@@ -679,14 +753,9 @@ fn lg_definitions(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]? {
 			all.push(lg_quotient(arena, why.quotients[q], why) ?? return null)
 			q += 1
 		} else {
-			let mut earlier = 0
-			while earlier < r {
-				let made = lg_congruence(arena, why.reads[earlier], why.reads[r], why)
-					?? return null
-				if made.len() == 1 {
-					all.push(made[0].clone())
-				}
-				earlier += 1
+			let pairs = lg_read_pairs(arena, r, rows, why) ?? return null
+			for pair in pairs {
+				all.push(lg_congruent(pair, rows, why) ?? return null)
 			}
 			r += 1
 		}
@@ -694,34 +763,148 @@ fn lg_definitions(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]? {
 	return all
 }
 
+/// Two reads of one list, by their places in the arena.
+struct LgReadPair {
+	a: i64,
+	b: i64,
+}
+
+/// The reads before `why.reads[r]` of the list it reads, each with it, in
+/// their order. `rows` gets the index of each read of a pair, read once for
+/// all its pairs; `null` where an index is outside the theory.
+fn lg_read_pairs(
+	arena: ref TermArena,
+	r: i64,
+	mut rows: collections::BTreeMap[i64, LgLin],
+	mut why: LgWhy,
+) -> Vec[LgReadPair]? {
+	let mut pairs: Vec[LgReadPair] = []
+	let b = why.reads[r]
+	let (list, _) = lg_read_at(arena, b) ?? return pairs
+	let mut earlier = 0
+	while earlier < r {
+		let a = why.reads[earlier]
+		earlier += 1
+		let (other, _) = lg_read_at(arena, a) ?? continue
+		if lg_same_list(arena, other, list) {
+			for read in [a, b] {
+				if !rows.contains_key(read) {
+					let (_, index) = lg_read_at(arena, read) ?? continue
+					rows.insert(read, lg_linear(arena, index, why) ?? return null)
+				}
+			}
+			pairs.push(LgReadPair { a: a, b: b })
+		}
+	}
+	return pairs
+}
+
+/// The list and the index of the read at `id`, `null` where it is none.
+fn lg_read_at(arena: ref TermArena, id: i64) -> (i64, i64)? {
+	return match arena.nodes[id] {
+		SolverTerm::Read(list, index) => (list, index),
+		else => null,
+	}
+}
+
 /// **`t1 == t2 ⊢ X[t1] == X[t2]`** for the reads at `a` and `b`
 /// (ADR-prover-array-terms-v1 D1): `t1 != t2 || X[t1] == X[t2]`, one formula
 /// where both read the same list, none where they read two; `null` where an
 /// index is outside the theory.
 fn lg_congruence(arena: ref TermArena, a: i64, b: i64, mut why: LgWhy) -> Vec[LgFormula]? {
-	let (la, ia) = match arena.nodes[a] {
-		SolverTerm::Read(l, i) => (l, i),
-		else => return [],
-	}
-	let (lb, ib) = match arena.nodes[b] {
-		SolverTerm::Read(l, i) => (l, i),
-		else => return [],
-	}
+	let (la, ia) = lg_read_at(arena, a) ?? return []
+	let (lb, ib) = lg_read_at(arena, b) ?? return []
 	if !lg_same_list(arena, la, lb) {
 		return []
 	}
-	let x = lg_linear(arena, ia, why) ?? return null
-	let y = lg_linear(arena, ib, why) ?? return null
-	let x_minus_y = lg_overflowed(lg_sub(x, y), why) ?? return null
-	let y_minus_x = lg_overflowed(lg_scale(x_minus_y.clone(), -1), why) ?? return null
+	let mut rows: collections::BTreeMap[i64, LgLin] = collections::BTreeMap()
+	rows.insert(a, lg_linear(arena, ia, why) ?? return null)
+	rows.insert(b, lg_linear(arena, ib, why) ?? return null)
+	return [lg_congruent(LgReadPair { a: a, b: b }, rows, why) ?? return null]
+}
+
+/// The congruence of `pair`, whose indexes `rows` holds; `null` where a
+/// difference leaves `i64`.
+fn lg_congruent(
+	pair: ref LgReadPair,
+	rows: ref collections::BTreeMap[i64, LgLin],
+	mut why: LgWhy,
+) -> LgFormula? {
+	let x = rows.get(pair.a) ?? return null
+	let y = rows.get(pair.b) ?? return null
+	let x_minus_y = lg_overflowed(lg_sub(x.clone(), y), why) ?? return null
+	let y_minus_x = lg_overflowed(lg_scale(x_minus_y, -1), why) ?? return null
 	let below = lg_overflowed(lg_add_constant_checked(x_minus_y, 1), why) ?? return null
 	let above = lg_overflowed(lg_add_constant_checked(y_minus_x, 1), why) ?? return null
-	let ra = lg_variable(f"read#{a}")
-	let rb = lg_variable(f"read#{b}")
+	let ra = lg_variable(lg_read_name(pair.a))
+	let rb = lg_variable(lg_read_name(pair.b))
 	let ra_minus_rb = lg_overflowed(lg_sub(ra, rb), why) ?? return null
-	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+	let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb, -1), why) ?? return null
 	let equal = LgFormula::And([LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)])
-	return [LgFormula::Or([LgFormula::Le(below), LgFormula::Le(above), equal])]
+	return LgFormula::Or([LgFormula::Le(below), LgFormula::Le(above), equal])
+}
+
+/// The name the solver gives the read at `id`.
+fn lg_read_name(id: i64) -> String {
+	return f"read#{id}"
+}
+
+/// **A query without the congruences of its reads**, which are added only
+/// where the first case leaves something to split: a congruence is a
+/// disjunction no bound of which holds in each of its alternatives, so it
+/// adds none to the first case. It is numbered after all `indexed` holds, as
+/// `lg_indexed` numbers it.
+struct LgDeferred {
+	indexed: LgIndexed,
+	pairs: Vec[LgReadPair],
+	rows: collections::BTreeMap[i64, LgLin],
+}
+
+/// The query with its congruences deferred; `null` where it is outside the
+/// theory, where a congruence's index reads a quotient `indexed` would have
+/// to number after it, or where a difference of indexes may leave `i64`:
+/// `lg_indexed` says which.
+fn lg_deferred(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgDeferred? {
+	let mut why = lg_why()
+	let mut all: Vec[LgFormula] = Vec(capacity: facts.len() + 1)
+	for fact in facts {
+		all.push(lg_formula(arena, fact, true, why) ?? return null)
+	}
+	all.push(lg_formula(arena, goal, false, why) ?? return null)
+	let mut q = 0
+	while q < why.quotients.len() {
+		all.push(lg_quotient(arena, why.quotients[q], why) ?? return null)
+		q += 1
+	}
+	let mut rows: collections::BTreeMap[i64, LgLin] = collections::BTreeMap()
+	let mut pairs: Vec[LgReadPair] = []
+	let mut r = 0
+	while r < why.reads.len() {
+		pairs.extend(lg_read_pairs(arena, r, rows, why) ?? return null)
+		r += 1
+	}
+	if why.quotients.len() > q || !lg_small_rows(rows) {
+		return null
+	}
+	let mut indexed = LgIndexed { atoms: [], ors: [], top: [] }
+	indexed.top = indexed.items(LgFormula::And(all))
+	return LgDeferred { indexed: indexed, pairs: pairs, rows: rows }
+}
+
+/// Whether a difference of two of `rows` is far from leaving `i64`.
+fn lg_small_rows(rows: ref collections::BTreeMap[i64, LgLin]) -> bool {
+	let most = 1 << 60
+	for row in rows.values() {
+		if row.constant >= most || row.constant <= -most {
+			return false
+		}
+		for k in row.terms.values() {
+			if k >= most || k <= -most {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 /// Whether the list places `a` and `b` name the same list's version: the
@@ -787,7 +970,7 @@ fn lg_add_constant_checked(a: ref LgLin, c: i64) -> LgLin? {
 struct LgHeld {
 	constant: i64,
 	step: i64,
-	/// The bound's form (`lg_form_of`): each name's rank and its coefficient.
+	/// The bound's form : each name's rank and its coefficient.
 	form: Vec[i64],
 }
 
@@ -876,32 +1059,7 @@ fn lg_form_combine(a: ref Vec[i64], ka: i64, b: ref Vec[i64], kb: i64) -> Vec[i6
 	return out
 }
 
-/// The bound a form and a constant stand for, its names given back by rank.
-fn lg_lin_of_form(form: ref Vec[i64], constant: i64, rank_names: ref Vec[String]) -> LgLin {
-	let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	let mut at = 0
-	while at + 1 < form.len() {
-		terms.insert(rank_names[form[at]].clone(), form[at + 1])
-		at += 2
-	}
-	return LgLin { terms: terms, constant: constant }
-}
-
-/// A bound's form as numbers whose order is `lg_terms_cmp`'s: each name's rank
-/// in `ranks`, which orders the names as text does, and its coefficient.
-fn lg_form_of(
-	terms: ref collections::BTreeMap[String, i64],
-	ranks: ref collections::BTreeMap[String, i64],
-) -> Vec[i64] {
-	let mut out: Vec[i64] = Vec(capacity: 2 * terms.len())
-	for (name, k) in terms {
-		out.push(ranks.get(name) ?? -1)
-		out.push(k)
-	}
-	return out
-}
-
-/// `lg_terms_cmp` on two forms of `lg_form_of`.
+/// `lg_terms_cmp` on two forms.
 fn lg_form_cmp(a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
 	let mut at = 0
 	while at < a.len() && at < b.len() {
@@ -993,10 +1151,13 @@ struct LgNow {
 	in_now: Vec[bool],
 	/// How many places count now.
 	count: i64,
-	/// The place that counts for each form: of the bounds on one form only
-	/// the strongest counts, `form + c <= 0` with the largest `c`, the first
-	/// of them on a tie.
-	forms: collections::HashMap[Vec[i64], i64],
+	/// The places offered, by the hash of their forms: the first of each
+	/// chain, and after each place the next, -1 at its end. Of the bounds on
+	/// one form only the strongest counts, `form + c <= 0` with the largest
+	/// `c`, the first of them on a tie; one that counts no more stays in its
+	/// chain and is passed over.
+	heads: Vec[i64],
+	next: Vec[i64],
 	/// For each name by its rank, the places that had it when they came to
 	/// count; one that counts no more is dropped when the list is read.
 	occ: Vec[Vec[i64]],
@@ -1014,7 +1175,8 @@ fn lg_now() -> LgNow {
 	return LgNow {
 		in_now: [],
 		count: 0,
-		forms: collections::HashMap(),
+		heads: [],
+		next: [],
 		occ: [],
 		present: [],
 		ups: [],
@@ -1038,25 +1200,73 @@ fn lg_now_counted(mut now: LgNow, form: ref Vec[i64], by: i64) {
 	}
 }
 
+/// The chain of `heads` chains that `form` is in; `heads` is a power of two.
+fn lg_form_chain(form: ref Vec[i64], heads: i64) -> i64 {
+	let mut h = 0
+	for n in form {
+		h = ((h ^ (n & 2147483647)) * 1000003) & 2147483647
+	}
+	return (h ^ (h >> 15)) & (heads - 1)
+}
+
+/// The place that counts for `form`, -1 where none does.
+fn lg_now_of_form(now: ref LgNow, held: ref Vec[LgHeld], form: ref Vec[i64]) -> i64 {
+	let mut at = now.heads[lg_form_chain(form, now.heads.len())]
+	while at >= 0 {
+		if now.in_now[at] && lg_form_cmp(held[at].form, form) == 0 {
+			return at
+		}
+		at = now.next[at]
+	}
+	return -1
+}
+
+/// Room for the bound at `place` in the chains, which are made anew, twice as
+/// many, once they hold two places each.
+fn lg_now_room(mut now: LgNow, held: ref Vec[LgHeld], place: i64) {
+	while now.in_now.len() <= place {
+		now.in_now.push(false)
+		now.next.push(-1)
+	}
+	if now.heads.len() > 0 && place < 2 * now.heads.len() {
+		return
+	}
+	let mut size = 16
+	while size <= place {
+		size *= 2
+	}
+	now.heads = []
+	for _ in 0..<size {
+		now.heads.push(-1)
+	}
+	for one in 0..<now.in_now.len() {
+		if now.in_now[one] {
+			let chain = lg_form_chain(held[one].form, size)
+			now.next[one] = now.heads[chain]
+			now.heads[chain] = one
+		}
+	}
+}
+
 /// The bound at `place` offered to count: it does where it has a name and no
 /// bound of its form that counts is as strong.
 fn lg_now_admit(mut now: LgNow, held: ref Vec[LgHeld], place: i64) {
-	while now.in_now.len() <= place {
-		now.in_now.push(false)
-	}
+	lg_now_room(now, held, place)
 	let form = held[place].form
 	if form.len() == 0 {
 		return
 	}
 	now.reads += 1
-	let there = now.forms.get(form) ?? -1
+	let there = lg_now_of_form(now, held, form)
 	if there >= 0 {
 		if held[place].constant <= held[there].constant {
 			return
 		}
 		lg_now_drop(now, held, there)
 	}
-	now.forms.insert(form.clone(), place)
+	let chain = lg_form_chain(form, now.heads.len())
+	now.next[place] = now.heads[chain]
+	now.heads[chain] = place
 	now.in_now[place] = true
 	now.count += 1
 	lg_now_counted(now, form, 1)
@@ -1068,27 +1278,23 @@ fn lg_now_admit(mut now: LgNow, held: ref Vec[LgHeld], place: i64) {
 	}
 }
 
-/// The bound at `place` counts no more; its form keeps its entry in `forms`.
+/// The bound at `place` counts no more.
 fn lg_now_drop(mut now: LgNow, held: ref Vec[LgHeld], place: i64) {
 	now.in_now[place] = false
 	now.count -= 1
 	lg_now_counted(now, held[place].form, -1)
 }
 
-/// The places that count and have the name ranked `rank`, in the order of
-/// their forms (`lg_sorted_places`); the name's list keeps only them.
-fn lg_now_with(mut now: LgNow, held: ref Vec[LgHeld], rank: i64) -> Vec[i64] {
-	let listed = now.occ[rank].len()
-	let mut having: Vec[i64] = Vec(capacity: listed)
+/// The places that count and have the name ranked `rank`.
+fn lg_now_with(mut now: LgNow, rank: i64) -> Vec[i64] {
+	let mut having: Vec[i64] = Vec(capacity: now.occ[rank].len())
 	for place in now.occ[rank] {
 		if now.in_now[place] {
 			having.push(place)
 		}
 	}
-	now.reads += listed
-	let sorted = lg_sorted_places(held, having)
-	now.occ[rank] = sorted.clone()
-	return sorted
+	now.reads += now.occ[rank].len()
+	return having
 }
 
 /// `lg_contradictory_at`, with the bounds that count kept in `now`.
@@ -1102,26 +1308,41 @@ fn lg_contradictory_in(
 	// seldom grow (#2382).
 	let mut steps: Vec[LgStep] = Vec(capacity: 4 * places.len())
 	let limit = lg_bounds_limit(budget, places.len())
-	// Each elimination's name and the bounds that held it, for values later.
-	let mut round_names: Vec[String] = []
+	// Each elimination's name, by its rank, and the bounds that held it, for
+	// values later.
+	let mut round_ranks: Vec[i64] = []
 	let mut round_places: Vec[Vec[i64]] = []
 	// Every bound made, never removed: `now` names the places that count, so
 	// an elimination copies no bound it keeps (#727).
 	let mut held: Vec[LgHeld] = Vec(capacity: 4 * places.len())
-	// Every name an elimination meets is one of the case's own: ranked once,
-	// in the map's order, the rank written in place (#1133).
+	// Every name an elimination meets is one of the case's own: numbered as it
+	// is met, then ranked once, in the map's order, so a name is looked up once
+	// (#1133).
 	let mut ranks: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut forms: Vec[Vec[i64]] = Vec(capacity: places.len())
 	for at in places {
-		for (name, _) in atoms[at].terms {
-			if !ranks.contains_key(name) {
-				ranks.insert(name.clone(), 0)
+		let terms = atoms[at].terms
+		let mut form: Vec[i64] = Vec(capacity: 2 * terms.len())
+		for (name, k) in terms {
+			let known = ranks.get(name) ?? -1
+			if known < 0 {
+				form.push(ranks.len())
+				ranks.insert(name.clone(), ranks.len())
+			} else {
+				form.push(known)
 			}
+			form.push(k)
 		}
+		forms.push(form)
 	}
 	let mut rank_names: Vec[String] = Vec(capacity: ranks.len())
 	let mut quotients: Vec[bool] = Vec(capacity: ranks.len())
-	for (name, mut rank) in ranks {
-		rank = rank_names.len()
+	let mut ranked: Vec[i64] = Vec(capacity: ranks.len())
+	for _ in 0..<ranks.len() {
+		ranked.push(0)
+	}
+	for (name, number) in ranks {
+		ranked[number] = rank_names.len()
 		quotients.push(name.starts_with("quot#"))
 		rank_names.push(name.clone())
 	}
@@ -1132,10 +1353,14 @@ fn lg_contradictory_in(
 		now.occ.push([])
 	}
 	let mut index = 0
-	for at in places {
-		let bound = atoms[at]
+	for mut form in forms.drain() {
+		let mut at = 0
+		while at < form.len() {
+			form[at] = ranked[form[at]]
+			at += 2
+		}
 		steps.push(LgStep::Hypothesis(index))
-		held.push(lg_tighten_step(lg_form_of(bound.terms, ranks), bound.constant, steps))
+		held.push(lg_tighten_step(form, atoms[places[index]].constant, steps))
 		index += 1
 	}
 	// A bound with no variables left is a verdict: `c <= 0`.
@@ -1147,27 +1372,30 @@ fn lg_contradictory_in(
 	for place in 0..<held.len() {
 		lg_now_admit(now, held, place)
 	}
+	// The names whose elimination overflowed in this round.
+	let mut tried: Vec[bool] = Vec(capacity: quotients.len())
+	for _ in quotients {
+		tried.push(false)
+	}
 	while true {
 		// Eliminate the name whose elimination makes the fewest new bounds -
 		// a quotient's name last (ADR-359 D5), so that what is left of it is
 		// a bound of its own, tightened to the integers: `2·q = -7` has no
 		// integer `q`.
-		let mut tried: Vec[bool] = Vec(capacity: quotients.len())
-		for _ in quotients {
-			tried.push(false)
-		}
 		let chosen = lg_fewest_made(now.present, quotients, now.ups, now.downs, tried)
-		let have = chosen >= 0
-		if !have {
-			let mut round_bounds: Vec[Vec[LgLin]] = []
-			for places in round_places {
-				let mut lins: Vec[LgLin] = []
-				for place in places {
-					lins.push(lg_lin_of_form(held[place].form, held[place].constant, rank_names))
-				}
-				round_bounds.push(lins)
+		if chosen < 0 {
+			return lg_consistent(held, round_ranks, round_places, rank_names)
+		}
+		if now.ups[chosen] == 0 || now.downs[chosen] == 0 {
+			// Bounded on one side only: its bounds go and make none.
+			let having = lg_now_with(now, chosen)
+			for place in having {
+				lg_now_drop(now, held, place)
 			}
-			return lg_consistent(round_names, round_bounds)
+			now.occ[chosen] = []
+			round_ranks.push(chosen)
+			round_places.push(having)
+			continue
 		}
 		// A name whose elimination leaves i64 may still fall to another:
 		// `15k + 4 < L` against `k >= 2^60 / 5` overflows on `k`, and on `L`
@@ -1178,8 +1406,7 @@ fn lg_contradictory_in(
 		let mark = steps.len()
 		while true {
 			let mut stop: Vec[LgClosed] = []
-			round_names.push(rank_names[trying].clone())
-			let having = lg_now_with(now, held, trying)
+			let having = lg_sorted_places(held, lg_now_with(now, trying))
 			let made = lg_eliminate(
 				held,
 				having,
@@ -1187,15 +1414,18 @@ fn lg_contradictory_in(
 				trying,
 				limit,
 				steps,
-				round_places,
 				stop,
 			)
 			if stop.len() == 0 {
 				for place in having {
 					lg_now_drop(now, held, place)
-					now.forms.remove(held[place].form)
 				}
 				now.occ[trying] = []
+				round_ranks.push(trying)
+				round_places.push(having)
+				for rank in 0..<tried.len() {
+					tried[rank] = false
+				}
 				for place in made {
 					if held[place].form.len() == 0 && held[place].constant > 0 {
 						return LgClosed::Refuted(lg_traced(steps, held[place].step))
@@ -1219,8 +1449,6 @@ fn lg_contradictory_in(
 				return stop[0].clone()
 			}
 			steps.truncate(mark)
-			round_places.pop()
-			round_names.pop()
 			trying = next
 		}
 	}
@@ -1247,29 +1475,29 @@ fn lg_fewest_made(
 	tried: ref Vec[bool],
 ) -> i64 {
 	let mut chosen = -1
-	let mut have = false
 	let mut fewest = 0
-	let mut others = false
+	let mut quotient = -1
+	let mut fewest_quotient = 0
 	let mut rank = 0
 	while rank < quotients.len() {
-		if present[rank] && !tried[rank] && !quotients[rank] {
-			others = true
-		}
-		rank += 1
-	}
-	rank = 0
-	while rank < quotients.len() {
-		if present[rank] && !tried[rank] && !(others && quotients[rank]) {
+		if present[rank] && !tried[rank] {
 			let made = ups[rank] * downs[rank]
-			if !have || made < fewest {
-				have = true
+			if quotients[rank] {
+				if quotient < 0 || made < fewest_quotient {
+					quotient = rank
+					fewest_quotient = made
+				}
+			} else if chosen < 0 || made < fewest {
 				chosen = rank
 				fewest = made
+				if made == 0 {
+					return chosen
+				}
 			}
 		}
 		rank += 1
 	}
-	return chosen
+	return if chosen >= 0 { chosen } else { quotient }
 }
 
 /// The bounds that hold once `name` is eliminated: the `without` bounds that
@@ -1284,7 +1512,6 @@ fn lg_eliminate(
 	rank: i64,
 	limit: i64,
 	mut steps: Vec[LgStep],
-	mut round_places: Vec[Vec[i64]],
 	mut stop: Vec[LgClosed],
 ) -> Vec[i64] {
 	let mut up: Vec[i64] = Vec(capacity: having.len())
@@ -1296,7 +1523,6 @@ fn lg_eliminate(
 			down.push(place)
 		}
 	}
-	round_places.push(having.clone())
 	let pairs = up.len() * down.len()
 	let mut made: Vec[LgHeld] = Vec(capacity: if pairs < limit { pairs } else { limit + 1 })
 	for up_at in up {
@@ -1345,70 +1571,85 @@ fn lg_ceil_div(a: i64, k: i64) -> i64 {
 	return if a.rem_euclid(k) == 0 { floor } else { floor + 1 }
 }
 
-fn lg_consistent(names: ref Vec[String], bounds: ref Vec[Vec[LgLin]]) -> LgClosed {
-	let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	let mut round = names.len()
+/// Integer values under which every bound of an elimination holds, the names
+/// in the reverse of their order: `ranks` the name each round eliminated,
+/// `places` the bounds of `held` that had it, `names` the names by rank.
+fn lg_consistent(
+	held: ref Vec[LgHeld],
+	ranks: ref Vec[i64],
+	places: ref Vec[Vec[i64]],
+	names: ref Vec[String],
+) -> LgClosed {
+	// A name without a value yet: no bound was left on it when its turn came,
+	// so any will do, and zero is what `lg_refuted` gives.
+	let mut given: Vec[i64] = Vec(capacity: names.len())
+	for _ in names {
+		given.push(0)
+	}
+	let mut round = ranks.len()
 	while round > 0 {
 		round -= 1
-		let name = names[round]
-		let mut low: i64? = null
-		let mut high: i64? = null
-		for bound in bounds[round] {
-			// k·name + rest <= 0
-			let k = bound.terms.get(name) ?? 0
-			let mut rest = bound.constant
-			for (other, c) in bound.terms {
-				if other != name {
-					// No value: no bound was left on it when its turn came,
-					// so any will do, and zero is what `lg_refuted` gives.
-					let product = c.checked_mul(values.get(other) ?? 0)
-					if product == null {
-						return LgClosed::Consistent {
-							found: false,
-							values: collections::BTreeMap(),
-						}
-					}
-					let total = rest.checked_add(product ?? 0)
-					if total == null {
-						return LgClosed::Consistent {
-							found: false,
-							values: collections::BTreeMap(),
-						}
-					}
-					rest = total ?? 0
-				}
-			}
-			if k > 0 {
-				// name <= floor(-rest / k), which is -ceil(rest / k); past
-				// `i64::MAX` it bounds no value.
-				let limit = lg_ceil_div(rest, k).checked_neg() ?? continue
-				if high == null || limit < (high ?? limit) {
-					high = limit
-				}
-			} else {
-				// name >= ceil(rest / -k)
-				let flipped = k.checked_neg()
-				if flipped == null {
-					return LgClosed::Consistent { found: false, values: collections::BTreeMap() }
-				}
-				let limit = lg_ceil_div(rest, flipped ?? 1)
-				if low == null || (low ?? 0) < limit {
-					low = limit
-				}
-			}
-		}
-		let mut value = 0
-		if low != null && high != null && (low ?? 0) > (high ?? 0) {
-			return LgClosed::Consistent { found: false, values: collections::BTreeMap() }
-		}
-		if low != null && (low ?? 0) > 0 {
-			value = low ?? 0
-		} else if high != null && (high ?? 0) < 0 {
-			value = high ?? 0
-		}
-		values.insert(name.clone(), value)
+		given[ranks[round]] = lg_value_between(held, ranks[round], places[round], given)
+			?? return LgClosed::Consistent { found: false, values: collections::BTreeMap() }
+	}
+	let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for rank in ranks {
+		values.insert(names[rank].clone(), given[rank])
 	}
 	return LgClosed::Consistent { found: true, values: values }
+}
+
+/// The value nearest zero that the bounds at `places` leave the name ranked
+/// `rank`, the others as `given`; `null` where they leave none or a sum
+/// leaves `i64`.
+fn lg_value_between(
+	held: ref Vec[LgHeld],
+	rank: i64,
+	places: ref Vec[i64],
+	given: ref Vec[i64],
+) -> i64? {
+	let mut low: i64? = null
+	let mut high: i64? = null
+	for place in places {
+		// k·name + rest <= 0
+		let form = held[place].form
+		let mut k = 0
+		let mut rest = held[place].constant
+		let mut at = 0
+		while at + 1 < form.len() {
+			if form[at] == rank {
+				k = form[at + 1]
+			} else {
+				let product = form[at + 1].checked_mul(given[form[at]]) ?? return null
+				rest = rest.checked_add(product) ?? return null
+			}
+			at += 2
+		}
+		if k > 0 {
+			// name <= floor(-rest / k), which is -ceil(rest / k); past
+			// `i64::MAX` it bounds no value.
+			let limit = lg_ceil_div(rest, k).checked_neg() ?? continue
+			if limit < (high ?? limit) || high == null {
+				high = limit
+			}
+		} else {
+			// name >= ceil(rest / -k)
+			let limit = lg_ceil_div(rest, k.checked_neg() ?? return null)
+			if limit > (low ?? limit) || low == null {
+				low = limit
+			}
+		}
+	}
+	if low != null && high != null && (low ?? 0) > (high ?? 0) {
+		return null
+	}
+	if (low ?? 0) > 0 {
+		return low
+	}
+	if (high ?? 0) < 0 {
+		return high
+	}
+	return 0
 }
 
 /// Only the steps `last` was derived from, in their order, renumbered.

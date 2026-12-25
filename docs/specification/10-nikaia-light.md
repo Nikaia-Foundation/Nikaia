@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1805 (Draft)
-**Date:** 2026-12-24
+**Version:** 0.0.1816 (Draft)
+**Date:** 2026-12-25
 
 ---
 
@@ -1675,6 +1675,9 @@ replaces a `null` element.
 **`?.` takes nothing.** It reaches through a view of its receiver, so `user` is
 usable on the line after `user?.name`. What comes out is a copy where the
 member copies and a view of the receiver otherwise, as a field read is (6.6).
+A method that changes its receiver changes it in place, and the receiver is
+declared `mut` as for `.`: `v?.push("x")` pushes into the list `v` holds, and
+where `v` is absent nothing runs, the arguments included.
 A receiver that is a call's result is a temporary: a field reached through it
 is taken out of it, and a method that hands back a view of it keeps it, to the
 end of the block, in a binding the compiler writes on the line before. Where
@@ -1809,7 +1812,9 @@ impl User {
 **A struct literal is written with braces, and only with braces.**
 `User { username: name, email: address }` is the literal. `User(a, b)` is a
 **call**, of the anonymous constructor or of anything else. Where the name is a
-type, `Type(field: value)` is refused with `NK1146`, naming the braces.
+type with fields, `Type(field: value)` is refused with `NK1146`, naming the
+braces; a `std` type without them, such as `collections::BTreeSet`, has no
+literal, and an option its constructor does not take is `NK1109`.
 
 **A type is constructed by its anonymous constructor**, in `std` as in a
 `.nika` file: `Vec()`, `String()`, `HashMap()`, `Stats(first)`. A written
@@ -1819,9 +1824,9 @@ constructor handed over as a **value** is the same spelling,
 uses.
 
 **Room ahead is an option of the constructor.** `Vec(capacity: n)`,
-`String(capacity: n)` and `HashMap(capacity: n)` build the same empty value as
-`Vec()`, with room for `n` elements (bytes, entries) held ahead, so the first
-`n` pushes ask for memory once. The option's default is `0`, which is `Vec()`;
+`String(capacity: n)`, `HashMap(capacity: n)` and `HashSet(capacity: n)` build
+the same empty value as `Vec()`, with room for `n` elements (bytes, entries)
+held ahead, so the first `n` pushes ask for memory once. The option's default is `0`, which is `Vec()`;
 a negative room stops the program, as any negative count does. The compiler
 never holds room ahead on its own: a capacity is a promise about memory, and
 programs say their promises (ADR-149 D5). Where a `String` that starts empty
@@ -2066,6 +2071,9 @@ The standard library provides types for groups of values.
     and an overflow may stop the chain after its last element instead of at its
     own; it stops only for a reason a step has on a value the chain computes as
     written, and the message names the line that overflowed.
+    A list a `let` names and one full walk reads, and nothing else does, is
+    not built either: its elements are computed in that walk, where nothing the
+    chain reads changes in between.
     A map has no order, so a program that prints one says which.
 * **Tuple:** a fixed number of values of *different* types, with no name for
     the group and no names for the parts. It is written and read by position:
@@ -3326,7 +3334,10 @@ A parameter the function changes in place says `mut` in the declaration,
 `fn fill(mut out: Vec[i64])` (D3); the call, `fill(xs)`, shows nothing, as
 `xs.push(1)` shows nothing. A parameter the body changes without `mut` is
 refused with `NK1138`. A `mut` parameter handed to another `mut` parameter is
-passed straight on. A `mut` parameter given away whole is `NK1131`: it stays
+passed straight on. While it is lent, no other argument of the call is a view
+into it (`NK2305`): `rename(c.name, c)` hands a copy, `c.name.clone()`, where
+`count(c.total, c)` needs none, since a value that copies by itself is read
+before the call. A `mut` parameter given away whole is `NK1131`: it stays
 the caller's, so the way out is `.clone()` or taking it `keep`. A callee that
 wants a changeable copy writes `let mut v = x` inside. **A `mut` parameter may
 receive views of another lent parameter**, `out.push(Event { value: n })`, as a

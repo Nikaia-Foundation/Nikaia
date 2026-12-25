@@ -973,6 +973,24 @@ fn node_key(expr: ref Expr) -> i64 sync {
 	return id_of(expr) as i64
 }
 
+/// The key a pass keeps what a field of `literal` is given under: its value's
+/// [`node_key`], and for the shorthand (`Pair { left }`, Part I 4.1), which has
+/// no node of its own, a negative number no node has, made of the literal and
+/// the field's place in it.
+fn field_key(literal: ref Expr, fields: ref Vec[FieldInit], init: ref FieldInit) -> i64 sync {
+	if init.value != null {
+		return node_key(init.value ?? return 0)
+	}
+	let mut at = 0
+	for field in fields {
+		if field.name == init.name {
+			break
+		}
+		at += 1
+	}
+	return node_key(literal).wrapping_mul(65536).wrapping_add(at).wrapping_neg().wrapping_sub(1)
+}
+
 /// **An id no other node has**, for a node the compiler builds after parsing
 /// ([ADR-340](../../../docs/specification/adr/adr-340.md) D2): a rewrite, a
 /// wrapper. The parser gives its own, in the order it makes its nodes.
@@ -1549,6 +1567,11 @@ pub struct GrammarRule {
 	/// D1). Empty after parsing for every rule the program reaches: such a
 	/// rule is copied once per list of type arguments (`grammar_types.nika`).
 	pub generics: Vec[GenericParam],
+	/// **The types a copy of a rule that takes types was made for**, with
+	/// their parts and the fields of a struct among them; empty for a rule as
+	/// written. A value of one of them may be of another type in another copy
+	/// (`NK1350`, #4671).
+	pub copied_for: Vec[Type],
 }
 
 /// The keyed attribute of ADR-grammar-parallel-v1 D1: `@frame`, `@frame(boundary: "\n")`,

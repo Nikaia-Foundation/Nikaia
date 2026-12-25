@@ -1,0 +1,28 @@
+== case1.nika
+// before all
+/// a doc
+// after
+// last
+1 files with the same tree, 0 refused by both, 0 that differ
+== case2.nika
+// one
+/* two */
+1 files with the same tree, 0 refused by both, 0 that differ
+== case3.nika
+// one
+// two
+1 files with the same tree, 0 refused by both, 0 that differ
+== case4.nika
+/* hole */
+// one
+1 files with the same tree, 0 refused by both, 0 that differ
+== case5.nika
+// one
+1 files with the same tree, 0 refused by both, 0 that differ
+== case6.nika
+/* a /* nested // */ still */
+1 files with the same tree, 0 refused by both, 0 that differ
+== case7.nika
+// one
+// no break after it
+1 files with the same tree, 0 refused by both, 0 that differ

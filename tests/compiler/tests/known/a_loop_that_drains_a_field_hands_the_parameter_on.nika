@@ -1,6 +1,10 @@
 // Known defect: A loop over `walk.pending.drain()` whose body hands `walk` on is an internal compiler error (#4953)
 struct Walk { pending: Vec[String], out: Vec[String] }
-fn make() -> String { let mut g = String(); g.push_str("hi"); return g }
+fn make() -> String {
+	let mut g = String()
+	g.push_str("hi")
+	return g
+}
 fn use_one(mut walk: Walk, s: String) { walk.out.push(s) }
 fn run(mut walk: Walk) {
 	for one in walk.pending.drain() { use_one(walk, one) }

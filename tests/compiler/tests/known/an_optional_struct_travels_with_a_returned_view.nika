@@ -1,0 +1,13 @@
+// Known defect: An optional struct put into a `ref` field of a returned value is an internal compiler error (#4871)
+
+struct Tree { n: i64 }
+struct V { t: ref Tree? }
+
+fn make() -> V {
+	let t: Tree? = Tree { n: 1 }
+	return V { t: t }
+}
+
+fn main() throws {
+	println(make().t?.n ?? 0)
+}

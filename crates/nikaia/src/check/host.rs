@@ -25,7 +25,7 @@ pub(super) struct Host<'a> {
     pub(super) library_methods: &'a nikaia_compiler::ty::MethodIndex,
     /// The package's facts, made once for all its files (#2685), or `None`
     /// where each check makes its own.
-    pub(super) package: Option<&'a super::PackageFacts>,
+    pub(super) package: Option<&'a super::PackageFacts<'a>>,
     /// The program's digests, shared by every `comptime` of the check (#4211).
     pub(super) keys: &'a crate::comptime_run::ProgramKeys,
 }
@@ -422,8 +422,20 @@ impl CheckWalkedPasses for Host<'_> {
             true => Some(&runner),
             false => None,
         };
-        let proved =
-            crate::prove::prove(self.parsed, self.own, self.library, &keys, &comptimes, run);
+        // What the bounds walk finds of each result (#4841).
+        let related = || {
+            crate::bounds::found_walked(self.parsed, self.beside, facts, &[self.own, self.library])
+                .returns
+        };
+        let proved = crate::prove::prove(
+            self.parsed,
+            self.own,
+            self.library,
+            &keys,
+            &comptimes,
+            run,
+            &related,
+        );
         CheckWalkedProved {
             findings: proved.findings,
             held: proved.held,
@@ -466,6 +478,8 @@ impl CheckWalkedPasses for Host<'_> {
         positions: &crate::view_changes::Positions,
         lent_fields: &BTreeSet<i64>,
         method_callees: &BTreeMap<i64, String>,
+        lent_args: &BTreeSet<i64>,
+        read_ahead: &BTreeSet<i64>,
     ) -> Vec<Finding> {
         crate::view_changes::analyse(
             self.parsed,
@@ -479,6 +493,8 @@ impl CheckWalkedPasses for Host<'_> {
             positions,
             lent_fields,
             method_callees,
+            lent_args,
+            read_ahead,
         )
         .0
     }

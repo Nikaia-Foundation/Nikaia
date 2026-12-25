@@ -1,0 +1,10 @@
+// Known defect: A list given another name while a view of an element is still read is an internal compiler error (#4942)
+
+fn main() throws {
+	let mut team: Vec[String] = []
+	team.push(f"a{1}")
+	let v = team[0]
+	let other = team
+	println(v)
+	println(other.len())
+}

@@ -443,6 +443,41 @@ impl EmitState {
 		return !c.sync_claim.is_sync()
 	}
 
+	/// A list whose elements are views of a type that views nothing itself:
+	/// `ref Vec[ref Whole]`.
+	fn emit_fn_a_list_of_views(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
+		if emit_text(world, ty.name) != "Vec"
+			|| ty.generics.len() != 1
+			|| ty.is_nullable
+			|| ty.is_slice {
+			return false
+		}
+		let element = ty.generics[0]
+		return element.is_view
+			&& !element.is_nullable
+			&& element.code == null
+			&& element.generics.is_empty()
+			&& !self.borrows(world, element.name)
+	}
+
+	/// Whether a result of this type may view a list itself, not its elements
+	/// alone: a view of one, a struct that holds views, a function.
+	fn emit_fn_may_view_a_list(ref self, world: ref EmitWorld, ty: ref Type?) -> bool {
+		let whole = ty ?? return false
+		if whole.code != null
+			|| whole.is_slice
+			|| self.borrows(world, whole.name)
+			|| (whole.is_view && emit_text(world, whole.name) == "Vec") {
+			return true
+		}
+		for inner in whole.generics {
+			if self.emit_fn_may_view_a_list(world, inner) {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// **A parameter lowered as a view** (ADR-tether-v1 D24): one the body changes,
 	/// or one it only reads. `at` counts the arguments, not the receiver.
 	fn emit_fn_lowered_as_a_view(
@@ -608,10 +643,15 @@ impl EmitState {
 				// **A type in the parameter list is no parameter of a copy**
 				// (ADR-type-kinds-v1 D1): the call names the copy, and hands the rest.
 				let mut args: Vec[FnArg] = []
+				// Where each stands in the signature, which counts the type.
+				let mut places: Vec[i64] = []
+				let mut standing = 0
 				for each in written_args {
 					if emit_text(world, each.name) != "" {
 						args.push(each.clone())
+						places.push(standing)
 					}
+					standing += 1
 				}
 				let has_owner = owner_target != null
 				let target: String = owner_target?.clone() ?? ""
@@ -930,7 +970,8 @@ impl EmitState {
 					if at >= 0 && self.emit_fn_lowered_as_a_view(world, key, recv, at, args[at]) {
 						// A parameter that holds views of its own has two
 						// lifetimes, which elision cannot choose between.
-						let loan = args[at].ty.is_view || self.emit_fn_lends(world, key, at + recv)
+						let loan = args[at].ty.is_view
+							|| self.emit_fn_lends(world, key, (places.get(at) ?? at) + recv)
 						let mut inside = false
 						for g in args[at].ty.generics {
 							// Static text inside (`&[&'static str]`) is a
@@ -960,6 +1001,8 @@ impl EmitState {
 				// **A value holding views of several parameters at once**
 				// (ADR-352).
 				let mut several_at: Vec[i64] = []
+				// Of them, the lists whose elements alone the result views.
+				let mut elements_at: Vec[i64] = []
 				// A receiver the result does not view, by value or `ref mut`,
 				// takes no part in the lifetime (#1230: `fn pick(self, a, b) ->
 				// String from a | b`).
@@ -994,7 +1037,7 @@ impl EmitState {
 						let mut owned_views = false
 						if at >= 0 {
 							owned_views = !args[at].ty.is_view
-								&& !self.emit_fn_lends(world, key, at + recv)
+								&& !self.emit_fn_lends(world, key, (places.get(at) ?? at) + recv)
 								&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
 								&& self.carries_a_view(world, args[at].ty)
 								&& args[at].ty.generics.is_empty()
@@ -1011,7 +1054,17 @@ impl EmitState {
 									inside = true
 								}
 							}
-							if !inside {
+							// **A list of views** (`some: ref Vec[ref Whole]`) of
+							// what holds none has the one its elements are
+							// written with: `fn both<'r>(w: &'r Whole, some:
+							// &[&'r Whole]) -> Vec<&'r Part>`.
+							let listed = inside
+								&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
+								&& self.emit_fn_a_list_of_views(world, args[at].ty)
+							if listed && !self.emit_fn_may_view_a_list(world, ret_type) {
+								elements_at.push(at)
+							}
+							if !inside || listed {
 								found.push(at)
 							}
 						}
@@ -1253,7 +1306,7 @@ impl EmitState {
 						) || self.emit_fn_lends(
 							world,
 							key,
-							at + recv,
+							(places.get(at) ?? at) + recv,
 						))
 					runs.push(lent_run)
 					if any && !lent_run {
@@ -1287,7 +1340,7 @@ impl EmitState {
 					}
 					let is_source = (source_at ?? -1) == k || several_at.contains(k)
 					let pname = emit_text(world, each.name)
-					let at = k + recv
+					let at = (places.get(k) ?? k) + recv
 					let changes = self.emit_fn_changes(key, pname)
 					// **An owned version takes its list by value** (D36).
 					let handed = walk.owned_param == pname
@@ -1314,7 +1367,7 @@ impl EmitState {
 						// hands it unwrapped, `Some(view)`, not `EitherText`.
 						ty.either = false
 					}
-					let lifted = is_source && shared && !source_nested
+					let lifted = is_source && shared && !source_nested && !elements_at.contains(k)
 					let mut reference: String = ""
 					if changes {
 						if lifted {
@@ -1405,12 +1458,35 @@ impl EmitState {
 						walk.trusting = fast
 						spelled = self.emit_fn_ty(world, walk, host, ty, position, key, pname)
 						walk.trusting = outer
+						// **A copy lent text inside a type takes either kind**
+						// (ADR-type-kinds-v1 D10, #4619).
+						if walk.slotted
+							&& reference == "&"
+							&& each.ty.generics.is_empty()
+							&& !each.ty.is_nullable
+							&& !each.ty.is_slice
+							&& emit_text(world, each.ty.name) == (walk.specialising?.first ?? "") {
+							let mut texts: Vec[String] = []
+							let taken = self.copy_type_lent(
+								parse(walk.specialising?.second ?? ""),
+								texts,
+							)
+							if texts.len() > 0 {
+								spelled = taken
+								for text in texts {
+									open.push(f"{text}: ::core::ops::Deref<Target = str> + ::core::convert::AsRef<str> + ::core::fmt::Display + ::core::clone::Clone + ::core::cmp::Ord + ::core::hash::Hash")
+								}
+							}
+						}
 						// **A lent list whose elements alone are stored**
 						// (#3324) is lent for the call: `&Vec<&'a T>`.
 						if reference == ""
 							&& spelled.starts_with("&'a Vec<")
 							&& emit_stores_its_elements(world, args, stores, each) {
 							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
+						}
+						if elements_at.contains(k) && spelled.starts_with("&'r ") {
+							spelled = f"&{(spelled.strip_prefix("&'r ") ?? "").clone()}"
 						}
 						if on_a_cycle
 							&& runs
@@ -2014,13 +2090,25 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.specialising != null
+				if walk.slotted {
+					// A copy holds the one arm its type takes, so what only
+					// another arm uses is no mistake of the program's, nor is a
+					// copy for a type only such an arm hands on.
+					out.push("#[allow(non_snake_case, dead_code, unused_mut)]\n")
+					out.push(pad)
+				} else if walk.specialising != null
 					|| walk.instance
 					|| walk.value_copy != null
 					|| owned_version {
-					out.push("#[allow(non_snake_case)]\n")
-					out.push(pad)
-				}
+						out.push("#[allow(non_snake_case)]\n")
+						out.push(pad)
+					} else if own_name.trim_start_matches("_").contains("__") {
+						// A function that hands its type to a grammar's rule is
+						// copied before it comes here (`grammar_types_functions`);
+						// a test build may hold a copy only `main` calls.
+						out.push("#[allow(non_snake_case, dead_code)]\n")
+						out.push(pad)
+					}
 				// **A copy of a run its callers may read in place** (ADR-views-v5
 				// D35, #4059): where every call is a view, nothing calls it.
 				if !(self.own_contracts.functions.get(key)?.copies_run?.is_empty() ?? true) {
@@ -2036,7 +2124,7 @@ impl EmitState {
 				// The result's empty `let` is written over by the walk, and a
 				// version another file may call is not called by all of them.
 				if owned_version {
-					out.push("#[allow(dead_code, unused_assignments, unused_mut)]\n")
+					out.push("#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]\n")
 					out.push(pad)
 				}
 				// **A function takes the parameters the program wrote** (#459).

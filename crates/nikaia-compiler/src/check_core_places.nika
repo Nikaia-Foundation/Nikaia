@@ -756,6 +756,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	name: String,
 	declared: ref Vec[FieldContract],
 	value: ref Expr?,
+	key: i64,
 	field: String,
 	given: Ty,
 	mut bound: collections::BTreeMap[String, Ty],
@@ -833,6 +834,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	let mut found: Ty = given.clone()
 	if value != null {
 		let v: ref Expr = value ?? return true
+		// **A number written into it is of its type** (ADR-285 D24, #4749): one
+		// that does not fit is `NK1116`, as after a `let` that says the type.
+		state.constant_fits(world, v, want, check_span_at(world, v, span))
 		found = check_core_literal_by_use(state, world, host, found, want, v, span) ?? found
 	}
 	// **A run this body owns, in a field that views one** (ADR-179 D2):
@@ -864,19 +868,20 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			&& (name == TEXT_VIEW || type_last_segment(name) == "String"),
 		else => false,
 	}
-	if value != null && text_view && owned_text {
-		let v: ref Expr = value ?? return true
-		if state.facts.lent_fields.contains(id_of(v) as i64) {
-			found = want.clone()
-		}
+	if text_view && owned_text && state.facts.lent_fields.contains(key) {
+		found = want.clone()
 	}
 	// **A local lent to a `ref T` field is a view of it** (#1152), as it is
 	// lent to a `ref T` parameter: `W { own: l }` is `W { own: ref l }`. Where
-	// the struct goes past the local is the keeps rules' question.
-	if value != null && !owned_text {
-		let v: ref Expr = value ?? return true
-		if state.facts.lent_fields.contains(id_of(v) as i64)
-			&& check_core_places_a_local_lent(state, world, v)
+	// the struct goes past the local is the keeps rules' question. The
+	// shorthand names a local, so `W { own }` lends it as `W { own: own }`.
+	if !owned_text {
+		let local = match value {
+			null => state.binding(field) != null,
+			v => check_core_places_a_local_lent(state, world, v),
+		}
+		if state.facts.lent_fields.contains(key)
+			&& local
 			&& check_core_places_viewed_as(found, want) {
 			found = want.clone()
 		}
@@ -888,20 +893,24 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			Ty::Nullable(_) => false,
 			else => true,
 		}
-		if plain
-			&& state.facts.lent_fields.contains(id_of(v) as i64)
-			&& check_core_stmt_element_view(state, world, v, found, want) == 1 {
+		let read = match value {
+			null => false,
+			v => plain && check_core_stmt_element_view(state, world, v, found, want) == 1,
+		}
+		if read && state.facts.lent_fields.contains(key) {
 			found = want.clone()
 		}
 		// **A `T?` of its own read off a place into a `ref T?` field is lent
 		// inside its option** (Part I 2.3, ADR-views-v5 D5, #4290), as a `T`
 		// is into a `ref T` field: `V { p: o.p }` is `V { p: o.p.as_deref() }`.
 		let opening = check_core_places_opening(found, want)
-		let placed = check_core_places_a_local_lent(state, world, v)
-			|| check_core_stmt_a_place(state, v)
+		let placed = match value {
+			null => local,
+			v => local || check_core_stmt_a_place(state, v),
+		}
 		if !opening.is_empty() && placed {
-			state.facts.lent_fields.insert(id_of(v) as i64)
-			state.facts.opened_fields.insert(id_of(v) as i64, opening)
+			state.facts.lent_fields.insert(key)
+			state.facts.opened_fields.insert(key, opening)
 			found = want.clone()
 		}
 	}
@@ -959,6 +968,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	name: String,
 	declared: ref Vec[FieldContract]?,
 	init: ref FieldInit,
+	key: i64,
 	mut bound: collections::BTreeMap[String, Ty],
 	mut seen: collections::BTreeSet[String],
 	span: ref Span,
@@ -1008,9 +1018,8 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	let given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
 	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
-	if init.value != null && check_core_places_lent_field(field_ty, given) {
-		let v: ref Expr = init.value ?? return true
-		state.facts.lent_fields.insert(id_of(v) as i64)
+	if check_core_places_lent_field(field_ty, given) {
+		state.facts.lent_fields.insert(key)
 	}
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
@@ -1027,6 +1036,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		name,
 		d,
 		init.value,
+		key,
 		field,
 		given,
 		bound,
@@ -1128,6 +1138,7 @@ fn check_core_struct_literal[H: CheckHost](
 			name,
 			declared,
 			init,
+			field_key(expr, fields, init),
 			bound,
 			seen,
 			span,
@@ -1277,6 +1288,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		said = check_span_at(world, v, span)
+		state.constant_fits(world, v, want, said)
 		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
 	}
 	let pushed = state.findings.len() as i64

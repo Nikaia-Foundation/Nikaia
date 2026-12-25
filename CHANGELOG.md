@@ -8,6 +8,107 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1816] — 2026-12-25
+
+**A found rule holds on every way out of a body, and over a list assigned as a whole (#4802)**
+- **A found rule is asked for where a failure nobody catches leaves the body** (ADR-369 D4, amended). Between `self.start.push(v)` and `self.size.push(n)` a call that throws left the method with lists of two lengths, and the prover still took the rule `self.size.len() == self.start.len()` as kept: the check of `size[k]` was left out and the program read past the list. The rule is now asked for there as at a `throw`.
+- **A found rule over a list's elements survives a list assigned as a whole.** (#4802)
+- **The height of a value reaches through lists, maps, options and types that hold each other.** (Part of #4793)
+- **A `??` fallback that holds a `continue`, `break` or `return` on the way to its value compiles.** It was written as a closure, which rustc refuses, and showed as an internal compiler error.
+- **The bounds prover looks up where a rule's places are by the fields of the type.** What is proved does not
+  change; checking the compiler's own package for unproved places took 249 s instead of 419 s.
+
+## [0.0.1815] — 2026-12-25
+
+**A `ParseError` answers what was expected, a span ends where its last part matched, and the solver's proofs are checked from outside (#4785, #4783, #4896, #4032, #4470, #4487, #4633, #4993, #4560, #4764, #4453, #4920)**
+- A changing method called through `?.` (`v?.push(x)`) changes the value in place, also over several hops and behind an index; the receiver needs `mut` as with `.`, and a view made through `?.` that is still used refuses the change with NK2305 (#4764).
+- `packages/logic`: the solver checks its proof log while the search runs, so its memory stays small; `keep=0` keeps the whole log (#4453).
+- A `ParseError` answers where the parse stopped (`offset()`), what was expected (`expected()`, `also()`), what stood there (`found()`) and why a `fail` ended it (`reason()`); a guard's text is what was expected, not the reason (#4785, #4896).
+- A `catch` arm that names one of several errors reaches that error's own fields and methods (Part of #4785).
+- A `span(..)`, `text(..)` or `bytes(..)` in a grammar ends where its last part that matched something ended: whitespace skipped before an absent last part is no longer in it (Part of #4781).
+- In a grammar, a labelled `span(..)` that ends in `fail("…")` no longer stops with NK1343, whether or not it binds names (#4032).
+- `Pair(value, 1)`, the constructor of a generic struct, has its arguments' types, an `entry rule` without a type can be called as a statement, and a `match` whose arms each hand over the same name is no longer refused with NK2105 (#4032).
+- The compiler's grammar written in Nikaia refuses with the same words and finds the same comments as the Rust one (#4783).
+- A choice or a sum of a literal and made text is lent from the kept text (Part of #4993).
+- `packages/logic`: the SAT search shrinks a learned clause per decision level (#4487), eliminates variables and works on its clauses between searches (Part of #4435), and `scripts/solver.nika judge` has its answers checked by drat-trim and VeriPB (#4993).
+- `nikaia test` in a package lowers the packages under it without their `test` blocks, so their committed ledgers and locks stay as they are (#4920).
+- A `std` or tools file with tests, and the proofs of a package's ledger, are worked out once instead of twice; what is printed does not change (Part of #727).
+
+## [0.0.1814] — 2026-12-25
+
+**The official package gzip, and five compiler fixes met on the way to it (#4749)**
+- **The official package `gzip`** (ADR-338). `use gzip`, then `gzip::decompress(bytes)` gives the text of a gzip or bgzip file, and `gzip::Decoder()` takes it in chunks and gives it in pieces, natively and for `wasm32-unknown`. The CRC-32 and the size of every member are checked; a damaged file throws `gzip::Error` with the byte it is damaged at.
+- **`extend` takes a whole `Bytes`.** `into.extend(piece)` works for a `Vec[u8]`, a `HashSet[u8]` and a `BTreeSet[u8]`, with a `Bytes` or a mapped file; into a list the bytes are copied in one run (#4743).
+- **A `let mut` bound to a cut of a `Bytes` holds a `Bytes` of its own.** `let mut id = b[0..<0]` can be assigned another cut or a copy, returned and stored; and a method on a cut whose bounds are a counter without a written type compiles (#4744).
+- **A part read off a value the same call lends `mut`.** One that copies by itself, `use_rule(c.rules[0], c)`, is read before the call; one that moves, `rename(c.name, c)`, is refused with NK2305 (#4745).
+- **A parameter thrown whole is kept by the function.** `fn end(keep failed: Bad) throws { throw failed }` compiles, and one not marked `keep` is NK2302 in a file that writes `keep` (ADR-views-v5 D2, #5043).
+- **A constant its type cannot hold is refused with NK1116** also in a struct field, a part of a variant, an assignment and a `T?`; one it can hold compiles whatever its size.
+- **Decided, not built:** a library hands its result over, so one call runs a function once (ADR-284 D37 to D39, Part of #5046).
+
+## [0.0.1813] — 2026-12-24
+
+**A `catch` at a loop's end is seen by every proof that removes a check (#4841)**
+- **A check the program needs is kept again.** The `catch` block after a `for` loop runs when a step of the loop fails. The walk that proves indexes, the prover of claims and the rules of a type did not look into it: a block that emptied a list or moved an index left the checks behind it removed, and the program could read past the list. The block is now walked with the loop.
+- **More bounds are proved.** A bound on the result of a function that calls itself (#4790), a result and a depth that add up to at most a constant (#4791), the height of a recursive value (#4792) and the rows of a flat list (#4803) are found; an `assert` on such a result is proved too (#4841).
+- **A height is known only where the call returned.** What the walk finds about the height of a recursive value holds after the call came back, not before it, so no check is removed on a call that has not finished (Part of #4793).
+- **A choice of bare numbers handed over as a count is an `i64`.** `xs.get(if first { 1 } else { 0 })?.clone()` was refused by Rust for a missing type.
+- **Two programs compile that did not.** A pattern may bind a name that is a Rust keyword, and an error of several types has its `message()` in a `catch` arm.
+
+## [0.0.1812] — 2026-12-24
+
+**The bounds report looks a line up in a table of line starts (#727)**
+- `nikaia check --bounds` and the checks' report find the line of a site by a binary search in a table of where the lines start; until now they counted from the top of the file for every site. What is printed does not change; checking `scripts/drive.nika` takes about 5 percent fewer instructions.
+
+## [0.0.1811] — 2026-12-24
+
+**The emitter's package tables are made once per program (#727)**
+- **Checking a program of many files does less work.** Every file of a program drew the same tables from the package's ledger (reach graphs, map seeds, own methods, result types); now the first file that needs them makes them and the others read them. The output is unchanged (Part of #727).
+- **An index an inner loop counts on is proved again.** The relation between a counter and a length said nothing about the length being a length, so the prover did not know it is at least zero, and an inner loop's counter lost its outer bounds (Part of #4790).
+
+## [0.0.1810] — 2026-12-24
+
+**The official package `toml`, five wrong bounds proofs gone, more indexes proved, and `retain` for the sets (#4775, #4776, #4737, #4742, #4755, #4739, #4619)**
+- Programs whose index check was left out although the index could lie outside the list are checked again: after a call through a function field that changes its argument (#4775), after a write past an element of a list (`h.walks[i].at = -9`), where a call's result was `null`, and where an `&&`, a `??` or a branch had passed a call over
+- A kept proof walk is taken again only where every fact it read is the same: its key left out the greatest value of a vector's lanes, the narrowing casts and the arguments a call may change (#4776)
+- More indexes are proved without a check: a type's found rules hold where another type's methods fill its lists (#4737), a list keeps its length under a new name (#4742), an `if` that is a value keeps what both its branches know (#4755), and a recursive function's result is bounded by its arguments
+- An `assert` may read a relation between lists that the bounds walk found (Part of #4841)
+- `HashSet` and `BTreeSet` have `retain`, as `Vec` and the maps do (#4739)
+- The official package `toml` (ADR-338): `use toml`, then `toml::read[File](text)` reads a TOML text into a struct the program declares and `toml::write(file)` writes one that reads back as the same value; double-quoted text takes TOML 1.0's escapes (#4619).
+- A package's generic function may hand its type to a typed grammar entry or walk its shape, `toml::read[File](text)`, `toml::write(file)`, for a type only the calling package declares (#4619).
+
+## [0.0.1809] — 2026-12-24
+
+**The compiler reads, looks up and copies less per package (#727, #4715)**
+- **The map seeds are read once per program** (Part of #727): 7.2 % fewer instructions for a package of 40 files, 10.5 % for 80 files, 11.0 % for the parser generator.
+- **A package's files share one ledger while they are emitted** (Part of #727): the parser generator goes from 43,170,330,417 to 43,037,843,506 instructions.
+- **The checker makes its tables of callees and of fields by base once per package** (Part of #727): 1.5 % fewer instructions for 40 files, 2.2 % for 80 files, 0.2 % for the parser generator.
+- **The library's sums are hashed once per walk of a package** (Part of #727): 13.2 % fewer instructions for 40 files, 9.7 % for 80 files, 1.4 % for the parser generator.
+- **The key of a kept walk is flat, and the panics ask only for names a file defines** (Part of #4715). `WALK_VERSION` is 41.0, so kept walks are proved again once.
+- **The fields of a slice are looked up instead of copied for every file** (Part of #4715): the parse phase of the compiler's own package takes about 5 s instead of about 10 s.
+
+## [0.0.1808] — 2026-12-24
+
+**Trees rebuilt in place, long lists freed at once, and a pushed value read where it landed (#577, #4773, #4777, #4778, #4763, #4770, #4788, #4826)**
+- A function that takes a tree apart in a `match` and builds a node of the same enum works in the old node's memory when the call is the tree's last use. A tree of 65,535 nodes rebuilt by `inc(t)` makes no allocation, before 131,072. A tree read again is lent as before. `out.push(names[at])` into a `Vec[ref T]` now lends the element (#577)
+- After `team.push(p)`, or a call of the same package known to push `p` onto the list it was given, `p` is read as the element where it landed, without a copy or a checked index. NK2105 stays where something ended that, and its note names the line; a view of the value is a view of the list, NK2305 (ADR-views-v5 D37). A result borrowing from a parameter and from a list's views no longer ends in NK1343 (#4773)
+- A list built by a loop (`head = Cell { .., next: head }`) is placed in the turn's or the task's block and freed at once, so a long list no longer overflows the stack there. A tree rebuilt in an inner loop was freed too early, and a default value in a left-out boxed field was never freed; both are repaired (#4778)
+- Trees built in a turn are given back without a walk in more shapes: nodes with scalar variables, variants with scalars alone, fields written in shorthand, and parts bound to a `let` first. A `return` inside a `catch` was not seen as a result, so its value could be used after it was freed; that is repaired too (#4777, #4763)
+- A named list that is walked only once is not built: its elements are computed in the walk (#4770)
+- A function that only reads a parameter through `?.` no longer keeps it, so the caller can go on using the value (#4788)
+- A field written by its name alone (`Pair { left }`) is kept, lent and widened as `Pair { left: left }` is; a moved parameter or a view put in this way no longer ends in an internal compiler error (#4826)
+
+## [0.0.1807] — 2026-12-24
+
+**Checked conversions from `f64`, room ahead for a set, and quieter grammar copies (#749, #729, #3020, #4671, #2621)**
+- `f64` has `checked_i32`, `checked_i64`, `checked_u8`, `checked_u32` and `checked_u64`: the value rounded toward zero, or `null` where the type does not hold it or it is not a number. A conversion after `?.` (`n?.checked_i32()`, `n?.truncating_u8()`, `n?.nanos()`) compiles.
+- Room ahead for a set: `collections::HashSet(capacity: n)` asks for memory once for the first n elements, and an option a std collection does not take is no longer answered with a brace literal it does not have.
+- A `.clone()` in a grammar rule that takes types no longer warns NK1350 for a copy whose value is a number, when the value's type is one the rule takes: another copy, for text, needs it.
+
+## [0.0.1806] — 2026-12-24
+
+**`check --bounds` asks the prover less**
+- `nikaia check --bounds` is about 5 % faster on a cold cache, with the same report: a question the cheap tier left open is not solved again in the same build, and the congruences of a list's reads are built only where a search splits
+
 ## [0.0.1805] — 2026-12-24
 
 **Tuples with a text literal meet tuples with built text, and a copy across a package boundary is warned about (#4883, #4884, #4861)**

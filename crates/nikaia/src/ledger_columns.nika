@@ -451,15 +451,20 @@ fn keep_infer(
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
 ) {
-	let package: compiler::KeepContext? = keep_beside(units)
+	let package = keep_beside(units)
 	let library_methods = compiler::method_index(library)
+	// What a round does not change is made before the first one: a round
+	// writes `views` only, and neither a unit's declarations nor what its
+	// walk gives up (`view_changes.nika`) asks for that column.
+	let grounds = keep_grounds(units, package, ledger, library)
 	for _ in 0..<32 {
 		let mut changed = false
 		let own_methods = compiler::method_index(ledger)
-		for parsed in units {
-			let found = keep_buffer_plans_indexed(
+		for (parsed, ground) in units.iter().zip(grounds.iter()) {
+			let found = keep_plans_on(
 				parsed,
-				package,
+				ground.context ?? package,
+				ground.given_up,
 				ledger,
 				library,
 				own_methods,
@@ -493,6 +498,47 @@ fn keep_infer(
 			break
 		}
 	}
+}
+
+/// **What a unit's buffer plans stand on and no `views` column changes**.
+struct KeepGround {
+	/// What is declared about views where the unit stands, where that is not
+	/// what the whole package declares: a unit reads its own struct before
+	/// one of the same name beside it.
+	context: compiler::KeepContext?,
+	/// `keep_given_up` of the unit.
+	given_up: collections::BTreeMap[i64, String],
+}
+
+/// The ground of every unit of a package, in their order.
+fn keep_grounds(
+	units: ref Vec[ref Parsed],
+	package: ref compiler::KeepContext,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[KeepGround] {
+	let own = units.iter().map(fn(unit) {
+		return compiler::KeepContext::of(unit.interner, unit.program.items)
+	}).collect()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut twice: collections::BTreeSet[String] = collections::BTreeSet()
+	for theirs in own {
+		for name in theirs.structs.keys() {
+			if !seen.insert(name.clone()) {
+				twice.insert(name.clone())
+			}
+		}
+	}
+	let mut grounds: Vec[KeepGround] = []
+	for (parsed, theirs) in units.iter().zip(own.iter()) {
+		let alone = theirs.structs.keys().any(fn(name) { return twice.contains(name) })
+			|| theirs.borrowing.iter().any(fn(name) { return !package.borrowing.contains(name) })
+		grounds.push(KeepGround {
+			context: if alone { keep_context(parsed, package) } else { null },
+			given_up: keep_given_up(parsed, ledger, library),
+		})
+	}
+	return grounds
 }
 
 /// The position a function's result holds in its `views` column
@@ -555,6 +601,14 @@ pub fn keep_buffer_plans_indexed(
 	own_methods: ref compiler::MethodIndex,
 	library_methods: ref compiler::MethodIndex,
 ) -> Vec[compiler::BufferPlan] {
+	let context = keep_context(parsed, beside)
+	let given_up = keep_given_up(parsed, ledger, library)
+	return keep_plans_on(parsed, context, given_up, ledger, library, own_methods, library_methods)
+}
+
+/// What is declared about views where a unit stands: its own declarations,
+/// and those beside it.
+fn keep_context(parsed: ref Parsed, beside: ref compiler::KeepContext?) -> compiler::KeepContext {
 	let mut context = compiler::KeepContext::of(parsed.interner, parsed.program.items)
 	if beside != null {
 		context.borrowing.extend(beside.borrowing.iter().cloned())
@@ -563,8 +617,16 @@ pub fn keep_buffer_plans_indexed(
 			context.structs.entry(name.clone()).or_insert_with(fn() { return declared.clone() })
 		}
 	}
-	// The buffers given a new value in a nested block while a view of them
-	// is used afterwards (ADR-views-v5 D9): they live in the frame's keep.
+	return context
+}
+
+/// The buffers given a new value in a nested block while a view of them
+/// is used afterwards (ADR-views-v5 D9): they live in the frame's keep.
+fn keep_given_up(
+	parsed: ref Parsed,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> collections::BTreeMap[i64, String] {
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
 	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
 	let no_callees: collections::BTreeMap[i64, String] = collections::BTreeMap()
@@ -583,10 +645,24 @@ pub fn keep_buffer_plans_indexed(
 		positions: no_positions,
 		lent_fields: none,
 		method_callees: no_callees,
+		lent_args: none,
+		read_ahead: none,
 	}
-	let given_up = compiler::vc_analyse(asked, fn(expr) {
+	return compiler::vc_analyse(asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)
 	}).give_ups.kept
+}
+
+/// One unit's buffer plans on its ground, against the ledger as it stands.
+fn keep_plans_on(
+	parsed: ref Parsed,
+	context: ref compiler::KeepContext,
+	given_up: ref collections::BTreeMap[i64, String],
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
+) -> Vec[compiler::BufferPlan] {
 	let ask = compiler::BufferAsk {
 		names: parsed.interner,
 		own: ledger,

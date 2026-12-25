@@ -460,7 +460,7 @@ pub(crate) fn incomplete(trait_name: &str, target: &str, missing: &[String], spa
     refusal("NK1130", span, format!("`{}` is missing {} from `{}`.", target, listed, trait_name), notes, format!("Add {} to this `impl`, or remove {} from `{}`.", listed, pronoun, trait_name))
 }
 
-pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<CheckFinding> {
+pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
     let view = &world.here;
     let mut seen: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -553,7 +553,7 @@ pub(crate) fn type_names_parameter(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
     type_names_parameter(view, result, name)
 }
 
-pub(crate) fn bounds_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
+pub(crate) fn bounds_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
     for g in generics.iter() {
         if (g.bound_args.len() as i64) != g.bounds.len() as i64 { continue; }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -563,7 +563,7 @@ pub(crate) fn bounds_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
     }
 }
 
-pub(crate) fn arguments_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str, given: i64, place: &str, span: &Span, refused: &mut Vec<CheckFinding>) {
+pub(crate) fn arguments_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str, given: i64, place: &str, span: &Span, refused: &mut Vec<CheckFinding>) {
     let declared = match trait_parameter_names(world, trait_text) { Some(__nikaia_value) => __nikaia_value, None => return };
     if (declared.len() as i64) == given { return; }
     let note: String = String::from("A generic trait is always named with its arguments, in a bound and in an `impl`'s head, and a trait without parameters without brackets, so each says which trait it means (ADR-generic-traits-v1 D2)."); #[allow(clippy::redundant_locals)] let declared = declared;
@@ -577,7 +577,7 @@ pub(crate) fn arguments_counted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn trait_parameter_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<String>> {
+pub(crate) fn trait_parameter_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<String>> {
     let here = trait_parameters_in(&world.here, trait_text);
     if here.is_some() { return Some(trait_parameters_named(&nikaia_std::index::or(here, || vec![].into()))); }
     for other in world.beside.iter() {
@@ -603,7 +603,7 @@ pub(crate) fn impl_written(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_
     format!("impl {}[{}] for {}", trait_text, nikaia_std::block::Text::from(shown.join(", ")), written_ty(view.words, view.aliases, target).shown())
 }
 
-pub(crate) fn first_impl_elsewhere(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, short: &str) -> Option<String> {
+pub(crate) fn first_impl_elsewhere(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, short: &str) -> Option<String> {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, other) = __nikaia_item; 
         if at == world.here_at || world.here_at >= 0 && at > world.here_at { continue; }
@@ -633,7 +633,7 @@ pub(crate) fn first_impl_elsewhere(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn implemented_twice(written: &str, first: &str, span: &Span) -> CheckFinding { check_refusal("NK1398", span, format!("`{}` is a second `impl` of the trait for the type: `{}` stands already.", written, first), vec![String::from("A type implements a trait once, whatever the arguments, so a bound reads the arguments off the type's one `impl` (ADR-generic-traits-v1 D4).")], Some(String::from("Keep one of the two `impl`s; for a second list of arguments, declare a second trait."))) }
 
-pub(crate) fn bound_arguments_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
+pub(crate) fn bound_arguments_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
     let mut scope: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new();
     for g in generics.iter() {
@@ -653,7 +653,7 @@ pub(crate) fn bound_arguments_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn trait_parameter_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Vec<(String, Vec<String>)> {
+pub(crate) fn trait_parameter_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Vec<(String, Vec<String>)> {
     let here = trait_parameters_in(&world.here, trait_text);
     if here.is_some() { return nikaia_std::index::or(here, || vec![].into()); }
     for other in world.beside.iter() {
@@ -684,7 +684,7 @@ pub(crate) fn trait_parameters_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn arguments_meet_parameters(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str, args: &[Ty], scope: &collections::BTreeMap<String, Vec<String>>, head: &str, span: &Span, refused: &mut Vec<CheckFinding>) {
+pub(crate) fn arguments_meet_parameters(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str, args: &[Ty], scope: &collections::BTreeMap<String, Vec<String>>, head: &str, span: &Span, refused: &mut Vec<CheckFinding>) {
     let wanted = trait_parameter_bounds(world, trait_text);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (n, arg) = __nikaia_item; 
@@ -705,7 +705,7 @@ pub(crate) fn arguments_meet_parameters(asking: &CheckComparable<'_, '_, '_, '_,
     } } } }
 }
 
-pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, scope: &collections::BTreeMap<String, Vec<String>>, ty: &Ty, b: &str) -> bool {
+pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, scope: &collections::BTreeMap<String, Vec<String>>, ty: &Ty, b: &str) -> bool {
     let language = (b == "Eq" || b == "Ord" || b == "Hash" || b == "Clone") && !world.own.traits.contains_key(nikaia_std::index::as_text(&b));
     match ty {
         Ty::Var { name, .. } => {
@@ -735,7 +735,7 @@ pub(crate) fn bound_met(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, wo
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn associated_types_fixed(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_text: &str, types: &[FixedType], target: &Type, generics: &[GenericParam], head: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
+pub(crate) fn associated_types_fixed(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_text: &str, types: &[FixedType], target: &Type, generics: &[GenericParam], head: &[GenericParam], span: &Span, refused: &mut Vec<CheckFinding>) {
     let declared = match trait_associated_types(world, trait_text) { Some(__nikaia_value) => __nikaia_value, None => return };
     let target_text = written_ty(view.words, view.aliases, target).shown(); #[allow(clippy::redundant_locals)] let declared = declared;
     let fixed: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { view.text(t.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(clippy::redundant_locals)] let declared = declared;
@@ -763,7 +763,7 @@ pub(crate) fn associated_types_fixed(asking: &CheckComparable<'_, '_, '_, '_, '_
 }
 
 #[inline(always)]
-pub(crate) fn trait_associated_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<(String, Vec<String>)>> {
+pub(crate) fn trait_associated_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<(String, Vec<String>)>> {
     let here = trait_associated_types_in(&world.here, trait_text);
     if here.is_some() { return std::convert::identity(here); }
     for other in world.beside.iter() {
@@ -801,7 +801,7 @@ pub(crate) fn trait_associated_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn projections_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], args: &[FnArg], ret_type: Option<&Type>, own_trait: &str, span: &Span, refused: &mut Vec<CheckFinding>) {
+pub(crate) fn projections_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, generics: &[GenericParam], args: &[FnArg], ret_type: Option<&Type>, own_trait: &str, span: &Span, refused: &mut Vec<CheckFinding>) {
     let mut named: Vec<String> = vec![];
     for g in generics.iter() {
         let text = view.text(g.name);

@@ -173,12 +173,27 @@ pub fn places_stored(
 }
 
 /// The parameters the emitter writes as views of the subject's buffer, by the
-/// byte the method they belong to starts at.
-pub fn carried(parsed: &Parsed, own: &Ledger, library: &Ledger) -> HashMap<usize, HashSet<Ident>> {
+/// byte the method they belong to starts at. `package` is the package's
+/// `ResultPackage` where it was made once for its files (#2685).
+pub fn carried(
+    parsed: &Parsed,
+    own: &Ledger,
+    library: &Ledger,
+    package: Option<&nikaia_compiler::views::ResultPackage>,
+) -> HashMap<usize, HashSet<Ident>> {
+    let stored = match package {
+        None => analyse(parsed, own, library),
+        Some(package) => nikaia_compiler::views::views_stored_in(
+            &asked(parsed, own, library),
+            package,
+            &parsed.program.items,
+            &mut |value: &Expr| own_buffer(parsed, value, own, library),
+        ),
+    };
     let mut out: HashMap<usize, HashSet<Ident>> = HashMap::new();
     // `tools/views.nika` says which names each method carries: the parameter,
     // and the struct parameter that carries it, written over the same buffer.
-    for (method, symbol) in nikaia_compiler::views::carrying(&analyse(parsed, own, library)) {
+    for (method, symbol) in nikaia_compiler::views::carrying(&stored) {
         out.entry(method as usize).or_default().insert(symbol);
     }
     out

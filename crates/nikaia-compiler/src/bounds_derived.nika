@@ -168,6 +168,10 @@ struct DerivedScan {
 	/// Of each function another file calls, what every call there proved
 	/// (`DerivedFunction.across`).
 	taken: collections::BTreeMap[String, Vec[String]],
+	/// The types that reach themselves, and the numbers a claim on a
+	/// parameter's height is offered with (ADR-recursion-depth-v1 D3).
+	tall: TallTypes,
+	limits: Vec[i64],
 }
 
 /// The most claims one function is asked about at each call.
@@ -183,6 +187,8 @@ fn derived_scan() -> DerivedScan {
 		reads: collections::BTreeMap(),
 		beside: collections::BTreeSet(),
 		taken: collections::BTreeMap(),
+		tall: no_tall_types(),
+		limits: [],
 	}
 }
 
@@ -199,14 +205,75 @@ fn no_derived() -> Derived {
 	}
 }
 
-/// **The candidates and their call sites** in `program`; `beside` is what
-/// the package's other files say (`bounds_beside`): a name met there is a
+/// **What the package's other files say of this file's functions**
+/// (`derived_met`, `bounds_offered`), by name: a name of theirs that is no
+/// function of this file is in neither set, since nothing asks for it.
+struct DerivedMet {
+	/// Met there only as the callee of a call.
+	called: collections::BTreeSet[String],
+	/// Met there as anything else: a value.
+	valued: collections::BTreeSet[String],
+}
+
+/// The names of `program`'s functions and methods.
+fn derived_defined(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let named = name ?? continue
+				names.insert(words.resolve(named).clone())
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let named = name ?? continue
+							names.insert(words.resolve(named).clone())
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return names
+}
+
+/// [`DerivedMet`] of `program`, asked of each file in `beside`.
+fn derived_met(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedMet {
+	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
+	for name in derived_defined(program, words) {
+		for other in beside {
+			if !other.names.contains(name) {
+				continue
+			}
+			if other.called.contains(name) {
+				met.called.insert(name.clone())
+			} else {
+				met.valued.insert(name.clone())
+			}
+		}
+	}
+	return met
+}
+
+/// **The candidates and their call sites** in `program`; `met` is what
+/// the package's other files say of its functions: a name met there is a
 /// call this file's walk does not see, gathered only where `taken` says
 /// what every call there proved (#1402). `foreign` are the other files'
 /// candidates (`bounds_offered`), asked at this file's calls.
 fn derived_of(
 	program: ref Program,
-	beside: ref Vec[ref BoundsBeside],
+	met: ref DerivedMet,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	words: ref winnow_grammar::InternerContext,
@@ -246,16 +313,13 @@ fn derived_of(
 	let own_values = everywhere.values.clone()
 	// **A name another file meets only as a callee** (#1402) is a call
 	// there, which its walk answers; any other mention is a value.
-	for other in beside {
-		for name in other.names {
-			if other.called.contains(name) {
-				everywhere.beside.insert(name.clone())
-			} else {
-			everywhere.values.insert(name.clone())
-		}
-	}
+	everywhere.beside = met.called.clone()
+	for name in met.valued {
+		everywhere.values.insert(name.clone())
 	}
 	everywhere.taken = taken.clone()
+	everywhere.tall = tall_types(program, words)
+	everywhere.limits = tall_limits(program, everywhere.tall, words)
 	everywhere.reads = derived_guards(program, words)
 	let steps = derived_step_functions(program, words)
 	// The free functions whose every call the derivation sees, which a count
@@ -395,8 +459,8 @@ fn derived_of(
 		if gate
 			== "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
 			&& !own_values.contains(name) {
-				beside_only.push(name.clone())
-			}
+			beside_only.push(name.clone())
+		}
 	}
 	for name in beside_only {
 		derived.gates.insert(
@@ -422,23 +486,58 @@ fn derived_of(
 	return derived
 }
 
+/// **How many of a package's files mention each name** (`bounds_mentions`),
+/// counted once for all its files: what the files beside one say of a name
+/// is the count without the file's own.
+pub struct BoundsMentions {
+	/// The files that name it only as a callee (`BoundsBeside.called`).
+	called: collections::BTreeMap[String, i64],
+	/// The files that name it as anything else.
+	valued: collections::BTreeMap[String, i64],
+}
+
+/// [`BoundsMentions`] of a package's files.
+pub fn bounds_mentions(files: ref Vec[ref BoundsBeside]) -> BoundsMentions {
+	let mut called: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut valued: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for file in files {
+		for name in file.called {
+			called.insert(name.clone(), (called[name] ?? 0).wrapping_add(1))
+		}
+		for name in file.names {
+			if !file.called.contains(name) {
+				valued.insert(name.clone(), (valued[name] ?? 0).wrapping_add(1))
+			}
+		}
+	}
+	return BoundsMentions { called, valued }
+}
+
 /// **This file's candidates another file of the package calls**
 /// (ADR-prover-found-facts-v1 D11, #1402): their claims, which that file's
-/// walk asks at its calls (`derived_across`). `beside` are the package's
-/// other files.
+/// walk asks at its calls (`derived_across`). `own` is what this file says
+/// itself, `mentions` what all files of the package do, this one among them.
 pub fn bounds_offered(
 	program: ref Program,
-	beside: ref Vec[ref BoundsBeside],
+	own: ref BoundsBeside,
+	mentions: ref BoundsMentions,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[DerivedFunction] {
 	let mut taken: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-	for other in beside {
-		for name in other.called {
+	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
+	for name in derived_defined(program, words) {
+		let calls_it = own.called.contains(name)
+		let values_it = !calls_it && own.names.contains(name)
+		if (mentions.called[name] ?? 0) > (if calls_it { 1 } else { 0 }) {
+			met.called.insert(name.clone())
 			taken.insert(name.clone(), [])
+		}
+		if (mentions.valued[name] ?? 0) > (if values_it { 1 } else { 0 }) {
+			met.valued.insert(name.clone())
 		}
 	}
 	let none: Vec[ref DerivedFunction] = []
-	let derived = derived_of(program, beside, none, taken, words)
+	let derived = derived_of(program, met, none, taken, words)
 	let mut out: Vec[DerivedFunction] = []
 	for (name, function) in derived.functions {
 		if taken.contains_key(name) {
@@ -597,6 +696,9 @@ fn derived_candidate(
 			// counted callees first, or here where a cycle leaves it uncounted.
 			let counted = counts[text]?.clone() ?? derived_counted_of(args, body, counts, words)
 			let mut claims = derived_claims(args, body, method, steps, counted, words)
+			for claim in derived_heights(args, body, everywhere.tall, everywhere.limits, words) {
+				claims.push(claim)
+			}
 			// **A read of an element its callers compare** (ADR-prover-array-terms-v1 D7).
 			let reads = everywhere.reads[text]?.clone() ?? []
 			for claim in derived_read_claims(args, body, method, reads, words) {
@@ -689,8 +791,8 @@ fn derived_again(
 	if gate != ""
 		&& gate
 		!= "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" {
-			return false
-		}
+		return false
+	}
 	derived.functions.remove(text)
 	derived.gates.remove(text)
 	derived_candidate(
@@ -851,10 +953,10 @@ fn derived_gate(
 				"a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)"
 			} else if (everywhere.calls[text]?.len()
 					?? 0) == 0 && !everywhere.taken.contains_key(text) {
-				"a function no body of the package calls"
-			} else {
-				""
-			}
+						"a function no body of the package calls"
+					} else {
+						""
+					}
 		},
 		else => return "",
 	}
@@ -1099,11 +1201,11 @@ fn derived_claims(
 					|| op == BinaryOp::Le
 					|| op == BinaryOp::Gt
 					|| op == BinaryOp::Ge {
-						names_in(lhs, words, compared)
-						names_in(rhs, words, compared)
-						derived_measured_in(lhs, words, measured)
-						derived_measured_in(rhs, words, measured)
-					}
+					names_in(lhs, words, compared)
+					names_in(rhs, words, compared)
+					derived_measured_in(lhs, words, measured)
+					derived_measured_in(rhs, words, measured)
+				}
 			},
 			Expr::Index { base, index, .. } => {
 				match base {
@@ -1516,8 +1618,8 @@ pub fn derived_floored_params(
 			&& !claim.room
 			&& claim.at == ""
 			&& !claim.flipped {
-				floored.insert(claim.right.clone())
-			}
+			floored.insert(claim.right.clone())
+		}
 	}
 	let mut out: Vec[winnow_grammar::Symbol] = []
 	if floored.is_empty() {
@@ -1530,8 +1632,8 @@ pub fn derived_floored_params(
 			|| !floored.contains(name)
 			|| bound.contains(arg.name)
 			|| pattern_binds(body, name, words) {
-				continue
-			}
+			continue
+		}
 		out.push(arg.name)
 	}
 	return out
@@ -1565,9 +1667,9 @@ fn derived_room_claims(
 					|| op == BinaryOp::Le
 					|| op == BinaryOp::Gt
 					|| op == BinaryOp::Ge {
-						names_in(lhs, words, compared)
-						names_in(rhs, words, compared)
-					}
+					names_in(lhs, words, compared)
+					names_in(rhs, words, compared)
+				}
 			},
 			else => {},
 		}
@@ -1691,8 +1793,8 @@ fn derived_leaves(
 				&& claim.left == c.count.by
 				&& claim.offset == c.count.offset
 				&& (c.count.by == "" || claim.scale == c.count.scale) {
-					room = k as i64
-				}
+				room = k as i64
+			}
 			if !claim.room
 				&& c.count.by != ""
 				&& claim.left == ""
@@ -1703,8 +1805,8 @@ fn derived_leaves(
 				&& claim.fixed == null
 				&& !claim.apart
 				&& claim.offset == 0 {
-					floor = k as i64
-				}
+				floor = k as i64
+			}
 		}
 		if room < 0 || (c.by_signed && floor < 0) {
 			continue
@@ -1765,8 +1867,8 @@ fn derived_only_grows(
 				for j in 0..<args.len() {
 					if derived_names(args[j], list, words)
 						&& counted.iter().any(fn(c) { c.param == j as i64 && c.grows }) {
-							kept += 1
-						}
+						kept += 1
+					}
 				}
 			},
 			else => {},
@@ -1802,8 +1904,8 @@ fn derived_appends_in(
 						|| m == "insert"
 						|| m == "append"
 						|| m == "resize" {
-							return true
-						}
+						return true
+					}
 				}
 				for a in args {
 					if derived_names(a, list, words) {
@@ -1911,8 +2013,8 @@ fn derived_count_times(turns: ref DerivedCount, each: i64) -> DerivedCount? {
 	if each > derived_count_cap()
 		|| turns.scale > derived_count_cap() / each.max(1)
 		|| turns.offset > derived_count_cap() / each.max(1) {
-			return null
-		}
+		return null
+	}
 	return DerivedCount {
 		by: turns.by.clone(),
 		scale: turns.scale * each,
@@ -2018,8 +2120,8 @@ fn derived_counted_of(
 		if arg.ty.generics.is_empty()
 			&& is_whole_number(words.resolve(arg.ty.name))
 			&& !rebinds(body, name, words) {
-				fixed.insert(name.clone())
-			}
+			fixed.insert(name.clone())
+		}
 	}
 	for k in 0..<args.len() {
 		let arg = args[k]
@@ -2192,24 +2294,24 @@ fn derived_tally_expr(
 			if derived_names(receiver, list, words)
 				&& args.len() == 1
 				&& !derived_appends_in(visited_in_expr(args[0]), list, words) {
-					let m = words.resolve(method)
-					let mut added = -1
-					if m == "push" {
-						added = 1
-					} else if m == "extend" {
-						match args[0] {
-							Expr::ListLit { items, .. } => {
-								added = items.len() as i64
-							},
-							else => {},
-						}
-					}
-					if added >= 0 {
-						let count = DerivedCount { by: "", scale: 0, offset: added }
-						next.at = derived_count_add(next.at, count) ?? return null
-						return next
+				let m = words.resolve(method)
+				let mut added = -1
+				if m == "push" {
+					added = 1
+				} else if m == "extend" {
+					match args[0] {
+						Expr::ListLit { items, .. } => {
+							added = items.len() as i64
+						},
+						else => {},
 					}
 				}
+				if added >= 0 {
+					let count = DerivedCount { by: "", scale: 0, offset: added }
+					next.at = derived_count_add(next.at, count) ?? return null
+					return next
+				}
+			}
 		},
 		Expr::Call { func, args, .. } => {
 			let added = derived_call_count(func, args, list, fixed, counts, words) ?? return null
@@ -2281,8 +2383,8 @@ fn derived_call_count(
 		if !derived_names(args[j], list, words) {
 			if derived_mentions(args[j], list, words)
 				|| derived_appends_in(visited_in_expr(args[j]), list, words) {
-					return null
-				}
+				return null
+			}
 			continue
 		}
 		let mut found: DerivedCounted? = null
@@ -2798,8 +2900,8 @@ fn derived_scaled(
 			&& was.right == claim.right
 			&& was.scale == claim.scale
 			&& was.offset == claim.offset {
-				return
-			}
+			return
+		}
 	}
 	scaled.push(claim)
 }
@@ -3067,8 +3169,11 @@ fn derived_element_lets(
 			},
 			// `for atom in s` binds `atom` to each value read out of `s`, as
 			// `let atom = s[k]` does (#3910).
-			Stmt::For { bindings, mutable, mut_names, iter, body: inner, .. } => {
+			Stmt::For { bindings, mutable, mut_names, iter, body: inner, handler, .. } => {
 				derived_element_lets(inner, words, read, bound)
+				if handler != null {
+					derived_element_lets(handler ?? continue, words, read, bound)
+				}
 				if bindings.len() != 1 || mutable || mut_names.contains(true) {
 					continue
 				}
@@ -3129,7 +3234,7 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 /// given before the first walk, to the body first in order, which no walk
 /// before it enters (a callee only another file calls, #1402).
 fn derived_enter(mut around: Around) -> i64? {
-	if around.derived.walked >= around.derived.order.len() {
+	if around.derived.walked < 0 || around.derived.walked >= around.derived.order.len() {
 		return null
 	}
 	let next = around.derived.order[around.derived.walked]
@@ -3263,7 +3368,9 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		return f"{grown} <= {claim.right}.capacity()"
 	}
 	// A read of an element (ADR-prover-array-terms-v1 D7): `self.ys[v]`.
-	let named = if claim.at != "" { f"{claim.left}[{claim.at}]" } else { claim.left.clone() }
+	let named = if claim.at != "" { f"{claim.left}[{claim.at}]" } else {
+		claim.left.strip_suffix("()")?.clone() ?? claim.left.clone()
+	}
 	if claim.apart {
 		return f"{named} != {claim.fixed ?? 0}"
 	}
@@ -3310,7 +3417,14 @@ fn derived_rows(around: ref Around) -> Vec[String] {
 		let held = around.derived.entry[function.key] ?? continue
 		let mut claims: Vec[String] = []
 		for claim in held {
-			claims.push(derived_written(claim))
+			// Of a height the least bound that holds, not each one offered.
+			let weaker = claim.left.ends_with(".height()")
+				&& held.iter().any(fn(other) {
+					other.left == claim.left && (other.fixed ?? 0) < (claim.fixed ?? 0)
+				})
+			if !weaker {
+				claims.push(derived_written(claim))
+			}
 		}
 		let mut sites: Vec[String] = []
 		for site in function.sites {
@@ -3412,9 +3526,12 @@ fn derived_statement(
 			derived_expr(target, at, words, scan)
 			derived_expr(value, at, words, scan)
 		},
-		Stmt::For { bindings, iter, body, .. } => {
+		Stmt::For { bindings, iter, body, handler, caught, .. } => {
 			derived_expr(iter, at, words, scan)
 			derived_bound_block(body, bindings, words, scan)
+			if handler != null {
+				derived_bound_block(handler ?? return, caught_names(caught), words, scan)
+			}
 		},
 		Stmt::While { cond, body } => {
 			derived_expr(cond, at, words, scan)

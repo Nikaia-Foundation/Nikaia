@@ -14,6 +14,8 @@ use std::collections
 pub struct CheckUse {
 	pub at: i64,
 	pub path: String,
+	/// Which of `reads_on_paths` it is.
+	pub index: i64,
 }
 
 // One report of parts that are missing at one place: the subject, the place the
@@ -581,6 +583,7 @@ impl CheckState {
 				&& read.binding == taken.binding
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
+				&& !self.flow.landed_reads.contains(at)
 				&& (read.at >= taken.at || (read.at == taken.from && read.seq > taken.seq)) {
 				if best < 0 {
 					best = at
@@ -605,7 +608,7 @@ impl CheckState {
 				return null
 			}
 		}
-		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone() }
+		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone(), index: best }
 	}
 
 	/// **The lent names of the innermost frame end with it**: `lent_lets` knows
@@ -1100,7 +1103,9 @@ impl CheckState {
 		let pending = self.flow.pending_concatenations.clone()
 		self.flow.pending_concatenations = []
 		for one in pending {
-			if self.read_beside(one.taken) || self.first_read_after(one.taken) != null {
+			if self.facts.landed_reads.contains_key(one.node)
+				|| self.read_beside(one.taken)
+				|| self.first_read_after(one.taken) != null {
 				self.facts.lent_concatenated.insert(one.node)
 			}
 		}
@@ -1283,7 +1288,8 @@ impl CheckState {
 			if !one.task && self.flow.starts_async {
 				continue
 			}
-			if (!one.task && self.read_later_beside(one.taken))
+			if self.facts.landed_reads.contains_key(one.node)
+				|| (!one.task && self.read_later_beside(one.taken))
 				|| self.first_read_after(one.taken) != null {
 				continue
 			}
@@ -1404,7 +1410,7 @@ impl CheckState {
 				))
 				continue
 			}
-			found.push(check_refusal(
+			let mut finding = check_refusal(
 				"NK2105",
 				Span { start: used.at as u32, end: used.at as u32 },
 				message,
@@ -1413,7 +1419,20 @@ impl CheckState {
 					"Numbers, `bool`s, `scalar`s and views would be fine: they're copied.",
 				],
 				f"If both need it, hand over a copy: `{a_copy_said(name, taken.ty)}`.",
-			))
+			)
+			// **What ended the reading in the list it was pushed onto**
+			// (ADR-views-v5 D37).
+			match landed_said(self, taken, used.index) {
+				null => {},
+				(why, label) => {
+					finding.notes.insert(0, why)
+					finding.labels.push(
+						CheckLabel { span: finding.span.clone(), word: "", text: "", main: true },
+					)
+					finding.labels.push(label)
+				},
+			}
+			found.push(finding)
 		}
 		self.handed = []
 		self.gives = []
@@ -2066,7 +2085,11 @@ impl CheckState {
 			return
 		}
 		let at = check_span_at(world, expr, span)
+		// **Not of a value whose type the grammar rule takes** (#4671,
+		// ADR-grammar-typed-read-v2 D1): one `.clone()` stands in every copy
+		// of the rule, and where the type is `String` the copy needs it.
 		if self.a_clone_that_copies(world, copy)
+			&& !clone_type_names_any(copy, self.flow.copied_for)
 			&& !self.a_copy_through_a_loan(world, receiver, copy) {
 			let what: String = dotted_path(world, receiver) ?? "the value"
 			self.a_needless_clone(
@@ -2336,7 +2359,7 @@ impl CheckState {
 		let replaces = self.flow.replaces.clone()
 		self.flow.replaces = []
 		for (one, by) in replaces {
-			if self.a_clone_read_after(one) {
+			if self.facts.landed_reads.contains_key(one.node) || self.a_clone_read_after(one) {
 				continue
 			}
 			let mut lent = false
@@ -3150,7 +3173,7 @@ impl CheckState {
 		self.flow.clone_loans = []
 		self.flow.clone_owners.clear()
 		for one in clones {
-			if self.a_clone_read_after(one) {
+			if self.facts.landed_reads.contains_key(one.node) || self.a_clone_read_after(one) {
 				continue
 			}
 			let mut lent = false
@@ -3636,6 +3659,36 @@ fn clone_of_the_unknown(ty: ref Ty) -> bool {
 		Ty::Named { args, .. } => args.iter().any(fn(arg) { clone_of_the_unknown(arg) }),
 		Ty::Nullable(inner) => clone_of_the_unknown(inner),
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { clone_of_the_unknown(part) }),
+		else => false,
+	}
+}
+
+/// The name of a type and of each type it is made of, into `names`.
+fn clone_type_names(ty: ref Ty, mut names: collections::BTreeSet[String]) {
+	match ty {
+		Ty::Named { name, args, .. } => {
+			names.insert(name.clone())
+			for arg in args {
+				clone_type_names(arg, names)
+			}
+		},
+		Ty::Nullable(inner) => clone_type_names(inner, names),
+		Ty::Tuple(parts) => {
+			for part in parts {
+				clone_type_names(part, names)
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether a type, or one it is made of, is among `names`.
+fn clone_type_names_any(ty: ref Ty, names: ref collections::BTreeSet[String]) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => names.contains(name)
+			|| args.iter().any(fn(arg) { clone_type_names_any(arg, names) }),
+		Ty::Nullable(inner) => clone_type_names_any(inner, names),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { clone_type_names_any(part, names) }),
 		else => false,
 	}
 }

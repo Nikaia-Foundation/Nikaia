@@ -191,13 +191,14 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
             &self.those(beside),
             build,
             self.provenance,
-            contracts,
-            &crate::contracts::Ledger::blank(),
+            &std::sync::Arc::new(contracts.clone()),
+            &std::sync::Arc::new(crate::contracts::Ledger::blank()),
             entry,
             // The run's own sub-program computes nothing itself (#2153).
             &crate::assets::Reads::none().building_nowhere(),
             None,
             BTreeMap::new(),
+            crate::emit::PackageTables::default(),
         )
         .map_err(|error| *self.refused.borrow_mut() = Some(refusal_of(&error, at)))
         .ok()?;

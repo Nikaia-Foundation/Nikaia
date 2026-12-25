@@ -4,6 +4,7 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+trace (`T:J!p3*T4+/x?`1-SDo1VoZ2@RE(5=@UEolDz4
 )BrS_GRf-M(L49E*U/$@^[^D7xZ@#3C!r][H$)S1 proved R(h1,h2,c1:1:0:1)
 )QXaG`0JWL5ZG2.@s8^T)PNvDgYP^CpNOxWaA!aB refuted d0,0,1,2
 trace *LcI9}FC$Z7Zo-Z/wDr%C}($UmR/%m?wHLED0]_/
@@ -37,9 +38,9 @@ KQ4fV~GeS6?]y6bVsMfJ~{Xr$l9w@?)6S3m}7yMr refuted d1,2,0
 L9Xm9MeFN+.vs:BM}:FO~x^htKWE]5A~h/aW*5`K refuted d0,4611686018427387905,0
 MJ35OjpAv~.6t+ne+`xT=F7-wnJ??gx~{G6DNxWo proved S0[R(h1,h2,c1:1:0:1)|R(h0,h3,c0:1:1:1)]
 ML13F.JhS*A.E`VK*NRq+TP6$}Zq4kc~?N4!=O5m proved R(h2,h3,c1:1:0:1)
-MLpQ]~TkEC8.Y.G}NKnddqjsv^j*1#uzG.j!QD!P refuted ndef#0=0,def#1=0,v0=4611686018427387908,v1=0,v2=4611686018427387905
 O:h450MVpS{JdT(0ZeyLmkW+lhNGZedB}{z1RehW refuted ndef#0=0,def#1=0,v0=4611686018427387907,v1=4611686018427387905,v2=0
 P^TaZ4qXt1rMi3/PR}V(66Ozn+U.WyeNSA/YsV#u proved R(h2,h7,c1:1:0:1)
+trace PdK:M`~Xp.uP?4BJ~DRibKGM]_YG!SW@HDk/gW9L
 PsjgOABZ~o9jZaemV]GQ.6$J$U0*3*)]yVz7kBow refuted d-1
 S*FLh`vV^0_:MH:iaoMVrToY8/O:N=?/vU:(n7s` proved R(h1)
 trace S07}.tx(Vh{b![hKc%Bqy`2+QN_JbB4)S+H=@#?6
@@ -55,7 +56,6 @@ WI^Gk!0}0RsL1lMR/kOB[u~(me1lh_X19Pf=vD+i refuted d0,0,1,2
 W]iD-8k:P-tTOZBIr-XkKodqgx+mvh.f[2ay6yMP proved R(h0,h1,c1:1:0:1)
 XTTh(r~MVOi/UirF8_:DWzByIUu*FMPiiNF]NN_I refuted d0,0,1,2
 Xxwk`?x_NZ[_8V@LwYfvJ}JKB2j=o`!f8-3yU.#g refuted d0,0,0,1,2
-trace Y.f@ouK3Ln[`Ct}@K5teaQu.#uNO-2Dia::[EsEV
 trace Y7Z+ATfhE_RhFn(Q`ieFOB@al*mv`0DPqS~O2Jp*
 YlbuW4)~{z7K[2An]m)*.c$Z+@xOtj+{}(GrzB}( refuted d1,2,0
 ZOS:uqgC3j3z#mxm.a5xw%d80PVl782@Hd#Or=1` proved R(h0,h6,c0:1:1:1)
@@ -76,7 +76,6 @@ kTSk!-q21rayo(YEGWYRE{.XU5KL18YQ4#XdmZaz refuted ndef#0=0,def#1=0,v0=46116860184
 m5SmgmQr1J40m9BWVn!U1R:%$B-kbv~e~}0S*WQI proved R(h2)
 ojl@`z_E6JaUN]OnX^g4[@samqTI_9ULiPkaBR58 refuted d0,0,0,-4611686018427387905
 trace pP9_:?j!*%?cC9hYo!KZ=nDWN)M*KFPo%X02y?0?
-trace qdrP9lN-KoFMaV?l2Ho{_mH(5Ta%~eH{0-U3_~ue
 rmv5o@F1Q=W=H@XfV.#GY4~dVr9+{Sy8g}+u`OxC proved R(h5,h6,c0:1:1:1)
 sAG[J[zWogJleYV(*(I+QS{web`~.J=E8BEx(%(a refuted d0,1,2,0
 sidk1uze./@%]#/9AhYE^pmP)=bBRgr7AlSUdAxm refuted d-4611686019

@@ -3,10 +3,12 @@
 //
 //     nikaia run scripts/drive.nika -- DIR [--max N] [--no-bump] [--ignore-ci-red] [--integrate] [--dry-run] [--lines FILE]
 //     nikaia run scripts/drive.nika -- --queue-list
-//     nikaia run scripts/drive.nika -- --queue-merge DIR LANE...
-//     nikaia run scripts/drive.nika -- --merge-check BASE [--publish]
+//     nikaia run scripts/drive.nika -- --queue-merge DIR LANE[@checked]...
+//     nikaia run scripts/drive.nika -- --merge-check BASE
 //     nikaia run scripts/drive.nika -- --land DIR
 //     nikaia run scripts/drive.nika -- --repair DIR
+//     nikaia run scripts/drive.nika -- --check DIR
+//     nikaia run scripts/drive.nika -- --check-branch BRANCH NAME
 //     nikaia run scripts/drive.nika -- --focus [--max N] [--ignore-ci-red] [--dry-run]
 //     nikaia run scripts/drive.nika -- --watch DIR [--focus] [the flags of a run]
 //
@@ -145,25 +147,39 @@
 // `--integrate`: it lands and releases on develop as below. The integrator's
 // session is a model and not an automatism: it decides what lands,
 // in which order, and what to do when something is red, with three tools:
-// `--queue-list` (each queue ref ahead of develop, its size, its reports and
-// how it merges onto develop), `--queue-merge DIR LANE...` (the lanes' refs
+// `--queue-list` (each queue ref ahead of develop, its size, its reports, how
+// it merges onto develop and its checked mark, below; marked work first),
+// `--queue-merge DIR LANE[@checked]...` (the lanes' refs or marked commits
 // merged into HEAD one after the other without regenerating, a lane with a
 // conflict in a source skipped, then the generated files made again once for
 // the batch; the due reports written into DIR as `queue-<lane>-<name>` for
-// the release), `--merge-check BASE --publish` (the short check of HEAD, and
-// green, HEAD published as `red/next`, below) and `--land DIR` (HEAD
-// landed as the integrating driver lands it: short checks, push, release,
-// issues closed, the CI run followed).
+// the release), `--merge-check BASE` (the short check of HEAD) and
+// `--land DIR` (HEAD landed as the integrating driver lands it: short checks,
+// push, release, issues closed, the CI run followed).
 //
-// **`red/next` is the newest state every lane works from** (owner,
-// 2026-12-23): the integrator's merged and regenerated batch, published by
-// `--merge-check BASE --publish` only once its short check was green for
-// exactly that commit in a checkout that is that commit (drive_publish), and
-// develop's head after a land's push. It moves forward only (drive_red_next,
-// no force): a state without a commit `red/next` has leaves it where it is,
-// and a red found after the publication is repaired forward. A lane's driver
-// takes it before each issue (drive_take_shared, below); nobody writes into a
-// lane's queue ref.
+// **`checked/<lane>` is a commit of the lane that contains the newest develop
+// of its time, on which the build, the short checks (`--merge-check` and the
+// warnings census) and the tests the lane's changes affect were green**
+// (#4838; owner, 2026-12-24; the complete suite runs on `ci/integrator`, once
+// for a package). `checked-at/<lane>` names three things: its message is
+// `checked <kind> <tested commit> <the develop commit in it>`, its commit date
+// the mark's time. Before each issue (drive_check_turn) a lane's driver starts
+// that check on HEAD merged with develop where the lane has work and its mark
+// does not hold develop's head, and goes on: the check runs detached
+// (`--check-wait`) in the worktree target/check-tree with its own `target/`,
+// at half the cores and low priority, and only where memory and disk hold it
+// beside a builder (drive_check_room, drive_check_run). Green: that process
+// itself sets the mark, for exactly the commit it tested. Anything else sets
+// none and the mark before it stays: red is repaired before the next issue
+// (drive_check_repair), a check that was stopped or lost its end is incomplete
+// and runs again. The lane directory holds `check-result.txt` (what the next
+// turn handles) and `check.log`. `--check DIR` takes one such turn without a
+// driver. `--check-branch BRANCH NAME` is the collector's: it tests a stranded
+// branch, or a lane's queue ref that has not moved for 12 hours, the same way
+// and sets `checked/<NAME>`, of the kind `collected`; it never pushes the
+// branch (drive_check_branch). NIKAIA_DRIVE_CHECK_LIMIT_MIN (240),
+// NIKAIA_DRIVE_CHECK_POLL (10 seconds) and NIKAIA_DRIVE_CHECK_MEM_MB (fakes
+// the free memory) are for tests.
 //
 // **Builders commit, the driver checks and pushes straight to develop**
 // (owner, 2026-12-01; before, from 2026-11-01, the whole suite ran on a
@@ -272,23 +288,18 @@
 // and `scripts-only` or `suite`; `--named-filters` prints the filters of the
 // named tests; `--cache-limit FREE HELD` the cache limit for so many MB
 // (drive_cache_limit_for); `--merge-check BASE` runs a landing's short checks of HEAD
-// and prints `CHECK green` or `CHECK red` (exit 1) with every red step; with
-// `--publish` it then publishes HEAD as `red/next` (`RED-NEXT <sha8>`), or
-// says why not (`RED-NEXT not published: ...`, exit 1; exit 2 before the check
-// when HEAD could not be published however it ends);
+// and prints `CHECK green` or `CHECK red` (exit 1) with every red step;
 // `--local-tests` runs them and prints `LOCAL green` or `LOCAL
 // red` and the output (for tests).
-// Before each issue (the builder's run) a lane's driver takes the shared
-// state (owner, 2026-12-23, drive_take_shared): `origin/red/next` whatever the
-// colour of CI, and `origin/develop` while it is green or pending, since a
-// repair may be on develop alone. A lane with nothing of its own beyond them
-// fast-forwards, or moves there when it holds only merges the driver made; one
-// with own commits merges and regenerates as below. A conflict in a source
-// does not stop it there: `MERGE conflict: ...`, a WAKE line once for the same
-// sources, and the lane goes on with the state it has. What a landing brings and
-// checks is counted from the shared states (drive_not_shared,
-// drive_shared_base), so no lane checks another's changes again. The
-// integrator's driver takes develop alone: `red/next` is its own batch.
+// Before each issue (the builder's run) a lane's driver takes `origin/develop`
+// while it is green or pending (owner, 2026-12-23, drive_take_shared). A lane
+// with nothing of its own beyond it fast-forwards, or moves there when it holds
+// only merges the driver made; one with own commits merges and regenerates as
+// below. A conflict in a source does not stop it there: `MERGE conflict: ...`,
+// a WAKE line once for the same sources, and the lane goes on with the state it
+// has. What a landing brings and checks is counted from develop
+// (drive_unlanded, drive_shared_base), so no lane checks another's changes
+// again.
 // Before each landing, and before the integrator's issues, the driver
 // merges `origin/develop` into HEAD (#1717, drive_pull_or_restart), **only
 // while develop is green or pending** (owner, 2026-12-01 and 2026-12-02: a
@@ -338,6 +349,8 @@
 // incremental/ go with the dead sandboxes and scratch trees
 // (drive_drop_incremental, `CLEANUP after <step> freed <N> MB, ...`;
 // `--drop-incremental TARGET` runs it alone).
+// Under 6 GB the mark's check's own target/check-tree/target goes too, while
+// none runs.
 // NIKAIA_DRIVE_FREE_MB fakes the free figure (for tests, with `--dry-run`);
 // `--cleanup` runs the cleanup alone, in the directory it runs in.
 // `--old-deps DIR...` removes the old variants in each DIR alone (for tests).
@@ -925,6 +938,12 @@ fn drive_merge_step(seconds: String) throws {
 	process::command("sleep", [seconds]).run()
 }
 
+// Whether git's own directory of this checkout holds the file NAME. A
+// worktree's lies outside the checkout, under the main one's `.git/worktrees`.
+fn drive_in_git(name: String) -> bool throws {
+	return process::command("sh", ["-c", "[ -e \"$(git rev-parse --git-path \"$1\")\" ]", "drive", f"./{name}"]).run().ok
+}
+
 // Takes the merge lock for WHAT (`merging origin/develop ...`): waits in 5 s
 // steps while another live driver holds it (printing `MERGE waiting for
 // target/merge.lock: <owner>` once), takes over a dead one's; an owner file
@@ -959,14 +978,13 @@ fn drive_merge_lock(what: String) throws {
 		}
 		drive_merge_step("5")
 	}
-	let git_dir = process::command("git", ["rev-parse", "--git-dir"]).run().stdout.trim().clone()
 	let limit = drive_merge_wait()
 	let start = drive_now()
 	let mut told: Vec[String] = []
 	while true {
 		let mut busy: String = ""
 		for f in ["index.lock", "MERGE_HEAD"] {
-			if busy == "" && fs::exists(f"{git_dir}/{f}", drive_here()) { busy = f.clone() }
+			if busy == "" && drive_in_git(f) { busy = f.clone() }
 		}
 		if busy == "" { return }
 		if !told.contains(busy.clone()) {
@@ -1186,9 +1204,6 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	drive_push_tries_reset()
 	drive_close_pushed(before, pushed)
 	let note = drive_release(dir, pushed)
-	// The release pushed onto develop: red/next follows develop's new head.
-	process::command("git", ["fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
-	drive_red_next(drive_operand(process::command("git", ["rev-parse", "origin/develop"]).run().stdout.trim().clone()))
 	drive_wake(dir, f"PUSHED {drive_short(pushed)}, {note}")
 	if note.contains("PUSH REJECTED") { drive_escalate("the release's push was rejected") }
 	drive_proved_start(dir, pushed)
@@ -1231,43 +1246,15 @@ fn drive_queue_lane(dir: String) -> String {
 	return last
 }
 
-// `red/next`, the integrator's newest state (drive_red_next), as this checkout
-// last fetched it; "" where there is none.
-fn drive_next_known() -> String throws {
-	return drive_operand(process::command("git", ["rev-parse", "-q", "--verify", "refs/remotes/origin/red/next"]).run().stdout.trim().clone())
+// Fetches develop.
+fn drive_fetch_develop() throws {
+	process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
 }
 
-// Fetches develop and, where the remote has it, `red/next`.
-fn drive_fetch_shared() throws {
-	for branch in ["develop", "red/next"] {
-		process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"]).run()
-	}
-}
-
-// The `^REF`s that leave out of a `git log` or `rev-list` what others brought:
-// develop and, outside the integrator, whose batch is what it lands,
-// `red/next`, which a lane's driver merges before each issue
-// (drive_take_shared).
-fn drive_not_shared() -> Vec[String] throws {
-	let mut out: Vec[String] = ["^origin/develop"]
-	if !drive_integrates() && drive_next_known() != "" { out.push("^origin/red/next") }
-	return out
-}
-
-// What TIP is compared with for what it alone changed, a commit or a tree: its
-// merge base with develop or with `red/next`, whichever holds the other; where
-// neither does (the red lane repaired develop while a batch was published),
-// the tree of the two merged, so a file only one of them changed is nobody's
-// change here. A file both changed so that they conflict counts as TIP's.
+// What TIP is compared with for what it alone changed: its merge base with
+// develop.
 fn drive_shared_base(tip: String) -> String throws {
-	let develop = drive_operand(process::command("git", ["merge-base", tip.clone(), "origin/develop"]).run().stdout.trim().clone())
-	if drive_integrates() || drive_next_known() == "" { return develop }
-	let next = drive_operand(process::command("git", ["merge-base", tip, "origin/red/next"]).run().stdout.trim().clone())
-	if next == "" { return develop }
-	if develop == "" || process::command("git", ["merge-base", "--is-ancestor", develop.clone(), next.clone()]).run().ok { return next }
-	if process::command("git", ["merge-base", "--is-ancestor", next.clone(), develop.clone()]).run().ok { return develop }
-	let both = drive_merged_tree(develop.clone(), next)
-	return if both == "" { develop } else { both }
+	return drive_operand(process::command("git", ["merge-base", tip, "origin/develop"]).run().stdout.trim().clone())
 }
 
 // The tree git makes of merging A and B, conflicts as markers in their files;
@@ -1311,12 +1298,12 @@ fn drive_queued_file(dir: String) -> String {
 }
 
 // The commits HEAD holds that are neither on `origin/develop` nor, outside
-// the integrator, on `origin/red/next` or in the commit lane DIR last queued:
-// what a landing brings. `0` too where a lane's are only the driver's merges
-// of the shared states (drive_only_merges): they bring nothing of its own.
+// the integrator, in the commit lane DIR last queued: what a landing brings.
+// `0` too where a lane's are only the driver's merges of develop
+// (drive_only_merges): they bring nothing of its own.
 fn drive_unlanded(dir: String) -> String throws {
 	let mut args: Vec[String] = ["rev-list", "--count", "HEAD"]
-	let mut shared = drive_not_shared()
+	let mut shared: Vec[String] = ["^origin/develop"]
 	let queued = drive_read(drive_queued_file(dir)).trim().clone()
 	if !drive_integrates() && queued != "" && process::is_operand(queued) {
 		if process::command("git", ["cat-file", "-e", queued + "^{commit}"]).run().ok { shared.push("^" + queued) }
@@ -1384,13 +1371,18 @@ fn drive_queue_push(dir: String, sha: String) -> String throws {
 
 // The integrator's view of the queue (#3826), `--queue-list`: the queue refs
 // fetched (`origin/queue/*`, `origin/queue-reports/*`, pruned), and for each
-// one line: `<lane> landed` when `origin/develop` holds it, `<lane> <sha8> on
-// red/next` when a published batch does, else `<lane>
-// <sha8> <n> commits, <m> files, <k> reports: `, counted without what
-// `red/next` brought into the lane, and how it merges onto `red/next` where
-// that holds develop, else onto `origin/develop` (git merge-tree): `merges clean`, `conflicts only in
+// one line: `<lane> landed` when `origin/develop` holds it, else `<lane>
+// <sha8> <n> commits, <m> files, <k> reports: ` and how it merges onto
+// `origin/develop` (git merge-tree): `merges clean`, `conflicts only in
 // generated files: <paths>` (regenerated by --queue-merge) or `conflicts in
-// <paths>`. Decides nothing: the integrator does.
+// <paths>`. After that the lane's mark (drive_queue_mark): `; checked <sha8>
+// on develop <sha8> waits <time>, <how>, <n> commits and <m> issues beyond
+// it`, or `; not checked, <m> issues`. A mark without a queue ref (stranded
+// work, collected with --check-branch) has its line too. The order is the one
+// work is taken in (owner, 2026-12-24): priority packages
+// (`<day.month>.priority.<word>`), then marks, the one with the newest develop
+// first, then what has no mark and last what landed; within each the longest
+// waiting first. Decides nothing: the integrator does.
 fn drive_queue_list() throws {
 	process::command(
 		"git",
@@ -1400,64 +1392,158 @@ fn drive_queue_list() throws {
 			"--prune",
 			"origin",
 			"+refs/heads/develop:refs/remotes/origin/develop",
-			"+refs/heads/red/*:refs/remotes/origin/red/*",
 			"+refs/heads/queue/*:refs/remotes/origin/queue/*",
 			"+refs/heads/queue-reports/*:refs/remotes/origin/queue-reports/*",
+			"+refs/heads/checked/*:refs/remotes/origin/checked/*",
+			"+refs/heads/checked-at/*:refs/remotes/origin/checked-at/*",
 		],
 	).run()
-	let refs = process::command("git", ["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/queue/"]).run().stdout.trim().clone()
-	if refs == "" {
+	let mut names: Vec[String] = []
+	for space in ["checked-at", "queue"] {
+		let refs = process::command("git", ["for-each-ref", "--sort=committerdate", "--format=%(refname:lstrip=4)", f"refs/remotes/origin/{space}/"]).run().stdout
+		for l in refs.split("\n") {
+			let name = l.trim().clone()
+			if name != "" && !names.contains(name.clone()) { names.push(name) }
+		}
+	}
+	if names.len() == 0 {
 		println("queue empty")
 		return
 	}
-	let next = drive_next_known()
-	let ahead_of_develop = next != "" && process::command("git", ["merge-base", "--is-ancestor", "origin/develop", next.clone()]).run().ok
-	let onto = if ahead_of_develop { "origin/red/next" } else { "origin/develop" }
-	for r in refs.split("\n") {
-		let name = drive_operand(r.trim().clone())
-		let lane = (name.strip_prefix("origin/queue/") ?? "").clone()
-		let ahead = process::command("git", ["rev-list", "--count", f"origin/develop..{name}"]).run().stdout.trim().clone()
-		if ahead == "0" {
-			println(f"{lane} landed")
-			continue
-		}
-		let sha = drive_short(process::command("git", ["rev-parse", name.clone()]).run().stdout.trim().clone())
-		// What red/next brought into the lane is not the lane's to count.
-		let own = if next == "" {
-			ahead
+	// (the place in the order, how far the mark is behind develop, the place
+	// among the longest waiting, the line)
+	let mut rows: Vec[(i64, i64, i64, String)] = []
+	for lane in names {
+		let (landed, line) = drive_queue_line(lane)
+		let (behind, mark) = drive_queue_mark(lane)
+		let first = drive_queue_priority(lane)
+		let n = rows.len()
+		if line == "" {
+			if mark != "" { rows.push((if first { 0 } else { 1 }, behind, n, f"{lane} {mark}")) }
+		} else if landed {
+			rows.push((3, 0, n, line))
+		} else if mark != "" {
+			rows.push((if first { 0 } else { 1 }, behind, n, f"{line}; {mark}"))
 		} else {
-			process::command("git", ["rev-list", "--count", name.clone(), "^origin/develop", "^origin/red/next"]).run().stdout.trim().clone()
+			let issues = drive_queue_finishes([f"origin/queue/{lane}"])
+			rows.push((if first { 0 } else { 2 }, 1000000000, n, f"{line}; not checked, {issues} issues"))
 		}
-		if own == "0" {
-			println(f"{lane} {sha} on red/next")
-			continue
-		}
-		let files = process::command("git", ["diff", "--name-only", drive_shared_base(name.clone()), name.clone()]).run().stdout.trim().split("\n").count()
-		let listed = process::command("git", ["ls-tree", "--name-only", f"origin/queue-reports/{lane}"]).run().stdout.trim().clone()
-		let reports = if listed == "" { 0 } else { listed.split("\n").count() }
-		let merged = process::command("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", onto.clone(), name]).run()
-		let mut how = "merges clean"
-		if !merged.ok {
-			let mut sources: Vec[String] = []
-			let mut generated: Vec[String] = []
-			let lines: Vec[String] = merged.stdout.trim().split("\n").collect()
-			for k in 1..<lines.len() {
-				let p = lines[k].trim().clone()
-				if p == "" { continue }
-				if drive_is_generated(p) { generated.push(p) } else { sources.push(p) }
-			}
-			if sources.len() > 0 {
-				how = "conflicts in " + sources.join(" ")
-			} else {
-				how = "conflicts only in generated files: " + generated.join(" ")
-			}
-		}
-		println(f"{lane} {sha} {own} commits, {files} files, {reports} reports: {how}")
 	}
+	if rows.len() == 0 { println("queue empty") }
+	rows.sort()
+	for (_, _, _, line) in rows.iter() { println(line) }
+}
+
+// Whether NAME is a priority package's, `<day>.<month>.priority.<word>`.
+fn drive_queue_priority(name: String) -> bool {
+	let parts: Vec[String] = name.split(".").collect()
+	return parts.len() == 4 && text::parse_i64(parts[0]) != null && text::parse_i64(parts[1]) != null && parts[2] == "priority" && parts[3] != ""
+}
+
+// LANE's queue ref in the queue list: (whether nothing of it is left to
+// merge, its line without the mark), the line "" where there is no ref.
+fn drive_queue_line(lane: String) -> (bool, String) throws {
+	let name = f"origin/queue/{lane}"
+	let full = process::command("git", ["rev-parse", "-q", "--verify", f"refs/remotes/{name}"]).run().stdout.trim().clone()
+	if full == "" { return (false, "") }
+	let ahead = process::command("git", ["rev-list", "--count", f"origin/develop..{name}"]).run().stdout.trim().clone()
+	if ahead == "0" { return (true, f"{lane} landed") }
+	let sha = drive_short(full)
+	let files = process::command("git", ["diff", "--name-only", drive_shared_base(name.clone()), name.clone()]).run().stdout.trim().split("\n").count()
+	let listed = process::command("git", ["ls-tree", "--name-only", f"origin/queue-reports/{lane}"]).run().stdout.trim().clone()
+	let reports = if listed == "" { 0 } else { listed.split("\n").count() }
+	let how = drive_merge_how("origin/develop", name)
+	return (false, f"{lane} {sha} {ahead} commits, {files} files, {reports} reports: {how}")
+}
+
+// The mark of NAME as last fetched: (the tested commit, `lane` or
+// `collected`, when it was set, the develop commit in it). The commit is ""
+// where there is no mark, and where `checked-at/<name>` does not name the same
+// commit and a develop commit: then something else than drive_check_mark moved
+// the ref, and it says nothing about a check.
+fn drive_check_marked(name: String) -> (String, String, i64, String) throws {
+	let sha = drive_operand(process::command("git", ["rev-parse", "-q", "--verify", f"refs/remotes/origin/checked/{name}"]).run().stdout.trim().clone())
+	let said = process::command("git", ["log", "-1", "--format=%ct %s", f"refs/remotes/origin/checked-at/{name}"]).run().stdout.trim().clone()
+	let words: Vec[String] = said.split(" ").collect()
+	if sha == "" || words.len() != 5 || words[1] != "checked" || words[3] != sha { return ("", "", 0, "") }
+	return (sha, words[2].clone(), text::parse_i64(words[0]) ?? 0, words[4].clone())
+}
+
+// NAME's mark in the queue list: (how many commits develop has that the
+// develop in the mark has not, what the line says), the text "" where there is
+// no mark or nothing in it is left to merge.
+fn drive_queue_mark(name: String) -> (i64, String) throws {
+	let (marked, kind, at, held) = drive_check_marked(name)
+	if marked == "" { return (0, "") }
+	let sha = drive_operand(marked)
+	let develop = drive_operand(held)
+	let left: Vec[String] = ["rev-list", "--count", "--no-merges", sha.clone(), "^origin/develop"]
+	if process::command("git", left).run().stdout.trim() == "0" { return (0, "") }
+	let behind = text::parse_i64(process::command("git", ["rev-list", "--count", "origin/develop", f"^{develop}"]).run().stdout.trim()) ?? 999999999
+	let waited = drive_now() - at
+	let how = drive_merge_how("origin/develop", sha.clone())
+	let mut said = f"checked {drive_short(sha.clone())} on develop {drive_short(develop)} waits {drive_waited(waited)}, {how}"
+	if kind == "collected" { said = "collected, " + said }
+	let queue = f"origin/queue/{name}"
+	if process::command("git", ["rev-parse", "-q", "--verify", f"refs/remotes/{queue}"]).run().ok {
+		let past: Vec[String] = ["rev-list", "--count", queue.clone(), f"^{sha}", "^origin/develop"]
+		let commits = process::command("git", past).run().stdout.trim().clone()
+		let issues = drive_queue_finishes([queue, f"^{sha}"])
+		said = f"{said}, {commits} commits and {issues} issues beyond it"
+	}
+	return (behind, said)
+}
+
+// How many issues the commits of RANGE finish that develop does not hold: the
+// newest line that names an issue decides, as in drive_closes_in. git picks
+// the commits with such a line, and a set keeps this linear: a stale lane of a
+// shallow checkout reaches back over thousands of them.
+fn drive_queue_finishes(range: Vec[String]) -> i64 throws {
+	let mut args: Vec[String] = ["log", "--no-merges", "-E", "--grep=^(Fixes|Reopens) ", "--format=%B", "^origin/develop"]
+	for r in range { args.push(r.clone()) }
+	let mut decided: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut n: i64 = 0
+	for l in process::command("git", args).run().stdout.split("\n") {
+		let fixes = l.starts_with("Fixes ")
+		if !fixes && !l.starts_with("Reopens ") { continue }
+		for issue in drive_hash_numbers(l) {
+			if decided.insert(issue) && fixes { n += 1 }
+		}
+	}
+	return n
+}
+
+// SECONDS in words: `<n> min` under an hour, `<n> h` under two days, else
+// `<n> days`.
+fn drive_waited(seconds: i64) -> String {
+	if seconds < 3600 { return f"{seconds / 60} min" }
+	if seconds < 172800 { return f"{seconds / 3600} h" }
+	return f"{seconds / 86400} days"
+}
+
+// How NAME merges onto ONTO (git merge-tree, nothing written): `merges
+// clean`, `conflicts only in generated files: <paths>` or `conflicts in
+// <paths>`.
+fn drive_merge_how(onto: String, name: String) -> String throws {
+	let merged = process::command("git", ["merge-tree", "--write-tree", "--name-only", "--no-messages", onto, name]).run()
+	if merged.ok { return "merges clean" }
+	let mut sources: Vec[String] = []
+	let mut generated: Vec[String] = []
+	let lines: Vec[String] = merged.stdout.trim().split("\n").collect()
+	for k in 1..<lines.len() {
+		let p = lines[k].trim().clone()
+		if p == "" { continue }
+		if drive_is_generated(p) { generated.push(p) } else { sources.push(p) }
+	}
+	if sources.len() > 0 { return "conflicts in " + sources.join(" ") }
+	return "conflicts only in generated files: " + generated.join(" ")
 }
 
 // The integrator's merge of the queue refs of LANES into HEAD (#3826,
-// `--queue-merge DIR LANE...`), under the merge lock. Each lane's
+// `--queue-merge DIR LANE[@checked]...`), under the merge lock. `LANE@checked`
+// takes the lane's marked commit (`checked/<lane>`, drive_check_marked) in
+// place of its queue ref, also where there is only the mark; what is checked
+// after the merge is the same. Each lane's
 // `origin/queue/<lane>` is fetched and merged without regenerating anything
 // (seconds, red lane 2026-12-15: a regeneration per lane took 22-27 min):
 // a conflict only in generated files (drive_is_generated) takes HEAD's copy,
@@ -1469,51 +1555,48 @@ fn drive_queue_list() throws {
 // `queue-<lane>-<name>` for the release. Then, once for the whole batch and
 // only where it brought a generator input (drive_merge_generates), the
 // generated files are made again from HEAD's tree (drive_queue_regenerate)
-// and committed. Nothing is published here: HEAD becomes `red/next` once its
-// short check is green (`--merge-check BASE --publish`, drive_publish), and
-// ledgers not refreshed green (drive_ledgers_not_green) keep that check red.
-// develop itself is pushed only by the land (`--land DIR`).
+// and committed. Nothing is pushed here: ledgers not refreshed green
+// (drive_ledgers_not_green) keep HEAD's short check (`--merge-check BASE`) red,
+// and develop is pushed only by the land (`--land DIR`).
 fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: String, badges: String) throws {
-	for lane in lanes.iter() {
-		for c in lane.scalars {
-			if !c.is_ascii_digit() && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && c != '-' && c != '_' {
-				println(f"refused: {lane} is no lane name (letters, digits, - and _)")
-				process::exit(2)
-			}
-		}
-	}
 	process::command("mkdir", ["-p", drive_abs(dir)]).run()
 	let base = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 	drive_merge_lock("merging the queue")
 	let mut merged: Vec[String] = []
 	let mut tips: Vec[String] = []
-	for lane in lanes.iter() {
-		process::command(
-			"git",
-			[
-				"fetch",
-				"-q",
-				"origin",
-				"+refs/heads/develop:refs/remotes/origin/develop",
-				f"+refs/heads/queue-reports/{lane}:refs/remotes/origin/queue-reports/{lane}",
-			],
-		).run()
-		let fetched = process::command("git", ["fetch", "-q", "origin", f"+refs/heads/queue/{lane}:refs/remotes/origin/queue/{lane}"]).run()
+	for word in lanes.iter() {
+		let lane = (word.strip_suffix("@checked") ?? word).clone()
+		let marked = lane != word
+		for r in ["develop", f"queue-reports/{lane}"] {
+			process::command("git", ["fetch", "-q", "origin", f"+refs/heads/{r}:refs/remotes/origin/{r}"]).run()
+		}
+		let from = if marked { f"checked/{lane}" } else { f"queue/{lane}" }
+		let mut fetch: Vec[String] = ["fetch", "-q", "origin", f"+refs/heads/{from}:refs/remotes/origin/{from}"]
+		if marked { fetch.push(f"+refs/heads/checked-at/{lane}:refs/remotes/origin/checked-at/{lane}") }
+		let fetched = process::command("git", fetch).run()
 		if !fetched.ok {
-			println(f"QUEUE-SKIPPED {lane}: queue/{lane} not fetched: {fetched.stderr.trim()}")
+			println(f"QUEUE-SKIPPED {lane}: {from} not fetched: {fetched.stderr.trim()}")
 			continue
 		}
-		let tip = drive_operand(process::command("git", ["rev-parse", "FETCH_HEAD"]).run().stdout.trim().clone())
+		let mut tip = drive_operand(process::command("git", ["rev-parse", f"refs/remotes/origin/{from}"]).run().stdout.trim().clone())
+		if marked {
+			let (sha, _, _, _) = drive_check_marked(lane)
+			if sha == "" {
+				println(f"QUEUE-SKIPPED {lane} {drive_short(tip)}: checked/{lane} was not set by a check (checked-at/{lane} names another commit or no develop)")
+				continue
+			}
+			tip = drive_operand(sha)
+		}
 		let mut said = ""
 		if process::command("git", ["merge-base", "--is-ancestor", tip.clone(), "HEAD"]).run().ok {
 			said = " (already in HEAD)"
 		} else {
-			let skipped = drive_queue_merge_one(lane, tip.clone())
+			let skipped = drive_queue_merge_one(from, tip.clone())
 			if skipped != "" {
 				println(f"QUEUE-SKIPPED {lane} {drive_short(tip)}: {skipped}")
 				continue
 			}
-			merged.push(lane.clone())
+			merged.push(word.clone())
 			tips.push(tip.clone())
 		}
 		let mut n: i64 = 0
@@ -1545,109 +1628,32 @@ fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: Stri
 		}
 		println(f"QUEUE ledgers of {drive_short(head)} not refreshed green ({drive_ledgers_failed()}): repair them, or take the batch back with `git reset --keep {drive_short(base)}`; the short check is red until then")
 	}
-	if merged.len() > 0 { println("RED-NEXT waits for the short check: --merge-check origin/develop --publish") }
 	println(f"QUEUE HEAD {drive_short(head)}")
 }
 
-// Moves `red/next` forward to SHA (owner, 2026-12-22 and 2026-12-23): the ref
-// is the newest state every lane works from, a batch whose short check was
-// green (`--merge-check BASE --publish`, drive_publish) or develop after a
-// land's push, and each lane's driver merges it before its next issue
-// (drive_take_shared). A published state is not taken back: the lanes hold it
-// already, so a red found later is repaired forward. SHA lacking a commit of
-// `red/next` leaves the ref where it is (`RED-NEXT kept at <sha8>`), which a
-// land does while a later batch is published; the push itself is no force, so
-// the remote refuses what a race would take back. A refused push is printed,
-// not fatal: the lanes merge develop as before. True when `red/next` is SHA.
-fn drive_red_next(sha: String) -> bool throws {
-	let short = drive_short(sha)
-	let old = drive_operand(process::command("git", ["ls-remote", "origin", "refs/heads/red/next"]).run().stdout.split("\t").collect()[0].trim().clone())
-	if old != "" && old != sha {
-		process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", "+refs/heads/red/next:refs/remotes/origin/red/next"]).run()
-		if !process::command("git", ["merge-base", "--is-ancestor", old.clone(), sha.clone()]).run().ok {
-			let lacks = process::command("git", ["rev-list", "--count", old.clone(), f"^{sha}"]).run().stdout.trim().clone()
-			println(f"RED-NEXT kept at {drive_short(old)}: {short} lacks {lacks} of its commits")
-			return false
-		}
+// Refuses NAME, exit 2, where it is no name for a queue ref or a mark.
+fn drive_lane_name(name: String) throws {
+	let mut ok = name != "" && !name.starts_with("-") && !name.starts_with(".") && !name.ends_with(".") && !name.ends_with(".lock") && !name.contains("..")
+	for c in name.scalars {
+		if !c.is_ascii_digit() && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && c != '-' && c != '_' && c != '.' { ok = false }
 	}
-	let pushed = process::command("git", ["push", "-q", "origin", f"{sha}:refs/heads/red/next"]).run()
-	if !pushed.ok {
-		println(f"RED-NEXT {short} not pushed: {pushed.stderr.trim()}")
-		return false
-	}
-	println(f"RED-NEXT {short}")
-	return true
+	if ok { return }
+	println(f"refused: {name} is no lane name (letters, digits, ., - and _)")
+	process::exit(2)
 }
 
-// Why the checkout is not exactly HEAD, "" when it is: the short check reads
-// the working tree, so an uncommitted or untracked file (an ignored one
-// apart) would be checked and not published. A `nikaia.lock` that differs
-// only in its `toolchain` line counts as HEAD's: a build here writes that
-// line, and `ledgers.nika` leaves it out too.
-fn drive_checkout_dirty() -> String throws {
-	let mut paths: Vec[String] = []
-	for line in process::command("git", ["status", "--porcelain"]).run().stdout.split("\n") {
-		if line.trim() == "" { continue }
-		let words = line.trim().split(" ").collect()
-		let path = words[words.len() - 1].clone()
-		if path.ends_with("nikaia.lock")
-			&& process::command("git", ["diff", "--numstat", "-I^toolchain = ", "HEAD", "--", "./" + path]).run().stdout.trim() == ""
-			&& process::command("git", ["cat-file", "-e", f"HEAD:{path}"]).run().ok
-			&& fs::exists(path, drive_here()) { continue }
-		paths.push(path)
-	}
-	if paths.len() == 0 { return "" }
-	return f"the checkout is not HEAD: {paths.join(" ")}"
-}
-
-// Why HEAD cannot be published after a green short check against BASE, ""
-// when it can (`--publish`), asked before the check: the checkout is not
-// HEAD, BASE is in neither develop nor `red/next` (what lies below it was
-// checked by no one), or HEAD lacks a commit of `red/next`.
-fn drive_publish_refused(base: String) -> String throws {
-	drive_fetch_shared()
-	let dirty = drive_checkout_dirty()
-	if dirty != "" { return dirty }
-	let next = drive_next_known()
-	let mut below = process::command("git", ["merge-base", "--is-ancestor", base.clone(), "refs/remotes/origin/develop"]).run().ok
-	if !below && next != "" { below = process::command("git", ["merge-base", "--is-ancestor", base, next.clone()]).run().ok }
-	if !below { return "BASE is neither on develop nor on red/next" }
-	if next != "" && !process::command("git", ["merge-base", "--is-ancestor", next.clone(), "HEAD"]).run().ok {
-		return f"HEAD lacks commits of red/next ({drive_short(next)}): merge origin/red/next first"
-	}
-	return ""
-}
-
-// HEAD published as `red/next` after its short check was green (`--merge-check
-// BASE --publish`; owner, 2026-12-23): only while HEAD is still CHECKED, the
-// commit the check began with, and the checkout still is that commit. True
-// when published.
-fn drive_publish(checked: String) -> bool throws {
-	let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
-	if head != checked {
-		println(f"RED-NEXT not published: HEAD moved from {drive_short(checked)} to {drive_short(head)} during the check")
-		return false
-	}
-	let dirty = drive_checkout_dirty()
-	if dirty != "" {
-		println(f"RED-NEXT not published: {dirty}")
-		return false
-	}
-	return drive_red_next(checked)
-}
-
-// Merges TIP, LANE's queue ref, into HEAD without regenerating (drive_queue_merge):
+// Merges TIP, what the ref FROM (`queue/<lane>` or `checked/<lane>`) names, into HEAD without regenerating (drive_queue_merge):
 // a conflict only in generated files takes the lane's copy (the regeneration
 // starts from it, as a pull's does) and the merge is committed; any other
 // conflict, or a merge git refuses, is aborted. Whether the merge happened is
 // read from HEAD, not from git's exit codes (red lane, 2026-12-15: a merge
 // reported failed was in HEAD, and the next lane's line was taken for it):
 // "" when TIP is in HEAD afterwards, else why it is not, in git's words.
-fn drive_queue_merge_one(lane: String, tip: String) -> String throws {
+fn drive_queue_merge_one(from: String, tip: String) -> String throws {
 	let before = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
-	let why = drive_queue_merge_try(lane, tip.clone())
+	let why = drive_queue_merge_try(from, tip.clone())
 	let has = process::command("git", ["merge-base", "--is-ancestor", tip, "HEAD"]).run().ok
-	if has && why != "" { drive_log(f"QUEUE {lane}: merged although git said: {why}") }
+	if has && why != "" { drive_log(f"QUEUE {from}: merged although git said: {why}") }
 	if has { return "" }
 	let now = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 	if now != before { return f"HEAD moved to {drive_short(now)} without the lane's commit ({why})" }
@@ -1656,10 +1662,9 @@ fn drive_queue_merge_one(lane: String, tip: String) -> String throws {
 
 // drive_queue_merge_one's merge itself: "" when git reported no failure,
 // else git's own words.
-fn drive_queue_merge_try(lane: String, tip: String) -> String throws {
-	let run = process::command("git", ["merge", "-q", "--no-ff", "--no-commit", "--autostash", "-m", f"Merge queue/{lane} into develop", tip]).run()
-	let git_dir = process::command("git", ["rev-parse", "--git-dir"]).run().stdout.trim().clone()
-	if !fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) {
+fn drive_queue_merge_try(from: String, tip: String) -> String throws {
+	let run = process::command("git", ["merge", "-q", "--no-ff", "--no-commit", "--autostash", "-m", f"Merge {from} into develop", tip]).run()
+	if !drive_in_git("MERGE_HEAD") {
 		if run.ok { return "" }
 		return f"git refused the merge: {drive_git_said(run.stderr + run.stdout)}"
 	}
@@ -1681,16 +1686,16 @@ fn drive_queue_merge_try(lane: String, tip: String) -> String throws {
 	}
 	if sources.len() > 0 {
 		process::command("git", ["merge", "--abort"]).run()
-		drive_autostash_settle(f"merging queue/{lane}")
+		drive_autostash_settle(f"merging {from}")
 		return f"conflicts in {sources.join(" ")}"
 	}
 	let committed = process::command("git", ["commit", "-q", "--no-edit"]).run()
-	if fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) {
+	if drive_in_git("MERGE_HEAD") {
 		process::command("git", ["merge", "--abort"]).run()
-		drive_autostash_settle(f"merging queue/{lane}")
+		drive_autostash_settle(f"merging {from}")
 		return f"the merge commit failed: {drive_git_said(committed.stderr + committed.stdout)}"
 	}
-	drive_autostash_settle(f"merging queue/{lane}")
+	drive_autostash_settle(f"merging {from}")
 	if !committed.ok { return f"git commit said: {drive_git_said(committed.stderr + committed.stdout)}" }
 	return ""
 }
@@ -2520,11 +2525,12 @@ fn drive_watch_tests(paths: Vec[String]) -> Vec[(String, String)] throws {
 		said = pages.stdout + pages.stderr
 		drive_judged(reds, "nikaia test --project tests/page-examples", pages.ok, said, drive_tail(said, 60), began)
 	}
-	// Beside the ledger check, which leaves a third of the processors idle: the
-	// unproved checks and the perf gate, a compiler build and instruction
-	// counts, which the machine's load does not change. Neither has a time
-	// limit a busy machine could trip; the tests and the page examples have,
-	// so they ran before (those of logic-sound go here, below).
+	// Beside the ledger check, which builds two directories at once and still
+	// ends sooner so than one after another: the unproved checks and the perf
+	// gate, a compiler build and instruction counts, which the machine's load
+	// does not change. Neither has a time limit a busy machine could trip; the
+	// tests and the page examples have, so they ran before (those of
+	// logic-sound go here, below).
 	// The gate counts with the driver's compiler first (`--running`) and builds
 	// the release one only where a row is over its limit or less than 1 %
 	// below: that build alone was six of the round's forty minutes (2026-12-23).
@@ -2937,21 +2943,20 @@ fn drive_pull(cause: String, lower: String, build: String, badges: String) -> St
 
 // drive_pull under the merge lock.
 fn drive_pull_locked(cause: String, lower: String, build: String, badges: String) -> String throws {
-	return drive_pull_branch(cause, "develop", "", lower, build, badges)
+	return drive_pull_develop(cause, "", lower, build, badges)
 }
 
-// drive_pull_locked for BRANCH (`develop` or `red/next`). With LANE, the lane
-// directory of a driver about to start an issue (drive_take_shared), two things
-// differ. A HEAD that holds beyond BRANCH only the driver's own merges
-// (drive_only_merges) moves onto BRANCH, which has all of it, in place of one
-// more merge to regenerate; uncommitted changes in the way (`git reset
-// --keep` refuses) leave it to the merge. And a conflict in a source is seen
-// before the merge, told to the session once (drive_conflict_kept), and the
-// lane goes on with the state it has.
-fn drive_pull_branch(cause: String, branch: String, lane: String, lower: String, build: String, badges: String) -> String throws {
-	let fetched = process::command("git", ["fetch", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}"]).run()
+// drive_pull_locked. With LANE, the lane directory of a driver about to start
+// an issue (drive_take_shared), two things differ. A HEAD that holds beyond
+// develop only the driver's own merges (drive_only_merges) moves onto develop,
+// which has all of it, in place of one more merge to regenerate; uncommitted
+// changes in the way (`git reset --keep` refuses) leave it to the merge. And a
+// conflict in a source is seen before the merge, told to the session once
+// (drive_conflict_kept), and the lane goes on with the state it has.
+fn drive_pull_develop(cause: String, lane: String, lower: String, build: String, badges: String) -> String throws {
+	let fetched = process::command("git", ["fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
 	if !fetched.ok {
-		drive_log(f"MERGE skipped: git fetch origin {branch} failed")
+		drive_log("MERGE skipped: git fetch origin develop failed")
 		return ""
 	}
 	let count = process::command(
@@ -2969,26 +2974,26 @@ fn drive_pull_branch(cause: String, branch: String, lane: String, lower: String,
 		}
 		drive_autostash_settle(cause)
 	} else if lane != "" && drive_only_merges(["^FETCH_HEAD"]) && process::command("git", ["reset", "-q", "--keep", "FETCH_HEAD"]).run().ok {
-		drive_log(f"MERGE moved onto origin/{branch}: only merges of the shared states lay beyond it")
+		drive_log("MERGE moved onto origin/develop: only the driver's merges lay beyond it")
 	} else {
 		if lane != "" {
 			let sources = drive_merge_sources("HEAD", "FETCH_HEAD")
 			let tip = process::command("git", ["rev-parse", "FETCH_HEAD"]).run().stdout.trim().clone()
 			if sources.len() > 0 {
-				drive_conflict_kept(lane, branch, cause, tip, sources)
+				drive_conflict_kept(lane, cause, tip, sources)
 				return ""
 			}
-			process::command("rm", ["-f", drive_abs(drive_conflict_file(lane, branch))]).run()
+			process::command("rm", ["-f", drive_abs(drive_conflict_file(lane))]).run()
 		}
 		drive_merge_try(cause, lower, build, badges, true)
 		drive_autostash_settle(cause)
 	}
 	let head = process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone()
 	drive_log(f"MERGE {drive_short(head)} pulled {count} commits")
-	// HEAD before and after, not `HEAD...FETCH_HEAD`: where develop and
-	// `red/next` were merged both ways there are several merge bases, and git
-	// takes one by the commits' times, so a script HEAD had already could
-	// count as brought and restart the driver for nothing.
+	// HEAD before and after, not `HEAD...FETCH_HEAD`: where the two were
+	// merged both ways there are several merge bases, and git takes one
+	// by the commits' times, so a script HEAD had already could count as
+	// brought and restart the driver for nothing.
 	let mut scripts: Vec[String] = []
 	let diff = process::command(
 		"git",
@@ -3016,21 +3021,21 @@ fn drive_merge_sources(a: String, b: String) -> Vec[String] throws {
 	return out
 }
 
-// The file in lane DIR naming the sources of the conflict with BRANCH the
+// The file in lane DIR naming the sources of the conflict with develop the
 // session was told of last (drive_conflict_kept).
-fn drive_conflict_file(dir: String, branch: String) -> String {
-	return f"{dir}/conflict-{branch.replace("/", "-")}.txt"
+fn drive_conflict_file(dir: String) -> String {
+	return f"{dir}/conflict-develop.txt"
 }
 
-// A merge of BRANCH at TIP that lane DIR's driver does not make before an
+// A merge of develop at TIP that lane DIR's driver does not make before an
 // issue, as it conflicts in SOURCES (owner, 2026-12-23: the lane works on
 // with the state it has): logged each time, and told to the session with a
 // WAKE line once for the same sources. The landing's own merge of develop
 // still stops on a conflict (drive_pull).
-fn drive_conflict_kept(dir: String, branch: String, cause: String, tip: String, sources: Vec[String]) throws {
+fn drive_conflict_kept(dir: String, cause: String, tip: String, sources: Vec[String]) throws {
 	let paths = sources.join(" ")
-	let line = f"MERGE conflict: {cause}, origin/{branch} at {drive_short(tip)} conflicts in {paths}; not merged, the lane goes on with its state"
-	let told = drive_conflict_file(dir, branch)
+	let line = f"MERGE conflict: {cause}, origin/develop at {drive_short(tip)} conflicts in {paths}; not merged, the lane goes on with its state"
+	let told = drive_conflict_file(dir)
 	if drive_read(told).trim() == paths {
 		drive_log(line)
 		return
@@ -3041,39 +3046,24 @@ fn drive_conflict_kept(dir: String, branch: String, cause: String, tip: String, 
 }
 
 // What a lane's driver takes before its next issue (owner, 2026-12-23), under
-// the merge lock: `origin/red/next`, the integrator's newest state whose short
-// check was green, whatever the colour of CI, and `origin/develop` while STATE
-// (drive_develop_state) is green or pending, since a repair the red lane
-// pushed may be missing from `red/next`. Where develop holds `red/next` and
-// is taken, it alone is merged, so a lane with own commits regenerates once.
-// WHEN says where. Returns the `scripts/*.nika` the merges brought.
+// the merge lock: `origin/develop` while STATE (drive_develop_state) is green
+// or pending. WHEN says where. Returns the `scripts/*.nika` the merge brought.
 fn drive_take_shared(dir: String, when: String, state: String, lower: String, build: String, badges: String) -> String throws {
-	drive_merge_lock(f"merging the shared state {when}")
-	drive_fetch_shared()
-	let takes_develop = state.starts_with("green ") || state.starts_with("pending ")
-	let next = drive_next_known()
-	let in_develop = next != "" && process::command("git", ["merge-base", "--is-ancestor", next.clone(), "refs/remotes/origin/develop"]).run().ok
-	let mut scripts: Vec[String] = []
-	if next != "" && !(takes_develop && in_develop) {
-		for p in drive_pull_branch(f"merging origin/red/next {when}", "red/next", dir, lower, build, badges).split(" ") {
-			if p != "" { scripts.push(p.clone()) }
-		}
-	}
-	if takes_develop {
-		for p in drive_pull_branch(f"merging origin/develop {when}", "develop", dir, lower, build, badges).split(" ") {
-			if p != "" && !scripts.contains(p.clone()) { scripts.push(p.clone()) }
-		}
+	drive_merge_lock(f"merging origin/develop {when}")
+	let mut scripts = String()
+	if state.starts_with("green ") || state.starts_with("pending ") {
+		scripts = drive_pull_develop(f"merging origin/develop {when}", dir, lower, build, badges)
 	} else {
+		drive_fetch_develop()
 		drive_log(f"MERGE skipped {when}: develop {drive_develop_said(state)}")
 	}
 	drive_merge_unlock()
-	return scripts.join(" ")
+	return scripts
 }
 
 // Before the next issue of lane DIR: drive_take_shared, then the restart with
 // the scripts it brought, as in drive_pull_or_restart. A pinned lane merges
-// nothing (#4192), and the integrator only develop: `red/next` is its own
-// batch, and the red lane's repair must not carry one to develop.
+// nothing (#4192), and the integrator merges as before a landing.
 fn drive_shared_or_restart(exe: String, dir: String, when: String) throws {
 	if drive_pinned(dir) || drive_integrates() {
 		drive_pull_unless_pinned(exe, dir, when)
@@ -3081,7 +3071,7 @@ fn drive_shared_or_restart(exe: String, dir: String, when: String) throws {
 	}
 	let state = drive_develop_state()
 	// Before drive_merge_lower, which may build the compiler of HEAD.
-	drive_merge_lock(f"merging the shared state {when}")
+	drive_merge_lock(f"merging origin/develop {when}")
 	drive_restart_with(exe, drive_take_shared(dir, when, state, drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py"))
 }
 
@@ -3528,9 +3518,8 @@ fn drive_merge_try(cause: String, lower: String, build: String, badges: String, 
 		["merge", "-q", "--no-ff", "--no-commit", "--no-edit", "--autostash", "FETCH_HEAD"],
 	).run()
 	if merged.ok {
-		let git_dir = process::command("git", ["rev-parse", "--git-dir"]).run().stdout.trim().clone()
 		// Already up to date: nothing was merged.
-		if !fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) { return }
+		if !drive_in_git("MERGE_HEAD") { return }
 		drive_merge_regenerate(cause, "", lower, build, badges)
 		return
 	}
@@ -4196,15 +4185,14 @@ fn drive_merge_abort_paths(cause: String, paths: String, why_failed: String) thr
 	} else {
 		f"merge conflicted in {paths}"
 	}
-	let git_dir = process::command("git", ["rev-parse", "--git-dir"]).run().stdout.trim().clone()
 	let mut why: String = ""
 	let mut aborted = true
-	if fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) {
+	if drive_in_git("MERGE_HEAD") {
 		let abort = process::command("git", ["merge", "--abort"]).run()
 		aborted = abort.ok
 		why = (abort.stderr + abort.stdout).trim().split("\n").collect()[0].clone()
 	}
-	let open = fs::exists(f"{git_dir}/MERGE_HEAD", drive_here())
+	let open = drive_in_git("MERGE_HEAD")
 	let left = process::command("git", ["diff", "--name-only", "--diff-filter=U"]).run().stdout.trim().clone()
 	if !aborted || open || left != "" {
 		drive_escalate(f"merge left open: {cause}, {merged}{failed}, and git merge --abort did not finish ({why}); the shared checkout needs a hand now")
@@ -4257,10 +4245,11 @@ fn drive_failures(body: String, n: i64) -> String throws {
 
 // What the QA agent reads: the CI run's step lines and suite.log (the failed
 // jobs' log tails), the unpushed commits, and the briefs and reports of the
-// batch, found from DIR/unpushed.txt among the working files (they are never committed).
-fn drive_qa_input(dir: String, out: String, steps: String) throws {
+// batch, found from DIR/unpushed.txt among the working files (they are never
+// committed). SUITE names the suite that is red, LOG its file in DIR.
+fn drive_qa_input(dir: String, out: String, steps: String, suite: String, log: String) throws {
 	let mut lines: Vec[String] = []
-	lines.push(f"The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: {steps}")
+	lines.push(f"{suite} red: {steps}")
 	lines.push("")
 	lines.push("Step lines:")
 	for l in out.split("\n") {
@@ -4269,12 +4258,11 @@ fn drive_qa_input(dir: String, out: String, steps: String) throws {
 		}
 	}
 	lines.push("")
-	lines.push(f"{dir}/suite.log (what failed in each failed job, then its last 200 lines):")
+	lines.push(f"{dir}/{log} (what failed in each failed job, then its last 200 lines):")
 	lines.push(out.trim())
 	lines.push("")
-	let mut unpushed: Vec[String] = ["log", "--format=%h %s", "HEAD"]
-	for s in drive_not_shared() { unpushed.push(s) }
-	lines.push(f"Unpushed commits (git log HEAD {drive_not_shared().join(" ")}; briefs and reports are never among them):")
+	let unpushed: Vec[String] = ["log", "--format=%h %s", "HEAD", "^origin/develop"]
+	lines.push("Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):")
 	lines.push(process::command("git", unpushed).run().stdout.trim().clone())
 	lines.push("")
 	lines.push(f"Briefs and reports of this batch ({dir}/unpushed.txt, untracked working files):")
@@ -4809,8 +4797,8 @@ fn drive_ledgers_settle(name: String) throws {
 
 // Whether the last refresh left ledgers nobody may build on: it failed, or it
 // stopped before `ledgers.nika` ran. `--queue-merge` then leaves the failure
-// for the short check, which is red with it, so the batch is not published as
-// `red/next`: every lane would take a book that lacks answers into its queue
+// for the short check, which is red with it, so the batch does not land:
+// every lane would take a book that lacks answers into its queue
 // (2026-12-23: 11 of packages/logic, refused under --locked).
 fn drive_ledgers_not_green() -> bool throws {
 	if fs::exists(drive_ledgers_failed(), drive_here()) { return true }
@@ -5092,6 +5080,570 @@ fn drive_ci_wait(sha: String, log: String, exit: String, on: String) throws {
 	let code = if green { "0" } else { "1" }
 	fs::write(exit.clone() + ".tmp", drive_here(), code + "\n")
 	process::command("mv", [exit.clone() + ".tmp", exit]).run()
+}
+
+// The check before the hand-over (#4838; owner, 2026-12-24,
+// docs/supervisor.md, *The checked mark*): a lane's commits merged with develop
+// are built and short-checked in a worktree of their own while the lane goes
+// on, and `refs/heads/checked/<lane>` names the commit that was green. One such check
+// runs at a time in a checkout, held by this claim: its file `run` holds
+// `<sha> <name> <kind> <dir>` (the commit asked for, the mark's name, `lane`
+// or `collected`, the directory its result goes to), `pid` the process that
+// runs it, `group` the check's process group, `exit` its status.
+fn drive_check_claim() -> String {
+	return "target/check-run"
+}
+
+// The worktree the check runs in, with a `target/` of its own: the
+// lane's builders write into the checkout's.
+fn drive_check_tree() -> String {
+	return "target/check-tree"
+}
+
+// A number from the environment, else the default.
+fn drive_check_number(name: String, default: i64) -> i64 {
+	return text::parse_i64(env::var(name) ?? "") ?? default
+}
+
+// The memory a new program can take, in MB (NIKAIA_DRIVE_CHECK_MEM_MB fakes
+// it for a test).
+fn drive_check_memory() -> i64 throws {
+	let fake = drive_check_number("NIKAIA_DRIVE_CHECK_MEM_MB", -1)
+	if fake >= 0 { return fake }
+	let said = process::command("awk", ["/^MemAvailable:/ { print int($2 / 1024) }", "/proc/meminfo"]).run().stdout.trim().clone()
+	return text::parse_i64(said) ?? 0
+}
+
+// Whether the process that runs the claimed check lives. Its command line is
+// looked at too: after a restart of the container its number may be another's.
+fn drive_check_alive() -> bool throws {
+	let pid = text::parse_i64(drive_read(f"{drive_check_claim()}/pid").trim()) ?? 0
+	if pid <= 0 { return false }
+	return process::command("grep", ["-qa", "drive", f"/proc/{pid}/cmdline"]).run().ok
+}
+
+// Kills the claimed check's process group, only while its first process works
+// in the check worktree (its number may be another's by now).
+fn drive_check_kill() throws {
+	let group = text::parse_i64(drive_read(f"{drive_check_claim()}/group").trim()) ?? 0
+	if group <= 1 { return }
+	let at = process::command("readlink", [f"/proc/{group}/cwd"]).run().stdout.trim().clone()
+	if at != drive_abs(drive_check_tree()) { return }
+	process::command("sh", ["-c", f"kill -KILL -{group}"]).run()
+}
+
+// Writes the result of a check to DIR/check-result.txt in one step:
+// `<verdict> <sha> <what>`, the verdict `green`, `red`, `conflict`,
+// `incomplete` or `unmarked` (green, but the mark's push failed).
+fn drive_check_result(dir: String, result: String) throws {
+	let to = drive_abs(dir) + "/check-result.txt"
+	fs::write(f"{to}.tmp", drive_here(), result.split_whitespace().join(" ") + "\n")
+	process::command("mv", [f"{to}.tmp", to]).run()
+}
+
+// Clears the claim of a check whose process is gone (a container that was
+// taken back, a kill): what still runs of it is stopped and its result is
+// `incomplete`, unless it was written already.
+fn drive_check_gone() throws {
+	let claim = drive_check_claim()
+	if !fs::exists(claim, drive_here()) || drive_check_alive() { return }
+	drive_check_kill()
+	let run: Vec[String] = drive_read(f"{claim}/run").trim().split(" ").collect()
+	if run.len() == 4 && !fs::exists(f"{run[3]}/check-result.txt", drive_here()) {
+		let said = drive_tail(drive_read(f"{claim}/out").trim(), 1)
+		drive_check_result(run[3], f"incomplete {run[0]} its process ended without a result {said}".trim_end())
+	}
+	process::command("rm", ["-rf", claim]).run()
+}
+
+// Starts the check of SHA merged with develop for the mark NAME
+// (KIND `lane` or `collected`), its result going to DIR; "" when started, else
+// why not. The process outlives this driver: a result is read by the next.
+fn drive_check_start(sha: String, name: String, kind: String, dir: String) -> String throws {
+	let exe = drive_child_exe()
+	if exe == "" { return "the compiler of HEAD did not build (the lines above)" }
+	let claim = drive_abs(drive_check_claim())
+	let mine = f"{claim}.{drive_pid()}"
+	process::command("rm", ["-rf", mine.clone()]).run()
+	process::command("mkdir", ["-p", mine.clone()]).run()
+	fs::write(f"{mine}/run", drive_here(), f"{sha} {name} {kind} {dir}\n")
+	fs::write(f"{mine}/pid", drive_here(), drive_pid() + "\n")
+	// A directory that is there and not empty refuses the move: one check.
+	if !process::command("mv", ["-T", mine.clone(), claim.clone()]).run().ok {
+		process::command("rm", ["-rf", mine]).run()
+		return "another check runs in this checkout"
+	}
+	process::command("rm", ["-f", f"{dir}/check-result.txt"]).run()
+	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
+	let wait = f"exec setsid '{exe}' run '{script}' -- --check-wait"
+	let started = process::command("sh", ["-c", f"( {wait} ) < /dev/null > '{claim}/out' 2>&1 & echo $! > '{claim}/pid'"]).run()
+	if !started.ok {
+		process::command("rm", ["-rf", claim]).run()
+		return started.stderr.trim().clone()
+	}
+	return ""
+}
+
+// Puts the check worktree at SHA, clean but for what git ignores (its
+// `target/` is what makes the next check short); "" when done, else why not.
+fn drive_check_at(sha: String) -> String throws {
+	let wt = drive_check_tree()
+	if !fs::exists(f"{wt}/.git", drive_here()) {
+		process::command("git", ["worktree", "prune"]).run()
+		let made = process::command("git", ["worktree", "add", "--detach", "-f", wt.clone(), sha.clone()]).run()
+		if !made.ok { return f"no worktree: {made.stderr.trim()}" }
+	}
+	// `git -C` on a missing worktree would reach the lane's own checkout.
+	let top = process::command("git", ["-C", wt.clone(), "rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+	if top != drive_abs(wt) { return f"{wt} is not a worktree of its own" }
+	let moved = process::command("git", ["-C", wt.clone(), "checkout", "-q", "--detach", "--force", sha]).run()
+	if !moved.ok { return f"checkout: {moved.stderr.trim()}" }
+	process::command("git", ["-C", wt, "clean", "-fdq"]).run()
+	return ""
+}
+
+// Runs BODY (sh) in the check worktree, its output appended to LOG, and
+// returns its exit status, or `stopped: <why>`. It is kept from overloading
+// the machine the lane's builder works on: half the cores, a low priority for
+// processor and disk, the first one the kernel ends when memory runs out, and
+// stopped here when less than 1 GB of memory or 3 GB of disk is left. It is
+// also stopped after NIKAIA_DRIVE_CHECK_LIMIT_MIN minutes (240).
+fn drive_check_run(body: String, log: String) -> String throws {
+	let claim = drive_abs(drive_check_claim())
+	let wt = drive_abs(drive_check_tree())
+	let cores = text::parse_i64(process::command("nproc", []).run().stdout.trim()) ?? 2
+	let half = if cores < 4 { 1 } else { cores / 2 }
+	process::command("rm", ["-f", f"{claim}/exit", f"{claim}/group"]).run()
+	let lines = [
+		f"cd '{wt}' || exit 97",
+		f"echo $$ > '{claim}/group'",
+		"echo 1000 2> /dev/null > /proc/self/oom_score_adj",
+		"for v in $(env | sed -n 's/^\\(NIKAIA_DRIVE_[A-Z_]*\\)=.*/\\1/p') CARGO_TARGET_DIR NIKAIA_CACHE_DIR; do unset $v; done",
+		f"export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS={half} RUST_TEST_THREADS={half} NIKAIA_TEST_JOBS={half}",
+		f"( {body} )",
+		f"echo $? > '{claim}/exit.tmp'",
+		f"mv '{claim}/exit.tmp' '{claim}/exit'",
+	]
+	fs::write(f"{claim}/suite.sh", drive_here(), lines.join("\n") + "\n")
+	process::command("sh", ["-c", f"( exec setsid nice -n 10 ionice -c 3 sh '{claim}/suite.sh' ) < /dev/null >> '{log}' 2>&1 &"]).run()
+	let poll = drive_check_number("NIKAIA_DRIVE_CHECK_POLL", 10)
+	let limit = drive_check_number("NIKAIA_DRIVE_CHECK_LIMIT_MIN", 240)
+	let start = drive_now()
+	while true {
+		process::command("sleep", [f"{poll}"]).run()
+		if fs::exists(f"{claim}/exit", drive_here()) { return drive_read(f"{claim}/exit").trim().clone() }
+		let group = text::parse_i64(drive_read(f"{claim}/group").trim()) ?? 0
+		let mut why = ""
+		if drive_now() - start >= limit * 60 {
+			why = f"over {limit} minutes"
+		} else if drive_check_memory() < 1024 {
+			why = "less than 1 GB of memory left"
+		} else if drive_free() < 3072 {
+			why = "less than 3 GB of disk left"
+		} else if group > 1 && !process::command("kill", ["-0", f"{group}"]).run().ok && !fs::exists(f"{claim}/exit", drive_here()) {
+			why = "its process was killed"
+		}
+		if why != "" {
+			drive_check_kill()
+			if group > 1 && why == "its process was killed" { process::command("sh", ["-c", f"kill -KILL -{group}"]).run() }
+			return f"stopped: {why}"
+		}
+	}
+}
+
+// What a run of `--check-short` says, from its exit status and output, as
+// (verdict, what). Green only where the status is 0 and the last line is
+// `CHECK green`; what the machine ended (no space, no memory, a kill) and a
+// run without its verdict is `incomplete`, never red: there is nothing in the
+// work to repair. Red names the line after `CHECK red`, the red steps.
+fn drive_check_judge(code: String, out: String) -> (String, String) throws {
+	if code.starts_with("stopped: ") { return ("incomplete", code) }
+	if code == "0" && drive_tail(out.trim(), 1).trim() == "CHECK green" { return ("green", "") }
+	for l in ["No space left on device", "Cannot allocate memory", "signal: 9, SIGKILL"] {
+		if out.contains(l) { return ("incomplete", l.clone()) }
+	}
+	let mut red: String = ""
+	let mut next = false
+	for l in out.split("\n") {
+		if next { red = l.trim().clone() }
+		next = l.trim() == "CHECK red"
+	}
+	if code != "0" && red != "" { return ("red", red) }
+	return ("incomplete", f"no verdict of the short checks (exit {code})")
+}
+
+// Takes back in the check worktree WT each `nikaia.lock` whose only difference
+// is its `toolchain` line: a build writes there the rustc of this machine,
+// which says nothing about the code tested. A lock that differs in anything
+// else keeps its whole difference, that line with it.
+fn drive_check_toolchains(wt: String) throws {
+	for path in process::command("git", ["-C", wt.clone(), "diff", "--name-only"]).run().stdout.split("\n") {
+		if path != "nikaia.lock" && !path.ends_with("/nikaia.lock") { continue }
+		let mut inside = false
+		let mut old = 0
+		let mut new = 0
+		let mut other = 0
+		for l in process::command("git", ["-C", wt.clone(), "diff", "-U0", "--", "./" + path.clone()]).run().stdout.split("\n") {
+			if l.starts_with("@@ ") { inside = true }
+			else if !inside { if l.starts_with("old mode ") { other += 1 } }
+			else if l.starts_with("-toolchain = \"") { old += 1 }
+			else if l.starts_with("+toolchain = \"") { new += 1 }
+			else if l != "" { other += 1 }
+		}
+		if old == 1 && new == 1 && other == 0 { process::command("git", ["-C", wt.clone(), "checkout", "-q", "--", "./" + path.clone()]).run() }
+	}
+}
+
+// Merges develop into the check worktree at SHA and runs the short checks
+// (`--check-short`) on the result, its output in LOG; (verdict, the commit tested, what).
+fn drive_check_suite(sha: String, log: String) -> (String, String, String) throws {
+	fs::write(log, drive_here(), "")
+	let at = drive_check_at(sha.clone())
+	if at != "" { return ("incomplete", sha, at) }
+	let wt = drive_check_tree()
+	let build = "cargo build -q --profile fast -p nikaia"
+	// This script, not the one of the commit: a stranded branch has an old one.
+	let script = process::command("realpath", ["scripts/drive.nika"]).run().stdout.trim().clone()
+	let abs = drive_abs(wt)
+	let fetched = process::command("git", ["-C", wt.clone(), "fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
+	if !fetched.ok { return ("incomplete", sha, f"develop not fetched: {fetched.stderr.trim()}") }
+	let develop = drive_operand(process::command("git", ["-C", wt.clone(), "rev-parse", "FETCH_HEAD"]).run().stdout.trim().clone())
+	if !process::command("git", ["merge-base", "--is-ancestor", develop.clone(), sha.clone()]).run().ok {
+		let how = drive_merge_how(sha.clone(), develop.clone())
+		if how.starts_with("conflicts in ") { return ("conflict", sha, f"merging develop {how}") }
+		// The merge is this script's, run by the compiler this driver runs on: a
+		// branch from before an API of std cannot compile it (NK1171). A copy,
+		// so a rebuild cannot take it away (as drive_known_own). The compiler
+		// of SHA only writes the generated files again (`lower-std`).
+		let own = drive_abs(drive_check_claim()) + "/nikaia"
+		let copied = process::command("cp", [env::current_exe()?.display() ?? drive_exe(), own.clone()]).run()
+		if !copied.ok { return ("incomplete", sha, f"copying the compiler: {copied.stderr.trim()}") }
+		let merge = f"'{own}' run '{script}' -- --merge-fetched \"'{abs}/target/fast/nikaia' lower-std\" \"CARGO_TARGET_DIR='{abs}/target' {build}\" 'python3 scripts/badges.py'"
+		let code = drive_check_run(f"{build} && {merge}", log)
+		if code != "0" {
+			if code.starts_with("stopped: ") { return ("incomplete", sha, code) }
+			return ("red", sha, "merge-develop")
+		}
+	}
+	let tested = drive_operand(process::command("git", ["-C", wt.clone(), "rev-parse", "HEAD"]).run().stdout.trim().clone())
+	if !process::command("git", ["merge-base", "--is-ancestor", develop.clone(), tested.clone()]).run().ok { return ("incomplete", sha, "develop is not in the merged commit") }
+	let code = drive_check_run(
+		f"{build} || {{ echo 'CHECK red'; echo '{build}'; exit 1; }}; '{abs}/target/fast/nikaia' run '{script}' -- --check-short {develop}",
+		log,
+	)
+	let (verdict, what) = drive_check_judge(code, drive_read(log))
+	if verdict != "green" { return (verdict, tested, what) }
+	// The mark names a commit: what ran must be that commit's files.
+	let head = process::command("git", ["-C", wt.clone(), "rev-parse", "HEAD"]).run().stdout.trim().clone()
+	drive_check_toolchains(wt)
+	let changed = process::command("git", ["-C", wt, "status", "--porcelain", "--untracked-files=no"]).run().stdout.trim().clone()
+	if head != tested || changed != "" { return ("red", tested, f"files-changed-by-the-check {changed.split("\n").collect().join(" ")}") }
+	return ("green", tested, "")
+}
+
+// What a failed push of the mark says in one line: the refs refused, else its
+// last line.
+fn drive_check_refused(said: String) -> String throws {
+	let mut refused: Vec[String] = []
+	for l in said.split("\n") {
+		let parts: Vec[String] = l.splitn(2, " -> ").collect()
+		if l.contains("rejected]") && parts.len() == 2 { refused.push(parts[1].trim().clone()) }
+	}
+	if refused.len() > 0 { return "refused: " + refused.join(", ") }
+	return drive_tail(said.trim(), 1).trim().clone()
+}
+
+// Sets `checked/<name>` on origin to the tested commit SHA and
+// `checked-at/<name>`, a commit whose date is the mark's and whose message is
+// `checked <kind> <sha> <the develop commit in it>`, in one atomic push; ""
+// when set, else why not. Called for a green check's commit and nowhere else.
+fn drive_check_mark(sha: String, name: String, kind: String) -> String throws {
+	let tree = drive_operand(process::command("git", ["hash-object", "-w", "-t", "tree", "/dev/null"]).run().stdout.trim().clone())
+	let develop = process::command("git", ["merge-base", sha.clone(), "origin/develop"]).run().stdout.trim().clone()
+	if develop == "" { return "no develop commit in it" }
+	let at = drive_operand(process::command("git", ["commit-tree", tree, "-m", f"checked {kind} {sha} {develop}"]).run().stdout.trim().clone())
+	if at == "" { return "the mark's own commit was not written" }
+	let mut why: String = ""
+	for wait in [0, 2, 4, 8] {
+		process::command("sleep", [f"{wait}"]).run()
+		let pushed = process::command(
+			"git",
+			["push", "-q", "--atomic", "origin", f"+{sha}:refs/heads/checked/{name}", f"+{at}:refs/heads/checked-at/{name}"],
+		).run()
+		if pushed.ok { return "" }
+		why = drive_check_refused(pushed.stderr + pushed.stdout)
+	}
+	return why
+}
+
+// `--check-wait`: the process drive_check_start starts. Runs the claimed
+// check, marks its commit when green, writes the result and frees the claim.
+fn drive_check_wait() throws {
+	let claim = drive_check_claim()
+	let run: Vec[String] = drive_read(f"{claim}/run").trim().split(" ").collect()
+	if run.len() != 4 {
+		println("refused: no check is claimed (target/check-run)")
+		process::exit(2)
+	}
+	let log = drive_abs(run[3]) + "/check.log"
+	let (verdict, tested, what) = drive_check_suite(drive_operand(run[0].clone()), log)
+	let mut result = f"{verdict} {tested} {what}"
+	if verdict == "green" {
+		let why = drive_check_mark(drive_operand(tested.clone()), run[1], run[2])
+		if why != "" { result = f"unmarked {tested} {why.split("\n").collect().join(" ")}" }
+	}
+	drive_check_result(run[3], result.trim_end())
+	process::command("rm", ["-rf", claim]).run()
+}
+
+// Whether lane DIR owes a check: it has commits develop does not hold,
+// and no mark, or one without develop's head.
+fn drive_check_owed(dir: String) -> bool throws {
+	let lane = drive_queue_lane(dir)
+	process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", "+refs/heads/develop:refs/remotes/origin/develop"]).run()
+	for space in ["checked", "checked-at"] {
+		process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+refs/heads/{space}/{lane}:refs/remotes/origin/{space}/{lane}"]).run()
+	}
+	let own: Vec[String] = ["rev-list", "--count", "--no-merges", "HEAD", "^origin/develop"]
+	if process::command("git", own).run().stdout.trim() == "0" { return false }
+	let (marked, _, _, _) = drive_check_marked(lane)
+	return marked == "" || !drive_check_newest(marked)
+}
+
+// Whether the marked commit SHA contains develop's head as last fetched.
+fn drive_check_newest(sha: String) -> bool throws {
+	return process::command("git", ["merge-base", "--is-ancestor", "origin/develop", drive_operand(sha)]).run().ok
+}
+
+// Why the machine has no room for a check beside a builder, "" when
+// it has: 8 GB of memory (one compile of the compiler takes 3.9 GB, the
+// builder's own as much) and 20 GB of disk for the check's own `target/`, 8
+// once that is there.
+fn drive_check_room(exe: String, dir: String) -> String throws {
+	let memory = drive_check_memory()
+	if memory < 8192 { return f"{memory} MB of memory free, 8192 needed" }
+	let need = if fs::exists(f"{drive_check_tree()}/target", drive_here()) { 8192 } else { 20480 }
+	if drive_free() < need { drive_cleanup(exe, false, dir) }
+	let free = drive_free()
+	if free < need { return f"{free} MB of disk free, {need} needed" }
+	return ""
+}
+
+// Starts the check of lane DIR's HEAD where it is owed (drive_check_owed), or
+// one was already repaired after a red one (DIR/check-again.txt). It waits
+// while develop is red (its failure is the red lane's, and would be this
+// lane's result) or the machine has no room: the next turn asks again.
+fn drive_check_begin(exe: String, dir: String) throws {
+	if fs::exists(drive_check_claim(), drive_here()) || fs::exists(f"{dir}/check-result.txt", drive_here()) { return }
+	if !fs::exists(f"{dir}/check-again.txt", drive_here()) && !drive_check_owed(dir) { return }
+	let state = drive_develop_state()
+	if !state.starts_with("green ") && !state.starts_with("pending ") {
+		drive_log(f"CHECK waits: develop {drive_develop_said(state)}")
+		return
+	}
+	let room = drive_check_room(exe, dir)
+	if room != "" {
+		drive_log(f"CHECK waits: {room}")
+		return
+	}
+	let sha = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
+	let why = drive_check_start(sha, drive_queue_lane(dir), "lane", dir)
+	if why != "" {
+		drive_log(f"CHECK not started: {why}")
+		return
+	}
+	process::command("rm", ["-f", f"{dir}/check-again.txt"]).run()
+	drive_log(f"CHECK {drive_short(sha)} started: merged with develop, the short checks, {dir}/check.log")
+}
+
+// The check's place before a new issue (drive_builder, `--check
+// DIR`): a finished one is handled, then one that is owed is started. Green:
+// the mark is set already. Red: the lane repairs it now, before the issue
+// (drive_check_repair). Incomplete: it runs again, twice in a row escalates.
+// A conflict with develop: no mark, and the lane goes on, as it does where it
+// cannot merge develop itself (drive_take_shared told it). The integrator has
+// none: what it lands is tested by CI.
+fn drive_check_turn(exe: String, dir: String) throws {
+	if drive_integrates() { return }
+	drive_check_gone()
+	let result = drive_read(f"{dir}/check-result.txt").trim().clone()
+	if result != "" {
+		let words: Vec[String] = result.split(" ").collect()
+		let sha = drive_operand(words[1].clone())
+		let short = drive_short(sha.clone())
+		let what = (result.strip_prefix(f"{words[0]} {words[1]}") ?? "").trim().clone()
+		let mut verdict = words[0].clone()
+		if verdict == "unmarked" {
+			let why = drive_check_mark(sha, drive_queue_lane(dir), "lane")
+			if why != "" {
+				drive_log(f"CHECK {short} green, not marked: {why}")
+				return
+			}
+			verdict = "green"
+		}
+		if verdict == "green" {
+			drive_log(f"CHECK {short} green: checked/{drive_queue_lane(dir)}")
+			process::command("rm", ["-f", f"{dir}/check-result.txt", f"{dir}/check-rounds.txt", f"{dir}/check-incomplete.txt"]).run()
+		} else if verdict == "incomplete" {
+			drive_log(f"CHECK {short} incomplete, no mark: {what}")
+			fs::write(f"{dir}/check-again.txt", drive_here(), sha + "\n")
+			process::command("rm", ["-f", f"{dir}/check-result.txt"]).run()
+			if fs::exists(f"{dir}/check-incomplete.txt", drive_here()) {
+				process::command("rm", ["-f", f"{dir}/check-incomplete.txt"]).run()
+				drive_escalate(f"the check for the mark did not finish twice in a row: {what}")
+			}
+			fs::write(f"{dir}/check-incomplete.txt", drive_here(), what + "\n")
+		} else if verdict == "conflict" {
+			drive_log(f"CHECK {short} conflict, no mark: {what}")
+			process::command("rm", ["-f", f"{dir}/check-result.txt", f"{dir}/check-incomplete.txt"]).run()
+		} else {
+			drive_log(f"CHECK {short} {verdict}, no mark: {what}")
+			drive_check_repair(exe, dir, sha, what)
+			process::command("rm", ["-f", f"{dir}/check-result.txt", f"{dir}/check-incomplete.txt"]).run()
+			fs::write(f"{dir}/check-again.txt", drive_here(), "repaired\n")
+		}
+	}
+	drive_check_begin(exe, dir)
+}
+
+// Repairs a red check of lane DIR in one QA round; its commits land with the
+// lane's next block, and the check runs again (drive_check_turn). A third red
+// one in a row is the supervisor's: the driver escalates, again at every
+// start, until HEAD has moved (DIR/check-rounds.txt: `<rounds> [<HEAD at the
+// escalation>]`).
+fn drive_check_repair(exe: String, dir: String, sha: String, what: String) throws {
+	let rounds: Vec[String] = drive_read(f"{dir}/check-rounds.txt").trim().split(" ").collect()
+	let done = text::parse_i64(rounds[0]) ?? 0
+	let head = process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone()
+	if rounds.len() > 1 && rounds[1] != head {
+		drive_log(f"CHECK {drive_short(sha)} repaired by hand: HEAD moved")
+		process::command("rm", ["-f", f"{dir}/check-rounds.txt"]).run()
+		return
+	}
+	if done >= 2 {
+		fs::write(f"{dir}/check-rounds.txt", drive_here(), f"{done} {head}\n")
+		drive_escalate(f"the check for the mark is red after 2 QA rounds: {what} ({dir}/check.log)")
+	}
+	let qa = drive_qa_brief(dir)
+	let log = drive_read(f"{dir}/check.log")
+	let mut said: Vec[String] = [f"Gate: red {what}"]
+	said.push(drive_failures(log, 80))
+	said.push(drive_tail(log, 200))
+	drive_qa_input(dir, said.join("\n"), what, f"The short checks (drive.nika -- --merge-check, warnings) of {sha}, this lane's work merged with develop, are", "check.log")
+	drive_qa_copy(dir)
+	process::command("rm", ["-f", f"{qa}.report.md"]).run()
+	drive_disk(exe, false, dir)
+	drive_agent(exe, false, dir, qa, "qa")
+	fs::write(f"{dir}/check-rounds.txt", drive_here(), f"{done + 1}\n")
+	drive_report_pushed(false, qa)
+	drive_tidy(false, dir.clone())
+	drive_append(f"{dir}/unpushed.txt", qa)
+}
+
+// `--check-branch BRANCH NAME`, the collector's tool (#4838; owner,
+// 2026-12-24): tests the branch BRANCH of origin alone as a lane's driver
+// tests its lane (merged with develop, the short checks) and sets
+// `checked/<NAME>` when it is green, so stranded work gets the same mark by
+// the same code. A lane's own `queue/<NAME>` it takes only after 12 hours
+// without movement: before that the mark is its driver's. It pushes nothing
+// else, the branch least of all. Waits for the check; called again it goes on
+// with one that runs, and with a mark whose push failed. The log is in
+// `target/check-branch/<NAME>/check.log`. Exit 0 when the branch is marked, 1
+// when it is red or does not merge with develop, 3 when no result was had (an
+// active lane, no room, another check, incomplete).
+fn drive_check_branch(branch: String, name: String) throws {
+	drive_lane_name(name)
+	let from = f"refs/heads/{branch}"
+	if !process::is_operand(branch) || !process::command("git", ["check-ref-format", from.clone()]).run().ok {
+		println(f"refused: {branch} is no branch name")
+		process::exit(2)
+	}
+	// `checked/<lane>` is that lane's own mark.
+	if branch != f"queue/{name}" && process::command("git", ["ls-remote", "origin", f"refs/heads/queue/{name}"]).run().stdout.trim() != "" {
+		println(f"refused: {name} is a lane (queue/{name}); its mark is its driver's, take another name")
+		process::exit(2)
+	}
+	let fetched = process::command(
+		"git",
+		["fetch", "-q", "--no-write-fetch-head", "origin", f"+{from}:refs/remotes/origin/{branch}", "+refs/heads/develop:refs/remotes/origin/develop"],
+	).run()
+	if !fetched.ok {
+		println(f"refused: {branch} not fetched: {fetched.stderr.trim()}")
+		process::exit(2)
+	}
+	for space in ["checked", "checked-at"] {
+		process::command("git", ["fetch", "-q", "--no-write-fetch-head", "origin", f"+refs/heads/{space}/{name}:refs/remotes/origin/{space}/{name}"]).run()
+	}
+	let sha = drive_operand(process::command("git", ["rev-parse", f"refs/remotes/origin/{branch}"]).run().stdout.trim().clone())
+	let (marked, _, _, _) = drive_check_marked(name)
+	if marked != "" && drive_check_newest(marked.clone()) && process::command("git", ["merge-base", "--is-ancestor", sha.clone(), drive_operand(marked.clone())]).run().ok {
+		println(f"CHECKED {name} {drive_short(marked)}: holds {branch} {drive_short(sha)} and develop already")
+		return
+	}
+	if branch == f"queue/{name}" {
+		let moved = text::parse_i64(process::command("git", ["log", "-1", "--format=%ct", sha.clone()]).run().stdout.trim()) ?? 0
+		let still = drive_now() - moved
+		if still < 43200 {
+			println(f"CHECK waits: {branch} moved {drive_waited(still)} ago, its mark is its driver's until it has been still for 12 h")
+			process::exit(3)
+		}
+	}
+	let dir = f"target/check-branch/{name}"
+	process::command("mkdir", ["-p", dir.clone()]).run()
+	drive_check_gone()
+	let result = f"{dir}/check-result.txt"
+	if fs::exists(drive_check_claim(), drive_here()) {
+		let run: Vec[String] = drive_read(f"{drive_check_claim()}/run").trim().split(" ").collect()
+		if run.len() != 4 || run[3] != dir {
+			println("CHECK waits: another check runs in this checkout")
+			process::exit(3)
+		}
+		println(f"CHECK {drive_short(run[0])} runs already, {dir}/check.log")
+	} else if !drive_read(result).starts_with("unmarked ") {
+		process::command("rm", ["-f", result.clone()]).run()
+		let state = drive_develop_state()
+		if state.starts_with("red ") { println(f"develop {drive_develop_said(state)}: its failure would be {name}'s too") }
+		let room = drive_check_room(drive_exe(), dir)
+		if room != "" {
+			println(f"CHECK waits: {room}")
+			process::exit(3)
+		}
+		let why = drive_check_start(sha, name, "collected", dir)
+		if why != "" {
+			println(f"CHECK not started: {why}")
+			process::exit(3)
+		}
+		println(f"CHECK {drive_short(sha)} started: {branch} merged with develop, the short checks, {dir}/check.log")
+	}
+	while fs::exists(drive_check_claim(), drive_here()) {
+		process::command("sleep", ["1"]).run()
+		drive_check_gone()
+	}
+	let words: Vec[String] = drive_read(result).trim().splitn(3, " ").collect()
+	let verdict = words[0].clone()
+	let tested = if words.len() > 1 { words[1].clone() } else { "" }
+	let what = if words.len() > 2 { words[2].clone() } else { "" }
+	// Only what holds the branch as it is now says something about it.
+	if (verdict == "green" || verdict == "unmarked")
+		&& !process::command("git", ["merge-base", "--is-ancestor", sha.clone(), drive_operand(tested.clone())]).run().ok {
+		process::command("rm", ["-f", result]).run()
+		println(f"CHECK {drive_short(tested)} {verdict}, but {branch} has moved to {drive_short(sha)}: call it again")
+		process::exit(3)
+	}
+	if verdict == "unmarked" {
+		let why = drive_check_mark(drive_operand(tested.clone()), name, "collected")
+		if why != "" {
+			println(f"CHECK {drive_short(tested)} green, not marked: {why}; call it again")
+			process::exit(3)
+		}
+	}
+	process::command("rm", ["-f", result]).run()
+	if verdict == "green" || verdict == "unmarked" {
+		println(f"CHECKED {name} {drive_short(tested)}: {branch} {drive_short(sha)} merged with develop, the short checks green")
+		return
+	}
+	println(f"CHECK {drive_short(sha)} {if verdict == "" { "incomplete" } else { verdict }}, no mark: {what} ({dir}/check.log)")
+	process::exit(if verdict == "red" || verdict == "conflict" { 1 } else { 3 })
 }
 
 // The red log text of CI run ID: per job matching the jq condition FILTER
@@ -5526,7 +6078,7 @@ fn drive_settle(exe: String, dir: String) throws {
 		}
 		drive_log(f"SUITE {drive_short(sha)} red {steps}")
 		if rounds >= 2 { drive_escalate(f"suite red after 2 QA rounds: {steps}") }
-		drive_qa_input(dir, out, steps)
+		drive_qa_input(dir, out, steps, "The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is", "suite.log")
 		drive_qa_copy(dir)
 		process::command("rm", ["-f", f"{qa}.report.md"]).run()
 		drive_disk(exe, false, dir)
@@ -5659,10 +6211,9 @@ fn drive_scripts_only(paths: Vec[String]) -> bool throws {
 	return any
 }
 
-// The paths the unpushed commits touch, each commit's own (drive_not_shared).
+// The paths the unpushed commits touch, each commit's own.
 fn drive_unpushed_paths() -> Vec[String] throws {
-	let mut args: Vec[String] = ["log", "--format=", "--name-only", "HEAD"]
-	for s in drive_not_shared() { args.push(s) }
+	let args: Vec[String] = ["log", "--format=", "--name-only", "HEAD", "^origin/develop"]
 	let log = process::command("git", args).run().stdout
 	let mut out: Vec[String] = []
 	for line in log.split("\n") {
@@ -5848,7 +6399,7 @@ fn drive_compiler_lost(out: String) -> bool {
 // commits meanwhile. Nothing left to push: unpushed.txt emptied, the lock
 // released, true.
 fn drive_nothing_new(dir: String) -> bool throws {
-	drive_fetch_shared()
+	drive_fetch_develop()
 	if drive_unlanded(dir) != "0" { return false }
 	fs::write(f"{dir}/unpushed.txt", drive_here(), "")
 	drive_unlock()
@@ -5877,7 +6428,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	drive_say(dry, "mkdir target/suite.lock (wait while its owner's pid lives); count again (SUITE nothing new after the lock)")
 	drive_say(
 		dry,
-		"short checks: documentation alone none (SUITE <sha8> docs-only, no short checks); helper scripts alone their named tests (LOCAL tests ...); else the badges and ledgers, cargo build --profile fast -p nikaia, the named and changed tests against the merge base with origin/develop, for a lane the newer of it and origin/red/next; red: Gate: red short-checks, QA; green and not documentation or helper scripts alone: nikaia test --known in tests/compiler (KNOWN timing <s> s), each known test it moved committed alone (known: <name>.nika passes, moved into tests/; Fixes #N where no known test names #N any more; KNOWN moved <name>.nika (#N))",
+		"short checks: documentation alone none (SUITE <sha8> docs-only, no short checks); helper scripts alone their named tests (LOCAL tests ...); else the badges and ledgers, cargo build --profile fast -p nikaia, the named and changed tests against the merge base with origin/develop; red: Gate: red short-checks, QA; green and not documentation or helper scripts alone: nikaia test --known in tests/compiler (KNOWN timing <s> s), each known test it moved committed alone (known: <name>.nika passes, moved into tests/; Fixes #N where no known test names #N any more; KNOWN moved <name>.nika (#N))",
 	)
 	if !drive_integrates() {
 		drive_say(
@@ -5905,7 +6456,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	if dry { return }
 	drive_settle(exe, dir)
 	drive_pull_unless_pinned(exe, dir, "before the suite")
-	drive_fetch_shared()
+	drive_fetch_develop()
 	if drive_unlanded(dir) == "0" {
 		fs::write(f"{dir}/unpushed.txt", drive_here(), "")
 		return
@@ -6340,6 +6891,11 @@ fn drive_cleanup(exe: String, dry: bool, dir: String) throws {
 		let deps = drive_old_deps(["target/fast/deps", "target/release/deps", f"{drive_tree_target()}/fast/deps"])
 		incremental = f", target/*/incremental, {deps} old deps variants"
 	}
+	// The mark's check's build, made again by its next run (#4838).
+	if drive_free() < 6144 && !fs::exists(drive_check_claim(), drive_here()) {
+		process::command("rm", ["-rf", f"{drive_check_tree()}/target"]).run()
+		incremental = f"{incremental}, {drive_check_tree()}/target"
+	}
 	let after = drive_free()
 	drive_log(f"CLEANUP freed {after - before} MB, {after} MB free: {debug}, target/nikaia-example-tests, {swept} stale sandboxes, {pruned}{incremental}")
 }
@@ -6546,10 +7102,15 @@ fn drive_builder(exe: String, dry: bool, dir: String, brief: String) throws {
 	}
 	drive_say(
 		dry,
-		"git fetch origin develop red/next; a lane: origin/red/next, whatever the colour of CI, and origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>",
+		"git fetch origin develop; a lane: origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>",
 	)
 	drive_pin_say(dry, dir)
 	if !dry { drive_shared_or_restart(exe, dir, "before the next issue") }
+	drive_say(
+		dry,
+		f"a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)",
+	)
+	if !dry { drive_check_turn(exe, dir) }
 	// The merge may have taken minutes: the builder must still fit (#2022).
 	if !dry {
 		let why = drive_time_check(dir)
@@ -6616,8 +7177,7 @@ fn drive_backup_branch(dir: String) -> String throws {
 fn drive_backup(dir: String) throws {
 	let branch = drive_backup_branch(dir)
 	if branch == "off" { return }
-	let git_dir = process::command("git", ["rev-parse", "--git-dir"]).run().stdout.trim().clone()
-	if fs::exists(f"{git_dir}/MERGE_HEAD", drive_here()) { return }
+	if drive_in_git("MERGE_HEAD") { return }
 	// A repository without a commit or without `origin` has nothing to back up.
 	if !process::command("git", ["rev-parse", "-q", "--verify", "HEAD"]).run().ok { return }
 	if !process::command("git", ["remote", "get-url", "origin"]).run().ok { return }
@@ -7629,6 +8189,10 @@ fn drive_stop(exe: String, dry: bool, dir: String, stop: String) throws {
 		return
 	}
 	drive_settle(exe, dir)
+	if !drive_integrates() {
+		drive_check_gone()
+		drive_check_begin(exe, dir)
+	}
 	drive_unlock()
 	drive_wake(dir, f"ESCALATE {stop}: {drive_stop_next(stop.clone())}")
 	if stop.starts_with("CUT") && !stop.ends_with("brief missing") && !stop.contains(": Pushed:") && !stop.contains(": Result: blocked") {
@@ -8175,8 +8739,7 @@ fn drive_queue_prune(dir: String) throws {
 // `Fixes #M` line (drive_fixed_in, a newer `Reopens #M` takes it back) is in
 // a commit reachable from `origin/queue/<lane>` (drive_queue_lane) or, outside
 // the integrator, from HEAD, and not from `origin/develop`; another lane's
-// `queue/<other>` meets nothing until the integrator publishes it on
-// `red/next` and this lane's driver merged that (drive_take_shared), and the
+// `queue/<other>` meets nothing until it is on develop, and the
 // integrator's HEAD holds the queues it merges, so it counts only its own ref.
 // The pairs of the number and the sha8 of the commit that fixes it.
 fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)] throws {
@@ -8217,13 +8780,6 @@ fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)
 	return out
 }
 
-// The ref to name for SHA, a commit that meets a wait of LANE: `red/next` where
-// a published batch brought it, else the lane's queue.
-fn drive_met_where(lane: String, sha: String) -> String throws {
-	if drive_next_known() != "" && process::command("git", ["merge-base", "--is-ancestor", drive_operand(sha.clone()), "origin/red/next"]).run().ok { return "red/next" }
-	return f"queue/{lane}"
-}
-
 // NUMBERS without the waits lane DIR's own queue meets (drive_met_on_queue),
 // logging `MET #M on queue/<lane> (<sha8>)` for each, once per batch log: M
 // stays open until its commit reaches develop, where the driver closes it.
@@ -8237,7 +8793,7 @@ fn drive_not_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[String] thro
 	let mut done: Vec[String] = []
 	for (m, sha) in met {
 		done.push(m.clone())
-		let line = f"MET #{m} on {drive_met_where(lane, sha)} ({sha})"
+		let line = f"MET #{m} on queue/{lane} ({sha})"
 		if !logged.contains(line.clone()) { drive_log(line) }
 	}
 	let mut out: Vec[String] = []
@@ -9465,7 +10021,7 @@ fn main() throws {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
 			process::exit(2)
 		}
-		drive_fetch_shared()
+		drive_fetch_develop()
 		let head = process::command("git", ["rev-parse", "origin/develop"]).run().stdout.trim().clone()
 		let scripts = drive_take_shared(lane, "before the next issue", f"{args[3]} {head}", args[4], args[5], args[6])
 		if scripts != "" { println(f"scripts brought: {scripts}") }
@@ -9479,7 +10035,7 @@ fn main() throws {
 			println(f"refused: the lane directory {lane} is not a relative path below the working directory, or reads as an option")
 			process::exit(2)
 		}
-		drive_fetch_shared()
+		drive_fetch_develop()
 		println(f"unlanded {drive_unlanded(lane)}")
 		println(f"own paths {drive_unpushed_paths().join(" ")}")
 		println(f"checked paths {drive_changed_since(drive_shared_base("HEAD"), "HEAD").join(" ")}")
@@ -9537,6 +10093,41 @@ fn main() throws {
 	// queues HEAD as a lane's landing does, without its checks (for tests);
 	// `--queue-merge-using LOWER BUILD BADGES DIR LANE...` merges with those
 	// commands (for tests).
+	// `--check DIR`: what the driver does about lane DIR's check for its mark
+	// before an issue, alone; `--check-wait` the process of a claimed check.
+	if args.len() == 3 && args[1] == "--check" {
+		let dir = args[2].clone()
+		if !path::is_below(dir) || !process::is_operand(dir) {
+			println(f"refused: {dir} is no directory in this checkout")
+			process::exit(2)
+		}
+		drive_check_turn(drive_exe(), dir)
+		return
+	}
+	// `--check-short DEVELOP`: what a mark says is green on HEAD, the merge
+	// check and the warnings census of what it changes against DEVELOP.
+	if args.len() == 3 && args[1] == "--check-short" {
+		let base = drive_operand(args[2].clone())
+		let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
+		let mut failed = drive_merge_check(base.clone(), head)
+		if failed == "" { failed = drive_warnings(drive_changed_since(base, head)) }
+		if failed == "" {
+			println("CHECK green")
+			return
+		}
+		println("CHECK red\n" + failed.trim())
+		process::exit(1)
+	}
+	if args.len() == 2 && args[1] == "--check-wait" {
+		drive_check_wait()
+		return
+	}
+	// `--check-branch BRANCH NAME`: the collector's, a foreign branch tested
+	// and marked as a lane's work is.
+	if args.len() == 4 && args[1] == "--check-branch" {
+		drive_check_branch(args[2].clone(), args[3].clone())
+		return
+	}
 	if args.len() == 2 && args[1] == "--queue-list" {
 		drive_queue_list()
 		return
@@ -9570,6 +10161,8 @@ fn main() throws {
 			println(drive_queue_push(lane, head))
 			return
 		}
+		// Before the refresh's compiler is built.
+		for word in rest.iter() { drive_lane_name((word.strip_suffix("@checked") ?? word).clone()) }
 		if using {
 			drive_queue_merge(lane, rest, commands[0].clone(), commands[1].clone(), commands[2].clone())
 		} else {
@@ -9644,7 +10237,7 @@ fn main() throws {
 		let mut numbers: Vec[String] = []
 		for k in 3..<args.len() { numbers.push(args[k].clone()) }
 		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
-			println(f"MET #{m} on {drive_met_where(drive_queue_lane(args[2]), sha)} ({sha})")
+			println(f"MET #{m} on queue/{drive_queue_lane(args[2])} ({sha})")
 		}
 		return
 	}
@@ -10010,24 +10603,12 @@ fn main() throws {
 	}
 	// The short checks of HEAD against BASE as a landing runs them, their
 	// verdict printed: nothing pushed, no lock taken.
-	// With `--publish`, the integrator's alone, HEAD is `red/next` once green
-	// (drive_publish; exit 1 when it is not published, 2 when it could not be,
-	// said before the check).
-	let publish = args.len() == 4 && args[1] == "--merge-check" && args[3] == "--publish"
-	if (args.len() == 3 && (args[1] == "--merge-check" || args[1] == "--repair-check")) || publish {
+	if args.len() == 3 && (args[1] == "--merge-check" || args[1] == "--repair-check") {
 		let base = drive_operand(args[2].clone())
-		if publish {
-			let why = drive_publish_refused(base.clone())
-			if why != "" {
-				println(f"CHECK not started, RED-NEXT not published: {why}")
-				process::exit(2)
-			}
-		}
 		let head = drive_operand(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
 		let failed = drive_merge_check(base, head)
 		if failed == "" {
 			println("CHECK green")
-			if publish && !drive_publish(head) { process::exit(1) }
 			return
 		}
 		println("CHECK red\n" + failed.trim())

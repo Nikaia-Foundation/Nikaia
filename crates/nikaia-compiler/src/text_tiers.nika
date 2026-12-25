@@ -231,6 +231,60 @@ pub struct TierAsk {
 	/// `.name` (`tier_beside_views`, #585): a call of one in another file on
 	/// a lent receiver hands back a view of it, as one of this file's does.
 	pub beside_views: ref collections::BTreeSet[String],
+	/// **The structs a `members[S]` of the package's grammars fills**
+	/// (`tier_beside_members`): each field is given text of its own there
+	/// (ADR-text-representation-v2 D12, D13).
+	pub members: ref collections::BTreeSet[String],
+}
+
+/// **The structs the grammars of a package's files fill by `members[S]`**
+/// (ADR-grammar-typed-read-v2 D3, #4619), by name: the struct may stand in
+/// another file than the grammar, whose walk does not see it filled.
+pub fn tier_beside_members(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Grammar(def) => {
+					for rule in def.rules {
+						for alt in rule.alts {
+							tier_members_in(alt.pattern.node, file, out)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// The structs the `members[S]` in a pattern fill.
+fn tier_members_in(
+	pattern: ref Pattern,
+	file: ref ParsedView,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Members { ty, .. } => {
+			out.insert(file.text(ty.name).clone())
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				tier_members_in(part.node, file, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Repeat { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Counted { pat, .. } => tier_members_in(pat.node, file, out),
+		Pattern::Group(inner) => tier_members_in(inner.node, file, out),
+		else => {},
+	}
 }
 
 /// **The functions of the package's files declared to hand back a list of
@@ -4477,10 +4531,12 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 				return no_kinds()
 			}
 			// **And any other view it grows is copied** (#3135): text of its own.
+			// An untyped `""` that a later statement gives text made here is one
+			// too, so the keep takes it as it takes `let mut why: String = ""`.
 			if mutable
 				&& names.len() == 1
 				&& walk.grown_texts.contains(ask.names.resolve(names[0]))
-				&& !a_literal_text(value) {
+				&& (ty == null || !a_literal_text(value)) {
 				let name = ask.names.resolve(names[0]).clone()
 				let mut local = tier_local(name, walk) ?? return no_kinds()
 				if local.kinds.view
@@ -10417,8 +10473,13 @@ fn walk_unit(
 			fresh_tier_frame(walk)
 			kept_unseen(value, ask, walk)
 		},
-		Item::Struct { fields, .. } => {
+		Item::Struct { name, fields, .. } => {
 			fresh_tier_frame(walk)
+			// A `members[S]` gives each field text of its own (#4619).
+			let filled = ask.names.resolve(name)
+			if ask.members.contains(filled) {
+				own_text_of(filled, ask, walk)
+			}
 			for field in fields {
 				let given = field.default ?? continue
 				kept_unseen(given.value, ask, walk)
@@ -10722,7 +10783,11 @@ fn bind_rule_value(
 /// (`emit_stream_thread_refused`).
 fn own_stream_items(ret_type: ref Type?, ask: ref TierAsk, mut walk: TierWalk) {
 	let ty = ret_type ?? return
-	let item = ask.names.resolve(ty.name).clone()
+	own_text_of(ask.names.resolve(ty.name), ask, walk)
+}
+
+/// The text a value of the type `item` holds is text of its own.
+fn own_text_of(item: String, ask: ref TierAsk, mut walk: TierWalk) {
 	let mut owners: Vec[(TextOwner, Type)] = []
 	let prefix = f"{item}::"
 	for (key, field) in walk.declared.fields {
@@ -12828,8 +12893,7 @@ fn sf_slice_fields(
 	for item in program.items {
 		sf_item(item.node, words, filled, pieces)
 	}
-	sf_join(filled, package.filled)
-	sf_join(pieces, package.pieces)
+	let own = SliceFills { filled, pieces }
 	let owned_items = sf_owned_items(program, words)
 	for mut item in program.items {
 		match item.node {
@@ -12838,10 +12902,12 @@ fn sf_slice_fields(
 				if !is_extern && !owned_items.contains(of) {
 					for mut field in fields {
 						let key = f"{of}.{words.resolve(field.name)}"
-						let run = sf_a_run(field.ty, words) && (filled.get(key) ?? false)
-						if run || (sf_a_buffer(field.ty, words) && (pieces.get(key) ?? false)) {
-							field.ty.is_view = true
-						}
+						let run = sf_a_run(field.ty, words)
+							&& (sf_every(own.filled, package.filled, key) ?? false)
+						if run || (sf_a_buffer(field.ty, words)
+								&& (sf_every(own.pieces, package.pieces, key) ?? false)) {
+									field.ty.is_view = true
+								}
 					}
 				}
 			},
@@ -12849,7 +12915,7 @@ fn sf_slice_fields(
 				let of = words.resolve(name).clone()
 				if !is_extern && !is_public && !owned_items.contains(of) {
 					for mut variant in variants {
-						sf_variant_views(of, variant, words, pieces)
+						sf_variant_views(of, variant, words, own, package)
 					}
 				}
 			},
@@ -12880,17 +12946,18 @@ fn sf_variant_views(
 	of: String,
 	mut variant: EnumVariant,
 	words: ref winnow_grammar::InternerContext,
-	pieces: ref collections::BTreeMap[String, bool],
+	own: ref SliceFills,
+	package: ref SliceFills,
 ) {
 	let short = words.resolve(variant.name).clone()
-	let handed_on = !(pieces.get(f"{short}#*") ?? true)
+	let handed_on = !(sf_every(own.pieces, package.pieces, f"{short}#*") ?? true)
 	match variant.fields {
 		VariantFields::Tuple(parts) => {
 			let mut at = 0
 			for mut part in parts {
 				if !handed_on
 					&& sf_a_buffer(part, words)
-					&& (pieces.get(f"{short}#{at}") ?? false) {
+					&& (sf_every(own.pieces, package.pieces, f"{short}#{at}") ?? false) {
 					part.is_view = true
 				}
 				at += 1
@@ -12899,8 +12966,8 @@ fn sf_variant_views(
 		VariantFields::Named(named) => {
 			for mut field in named {
 				let field_name = words.resolve(field.name)
-				let every = pieces.get(f"{of}::{short}.{field_name}")
-					?? pieces.get(f"{short}.{field_name}")
+				let every = sf_every(own.pieces, package.pieces, f"{of}::{short}.{field_name}")
+					?? sf_every(own.pieces, package.pieces, f"{short}.{field_name}")
 					?? false
 				if sf_a_buffer(field.ty, words) && every {
 					field.ty.is_view = true
@@ -13093,15 +13160,21 @@ pub fn tier_slice_fills(files: ref Vec[ParsedView]) -> SliceFills {
 	return SliceFills { filled, pieces }
 }
 
-/// `own` holds a field's answer only where `other` does not say otherwise.
-fn sf_join(
-	mut own: collections::BTreeMap[String, bool],
+/// What the literals of this file (`own`) and of the package (`other`) say
+/// together of the field `key`: `true` only where neither says otherwise,
+/// `null` where no literal fills it. Asked for one field at a time: a file
+/// decides the few it declares, and the package's map holds every field.
+fn sf_every(
+	own: ref collections::BTreeMap[String, bool],
 	other: ref collections::BTreeMap[String, bool],
-) {
-	for (key, every) in other {
-		let before = own.get(key) ?? true
-		own.insert(key.clone(), before && every)
+	key: ref String,
+) -> bool? {
+	let here = own.get(key)
+	let there = other.get(key)
+	if here == null && there == null {
+		return null
 	}
+	return (here ?? true) && (there ?? true)
 }
 
 /// What the struct literals in the bodies of `item` put into each field:
