@@ -1,0 +1,146 @@
+// Known defect: a variant part handed back from a lent struct's field is refused where the struct twin passes (#3784)
+//
+// A `String` part of a variant built from a field of a lent struct, handed
+// back or pushed into a `mut` parameter, is a view of that struct, as a
+// struct's field is (ADR-views-v5 D5, D16, D32): the struct stays the
+// caller's, who reads it afterwards.
+
+struct N {
+	raw: String,
+	count: i64,
+}
+
+enum Tok {
+	Word(String),
+	Named { w: String },
+	Both(String, i64),
+	Num(i64),
+}
+
+// `Mixed::Text` holds a view from `shared` and text of its own from `own`.
+enum Mixed {
+	Text(String),
+	Label { w: String },
+	Nothing,
+}
+
+impl N {
+	fn tok(ref self) -> Tok {
+		return Tok::Word(self.raw)
+	}
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn word(n: N) -> Tok {
+	return Tok::Word(n.raw)
+}
+
+fn tail(n: N) -> Tok {
+	Tok::Word(n.raw)
+}
+
+fn named(n: N) -> Tok {
+	return Tok::Named { w: n.raw }
+}
+
+fn both(n: N) -> Tok {
+	return Tok::Both(n.raw, n.count)
+}
+
+fn early(n: N) -> Tok {
+	if n.raw == "none" {
+		return Tok::Num(0)
+	}
+	return Tok::Word(n.raw)
+}
+
+fn maybe(n: N) -> Tok? {
+	if n.raw == "none" {
+		return null
+	}
+	return Tok::Word(n.raw)
+}
+
+fn lent(n: ref N) -> Tok {
+	return Tok::Word(n.raw)
+}
+
+fn element(ns: Vec[N]) -> Tok {
+	return Tok::Word(ns[0].raw)
+}
+
+fn push(n: N, mut out: Vec[Tok]) {
+	out.push(Tok::Word(n.raw))
+	out.push(Tok::Named { w: n.raw })
+}
+
+fn shared(n: N) -> Mixed {
+	return Mixed::Text(n.raw)
+}
+
+fn own() -> Mixed {
+	return Mixed::Text(made("own"))
+}
+
+fn label(n: N) -> Mixed {
+	return Mixed::Label { w: n.raw }
+}
+
+fn own_label() -> Mixed {
+	return Mixed::Label { w: made("own label") }
+}
+
+fn show(t: Tok) -> String {
+	return match t {
+		Tok::Word(w) => f"word {w}",
+		Tok::Named { w } => f"named {w}",
+		Tok::Both(w, n) => f"both {w} {n}",
+		Tok::Num(n) => f"num {n}",
+	}
+}
+
+fn text(m: Mixed) -> String {
+	return match m {
+		Mixed::Text(w) => f"text {w}",
+		Mixed::Label { w } => f"label {w}",
+		Mixed::Nothing => f"nothing",
+	}
+}
+
+fn main() throws {
+	let x = N { raw: made("a"), count: 3 }
+	println(show(word(x)))
+	println(show(tail(x)))
+	println(show(named(x)))
+	println(show(both(x)))
+	println(show(early(x)))
+	println(show(maybe(x) ?? Tok::Num(1)))
+	println(show(lent(x)))
+	println(show(x.tok()))
+	let t = word(x)
+	println(x.raw)
+	println(show(t))
+	let mut out: Vec[Tok] = []
+	push(x, out)
+	println(x.raw)
+	for each in out {
+		println(show(each))
+	}
+	let ns = [N { raw: made("b"), count: 4 }]
+	let e = element(ns)
+	println(ns[0].raw)
+	println(show(e))
+	let s = shared(x)
+	let l = label(x)
+	println(x.raw)
+	println(text(s))
+	println(text(l))
+	println(text(own()))
+	println(text(own_label()))
+	println(text(Mixed::Nothing))
+}

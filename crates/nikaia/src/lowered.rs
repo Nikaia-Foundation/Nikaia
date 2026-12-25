@@ -129,6 +129,7 @@ pub use nikaia_compiler as compiler;
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(kept_walks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(parsed_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all
 }
 
@@ -169,4 +170,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5b54fbc4b81454b2570dc40bae947401ffac71f523271305f76e8d18d3ee4d0f";
+pub const LOWERED_DIGEST: &str = "cb3679926b4b9dea393fb78d9e253d3bb1f740966f0067b4b386b1e5240073bd";
