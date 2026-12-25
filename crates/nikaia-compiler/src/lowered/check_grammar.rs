@@ -51,10 +51,10 @@ pub(crate) fn grammar_a_stream_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         for view in world.beside.iter() { if grammar_a_stream_entry_in(view, &book, &rule) { return true; } }
     }
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&(check_core_call_joined(world, segments)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if contract.fails_with.len() != 1 || !a_grammar_error(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }) { return false; }
+    if !a_grammar_entry(contract) { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "input" && a_sequence_type(result)
+    a_sequence_type(result)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -336,29 +336,29 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> String {
+pub(crate) fn grammar_position_written(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> String {
     match pattern {
         Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
-            let called = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
+            let called = view.text(name);
             let built_in = !rules.contains(nikaia_std::index::as_text(&called)) && generics.is_empty();
             if built_in && (called == "span" && args.len() == 1 || called == "here" && args.is_empty()) { return called; }
-            grammar_position_in_any(world, args, rules)
+            grammar_position_in_any(view, args, rules)
         },
-        Pattern::Seq(parts) => grammar_position_in_any(world, parts, rules),
-        Pattern::Choice(parts) => grammar_position_in_any(world, parts, rules),
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_position_written(world, &pat.node, rules) },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_position_written(world, &pat.node, rules) },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_position_written(world, &inner.node, rules) },
+        Pattern::Seq(parts) => grammar_position_in_any(view, parts, rules),
+        Pattern::Choice(parts) => grammar_position_in_any(view, parts, rules),
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_position_written(view, &pat.node, rules) },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_position_written(view, &pat.node, rules) },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_position_written(view, &inner.node, rules) },
         _ => String::from(""),
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_in_any(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parts: &[Spanned<Pattern>], rules: &collections::BTreeSet<String>) -> String {
+pub(crate) fn grammar_position_in_any(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, parts: &[Spanned<Pattern>], rules: &collections::BTreeSet<String>) -> String {
     for part in parts.iter() {
-        let found = grammar_position_written(world, &part.node, rules);
+        let found = grammar_position_written(view, &part.node, rules);
         if found != "" { return found; }
     }
     String::from("")
@@ -367,10 +367,10 @@ pub(crate) fn grammar_position_in_any(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_position_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
-    let found = grammar_position_in_view(world, &world.here, named);
+    let found = grammar_position_in_view(&world.here, named);
     if found != "" { return found; }
     for view in world.beside.iter() {
-        let beside = grammar_position_in_view(world, view, named);
+        let beside = grammar_position_in_view(view, named);
         if beside != "" { return beside; }
     }
     String::from("")
@@ -378,7 +378,7 @@ pub(crate) fn grammar_position_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
+pub(crate) fn grammar_position_in_view(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => {
@@ -387,7 +387,7 @@ pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_
                     for rule in def.rules.iter() { rules.insert(view.text(rule.name)); }
                     for rule in def.rules.iter() {
                         for alt in rule.alts.iter() {
-                            let found = grammar_position_written(world, &alt.pattern.node, &rules);
+                            let found = grammar_position_written(view, &alt.pattern.node, &rules);
                             if found != "" { return found; }
                         }
                     }
@@ -531,9 +531,9 @@ impl CheckState {
         let bound = format!("{}", world.words.resolve(function));
         if self.member_batch.is_none() { self.member_batch = Some(self.grammar_member_batch(world, host, &pattern.span)); }
         let mut batched: Option<Vec<Option<String>>> = None;
-        match &self.member_batch {
+        match self.member_batch {
             None => { },
-            Some(batch) => {
+            Some(ref batch) => {
                 batched = match batch.get(nikaia_std::index::as_text(&(format!("{}::{}", owner, bound)))) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,

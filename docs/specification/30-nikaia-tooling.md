@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1819 (Draft)
+**Version:** 0.0.1824 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -438,6 +438,7 @@ error[NK2401]: a change in `longest` broke its caller `report`
 | `iterates` | type | a `for` over a value of it can **fail**, so the function holding the loop declares `throws` ([ADR-loop-failure-v2](adr/adr-loop-failure-v2.md) D6) |
 | `iterates` | fn | `"stream"`: the sequence it hands back is a **stream**, whose items view a buffer of a fixed pool, so a view of one lives one turn or in a place counted while building, and anything that grows is `NK2308` ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md) D1, D2); `io::lines` says it |
 | `ends_by_length` | fn | a sequence entry's result can be walked from the back only where every input's length is known (below) |
+| `height` | fn | the most the value a `pub` function hands back is high, of a type that reaches itself: a number, or a parameter whose value is no lower: `height = ["512"]` ([ADR-recursion-depth-v1](adr/adr-recursion-depth-v1.md) D3). Found, never written. A caller in another package bounds its recursion over the value by it. A change of the column is no contract change. **Absent means nothing is found** |
 | `pieces` | fn | a grammar entry whose body is a `par_fold`: a caller in another package drives it in pieces (Part II 10.7) |
 | `reaches` | fn | the runtime parts the function can reach, itself or through a callee of any package: `"tasks"` (a task, a parallel walk or fold), `"timers"`, `"readiness"` (a socket), in that order, and `"counts"` (a read of `std::mem::allocations` or `usage`, which keeps the counting allocator on, [ADR-327](adr/adr-327.md) D9 as amended); every runtime part where it starts a task or calls what no ledger describes, since its body or the callee is not walked (fail closed). Written only where it holds ([ADR-threads-v3](adr/adr-threads-v3.md) D9; `"counts"`: [ADR-327](adr/adr-327.md) D9) |
 | `threads` | fn | a described foreign call **may start threads of its own** (`true`), **may not** (`false`), or nobody said (absent); `NK2502` fires on the claim, never on its absence ([ADR-rust-boundary-1](adr/adr-rust-boundary-1.md) D6) |
@@ -2528,7 +2529,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1141` | an `update` block that hands a value back. The block takes `mut v` and changes it, and the change is the result. Asked of the shape only: a last statement that can only be a value, or a `return` carrying one. A last statement that is a call is left alone (C.4). |
 | `NK1142` | is **retired** and not reused: a function type stands in a field, a result and a `let` (Part I 5.4). |
 | `NK1143` | a call to a name an `extern` block declares, **outside** an `unsafe` block (15.1). The same code refuses an operation on a raw pointer outside one: taking, reading, writing, offsetting or casting it, converting it to or from an integer, `raw::alloc` and `raw::free`, indexing it as a place, `p[i]`, and cutting it as a run, `p[a..<b]` (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D2, D14, D15). |
-| `NK1144` | a `let _ = expr`: `_` is the ignore pattern and stands where a name would be bound (a tuple position, a parameter, a part of a `match` pattern), never as a whole binding. The message says to write the expression as a statement or bind it to a name. |
+| `NK1144` | A warning: `let _ = expr` where `expr` makes a value that has a `Drop` or a `Cleanup`, its own or one it holds. `_` ignores the value, so it ends on that line and not at the end of the block (Part I 2.1). The message says to give it a name, which holds it, or to write `expr` on its own. |
 | `NK1145` | a field of an `extern` struct, or of a variant of an `extern enum`, that is not a C value: text, a list, an optional, a lock, a `Shared`, a function or a struct without the word. The message names the handle as the shape to use. |
 | `NK1146` | a struct literal written like a **call**: `Name { field: value }` is the literal, and `Name(first)` calls the constructor, so an options-only call is unambiguous. Asked where the name is known to denote a type a literal builds, before the call resolves (C.1); a library type with no fields, such as `collections::BTreeSet`, is not one, and its constructor's options answer (`NK1109`). A name nothing declares is not this: `Widgit(size: 3)` is `NK1117`'s call to a function nothing declares, and the brace form keeps `NK1135`'s claim. |
 | `NK1147` | a grammar's rule reached through a **dot**: a rule of a grammar is a qualified name, `Json::value(input)`, and the dot is for a value's members. Asked only where the receiver is a grammar of this file and the name is one of its rules; the message carries the whole rewrite. |
@@ -2557,7 +2558,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1170` | a `Fixed` map whose keys are not text. |
 | `NK1171` | a member a known head or receiver does not have: a `Type::member` that names nothing `::` reaches (no such variant, a field read from a value with a dot, or a field or variant reached by a type's name where a bound, `[T: Struct]` or `[T: Enum]`, is what reaches it), and a method, associated function, module function or field that neither the program, `std`'s ledger, a crate's description nor an `extern` block declares, also where the backend has one by that name (`String::from`, `"x".as_str()`, `opt.is_some()`); the help names the language's spelling where there is one, otherwise the nearest name (C.4). |
 | `NK1172` | one field set twice, in a struct literal or a `with`. |
-| `NK1173` | a `with` on what is not a struct value it may copy: an `enum`, another type, a view of a struct, or a value whose type could not be worked out. |
+| `NK1173` | a `with` on what is not a struct value it may copy: an `enum`, another type, a view of a struct that does not copy, or a value whose type could not be worked out. |
 | `NK1174` | a `with` that changes no field, which is only a copy. |
 | `NK1175` | an `asset` this build may not read: no list of readable files is in effect (`--allow-read-from-list=…`), the path is not in it, the path is absolute or climbs out with `..`, the listed file cannot be read, or it is not UTF-8. Each reason carries its own way out. |
 | `NK1176` | an `asset` whose path is computed rather than written out, so the list cannot be checked against the line. |
@@ -2737,6 +2738,8 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1412` | *(decided, not built yet)* an enum read by its shape (`variant_by_shape`) two of whose variants can begin with the same byte; the message names both and the byte ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D13). |
 | `NK1413` | *(decided, not built yet)* a type written where a rule stands that does not implement the trait whose rule names it; the help writes the `impl` ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D16). |
 | `NK1420` | a `hint::here(value)` whose value one register of the target does not hold: a text, a list, a struct, a tuple, or a `simd::Fixed` wider than the target's vector register; the help names the bytes that register holds and asks for one value of it ([ADR-hint-here-v1](adr/adr-hint-here-v1.md) D3, Chapter 16). |
+| `NK1430` | is a **warning**: a parameter of `main`, an option or a subject, that nothing in its body reads; `let _ = name` reads it. The help asks to read it, to ignore it with `let _ = name`, or to remove it (Part I 5.5). |
+| `NK1431` | a parameter of `main` whose name starts with `_`: the command line and the help show the name, and an option's flag would be `---name` (Part I 5.5). |
 
 **`NK21xx`: Running at once, and capture.**
 

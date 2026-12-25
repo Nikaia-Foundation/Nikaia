@@ -194,7 +194,7 @@ fn bounds_around(
 	// those of the files beside it asked at its calls, and its own taken
 	// with what their calls there proved (#1402).
 	let met = derived_met(program, beside, words)
-	context.around.derived = derived_of(program, met, foreign, taken, words)
+	context.around.derived = derived_of(program, met, foreign, taken, ledgers, words)
 	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
 	let seen = fields_seen(program, beside, context.around, words)

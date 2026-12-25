@@ -183,6 +183,7 @@ throws = ["ParseError"]
 keeps = ["input", "limits"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
+step_throws = ["ParseError"]
 signature = "(keep input: ?; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Seq[Event] sync throws"
 
 [fn."Yaml::stream"]
@@ -367,7 +368,7 @@ signature = "(input: ref Bytes, offset: i64, keep kind: ErrorKind, keep message:
 
 [fn."error_of"]
 sync = true
-panics = true
+panics = false
 touches = []
 views = ["input: borrowed", "rendered: borrowed"]
 signature = "(input: ref Bytes, rendered: String) -> Error"
@@ -807,7 +808,7 @@ signature = "(a: u32) -> Event"
 
 [fn."offset_of"]
 sync = true
-panics = true
+panics = false
 touches = []
 views = ["input: borrowed"]
 signature = "(input: ref Bytes, line: i64, column: i64) -> i64"
@@ -858,7 +859,6 @@ sync = true
 throws = ["Error"]
 returns = "from input"
 keeps = ["input", "limits"]
-panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
 signature = "(keep input: ref Bytes, keep limits: Limits) -> Vec[Document]"
@@ -942,11 +942,11 @@ signature = "(t: String, radix: i64) -> i64?"
 pub = true
 sync = true
 returns = "documents: from input"
-keeps = ["limits"]
+keeps = ["input", "limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Documents"
+signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Documents"
 
 [fn."reads_as_other"]
 sync = true
@@ -1016,6 +1016,7 @@ keeps = ["t"]
 panics = false
 touches = []
 views = ["<result>: borrowed"]
+height = ["0"]
 signature = "(keep t: String) -> Node"
 
 [fn."style_mark"]
@@ -1026,7 +1027,7 @@ signature = "(s: Style) -> ref String"
 
 [fn."syntax_error"]
 sync = true
-panics = true
+panics = false
 touches = []
 views = ["input: borrowed", "rendered: borrowed"]
 signature = "(input: ref Bytes, rendered: String, depth: i64) -> Error"

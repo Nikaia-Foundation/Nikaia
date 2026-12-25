@@ -74,12 +74,7 @@ impl EmitState {
         }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
-            let named = nikaia_std::index::or(variant, || "".into());
-            out.push(&named);
-            out.push("(");
-            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
-            out.push(")");
-            for _ in named.split('(').skip(1) { out.push(")"); }
+            self.emit_expr_as_a_variant(world, walk, out, host, node, depth, flow, scope, nikaia_std::index::or(variant.as_deref(), || ""))?;
             return Ok(());
         }
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
@@ -304,6 +299,17 @@ impl EmitState {
             return Ok(());
         }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_expr_as_a_variant<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, named: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        out.push(named);
+        out.push("(");
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+        out.push(")");
+        for _ in named.split('(').skip(1) { out.push(")"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -571,7 +577,10 @@ impl EmitState {
             Expr::Closure { params, mutable, body, .. } => {
                 let gates = walk.async_gates.copy_owned();
                 walk.async_gates = vec![];
+                let lending = self.emit_flow_lending(world, walk, host, node);
+                if lending != "" { out.push(&format!("{{ fn __nikaia_lending<F: {}>(f: F) -> F {{ f }} __nikaia_lending(", lending)); }
                 self.emit_core_closure(world, walk, out, host, node, params, mutable, body, depth, &flow, scope)?;
+                if lending != "" { out.push(") }"); }
                 walk.async_gates = gates;
             },
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.emit_expr_unary(world, walk, out, host, node, op, expr, depth, flow, scope)?; },
@@ -711,7 +720,7 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.comptime_uses.get(&at), || "").to_string()));
             return Ok(());
         }
-        if !flow.in_a_place && self.copied_in_place(&scope.function, &text) {
+        if !flow.in_a_place && self.copied_in_place(world, &scope.function, node) {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }

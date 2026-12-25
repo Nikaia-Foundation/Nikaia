@@ -20,8 +20,7 @@ pub struct CheckCleanup {
 
 /// What stands after the last `::` of a name.
 fn check_base(name: String) -> String {
-	let parts: Vec[ref String] = name.split("::").collect()
-	return parts[parts.len() - 1].clone()
+	return after_last_path(name).clone()
 }
 
 /// Whether a ledger has an `impl <teardown>` for a type whose base is `base`.
@@ -35,15 +34,17 @@ fn check_implements_in(ledger: ref Ledger, teardown: String, base: String) -> bo
 	return false
 }
 
-/// The type in a ledger that has a cleanup and is the one `name` stands for:
-/// a qualified name by its whole, any other by its last segment.
-fn check_cleanup_in(
+/// The type in a ledger that has a `teardown` (`Drop`, `Cleanup`) and is the
+/// one `name` stands for: a qualified name by its whole, any other by its last
+/// segment.
+fn check_teardown_in(
 	ledger: ref Ledger,
+	teardown: String,
 	name: String,
 	base: String,
 	qualified: bool,
 ) -> String? {
-	let types = ledger.implementations["Cleanup"] ?? return null
+	let types = ledger.implementations[teardown] ?? return null
 	for one in types {
 		let tail = f"::{one}"
 		let mut hit = false
@@ -155,21 +156,17 @@ impl CheckState {
 	fn a_walk_of_a_failing_sequence(
 		ref mut self,
 		world: ref CheckWorld,
+		over: ref Ty,
 		method: winnow_grammar::Symbol,
 		span: ref Span,
 	) sync {
+		self.a_way_out("fails", world.words.resolve(method), span)
 		self.a_failure_leaves()
-		// **A `catch` around it has something to handle** (#2692): it was
-		// `NK1134`, "Nothing here can fail". The sequence's type says that a
-		// step fails and not with what, so the set is unanswered.
-		if self.flow.guarded != null {
-			let held: CheckGuarded? = self.flow.guarded?.clone()
-			let mut guarded = held ?? CheckGuarded::nothing()
-			guarded.fallible = true
-			guarded.unanswered = true
-			self.flow.guarded = guarded
-		}
-		if self.flow.throwing || self.flow.caught || self.inside_an_action != null {
+		self.a_step_reaches_the_guard(over)
+		if self.a_step_fails_its_lambda()
+			|| self.flow.throwing
+			|| self.flow.caught
+			|| self.inside_an_action != null {
 			return
 		}
 		let function = (self.current ?? return).clone()
@@ -181,6 +178,36 @@ impl CheckState {
 			[f"`{name}` asks the sequence for every element, and this sequence reads as it goes, so a read can fail."],
 			f"Add `throws` to `{function}`, or handle it at the call: `… catch {{ … }}`.",
 		))
+	}
+
+	/// **A `catch` around a failing step has something to handle** (#2692; it
+	/// was `NK1134`, "Nothing here can fail"), and so has the lambda around it:
+	/// what the sequence's type says its step fails with (ADR-loop-failure-v2
+	/// D1), or no answer where the type does not say.
+	fn a_step_reaches_the_guard(ref mut self, over: ref Ty) sync {
+		let mut guarded: CheckGuarded = self.flow.guarded?.clone() ?? return
+		guarded.fallible = true
+		match over {
+			Ty::Seq { fails, .. } if fails.len() > 0 => guarded.thrown.extend(fails.clone()),
+			else => {
+				guarded.unanswered = true
+			},
+		}
+		self.flow.guarded = guarded
+	}
+
+	/// **A step that fails in a lambda fails the lambda** (ADR-277 D7), as a
+	/// call in it does (`may_fail_here`); a `catch` inside the lambda stops it.
+	/// Whether the lambda's own report (`NK2606`) is then the whole message.
+	fn a_step_fails_its_lambda(ref mut self) -> bool sync {
+		let mut handed = self.handed_over?.clone() ?? return false
+		if handed.caught {
+			return false
+		}
+		handed.fails = true
+		let may_fail = handed.promised.may_fail
+		self.handed_over = handed
+		return !may_fail
 	}
 
 	/// **What a walked sequence fails with is the function's** (#3996,
@@ -306,9 +333,20 @@ impl CheckState {
 		// **A `catch` at the loop's end handles the step** (ADR-loop-failure-v2
 		// D8): what its block lets out is reported where it is.
 		if !handled {
+			self.a_way_out("fails", "for", span)
+			self.a_failure_leaves()
+			self.a_step_reaches_the_guard(over)
 			self.a_walked_failure(over)
+			// **A `catch` around the loop takes the step's failure** (Part I
+			// 7.1), as it takes a failing call's.
+			if self.flow.caught {
+				self.facts.caught_steps.insert(self.flow.expression)
+			}
 		}
-		if self.flow.throwing || handled {
+		if handled
+			|| self.a_step_fails_its_lambda()
+			|| self.flow.throwing
+			|| self.flow.caught {
 			return
 		}
 		self.findings.push(check_refusal(
@@ -403,9 +441,9 @@ impl CheckState {
 				// last segment.
 				let qualified = name.contains("::")
 				let declared_here = !qualified && world.own.types.contains_key(name)
-				let mut owner = check_cleanup_in(world.own, name, base, qualified)
+				let mut owner = check_teardown_in(world.own, "Cleanup", name, base, qualified)
 				if owner == null && !declared_here {
-					owner = check_cleanup_in(world.library, name, base, qualified)
+					owner = check_teardown_in(world.library, "Cleanup", name, base, qualified)
 				}
 				if owner != null {
 					let found = owner ?? return null
@@ -448,6 +486,94 @@ impl CheckState {
 			return null
 		}
 		return CheckCleanup { owner: owner, fails: fails, pauses: pauses }
+	}
+
+	/// **Whether a value of the type has something to end** (ADR-291 D7, D26):
+	/// a `Drop` or a `Cleanup`, its own or one it holds in a field, an element,
+	/// a part or a nullable. A view is not the value, and a type not known has
+	/// none that could be said.
+	fn has_an_end(ref mut self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		// A type with no arguments is walked once.
+		let plain = match ty {
+			Ty::Named { name, args, view } => {
+				if view {
+					return false
+				}
+				if args.is_empty() { name.clone() } else { "" }
+			},
+			else => "",
+		}
+		if plain == "" {
+			return self.has_an_end_within(world, ty, seen)
+		}
+		let known = self.flow.types_with_an_end.get(plain)
+		if known != null {
+			return known ?? false
+		}
+		let ends = self.has_an_end_within(world, ty, seen)
+		self.flow.types_with_an_end.insert(plain, ends)
+		return ends
+	}
+
+	fn has_an_end_within(
+		ref self,
+		world: ref CheckWorld,
+		ty: ref Ty,
+		mut seen: collections::BTreeSet[String],
+	) -> bool sync {
+		let mut held: Vec[Ty] = []
+		match ty.unseen() {
+			Ty::Named { name, args, view } => {
+				if view {
+					return false
+				}
+				held = args.clone()
+				let base = check_base(name)
+				if seen.insert(base.clone()) {
+					let qualified = name.contains("::")
+					let declared_here = !qualified && world.own.types.contains_key(name)
+					for teardown in ["Drop", "Cleanup"] {
+						// A trait the program calls `Drop` itself ends nothing.
+						if world.own.traits.contains_key(teardown) {
+							continue
+						}
+						let own = check_teardown_in(world.own, teardown, name, base, qualified)
+						if own != null {
+							return true
+						}
+						if !declared_here {
+							let theirs = check_teardown_in(
+								world.library,
+								teardown,
+								name,
+								base,
+								qualified,
+							)
+							if theirs != null {
+								return true
+							}
+						}
+					}
+					for field in self.fields_of_base(world, base) {
+						held.push(field)
+					}
+				}
+			}
+			Ty::Nullable(inner) => {
+				held.push(inner.clone())
+			}
+			Ty::Tuple(parts) => {
+				held = parts.clone()
+			}
+			else => return false,
+		}
+		for inner in held {
+			if self.has_an_end_within(world, inner, seen) {
+				return true
+			}
+		}
+		return false
 	}
 
 	/// **Whether a type's teardown does something**, and what says so (ADR-297

@@ -3,8 +3,9 @@
 // its place in the tree and the type found. terrain.js turns the tree into
 // mountains, route.js the order into a way, and here Nik goes along it.
 import * as THREE from "../js/vendor/three-0.187.0.min.js";
-import { FUR_VERTEX, FUR_FRAGMENT, EYE_VERTEX, EYE_FRAGMENT, hairTexture } from "./nik-parts.js";
-import { heightsOf, mesh, GRAIN_SIZE, fractal, noise2, HAZE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
+import { FUR_VERTEX, furFragment, EYE_VERTEX, EYE_FRAGMENT, hairTexture } from "./nik-parts.js";
+import { forest, plant } from "./trees.js";
+import { heightsOf, mesh, aired, GRAIN_SIZE, HAZE, NOISE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
 import { plan } from "./route.js";
 import { instrument, sum } from "./sound.js";
 import { landmarks, typeBoard, PICK } from "./landmarks.js";
@@ -14,12 +15,20 @@ import { together, CODE } from "./async.js";
 import { gates, guards } from "./guard.js";
 import { signs } from "./signs.js";
 import { run, BOUND } from "./run.js";
+import { film } from "./film.js";
+import { stuff } from "./stuff.js";
+import { sunlight } from "./sunlight.js";
+import { meadow } from "./meadow.js";
 
 // The section the landscape lives in, and its canvas; `open` sets both.
 let section, canvas;
 const $ = (id) => section.querySelector(`#nik-${id}`);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const small = matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+// Every device gets the same mountains; only one with very little memory gets
+// smaller pictures. What stands on the ground and the hairs of the fur begin
+// thinner on a phone, and `lighter` below takes away more where it is slow.
+const small = navigator.deviceMemory < 4;
+const HAND = matchMedia("(max-width: 700px), (pointer: coarse)").matches ? 0.6 : 1;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -36,7 +45,7 @@ async function read(name) {
 
 // The model travels packed: the server sends a .glb as it is, and packed it is
 // a third smaller. Kept, because a restart with other checkers needs it again.
-const PACKED = 798908;
+const PACKED = 237831;
 let nikFile = null;
 async function fetchModel() {
   if (nikFile) return nikFile.slice(0);
@@ -72,17 +81,17 @@ const breath = () => new Promise((r) => setTimeout(r));
 // ---------------------------------------------------------------- light
 
 const DAY = {
-  hazeLow: 0xd3dfe8, hazeHigh: 0xa3c6e0, zenith: 0x4a8ac0, cloud: 0xfffaf2, sunColour: 0xffe9c9, skyLight: 0xb4cbe6,
-  meadow: 0x6f8f4e, meadowDry: 0xa3a05c, rock: 0x9b9088, rockDark: 0x5e5a5c, snow: 0xdfe7f2, stars: 0,
-  tint: 0xffffff, sky: 0xeaf2ff, earth: 0xb9a48c, hemi: 2.3, sun: 2.1, trail: 0xa88f6c, done: 0xe0703a, lamp: 0xff9a4d, unlit: 0x8d949c, fir: 0x3f6150, flake: 0xffffff,
+  hazeLow: 0xd3dae4, hazeHigh: 0x86b4e2, zenith: 0x1f5cab, cloud: 0xfffcf6, sunColour: 0xffdcae, skyLight: 0xa3c4ee, power: 3.4, open: 0.95, exposure: 0.92,
+  meadow: 0x55772f, meadowDry: 0x9a9048, rock: 0x9c9187, rockDark: 0x4d4745, snow: 0xeef3fa, stars: 0,
+  tint: 0xffffff, sky: 0xeaf2ff, earth: 0xb9a48c, hemi: 2.3, trail: 0xa88f6c, done: 0xe0703a, lamp: 0xff9a4d, unlit: 0x8d949c, fir: 0x35543c, flake: 0xffffff,
 };
 const NIGHT = {
-  hazeLow: 0x3c6873, hazeHigh: 0x26505f, zenith: 0x0f2a3a, cloud: 0x4a7480, sunColour: 0xb9d2e0, skyLight: 0x3f6b80,
+  hazeLow: 0x3d6674, hazeHigh: 0x1f4659, zenith: 0x0a2136, cloud: 0x5f8593, sunColour: 0xa9cbe8, skyLight: 0x3a6684, power: 1.25, open: 0.8, exposure: 1.25,
   meadow: 0x4c6a56, meadowDry: 0x6b7058, rock: 0x7d8084, rockDark: 0x46505a, snow: 0xe6f0fa, stars: 1,
-  tint: 0xa3bfd6, sky: 0x9fc0d8, earth: 0x4a5a60, hemi: 1.5, sun: 1.3, trail: 0x8a8272, done: 0xffa25e, lamp: 0xffb066, unlit: 0x55656f, fir: 0x2e5048, flake: 0xd8e8f2,
+  tint: 0xa3bfd6, sky: 0x9fc0d8, earth: 0x4a5a60, hemi: 1.5, trail: 0x8a8272, done: 0xffa25e, lamp: 0xffb066, unlit: 0x55656f, fir: 0x2e5048, flake: 0xd8e8f2,
 };
-const toSun = new THREE.Vector3(-0.62, 0.5, 0.6).normalize();
-const shared = { hazeFar: { value: 110 }, toSun: { value: toSun }, stars: { value: 0 }, tint: { value: new THREE.Color() }, time: { value: 0 }, nik: { value: new THREE.Vector3() }, reached: { value: new THREE.Vector3() }, since: { value: new THREE.Vector3(9, 9, 9) }, from: { value: new THREE.Vector3(0, 1e9, 1e9) }, wool0: { value: new THREE.Color() }, wool1: { value: new THREE.Color() }, wool2: { value: new THREE.Color() }, dyed: { value: 0 } };
+const toSun = new THREE.Vector3(-0.66, 0.40, 0.56).normalize();
+const shared = { fire: { value: new THREE.Vector4(0, 0, 0, 0) }, landMap: { value: null }, hillMap: { value: null }, castMap: { value: null }, castAt: { value: new THREE.Matrix4() }, landWide: { value: 1 }, hazeFar: { value: 330 }, toSun: { value: toSun }, stars: { value: 0 }, tint: { value: new THREE.Color() }, time: { value: 0 }, nik: { value: new THREE.Vector3() }, reached: { value: new THREE.Vector3() }, since: { value: new THREE.Vector3(9, 9, 9) }, from: { value: new THREE.Vector3(0, 1e9, 1e9) }, wool0: { value: new THREE.Color() }, wool1: { value: new THREE.Color() }, wool2: { value: new THREE.Color() }, dyed: { value: 0 } };
 // Up to three checkers are on their way at once, each with its own stretch of
 // the order: `from` says where a stretch begins, `pick` finds the right one.
 for (const [key, value] of Object.entries(DAY)) if (value > 1000 && !shared[key]) shared[key] = { value: new THREE.Color() };
@@ -95,55 +104,9 @@ const isDark = () => {
 
 const LIT = `${HAZE} uniform vec3 skyLight,snow;`;
 
-// Firs: three cones and snow on their upper sides.
-function forest(field, count) {
-  const cone = [], sides = 7;
-  const ring = (y, r, top, twist) => {
-    for (let i = 0; i < sides; i++) {
-      const a = (i / sides) * 6.2832 + twist, b = ((i + 1) / sides) * 6.2832 + twist;
-      cone.push(Math.sin(a) * r, y, Math.cos(a) * r, Math.sin(b) * r, y, Math.cos(b) * r, 0, top, 0);
-    }
-  };
-  ring(0.12, 0.42, 1.0, 0);
-  ring(0.55, 0.33, 1.38, 0.4);
-  ring(0.98, 0.23, 1.8, 0.9);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(cone), 3));
-  geometry.computeVertexNormals();
-  const material = new THREE.ShaderMaterial({
-    uniforms: shared,
-    vertexShader: `varying vec3 vW,vN; varying float vY,vS;
-      void main(){vec4 w=instanceMatrix*vec4(position,1.);vW=w.xyz;vY=position.y;vS=instanceMatrix[3].y;
-      vN=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: `varying vec3 vW,vN; varying float vY,vS; uniform vec3 fir; ${LIT}
-      void main(){vec3 N=normalize(vN);
-      float white=smoothstep(.15,.5,N.y+.03*(vS-9.)+.2*sin(vW.x*5.+vW.y*3.)*sin(vW.z*6.-vW.y*4.))*smoothstep(4.,9.,vS);
-      vec3 c=mix(fir*(.65+.3*vY),snow,white*.85);
-      c*=sunColour*max(dot(N,toSun)*.8+.2,0.)+skyLight*(.4+.4*N.y);
-      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),1.);
-      #include <colorspace_fragment>
-      }`,
-  });
-  const trees = new THREE.InstancedMesh(geometry, material, count);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
-  let put = 0, seed = 11;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let tries = 0; tries < count * 40 && put < count; tries++) {
-    const a = random() * 6.2832, r = 11 + Math.sqrt(random()) * 95, x = Math.sin(a) * r, z = Math.cos(a) * r;
-    const h = field.heightAt(x, z), near = field.near[Math.round((z + field.half) / field.step) * field.n + Math.round((x + field.half) / field.step)];
-    const steep = Math.hypot(field.heightAt(x + 0.6, z) - h, field.heightAt(x, z + 0.6) - h) / 0.6;
-    if (near < 1.9 || h > 12.5 + 3 * random() || steep > 1.15 || noise2(x * 0.09 + 40, z * 0.09) < 0.42 + 0.2 * random()) continue;
-    const size = 0.85 + random() * 1.15;
-    m.compose(p.set(x, h - 0.12, z), q.setFromAxisAngle(up, random() * 6), s.set(size, size * (0.9 + random() * 0.45), size));
-    trees.setMatrixAt(put++, m);
-  }
-  trees.count = put;
-  trees.frustumCulled = false;
-  return trees;
-}
-
 // The tree of expressions as trails: one per expression, from its parent.
-function trails(map, field) {
+function trails(map, field, sheets) {
+  const WIDE = 0.46;
   const position = [], order = [], side = [], out = [], index = [];
   map.order.forEach((node, number) => {
     const line = [];
@@ -156,7 +119,7 @@ function trails(map, field) {
       const [px, pz] = line[Math.max(0, i - 1)], [qx, qz] = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(qx - px, qz - pz) || 1;
       const nx = -(qz - pz) / l, nz = (qx - px) / l, at = position.length / 3;
       for (const s of [-1, 0, 1]) {
-        const u = x + nx * s * 0.27, v = z + nz * s * 0.27;
+        const u = x + nx * s * WIDE, v = z + nz * s * WIDE;
         position.push(u, field.heightAt(u, v) + 0.05, v);
         order.push(number + i / line.length);
         side.push(s);
@@ -172,18 +135,32 @@ function trails(map, field) {
   geometry.setAttribute("out2", new THREE.BufferAttribute(new Float32Array(out), 2));
   geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
   const material = new THREE.ShaderMaterial({
-    uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    uniforms: { ...shared, snowLine: { value: 10.5 }, rockMap: sheets.rock, turfMap: sheets.turf }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
     vertexShader: `attribute float order,side; attribute vec2 out2; ${PICK} varying vec3 vW; varying float vO,vS;
       // Seen from afar the checked way is drawn broader, or it would vanish.
       void main(){float far=smoothstep(35.,130.,length(position-cameraPosition))*(.35+step(order,pick(reached,order)));vW=position+vec3(out2.x,.9,out2.y)*far*.55;vO=order;vS=side;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`,
-    fragmentShader: `varying vec3 vW; varying float vO,vS; uniform vec3 trail,done,wool0,wool1,wool2; uniform float dyed; ${PICK} ${LIT}
-      void main(){float on=step(vO,pick(reached,vO)), r=sin(vW.x*9.)*sin(vW.z*11.)*.12;
-      float far=smoothstep(30.,110.,length(vW-cameraPosition));
+    fragmentShader: `varying vec3 vW; varying float vO,vS; uniform vec3 trail,done,rockDark,wool0,wool1,wool2; uniform float dyed,time,snowLine; uniform sampler2D rockMap,turfMap; ${PICK} ${NOISE} ${LIT}
+      void main(){float head=pick(reached,vO), on=step(vO,head), eye=length(vW-cameraPosition), far=smoothstep(30.,110.,eye);
+      vec4 pebble=texture2D(rockMap,vW.xz*.62), earth=texture2D(turfMap,vW.xz*.5);
+      float ragged=(vnoise(vW.xz*2.3)-.5)*.55+(vnoise(vW.xz*8.)-.5)*.35+(earth.b-.5)*.3, s=abs(vS);
+      float white=smoothstep(-.2,1.6,vW.y-snowLine+(vnoise(vW.xz*1.1)-.5)*2.); ragged*=1.-.65*white;
+      // Trodden: bare earth in the middle, stones at the sides, grass eats into the edge.
+      float bare=smoothstep(.98,.42,s+ragged), worn=smoothstep(.6,.0,s+ragged*.4);
+      vec3 soil=trail*mix(vec3(.62,.55,.47),vec3(.95,.9,.84),worn)*(.55+.75*earth.b);
+      soil=mix(soil,mix(rockDark,trail,.5+.5*pebble.a),smoothstep(.55,.70,pebble.b)*.7*(1.-.5*worn));
+      soil=mix(soil,snow*vec3(.80,.85,.93)*(.90+.12*earth.b-.10*worn),white*.94);
+      float rough=1.-.72*white; vec3 N=normalize(vec3(((.5-earth.r)*2.2+(.5-pebble.r)*1.6)*rough+vS*.28,1.,((.5-earth.g)*2.2+(.5-pebble.g)*1.6)*rough));
+      vec3 c=soil*(sunColour*max(dot(N,toSun),0.)*groundSun(vW)+skyLight*.62*(1.-.25*worn));
       // With several checkers each leaves its way in the colour of its scarf.
       vec3 own=mix(done,vO>=from.z?wool2:vO>=from.y?wool1:wool0,dyed);
-      vec3 c=mix(trail*(sunColour*.45+skyLight*.6),own*(.75+.25*sunColour),on*.8);
-      float a=smoothstep(1.,.45,abs(vS)+r)*mix(.62,.9,max(on,far));
-      gl_FragColor=vec4(withHaze(c,vW,cameraPosition),a);
+      // What is checked glows along the middle of the way, like embers.
+      float wander=(vnoise(vW.xz*3.1)-.5)*.16, core=exp(-pow((vS+wander)/mix(.10,.55,far),2.)), halo=exp(-s*s*5.);
+      float spark=smoothstep(.62,.95,vnoise(vW.xz*17.+time*.12))*(.6+.4*sin(time*2.+vW.x*7.+vW.z*5.)), run_=exp(-max(head-vO,0.)*1.6);
+      vec3 glow=own*(core*(.85+1.3*spark*(1.-far)+1.2*run_)+halo*.16)*on;
+      float a=bare*.88*(1.-far*.75);
+      float lit_=on*clamp(core*.95+halo*.22,0.,1.);
+      vec3 mixed=mix(c,own*(.55+.35*sunColour)*.62,lit_*mix(.55,.95,far))+glow*mix(.62,.5,far);
+      gl_FragColor=vec4(withHaze(mixed,vW,cameraPosition),max(a,lit_));
       #include <colorspace_fragment>
       }`,
   });
@@ -241,11 +218,13 @@ function snowfall(count) {
 
 // ---------------------------------------------------------------- Nik
 
+const SHELLS = 28;
 async function wake(model, scene) {
   const gltf = await new THREE.GLTFLoader().setMeshoptDecoder(THREE.MeshoptDecoder).parseAsync(model, "");
-  const hairs = { value: hairTexture(THREE) }, pixel = { value: 0.002 }, shells = small ? 18 : 28;
+  const hairs = { value: hairTexture(THREE) }, pixel = { value: 0.002 }, fells = [];
   const body = new THREE.Group(), poses = {}, mixers = {}, rest = {}, bones = {}, eyes = [];
   body.scale.setScalar(SIZE);
+  body.userData.casts = true;
   scene.add(body);
   for (const name of ["sit", "run", "glide"]) {
     const root = gltf.scene.getObjectByName(name), holder = new THREE.Group();
@@ -269,10 +248,10 @@ async function wake(model, scene) {
         const geometry = new THREE.InstancedBufferGeometry();
         geometry.index = part.geometry.index;
         for (const [key, value] of Object.entries(part.geometry.attributes)) geometry.setAttribute(key, value);
-        geometry.setAttribute("shell", new THREE.InstancedBufferAttribute(Float32Array.from({ length: shells }, (_, i) => i / (shells - 1)), 1));
-        geometry.instanceCount = shells;
+        geometry.setAttribute("shell", new THREE.InstancedBufferAttribute(new Float32Array(SHELLS), 1));
+        fells.push(geometry);
         part.geometry = geometry;
-        part.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, vertexColors: true, uniforms: { time: shared.time, hairs, pixel, tint: shared.tint }, vertexShader: FUR_VERTEX, fragmentShader: FUR_FRAGMENT });
+        part.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, vertexColors: true, uniforms: { ...shared, hairs, pixel }, vertexShader: FUR_VERTEX, fragmentShader: furFragment(LIT) });
         part.renderOrder = 2;
       } else if (part.name.includes("_auge")) {
         part.material = new THREE.ShaderMaterial({ uniforms: { gaze: { value: new THREE.Vector3(0, 0, 1) }, closed: { value: 0 }, lid: { value: new THREE.Color(0xa08a7e) }, tint: shared.tint }, vertexShader: EYE_VERTEX, fragmentShader: EYE_FRAGMENT });
@@ -309,6 +288,15 @@ async function wake(model, scene) {
   const lean = new THREE.Quaternion(), axis = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
   return {
     body, poses, eyes, clips, play, pixel, bones,
+    // In how many layers the fur is drawn, spread over its whole depth.
+    comb(layers) {
+      for (const geometry of fells) {
+        const { shell } = geometry.attributes;
+        for (let i = 0; i < layers; i++) shell.array[i] = i / (layers - 1);
+        shell.needsUpdate = true;
+        geometry.instanceCount = layers;
+      }
+    },
     // Bones go back to rest first, so what is bent below never adds up.
     move(pose, dt) {
       for (const name in rest) if (name.startsWith(pose)) bones[name].quaternion.copy(rest[name]);
@@ -338,7 +326,7 @@ export async function open(where, team = false) {
     await open(where, !team);
     $("cores").focus();
   }, { signal });
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.3, 600);
   await breath();
   const grain = new THREE.Data3DTexture(noise, GRAIN_SIZE, GRAIN_SIZE, GRAIN_SIZE);
@@ -346,18 +334,21 @@ export async function open(where, team = false) {
   grain.magFilter = THREE.LinearFilter;
   grain.minFilter = THREE.LinearMipmapLinearFilter;
   grain.generateMipmaps = grain.needsUpdate = true;
-  const ground = new THREE.Mesh(mesh(THREE, shape), new THREE.ShaderMaterial({ uniforms: { ...shared, snowLine: { value: 10.5 }, grain: { value: grain } }, vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT }));
+  const reel = film(THREE, renderer, shared), sheets = stuff(THREE, renderer, small ? 512 : 1024), spots = plant(field, small ? 1500 : 3600), woods = forest(THREE, renderer, shared, LIT, spots, small), shade = sunlight(THREE, renderer, shared, map, field, shape.light, spots);
+  const ground = new THREE.Mesh(mesh(THREE, shape), new THREE.ShaderMaterial({ uniforms: { ...shared, snowLine: { value: 10.5 }, grain: { value: grain }, rockMap: sheets.rock, turfMap: sheets.turf, snowMap: sheets.snow }, vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT }));
   ground.frustumCulled = false;
+  const plants = meadow(THREE, shared, LIT, { value: grain }, sheets.rock);
   $("bar").value = 0.97;
   await breath();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }));
   sky.frustumCulled = false;
-  sky.renderOrder = -1;
-  const flakes = snowfall(small ? 700 : 1300);
+  // Last of all solid things, so that only the sky one sees is worked out.
+  sky.renderOrder = 9;
+  const flakes = snowfall(1300);
   gates(map, field);
-  const { things, tops } = landmarks(THREE, map, field, shared, LIT), calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, calls.kit);
-  const woods = forest(field, small ? 1100 : 2200);
-  scene.add(sky, ground, woods, trails(map, field), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
+  const { things, tops, make } = landmarks(THREE, map, field, shared, LIT), coat = { hairs: { value: hairTexture(THREE) }, pixel: { value: 0.002 } }, calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, shared, LIT, coat, make, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, LIT, sheets, make, calls.kit);
+  scene.add(sky, ground, woods.group, plants.group, trails(map, field, sheets), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
+  scene.traverse(({ material }) => { if (material?.isMeshStandardMaterial) aired(material, shared); });
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2), sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.copy(toSun);
   scene.add(hemi, sun);
@@ -398,8 +389,7 @@ export async function open(where, team = false) {
       await breath();
     }
   }
-  const spots = Array.from({ length: woods.count }, (_, i) => ({ x: woods.instanceMatrix.array[i * 16 + 12], z: woods.instanceMatrix.array[i * 16 + 14] }));
-  const marks = team ? null : signs(THREE, map, field, shared, LIT, { functions: data.functions, trips: calls.trips, stages: [...stages], trees: spots });
+  const marks = team ? null : signs(THREE, map, field, shared, LIT, { functions: data.functions, trips: calls.trips, stages: [...stages], trees: spots.map(([x, , z]) => ({ x, z })) });
   if (marks) scene.add(marks.all);
   let turnNow = 0, lapse = false;
   const stage = () => stages[turnNow], proving = () => !team && stage().walk !== undefined, guarded = stages.at(-1);
@@ -417,12 +407,16 @@ export async function open(where, team = false) {
   function dress() {
     const look = isDark() ? NIGHT : DAY;
     for (const key in look) if (shared[key]?.value?.isColor) shared[key].value.setHex(look[key]);
+    // The sun is many times brighter than the sky; the film brings both onto a screen.
+    shared.sunColour.value.multiplyScalar(look.power);
+    shared.skyLight.value.multiplyScalar(look.open);
+    reel.exposure.value = look.exposure;
     shared.stars.value = look.stars;
     hemi.color.setHex(look.sky);
     hemi.groundColor.setHex(look.earth);
-    hemi.intensity = look.hemi;
+    hemi.intensity = look.hemi * look.open;
     sun.color.setHex(look.sunColour);
-    sun.intensity = look.sun;
+    sun.intensity = look.power * Math.PI;
     wanted = true;
   }
   let wanted = true;
@@ -674,7 +668,7 @@ export async function open(where, team = false) {
     const floor = field.heightAt(camera.position.x, camera.position.z) + 0.45;
     if (camera.position.y < floor) camera.position.y = floor;
     camera.lookAt(target);
-    shared.hazeFar.value = 150 + view.distance * 2.2;
+    shared.hazeFar.value = 290 + view.distance * 5;
     flakes.visible = view.distance < 60;
   }
 
@@ -804,11 +798,16 @@ export async function open(where, team = false) {
     for (const one of workers) one.sign.yield(dt, camera, one.nik.body.position, jump);
     const pixel = ((2 * Math.tan((camera.fov * Math.PI) / 360)) / (canvas.clientHeight * renderer.getPixelRatio())) / SIZE;
     for (const one of workers) one.nik.pixel.value = pixel;
+    coat.pixel.value = pixel;
     calls.move(now, camera);
     watch.move(now, camera, shared.reached.value.x, jump || !playing, stands);
     marks?.move(turnNow - story.before.length, workers[0].at.station, now, jump || !playing);
     if (aside) camp.move(aside.gone, camera);
-    renderer.render(scene, camera);
+    else shared.fire.value.w = 0;
+    woods.sort(camera);
+    plants.move(camera, field.heightAt(camera.position.x, camera.position.z));
+    shade.draw(scene, aside ? camp.middle : me.nik.body.position);
+    reel.take(scene, camera, camera.position.distanceTo(me.nik.body.position));
     nameThem();
   }
 
@@ -855,7 +854,7 @@ export async function open(where, team = false) {
     camera.position.set(Math.sin(view.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(view.yaw) * Math.cos(pitch)).multiplyScalar(far).add(target);
     camera.position.y = Math.max(camera.position.y, field.heightAt(camera.position.x, camera.position.z) + 0.6);
     camera.lookAt(target);
-    shared.hazeFar.value = 150 + far * 2.2;
+    shared.hazeFar.value = 290 + far * 5;
     flakes.visible = far < 60;
     const { line, what, more } = camp.said(aside.gone);
     $("done").style.transform = `scaleX(${aside.gone / camp.round})`;
@@ -886,13 +885,31 @@ export async function open(where, team = false) {
     if (!running) spin(3);
   }
 
-  // ---- size, and fewer pixels where drawing is slow
-  let ratio = Math.min(devicePixelRatio || 1, small ? 1.6 : 1.75);
+  // ---- size, and less to draw where drawing is slow
+  let ratio = Math.min(devicePixelRatio || 1, 2);
+  function grow(share) {
+    plants.thin(share);
+    for (const one of workers) one.nik.comb(Math.round(mix(14, SHELLS, share)));
+  }
+  grow(HAND);
+  // What is missed least goes first. Each step says whether it changed anything.
+  const steps = [
+    () => ratio > 1.5 && (ratio = 1.5),
+    () => (grow(0.3), true),
+    () => reel.rich && !(reel.rich = false),
+    () => ratio > 1.2 && (ratio = 1.2),
+    () => (grow(0.12), true),
+    () => ratio > 0.8 && (ratio = 0.8),
+  ];
+  function lighter() {
+    while (steps.length) if (steps.shift()()) return fit();
+  }
   function fit() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
+    reel.size(Math.round(w * ratio), Math.round(h * ratio));
     camera.aspect = w / h;
     camera.fov = w < h ? 46 : 38;
     camera.updateProjectionMatrix();
@@ -920,10 +937,11 @@ export async function open(where, team = false) {
     wanted = false;
     if (real > 0 && real < 1 && !quiet) {
       slow = mix(slow, real, 0.05);
-      if (++seen > 90 && slow > 0.03 && ratio > 0.8) {
-        ratio = Math.max(0.8, ratio * 0.8);
+      if (++seen > 60 && slow > 0.03 && steps.length) {
+        lighter();
+        // Far too slow: two steps at once.
+        if (slow > 0.07) lighter();
         seen = 0;
-        fit();
       }
     }
     asked = requestAnimationFrame(tick);
@@ -1154,7 +1172,9 @@ export async function open(where, team = false) {
   });
   seenAt.observe(canvas);
   // The graphics card gets its programs ready without holding up the page.
+  renderer.setRenderTarget(reel.target);
   await renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
   frame(0, now, true);
 
   function close() {
@@ -1171,6 +1191,7 @@ export async function open(where, team = false) {
       one.geometry?.dispose();
       for (const skin of [one.material ?? []].flat()) skin.dispose();
     });
+    for (const one of [reel, sheets, shade, woods]) one.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
     // A canvas whose context is gone draws nothing more: take a fresh one.

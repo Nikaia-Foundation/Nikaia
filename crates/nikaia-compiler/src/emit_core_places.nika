@@ -1093,13 +1093,7 @@ impl EmitState {
 		// through `proven::slot`. A `mut` parameter is already a `&mut`, so it
 		// is lent on rather than borrowed a second time (ADR-views-v5 D3).
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
-			let mut lent_on = false
-			match base {
-				Expr::Variable(name, _) => {
-					lent_on = self.changes_in_place(scope.function, emit_text(world, name))
-				},
-				else => {},
-			}
+			let lent_on = self.changes_in_place(world, scope.function, base)
 			out.push("(*")
 			out.open_unsafe(walk.in_program_unsafe)
 			if lent_on {
@@ -1304,6 +1298,9 @@ impl EmitState {
 
 	/// `Name(field: value, ..)`: a struct built, its cleanup, its nullable,
 	/// boxed and text-of-either fields, and the defaults of the fields left out.
+	/// Not inlined: it is a branch of `emit_expr_written`, whose frame every level
+	/// of a deep chain pays (`check_deep_nesting`).
+	@inline(never)
 	fn emit_core_struct_lit[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -1580,23 +1577,17 @@ impl EmitState {
 		for field in fields {
 			let written = escaped_name(emit_text(world, field.name))
 			out.push(written)
-			// **A boxed field is built in its box** (ADR-246 D3).
-			if self.is_boxed_field(owner, emit_text(world, field.name)) {
-				out.push(": nikaia_std::block::Boxed::new(")
-				if field.value != null {
-					let value = field.value ?? return
-					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				} else {
-					out.push(written)
-				}
-				out.push("), ")
-				continue
-			}
 			let either = self.either_field(world, owner, field.name)
 				&& !emit_place_null(field.value)
 				&& !emit_place_mixed(self.facts.mixed_choices, field.value)
 			// Part I 2.3: a plain value in a nullable field, as in a literal.
-			let (before, after) = self.emit_place_around(node, emit_text(world, field.name))
+			let (mut before, mut after) = self.emit_place_around(node, emit_text(world, field.name))
+			// **A boxed field is built in its box** (ADR-246 D3), with what is
+			// around its value.
+			if self.is_boxed_field(owner, emit_text(world, field.name)) {
+				before = f"nikaia_std::block::Boxed::new({before}"
+				after = f"{after})"
+			}
 			if field.value != null {
 				let value = field.value ?? return
 				out.push(": ")

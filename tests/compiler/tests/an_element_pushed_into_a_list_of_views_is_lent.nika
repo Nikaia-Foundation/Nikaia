@@ -1,0 +1,43 @@
+// An element read by its index and put into a list of views is lent, as a
+// field is (ADR-views-v5 D5, #4929). Before, the checker took the program and
+// the build ended in NK1343.
+
+struct Part {
+	name: String,
+}
+
+struct Held {
+	parts: Vec[Part],
+}
+
+fn picked(all: ref Vec[Part], at: ref Vec[i64]) -> Vec[ref Part] {
+	let mut out: Vec[ref Part] = []
+	for i in at {
+		if i >= 0 && i < all.len() {
+			out.push(all[i])
+		}
+	}
+	return out
+}
+
+fn last(held: ref Held, mut out: Vec[ref Part]) {
+	if !held.parts.is_empty() {
+		out.push(held.parts[held.parts.len() - 1])
+	}
+}
+
+fn names(all: ref Vec[String]) -> Vec[ref String] {
+	let mut out: Vec[ref String] = []
+	out.push(all[1])
+	return out
+}
+
+fn main() throws {
+	let held = Held { parts: [Part { name: "a" }, Part { name: "b" }, Part { name: "c" }] }
+	let mut some = picked(held.parts, [2, 0, 7])
+	last(held, some)
+	for part in some {
+		println(part.name)
+	}
+	println(names(["x", "y"])[0])
+}

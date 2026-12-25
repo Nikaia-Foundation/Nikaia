@@ -16,6 +16,9 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     state.flow.grown_only_text = grown_only_text_of(world.here.words, body);
     let outer_kept = state.flow.kept_names.copy_owned();
     state.flow.kept_names = check_function_kept_names(world, body);
+    let outer_homes = state.flow.homes.copy_owned();
+    let outer_home_types = state.flow.home_types.copy_owned();
+    check_function_homes(state, world, body, None);
     let outer_mixed = state.flow.mixed_text.copy_owned();
     state.flow.mixed_text = check_function_mixed_text(&world.here, body, &state.flow.grown_text);
     let outer_lone = state.flow.lone_texts.copy_owned();
@@ -24,6 +27,8 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
     state.flow.kept_names = outer_kept;
+    state.flow.homes = outer_homes;
+    state.flow.home_types = outer_home_types;
     state.flow.mixed_text = outer_mixed;
     state.flow.lone_texts = outer_lone;
     state.scope.pop();
@@ -127,6 +132,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
             _ => { },
         }
     }
+    check_program_grammars_beside(state, world, host);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Grammar(gram) => { check_function_grammar(state, world, host, gram); },
@@ -183,9 +189,60 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
         }
     }
     if mine.is_empty() { return; }
-    for (key, fields) in host.instantiations_beside(&state.modules, &mine) {
-        check_core_instantiate(state, world, &key.0, -1, &parse(&key.1), false);
-        state.facts.unrolled.entry(key).or_insert(fields);
+    for at in 0..world.beside.len() as i64 {
+        if at == world.here_at { continue; }
+        for (key, fields) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&key.0)) {
+                check_core_instantiate(state, world, &key.0, -1, &parse(&key.1), false);
+                state.facts.unrolled.entry(key).or_insert(fields);
+            }
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+    if state.flow.harvesting || world.beside.is_empty() { return; }
+    let mut mine: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => { mine.insert(world.here.text(def.name)); },
+            _ => { },
+        }
+    }
+    if mine.is_empty() { return; }
+    let mut said: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for name in mine.iter() { if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) && state.facts.text_grammars.contains(nikaia_std::index::as_text(&name)) { said.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for at in 0..world.beside.len() as i64 {
+        if at == world.here_at || !check_core_names_any(unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }, &mine) { continue; }
+        let mut bytes: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut text: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for ((name, kind), _) in host.instantiations_beside(at, &state.modules) {
+            if mine.contains(nikaia_std::index::as_text(&name)) {
+                state.facts.grammars_entered_beside.insert(nikaia_std::block::Text::from(name.to_string()));
+                if kind == "Bytes" { bytes.insert(name); } else if kind == "String" { text.insert(name); }
+            }
+        }
+        for name in bytes.iter() {
+            if text.contains(nikaia_std::index::as_text(&name)) { said.insert(nikaia_std::block::Text::from(name.to_string())); }
+            state.facts.bytes_grammars.insert(nikaia_std::block::Text::from(name.to_string()));
+        }
+        for name in text.iter() { state.facts.text_grammars.insert(nikaia_std::block::Text::from(name.to_string())); }
+    }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => {
+                let name = world.here.text(def.name);
+                if state.facts.bytes_grammars.contains(nikaia_std::index::as_text(&name)) && state.facts.text_grammars.contains(nikaia_std::index::as_text(&name)) && !said.contains(nikaia_std::index::as_text(&name)) {
+                    match grammar_positions_over_both(world, &name, &name, &item.span) {
+                        Some(refused) => { state.findings.push(refused); },
+                        None => { },
+                    }
+                }
+            },
+            _ => { },
+        }
     }
 }
 

@@ -1,0 +1,48 @@
+// An option of `main` that is accepted and not used is ignored with
+// `let _ = stats` (ADR-291 D7), which `--deny-warnings` has nothing to say
+// about; `let _` over a value that ends on that line is `NK1144`, a warning
+// the switch denies.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn shown(name: String, out: ref process::Output) throws {
+	println(f"{name}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("NK1144") || line.contains("arning") || line == "hi" {
+			println(line.trim())
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	fs::write(
+		"option.nika",
+		tmp,
+		"fn main(stats: bool = false) throws {\n\tlet _ = stats\n\tprintln(\"hi\")\n}\n",
+	)
+	fs::write(
+		"ends.nika",
+		tmp,
+		"use std::fs\n\nfn main() throws {\n\tlet _ = fs::create(\"o.txt\", fs::scratch())\n\tprintln(\"hi\")\n}\n",
+	)
+	for name in ["option", "ends"] {
+		let file = f"{name}.nika"
+		shown(f"run {name}", process::command(nikaia, ["run", file.clone()]).dir(dir).run())
+		shown(
+			f"run --deny-warnings {name}",
+			process::command(nikaia, ["run", "--deny-warnings", file]).dir(dir).run(),
+		)
+	}
+}

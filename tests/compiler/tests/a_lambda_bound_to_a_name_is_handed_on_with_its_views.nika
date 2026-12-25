@@ -1,0 +1,30 @@
+// Known defect: A closure bound by let and handed to a fn(ref ..) parameter is refused by rustc (NK1343) (#5119)
+enum Answer { Yes, No }
+
+struct Arena { n: i64 }
+
+fn first(arena: Arena, asks: fn(ref Arena, ref Vec[i64], i64) -> bool sync) -> bool {
+	return asks(arena, [1, 2], 2)
+}
+
+fn is_yes(answer: Answer) -> bool {
+	return match answer {
+		Answer::Yes => true,
+		else => false,
+	}
+}
+
+fn walk(arena: Arena, ask: fn(ref Arena, ref Vec[i64], i64) -> Answer sync) -> bool {
+	let yes = fn(on, known, goal) { is_yes(ask(on, known, goal)) }
+	return first(arena, yes)
+}
+
+fn main() throws {
+	let held = walk(
+		Arena { n: 1 },
+		fn(on, known, goal) {
+			if known.contains(goal) && on.n == 1 { Answer::Yes } else { Answer::No }
+		},
+	)
+	println(f"{held}")
+}

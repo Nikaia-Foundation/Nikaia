@@ -1519,13 +1519,7 @@ impl EmitState {
 			// so is a `mut` cut of a list or a `raw` run (ADR-views-v5 D11,
 			// #3605).
 			let lent_on = self.facts.reborrowed_args.contains(node_key(args[0]))
-				|| match args[0] {
-				Expr::Variable(name, _) => self.changes_in_place(
-					scope.function,
-					emit_text(world, name),
-				),
-				else => false,
-			}
+				|| self.changes_in_place(world, scope.function, args[0])
 			out.push(if big { "simd::store_be_proven(" } else { "simd::store_proven(" })
 			out.open_unsafe(walk.in_program_unsafe)
 			let lent = if lent_on { "&mut *" } else { "&mut " }
@@ -1957,13 +1951,8 @@ impl EmitState {
 					let writes = raw_call == "raw::address_mut"
 					if writes {
 						out.push("nikaia_std::raw::element_address_mut(&mut ")
-						match base {
-							Expr::Variable(name, _) => {
-								if self.changes_in_place(scope.function, emit_text(world, name)) {
-									out.push("*")
-								}
-							},
-							else => {},
+						if self.changes_in_place(world, scope.function, base) {
+							out.push("*")
 						}
 					} else {
 						out.push("nikaia_std::raw::element_address(&")
@@ -2530,7 +2519,7 @@ impl EmitState {
 								flow.refused_at(),
 							)
 						}
-						out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({package}{emit_stream_walk_name(book, rule)}({side}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
+						out.push(f"{emit_walk_opened(flow.caught)}{package}{emit_stream_walk_name(book, rule)}({side}(::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
 						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 						out.push(")))")
 					}
@@ -2567,7 +2556,7 @@ impl EmitState {
 						out.push(", ::std::option::Option::None")
 					}
 					match each_body {
-						null => out.push(f")){question}"),
+						null => out.push("))"),
 						body => out.push_around(
 							f", |__wg_one| {{ __NIKAIA_EACH_BODY__ }}){question}",
 							"__NIKAIA_EACH_BODY__",
@@ -2579,14 +2568,22 @@ impl EmitState {
 				if args.len() != 1 {
 					return false
 				}
+				// **A `Bytes` enters the grammar's copy over bytes** (#4977,
+				// ADR-grammar-input-v1 D1), as from its own file.
+				let mut over = ""
+				let mut lowered: String = book.clone()
+				if self.facts.bytes_entries.contains(node_key(args[0])) {
+					over = "_bytes"
+					lowered = emit_bytes_grammar(book)
+				}
 				if pieces {
-					out.push("nikaia_std::grammar::parse_pieces(&*")
+					out.push(f"nikaia_std::grammar::parse{over}_pieces(&*")
 					self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 					// Spelled out: this file has no `par_fold` of its own, so the
 					// two names are not imported here.
 					let options = emit_fold_options(book, rule)
 					let claimed = host.parallelism() != "Parallelism::Off"
-					out.push(f", {package}{options}(), {claimed}, |source, how| {package}{book}::parse_{rule}_pieces(source, &{emit_grammar_context("")}, how)){question}")
+					out.push(f", {package}{options}(), {claimed}, |source, how| {package}{lowered}::parse_{rule}_pieces(source, &{emit_grammar_context("")}, how)){question}")
 					return true
 				}
 				// **The caller's table, where it hands one** (ADR-grammar-input-v1 D10,
@@ -2600,17 +2597,17 @@ impl EmitState {
 				}
 				match table {
 					words => {
-						out.push("nikaia_std::grammar::parse_in(&*")
+						out.push(f"nikaia_std::grammar::parse{over}_in(&*")
 						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 						out.push(", &")
 						self.emit_expr(world, walk, out, host, words, depth, flow, scope)
 					},
 					null => {
-						out.push("nikaia_std::grammar::parse(&*")
+						out.push(f"nikaia_std::grammar::parse{over}(&*")
 						self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 					},
 				}
-				out.push(f", {package}{book}::parse_{rule}()){question}")
+				out.push(f", {package}{lowered}::parse_{rule}()){question}")
 				return true
 			},
 			else => return false,
@@ -3098,10 +3095,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) -> bool sync throws {
 		let lent_on = match target {
-			Expr::Variable(named, _) => self.changes_in_place(
-				scope.function,
-				emit_text(world, named),
-			),
+			Expr::Variable(_, _) => self.changes_in_place(world, scope.function, target),
 			Expr::Field { .. } => false,
 			else => return false,
 		}
@@ -3576,6 +3570,34 @@ impl EmitState {
 				return
 			}
 		}
+		// **A list of runs searched for a run that is a reference already**
+		// (`runs_in_lists`, #3776): the items compared as runs, which a
+		// `Bytes`, a list and a view of either can be.
+		if args.len() == 1 && self.facts.runs_in_lists.contains(node_key(args[0])) {
+			out.push("{ let items = &")
+			match receiver {
+				null => out.push("__nikaia_it"),
+				list => self.emit_core_postfix_base(
+					world,
+					walk,
+					out,
+					host,
+					list,
+					depth,
+					flow,
+					scope,
+				),
+			}
+			out.push("; let at: &[_] = &")
+			self.emit_core_postfix_base(world, walk, out, host, args[0], depth, flow, scope)
+			let item = "::core::convert::AsRef::<[_]>::as_ref(item)"
+			if name == "contains" {
+				out.push(f"; items.iter().any(|item| {item} == at) }}")
+			} else {
+				out.push(f"; items.binary_search_by(|item| {item}.cmp(at)) }}.ok().map(|at| at as i64)")
+			}
+			return
+		}
 		// **Formatted text appended is formatted into the text** (#2382):
 		// `s.push_str(f"…{x}…")` writes into `s`, without the `String` a
 		// `format!` would make, copy from and drop.
@@ -3765,13 +3787,7 @@ impl EmitState {
 				if self.facts.take_drains.contains(node_key(on)) {
 					// A `mut` parameter itself is `&mut` already: taken as it is,
 					// not lent again (ADR-386 D2, ADR-views-v5 D3).
-					let lent = match on {
-						Expr::Variable(name, _) => self.changes_in_place(
-							scope.function,
-							emit_text(world, name),
-						),
-						else => false,
-					}
+					let lent = self.changes_in_place(world, scope.function, on)
 					out.push(if lent { "std::mem::take(" } else { "std::mem::take(&mut " })
 					self.emit_core_postfix_base(world, walk, out, host, on, depth, flow, scope)
 					out.push(").into_iter()")
@@ -4495,6 +4511,12 @@ impl EmitState {
 				lent_read = self.emit_read_nested(world, walk, scope.function, on_read)
 				if lent_read {
 					self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)
+				} else if self.facts.lent_reads.contains(node_key(on_read)) {
+					// So is a field of a lent struct (#3784).
+					lent_read = true
+					out.push("(")
+					self.emit_expr(world, walk, out, host, on_read, depth, flow, scope)
+					out.push(")")
 				}
 			}
 			if !lent_read {

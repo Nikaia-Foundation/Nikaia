@@ -1,0 +1,26 @@
+check unread: exit 0
+  warning[NK1430]: The option `stats` of `main` is read nowhere.
+  = note: The program accepts `--stats` on its command line and does nothing with it (Part I 5.5).
+  = help: Read it, ignore it with `let _ = stats` in `main`'s body, or remove it.
+check --deny-warnings unread: exit 1
+  error[NK1430]: The option `stats` of `main` is read nowhere.
+  = note: The program accepts `--stats` on its command line and does nothing with it (Part I 5.5).
+  = help: Read it, ignore it with `let _ = stats` in `main`'s body, or remove it.
+run unread: exit 0
+  hi
+  warning[NK1430]: The option `stats` of `main` is read nowhere.
+  = note: The program accepts `--stats` on its command line and does nothing with it (Part I 5.5).
+  = help: Read it, ignore it with `let _ = stats` in `main`'s body, or remove it.
+run --deny-warnings unread: exit 1
+  error[NK1430]: The option `stats` of `main` is read nowhere.
+  = note: The program accepts `--stats` on its command line and does nothing with it (Part I 5.5).
+  = help: Read it, ignore it with `let _ = stats` in `main`'s body, or remove it.
+check ignored: exit 0
+check --deny-warnings ignored: exit 0
+run ignored: exit 0
+  hi
+run --deny-warnings ignored: exit 0
+  hi
+ignored --help: exit 0
+  usage: ignored [--stats]
+  --stats              bool, default false
