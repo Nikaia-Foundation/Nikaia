@@ -1,0 +1,336 @@
+The short checks (drive.nika -- --merge-check, warnings) of 457610ee2d890ebee564e3aff981196705d55e27, this lane's work merged with develop, are red: cargo build -q --profile fast -p nikaia
+
+Step lines:
+Gate: red cargo build -q --profile fast -p nikaia
+
+docs/briefs/meta/check.log (what failed in each failed job, then its last 200 lines):
+Gate: red cargo build -q --profile fast -p nikaia
+error[E0432]: unresolved import `nikaia_std::grammar::Expected`
+error[E0425]: cannot find function `failed` in module `nikaia_std::grammar`
+error[E0599]: no method named `reason` found for reference `&nikaia_std::grammar::ParseError` in the current scope
+error[E0599]: no method named `offset` found for reference `&nikaia_std::grammar::ParseError` in the current scope
+error[E0277]: the trait bound `&str: Into<str>` is not satisfied
+error[E0277]: the size for values of type `str` cannot be known at compilation time
+error[E0277]: the size for values of type `str` cannot be known at compilation time
+error[E0599]: no method named `found` found for reference `&nikaia_std::grammar::ParseError` in the current scope
+error[E0599]: no method named `reason` found for reference `&nikaia_std::grammar::ParseError` in the current scope
+error[E0599]: no method named `offset` found for reference `&nikaia_std::grammar::ParseError` in the current scope
+error[E0599]: no method named `expected` found for reference `&nikaia_std::grammar::ParseError` in the current scope
+error[E0599]: no method named `also` found for reference `&nikaia_std::grammar::ParseError` in the current scope
+error[E0599]: no method named `offset` found for struct `nikaia_std::grammar::ParseError` in the current scope
+error[E0599]: no method named `skipped` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+5806 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:5829:114
+     |
+5829 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:5852:157
+     |
+5852 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:5859:114
+     |
+5859 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:5968:114
+     |
+5968 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6043:114
+     |
+6043 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6059:114
+     |
+6059 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6090:114
+     |
+6090 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6114:114
+     |
+6114 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6125:157
+     |
+6125 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6132:114
+     |
+6132 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6143:157
+     |
+6143 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6150:114
+     |
+6150 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6161:157
+     |
+6161 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6168:114
+     |
+6168 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6179:157
+     |
+6179 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6186:114
+     |
+6186 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6197:157
+     |
+6197 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6204:114
+     |
+6204 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6215:157
+     |
+6215 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6222:114
+     |
+6222 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6233:157
+     |
+6233 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6240:114
+     |
+6240 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6251:157
+     |
+6251 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6258:114
+     |
+6258 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6269:157
+     |
+6269 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6276:114
+     |
+6276 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6287:114
+     |
+6287 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6300:157
+     |
+6300 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6307:114
+     |
+6307 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6588:157
+     |
+6588 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6715:157
+     |
+6715 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+error[E0599]: no method named `cut` found for mutable reference `&mut LineBreaks` in the current scope
+    --> crates/nikaia-compiler/src/lowered/parser_grammar.rs:6730:157
+     |
+6730 | ... = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let ra...
+     |                                               ^^^ method not found in `&mut LineBreaks`
+
+Some errors have detailed explanations: E0277, E0425, E0432, E0599.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `nikaia-compiler` (lib) due to 199 previous errors
+CHECK red
+cargo build -q --profile fast -p nikaia
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+86cc0816a9 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a9bffe3376 A function value keeps its type through a choice, a let and a throwing parameter
+c32d175f0b Known defects of a chosen function value and a throwing one bound by let, and the test of a String function in a fn(T) slot
+457610ee2d known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+202f386002 Merge develop e0867b27a6 into the meta lane
+56959b4d8d Merge develop 542facea81 into the meta lane
+fd57e4ce52 Four indexes of the method-by-path values are guarded; its test expects `mut P`
+77bc97e3f7 Merge develop 8f2b45f33e into the meta lane
+5da47e2dda A function or method named by its path is a value like one named by its bare name
+522edff08e Known defects: a method named by its path as a function value (#4911, #4914, #4679)
+0aa3ded972 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+193e2c3540 it: an std entry evicted whole from the shared cache is not a write
+c7d7c46297 Two indexes of the meta batch are guarded, so the unproved count does not grow
+b9b1f62f4c Merge develop 076598ae58 into the meta lane
+d03a9eed42 Merge develop 42eb32777f into the meta lane
+c05aa7765b A build-time program knows its dependencies' types and traits
+75e60389ac Known defect: a build-time function reads another package's text attribute
+48cd93b985 Merge develop b535ed6158 into the meta lane
+d31e3ccaa8 A folded index past the end stops with NK1244; a build-time bound of 0 or below is NK1102
+2b3a946a12 A lower-case comptime draws no rustc naming warning
+4f0b21dad5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0f90b97a7c std-tree: a dependency added to std is optimized at the first build, not the second
+b29ff1f9f2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6664c3b5ca `inner[T]()` in a walk over `T: Struct` calls the copy of `inner` for the caller's type
+6f08412190 A function over a reflected field is written by the file that declares it, whichever file's loop calls it (#4690)
+a21b637319 The known defect of a field function in another file of the package (#4690)
+28f5034a02 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a9ef95e7b8 Merge develop 80b39601d9 into the meta lane
+3f728d97b8 Merge develop 0.0.1804 into the meta lane
+bca5bb7a9f Merge develop into the meta lane
+21e1762301 A copy a call hands back is the value where the value is wanted
+011b84a904 Known defect: a copy a call hands back is refused as a view where the value is wanted
+0307b727db A function with an option, used as a value, takes the option's default
+dc827bf532 A default is checked against the type of its option or field
+5be9b577d7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c4cbb357f7 meta::here and meta::package add no unproved check to the compiler
+361d919bd0 std.contracts: time::HostInstant::minus touches nothing
+b90177b510 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+40a9189034 A build-time run may call a function that may panic
+b23f2b4b05 A bracket call of a function that walks T::fields hands on its failure and its pause
+e825391c67 The issue's program names its line and file, tested as a package
+fc94d0b49c meta::here() and meta::package() say where a line stands (Part of #4753)
+abf7300afb Merge develop into the meta lane (WALK_VERSION 16.7)
+
+Briefs and reports of this batch (docs/briefs/meta/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/meta/issue-4910.md
+/home/user/Nikaia/docs/briefs/meta/issue-4910.md.report.md

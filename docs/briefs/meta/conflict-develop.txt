@@ -1,0 +1,1 @@
+crates/nikaia-compiler/src/check_walked.nika crates/nikaia-compiler/src/emit_contracts.nika crates/nikaia-compiler/src/view_changes.nika crates/nikaia/src/check/host.rs crates/nikaia/src/ledger_columns.nika crates/nikaia/src/view_changes.rs
