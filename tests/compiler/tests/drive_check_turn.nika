@@ -1,9 +1,9 @@
 // scripts/drive.nika --check DIR (#4838; owner, 2026-12-24): red short checks
 // come before the lane's next issue. Each turn first handles what the check
 // before it left: red goes to the QA agent and the check runs again, a third
-// red in a row escalates until HEAD has moved; incomplete runs again, twice in
-// a row escalates; a green one whose mark did not get through is marked
-// without a second run; a conflict with develop is said and the lane goes on.
+// red in a row escalates until HEAD has moved; incomplete runs again alone, the
+// turn waiting for it (#5079), twice in a row escalates; a green one whose mark
+// did not get through is marked without a second run; a conflict with develop is said and the lane goes on.
 // A red develop and a full machine hold a check back. `cargo`, `gh`, the
 // compiler and the agent are stubs: `bin/gate` is what the short checks do,
 // `bin/runs` what gh says of CI.
@@ -126,8 +126,7 @@ fn main() throws {
 	turn(bench, "green: nothing left to do", green)
 	sh(work, beside)
 	turn(bench, "owed again", unfinished)
-	turn(bench, "incomplete: runs again", unfinished)
-	turn(bench, "incomplete twice", green)
+	turn(bench, "incomplete, and again when it runs alone", unfinished)
 	turn(bench, "after the escalation", green)
 	sh(work, beside)
 	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")
@@ -135,6 +134,9 @@ fn main() throws {
 	turn(bench, "green, the mark's push refused", green)
 	sh(base, "rm origin.git/hooks/pre-receive")
 	turn(bench, "marked without a second run", red)
+	sh(work, beside)
+	turn(bench, "owed once more", unfinished)
+	turn(bench, "incomplete, then green alone: marked before the next issue", green)
 	// An owed check waits for develop and for room.
 	sh(work, beside)
 	sh(work, "echo '77 completed failure' > bin/runs")

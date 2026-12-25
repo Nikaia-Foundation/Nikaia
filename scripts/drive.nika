@@ -5119,6 +5119,15 @@ fn drive_check_memory() -> i64 throws {
 	return text::parse_i64(said) ?? 0
 }
 
+// How many compiles the check runs at once: no more than CORES, and one for
+// each 8 GB of the machine (#5079). Two of clippy's took 7 GB beside a step of
+// 3 GB and the builder's compile, and the kernel ended the check on 16 GB.
+fn drive_check_builds(cores: i64) -> i64 throws {
+	let said = process::command("awk", ["/^MemTotal:/ { print int($2 / 1048576 / 8) }", "/proc/meminfo"]).run().stdout.trim().clone()
+	let fit = drive_check_number("NIKAIA_DRIVE_CHECK_FIT", text::parse_i64(said) ?? 1)
+	return if fit < 1 { 1 } else if fit < cores { fit } else { cores }
+}
+
 // Whether the process that runs the claimed check lives. Its command line is
 // looked at too: after a restart of the container its number may be another's.
 fn drive_check_alive() -> bool throws {
@@ -5228,7 +5237,7 @@ fn drive_check_run(body: String, log: String) -> String throws {
 		f"echo $$ > '{claim}/group'",
 		"echo 1000 2> /dev/null > /proc/self/oom_score_adj",
 		"for v in $(env | sed -n 's/^\\(NIKAIA_DRIVE_[A-Z_]*\\)=.*/\\1/p') CARGO_TARGET_DIR NIKAIA_CACHE_DIR; do unset $v; done",
-		f"export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS={half} RUST_TEST_THREADS={half} NIKAIA_TEST_JOBS={half}",
+		f"export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS={drive_check_builds(half)} RUST_TEST_THREADS={half} NIKAIA_TEST_JOBS={half}",
 		f"( {body} )",
 		f"echo $? > '{claim}/exit.tmp'",
 		f"mv '{claim}/exit.tmp' '{claim}/exit'",
@@ -5473,7 +5482,9 @@ fn drive_check_begin(exe: String, dir: String) throws {
 // The check's place before a new issue (drive_builder, `--check
 // DIR`): a finished one is handled, then one that is owed is started. Green:
 // the mark is set already. Red: the lane repairs it now, before the issue
-// (drive_check_repair). Incomplete: it runs again, twice in a row escalates.
+// (drive_check_repair). Incomplete: it runs again alone, the next issue
+// waiting for it (#5079: beside a builder's own compile the machine's memory
+// ran out each time, and the lane got no mark); twice in a row escalates.
 // A conflict with develop: no mark, and the lane goes on, as it does where it
 // cannot merge develop itself (drive_take_shared told it). The integrator has
 // none: what it lands is tested by CI.
@@ -5518,6 +5529,12 @@ fn drive_check_turn(exe: String, dir: String) throws {
 		}
 	}
 	drive_check_begin(exe, dir)
+	if fs::exists(f"{dir}/check-incomplete.txt", drive_here()) && fs::exists(drive_check_claim(), drive_here()) {
+		drive_log("CHECK runs alone: the next issue waits for it")
+		let poll = drive_check_number("NIKAIA_DRIVE_CHECK_POLL", 10)
+		while drive_check_alive() { process::command("sleep", [f"{poll}"]).run() }
+		drive_check_turn(exe, dir)
+	}
 }
 
 // Repairs a red check of lane DIR in one QA round; its commits land with the
@@ -7241,6 +7258,9 @@ fn drive_backup(dir: String) throws {
 // brief stays renamed (#4041 was held again after each restart: the backup
 // brought its `NAME.report.md` back, drive_resume_renamed), also when the
 // renamed copy carries the supervisor's line after the builder's.
+// Where the backup is this machine's own last one (target/drive-backup.last)
+// and DIR is still here, a lane file missing here was deleted here and stays
+// deleted (#5235: the result of a check came back after each stop it caused).
 // Prints `RESUME SHA from BRANCH: N commits, M lane files`; nothing without
 // a backup branch.
 fn drive_resume(dir: String, lower: String, build: String, badges: String) throws {
@@ -7255,10 +7275,12 @@ fn drive_resume(dir: String, lower: String, build: String, badges: String) throw
 	if code == "" { return }
 	let mut missing: i64 = 0
 	let mut renamed = ""
+	let tree = process::command("git", ["rev-parse", f"{drive_operand(tip.clone())}^{{tree}}"]).run().stdout.trim().clone()
+	let own = tree != "" && fs::exists(dir, drive_here()) && drive_read("target/drive-backup.last").trim() == tree
 	let listed = process::command("git", ["ls-tree", "-r", "--name-only", drive_operand(tip.clone()), "--", dir.clone()]).run().stdout
 	for line in listed.split("\n") {
 		let p = line.trim().clone()
-		if p == "" || p.ends_with("/ESCALATE") || fs::exists(p, drive_here()) { continue }
+		if own || p == "" || p.ends_with("/ESCALATE") || fs::exists(p, drive_here()) { continue }
 		if drive_resume_renamed(tip.clone(), p) {
 			renamed = renamed + f" --exclude='{p}'"
 			continue
