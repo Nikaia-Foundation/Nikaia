@@ -94,6 +94,7 @@ pub(crate) struct VcCall {
     pub(crate) lent_and_read: Vec<String>,
     pub(crate) receiver_read: Vec<i64>,
     pub(crate) paths: Vec<String>,
+    pub(crate) lent: Vec<i64>,
     pub(crate) made: Vec<(i64, Expr)>,
     pub(crate) entry: bool,
     pub(crate) lent_mut: Vec<(String, String)>,
@@ -153,6 +154,7 @@ pub(crate) fn vc_coalesced(facts: &CheckFacts) -> collections::BTreeSet<i64> {
 pub(crate) fn vc_lent_args(facts: &CheckFacts) -> collections::BTreeSet<i64> {
     let mut ids = facts.lent_args.copy_owned();
     ids.extend(facts.lent_reads.iter().cloned());
+    ids.extend(facts.lent_runs.iter().cloned());
     ids
 }
 
@@ -286,6 +288,7 @@ pub(crate) fn vc_through(root: &str, part: String, outer: &[VcView]) -> (collect
 
 pub(crate) fn vc_place_written(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
     match expr {
+        Expr::Index { base, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let base = nikaia_std::boxed::open(base); if vc_is_a_place(base) { written_expression(ask.names, expr) } else { String::from("") } },
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -377,6 +380,8 @@ pub(crate) fn vc_call_at(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_
                 names.push(vc_variable(arg, ask));
                 paths.push(vc_place_written(arg, ask));
             }
+            let mut lent: Vec<i64> = vec![];
+            for j in 0..args.len() as i64 { if ask.lent_args.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) as i64)) { lent.push(j); } }
             let mut path = vc_path_of(receiver, ask); #[allow(unused_mut, clippy::redundant_locals)] let mut paths = paths;
             let mut root = root_of(ask.names, receiver); #[allow(unused_mut, clippy::redundant_locals)] let mut paths = paths;
             let mut entry = false;
@@ -405,7 +410,7 @@ pub(crate) fn vc_call_at(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_
             }
             let mut handed: Vec<VcHanded> = vec![];
             for j in 0..args.len() as i64 { if !receiver_read.contains(&j) { vc_handed(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, j, ask, &mut handed); } }
-            out.push(VcCall { method: true, callee: Some(nikaia_std::block::Text::from(ask.names.resolve(method).to_string())), root, path, roots, names, lent_and_read: vec![], receiver_read, paths, made, entry, lent_mut: vec![], lent_args: vec![], lent_at: vec![], handed });
+            out.push(VcCall { method: true, callee: Some(nikaia_std::block::Text::from(ask.names.resolve(method).to_string())), root, path, roots, names, lent_and_read: vec![], receiver_read, paths, lent, made, entry, lent_mut: vec![], lent_args: vec![], lent_at: vec![], handed });
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -444,7 +449,7 @@ pub(crate) fn vc_call_at(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_
                     for (root, path) in lent_mut.iter() { if vc_reads_path(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, path, ask.names, &mut *holes_of) { handed.push(VcHanded { at: j, root: nikaia_std::block::Text::from(root.to_string()), path: nikaia_std::block::Text::from(path.to_string()), named: false }); } }
                 }
             }
-            out.push(VcCall { method: false, callee, root: None, path: String::from(""), roots, names, lent_and_read, receiver_read: vec![], paths: vec![], made: vec![], entry: false, lent_args: if !lent_at.is_empty() { args.copy_owned() } else { vec![] }, lent_mut, lent_at, handed });
+            out.push(VcCall { method: false, callee, root: None, path: String::from(""), roots, names, lent_and_read, receiver_read: vec![], paths: vec![], lent: vec![], made: vec![], entry: false, lent_args: if !lent_at.is_empty() { args.copy_owned() } else { vec![] }, lent_mut, lent_at, handed });
         },
         _ => { },
     }
@@ -893,7 +898,7 @@ pub(crate) fn vc_receiver_lent(call: &VcCall, root: &str, method: &str, at: &Spa
                 }
             },
         }
-        if !reads || !vc_method_lends(method, index, ask, &walk) { continue; }
+        if !reads || !(call.lent.contains(&index) || vc_method_lends(method, index, ask, &walk)) { continue; }
         let shown = (&call.paths[(index) as usize]);
         let help = if shown == "" { format!("Hand `{}` a copy of what it reads, with `.clone()`.", method) } else { format!("Hand `{}` a copy: `{}.clone()`.", method, shown) };
         let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a view into it", method, root), true)];
@@ -901,9 +906,10 @@ pub(crate) fn vc_receiver_lent(call: &VcCall, root: &str, method: &str, at: &Spa
         return;
     }
     for handed in call.handed.iter() {
-        if !vc_handed_reads(handed, root, &call.path, views) || !vc_method_lends(method, handed.at, ask, &walk) { continue; }
+        if !vc_handed_reads(handed, root, &call.path, views) || !(call.lent.contains(&handed.at) || vc_method_lends(method, handed.at, ask, &walk)) { continue; }
+        let shown = (&call.paths[nikaia_std::index::at(handed.at)]);
         let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a view into it", method, root), true)];
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, method), notes: vec![format!("`{}` changes `{}`, which it is called on, for the whole call, so no argument it borrows reads `{}`.", method, root, root)], help: Some(vc_read_before(method)), warning: false, labels });
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, method), notes: vec![format!("`{}` changes `{}`, which it is called on, for the whole call, so no argument it borrows reads `{}`.", method, root, root)], help: Some(if shown.ends_with(']') { format!("Hand `{}` a copy: `{}.clone()`.", method, shown) } else { vc_read_before(method) }), warning: false, labels });
         return;
     }
 }

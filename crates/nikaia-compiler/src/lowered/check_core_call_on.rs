@@ -1010,6 +1010,8 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
     }, || Ty::Unknown));
     let want: Ty = if held.text() == "str" { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { held };
     if check_core_call_on_extended_by_a_view(state, world, key, bound, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span) { return; }
+    let a_place = matches!(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }, Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. });
+    if !a_place || check_core_call_on_a_lent_run(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { state.facts.lent_runs.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
     let walked: Ty = unviewed_type(&element_walked(unsafe { nikaia_std::proven::read(&found, (0) as usize) }, 1));
     let have: Ty = if walked.text() == "str" { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { walked };
     let numbers = match have {
@@ -1026,17 +1028,28 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_on_extended_by_a_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, arg: &Expr, found: &Ty, span: &Span) -> bool {
-    let a_cut = match arg {
+pub(crate) fn check_core_call_on_a_cut(arg: &Expr) -> bool {
+    match arg {
         Expr::Index { index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; true },
         _ => false,
-    };
-    let lent = a_cut || match found {
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_a_lent_run(arg: &Expr, found: &Ty) -> bool {
+    check_core_call_on_a_cut(arg) || match found {
         Ty::Named { .. } => found.is_a_view(),
         Ty::Pointed { .. } => found.is_a_view(),
         _ => false,
-    };
-    if !lent { return false; }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_extended_by_a_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, arg: &Expr, found: &Ty, span: &Span) -> bool {
+    if !check_core_call_on_a_lent_run(arg, found) { return false; }
+    let a_cut = check_core_call_on_a_cut(arg);
     let held: Ty = nikaia_std::index::or(match bound.get("T") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

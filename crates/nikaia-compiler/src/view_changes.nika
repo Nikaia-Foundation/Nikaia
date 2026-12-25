@@ -208,6 +208,10 @@ struct VcCall {
 	/// it names one (#1300).
 	receiver_read: Vec[i64],
 	paths: Vec[String],
+	/// At a method call, the arguments the lowering lends for the call, by
+	/// position, whatever the ledger says the method does with them: `extend`
+	/// keeps the items of a cut and only reads the cut (#4923).
+	lent: Vec[i64],
 	/// At a method call, each argument made in the call that may be a view,
 	/// by position (#4921): it is read before the receiver is lent, but what
 	/// it points into is lent on for the call. A lambda is one as well: what
@@ -319,11 +323,12 @@ fn vc_coalesced(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 }
 
 /// **What a call is lent** (#4745): the arguments the lowering writes a `&`
-/// for, and the places it lends one by one where an argument's branches end
-/// (`lent_arms_view_and_new`).
+/// for, the places it lends one by one where an argument's branches end
+/// (`lent_arms_view_and_new`), and the views `extend` copies out of (#4923).
 fn vc_lent_args(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 	let mut ids = facts.lent_args.clone()
 	ids.extend(facts.lent_reads.clone())
+	ids.extend(facts.lent_runs.clone())
 	return ids
 }
 
@@ -548,9 +553,15 @@ fn vc_through(
 	return (roots, parts)
 }
 
-/// A place as written, a name and its fields (`self.f`), or `""`.
+/// A place as written, a name and its fields (`self.f`) or a cut of a place
+/// (`w[1][0..<1]`), or `""`.
 fn vc_place_written(expr: ref Expr, ask: ref VcAsk) -> String {
 	return match expr {
+		Expr::Index { base, index: Expr::Range { .. }, .. } => if vc_is_a_place(base) {
+			written_expression(ask.names, expr)
+		} else {
+			""
+		},
 		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 		Expr::Field { base, name, .. } => {
 			let written = vc_place_written(base, ask)
@@ -704,6 +715,12 @@ fn vc_call_at(
 				names.push(vc_variable(arg, ask))
 				paths.push(vc_place_written(arg, ask))
 			}
+			let mut lent: Vec[i64] = []
+			for j in 0..<args.len() {
+				if ask.lent_args.contains(id_of(args[j]) as i64) {
+					lent.push(j)
+				}
+			}
 			// An argument made in the call is read before the receiver is
 			// lent; a place read or a lambda is read while it is (#1300).
 			let mut path = vc_path_of(receiver, ask)
@@ -760,6 +777,7 @@ fn vc_call_at(
 				lent_and_read: [],
 				receiver_read: receiver_read,
 				paths: paths,
+				lent: lent,
 				made: made,
 				entry: entry,
 				lent_mut: [],
@@ -832,6 +850,7 @@ fn vc_call_at(
 				lent_and_read: lent_and_read,
 				receiver_read: [],
 				paths: [],
+				lent: [],
 				made: [],
 				entry: false,
 				lent_args: if lent_at.len() > 0 { args.clone() } else { [] },
@@ -1623,7 +1642,7 @@ fn vc_receiver_lent(
 				}
 			}
 		}
-		if !reads || !vc_method_lends(method, index, ask, walk) {
+		if !reads || !(call.lent.contains(index) || vc_method_lends(method, index, ask, walk)) {
 			continue
 		}
 		let shown = call.paths[index]
@@ -1652,9 +1671,11 @@ fn vc_receiver_lent(
 	// A branch that ends in the place, and a part of a view into it (#4745).
 	for handed in call.handed {
 		if !vc_handed_reads(handed, root, call.path, views)
-			|| !vc_method_lends(method, handed.at, ask, walk) {
+			|| !(call.lent.contains(handed.at) || vc_method_lends(method, handed.at, ask, walk)) {
 			continue
 		}
+		// A cut is copied where it stands: `c[0..<1].clone()`.
+		let shown = call.paths[handed.at]
 		let labels: Vec[CheckLabel] = [vc_label(
 			at.clone(),
 			root,
@@ -1666,7 +1687,9 @@ fn vc_receiver_lent(
 			span: at.clone(),
 			message: f"`{root}` is read here, but `{method}` changes it in the same call.",
 			notes: [f"`{method}` changes `{root}`, which it is called on, for the whole call, so no argument it borrows reads `{root}`."],
-			help: vc_read_before(method),
+			help: if shown.ends_with("]") { f"Hand `{method}` a copy: `{shown}.clone()`." } else {
+				vc_read_before(method)
+			},
 			warning: false,
 			labels: labels,
 		})

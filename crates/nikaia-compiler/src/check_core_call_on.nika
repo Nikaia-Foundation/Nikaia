@@ -1765,6 +1765,17 @@ fn check_core_call_on_extended(
 	if check_core_call_on_extended_by_a_view(state, world, key, bound, args[0], found[0], span) {
 		return
 	}
+	// Its items copy, out of a view that is read while the list grows: one
+	// into the list itself is `NK2305` (ADR-views-v5 D11, #4923). A name or a
+	// call may be a view its type does not say (`w.get(1) ?? return`), and the
+	// change walk knows; a whole field or element is `NK1131`'s.
+	let a_place = match args[0] {
+		Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. } => true,
+		else => false,
+	}
+	if !a_place || check_core_call_on_a_lent_run(args[0], found[0]) {
+		state.facts.lent_runs.insert(id_of(args[0]) as i64)
+	}
 	let walked: Ty = unviewed_type(element_walked(found[0], 1))
 	let have: Ty = if walked.text() == "str" {
 		Ty::Named { name: "String", args: [], view: false }
@@ -1798,6 +1809,25 @@ fn check_core_call_on_extended(
 	})
 }
 
+/// Whether an argument is a cut, `xs[a..<b]`.
+fn check_core_call_on_a_cut(arg: ref Expr) -> bool sync {
+	return match arg {
+		Expr::Index { index: Expr::Range { .. }, .. } => true,
+		else => false,
+	}
+}
+
+/// Whether what `extend` is given is only lent: a view, or a cut, which is a
+/// view of a run of its list whatever type it was given (ADR-collections-v4
+/// D33).
+fn check_core_call_on_a_lent_run(arg: ref Expr, found: ref Ty) -> bool sync {
+	return check_core_call_on_a_cut(arg) || match found {
+		Ty::Named { .. } => found.is_a_view(),
+		Ty::Pointed { .. } => found.is_a_view(),
+		else => false,
+	}
+}
+
 /// **`extend` keeps owned elements, so a lent list is refused** (`NK1102`,
 /// ADR-collections-v4 D3, D4; #2701): a list, an array or a cut of one only
 /// lent here (`ref Array[T]`, `xs[a..<b]`) holds elements its owner still
@@ -1814,20 +1844,10 @@ fn check_core_call_on_extended_by_a_view(
 	found: ref Ty,
 	span: ref Span,
 ) -> bool sync {
-	// A cut is a view of a run of its list whatever type it was given
-	// (ADR-collections-v4 D33).
-	let a_cut = match arg {
-		Expr::Index { index: Expr::Range { .. }, .. } => true,
-		else => false,
-	}
-	let lent = a_cut || match found {
-		Ty::Named { .. } => found.is_a_view(),
-		Ty::Pointed { .. } => found.is_a_view(),
-		else => false,
-	}
-	if !lent {
+	if !check_core_call_on_a_lent_run(arg, found) {
 		return false
 	}
+	let a_cut = check_core_call_on_a_cut(arg)
 	let held: Ty = bound.get("T")?.clone() ?? Ty::Unknown
 	// A list of views takes views of the lent elements (ADR-views-v5 D5):
 	// `reads.extend(args)` into a `Vec[ref Expr]`. Not of text: its views

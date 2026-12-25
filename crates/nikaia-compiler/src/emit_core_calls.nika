@@ -3298,6 +3298,33 @@ impl EmitState {
 		return true
 	}
 
+	/// **What `extend` copies in one run, bound ahead of the call** (#4923)
+	/// where it reads the list whose element is extended: `rs[i].v.extend(
+	/// rs[0].b.clone())` is `({ let a = rs[0].b.clone(); rs[i].v
+	/// .extend_from_slice(&a) })`. Whether it was bound.
+	fn emit_core_extend_ahead[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		given: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let hoisted: Vec[i64] = (walk.hoisted_args?.clone() ?? [])
+		walk.hoisted_args = null
+		if !hoisted.contains(0) {
+			return false
+		}
+		let mut lets = EmitOut::empty()
+		lets.push("let __nikaia_arg0 = ")
+		self.emit_expr_written(world, walk, lets, host, given, depth, flow, scope)
+		lets.push("; ")
+		walk.hoisted_lets = lets
+		return true
+	}
+
 	/// Whether the call is a list's `get` whose index is written through
 	/// `count::of` (`emit_core_args`): a literal goes as it is.
 	fn emit_call_get_by_count(ref self, on_node: i64, args: ref Vec[Expr]) -> bool {
@@ -4069,9 +4096,9 @@ impl EmitState {
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
-			&& walk.hoisted_args == null
 			&& self.facts.slice_extends.contains(node_key(args[0])) {
 			let target = receiver ?? return
+			let ahead = self.emit_core_extend_ahead(world, walk, host, args[0], depth, flow, scope)
 			let grown = self.grown_place(on_node)
 			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
 			// A written-out list is an array and a cut a run of the list or
@@ -4081,7 +4108,11 @@ impl EmitState {
 			})
 			// Written as it reads: the items are copied, so a cut of a `Bytes`
 			// is its slice and not a `Bytes` made to hold it.
-			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			if ahead {
+				out.push("__nikaia_arg0")
+			} else {
+				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			}
 			out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
 			return
 		}
@@ -4092,9 +4123,14 @@ impl EmitState {
 			&& receiver != null
 			&& self.facts.byte_extends.contains(node_key(args[0])) {
 			let target = receiver ?? return
+			let ahead = self.emit_core_extend_ahead(world, walk, host, args[0], depth, flow, scope)
 			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
 			out.push(".extend((&")
-			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			if ahead {
+				out.push("__nikaia_arg0")
+			} else {
+				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			}
 			out.push(").iter().copied())")
 			return
 		}

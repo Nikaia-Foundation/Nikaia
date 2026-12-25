@@ -360,6 +360,11 @@ pub struct CheckFacts {
 	/// each place such a call, a cut or a `for` is lent (`xs`). One that takes
 	/// its list (`drain`) is none.
 	pub walks: collections::BTreeSet[i64],
+	/// **What `extend` copies its items out of where it is a view** (#4923), by
+	/// the argument's node: the ledger says `extend` keeps what it is given,
+	/// but a cut or a lent list is only read, for as long as the call runs.
+	/// Whether a name or a call's result is one, the change walk says.
+	pub lent_runs: collections::BTreeSet[i64],
 	/// **A `Bytes` cut by a set** (ADR-375 D3), by the receiver: written
 	/// `nikaia_std::bytes::split(&b, set)`, since a slice's own `split` takes
 	/// a closure and is the one the language below would pick.
@@ -1807,6 +1812,7 @@ impl CheckFacts {
 			receiver_views: collections::BTreeSet(),
 			view_holders: collections::BTreeSet(),
 			walks: collections::BTreeSet(),
+			lent_runs: collections::BTreeSet(),
 			bytes_splits: collections::BTreeSet(),
 			char_patterns: collections::BTreeMap(),
 			standard_compares: collections::BTreeMap(),
