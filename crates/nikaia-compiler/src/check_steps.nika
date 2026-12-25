@@ -269,6 +269,23 @@ pub struct CheckWalk {
 	pub proving: CheckProving?,
 }
 
+/// **One entry of the prover into an expression or a statement** (D9); its
+/// number is its place in the pass.
+pub struct CheckProof {
+	/// The step it was entered from, -1 for none.
+	pub up: i64,
+	/// Which visit to this node or statement it is in the pass, from 1.
+	pub pass: i64,
+	/// The node's number, -1 for a statement, which has none.
+	pub node: i64,
+	/// Where it was written, in bytes; an expression's is looked up by its
+	/// number once the pass ends.
+	pub start: i64,
+	pub end: i64,
+	/// The tree's variant, as `check --constructs` names it.
+	pub kind: String,
+}
+
 /// **One pass of the prover over one body** (D9), made anew for each. Whoever
 /// records it is asked twice with it (`CheckWalks::passed`): where it begins
 /// and where it ends.
@@ -284,6 +301,14 @@ pub struct CheckProving {
 	pub through_loops: bool,
 	/// Whether the `pub` fields of `pub` types count as written by anyone.
 	pub opened: bool,
+	/// The function the body is of, by the checker's key, with the grammar
+	/// rule whose action it is; `null` for a `test`.
+	pub function: (String, String?)?,
+	pub steps: Vec[CheckProof],
+	/// How often each node was entered, a statement by `-1 - start`.
+	pub visits: collections::BTreeMap[i64, i64],
+	/// The step the pass stands in, -1 for none.
+	pub at: i64,
 }
 
 impl CheckProving {
@@ -295,8 +320,105 @@ impl CheckProving {
 			searched: true,
 			through_loops: through_loops,
 			opened: opened,
+			function: null,
+			steps: [],
+			visits: collections::BTreeMap(),
+			at: -1,
 		}
 	}
+
+	/// **An expression is entered**: its step, whose number `left` takes.
+	pub fn entered(mut self, expr: ref Expr) -> i64 sync {
+		let node = id_of(expr) as i64
+		return self.stepped(node, node, 0, 0, constructs_kind(expr))
+	}
+
+	/// **A statement is entered.**
+	pub fn entered_stmt(mut self, stmt: ref Spanned[Stmt]) -> i64 sync {
+		let start = stmt.span.start as i64
+		let end = stmt.span.end as i64
+		return self.stepped(-1, -1 - start, start, end, constructs_stmt_kind(stmt.node))
+	}
+
+	fn stepped(
+		mut self,
+		node: i64,
+		key: i64,
+		start: i64,
+		end: i64,
+		kind: String,
+	) -> i64 sync {
+		let visit = (self.visits.get(key)?.clone() ?? 0).saturating_add(1)
+		self.visits.insert(key, visit)
+		let step = self.steps.len() as i64
+		self.steps.push(CheckProof {
+			up: self.at,
+			pass: visit,
+			node: node,
+			start: start,
+			end: end,
+			kind: kind,
+		})
+		self.at = step
+		return step
+	}
+
+	/// **`step` is left**: the pass stands where it was entered from again.
+	pub fn left(mut self, step: i64) sync {
+		self.at = self.steps.get(step)?.up ?? -1
+	}
+}
+
+/// **The function `body` is of** (D2), by the key the checker's steps name
+/// it with, and the grammar rule whose action it is; `null` for a `test`.
+fn check_steps_body_of(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> (String, String?)? sync {
+	let first = body.stmts.first() ?? return null
+	let at = first.span.start
+	for item in program.items {
+		if at < item.span.start || at >= item.span.end {
+			continue
+		}
+		match item.node {
+			Item::Fn { name, .. } => return (check_steps_fn_name(name, words), null),
+			Item::Impl { methods, target, .. } => {
+				for method in methods {
+					if at < method.span.start || at >= method.span.end {
+						continue
+					}
+					match method.node {
+						Item::Fn { name, .. } => {
+							let own = check_steps_fn_name(name, words)
+							return (f"{words.resolve(target.name)}::{own}", null)
+						},
+						else => {},
+					}
+				}
+			},
+			Item::Grammar(def) => {
+				for rule in def.rules {
+					if at >= rule.span.start && at < rule.span.end {
+						let named = words.resolve(rule.name).clone()
+						return (f"{words.resolve(def.name)}::{named}", named)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// A function's own name, the anonymous constructor's `new`.
+fn check_steps_fn_name(
+	name: winnow_grammar::Symbol?,
+	words: ref winnow_grammar::InternerContext,
+) -> String sync {
+	let named = name ?? return "new"
+	return words.resolve(named).clone()
 }
 
 /// **Every walk of one command**, and the count its walks begin and end by:
@@ -354,12 +476,41 @@ impl CheckWalks {
 
 	/// **A pass of the prover over a body of file `unit` begins, or ends**
 	/// (D9): it begins where it has no place in the count yet, and is kept
-	/// where it has one.
-	pub fn passed(mut self, unit: i64, worker: i64, mut pass: CheckProving) {
+	/// where it has one. `spans` holds where the file's nodes stand; one the
+	/// compiler built stands where the step it was entered from does.
+	pub fn passed(
+		mut self,
+		unit: i64,
+		worker: i64,
+		spans: ref collections::BTreeMap[u32, Span],
+		mut pass: CheckProving,
+	) {
 		let now = self.counted()
 		if pass.began < 0 {
 			pass.began = now
 			return
+		}
+		let mut steps: Vec[CheckProof] = []
+		for step in pass.steps.drain() {
+			if step.node < 0 {
+				steps.push(step)
+				continue
+			}
+			let (start, end) = match spans.get(step.node as u32) {
+				null => {
+					let outer = steps.get(step.up)
+					(outer?.start ?? 0, outer?.end ?? 0)
+				},
+				own => (own.start as i64, own.end as i64),
+			}
+			steps.push(step with { start: start, end: end })
+		}
+		pass.steps = steps
+		pass.visits.clear()
+		let mut made = CheckSteps::off()
+		let function: (String, String?)? = pass.function?.clone()
+		if function != null && !pass.steps.is_empty() {
+			made.functions.push(function ?? return)
 		}
 		self.walks.push(CheckWalk {
 			unit: unit,
@@ -367,7 +518,7 @@ impl CheckWalks {
 			worker: worker,
 			began: pass.began,
 			ended: now,
-			made: CheckSteps::off(),
+			made: made,
 			proving: pass.clone(),
 		})
 	}
@@ -468,7 +619,13 @@ fn check_steps_file(
 		let separator = if walks.is_empty() { "" } else { ",\n" }
 		let proving = check_steps_proving(walk.proving)
 		walks.push_str(f"{separator}{{\"for\": {project_check_json(walk.made_for)}, {proving}\"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n")
-		check_steps_lines(walks, source, starts, places, walk.made, code)
+		match walk.proving {
+			null => check_steps_lines(walks, source, starts, places, walk.made, code),
+			pass => {
+				let function = places.first()?.clone() ?? -1
+				check_steps_proofs(walks, source, starts, function, pass, code)
+			},
+		}
 		walks.push_str("\n]}")
 	}
 	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{functions}], \"walks\": [{walks}]}}"
@@ -494,23 +651,79 @@ fn check_steps_lines(
 ) {
 	for (at, step) in walk.steps.iter().enumerate() {
 		let separator = if at == 0 { "" } else { ",\n" }
-		let start = step.span.start as i64
-		let end = step.span.end as i64
-		let up = check_steps_number(step.up)
-		// A number from `node_id::FIRST_BUILT` on is a node the compiler built.
-		let node = if step.node < 2147483648 { f"{step.node}" } else { "null" }
-		let line = constructs_line_at(starts, start)
-		let code = if code {
-			f"\"code\": {project_check_json(fix_cut(source, start, end) ?? "")}, "
-		} else {
-			""
+		let entry = CheckEntry {
+			step: at as i64,
+			up: step.up,
+			pass: step.pass,
+			node: step.node,
+			start: step.span.start as i64,
+			end: step.span.end as i64,
 		}
+		out.push_str(separator)
+		check_steps_head(out, source, starts, entry, code)
 		let function = if step.function < 0 {
 			"null"
 		} else {
 			check_steps_number(places.get(step.function)?.clone() ?? -1)
 		}
-		out.push_str(f"{separator}{{\"step\": {at}, \"up\": {up}, \"pass\": {step.pass}, \"node\": {node}, \"start\": {start}, \"end\": {end}, \"line\": {line}, {code}\"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": [{check_steps_calc(step.calc)}]}}")
+		out.push_str(f"\"kind\": {project_check_json(step.kind)}, \"fn\": {function}, \"type\": {project_check_json(step.ty)}, \"calc\": [{check_steps_calc(step.calc)}]}}")
+	}
+}
+
+/// What a step of the checker and one of the prover both say (D2).
+struct CheckEntry {
+	step: i64,
+	up: i64,
+	pass: i64,
+	node: i64,
+	start: i64,
+	end: i64,
+}
+
+/// **What a step says first**, added to `out`: its number to its `code`, with
+/// the comma after it.
+fn check_steps_head(
+	mut out: String,
+	source: String,
+	starts: ref Vec[i64],
+	entry: ref CheckEntry,
+	code: bool,
+) {
+	let up = check_steps_number(entry.up)
+	// A number from `node_id::FIRST_BUILT` on is a node the compiler built, a
+	// statement's is none.
+	let node = if entry.node < 2147483648 { check_steps_number(entry.node) } else { "null" }
+	let line = constructs_line_at(starts, entry.start)
+	out.push_str(f"{{\"step\": {entry.step}, \"up\": {up}, \"pass\": {entry.pass}, \"node\": {node}, \"start\": {entry.start}, \"end\": {entry.end}, \"line\": {line}, ")
+	if code {
+		out.push_str(f"\"code\": {project_check_json(fix_cut(source, entry.start, entry.end) ?? "")}, ")
+	}
+}
+
+/// The steps of one pass of the prover, one per line, added to `out`;
+/// `function` is where the body's stands in the file's list, -1 for none.
+fn check_steps_proofs(
+	mut out: String,
+	source: String,
+	starts: ref Vec[i64],
+	function: i64,
+	pass: ref CheckProving,
+	code: bool,
+) {
+	let named = check_steps_number(function)
+	for (at, step) in pass.steps.iter().enumerate() {
+		let separator = if at == 0 { "" } else { ",\n" }
+		let entry = CheckEntry {
+			step: at as i64,
+			up: step.up,
+			pass: step.pass,
+			node: step.node,
+			start: step.start,
+			end: step.end,
+		}
+		out.push_str(separator)
+		check_steps_head(out, source, starts, entry, code)
+		out.push_str(f"\"kind\": {project_check_json(step.kind)}, \"fn\": {named}, \"type\": null, \"calc\": []}}")
 	}
 }
 

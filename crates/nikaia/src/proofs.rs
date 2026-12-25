@@ -205,7 +205,7 @@ pub(crate) fn walk_ends(
 /// recorded.
 pub(crate) fn walk_passed(parsed: &crate::parser::Parsed, pass: &mut CheckProving) {
     let worker = WORKER.with(|worker| worker.get());
-    of_walks(|walks| walks.passed(walk_unit(parsed), worker, pass));
+    of_walks(|walks| walks.passed(walk_unit(parsed), worker, &parsed.expr_spans, pass));
 }
 
 /// The number a walk names its file by: where the program holds it, which

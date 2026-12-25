@@ -20,7 +20,8 @@ fn places(line: String) throws {
 	println(f"exit {out.code}")
 	print(out.stderr)
 	for step in out.stdout.lines() {
-		if step.contains("\"kind\": \"Binary\"") {
+		// The checker's steps: one of the prover (D9) has no type.
+		if step.contains("\"kind\": \"Binary\"") && !step.contains("\"type\": null") {
 			let from = step.find("\"start\"") ?? continue
 			let to = step.find(", \"kind\"") ?? continue
 			println(step.between(from.start, to.start))

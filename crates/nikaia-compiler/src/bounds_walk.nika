@@ -1658,6 +1658,9 @@ fn bounding_pass(
 		!context.around.rules_open.is_empty(),
 	)
 	passes(walk.made)
+	if walk.made.began >= 0 {
+		walk.made.function = check_steps_body_of(program, words, body)
+	}
 	bounding_pass_walked(walk, args, body, context, program, words, ask)
 	if walk.made.began >= 0 {
 		passes(walk.made)
@@ -11081,7 +11084,7 @@ fn bounding_stmts(
 				walk,
 				block,
 				at,
-				stmt.node,
+				stmt,
 				facts,
 				bound,
 				context,
@@ -11090,7 +11093,7 @@ fn bounding_stmts(
 				ask,
 			)
 		}
-		if bounding_stmt(walk, stmt.node, facts, context, program, words, ask) {
+		if bounding_stmt(walk, stmt, facts, context, program, words, ask) {
 			return true
 		}
 		at += 1
@@ -11120,7 +11123,27 @@ fn bounding_maybe_block(
 	return bounding_block(walk, present, facts, context, program, words, ask)
 }
 
+/// **A statement is walked**, a step of the pass where its walk is recorded
+/// (ADR-check-walk-v1 D9).
 fn bounding_stmt(
+	mut walk: BoundsWalk,
+	stmt: ref Spanned[Stmt],
+	mut facts: BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	if walk.made.began < 0 {
+		return bounding_stmt_walked(walk, stmt.node, facts, context, program, words, ask)
+	}
+	let step = walk.made.entered_stmt(stmt)
+	let leaves = bounding_stmt_walked(walk, stmt.node, facts, context, program, words, ask)
+	walk.made.left(step)
+	return leaves
+}
+
+fn bounding_stmt_walked(
 	mut walk: BoundsWalk,
 	stmt: ref Stmt,
 	mut facts: BoundsFacts,
@@ -12360,7 +12383,7 @@ fn bounding_past_loop(
 	mut walk: BoundsWalk,
 	block: ref Block,
 	from: i64,
-	stmt: ref Stmt,
+	stmt: ref Spanned[Stmt],
 	mut facts: BoundsFacts,
 	mut bound: Vec[String],
 	context: ref BoundsContext,
@@ -18185,7 +18208,8 @@ fn bounding_reads_room(walk: ref BoundsWalk, fact: i64, rooms: ref Vec[String]) 
 
 /// Walk an expression: prove the indices in it with what holds, and keep
 /// what it changes. Where it can fail and no `catch` takes the failure,
-/// control leaves the body, so a checking walk asks for the rules there.
+/// control leaves the body, so a checking walk asks for the rules there. A
+/// step of the pass where its walk is recorded (ADR-check-walk-v1 D9).
 fn bounding_expr(
 	mut walk: BoundsWalk,
 	expr: ref Expr,
@@ -18195,9 +18219,13 @@ fn bounding_expr(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
+	let step = if walk.made.began < 0 { -1 } else { walk.made.entered(expr) }
 	bounding_expr_walked(walk, expr, facts, context, program, words, ask)
 	if walk.checking && context.failure_leaves.contains(node_key(expr)) {
 		rules_exit(walk, facts, null, true, context, program, words, ask)
+	}
+	if step >= 0 {
+		walk.made.left(step)
 	}
 }
 

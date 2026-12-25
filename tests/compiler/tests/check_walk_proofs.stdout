@@ -4,6 +4,49 @@
 	check
 	prove, searched x3
 a second run gives the same: true
+the last check walk of function 0:
+	0 up null, pass 1, node 0 at 47..48, LitInt: 0
+	1 up null, pass 1, node 1 at 63..64, LitInt: 0
+	2 up null, pass 1, node 2 at 72..85, Binary: at < xs.len()
+	3 up 2, pass 1, node 3 at 72..74, Variable: at
+	4 up 2, pass 1, node 4 at 77..85, MethodCall: xs.len()
+	5 up 4, pass 1, node 5 at 77..79, Variable: xs
+	6 up null, pass 1, node 6 at 90..93, Variable: sum
+	7 up null, pass 1, node 7 at 97..103, Index: xs[at]
+	8 up 7, pass 1, node 8 at 97..99, Variable: xs
+	9 up 7, pass 1, node 9 at 100..102, Variable: at
+	10 up null, pass 1, node 10 at 106..108, Variable: at
+	11 up null, pass 1, node 11 at 112..113, LitInt: 1
+	12 up null, pass 1, node 12 at 125..128, Variable: sum
+the last prove walk of function 0:
+	0 up null, pass 1, node null at 33..50, Let: let mut sum = 0\n\t
+	1 up 0, pass 1, node 0 at 47..48, LitInt: 0
+	2 up null, pass 1, node null at 50..66, Let: let mut at = 0\n\t
+	3 up 2, pass 1, node 1 at 63..64, LitInt: 0
+	4 up null, pass 1, node null at 66..118, While: while at < xs.len() {\n\t\tsum += xs[at]\n\t\tat += 1\n\t}\n\t
+	5 up 4, pass 1, node 2 at 72..85, Binary: at < xs.len()
+	6 up 5, pass 1, node 3 at 72..74, Variable: at
+	7 up 5, pass 1, node 4 at 77..85, MethodCall: xs.len()
+	8 up 7, pass 1, node 5 at 77..79, Variable: xs
+	9 up 4, pass 1, node null at 90..106, Assign: sum += xs[at]\n\t\t
+	10 up 9, pass 1, node 7 at 97..103, Index: xs[at]
+	11 up 10, pass 1, node 8 at 97..99, Variable: xs
+	12 up 10, pass 1, node 9 at 100..102, Variable: at
+	13 up 4, pass 1, node null at 106..115, Assign: at += 1\n\t
+	14 up 13, pass 1, node 11 at 112..113, LitInt: 1
+	15 up 4, pass 2, node 2 at 72..85, Binary: at < xs.len()
+	16 up 15, pass 2, node 3 at 72..74, Variable: at
+	17 up 15, pass 2, node 4 at 77..85, MethodCall: xs.len()
+	18 up 17, pass 2, node 5 at 77..79, Variable: xs
+	19 up 4, pass 2, node null at 90..106, Assign: sum += xs[at]\n\t\t
+	20 up 19, pass 2, node 7 at 97..103, Index: xs[at]
+	21 up 20, pass 2, node 8 at 97..99, Variable: xs
+	22 up 20, pass 2, node 9 at 100..102, Variable: at
+	23 up 4, pass 2, node null at 106..115, Assign: at += 1\n\t
+	24 up 23, pass 2, node 11 at 112..113, LitInt: 1
+	25 up null, pass 1, node null at 118..129, Return: return sum\n
+	26 up 25, pass 1, node 12 at 125..128, Variable: sum
+nodes as in the checker's walks: 18, entered by the prover alone: 2
 == list: exit 0
 	ledger
 	gather, searched x2
@@ -27,6 +70,9 @@ a second run gives the same: true
 	gather, kept x2
 	prove, kept x2
 the proof file stays as it is: true
+nodes as in the checker's walks: 20, entered by the prover alone: 2
+== more.nika: exit 0
+nodes as in the checker's walks: 25, entered by the prover alone: 4
 == table: exit 0
 	ledger
 	prove, searched, through loops x3
@@ -34,4 +80,5 @@ the proof file stays as it is: true
 	prove, searched x3
 	prove, searched, opened x10
 warning[NK1316]: `self.values[0]` would be proved in bounds by a rule over `Table.keys`, `Table.values`, but another package may write them, as `pub` fields of a `pub` type.
+nodes as in the checker's walks: 14, entered by the prover alone: 0
 as without the switch: true

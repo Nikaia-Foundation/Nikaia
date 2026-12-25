@@ -225,23 +225,20 @@ fn constructs_stmt(
 	stmt: ref Stmt,
 	line: i64,
 ) {
+	walk.found(f"Stmt::{constructs_stmt_kind(stmt)}", line)
 	match stmt {
 		Stmt::Let { value, .. } => {
-			walk.found("Stmt::Let", line)
 			constructs_expr(walk, spans, value, line)
 		},
 		Stmt::Comptime { value, bounds, .. } => {
-			walk.found("Stmt::Comptime", line)
 			constructs_expr(walk, spans, value, line)
 			constructs_config(walk, spans, bounds, line)
 		},
 		Stmt::Assign { target, value, .. } => {
-			walk.found("Stmt::Assign", line)
 			constructs_expr(walk, spans, target, line)
 			constructs_expr(walk, spans, value, line)
 		},
 		Stmt::For { iter, body, handler, .. } => {
-			walk.found("Stmt::For", line)
 			constructs_expr(walk, spans, iter, line)
 			constructs_block(walk, spans, body, line)
 			if handler != null {
@@ -249,24 +246,20 @@ fn constructs_stmt(
 			}
 		},
 		Stmt::While { cond, body } => {
-			walk.found("Stmt::While", line)
 			constructs_expr(walk, spans, cond, line)
 			constructs_block(walk, spans, body, line)
 		},
 		Stmt::Return(value) => {
-			walk.found("Stmt::Return", line)
 			if value != null {
 				constructs_expr(walk, spans, value ?? return, line)
 			}
 		},
-		Stmt::Break => walk.found("Stmt::Break", line),
-		Stmt::Continue => walk.found("Stmt::Continue", line),
+		Stmt::Break => {},
+		Stmt::Continue => {},
 		Stmt::Emit(value) => {
-			walk.found("Stmt::Emit", line)
 			constructs_expr(walk, spans, value, line)
 		},
 		Stmt::Expr(value) => {
-			walk.found("Stmt::Expr", line)
 			constructs_expr(walk, spans, value, line)
 		},
 	}
@@ -314,6 +307,22 @@ fn constructs_exprs(
 ) {
 	for expr in exprs {
 		constructs_expr(walk, spans, expr, line)
+	}
+}
+
+/// The name of a statement's variant.
+fn constructs_stmt_kind(stmt: ref Stmt) -> String sync {
+	return match stmt {
+		Stmt::Let { .. } => "Let",
+		Stmt::Comptime { .. } => "Comptime",
+		Stmt::Assign { .. } => "Assign",
+		Stmt::For { .. } => "For",
+		Stmt::While { .. } => "While",
+		Stmt::Return(_) => "Return",
+		Stmt::Break => "Break",
+		Stmt::Continue => "Continue",
+		Stmt::Emit(_) => "Emit",
+		Stmt::Expr(_) => "Expr",
 	}
 }
 

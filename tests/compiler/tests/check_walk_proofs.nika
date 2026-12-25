@@ -2,6 +2,7 @@
 // walks beside the checker's, each pass over one body in the order it began,
 // with what it was made for and what it may use. Every walk is made by one
 // worker, so the order is the same in every run.
+use std::collections
 use std::env
 use std::fs
 use std::process
@@ -64,6 +65,79 @@ fn shown(document: String) throws {
 	told(last, times)
 }
 
+/// The steps of the last walk of `document` made for `made_for` whose first
+/// step stands in the function `function`, one line each.
+fn steps(document: String, made_for: String, function: i64) throws {
+	let mut found: Vec[String] = []
+	let mut inside = false
+	for line in document.lines() {
+		if line.contains("{\"for\": \"") {
+			inside = line.contains(f"{{\"for\": \"{made_for}\"")
+		}
+		if !inside || !line.starts_with("{\"step\": ") {
+			continue
+		}
+		if (between(line, "\"fn\": ", ",") ?? "") != f"{function}" {
+			inside = false
+			continue
+		}
+		if line.starts_with("{\"step\": 0,") {
+			found.clear()
+		}
+		let node = between(line, "\"node\": ", ",") ?? ""
+		let start = between(line, "\"start\": ", ",") ?? ""
+		let end = between(line, "\"end\": ", ",") ?? ""
+		let kind = between(line, "\"kind\": \"", "\"") ?? ""
+		let up = between(line, "\"up\": ", ",") ?? ""
+		let pass = between(line, "\"pass\": ", ",") ?? ""
+		let code = between(line, "\"code\": \"", "\", \"kind\"") ?? ""
+		found.push(f"\t{found.len()} up {up}, pass {pass}, node {node} at {start}..{end}, {kind}: {code}")
+	}
+	println(f"the last {made_for} walk of function {function}:")
+	for line in found {
+		println(line)
+	}
+}
+
+/// How many nodes the prover's walks and the checker's both entered, which of
+/// them the two show differently, by the place, the kind or the function, and
+/// how many the prover alone entered (the name a call calls, a lambda).
+fn compared(document: String) throws {
+	let mut checked: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut proved: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut proving = false
+	for line in document.lines() {
+		let made_for = between(line, "{\"for\": \"", "\"")
+		if made_for != null {
+			proving = made_for == "gather" || made_for == "prove"
+		}
+		let node = between(line, "\"node\": ", ",") ?? continue
+		if node == "null" {
+			continue
+		}
+		let place = between(line, "\"start\": ", ", \"type\"") ?? ""
+		if proving {
+			proved.insert(node, place)
+		} else {
+			checked.insert(node, place)
+		}
+	}
+	let mut same = 0
+	let mut alone = 0
+	for (node, place) in proved {
+		let other = checked.get(node)?.clone() ?? {
+			alone += 1
+			continue
+		}
+		if other == place {
+			same += 1
+		} else {
+			println(f"node {node}: {place}, in the checker's walks {other}")
+		}
+	}
+	println(f"nodes as in the checker's walks: {same}, entered by the prover alone: {alone}")
+}
+
 /// The package `name` with one file, `file`.
 fn package(scratch: fs::Root, name: String, file: String, source: String) throws {
 	fs::create_dir(name, scratch)
@@ -96,6 +170,11 @@ fn main() throws {
 	// What the first run kept is not used in place of the walks asked for.
 	let again = walked(tmp, nikaia, "a.nika")
 	println(f"a second run gives the same: {again.stdout == first.stdout}")
+	// `xs[at]` has the checker's number and place, the `while` has a place
+	// and no number, and what the loop goes through twice has `pass` 2.
+	steps(first.stdout, "check", 0)
+	steps(first.stdout, "prove", 0)
+	compared(first.stdout)
 
 	// What `order` may hold is gathered before `looped` is proved. Without a
 	// proof file every question is searched; with it, its answers are taken.
@@ -116,6 +195,19 @@ fn main() throws {
 	shown(kept.stdout)
 	let same = fs::read_to_string("list/nikaia.proofs", scratch) == proofs
 	println(f"the proof file stays as it is: {same}")
+	compared(kept.stdout)
+
+	// A constructor, a method, a lambda and a grammar's action: the function
+	// each stands in is the checker's.
+	fs::write(
+		"more.nika",
+		scratch,
+		"grammar Ones {\n\trule WS = \"\" -> { }\n\tentry rule ones -> i64 = d:text(\"1\"+) eof -> { d.bytes.len() as i64 }\n}\n\nstruct Held {\n\txs: Vec[i64],\n}\n\nimpl Held {\n\tfn (n: i64) -> Held {\n\t\treturn Held { xs: [n, n + 1] }\n\t}\n\n\tfn over(ref self, least: i64) -> i64 {\n\t\treturn self.xs.iter().filter(fn(x) { x > least }).count()\n\t}\n}\n\nfn main() throws {\n\tlet held = Held(3)\n\tif held.over(3) > 0 {\n\t\tprintln(Ones::ones(\"111\") catch { 0 })\n\t}\n}\n",
+	)
+	let more = walked(tmp, nikaia, "more.nika")
+	println(f"== more.nika: exit {more.code}")
+	print(more.stderr)
+	compared(more.stdout)
 
 	// A library's `pub` fields: once more as if anyone wrote them, for the
 	// finding, which is said as without the switch.
@@ -130,5 +222,6 @@ fn main() throws {
 	shown(opened.stdout)
 	println(opened.stderr.lines().next() ?? "")
 	let plain = process::command(nikaia, ["check", "table/src/lib.nika"]).dir(tmp).run()
+	compared(opened.stdout)
 	println(f"as without the switch: {plain.code == opened.code && plain.stderr == opened.stderr}")
 }

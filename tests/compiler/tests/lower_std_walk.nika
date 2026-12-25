@@ -63,7 +63,8 @@ fn file_name(path: String) -> String {
 	return (path.split("/").last() ?? "").clone()
 }
 
-/// The place of each numbered node by the file's name and the number.
+/// The place of each numbered node the checker entered, by the file's name and
+/// the number; a step of the prover (D9) has no type.
 fn places(text: String) -> collections::BTreeMap[String, String] {
 	let mut found: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut name: String = ""
@@ -72,7 +73,7 @@ fn places(text: String) -> collections::BTreeMap[String, String] {
 			name = file_name(between(line, "{\"file\": \"", "\"") ?? "")
 		}
 		let node = between(line, "\"node\": ", ",") ?? continue
-		if node != "null" {
+		if node != "null" && !line.contains("\"type\": null") {
 			let start = between(line, "\"start\": ", ",") ?? ""
 			let end = between(line, "\"end\": ", ",") ?? ""
 			let kind = between(line, "\"kind\": \"", "\"") ?? ""
