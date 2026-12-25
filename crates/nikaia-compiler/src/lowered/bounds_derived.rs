@@ -648,7 +648,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         match e {
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-                if (*op == BinaryOp::Div || *op == BinaryOp::Rem) && derived_positive_literal(rhs) { names_in(lhs, words, &mut divided); }
+                if (*op == BinaryOp::Div || *op == BinaryOp::Rem || *op == BinaryOp::Shr) && derived_positive_literal(rhs) { names_in(lhs, words, &mut divided); }
                 if *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge {
                     names_in(lhs, words, &mut compared);
                     names_in(rhs, words, &mut compared);
