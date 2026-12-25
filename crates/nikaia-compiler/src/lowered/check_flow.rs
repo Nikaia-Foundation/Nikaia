@@ -174,6 +174,7 @@ pub struct CheckFlow {
     pub receiver_from_text: bool,
     pub text_paths: collections::BTreeSet<i64>,
     pub path_lets: collections::BTreeMap<i64, Vec<(String, String)>>,
+    pub types_with_an_end: collections::BTreeMap<String, bool>,
     pub handle_lets: collections::BTreeSet<i64>,
     pub empty_lists: collections::BTreeMap<i64, (String, Span)>,
     pub empty_maps: collections::BTreeSet<i64>,

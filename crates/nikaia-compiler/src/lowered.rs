@@ -3713,7 +3713,7 @@ pub mod describe {
 }
 pub mod diagnostics {
     #[allow(unused_imports)]
-    pub use super::{DiagnosticsRead, DiagnosticsChild, diagnostics_read_json, DiagnosticsPlaced, diagnostics_placed};
+    pub use super::{DiagnosticsRead, DiagnosticsChild, diagnostics_read_json, diagnostics_of_entry, DiagnosticsPlaced, diagnostics_placed};
 }
 pub mod diffs {
     #[allow(unused_imports)]
@@ -4194,7 +4194,7 @@ pub mod template {
 }
 pub mod tether {
     #[allow(unused_imports)]
-    pub use super::{RESULT_POSITION, INPUT_POSITION, Buffer, PackageTypes, tether_infer, tether_of_function, makes_a_buffer, reuses_report, tethers_report};
+    pub use super::{RESULT_POSITION, INPUT_POSITION, Buffer, PackageTypes, tether_infer, tether_of_function, makes_a_buffer, a_mixed_call, reuses_report, tethers_report};
 }
 pub mod text_tiers {
     #[allow(unused_imports)]

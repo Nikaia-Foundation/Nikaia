@@ -175,6 +175,8 @@ pub struct CheckFacts {
     pub texts_read_again: collections::BTreeSet<i64>,
     pub moved_handles: collections::BTreeSet<i64>,
     pub copied_tuple_parts: collections::BTreeSet<(i64, String)>,
+    pub kept_to_end: collections::BTreeSet<(i64, String)>,
+    pub unread_of_main: collections::BTreeSet<String>,
     pub std_lengths: collections::BTreeSet<i64>,
     pub sized_lengths: collections::BTreeSet<i64>,
     pub whole_fields: collections::BTreeSet<i64>,

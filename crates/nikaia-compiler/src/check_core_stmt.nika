@@ -1815,6 +1815,88 @@ fn check_core_stmt_a_lent_struct(state: ref CheckState, ty: ref Ty) -> bool sync
 	}
 }
 
+/// **`let _ = expr`** (ADR-291 D7): the one name is the ignore pattern.
+fn check_core_stmt_ignores(
+	world: ref CheckWorld,
+	names: ref Vec[winnow_grammar::Symbol],
+	shape: ref Vec[i64],
+) -> bool {
+	return names.len() == 1 && shape.len() == 0 && world.words.resolve(names[0]) == "_"
+}
+
+/// A name, or a field or an element read off something: `let _ = place` reads
+/// it and moves nothing (ADR-291 D7).
+fn check_core_stmt_a_read_place(value: ref Expr) -> bool {
+	return match value {
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		Expr::SafeField { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}
+
+/// Whether the statement makes the value it ignores, or one the value is read
+/// off: not where it reads a place that goes on (ADR-291 D7, `NK1144`).
+fn check_core_stmt_made_here(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::Variable(_, _) => false,
+		Expr::Field { base, .. } => !check_core_stmt_a_lent_root(state, base),
+		Expr::Index { base, .. } => !check_core_stmt_a_lent_root(state, base),
+		Expr::SafeField { base, .. } => check_core_stmt_made_here(state, world, base),
+		Expr::Coalesce { value, fallback, .. } => check_core_stmt_made_here(state, world, value)
+			|| check_core_stmt_made_here(state, world, fallback),
+		Expr::TryCatch { expr, .. } => check_core_stmt_made_here(state, world, expr),
+		Expr::Block(block, _) => check_core_stmt_made_in(state, world, block),
+		Expr::AsyncGroup(block, _, _, _, _) => check_core_stmt_made_in(state, world, block),
+		Expr::Unsafe(block, _) => check_core_stmt_made_in(state, world, block),
+		Expr::If { then_branch, else_branch, .. } => {
+			if check_core_stmt_made_in(state, world, then_branch) {
+				return true
+			}
+			let otherwise: ref Block = else_branch ?? return false
+			check_core_stmt_made_in(state, world, otherwise)
+		},
+		Expr::Match { arms, .. } => arms.iter().any(fn(arm) {
+			check_core_stmt_made_here(state, world, arm.body)
+		}),
+		Expr::MethodCall { receiver, .. } => !check_core_stmt_handed_out(state, world, value)
+			|| check_core_stmt_made_here(state, world, receiver),
+		else => check_core_stmt_element_read(state, world, value) == null,
+	}
+}
+
+/// **A read `std` hands out of its receiver** (`returns = "from self"`:
+/// `xs.first()`, `m.get(k)`) is a place of what holds it, not a value made.
+fn check_core_stmt_handed_out(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return match value {
+		Expr::MethodCall { receiver, .. } => {
+			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
+			let contract = world.library.functions[key] ?? return false
+			contract.borrows.len() > 0
+		},
+		else => false,
+	}
+}
+
+/// Whether the tail of a block is a value made there.
+fn check_core_stmt_made_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+) -> bool sync {
+	let tail = tail_value_of(block) ?? return false
+	return check_core_stmt_made_here(state, world, tail)
+}
+
 /// **`let`** (Part I 2.1).
 // A value that is code where it is written: a lambda, or a name.
 fn check_core_stmt_code_given(value: ref Expr) -> bool {
@@ -1890,10 +1972,23 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !is_a_choice(value)
 		&& check_core_stmt_rooted_at_self(state, world, value)
 		&& state.a_place_of_a_lent_parameter(world, value)
-	if over_part == 0 && !a_view_of_self {
+	// **`let _ = expr` ignores the value** (ADR-291 D7): a place is read and
+	// nothing is given away; any other value dies where it is made, as one of
+	// an expression standing alone does.
+	let ignored = check_core_stmt_ignores(world, names, shape)
+	let ignored_place = ignored && check_core_stmt_a_read_place(value)
+	let dies_here = ignored
+		&& !ignored_place
+		&& (ty == null || check_core_expr_makes_a_value(check_peeled(value)))
+	if dies_here {
+		check_core_stmt_value_unused(state, value)
+	}
+	if over_part == 0 && !a_view_of_self && !ignored_place {
 		check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 	}
-	check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound")
+	if !ignored_place {
+		check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound")
+	}
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
@@ -2031,7 +2126,9 @@ fn check_core_stmt_let[H: CheckHost](
 		let key = f"{current}::{world.words.resolve(names[0])}"
 		check_core_places_stored(state, world, host, value, key)
 	}
-	state.a_narrowed_read_given_up(value)
+	if !ignored_place {
+		state.a_narrowed_read_given_up(value)
+	}
 	// **A name bound to a map read is a view of the map** (#297).
 	let was_read = state.flow.read_a_map
 	state.flow.read_a_map = outer_read
@@ -2063,7 +2160,15 @@ fn check_core_stmt_let[H: CheckHost](
 			let t: ref Type = ty ?? return check_core_stmt_unit()
 			bound_ty = written_ty(world.words, world.here.aliases, t)
 		}
-		check_crossings_a_value_with_a_cleanup_bound(state, world, single, bound_ty, span)
+		if ignored {
+			// **What has something to end ends on this line** (ADR-291 D7).
+			if check_core_stmt_made_here(state, world, value) && state.has_an_end(world, bound_ty) {
+				state.an_ignored_value_that_ends(bound_ty, span)
+			}
+		}
+		if !ignored_place && !dies_here {
+			check_crossings_a_value_with_a_cleanup_bound(state, world, single, bound_ty, span)
+		}
 	}
 	// **`let t = s` is a rename, and a rename moves** (ADR-views-v5 D5, ADR-collections-v4
 	// D39), except `let _ = s`.
@@ -2076,6 +2181,10 @@ fn check_core_stmt_let[H: CheckHost](
 		if n != "_" {
 			any_named = true
 		}
+	}
+	// A choice of places hands its value on, so what it took is given away.
+	if ignored && !ignored_place {
+		any_named = true
 	}
 	// **A container a `let` declares a view of what it holds is lent** (#452).
 	let mut seen_through = false
@@ -2324,10 +2433,6 @@ fn check_core_stmt_let[H: CheckHost](
 		return check_core_stmt_unit()
 	}
 	let name: String = f"{world.words.resolve(names[0])}"
-	// **`let _ = expr` is a statement wearing a `let`** (ADR-291 D7).
-	if name == "_" {
-		state.a_let_that_binds_nothing(span)
-	}
 	state.nameable(name, span, "a `let`")
 	let mut bound = Ty::Unknown
 	if ty != null {
@@ -2526,7 +2631,11 @@ fn check_core_stmt_let[H: CheckHost](
 	// up** (ADR-382, #888), as one handed back by `return` is: the arm of
 	// `let s: String = if b != null { b } else { … }` is `b.unwrap()`. A
 	// view-typed `let` keeps its view.
-	if element_view == 0 && !seen_through && !bytes_view && check_core_stmt_owns_whole(bound) {
+	if element_view == 0
+		&& !seen_through
+		&& !bytes_view
+		&& !ignored_place
+		&& check_core_stmt_owns_whole(bound) {
 		state.narrowed_reads_given_back(value)
 	}
 	let mut open: i64? = null
@@ -3243,6 +3352,9 @@ fn check_core_stmt_let[H: CheckHost](
 		state.flow.declared_options.insert(local.id)
 	}
 	state.a_let_made_here(world, id, value, local.ty)
+	if !check_core_stmt_handed_out(state, world, value) {
+		state.a_name_kept_to_its_end(world, span.start as i64, local)
+	}
 	// **A `let` over a clone of a field or an element** (`NK1350`, #1988).
 	if !mutable && ty == null && names.len() == 1 && shape.len() == 0 {
 		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)
@@ -5594,6 +5706,9 @@ fn check_core_stmt_for[H: CheckHost](
 				kind: CheckKind::Loop,
 				over: walked_list.clone(),
 			}
+		}
+		if !lent {
+			state.a_name_kept_to_its_end(world, id_of(iter) as i64, local)
 		}
 		if walked_empty.0 >= 0 {
 			local.empty_list = walked_empty.0

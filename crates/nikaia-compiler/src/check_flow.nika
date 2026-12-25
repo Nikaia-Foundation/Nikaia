@@ -425,6 +425,9 @@ pub struct CheckFlow {
 	/// each such hole as written (ADR-319 D4). The binding's first use that
 	/// asks for text makes it text, and refuses those holes (`NK1201`, #2328).
 	pub path_lets: collections::BTreeMap[i64, Vec[(String, String)]],
+	/// **The types whose values have something to end, once asked** (ADR-291
+	/// D7, D26, `has_an_end`), by the type's name: every `let` asks.
+	pub types_with_an_end: collections::BTreeMap[String, bool],
 	/// The `let`s that bind one name to a `TaskHandle`, by the `let`'s byte:
 	/// the handle has to be taken before its scope ends (`NK2109`), whatever
 	/// made it - a `spawn` or a call that hands one back.
@@ -940,6 +943,7 @@ impl CheckFlow {
 			receiver_from_text: false,
 			text_paths: collections::BTreeSet(),
 			path_lets: collections::BTreeMap(),
+			types_with_an_end: collections::BTreeMap(),
 			handle_lets: collections::BTreeSet(),
 			empty_lists: collections::BTreeMap(),
 			empty_maps: collections::BTreeSet(),

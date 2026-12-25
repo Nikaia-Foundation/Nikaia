@@ -34,15 +34,17 @@ fn check_implements_in(ledger: ref Ledger, teardown: String, base: String) -> bo
 	return false
 }
 
-/// The type in a ledger that has a cleanup and is the one `name` stands for:
-/// a qualified name by its whole, any other by its last segment.
-fn check_cleanup_in(
+/// The type in a ledger that has a `teardown` (`Drop`, `Cleanup`) and is the
+/// one `name` stands for: a qualified name by its whole, any other by its last
+/// segment.
+fn check_teardown_in(
 	ledger: ref Ledger,
+	teardown: String,
 	name: String,
 	base: String,
 	qualified: bool,
 ) -> String? {
-	let types = ledger.implementations["Cleanup"] ?? return null
+	let types = ledger.implementations[teardown] ?? return null
 	for one in types {
 		let tail = f"::{one}"
 		let mut hit = false
@@ -439,9 +441,9 @@ impl CheckState {
 				// last segment.
 				let qualified = name.contains("::")
 				let declared_here = !qualified && world.own.types.contains_key(name)
-				let mut owner = check_cleanup_in(world.own, name, base, qualified)
+				let mut owner = check_teardown_in(world.own, "Cleanup", name, base, qualified)
 				if owner == null && !declared_here {
-					owner = check_cleanup_in(world.library, name, base, qualified)
+					owner = check_teardown_in(world.library, "Cleanup", name, base, qualified)
 				}
 				if owner != null {
 					let found = owner ?? return null
@@ -484,6 +486,94 @@ impl CheckState {
 			return null
 		}
 		return CheckCleanup { owner: owner, fails: fails, pauses: pauses }
+	}
+
+	/// **Whether a value of the type has something to end** (ADR-291 D7, D26):
+	/// a `Drop` or a `Cleanup`, its own or one it holds in a field, an element,
+	/// a part or a nullable. A view is not the value, and a type not known has
+	/// none that could be said.
+	fn has_an_end(ref mut self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		// A type with no arguments is walked once.
+		let plain = match ty {
+			Ty::Named { name, args, view } => {
+				if view {
+					return false
+				}
+				if args.is_empty() { name.clone() } else { "" }
+			},
+			else => "",
+		}
+		if plain == "" {
+			return self.has_an_end_within(world, ty, seen)
+		}
+		let known = self.flow.types_with_an_end.get(plain)
+		if known != null {
+			return known ?? false
+		}
+		let ends = self.has_an_end_within(world, ty, seen)
+		self.flow.types_with_an_end.insert(plain, ends)
+		return ends
+	}
+
+	fn has_an_end_within(
+		ref self,
+		world: ref CheckWorld,
+		ty: ref Ty,
+		mut seen: collections::BTreeSet[String],
+	) -> bool sync {
+		let mut held: Vec[Ty] = []
+		match ty.unseen() {
+			Ty::Named { name, args, view } => {
+				if view {
+					return false
+				}
+				held = args.clone()
+				let base = check_base(name)
+				if seen.insert(base.clone()) {
+					let qualified = name.contains("::")
+					let declared_here = !qualified && world.own.types.contains_key(name)
+					for teardown in ["Drop", "Cleanup"] {
+						// A trait the program calls `Drop` itself ends nothing.
+						if world.own.traits.contains_key(teardown) {
+							continue
+						}
+						let own = check_teardown_in(world.own, teardown, name, base, qualified)
+						if own != null {
+							return true
+						}
+						if !declared_here {
+							let theirs = check_teardown_in(
+								world.library,
+								teardown,
+								name,
+								base,
+								qualified,
+							)
+							if theirs != null {
+								return true
+							}
+						}
+					}
+					for field in self.fields_of_base(world, base) {
+						held.push(field)
+					}
+				}
+			}
+			Ty::Nullable(inner) => {
+				held.push(inner.clone())
+			}
+			Ty::Tuple(parts) => {
+				held = parts.clone()
+			}
+			else => return false,
+		}
+		for inner in held {
+			if self.has_an_end_within(world, inner, seen) {
+				return true
+			}
+		}
+		return false
 	}
 
 	/// **Whether a type's teardown does something**, and what says so (ADR-297

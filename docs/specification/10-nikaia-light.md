@@ -230,9 +230,12 @@ bound and says that the value is ignored on purpose: a position of a
 destructured tuple (`let (name, _) = pair()`), a parameter a shape dictates
 (`fn handle(event: Event, _: Context)`, `fn(_, value) { … }`), and a part of a
 `match` pattern (`(0, _)`, `Shape::Circle(_)`). The arm taken when nothing else
-matched is `else`, not `_` (3.4). `let _ = expr` is refused: a call made for its effect is written as the
-call, and a resource is closed by name. `_` is never a value. What `_` ignores
-is not moved, so a `let` over a place stays a view of it (6.5).
+matched is `else`, not `_` (3.4). `let _ = expr` ignores a whole value: a name
+on its right is read and not moved, and a value the line made ends with the line.
+Where that value has a `Drop` or a `Cleanup` (6.4), as an open file has, it is a
+warning (`NK1144`), since only a name holds it until the end of the block; a name
+that holds such a value is never reported as unused. `_` is never a value. What
+`_` ignores is not moved, so a `let` over a place stays a view of it (6.5).
 
 **`with` is reserved for its construct**: a copy of a value with named fields
 changed, `p with { x: 1 }` (4.2).
@@ -2747,6 +2750,12 @@ fn main(a: int; times: int = 4, verbose: bool = false) throws {
   required subject and before a last `Vec[T]`. Another type, a required subject after a `T?` one, and a parameter of `main` on
   a target with no command line (`wasm32-unknown`) are refused (`NK1273`); so
   is an option named `help` (`NK1274`).
+* **A parameter of `main` that nothing reads is a warning** (`NK1430`), since
+  the program accepts a word and does nothing with it: read it, remove it, or
+  ignore it with `let _ = stats` in the body, which leaves `--stats` and
+  `--help` as they are (2.1). A parameter whose name starts with `_` is refused
+  (`NK1431`): the name is what the program's user sees, and `_stats` would be
+  `---stats`.
 * **`main`'s preconditions are derived as every function's are** (Part III
   14.2): a claim carried back to `main`'s entry that reads only its parameters,
   subjects or options, at least one of them; one that reads none the prover
