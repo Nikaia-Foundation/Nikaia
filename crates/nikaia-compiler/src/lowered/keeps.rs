@@ -506,13 +506,13 @@ pub(crate) fn viewed_by_last(block: &Block, interner: &winnow_grammar::InternerC
 pub(crate) fn through_a_view(func: &Expr, args: &[Expr], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let callee = resolved_callee(func, interner, own, library);
-    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_text_parameter(&one, context) { found.insert(one); } } } }
+    for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_run_parameter(&one, context) { found.insert(one); } } } }
     found
 }
 
-pub(crate) fn keeps_a_plain_text_parameter(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
+pub(crate) fn keeps_a_plain_run_parameter(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
     let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    (ty == "String" || ty == "str") && !context.options.contains(nikaia_std::index::as_text(&name))
+    (ty == "String" || ty == "str" || ty == "Bytes") && !context.options.contains(nikaia_std::index::as_text(&name))
 }
 
 pub(crate) fn a_position_the_result_points_into(callee: Option<&str>, at: i64, own: &Ledger, library: &Ledger) -> bool {

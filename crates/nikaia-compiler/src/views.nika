@@ -4344,11 +4344,18 @@ fn rsrc_block(
 						// writes a number into `m`, whatever the number was
 						// computed from, so it does not tie `want`'s parameter to
 						// `m`'s lifetime.
-						let scalar = match rsrc_type(unit, asked, here, flow, target) {
-							ty => rsrc_scalar(asked, ty),
+						// **Nor does an element that is a `Bytes`** (ADR-373 D4):
+						// `out[0] = b[1..3]` puts a count on the owner there.
+						let element = match target {
+							Expr::Index { .. } => true,
+							else => false,
+						}
+						let owned = match rsrc_type(unit, asked, here, flow, target) {
+							ty => rsrc_scalar(asked, ty)
+								|| (element && !ty.is_view && rsrc_plain_bytes(asked, ty)),
 							null => false,
 						}
-						if !scalar {
+						if !owned {
 							rsrc_bind_root(asked, here, target, reach, flow)
 							rsrc_store(asked, target, reach, flow)
 						}
@@ -4509,6 +4516,9 @@ fn rsrc_method(
 		let mut kept = rsrc_none()
 		let params = rsrc_described_params(asked, ty, name)
 		for i in 1..<positional.len() {
+			if rsrc_an_owned_bytes_slot(asked, ty, i - 1, positional.len() - 1) {
+				continue
+			}
 			if i >= params.len() || params[i].1 {
 				rsrc_join(kept, positional[i])
 			}
@@ -5376,6 +5386,30 @@ fn rsrc_plain_text(asked: ref Asked, ty: ref Type) -> bool {
 		&& asked.names.resolve(ty.name) == "String"
 }
 
+// A `Bytes`: lent, it is a run of bytes a view points into as one of a text
+// does (`n.push(b.text())`, ADR-tether-v1 D27, #5129).
+fn rsrc_plain_bytes(asked: ref Asked, ty: ref Type) -> bool {
+	return ty.code == null
+		&& !ty.is_nullable
+		&& ty.generics.len() == 0
+		&& asked.names.resolve(ty.name) == "Bytes"
+}
+
+// **A container's slot that holds a `Bytes` stores no view** (ADR-373 D4,
+// #2214, #5129): what `out: Vec[Bytes]` is given, `out.push(b[1..3])`, is a
+// count on the owner, so the parameter is taken with its owner and `out`
+// points into nothing of the caller's. A map is given a value for each of its
+// types (`insert(key, value)`), a list one for its last.
+fn rsrc_an_owned_bytes_slot(asked: ref Asked, ty: ref Type?, at: i64, given: i64) -> bool {
+	let holder = ty ?? return false
+	let count = holder.generics.len()
+	if count == 0 || at < 0 {
+		return false
+	}
+	let slot = if count == given && at < count { at } else { count - 1 }
+	return !holder.generics[slot].is_view && rsrc_plain_bytes(asked, holder.generics[slot])
+}
+
 // The last expression of a body is a way out too.
 fn rsrc_tail(body: ref Block, tail: ref collections::BTreeSet[String], mut flow: ResultSrcFlow) {
 	let count = body.stmts.len()
@@ -5790,7 +5824,7 @@ pub fn places_stored_in(
 	return out
 }
 
-// One function: its `mut` parameters are the places, its lent text
+// One function: its `mut` parameters are the places, its lent text and `Bytes`
 // parameters and those written as views the sources (a `ref Block` whose
 // element is pushed into `mut out: Vec[ref Expr]`, #1228), and the walk is
 // the result's (`rsrc_block`).
@@ -5837,6 +5871,7 @@ fn places_of(
 						// views, as a taken one does.
 						sources.push(named)
 					} else if !arg.mutable && arg.ty.code == null && (rsrc_plain_text(asked, arg.ty)
+							|| rsrc_plain_bytes(asked, arg.ty)
 							|| arg.ty.is_view) && (arg.ty.is_view
 									|| rsrc_lent(asked, own_contract, position)) {
 										sources.push(named)

@@ -1199,9 +1199,10 @@ fn viewed_by_last(
 
 // The parameters a call's result may point into: what each argument in a
 // position the callee's result points into reaches. **A parameter written
-// `String` is left out** (#3681): its view is lent for as long as where the
-// result goes, as `s.trim()` stored there is (ADR-text-representation-v2 D2,
-// ADR-tether-v1), and keeping it moved it into the call and out of reach.
+// `String` or `Bytes` is left out** (#3681, #5129): its view is lent for as
+// long as where the result goes, as `s.trim()` or `b.text()` stored there is
+// (ADR-text-representation-v2 D2, ADR-tether-v1 D27), and keeping it moved it
+// into the call and out of reach.
 fn through_a_view(
 	func: ref Expr,
 	args: ref Vec[Expr],
@@ -1216,7 +1217,7 @@ fn through_a_view(
 	for at in 0..<args.len() {
 		if a_position_the_result_points_into(callee, at, own, library) {
 			for one in reached_of(args[at], interner, context, own, library, walk, true) {
-				if !keeps_a_plain_text_parameter(one, context) {
+				if !keeps_a_plain_run_parameter(one, context) {
 					found.insert(one)
 				}
 			}
@@ -1225,10 +1226,10 @@ fn through_a_view(
 	return found
 }
 
-// A parameter declared `String` or `str`, not an option of one.
-fn keeps_a_plain_text_parameter(name: String, context: ref KeepsBody) -> bool {
+// A parameter declared `String`, `str` or `Bytes`, not an option of one.
+fn keeps_a_plain_run_parameter(name: String, context: ref KeepsBody) -> bool {
 	let ty = context.types[name] ?? return false
-	return (ty == "String" || ty == "str") && !context.options.contains(name)
+	return (ty == "String" || ty == "str" || ty == "Bytes") && !context.options.contains(name)
 }
 
 // **Whether the callee's result points into its parameter at `at`**: the
