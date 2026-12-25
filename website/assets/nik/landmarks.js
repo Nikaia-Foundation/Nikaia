@@ -6,15 +6,41 @@
 import { NOISE } from "./terrain.js";
 
 const WOOD = [0.42, 0.24, 0.13], PLANK = [0.62, 0.38, 0.2], DARK = [0.2, 0.12, 0.09], STONE = [0.42, 0.4, 0.4], PALE = [0.72, 0.68, 0.62];
-const ROOF = [0.62, 0.16, 0.1], RED = [0.76, 0.13, 0.09], GOLD = [0.86, 0.52, 0.12], BLUE = [0.1, 0.32, 0.55], GREEN = [0.16, 0.42, 0.24], WHITE = [0.86, 0.87, 0.88], IRON = [0.2, 0.22, 0.26];
+const ROOF = [0.62, 0.16, 0.1], RED = [0.76, 0.13, 0.09], GOLD = [0.86, 0.52, 0.12], BLUE = [0.1, 0.32, 0.55], GREEN = [0.16, 0.42, 0.24], WHITE = [0.86, 0.87, 0.88], IRON = [0.2, 0.22, 0.26], GRANITE = [0.66, 0.635, 0.6];
 const LIGHT = [1, 0.62, 0.22];
 
 // How a part moves once it is awake.
 const STILL = 0, GLOW = 1, SAIL = 2, BEAM = 3, CLOTH = 4, SMOKE = 5, PAN = 6, CAP = 7;
 
 // What a thing is made of follows from its colour.
-const PAINT = 0, TIMBER = 1, MASONRY = 2, SHINGLE = 3, METAL = 4, PLASTER = 5;
-const STUFF = new Map([[WOOD, TIMBER], [PLANK, TIMBER], [DARK, TIMBER], [STONE, MASONRY], [PALE, MASONRY], [ROOF, SHINGLE], [GOLD, METAL], [IRON, METAL], [WHITE, PLASTER]]);
+const PAINT = 0, TIMBER = 1, MASONRY = 2, SHINGLE = 3, METAL = 4, PLASTER = 5, ROCK = 6;
+const STUFF = new Map([[WOOD, TIMBER], [PLANK, TIMBER], [DARK, TIMBER], [STONE, MASONRY], [PALE, MASONRY], [ROOF, SHINGLE], [GOLD, METAL], [IRON, METAL], [WHITE, PLASTER], [GRANITE, ROCK]]);
+
+// A rock cut by planes [a, b, c, distance] whose edges the weather has rounded.
+export function hewn(w, h, d, planes, sides, rows) {
+  const K = 16, unit = planes.map(([a, b, c, far]) => { const l = Math.hypot(a, b, c); return [a / l / far, b / l / far, c / l / far]; });
+  const reach = (p, power) => unit.map((n) => Math.max(0, n[0] * p[0] + n[1] * p[1] + n[2] * p[2]) ** power);
+  return {
+    corner(i, k) {
+      const v = (i / rows) * Math.PI, u = (-k / sides) * 2 * Math.PI, p = [w * Math.sin(v) * Math.sin(u), -h * Math.cos(v), d * Math.sin(v) * Math.cos(u)];
+      const far = reach(p, K).reduce((sum, q) => sum + q, 0) ** (-1 / K);
+      return p.map((c) => c * far);
+    },
+    normal(p) {
+      const n = [0, 0, 0];
+      reach(p, K - 1).forEach((q, j) => n.forEach((_, i) => (n[i] += q * unit[j][i])));
+      const l = Math.hypot(...n) || 1;
+      return n.map((c) => c / l);
+    },
+  };
+}
+// Its face: layered grain, cracks, and lichen where the rain runs. Gives the relief.
+export const ROCKFACE = `float granite(vec3 q,float up,float fine,float close,inout vec3 tone){
+        vec2 p=vec2(q.x+q.z*.7,q.y+q.z*.35);float big_=vnoise(p*4.3+2.), mid_=vnoise(p*13.+big_*3.), grit=mix(.5,vnoise(p*58.)*.55+vnoise(p*127.)*.45,fine);
+        float crack=1.-smoothstep(.0,.045,abs(vnoise(p*vec2(3.1,5.7)+mid_*.35)-.5)), moss=smoothstep(.56,.72,vnoise(p*6.5+9.)*.7+mid_*.3+.10*up);
+        tone*=mix(1.,(.62+.45*big_)*(.72+.56*mid_)*(.70+.60*grit),.3+.7*close);tone*=1.-.62*crack*close;
+        tone=mix(tone,mix(vec3(.46,.40,.16),vec3(.40,.44,.34),step(.5,fract(big_*5.)))*(.6+.7*grit),moss*.6);
+        return (mid_*.030+grit*.006-crack*.016)*close;}`;
 
 // Collects triangles. Each corner also knows where it lies in its own box or
 // round body: from that the shader works out boards, stones and worn edges.
@@ -105,6 +131,19 @@ class Shape {
       this.within({ at, size: [0, 0, 0], stuff: PLASTER }, () => { put(cap(-0.02, 0.03), cap(0.075, 0.03), WHITE, CAP, [side * s, side * c, 0]); put(cap(0.075, 0.0), cap(0.13, -0.06), WHITE, CAP, [side * s, side * c, 0]); });
     }
     return this;
+  }
+  // A stone as it breaks from the rock: what lies inside all the planes
+  // (direction and distance), its edges worn round.
+  stone(x, y, z, w, h, d, planes, tone, sides = 28, rows = 18) {
+    const { corner, normal } = hewn(w, h, d, planes, sides, rows), at = (p) => [p[0] - x, p[1] - y, p[2] - z];
+    const put = (i, k) => corner(i, k).map((v, j) => v + [x, y, z][j]);
+    return this.within({ at, lean: 9, size: [1, 1, 1], smooth: (p) => normal(at(p)) }, () => {
+      for (let i = 0; i < rows; i++) for (let k = 0; k < sides; k++) {
+        const a = put(i, k), b = put(i + 1, k), c = put(i + 1, k + 1), e = put(i, k + 1);
+        if (i < rows - 1) this.tri(a, b, c, tone);
+        if (i > 0) this.tri(a, c, e, tone);
+      }
+    });
   }
   // Cloth hanging from two corners, seen from both sides.
   cloth(points, tone, pivot) {
@@ -235,8 +274,10 @@ const BUILDINGS = {
   },
   // A name or a literal is simply there: a milestone.
   milestone() {
-    const s = footing(0.42), front = (d) => [[-0.3, 0, d], [0.3, 0, d], [0.3, 0.8, d], [0.17, 1.04, d], [-0.17, 1.04, d], [-0.3, 0.8, d]];
-    s.loft(front(-0.14), front(0.14), PALE);
+    const s = new Shape();
+    s.stone(0, 0.42, 0, 0.32, 0.68, 0.15, [[0, 0, 1, 0.145], [0.1, 0.06, -1, 0.15], [1, 0.1, 0.12, 0.29], [-1, 0.06, 0.1, 0.31], [0.75, 0, 0.7, 0.3], [-0.7, 0.1, 0.75, 0.32], [-0.8, 0.2, -0.6, 0.28], [0.7, -0.1, -0.8, 0.27], [0.3, 1, 0.1, 0.62], [-0.6, 0.9, 0, 0.6], [0.95, 0.75, -0.1, 0.56], [0.1, 0.8, -0.8, 0.5], [0, 0.7, 0.9, 0.47], [0, -1, 0, 0.75]], GRANITE);
+    s.stone(0.36, 0.02, 0.1, 0.17, 0.13, 0.14, [[1, 0.3, 0.2, 0.15], [-1, 0.2, 0, 0.16], [0.2, 1, 0.2, 0.11], [-0.5, 0.8, 0.5, 0.13], [0, 0.3, 1, 0.13], [0.3, 0.2, -1, 0.13], [0, -1, 0, 0.2], [0.8, 0.7, -0.5, 0.13]], GRANITE, 16, 10);
+    s.stone(-0.3, 0, 0.2, 0.12, 0.1, 0.12, [[1, 0.2, -0.3, 0.1], [-1, 0.4, 0.1, 0.12], [-0.2, 1, 0.1, 0.08], [0.6, 0.7, 0.4, 0.09], [0.1, 0.2, 1, 0.11], [0, 0.4, -1, 0.1], [0, -1, 0, 0.2]], GRANITE, 14, 9);
     return s.box(0, 0.68, 0.15, 0.3, 0.06, 0.03, LIGHT, GLOW).box(0, 0.5, 0.15, 0.3, 0.06, 0.03, LIGHT, GLOW);
   },
 };
@@ -285,7 +326,7 @@ export function landmarks(THREE, map, field, shared, lit) {
         vW=w.xyz;vN=normalize(mat3(instanceMatrix)*n);vTone=tone;vOn=on;vGlow=part==${GLOW}.?1.:0.;vPart=part;vIn=inside;vSize=size;vX=mat3(instanceMatrix)*vec3(ax,0.);vZ=mat3(instanceMatrix)*vec3(0.,0.,1.);
         gl_Position=projectionMatrix*viewMatrix*w;}`,
     alphaToCoverage: true,
-    fragmentShader: `varying vec3 vW,vN,vTone; varying float vOn,vSmoke; flat varying float vGlow,vPart; varying vec4 vIn; flat varying vec4 vSize; varying vec3 vX,vZ; uniform float time; uniform vec3 rock,lamp,nik; ${NOISE} ${lit}
+    fragmentShader: `varying vec3 vW,vN,vTone; varying float vOn,vSmoke; flat varying float vGlow,vPart; varying vec4 vIn; flat varying vec4 vSize; varying vec3 vX,vZ; uniform float time; uniform vec3 rock,lamp,nik; ${NOISE} ${lit} ${ROCKFACE}
       // A building between the camera and Nik thins out, so that he is always seen.
       float seen(){vec3 way=nik+vec3(0.,.6,0.)-cameraPosition;float far=length(way);way/=far;
         float along=dot(vW-cameraPosition,way);if(along>far-.35)return 1.;
@@ -327,6 +368,8 @@ export function landmarks(THREE, map, field, shared, lit) {
       }else if(stuff==${SHINGLE}.){vec2 p=round_?vec2(atan(q.x,q.z)*.42,q.y):at;float row=floor(p.y/.105), up=fract(p.y/.105);p.x+=mod(row,2.)*.055+hash(vec2(row,4.))*.03;float n=floor(p.x/.11), id=hash(vec2(row,n));
         float gap=smoothstep(.050,.044,abs(fract(p.x/.11)-.5)*.11), lip=smoothstep(0.,.14,up);
         tone*=mix(.8,(.58+.62*id)*mix(.35,1.,gap)*mix(.30,1.,lip)*(.75+.4*mix(.5,vnoise(vec2(p.x*60.,p.y*6.)),fine)),.2+.8*close);H+=((1.-up)*.020+gap*.012)*fine;
+      }else if(stuff==${ROCK}.){
+        H+=granite(q,N.y,fine,close,tone);
       }else if(stuff==${METAL}.){tone*=.72+.4*cloudy;rough=.3;shine=.9;H+=vnoise(at*26.)*.002*fine;}
       else if(vPart!=${CLOTH}.){float k=mix(.5,vnoise(q.xy*17.+q.z*13.)*.6+vnoise(q.xz*41.+q.y*23.)*.4,close);tone*=.84+.24*k;H+=k*.008*fine;}
       if(vPart==${CLOTH}.){float weave=sin(q.x*260.)*sin(q.y*260.);tone*=(.93+.07*weave*fine)*(.86+.2*vnoise(q.xy*vec2(5.,1.7)+q.z));H=0.;}
@@ -338,7 +381,7 @@ export function landmarks(THREE, map, field, shared, lit) {
       float high=vW.y-landAt(vW.xz).r, sun=sunOn(vW+N*.04+toSun*(vPart==${CLOTH}.?.22:.05)), open=mix(.42,1.,smoothstep(-.02,.5,high))*(.8+.2*N.y);
       // Asleep: rime on everything, snow where it can lie, no fire inside.
       float flakes=vnoise(vW.xz*7.+vW.y*3.), rime=(1.-vOn)*(vPart==${CLOTH}.?.22:.24+.34*smoothstep(.35,.75,vnoise(q.xy*5.+q.z*4.)));
-      vec3 c=mix(mix(tone*.62,vec3(dot(tone,vec3(.3,.6,.1)))*vec3(.62,.70,.80),.45),tone,vOn);
+      vec3 c=mix(mix(tone*.8,vec3(dot(tone,vec3(.3,.6,.1)))*vec3(.62,.70,.80),.45),tone,vOn);
       c=mix(c,snow*.8,rime*.62);
       float cover=smoothstep(.42,.78,normalize(vN).y+(flakes-.5)*.5)*mix(1.,.0,smoothstep(.0,.9,vOn+.35*flakes*vOn));
       cover=max(cover,smoothstep(.17,.03,high+(flakes-.5)*.16)*mix(1.,.55,vOn)*step(1.,stuff));
@@ -349,7 +392,9 @@ export function landmarks(THREE, map, field, shared, lit) {
       if(vPart==${CLOTH}.)lit_=max(lit_,.55*max(-dot(N,toSun),0.)+.12);
       if(cover>0.)lit_=mix(lit_,(lit_+.18)/1.18,cover);
       vec3 half_=normalize(V+toSun);float edge_=pow(1.-max(dot(N,V),0.),4.);
-      vec3 light=c*(sunColour*lit_*sun+(skyLight*(.55+.38*N.y)+vec3(.10,.085,.06)*sunColour*max(-N.y+.3,0.))*open);
+      vec3 light=c*(sunColour*lit_*sun+(skyLight*(.55+.38*N.y)+vec3(.10,.085,.06)*sunColour*max(-N.y+.3,0.))*open
+        // The sunlit ground shines back at the walls, brightest from snow.
+        +sunColour*mix(vec3(.045,.05,.022),snow*.24,smoothstep(8.5,12.,vW.y))*(.62-.38*N.y)*mix(.45,1.,sun)*open);
       vec3 mirror=air(reflect(-V,N));
       vec3 glint=sunColour*pow(max(dot(N,half_),0.),mix(90.,14.,rough))*lit_*sun;
       light=stuff==${METAL}.?mix(light,mix(vec3(.04),c,1.-cover)*(mirror*1.1+glint*3.)*open+light*.35,shine*.8):light+glint*shine*.6+mirror*edge_*.10*open;

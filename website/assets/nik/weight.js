@@ -8,6 +8,7 @@
 //
 // For this trial the table is read by hand from examples/json/src/main.nika.
 import { fractal, NOISE } from "./terrain.js";
+import { hewn, ROCKFACE } from "./landmarks.js";
 
 const WEIGHT = {
   show: { loops: [102, 139], bulk: 1, water: 1.7 }, // the indents and the printed pieces
@@ -179,26 +180,31 @@ export function weights(THREE, map, field, shared, LIT) {
       #include <colorspace_fragment>
       }`,
   }));
-  // A stone is a rough upright block with a cap of snow; one of a ring glows.
-  const block = [], skin = [[0.17, 0], [0.19, 0.22], [0.13, 0.5], [0, 0.6]];
-  for (let l = 1; l < skin.length; l++) for (let i = 0; i < 6; i++) {
-    const p = (q, j) => { const a = (j % 6) * 1.0472, w = 1 + 0.22 * Math.sin((j % 6) * 2.3 + q * 1.7); return [Math.sin(a) * skin[q][0] * w, skin[q][1], Math.cos(a) * skin[q][0] * w]; };
-    block.push(...p(l - 1, i), ...p(l - 1, i + 1), ...p(l, i + 1), ...p(l - 1, i), ...p(l, i + 1), ...p(l, i));
+  // A stone is an upright piece of weathered granite; one of a ring glows.
+  const SIDES = 18, ROWS = 12, { corner, normal } = hewn(0.18, 0.4, 0.16, [[0, 0.1, 1, 0.15], [1, 0.12, 0.35, 0.17], [-1, 0.15, 0.2, 0.18], [0.3, 0.1, -1, 0.15], [0.8, 0.2, -0.7, 0.17], [-0.7, 0.05, -0.8, 0.17], [0.25, 1, 0.1, 0.36], [-0.7, 0.9, 0.3, 0.34], [0, -1, 0, 0.4]], SIDES, ROWS);
+  const block = [], facing = [];
+  for (let i = 0; i < ROWS; i++) for (let k = 0; k < SIDES; k++) {
+    const [a, b, c, d] = [[i, k], [i + 1, k], [i + 1, k + 1], [i, k + 1]].map((at) => corner(...at));
+    for (const p of [...(i < ROWS - 1 ? [a, b, c] : []), ...(i > 0 ? [a, c, d] : [])]) { block.push(p[0], p[1] + 0.24, p[2]); facing.push(...normal(p)); }
   }
   const body = new THREE.BufferGeometry();
   body.setAttribute("position", new THREE.BufferAttribute(new Float32Array(block), 3));
-  body.computeVertexNormals();
+  body.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(facing), 3));
   body.setAttribute("turn", new THREE.InstancedBufferAttribute(new Float32Array(stones.map((s) => s.k)), 1));
   const row = new THREE.InstancedMesh(body, new THREE.ShaderMaterial({
-    uniforms: shared, side: THREE.DoubleSide,
-    vertexShader: `attribute float turn; varying vec3 vW,vN; varying float vY,vT; void main(){vec4 w=instanceMatrix*vec4(position,1.);vW=w.xyz;vY=position.y;vT=turn;
+    uniforms: shared,
+    vertexShader: `attribute float turn; varying vec3 vW,vN,vQ; varying float vT; void main(){vec4 w=instanceMatrix*vec4(position,1.);vW=w.xyz;vQ=position;vT=turn;
       vN=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: `varying vec3 vW,vN; varying float vY,vT; uniform vec3 rock,lamp; uniform float time; ${LIT}
-      void main(){vec3 N=normalize(vN);
-      vec3 c=mix(rock*.9,snow,smoothstep(.3,.6,N.y+(vY-.4)));
-      c*=sunColour*max(dot(N,toSun)*.8+.2,0.)+skyLight*(.45+.35*N.y);
+    fragmentShader: `varying vec3 vW,vN,vQ; varying float vT; uniform vec3 lamp; uniform float time; ${NOISE} ${LIT} ${ROCKFACE}
+      void main(){vec3 N=normalize(vN);float far=length(vW-cameraPosition),up=N.y;
+      vec3 c=vec3(.60,.575,.54);float H=granite(vQ+vT*3.7,up,smoothstep(9.,4.,far),smoothstep(26.,10.,far),c);
+      vec3 dx=dFdx(vW),dy=dFdy(vW),r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);
+      vec3 g=sign(det)*(dFdx(H)*r1+dFdy(H)*r2);N=normalize(abs(det)*N-clamp(g,-abs(det)*.9,abs(det)*.9));
+      float high=vW.y-landAt(vW.xz).r,cold=smoothstep(8.5,12.,vW.y),sun=sunOn(vW+N*.04+toSun*.05);
+      c=mix(c,snow*.95,cold*smoothstep(.35,.75,up+(vnoise(vW.xz*9.)-.5)*.5));
+      c*=sunColour*max(dot(N,toSun),0.)*sun+(skyLight*(.55+.38*N.y)+sunColour*mix(vec3(.045,.05,.022),snow*.24,cold)*(.62-.38*N.y)*mix(.45,1.,sun))*mix(.42,1.,smoothstep(-.02,.4,high));
       float d=mod(time*1.4-vT,${STONES}.); float on=smoothstep(0.,.25,d)*smoothstep(2.6,.6,d);
-      c=mix(c,lamp*1.15,on*smoothstep(.12,.4,vY)*.35);
+      c=mix(c,lamp*1.15,on*smoothstep(.12,.4,vQ.y)*.35);
       gl_FragColor=vec4(withHaze(c,vW,cameraPosition),1.);
       #include <colorspace_fragment>
       }`,

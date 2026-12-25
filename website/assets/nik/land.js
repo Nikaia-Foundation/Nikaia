@@ -17,6 +17,7 @@ import { run, BOUND } from "./run.js";
 import { film } from "./film.js";
 import { stuff } from "./stuff.js";
 import { sunlight } from "./sunlight.js";
+import { meadow } from "./meadow.js";
 
 // The section the landscape lives in, and its canvas; `open` sets both.
 let section, canvas;
@@ -321,6 +322,7 @@ export async function open(where, team = false) {
   const reel = film(THREE, renderer, shared), sheets = stuff(THREE, renderer, small ? 512 : 1024), spots = plant(field, small ? 1500 : 3600), woods = forest(THREE, renderer, shared, LIT, spots, small), shade = sunlight(THREE, renderer, shared, map, field, shape.light, spots);
   const ground = new THREE.Mesh(mesh(THREE, shape), new THREE.ShaderMaterial({ uniforms: { ...shared, snowLine: { value: 10.5 }, grain: { value: grain }, rockMap: sheets.rock, turfMap: sheets.turf, snowMap: sheets.snow }, vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT }));
   ground.frustumCulled = false;
+  const plants = meadow(THREE, shared, LIT, { value: grain }, sheets.rock, small);
   $("bar").value = 0.97;
   await breath();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }));
@@ -329,7 +331,7 @@ export async function open(where, team = false) {
   const flakes = snowfall(small ? 700 : 1300);
   gates(map, field);
   const { things, tops } = landmarks(THREE, map, field, shared, LIT), calls = bridges(THREE, map, field, shared, LIT), watch = guards(THREE, map, field, calls.kit), camp = team ? { all: new THREE.Group() } : together(THREE, map, field, shared, calls.kit);
-  scene.add(sky, ground, woods.group, trails(map, field, sheets), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
+  scene.add(sky, ground, woods.group, plants.group, trails(map, field, sheets), ...weights(THREE, map, field, shared, LIT), ...things, calls.bow, calls.crowd, watch.all, camp.all, lights(map, tops), flakes);
   const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2), sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.copy(toSun);
   scene.add(hemi, sun);
@@ -766,6 +768,7 @@ export async function open(where, team = false) {
     watch.move(now, camera, shared.reached.value.x, jump || !playing, stands);
     if (aside) camp.move(aside.gone, camera);
     woods.sort(camera);
+    plants.move(camera, field.heightAt(camera.position.x, camera.position.z));
     shade.draw(scene, me.nik.body.position);
     reel.take(scene, camera, camera.position.distanceTo(me.nik.body.position));
     nameThem();

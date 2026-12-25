@@ -1,7 +1,7 @@
 // The sun over the mountains: the ground as a picture any material can read
-// (how high it is, how open to the sky, how far above the next pond), the
-// shadows the mountains cast, drawn once, and the shadows of what stands and
-// moves near Nik, drawn anew for every picture.
+// (how high it is, how open to the sky, how far above the next pond, how far
+// from the next way), the shadows the mountains cast, drawn once, and the
+// shadows of what stands and moves near Nik, drawn anew for every picture.
 
 const FULL = "varying vec2 vUv; void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}";
 
@@ -56,7 +56,7 @@ function shadows(THREE, shared, field, spots) {
 }
 
 export function sunlight(THREE, renderer, shared, map, field, light, spots) {
-  const { half, n, step, height } = field, data = new Float32Array(n * n * 4);
+  const { half, n, step, height, near } = field, data = new Float32Array(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const at = j * n + i, x = i * step - half, z = j * step - half;
     let wet = 9;
@@ -64,7 +64,7 @@ export function sunlight(THREE, renderer, shared, map, field, light, spots) {
       const off = Math.hypot(x - pond.x, z - pond.z) - pond.r * 1.6;
       if (off < 9) wet = Math.min(wet, Math.max(-3, height[at] - pond.level) + Math.max(0, off) * 2);
     }
-    data.set([height[at], light[at * 2 + 1], wet, 1], at * 4);
+    data.set([height[at], light[at * 2 + 1], wet, Math.min(near[at], 9)], at * 4);
   }
   // Under a tree less of the sky is seen.
   for (const [x, , z, wide] of spots) {
