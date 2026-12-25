@@ -765,6 +765,11 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
         state.constant_fits(world, v, Some(&want), &said);
         given = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &given, &want, v, span), || given.into());
     }
+    if init.value.is_some() && check_core_places_lent_field(&want, &given) {
+        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        state.facts.lent_fields.insert(id_of(v) as i64);
+        if is_text_type(&given) && is_text_type(&want) { given = want.clone(); }
+    }
     let pushed = state.findings.len() as i64;
     let waiting = state.slots_waiting(span);
     state.expect_type(world, &given, &want, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
@@ -777,10 +782,6 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
         state.facts.nullable_fields.insert((id_of(expr) as i64, field), wrap);
-    }
-    if init.value.is_some() && check_core_places_lent_field(&want, &given) {
-        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-        state.facts.lent_fields.insert(id_of(v) as i64);
     }
 }
 

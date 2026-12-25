@@ -469,6 +469,8 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
             }
             let a_place = matches!(arg, Expr::Field { .. } | Expr::Index { .. });
             if a_place && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, &found_i) { state.facts.lent_reads.insert(node_key(arg)); }
+            let of_its_own = matches!(arg, Expr::Variable(_, _) | Expr::Call { .. } | Expr::MethodCall { .. } | Expr::LitInterpolated { .. } | Expr::Binary { .. });
+            if of_its_own && is_text_type(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) && is_text_type(&found_i) && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, &found_i) { state.facts.lent_fields.insert(node_key(arg)); }
             check_core_places_give_handle(state, world, arg, &found_i, span);
         }
         let copied_out = state.a_view_copied_out(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));

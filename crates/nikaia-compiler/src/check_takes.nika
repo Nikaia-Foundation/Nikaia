@@ -574,7 +574,10 @@ impl CheckState {
 	/// it reads. **Only an assignment to the binding that was taken** (#4806): a
 	/// `let` of the same name makes another one. One in another arm of a choice
 	/// than the taking (#3985), `else { n = null }` beside `then { keep(n ?? d) }`,
-	/// gives `n` a value only on the path that did not take it.
+	/// gives `n` a value only on the path that did not take it. **A read where
+	/// the taking ends is after it only where it was made after it** (#5052): the
+	/// facts of a literal's rules stand at the literal's end, and so does the end
+	/// of the `let` that takes it.
 	fn first_read_after(ref self, taken: ref CheckTaken) -> CheckUse? sync {
 		let mut best: i64 = -1
 		let mut at = 0
@@ -589,7 +592,8 @@ impl CheckState {
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
 				&& !self.flow.landed_reads.contains(at)
-				&& (read.at >= taken.at || (read.at == taken.from && read.seq > taken.seq)) {
+				&& (read.at > taken.at
+					|| ((read.at == taken.at || read.at == taken.from) && read.seq > taken.seq)) {
 					if best < 0 {
 						best = at
 					} else {

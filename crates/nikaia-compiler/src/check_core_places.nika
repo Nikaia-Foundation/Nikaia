@@ -1341,6 +1341,15 @@ fn check_core_places_a_with_field[H: CheckHost](
 		state.constant_fits(world, v, want, said)
 		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
 	}
+	// **What a `ref` field takes is lent to it** (D37), as in a literal: text
+	// of its own given to a `ref String` field is a view of it (#5180).
+	if init.value != null && check_core_places_lent_field(want, given) {
+		let v: ref Expr = init.value ?? return
+		state.facts.lent_fields.insert(id_of(v) as i64)
+		if is_text_type(given) && is_text_type(want) {
+			given = want.clone()
+		}
+	}
 	let pushed = state.findings.len() as i64
 	let waiting = state.slots_waiting(span)
 	state.expect_type(
@@ -1363,11 +1372,6 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if how != null {
 		let wrap: FactWrap = how ?? return
 		state.facts.nullable_fields.insert((id_of(expr) as i64, field), wrap)
-	}
-	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
-	if init.value != null && check_core_places_lent_field(want, given) {
-		let v: ref Expr = init.value ?? return
-		state.facts.lent_fields.insert(id_of(v) as i64)
 	}
 }
 
