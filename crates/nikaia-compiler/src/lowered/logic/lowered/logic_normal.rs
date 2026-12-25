@@ -32,11 +32,11 @@ pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
         let mut seen = false;
         for one in ordered.iter() {
             let one = *one;
-            if nikaia_std::same!(nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::at(one.named_at..one.end)), unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (named_at) as usize, (end) as usize) }) { seen = true; }
+            if nikaia_std::same!(nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::part(one.named_at..one.end)), unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (named_at) as usize, (end) as usize) }) { seen = true; }
         }
         if !seen {
             let mut at = ordered.len() as i64;
-            while at > 0 && unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (shape_at) as usize, (named_at) as usize) } < nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.named_at)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
+            while at > 0 && unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (shape_at) as usize, (named_at) as usize) } < nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::part(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.named_at)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
             ordered.insert_in(nikaia_std::count::of(at), LgOrdered { shape_at, named_at, end, fact }, nikaia_std::block::place::Block);
         }
     }

@@ -8,6 +8,31 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1814] — 2026-12-25
+
+**The official package gzip, and five compiler fixes met on the way to it (#4749)**
+- **The official package `gzip`** (ADR-338). `use gzip`, then `gzip::decompress(bytes)` gives the text of a gzip or bgzip file, and `gzip::Decoder()` takes it in chunks and gives it in pieces, natively and for `wasm32-unknown`. The CRC-32 and the size of every member are checked; a damaged file throws `gzip::Error` with the byte it is damaged at.
+- **`extend` takes a whole `Bytes`.** `into.extend(piece)` works for a `Vec[u8]`, a `HashSet[u8]` and a `BTreeSet[u8]`, with a `Bytes` or a mapped file; into a list the bytes are copied in one run (#4743).
+- **A `let mut` bound to a cut of a `Bytes` holds a `Bytes` of its own.** `let mut id = b[0..<0]` can be assigned another cut or a copy, returned and stored; and a method on a cut whose bounds are a counter without a written type compiles (#4744).
+- **A part read off a value the same call lends `mut`.** One that copies by itself, `use_rule(c.rules[0], c)`, is read before the call; one that moves, `rename(c.name, c)`, is refused with NK2305 (#4745).
+- **A parameter thrown whole is kept by the function.** `fn end(keep failed: Bad) throws { throw failed }` compiles, and one not marked `keep` is NK2302 in a file that writes `keep` (ADR-views-v5 D2, #5043).
+- **A constant its type cannot hold is refused with NK1116** also in a struct field, a part of a variant, an assignment and a `T?`; one it can hold compiles whatever its size.
+- **Decided, not built:** a library hands its result over, so one call runs a function once (ADR-284 D37 to D39, Part of #5046).
+
+## [0.0.1813] — 2026-12-24
+
+**A `catch` at a loop's end is seen by every proof that removes a check (#4841)**
+- **A check the program needs is kept again.** The `catch` block after a `for` loop runs when a step of the loop fails. The walk that proves indexes, the prover of claims and the rules of a type did not look into it: a block that emptied a list or moved an index left the checks behind it removed, and the program could read past the list. The block is now walked with the loop.
+- **More bounds are proved.** A bound on the result of a function that calls itself (#4790), a result and a depth that add up to at most a constant (#4791), the height of a recursive value (#4792) and the rows of a flat list (#4803) are found; an `assert` on such a result is proved too (#4841).
+- **A height is known only where the call returned.** What the walk finds about the height of a recursive value holds after the call came back, not before it, so no check is removed on a call that has not finished (Part of #4793).
+- **A choice of bare numbers handed over as a count is an `i64`.** `xs.get(if first { 1 } else { 0 })?.clone()` was refused by Rust for a missing type.
+- **Two programs compile that did not.** A pattern may bind a name that is a Rust keyword, and an error of several types has its `message()` in a `catch` arm.
+
+## [0.0.1812] — 2026-12-24
+
+**The bounds report looks a line up in a table of line starts (#727)**
+- `nikaia check --bounds` and the checks' report find the line of a site by a binary search in a table of where the lines start; until now they counted from the top of the file for every site. What is printed does not change; checking `scripts/drive.nika` takes about 5 percent fewer instructions.
+
 ## [0.0.1811] — 2026-12-24
 
 **The emitter's package tables are made once per program (#727)**
