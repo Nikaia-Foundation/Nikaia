@@ -369,13 +369,26 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
     if !then_leaves { check_core_flow_arm_type(state, then_branch, then); }
     if !other_leaves { check_core_flow_arm_type(state, otherwise, &other); }
-    if *then == other || other_leaves && !then_leaves { return then.clone(); }
-    if then_leaves && !other_leaves { return other; }
+    let met = check_core_flow_branches_meet(state, world, expr, then_branch, then, then_leaves, otherwise, &other, other_leaves, span);
+    if state.facts.walk.on {
+        let never = Ty::Never;
+        let types = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
+        check_steps_joined(state, types, &met);
+    }
+    met
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_flow_branches_meet(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, then_branch: &Block, then: &Ty, then_leaves: bool, otherwise: &Block, other: &Ty, other_leaves: bool, span: &Span) -> Ty {
+    if then == other || other_leaves && !then_leaves { return then.clone(); }
+    if then_leaves && !other_leaves { return other.clone(); }
     let nothing = Ty::Tuple(vec![]);
-    if *then == nothing || other == nothing { return nothing; }
-    let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), &other, span);
+    if *then == nothing || *other == nothing { return nothing; }
+    let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), other, span);
     if typed.is_some() { return nikaia_std::index::or(typed, || Ty::Unknown); }
-    let arms: Vec<CheckArm<'_>> = vec![CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }, CheckArm { tail: tail_value_of(otherwise), ty: other }];
+    let arms: Vec<CheckArm<'_>> = vec![CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }, CheckArm { tail: tail_value_of(otherwise), ty: other.clone() }];
     check_core_flow_meet(state, world, expr, &arms, span)
 }
 
@@ -1045,6 +1058,20 @@ pub(crate) fn check_core_flow_copied_parts(state: &mut CheckState, world: &Check
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
+pub(crate) fn check_core_flow_boxes_in_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arm: &MatchArm) {
+    let at = id_of(&arm.body) as i64;
+    state.facts.in_place_boxes.insert(at);
+    let mut inside: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    state.typed_inside_boxes(world, &arm.pattern, &mut inside);
+    for (name, ty) in inside.iter() {
+        let copies = state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) || ty.is_a_view();
+        if copies && !check_core_flow_a_slice(ty) { state.facts.copied_bindings.insert((at, nikaia_std::block::Text::from(name.to_string()))); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_copied_in_views(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, at: i64, pattern: &MatchPattern, typed: &Ty, body: &Expr) { for (name, inner) in check_core_flow_names_in_views(&state, world, pattern, typed, body) { if (state.copied(world, &inner) || inner.is_a_view()) && !check_core_flow_a_slice(&inner) { state.facts.copied_bindings.insert((at, nikaia_std::block::Text::from(name.to_string()))); } } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1206,7 +1233,6 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
 #[inline(always)]
 pub(crate) fn check_core_flow_kept_in_place(state: &mut CheckState, body: &Expr, in_place: &collections::BTreeSet<i64>) {
     let at = id_of(body) as i64;
-    if state.facts.taking_arms.contains_key(&at) { return; }
     let frame = match match state.scope.last() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1319,6 +1345,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let a_whole = matches!(arm.pattern, MatchPattern::Path(_));
     let read_by_reference = !a_whole && (state.flow.std_gets.contains(&read) || state.flow.list_ends.contains(&read)) && !state.facts.copied_walks.contains(&read) && !state.facts.copied_reads.contains(&read);
     if typed.is_a_view() || through_the_reference || a_list || listed || got_subject || read_by_reference { check_core_flow_copied_parts(state, world, arm, typed, through_the_reference || got_subject); } else { check_core_flow_copied_in_views(state, world, id_of(&arm.body) as i64, &arm.pattern, typed, &arm.body); }
+    if mut_subject.is_some() && !through_the_reference { check_core_flow_boxes_in_place(state, world, arm); }
     let lent_parts = !lendable && (typed.is_a_view() || listed);
     let mut owned_text: collections::BTreeSet<String> = collections::BTreeSet::new();
     if lent_parts { owned_text = check_core_flow_owned_texts(state, world, &arm.pattern, typed, &arm.body); }
@@ -1406,6 +1433,13 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     }
 }
 
+pub(crate) fn check_core_flow_read_out(on: &Ty) -> bool {
+    match on {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_open() },
+        _ => on.is_open() || a_copy_by_value(on),
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_caught(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr) -> Ty {
@@ -1442,20 +1476,25 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let mut null_arm = false;
     for arm in arms.iter() { if check_core_flow_a_null_pattern(&arm.pattern) { null_arm = true; } }
     if null_arm { typed = check_core_flow_inside(&typed); }
-    let lendable = state.an_owned_place(world, value, &typed);
-    let mut_subject: Option<String> = state.a_place_matched_in_place(world, value);
-    let a_changed_view = mut_subject.is_some() && state.a_mut_parameter_place(world, value).is_none();
+    let read_out = check_core_flow_read_out(&on);
+    let mut_subject: Option<String> = if read_out { None } else { state.a_changed_place(world, value) };
+    let a_type_of_its_own = match typed {
+        Ty::Named { .. } => !typed.is_a_view(),
+        _ => false,
+    };
+    let lendable = state.an_owned_place(world, value, &typed) || mut_subject.is_some() && a_type_of_its_own;
     let a_variable = matches!(value, Expr::Variable(_, _));
+    if mut_subject.is_some() && a_variable { state.facts.matched_references.insert(id_of(value) as i64); }
     let in_place_binding = if a_variable { check_core_flow_bound_in_place(&state, world, value) } else { -1 };
     let in_place_name = in_place_binding >= 0;
     let a_lent_parameter = a_variable && !typed.is_a_view() && moves_away(&typed) && (state.a_lent_parameter(world, value) || check_core_flow_bound_out_of_a_lent(&state, world, value));
-    let through_the_reference = mut_subject.is_some() && a_variable && !a_changed_view || in_place_name || a_lent_parameter;
-    let through_a_view = !a_changed_view && check_core_flow_through_a_view(&state, world, value);
+    let through_the_reference = mut_subject.is_some() && a_variable || in_place_name || a_lent_parameter;
+    let through_a_view = check_core_flow_through_a_view(&state, world, value);
     let viewed_text = check_core_flow_viewed_text(&typed) && !check_core_flow_a_parameter(&state, world, value);
     let text = (check_core_flow_owned_text(&typed) || viewed_text) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
     let a_lent_copy = null_arm && !state.takes_away(world, &typed) && check_core_flow_a_struct(&state, world, &typed);
     let an_element = mut_subject.is_none() && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(&(id_of(value) as i64));
-    if (through_a_view || an_element) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
+    if (through_a_view && mut_subject.is_none() || an_element) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
         state.facts.lent_scrutinees.insert(id_of(value) as i64);
         let viewed: Option<Ty> = a_view_of_type(&typed);
         if viewed.is_none() { let added = state.flow.lent_list_reads.insert(id_of(value) as i64); } else { typed = nikaia_std::index::or(viewed, || typed.into()); }
@@ -1473,7 +1512,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         },
         _ => { },
     }
-    let lent_name = !a_changed_view && (check_core_flow_a_lent_name(&state, world, value) || state.a_lent_let(world, value));
+    let lent_name = mut_subject.is_none() && (check_core_flow_a_lent_name(&state, world, value) || state.a_lent_let(world, value));
     if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let a_named_type = matches!(typed, Ty::Named { .. } | Ty::Nullable(_));
     if a_lent_parameter && a_named_type { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
@@ -1489,6 +1528,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let mut any = false;
     let mut agree = true;
     let mut answered: Vec<CheckArm<'_>> = vec![];
+    let mut arms_seen: Vec<String> = vec![];
     let choice = state.flow.next_choice;
     state.flow.next_choice += 1;
     state.flow.choice_arms.insert(choice, arms.len() as i64);
@@ -1505,6 +1545,12 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         if in_place_name { state.narrowing.in_place_arms.push((in_place_binding, id_of(&arm.body) as i64)); }
         let got = check_core_flow_arm(state, world, host, value, &on, arm, &arm_typed, lendable, through_the_reference, (mut_subject).as_deref(), choice, taken, span);
         taken = unsafe { nikaia_std::proven::add::<i64>(taken, 1) };
+        if state.facts.walk.on {
+            arms_seen.push(nikaia_std::index::or(match got.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Never).shown());
+        }
         if got.is_some() {
             let ty = nikaia_std::index::or(got, || Ty::Unknown);
             answered.push(CheckArm { tail: Some(&arm.body), ty: ty.clone() });
@@ -1517,7 +1563,6 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     }
     state.stamped_condition = outer_condition;
     check_core_flow_lent_options_beside_null(state, world, arms, &answered);
-    check_core_flow_changed_through_a_mut_element(state, world, value, arms);
     let over = check_core_flow_caught(&state, world, &on, value);
     state.a_match_over_several_error_types(world, &over, value, arms, span);
     let over_error = subject == "error";
@@ -1526,9 +1571,9 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_null_arm_on_a_plain_value(world, &over, value, arms, span);
     state.a_pattern_of_another_type(world, &over, value, arms, span);
     if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
-    if any && agree { return seen; }
-    if !any && !arms.is_empty() { return Ty::Never; }
-    check_core_flow_meet(state, world, expr, &answered, span)
+    let met = if any && agree { seen } else if !any && !arms.is_empty() { Ty::Never } else { check_core_flow_meet(state, world, expr, &answered, span) };
+    if state.facts.walk.on { check_steps_joined(state, arms_seen, &met); }
+    met
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1553,37 +1598,6 @@ pub(crate) fn check_core_flow_lent_options_beside_null(state: &mut CheckState, w
             _ => false,
         };
         if lent { state.facts.lent_option_results.insert(node_key(tail)); }
-    }
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_changed_through_a_mut_element(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, arms: &[MatchArm]) {
-    let at = id_of(value) as i64;
-    if !state.facts.lent_scrutinees.contains(&at) || state.facts.text_scrutinees.contains(&at) { return; }
-    let name = check_core_flow_field_root(world, value);
-    if name == "" { return; }
-    let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if local.view_of == "" { return; }
-    let mut bodies: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for arm in arms.iter() { bodies.insert(id_of(&arm.body) as i64); }
-    let mut changed: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for one in state.facts.changed_bindings.iter() { if bodies.contains(&one.0) { changed.push_in(one.clone(), nikaia_std::block::place::Block); } }
-    if changed.is_empty() { return; }
-    for one in changed.iter() { state.facts.changed_bindings.remove(one); }
-    state.facts.changed_scrutinees.insert(at);
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_field_root(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> String {
-    match value {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); match base {
-            Expr::Variable(name, _) => { let name = *name; format!("{}", world.words.resolve(name)) },
-            Expr::Field { .. } => check_core_flow_field_root(world, base),
-            _ => String::from(""),
-        } },
-        _ => String::from(""),
     }
 }
 
@@ -1708,20 +1722,20 @@ pub(crate) fn check_core_flow_handler_text(state: &mut CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_widened_by_null(value: &Ty, answers: &Ty) -> bool {
+pub(crate) fn check_core_flow_widened_by_null(state: &mut CheckState, value: &Ty, answers: &Ty) -> bool {
     let guarded = answers.unseen();
     let given = value.unseen();
     let already = matches!(guarded, Ty::Nullable(_));
     if guarded.is_open() || already { return false; }
     match given {
-        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() || inner.fits(&guarded) },
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() || check_steps_fits(state, inner, &guarded) },
         _ => false,
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_plain_beside_nullable(value: &Ty, answers: &Ty) -> bool {
+pub(crate) fn check_core_flow_plain_beside_nullable(state: &mut CheckState, value: &Ty, answers: &Ty) -> bool {
     let guarded = answers.unseen();
     let given = value.unseen();
     let inner = match guarded {
@@ -1731,7 +1745,7 @@ pub(crate) fn check_core_flow_plain_beside_nullable(value: &Ty, answers: &Ty) ->
     if inner.is_open() || given.is_unknown() || given.is_never() { return false; }
     match given {
         Ty::Nullable(_) => false,
-        _ => given.fits(&inner),
+        _ => check_steps_fits(state, &given, &inner),
     }
 }
 
@@ -1992,7 +2006,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
                 match answers {
                     Ty::Named { ref name, ref args, .. } => {
                         if a_handle_name(name) && !args.is_empty() {
-                            if !state.block_leaves(world, handler) && !(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() && value.text() != "()" && !value.fits(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { state.expect_type(world, &value.owned(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span, "catch", &mut |found, wanted| { format!("This fallback hands back `{}`, but the task's value is `{}`.", found, wanted) }); }
+                            if !state.block_leaves(world, handler) && !(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() && value.text() != "()" && !check_steps_fits(state, &value, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { state.expect_type(world, &value.owned(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span, "catch", &mut |found, wanted| { format!("This fallback hands back `{}`, but the task's value is `{}`.", found, wanted) }); }
                             let raw: collections::BTreeSet<String> = nikaia_std::index::or(match task_set.as_ref() {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
@@ -2013,11 +2027,11 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         },
         _ => { },
     }
-    if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(&value, &answers) {
+    if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(state, &value, &answers) {
         state.facts.nullable_catches.insert(node_key(guarded_expr));
         return Ty::Nullable(nikaia_std::block::Boxed::new(answers.clone()));
     }
-    if !state.block_leaves(world, handler) && check_core_flow_plain_beside_nullable(&value, &answers) {
+    if !state.block_leaves(world, handler) && check_core_flow_plain_beside_nullable(state, &value, &answers) {
         match tail_value_of(handler) {
             Some(tail) => {
                 state.some_at_the_tails(tail);
@@ -2031,7 +2045,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         return value;
     }
     if answers.is_never() && !state.block_leaves(world, handler) { return value; }
-    if state.block_leaves(world, handler) || value.is_unknown() || value.fits(&answers) {
+    if state.block_leaves(world, handler) || value.is_unknown() || check_steps_fits(state, &value, &answers) {
         if a_type_variable(&answers) && a_plain_string(&value) {
             state.facts.owned_catches.insert(node_key(guarded_expr));
             return value;

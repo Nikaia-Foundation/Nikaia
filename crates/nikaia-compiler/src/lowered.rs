@@ -1334,6 +1334,17 @@ mod check_state_lowered {
 pub use check_state_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_steps_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_steps.rs");
+}
+#[allow(unused_imports)]
+pub use check_steps_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_takes_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3667,6 +3678,10 @@ pub mod check_state {
     #[allow(unused_imports)]
     pub use super::{CheckKind, CheckImmutable, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckStoredCode, CheckState};
 }
+pub mod check_steps {
+    #[allow(unused_imports)]
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
+}
 pub mod check_takes {
     #[allow(unused_imports)]
     pub use super::{CheckUse, CheckLastWalk, written_keeps_of, a_taking_text_walk, kept_params_of, a_walked_name_handed_whole};
@@ -3707,7 +3722,7 @@ pub mod check_words {
 pub mod claim_names {}
 pub mod cli_commands {
     #[allow(unused_imports)]
-    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
+    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_walk_refusal, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
 }
 pub mod comptime_bundle {
     #[allow(unused_imports)]
@@ -4269,7 +4284,7 @@ pub mod traits {
 }
 pub mod tree_build {
     #[allow(unused_imports)]
-    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, grouped, fold_postfix, counted_pattern, delimited_pattern, bracket_arguments};
+    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, fold_casts, grouped, fold_postfix, counted_pattern, delimited_pattern, bracket_arguments};
 }
 pub mod trust {
     #[allow(unused_imports)]
@@ -4389,4 +4404,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "934cd8879620d74cdaed5819e49c0a5f19615e4a505f5892b9cb3c81a9153c7d";
+pub const LOWERED_DIGEST: &str = "18f16a4f14c8fa6921bd8ed23a458725006d8989b4a16afd9719cc850544306b";

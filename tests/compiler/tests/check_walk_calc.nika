@@ -1,0 +1,115 @@
+// ADR-check-walk-v1 D3 (#5022): a step of `nikaia check --walk` holds what the
+// checker worked out there, in `calc`: here every step of the pass `check`
+// that holds something, with its source.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The part of `line` between `before` and the next `after`.
+fn between(line: String, before: String, after: String) -> String? {
+	let start = line.find(before) ?? return null
+	let rest = line.after(start.end)
+	let stop = rest.find(after) ?? return null
+	return rest.before(stop.start).clone()
+}
+
+/// The steps of `source` that worked something out: their numbers, their
+/// source, and each entry on a line of its own.
+fn worked_out(scratch: fs::Root, nikaia: String, title: String, source: String) throws {
+	let tmp = scratch.path().to_text()
+	fs::write("a.nika", scratch, source)
+	let out = process::command(nikaia, ["check", "--walk", "a.nika"]).dir(tmp).run()
+	println(f"== {title}: exit {out.code}")
+	let mut inside = false
+	for line in out.stdout.lines() {
+		if line.find("{\"for\": \"") != null {
+			inside = line.find("{\"for\": \"check\"") != null
+		}
+		let at = line.find("\"calc\": [") ?? continue
+		let rest = line.after(at.end)
+		let entry = rest.strip_suffix(",") ?? rest
+		let calc = entry.strip_suffix("]}") ?? continue
+		if !inside || calc.is_empty() {
+			continue
+		}
+		let step = between(line, "{\"step\": ", ",") ?? ""
+		let code = between(line, "\"code\": ", ", \"kind\": ") ?? ""
+		println(f"{step} {code}")
+		println(f"\t{calc.replace("}, {", "}\n\t{")}")
+	}
+	for line in out.stderr.lines() {
+		if line.starts_with("error") || line.find("Error") != null {
+			println(line.replace(tmp, "TMP"))
+		}
+	}
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let nikaia = toolchain()
+
+	// Operators, fields, the text of the last line.
+	worked_out(
+		scratch,
+		nikaia,
+		"the probe",
+		"struct Point {\n\tx: i64\n}\n\nfn same[T](one: T, other: T) -> bool {\n\treturn true\n}\n\nfn main() throws {\n\tlet p = Point { x: 2 }\n\tlet n = if p.x > 1 { p.x + 1 } else { 0 }\n\tprintln(f\"{same(n, 7)} {n}\")\n}\n",
+	)
+	// A field behind `?.`, and one a test proved; an operator's two sides
+	// that do not go together.
+	worked_out(
+		scratch,
+		nikaia,
+		"a maybe field",
+		"struct Point {\n\tx: i64?\n}\n\nfn of(p: Point?, q: Point) -> i64 {\n\tlet a = p?.x\n\tif q.x != null {\n\t\treturn q.x\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(of(null, Point { x: 1 }))\n}\n",
+	)
+	worked_out(
+		scratch,
+		nikaia,
+		"sides that do not go together",
+		"fn main() throws {\n\tlet a = 1.5\n\tlet b = a * true\n}\n",
+	)
+	// The arms of a `match`, one that jumps; branches with no common type.
+	worked_out(
+		scratch,
+		nikaia,
+		"arms that meet",
+		"fn named(n: i64) -> String {\n\treturn match n {\n\t\t1 => \"one\",\n\t\t2 => \"two\",\n\t\telse => \"many\",\n\t}\n}\n\nfn left(n: i64) -> i64 {\n\tlet a = match n {\n\t\t0 => return 5,\n\t\t1 => 10,\n\t\telse => 20,\n\t}\n\tlet b = if a > 10 { a } else { return 1 }\n\treturn b\n}\n\nfn main() throws {\n\tprintln(f\"{named(1)} {left(2)}\")\n}\n",
+	)
+	worked_out(
+		scratch,
+		nikaia,
+		"arms that do not meet",
+		"fn main() throws {\n\tlet c = true\n\tlet a = if c { 1 } else { \"one\" }\n\tlet b = match c {\n\t\ttrue => 1.5,\n\t\tfalse => \"one\",\n\t}\n}\n",
+	)
+	// A type variable filled by the receiver, by an argument, and read off
+	// the `impl` its bound names.
+	worked_out(
+		scratch,
+		nikaia,
+		"type variables",
+		"struct Shelf[T] {\n\tfirst: T\n}\n\nimpl Shelf[T] {\n\tfn swapped(self, other: T) -> bool {\n\t\treturn true\n\t}\n}\n\ntrait Store[T] {\n\tfn holds(self, one: T) -> bool\n}\n\nimpl Store[T] for Shelf[T] {\n\tfn holds(self, one: T) -> bool {\n\t\treturn true\n\t}\n}\n\nfn size[S: Store[T], T](s: S) -> i64 {\n\treturn 1\n}\n\nfn main() throws {\n\tlet shelf = Shelf { first: \"a\" }\n\tlet mut held: Vec[i64] = []\n\theld.push(3)\n\tprintln(f\"{shelf.swapped(\"b\")} {size(shelf)}\")\n}\n",
+	)
+	// An argument, a `return` and a `let` with a written type, each fitting
+	// and not; the last two stand in no step, so the value holds them.
+	worked_out(
+		scratch,
+		nikaia,
+		"types that fit",
+		"fn half(n: i64) -> i64 {\n\treturn n\n}\n\nfn main() throws {\n\tlet a: bool = true\n\tprintln(half(4 + 4))\n}\n",
+	)
+	worked_out(
+		scratch,
+		nikaia,
+		"types that do not fit",
+		"fn half(n: i64) -> i64 {\n\treturn true\n}\n\nfn main() throws {\n\tlet a: bool = 1.5\n\tlet mut held: Vec[i64] = []\n\theld.push(\"b\")\n\tprintln(half(\"a\"))\n}\n",
+	)
+}

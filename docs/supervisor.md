@@ -189,15 +189,37 @@ reports under *Briefs and reports*.
   * `develop` moved during the run: merge it in and push again.
 
   A push to `ci/integrator` cancels the run in progress there, so only the
-  integrator pushes it, and never while `promote` runs. Every other
-  `ci/<name>` is a trial run that lands nothing.
+  integrator pushes it, with `--integrate-package` (*Packages*), which waits
+  for that run and its `promote`. Every other `ci/<name>` is a trial run that
+  lands nothing.
 * **Packages** (owner, 2026-12-24). A helper session prepares them ahead, so
   the integrator only brings the next one up to `develop` and pushes it to
-  `ci/integrator`:
+  `ci/integrator`. Each has one command, which pushes only after every step
+  ended green on exactly the commit it pushes (a step that did not finish is
+  red), never by force, and refuses to start while another runs. Both take up
+  to hours: start them in the background, output in a log. `--no-push` does
+  all but the push. Exit 0 done, 1 red, 2 refused, 3 call it again later.
+  * **The helper**: `nikaia run scripts/drive.nika -- --package NAME LANE...`
+    (`LANE@checked` for a marked state; none: HEAD alone, a repair) merges
+    `develop` and the lanes into HEAD, regenerates, runs the whole package
+    check whatever files changed (every test program goes through
+    `nikaia check`, every program the `it` tests accept through `rustc`, what
+    they print is CI's), and pushes `queue/NAME` with its
+    mark of the kind `package`. A `develop` that moved during the check does
+    not hold it back: the mark names the one it was tested on. A source
+    conflict stops it: merge by hand, call it again.
+  * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
+    or repairs on top of it, merges a `develop` that moved, writes the version
+    (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
+    green (a priority package also while it is red: it may be the repair) and
+    no run is there. The version alone gets the short check, a
+    repair or a moved `develop` the whole one. Exit 4: `ci/integrator` stands
+    on another package's commit; the integrator decides.
   * **Names by date**: `queue/<day.month>` of the day the building starts,
-    `queue/24.12`, then `queue/24.12-2`. A package holds at most 15 issues,
-    stands on `develop` alone, and has its short checks green when it is
-    handed over.
+    `queue/24.12`, then `queue/24.12-2`; or with the hour, 0 to 23,
+    `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package holds at most
+    15 issues, stands on `develop` alone, and has its mark when it is handed
+    over.
   * **Marked states only** go into one, those that contain the newest
     `develop` first.
   * **The full suite runs only on `ci/integrator`**, once per package, not in
@@ -677,7 +699,8 @@ What the owner expects from such a round:
   package taken back without that commit is prepared afresh. `released.txt` is
   written only by `-- --landed DIR`, after the commit reached `develop`; it
   commits and pushes nothing. The ledgers are not part of it: `--queue-merge`
-  has refreshed them before. Neither is called by the driver yet.
+  has refreshed them before. `--integrate-package` calls `--prepare`;
+  `--landed` is called by hand.
 * **Suite watch (owner, 2026-10-31).**
   Builders and QA commit locally. The driver lands HEAD after every `block`
   builder runs (`docs/briefs/focus.txt`, else 2; `BLOCK <n> builder runs: the
@@ -743,6 +766,50 @@ What the owner expects from such a round:
 | Main session (supervisor) | the session the owner started, all tools | Talks to the owner; decides what is built next and how; writes ADR and specification text, briefs and issues; runs `scripts/drive.nika`; raises versions; watches CI and cost; improves the process |
 | Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, reports, ends; the driver runs the short checks and pushes |
 | QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
+| Lane session | a main session on one entry of *Lanes*, with its own driver | Works its lane's issues; pushes only `queue/<lane>` (and, by its driver, the two marks) |
+| Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator` |
+| Integrator's helper | one or two sessions the integrator starts, tag `integrator-helper` | Prepares the next package and the one after it with `--package`; pushes new `queue/<day.month>` branches |
+| Red lane | one session (*Lanes*) | Repairs a red `develop` or `stage` and watches the nightly and weekly runs; hands the repair over as a priority package |
+| Collector | one session | Checks queue refs that no driver has marked for 12 hours, with `--check-branch`, so that the work of an ended session is not lost |
+| Accelerator | one session | Watches how long the way from a lane to `main` takes and makes it shorter; measures before and after, recommends to the others, lands nothing itself |
+
+"Integrator" and "red lane" are often said for one another; they are two
+sessions (*Trunk, CI and issues*).
+
+### The way from a lane to `main` (as of 2026-12-25)
+
+1. **Lane**: its driver builds the issues, pushes `queue/<lane>` and, once the
+   newest `develop` is merged in and the checks are green, sets the mark
+   (*The checked mark*).
+2. **Collector**: a ref that nobody has marked for 12 hours gets its check
+   from this session.
+3. **Helper**: puts marked states into one package of at most 15 issues, with
+   `develop` merged in, regenerated and checked (`--package`, *Packages*).
+4. **Integrator**: takes the next package, priority packages first, writes the
+   version and the changelog and pushes `ci/integrator`
+   (`--integrate-package`). One full CI run answers for it.
+5. **Green**: CI's `promote` moves `develop` and `stage` to that commit by
+   itself. `develop` is not tested a second time.
+   **Red**: the lane that caused it is taken out of the package at once. The
+   search takes at most 30 minutes, the package is started again at most once,
+   and the lane gets its work back with the reason.
+6. **Stage**: its slow tests start directly. Green moves `main`, publishes the
+   website and closes the issues. Red is the red lane's.
+
+### Starting and ending the process sessions
+
+* **Order of a new start**, for instance in another account: the integrator,
+  which starts its helpers; the red lane; the collector; the bug lane and the
+  improvement lane; then the other lanes, as many as the integrator can land;
+  the accelerator last. Each reads `CLAUDE.md` and this file, then its entry
+  in *Lanes* and the newest open `note` issue about its work.
+* **What a session knows stands in the repository or in an issue**, never only
+  in its chat (owner, 2026-12-25). An open point, a finding or a decision that
+  waits becomes an issue the moment it appears, not at the end: the session's
+  account may run out of tokens at any time.
+* **Ending a session**: its work is on its queue ref, its open points are
+  issues, and a `note` issue "Handover of ..." names its branches, what waits
+  for whom and the next step. Then the owner has it archived.
 
 The supervisor coordinates by briefs, and `drive.nika` runs them. A builder
 that hit an error does not go on: its report comes to the supervisor, whose
@@ -840,7 +907,8 @@ once for a package, and a green run there lands.
   (`nikaia run scripts/drive.nika -- --check-short DEVELOP` runs them on HEAD).
 * **The mark names three things.** The message of `checked-at/<lane>` is
   `checked <kind> <tested commit> <the develop commit in it>`, its commit date
-  the time. Only the driver sets the two refs, both in one push; no person and
+  the time; the kind is `lane`, `collected` or, set by `--package` with the
+  branch itself, `package`. Only the driver sets the refs, all in one push; no person and
   no agent sets or moves them by hand. A `checked/` ref whose `checked-at/` is
   missing, names another commit or names no `develop` counts as no mark. A
   check that is red or did not finish sets none, and the mark before it stays.

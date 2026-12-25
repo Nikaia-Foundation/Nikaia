@@ -1,0 +1,121 @@
+error[NK2305]: `self` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:18:3
+    |
+ 18 | 		self.a.retain fn(x) { x != self.a[0] }
+    |   ^^^^ `retain` changes `self`, and the lambda handed to it reads `self`
+    |
+    = note: `retain` changes `self` for the whole call and runs the lambda while it does, so the lambda does not read `self`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `self` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:19:3
+    |
+ 19 | 		self.a.retain fn(x) { self.has(x) }
+    |   ^^^^ `retain` changes `self`, and the lambda handed to it reads `self`
+    |
+    = note: `retain` changes `self` for the whole call and runs the lambda while it does, so the lambda does not read `self`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:28:2
+    |
+ 28 | 	w.retain fn(x) { x != w[0] }
+    |  ^ `retain` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `retain` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:29:2
+    |
+ 29 | 	w.retain fn(x) { x != w.len() }
+    |  ^ `retain` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `retain` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:30:2
+    |
+ 30 | 	w.retain fn(x) { f"{x}" != f"{w[0]}" }
+    |  ^ `retain` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `retain` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:31:2
+    |
+ 31 | 	w.retain fn(x) { k.iter().any(fn(y) { y == w[0] && x == y }) }
+    |  ^ `retain` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `retain` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `sort_by_key` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:32:2
+    |
+ 32 | 	w.sort_by_key fn(x) { x + w[0] }
+    |  ^ `sort_by_key` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `sort_by_key` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:33:2
+    |
+ 33 | 	w.retain fn(x) {
+    |  ^ `retain` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `retain` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:41:2
+    |
+ 41 | 	w[0].retain fn(x) { x != w[1][0] }
+    |  ^ `retain` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `retain` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:43:2
+    |
+ 43 | 	w.retain fn(x) { x.len() != v.len() }
+    |  ^ `retain` changes `w`, and the lambda handed to it reads `v`, a view into it
+    |
+    = note: `retain` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Make a copy before the call, `let copy = v.clone()`, and use `copy` in the lambda.
+error[NK2305]: `w` is read here, but `bump` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:44:19
+    |
+ 44 | 	bump(fn(x) { x + w.len() }, w, fn(x) { x })
+    |                   ^ `bump` changes `w`, and the lambda handed to it reads `w`
+    |
+    = note: `bump` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `w` is read here, but `bump` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:46:20
+    |
+ 46 | 	bump(fn(x) { x }, w, fn(x) { x + e.len() })
+    |                    ^ `bump` changes `w`, and the lambda handed to it reads `e`, a view into it
+    |
+    = note: `bump` changes `w` for the whole call and runs the lambda while it does, so the lambda does not read `w`.
+    = help: Make a copy before the call, `let copy = e.clone()`, and use `copy` in the lambda.
+error[NK2305]: `m` is read here, but `retain` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:50:2
+    |
+ 50 | 	m.retain fn(_, v) { v != m.len() }
+    |  ^ `retain` changes `m`, and the lambda handed to it reads `m`
+    |
+    = note: `retain` changes `m` for the whole call and runs the lambda while it does, so the lambda does not read `m`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `m` is read here, but `or_insert_with` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:51:2
+    |
+ 51 | 	m.entry(3).or_insert_with fn() { m.len() }
+    |  ^ `or_insert_with` changes `m`, and the lambda handed to it reads `m`
+    |
+    = note: `or_insert_with` changes `m` for the whole call and runs the lambda while it does, so the lambda does not read `m`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `m` is read here, but `or_insert_with` changes it in the same call.
+   --> tests/a_lambda_reading_the_list_its_method_changes_is_refused.nika:52:2
+    |
+ 52 | 	m.entry(3).and_modify(fn(mut v) { v += 1 }).or_insert_with fn() { m.len() }
+    |  ^ `or_insert_with` changes `m`, and the lambda handed to it reads `m`
+    |
+    = note: `or_insert_with` changes `m` for the whole call and runs the lambda while it does, so the lambda does not read `m`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+15 changes to data a view still to be used may point into

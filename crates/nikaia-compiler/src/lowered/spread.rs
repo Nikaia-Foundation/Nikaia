@@ -188,7 +188,7 @@ pub fn spread_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, at: i6
             }
             let place = if binds { spread_let(plan, spread.clone(), false, span, &mut lets) } else { spread.clone() };
             for part in 0..width {
-                let name = match plan.parts.get(nikaia_std::count::of(part)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let name = match plan.parts.get::<usize>(nikaia_std::count::of(part)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 out.push(Expr::Field { base: nikaia_std::block::Boxed::new(place.clone()), name, id: node_id::NodeId::parsed().at(span.start, span.end) });
             }
         } else { out.push(arg); }
@@ -214,7 +214,7 @@ pub(crate) fn spread_bound(plan: &SpreadPlan, expr: Expr, mutable: bool, span: S
 }
 
 pub(crate) fn spread_let(plan: &SpreadPlan, value: Expr, mutable: bool, span: Span, lets: &mut Vec<Spanned<Stmt>>) -> Expr {
-    let name = match plan.names.get(nikaia_std::count::of(lets.len() as i64)).copied() { Some(__nikaia_value) => __nikaia_value, None => return value };
+    let name = match plan.names.get::<usize>(nikaia_std::count::of(lets.len() as i64)).copied() { Some(__nikaia_value) => __nikaia_value, None => return value };
     lets.push(Spanned { node: Stmt::Let { names: vec![name], shape: vec![], mutable, mut_names: vec![], deep: false, ty: None, value }, span, doc: None, attributes: vec![] });
     Expr::Variable(name, node_id::NodeId::parsed())
 }

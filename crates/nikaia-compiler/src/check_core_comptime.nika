@@ -261,7 +261,8 @@ fn check_core_comptime_other(
 	}
 	// **A value where its `T?` is declared** is the value present: it arrives
 	// as what the `T?` arrives as (Part II 10.2, #1087).
-	if check_core_comptime_nullable(want) && narrowed.fits(check_core_comptime_arrives(want)) {
+	if check_core_comptime_nullable(want)
+		&& check_steps_fits(state, narrowed, check_core_comptime_arrives(want)) {
 		return
 	}
 	state.expect_type(
