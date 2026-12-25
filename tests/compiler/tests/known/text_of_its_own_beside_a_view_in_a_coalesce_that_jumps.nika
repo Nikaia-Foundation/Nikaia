@@ -1,0 +1,52 @@
+// Known defect: `a() ?? set.first() ?? continue`, text of its own beside a view, lowers to a `match` rustc refuses (#5178)
+//
+// A `??` chain that ends in a jump and holds text made here beside a view of
+// text answers a view (ADR-text-representation-v2 D14): the text made here
+// goes into a slot, and nothing is copied. Either may stand first.
+use std::collections
+
+fn named(n: i64) -> String? {
+	return if n > 2 { f"n{n}" } else { null }
+}
+
+fn show(s: String) throws {
+	println(f"shown {s}")
+}
+
+fn looked_up(list: ref Vec[String], n: i64) -> i64 {
+	let root = named(n) ?? list.first() ?? return 0
+	return root.bytes.len()
+}
+
+fn main() throws {
+	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
+	roots.insert(f"r{1}")
+	for i in 1..3 {
+		let root = named(i) ?? roots.first() ?? continue
+		println(root)
+	}
+	// The view first, and the text made here behind it.
+	let mut list: Vec[String] = []
+	for i in 1..3 {
+		let root = list.first() ?? named(i) ?? continue
+		println(f"behind {root}")
+	}
+	list.push(f"l{1}")
+	let mut map: collections::HashMap[String, String] = collections::HashMap()
+	map.insert("k", f"m{1}")
+	for i in 1..3 {
+		println(named(i) ?? list.get(0) ?? continue)
+		println(named(i) ?? map.get("k") ?? continue)
+		println(named(i) ?? map["none"] ?? list.last() ?? continue)
+		show(named(i) ?? list.iter().find(fn(x) { x != "a" }) ?? continue)
+		if (named(i) ?? list.first() ?? continue) == "l1" { println("the list's") }
+		let copied = (named(i) ?? list.first() ?? continue).clone()
+		show(copied)
+	}
+	// A fallback made here behind a list's or a set's own.
+	let none: Vec[String] = []
+	println(none.first() ?? f"x{1}")
+	println(list.first() ?? f"x{1}")
+	println(roots.last() ?? named(3) ?? "none")
+	println(f"{looked_up(list, 1)} {looked_up(list, 3)} {looked_up(none, 1)}")
+}
