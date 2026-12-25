@@ -1,0 +1,128 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1e)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8c5b96a1e)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; a lane: origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>
+would run: a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4956/comments -F body=@<Brief queued: issue-4956, the brief, the footer>; write /home/user/Nikaia/docs/briefs/copies/issue-4956.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4956/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/copies/issue-4956.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/copies/issue-4956.md --dir docs/briefs/copies
+would run: append <date> issue-4956 <seconds from /home/user/Nikaia/docs/briefs/copies/issue-4956.md.posted to its run.json, else duration_ms> to docs/briefs/copies/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4956>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4956
+would run: append /home/user/Nikaia/docs/briefs/copies/issue-4956.md to docs/briefs/copies/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 28176
+STOP-HOOK start 2026-12-25T11:21:26Z: already empty in /root
+STOP-HOOK watch 2026-12-25T11:21:26Z: emptied in /root, written 12788 s ago, container up 12791 s
+BACKUP 45f8ff06 and docs/briefs/copies pushed to drive-backup/copies
+SKIPPED #979 issue-check: no *To build* list (docs/issues.md I9)
+QUEUED #1412 copies
+QUEUED #4952 copies
+QUEUED #4954 copies
+QUEUED #4953 copies
+QUEUED #4955 copies
+QUEUED #4957 copies
+QUEUED #4972 copies
+QUEUED #4973 copies
+QUEUED #5118 copies
+QUEUED-FLAG +#4956
+QUEUED-FLAG +#1412
+QUEUED-FLAG +#4952
+QUEUED-FLAG +#4954
+QUEUED-FLAG +#4953
+QUEUED-FLAG +#4955
+QUEUED-FLAG +#4957
+QUEUED-FLAG +#4972
+QUEUED-FLAG +#4973
+QUEUED-FLAG +#5118
+    |                                           ^^^^^^^^^^^^^^^^^^^^ cannot borrow as mutable
+    |
+help: consider changing this to be mutable
+    |
+598 |     pub(crate) indexed: &'a mut LgIndexed,
+    |                             +++
+
+error[E0596]: cannot borrow `self.indexed.ors` as mutable, as it is behind a `&` reference
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/logic_lia.rs:641:13
+    |
+641 |             self.indexed.ors[nikaia_std::index::at(n)].push(placed);
+    |             ^^^^^^^^^^^^^^^^ cannot borrow as mutable
+    |
+help: consider changing this to be mutable
+    |
+598 |     pub(crate) indexed: &'a mut LgIndexed,
+    |                             +++
+
+error[E0515]: cannot return value referencing local variable `indexed`
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/logic_lia.rs:679:5
+    |
+676 |     let mut query = lg_undeferred(&indexed);
+    |                                   -------- `indexed` is borrowed here
+...
+679 |     Some(query)
+    |     ^^^^^^^^^^^ returns a value referencing data owned by the current function
+
+Some errors have detailed explanations: E0515, E0596.
+For more information about an error, try `rustc --explain E0515`.
+error: could not compile `nikaia-compiler` (lib) due to 5 previous errors
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+    |                                           ^^^^^^^^^^^^^^^^^^^^ cannot borrow as mutable
+    |
+help: consider changing this to be mutable
+    |
+598 |     pub(crate) indexed: &'a mut LgIndexed,
+    |                             +++
+
+error[E0596]: cannot borrow `self.indexed.ors` as mutable, as it is behind a `&` reference
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/logic_lia.rs:641:13
+    |
+641 |             self.indexed.ors[nikaia_std::index::at(n)].push(placed);
+    |             ^^^^^^^^^^^^^^^^ cannot borrow as mutable
+    |
+help: consider changing this to be mutable
+    |
+598 |     pub(crate) indexed: &'a mut LgIndexed,
+    |                             +++
+
+error[E0515]: cannot return value referencing local variable `indexed`
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/logic_lia.rs:679:5
+    |
+676 |     let mut query = lg_undeferred(&indexed);
+    |                                   -------- `indexed` is borrowed here
+...
+679 |     Some(query)
+    |     ^^^^^^^^^^^ returns a value referencing data owned by the current function
+
+Some errors have detailed explanations: E0515, E0596.
+For more information about an error, try `rustc --explain E0515`.
+error: could not compile `nikaia-compiler` (lib) due to 5 previous errors
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+lower-std: every file's bounds are walked: `crates/` is not what this compiler was built from (#4715)
+Error: error[NK1104]: You're returning `Expr`, but the function is declared to return an `Expr?` whose content is a view.
+     --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src/check_takes.nika:3437:12
+      |
+ 3437 | 				return given
+      |            ^^^^^
+      |
+      = help: Make it an `Expr?`, or change the declaration to `Expr`.
+
+error[NK1104]: You're returning `Expr`, but the function is declared to return an `Expr?` whose content is a view.
+     --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src/check_takes.nika:3446:11
+      |
+ 3446 | 			return given
+      |           ^^^^^
+      |
+      = help: Make it an `Expr?`, or change the declaration to `Expr`.
+
+2 refusals in /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src/check_takes.nika
+MERGE timing build 398s, round 1 build 0s, lower-std 287s, round 2 build 104s, ours, build 68s, round 1 build 0s, lower-std 112s, round 2 build 112s, their emitter, their build 393s, their lower-std 190s, total 1670s
+ESCALATE drive: merging origin/develop before the next issue, merge conflicted in crates/nikaia-compiler/src/lowered.rs packages/logic-sound/nikaia.lock packages/logic/competition/nikaia.lock packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/rod/nikaia.lock, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, lower-std before the build with their emitter), merge aborted (drive.nika 8c5b96a1ed)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the next issue, merge conflicted in crates/nikaia-compiler/src/lowered.rs packages/logic-sound/nikaia.lock packages/logic/competition/nikaia.lock packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/rod/nikaia.lock, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, lower-std before the build with their emitter), merge aborted (drive.nika 8c5b96a1ed)
+WATCH the driver 28176 has ended: started again
+STARTED 17854
+STOP-HOOK start 2026-12-25T13:08:41Z: already empty in /root
+RESUME 45f8ff06 from drive-backup/copies: 0 commits, 0 lane files
