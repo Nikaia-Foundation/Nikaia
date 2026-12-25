@@ -3586,6 +3586,9 @@ fn made_here(
 				) || copies_an_element_of_text(receiver, ask, walk)) {
 					return Buffer::Named("String")
 				}
+			if called == "clone" && copies_bytes_of_text(receiver, ask, walk) {
+				return Buffer::Named("Bytes")
+			}
 			if called == "to_string" && formats(receiver, ask, walk) {
 				return Buffer::Named("String")
 			}
@@ -4295,6 +4298,16 @@ fn copies_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 			true => copies_text(receiver, ask, walk),
 			false => false,
 		},
+		else => false,
+	}
+}
+
+// **Whether a `clone` here copies a text's bytes** (#3911): `"ab".bytes.clone()`
+// is `Bytes` of this frame's own, as what a call hands back as `Bytes` is.
+fn copies_bytes_of_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	return match receiver {
+		Expr::Field { base, name, .. } => ask.names.resolve(name) == "bytes"
+			&& copies_text(base, ask, walk),
 		else => false,
 	}
 }
@@ -5550,10 +5563,17 @@ fn origins_of(
 		}
 		// **A buffer handed to a field whole is moved there**, and takes
 		// nothing of this frame's along: `Seg { text }` holds the text.
-		Expr::StructLit { fields, .. } => field_origins(fields, ask, holes_of, unaliased, walk),
+		Expr::StructLit { name, fields, .. } => field_origins(
+			ask.names.resolve(name),
+			fields,
+			ask,
+			holes_of,
+			unaliased,
+			walk,
+		),
 		Expr::With { base, fields, .. } => {
 			let mut out = origins_of(base, ask, holes_of, unaliased, walk)
-			add_all(field_origins(fields, ask, holes_of, unaliased, walk), out)
+			add_all(field_origins("", fields, ask, holes_of, unaliased, walk), out)
 			out
 		}
 		// **And into a list or a tuple whole**, for the same reason.
@@ -5637,8 +5657,11 @@ fn add_all(
 }
 
 // What the values given to the fields of a literal or of a `with` view: a
-// buffer handed over whole is moved into its field and views nothing.
+// buffer handed over whole is moved into its field and views nothing. A field
+// of the literal's type `of` written as a view, `name: ref String`, is lent the
+// buffer instead and views it (ADR-tether-v1 D9, #3911).
 fn field_origins(
+	of: String,
 	fields: ref Vec[FieldInit],
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -5647,20 +5670,35 @@ fn field_origins(
 ) -> collections::BTreeSet[(i64, String)] {
 	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	for field in fields {
+		let lent = lends_the_field(of, ask.names.resolve(field.name), ask)
 		if field.value == null {
 			let local = local_of(ask.names.resolve(field.name), walk) ?? continue
-			if !local.buffer {
+			if !local.buffer || lent {
 				add_all(local.origins, out)
 			}
 			continue
 		}
 		let value = field.value ?? continue
-		let of = origins_of(value, ask, holes_of, unaliased, walk)
-		if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
-			add_all(of, out)
+		let views = origins_of(value, ask, holes_of, unaliased, walk)
+		if lent || !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
+			add_all(views, out)
 		}
 	}
 	return out
+}
+
+/// Whether the field `name` of this package's struct `of` is written as a view.
+fn lends_the_field(of: String, name: String, ask: ref BufferAsk) -> bool {
+	let contract = ask.own.types[of] ?? return false
+	for field in contract.fields {
+		if field.name == name {
+			return match field.ty {
+				Ty::Named { view, .. } => view,
+				else => false,
+			}
+		}
+	}
+	return false
 }
 
 fn items_origins(
@@ -6366,6 +6404,23 @@ fn stored_arguments(
 			lends_in_own(contract, given, copying)
 		}
 		if !lent {
+			// **A struct handed over by value takes its views along** (#3911):
+			// a copy of one, `Row { name: t }`, still points into `t`.
+			let root = filled?.clone() ?? continue
+			match args[k] {
+				Expr::Variable(name, _) => {
+					let local = ask.names.resolve(name)
+					if !a_buffer_local(local, walk) {
+						flow_into(root, origins_of_local(local, walk), walk)
+					}
+				},
+				Expr::StructLit { .. } => {
+					if k < each.len() {
+						flow_into(root, each[k].clone(), walk)
+					}
+				},
+				else => {},
+			}
 			continue
 		}
 		if !makes_a_source(args[k]) {

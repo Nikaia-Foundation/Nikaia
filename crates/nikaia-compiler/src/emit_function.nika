@@ -35,6 +35,18 @@ pub struct EmitSplit {
 	pub fields: Vec[String],
 }
 
+/// What a type is made of (`emit_ty_parts`).
+struct EmitTyParts {
+	/// The types a value of it holds itself, its own name among them.
+	held: collections::BTreeSet[String],
+	/// The types it holds views of, text aside.
+	viewed: collections::BTreeSet[String],
+	/// Whether every part was found.
+	known: bool,
+	/// Whether an enum with a payload is among them.
+	variants: bool,
+}
+
 /// What `emit_how` reads about the signature being written; owned, so it can
 /// be passed on.
 pub struct EmitSig {
@@ -100,6 +112,46 @@ fn emit_same_symbol(one: winnow_grammar::Symbol?, other: winnow_grammar::Symbol)
 		symbol => symbol == other,
 		null => false,
 	}
+}
+
+/// `String` or `String?` with no view written.
+fn emit_plain_text(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, view, .. } => name == "String" && !view,
+		Ty::Nullable(inner) => emit_plain_text(inner),
+		else => false,
+	}
+}
+
+/// The types of the library whose arguments say all a value of one holds.
+fn emit_a_known_part(name: String) -> bool {
+	return [
+		"String",
+		"Bytes",
+		"bool",
+		"char",
+		"i8",
+		"i16",
+		"i32",
+		"i64",
+		"u8",
+		"u16",
+		"u32",
+		"u64",
+		"f32",
+		"f64",
+		"scalar",
+		"Vec",
+		"Array",
+		"collections::HashMap",
+		"collections::HashSet",
+		"collections::BTreeMap",
+		"collections::BTreeSet",
+		"HashMap",
+		"HashSet",
+		"BTreeMap",
+		"BTreeSet",
+	].contains(name)
 }
 
 fn emit_store_source(stores: ref Vec[EmitPair], name: String) -> bool {
@@ -581,43 +633,259 @@ impl EmitState {
 
 	/// **What a `mut` place keeps is what the parameter's views point into,
 	/// not the parameter** (ADR-tether-v1 D27), as for a result (`source_nested`):
-	/// a struct that carries views, whose place holds another type with no
-	/// view of a type, `out.push(Event { anchor: n.anchor, .. })`, is written
-	/// `n: &Node<'a>` beside `out: &mut Vec<Event<'a>>`, so a caller lends a
-	/// node of a longer-lived list for a moment (#1548).
+	/// a struct that carries views, whose own values the place cannot view, is
+	/// written `n: &Node<'a>` beside `out: &mut Vec<Event<'a>>`, so a caller
+	/// lends a node of a longer-lived list for a moment (#1548), and one made
+	/// after the list it fills (#3911). Text the struct holds itself and the
+	/// body lends into the place is a loan of the parameter: `n: &'a Node<'_>`.
+	/// `written` where the signature writes the parameter as a view,
+	/// `owner` the type of a method's `self`, `function` this one's name.
 	fn emit_store_nested(
 		ref self,
 		world: ref EmitWorld,
 		args: ref Vec[FnArg],
 		stores: ref Vec[EmitPair],
-		source: ref FnArg,
+		at: i64,
+		written: bool,
+		owner: String,
+		function: String,
+		body: ref Block,
 	) -> bool {
+		let source = args[at].clone()
 		let name = emit_text(world, source.name)
 		if source.mutable || emit_store_place(stores, name) || !emit_store_source(stores, name) {
 			return false
 		}
 		if !self.carries_a_view(world, source.ty)
 			|| !self.borrows(world, source.ty.name)
+			|| source.ty.is_nullable
 			|| !source.ty.generics.is_empty() {
 			return false
 		}
+		let of = emit_text(world, source.ty.name)
+		let mut held = EmitTyParts {
+			held: collections::BTreeSet(),
+			viewed: collections::BTreeSet(),
+			known: true,
+			variants: false,
+		}
+		self.emit_ty_parts(world, Ty::Named { name: of.clone(), args: [], view: false }, held)
+		// Whether the signature alone tells the place's type from the source's.
+		let mut apart = written
+		let mut known = held.known
 		for pair in stores {
 			if pair.second != name {
 				continue
 			}
-			let place = args.iter().find(fn(a) { emit_text(world, a.name) == pair.first })
-				?? return false
-			let mut held = place.ty.clone()
-			if held.generics.len() == 1 && emit_text(world, held.name) == "Vec" {
-				held = held.generics[0].clone()
+			let mut kept = EmitTyParts {
+				held: collections::BTreeSet(),
+				viewed: collections::BTreeSet(),
+				known: true,
+				variants: false,
 			}
-			if held.name == source.ty.name
-				|| held.is_view
-				|| emit_holds_a_ref_of_a_type(world, held) {
-				return false
+			if pair.first == "self" {
+				self.emit_ty_parts(
+					world,
+					Ty::Named { name: owner.clone(), args: [], view: false },
+					kept,
+				)
+			} else {
+				let place = args.iter().find(fn(a) { emit_text(world, a.name) == pair.first })
+					?? return false
+				self.emit_ty_parts(world, written_ty(world.words, world.aliases, place.ty), kept)
+				let mut element = place.ty.clone()
+				if element.generics.len() == 1 && emit_text(world, element.name) == "Vec" {
+					element = element.generics[0].clone()
+				}
+				if element.name == source.ty.name
+					|| element.is_view
+					|| emit_holds_a_ref_of_a_type(world, element) {
+					apart = false
+				}
+			}
+			// A view of a value of a type the parameter holds may be one of
+			// the parameter itself, `nodes: Vec[ref Node]` given `n`.
+			for viewed in kept.viewed {
+				if held.held.contains(viewed) {
+					return false
+				}
+			}
+			known = known && kept.known
+		}
+		if self.emit_hands_to_a_declaration(world, args, body, name) {
+			return false
+		}
+		if !known || held.held.contains("Bytes") {
+			return apart
+		}
+		if !held.held.contains("String") {
+			return true
+		}
+		if held.variants {
+			return apart
+		}
+		if !self.structs.contains(of) {
+			return self.emit_views_alone_lent(world, body, name, of) ?? apart
+		}
+		let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+		callers.insert(f"S|{function}#{at}")
+		return !emit_lends_own_text(world, body, name, source.ty, callers)
+	}
+
+	/// Whether `body` hands `param`, or a part of it, to a call that has no
+	/// body to read: a trait's method that stores it (`p.put(r, out)`, whose
+	/// declaration lends `r` for as long as `out`), or code in a parameter.
+	fn emit_hands_to_a_declaration(
+		ref self,
+		world: ref EmitWorld,
+		params: ref Vec[FnArg],
+		body: ref Block,
+		param: String,
+	) -> bool {
+		for each in visited_in_block(body) {
+			match each {
+				Expr::MethodCall { method, args, .. } => {
+					if !args.iter().any(fn(a) { emit_rooted_at(world, a, param) }) {
+						continue
+					}
+					for key in method_keys(world.own_methods, world.words.resolve(method)) {
+						let contract = self.own_contracts.functions.get(key) ?? continue
+						let parts = key.rsplit_once("::") ?? continue
+						if !contract.stores.is_empty()
+							&& self.own_contracts.types.get(parts.0) == null {
+							return true
+						}
+					}
+				},
+				Expr::Call { func, args, .. } => {
+					match func {
+						Expr::Variable(callee, _) => {
+							if params.iter().any(fn(p) { p.name == callee })
+								&& args.iter().any(fn(a) { emit_rooted_at(world, a, param) }) {
+								return true
+							}
+						},
+						else => {},
+					}
+				},
+				else => {},
 			}
 		}
+		return false
+	}
+
+	/// **Whether a body lends only views out of `param`**, whose struct `of`
+	/// another file of the package declares, so its fields are the ledger's
+	/// (`emit_lends_own_text` judges one of this file): `false` where it lends
+	/// a field holding text itself, `null` where it uses the parameter whole.
+	fn emit_views_alone_lent(
+		ref self,
+		world: ref EmitWorld,
+		body: ref Block,
+		param: String,
+		of: String,
+	) -> bool? {
+		let contract = self.own_contracts.types.get(of) ?? return null
+		let all = visited_in_block(body)
+		let fine = emit_only_looked_at(world, all)
+		let mut whole = false
+		for each in all {
+			match each {
+				Expr::Variable(name, id) => {
+					if world.words.resolve(name) == param && !fine.contains(id.get()) {
+						whole = true
+					}
+				},
+				Expr::Field { base, name, .. } => {
+					let read = match base {
+						Expr::Variable(root, _) => world.words.resolve(root) == param,
+						else => false,
+					}
+					if !read || fine.contains(id_of(each)) {
+						continue
+					}
+					let wanted = world.words.resolve(name)
+					let field = contract.fields.iter().find(fn(f) { f.name == wanted })
+						?? return null
+					if contract.tethered.contains(wanted)
+						&& !contract.mixed.contains(wanted)
+						&& emit_plain_text(field.ty) {
+						continue
+					}
+					let mut parts = EmitTyParts {
+						held: collections::BTreeSet(),
+						viewed: collections::BTreeSet(),
+						known: true,
+						variants: false,
+					}
+					self.emit_ty_parts(world, field.ty, parts)
+					if !parts.known || parts.held.contains("String") {
+						return false
+					}
+				},
+				else => {},
+			}
+		}
+		if whole {
+			return null
+		}
 		return true
+	}
+
+	/// The names of the types a value of `ty` holds itself, and of those it
+	/// views, text aside, through the fields of the package's types.
+	fn emit_ty_parts(ref self, world: ref EmitWorld, ty: ref Ty, mut out: EmitTyParts) {
+		match ty {
+			Ty::Named { name, args, view } => {
+				if view {
+					if name != "String" && name != "str" {
+						out.viewed.insert(name.clone())
+					}
+					return
+				}
+				for inner in args {
+					self.emit_ty_parts(world, inner, out)
+				}
+				if out.held.contains(name) {
+					return
+				}
+				out.held.insert(name.clone())
+				match self.own_contracts.types.get(name) {
+					contract => {
+						for field in contract.fields {
+							// Text the ledger records as a view.
+							if contract.tethered.contains(field.name)
+								&& !contract.mixed.contains(field.name)
+								&& emit_plain_text(field.ty) {
+								continue
+							}
+							self.emit_ty_parts(world, field.ty, out)
+						}
+						for variant in contract.variants {
+							for field in variant.holds {
+								out.variants = true
+								self.emit_ty_parts(world, field.ty, out)
+							}
+						}
+					},
+					null => {
+						if !emit_a_known_part(name) {
+							out.known = false
+						}
+					},
+				}
+			},
+			Ty::Nullable(inner) => self.emit_ty_parts(world, inner, out),
+			Ty::Tuple(parts) => {
+				for part in parts {
+					self.emit_ty_parts(world, part, out)
+				}
+			},
+			Ty::Count(_) => {},
+			else => {
+				out.known = false
+			},
+		}
 	}
 
 	/// A function or a method, with its signature and body.
@@ -1365,6 +1633,16 @@ impl EmitState {
 						ty.either = false
 					}
 					let lifted = is_source && shared && !source_nested && !elements_at.contains(k)
+					let nested = emit_store_source(stores, pname) && self.emit_store_nested(
+						world,
+						args,
+						stores,
+						k,
+						ty.is_view,
+						target,
+						own_name,
+						body,
+					)
 					let mut reference: String = ""
 					if changes {
 						if lifted {
@@ -1375,7 +1653,7 @@ impl EmitState {
 							reference = "&mut "
 						}
 					} else if self.emit_fn_lends(world, key, at) && !written_as_a_view && !handed {
-						if !is_source && emit_store_source(stores, pname) {
+						if !is_source && emit_store_source(stores, pname) && !nested {
 							reference = "&'a "
 						} else if lifted {
 							reference = "&'r "
@@ -1398,7 +1676,7 @@ impl EmitState {
 							ty,
 						))
 					let mut how = self.emit_how(sig, each.name, pname, viewed, read_only)
-					if ty.is_view && self.emit_store_nested(world, args, stores, each) {
+					if nested && (ty.is_view || reference == "&") {
 						how = EmitLifetimes::Inner
 					}
 					// **A changed value whose views are pushed into a place**
@@ -2795,33 +3073,11 @@ fn emit_rooted_type(world: ref EmitWorld, expr: ref Expr, param_ty: ref Type) ->
 	}
 }
 
-/// **Whether a body lends text the parameter itself holds** (#3185): reads
-/// an owned or mixed text of `param`, or a part holding such text, anywhere
-/// but where it is copied or only looked at (`.clone()`, `.len()`, an
-/// f-string's hole, a comparison) or handed to a function of this file that
-/// lends no such text of its own parameter. Only then is a mixed result a
-/// borrow of the parameter itself (#1341, #3179); else it views only what
-/// the parameter views (ADR-text-representation-v2 D21): `fn ev_text<'r>(s:
-/// &Sc<'r, 'r>) -> EitherText<'r>`.
-fn emit_lends_own_text(
-	world: ref EmitWorld,
-	body: ref Block,
-	param: String,
-	param_ty: ref Type,
-	mut callers: collections::BTreeSet[String],
-) -> bool {
-	let all = visited_in_block(body)
+/// The expressions, by node, whose value is copied or only looked at
+/// (`.clone()`, `.len()`, an f-string's hole, a comparison), and the bases of
+/// longer chains of fields, which are judged on their own.
+fn emit_only_looked_at(world: ref EmitWorld, all: ref Vec[ref Expr]) -> collections::BTreeSet[u32] {
 	let mut fine: collections::BTreeSet[u32] = collections::BTreeSet()
-	// **A part of a `mut` parameter bound by a `let` or assigned is no
-	// loan of the result** (ADR-views-v5 D23, #3197): the `let` is a view
-	// only while its name is read and a taking where it is kept, and an
-	// assignment changes the part. `taken_text(mut s: Scalar)` handing back
-	// `let value = s.value` views only what `s` views.
-	if callers.contains("|mut") {
-		for id in emit_bound_or_assigned(body) {
-			fine.insert(id)
-		}
-	}
 	for each in all {
 		match each {
 			// The longer chain is judged on its own.
@@ -2858,6 +3114,42 @@ fn emit_lends_own_text(
 					else => {},
 				}
 			},
+			else => {},
+		}
+	}
+	return fine
+}
+
+/// **Whether a body lends text the parameter itself holds** (#3185): reads
+/// an owned or mixed text of `param`, or a part holding such text, anywhere
+/// but where it is copied or only looked at (`.clone()`, `.len()`, an
+/// f-string's hole, a comparison) or handed to a function of this file that
+/// lends no such text of its own parameter. Only then is a mixed result a
+/// borrow of the parameter itself (#1341, #3179); else it views only what
+/// the parameter views (ADR-text-representation-v2 D21): `fn ev_text<'r>(s:
+/// &Sc<'r, 'r>) -> EitherText<'r>`.
+fn emit_lends_own_text(
+	world: ref EmitWorld,
+	body: ref Block,
+	param: String,
+	param_ty: ref Type,
+	mut callers: collections::BTreeSet[String],
+) -> bool {
+	let all = visited_in_block(body)
+	let mut fine: collections::BTreeSet[u32] = collections::BTreeSet()
+	// **A part of a `mut` parameter bound by a `let` or assigned is no
+	// loan of the result** (ADR-views-v5 D23, #3197): the `let` is a view
+	// only while its name is read and a taking where it is kept, and an
+	// assignment changes the part. `taken_text(mut s: Scalar)` handing back
+	// `let value = s.value` views only what `s` views.
+	if callers.contains("|mut") {
+		for id in emit_bound_or_assigned(body) {
+			fine.insert(id)
+		}
+	}
+	fine.extend(emit_only_looked_at(world, all))
+	for each in all {
+		match each {
 			Expr::Call { func, args, .. } => {
 				match func {
 					Expr::Variable(callee, _) => {
