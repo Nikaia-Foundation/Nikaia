@@ -1,0 +1,9 @@
+1. **Most time:** finding where `check.gate` grew (old binaries, callgrind diffs that inlining confused), then a second re-proving `lower-std` because the walk-version raise came late.
+2. **To hand over:** the gate compares per token once a `reads` file grows; the gate counts with `NIKAIA_FRESH_WALKS=1`; an edit to `prove_terms.nika` needs a `WALK_VERSION` raise; `checked/bugs` names the last green commit.
+3. **Checks:** perfgate, clippy, pre-push, the `propert` tests and `ledgers --check` were useful. The `--filter last_segment` run matched no test, and three callgrind counts without fresh walks misled (one read 920 M).
+4. **One change:** `qa-task.md` should give the one-line gate measure (fresh walks, callgrind, `gate.frozen`), its limit, and the last green mark's count.
+5. **Input lacked:** `rules-gap`: the red step gave no figure for the last green mark, so the growth could not be split between lane and `develop`.
+6. `Fact: Core | A walk file edit (prove_terms, bounds_*) needs a WALK_VERSION raise in the same cycle (bounds_proven.nika; y if it only proves the same or more), else pre-push walk-version is red after a full re-prove.`
+7. `Fact: CI and caches | Count check.gate as the gate does: NIKAIA_FRESH_WALKS=1 valgrind --tool=callgrind <nikaia> check --bounds benches/compile/gate.frozen; without the variable, cached walks give a false low figure (920 M against 1137 M, 884cd08bfa, 2026-12-25).`
+   `Fact: CI and caches | check.gate at ef9e7da0 (2026-12-25): +1.81 % per token against a 2 % limit (release, 1120.4 M before the walk-version line), so about 0.2 % of room is left.`
+   `Fact: CI and caches | str find/contains/rsplit with a multi-byte needle pays StrSearcher setup (7.8 M in gate.frozen at 884cd08bfa, 2026-12-25); a one-byte pre-test on names that mostly lack it saved 6.0 M.`
