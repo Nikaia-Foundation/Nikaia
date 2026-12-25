@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "9e5fef8d7638e431aeade48bff87294612f5d7b5ba7fb98ce562d302766c8747"
+source = "14cd4dc2beaac5c0acd9c876e73837b6cfc79e3c95f2aa832f54408c2b1a0367"
 
 [[dependencies]]
 name = "ahash"
@@ -69,9 +69,9 @@ version = "0.1.0"
 
 [[dependencies]]
 name = "cc"
-version = "1.15.0"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
+checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
 dependencies = [
  "find-msvc-tools",
  "shlex",
@@ -321,9 +321,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[dependencies]]
 name = "libc"
-version = "0.2.192"
+version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[dependencies]]
 name = "linux-raw-sys"
@@ -619,15 +619,15 @@ dependencies = [
 
 [[dependencies]]
 name = "rustix"
-version = "1.1.7"
+version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
+checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
 dependencies = [
  "bitflags",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[dependencies]]
@@ -787,9 +787,9 @@ version = "0.1.0"
 
 [[dependencies]]
 name = "smallvec"
-version = "1.16.7"
+version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[dependencies]]
 name = "sockets"

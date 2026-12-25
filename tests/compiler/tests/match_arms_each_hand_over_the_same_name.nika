@@ -1,0 +1,54 @@
+// A `match` whose arms each hand over the same name takes it once on every
+// path (ADR-collections-v4 D41, #4032): the first arm's bare name was held
+// taken for the arms after it, and refused with NK2105, where the value of the
+// `match` is bound, put into a tuple or passed on.
+struct Name {
+	text: String,
+}
+
+enum Node {
+	Leaf(Name),
+	Counted(Name, i64),
+}
+
+fn counted(node: Node, n: i64) -> Node sync {
+	return match node {
+		Node::Leaf(name) => Node::Counted(name, n),
+		other => other,
+	}
+}
+
+fn bound(node: Node, n: i64?) -> (Node, i64) sync {
+	let made = match n {
+		null => node,
+		i => counted(node, i),
+	}
+	return (made, 1)
+}
+
+fn in_a_tuple(node: Node, n: i64?) -> (Node, i64) sync {
+	return (match n {
+		null => node,
+		i => counted(node, i),
+	}, 2)
+}
+
+fn shown(made: (Node, i64)) -> String {
+	return match made.0 {
+		Node::Leaf(name) => f"{name.text} {made.1}",
+		Node::Counted(name, n) => f"{name.text} x{n} {made.1}",
+	}
+}
+
+fn leaf(text: String) -> Node {
+	let mut name = String()
+	name.push_str(text)
+	return Node::Leaf(Name { text: name })
+}
+
+fn main() throws {
+	println(shown(bound(leaf("a"), null)))
+	println(shown(bound(leaf("b"), 3)))
+	println(shown(in_a_tuple(leaf("c"), null)))
+	println(shown(in_a_tuple(leaf("d"), 4)))
+}

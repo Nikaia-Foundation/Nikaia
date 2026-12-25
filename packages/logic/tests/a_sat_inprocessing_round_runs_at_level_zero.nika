@@ -1,0 +1,88 @@
+// #4435: between restarts, at level zero, the SAT search runs an
+// inprocessing round, first after 500 conflicts and then at growing
+// intervals (kissat's `eliminateint`). A round propagates the units and drops
+// the clauses they satisfy, each deletion logged. An unsat answer is printed
+// only where `sv_check` accepts the log, a sat one only where the model
+// holds; the stats line counts the rounds.
+use logic
+use std::text
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		for a in 0..<p {
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+	}
+	return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> String {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+		}
+		clauses.push(line + "0")
+	}
+	return f"p cnf {n} {m}\n" + clauses.join("\n") + "\n"
+}
+
+// The number after `name ` in the stats line of `line`.
+fn counted(line: String, name: String) -> i64 {
+	for piece in line.split(";") {
+		for part in piece.trim().split(", ") {
+			let figure = part.strip_prefix(name + " ") ?? continue
+			return text::parse_i64(figure) ?? 0
+		}
+	}
+	return 0
+}
+
+fn report(label: String, source: String) throws {
+	let line = logic::sv_line_stats(source, "xor:rows=0", true)
+	let mut answer = ""
+	for piece in line.split("\n") {
+		if !piece.starts_with("stats: ") {
+			answer = answer + piece
+		}
+	}
+	let conflicts = counted(line, "conflicts")
+	let rounds = counted(line, "inprocessing rounds")
+	println(f"{label}: {answer}")
+	if conflicts < 500 {
+		println(f"  fewer than 500 conflicts, rounds {rounds}")
+	} else if rounds > 0 && rounds * 500 <= conflicts {
+		println("  rounds run, at most one per 500 conflicts")
+	} else {
+		println(f"  {rounds} rounds in {conflicts} conflicts")
+	}
+}
+
+fn main() throws {
+	report("pigeonhole 4-into-3", pigeons(4, 3))
+	report("pigeonhole 7-into-6", pigeons(7, 6))
+	report("random 3-SAT 150/639 seed 7", random3(150, 639, 7))
+	report("random 3-SAT 200/852 seed 3", random3(200, 852, 3))
+}

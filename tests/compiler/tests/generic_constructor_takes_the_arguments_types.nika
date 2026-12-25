@@ -1,0 +1,35 @@
+// `Pair(value, 1)`, the constructor of a generic struct, is a `Pair` of what it
+// was handed, as any generic function's result is (ADR-295 D2, #4032): with
+// nothing around it that names the type it was `Pair[$T]`, refused with NK1245
+// where a field of it was read or an arm of a `match` was held to another's.
+struct Pair[T] {
+	value: T,
+	at: i64,
+}
+
+impl Pair[T] {
+	fn new(value: T, at: i64) -> Pair[T] {
+		return Pair { value: value, at: at }
+	}
+}
+
+struct Named {
+	name: String,
+}
+
+fn shifted(pair: Pair[Named], by: i64?) -> Pair[Named] {
+	let moved = match by {
+		null => pair,
+		n => Pair(Named { name: "moved" }, n),
+	}
+	return moved
+}
+
+fn main() throws {
+	let one = Pair(Named { name: "one" }, 1)
+	println(f"{one.value.name} {one.at}")
+	let same = shifted(one, null)
+	println(f"{same.value.name} {same.at}")
+	let other = shifted(same, 7)
+	println(f"{other.value.name} {other.at}")
+}

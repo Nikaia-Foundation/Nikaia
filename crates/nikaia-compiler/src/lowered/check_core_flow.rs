@@ -1265,6 +1265,36 @@ pub(crate) fn check_core_flow_bound_out_of_a_lent(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, on: &Ty, member: &Ty, pattern: &MatchPattern) -> bool {
+    let whole = match pattern {
+        MatchPattern::Path(_) => true,
+        MatchPattern::Tuple { .. } => pattern_names(world, pattern).is_empty(),
+        MatchPattern::Named { .. } => pattern_names(world, pattern).is_empty(),
+        _ => false,
+    };
+    if !whole || check_core_flow_variable(world, value) != "error" || check_core_flow_unknown(member) || several_errors_of(on).is_empty() { return false; }
+    check_core_flow_retype_error(state, member);
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_flow_retype_error(state: &mut CheckState, ty: &Ty) {
+    for frame in (nikaia_std::range::span(0, state.scope.len() as i64)).rev() {
+        if frame < 0 || frame >= state.scope.len() as i64 { continue; }
+        for at in (nikaia_std::range::span(0, (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64)).rev() {
+            if at < 0 || at >= (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64 { continue; }
+            if unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&state.scope, (frame) as usize), (at) as usize) }.name == "error" {
+                (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (frame) as usize)), (at) as usize) }).ty = ty.clone();
+                return;
+            }
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, on: &Ty, arm: &MatchArm, typed: &Ty, lendable: bool, through_the_reference: bool, mut_subject: Option<&str>, choice: i64, taken: i64, span: &Span) -> Option<Ty> {
@@ -1313,11 +1343,13 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let (_, handed_from) = state.taken_so_far();
     let changed_from = state.changed.len() as i64;
     let pending_before = state.pending_coalesce_keys();
+    let taken_apart = check_core_flow_error_in_its_arm(state, world, value, on, typed, &arm.pattern);
     check_core_flow_a_guard(state, world, host, &arm.pattern, (arm.guard).as_ref(), span);
     let ended_before = state.flow.ended_at;
     if state.flow.ending_arms.contains(&(id_of(&arm.body) as i64)) { state.flow.ended_at = state.flow.loops; }
     let ty = check_core_flow_guarded_body(state, world, host, (arm.guard).as_ref(), &arm.body, span);
     state.flow.ended_at = ended_before;
+    if taken_apart { check_core_flow_retype_error(state, on); }
     state.pending_coalesces_of_an_arm_are_taken(world, &pending_before);
     let name = check_core_flow_variable(world, value);
     let a_map_read = state.flow.map_read_sites.contains(&(id_of(value) as i64));

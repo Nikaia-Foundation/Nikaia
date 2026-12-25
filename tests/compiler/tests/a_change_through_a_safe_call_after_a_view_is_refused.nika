@@ -1,0 +1,9 @@
+// A change through `?.` while a view made through `?.` is still used is refused
+// as through `.` (NK2305, #4764, ADR-views-v5 D4).
+
+fn main() throws {
+	let mut s: String? = " a "
+	let t = s?.trim()
+	s?.push_str("!")
+	println(t ?? "none")
+}

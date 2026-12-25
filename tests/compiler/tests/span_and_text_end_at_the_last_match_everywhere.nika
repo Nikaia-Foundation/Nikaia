@@ -1,0 +1,170 @@
+// Where a `span(..)`, a `text(..)` and a `bytes(..)` end, over a text and over
+// `Bytes`, in every place one can stand: around a rule whose last part is
+// absent, with names inside, in a repeat, a choice, a group, a guard, an
+// `intern(..)`, a `par_fold`'s rows and a `@stream` entry's items. The last part
+// that matched something ends it (ADR-grammar-syntax-v1 D16, #4781);
+// whitespace a rule matches itself (`own_blank`) stays.
+use std::io
+use std::winnow_grammar
+
+grammar Texts {
+	rule WS = multispace0 -> { }
+	entry rule plain -> String = r:span(text(alpha1)) text(any)
+		* -> { f"{r.start.bytes()}..{r.end.bytes()}" }
+	entry rule absent -> String = r:span(text(alpha1) "!"?) text(any)
+		* -> { f"{r.start.bytes()}..{r.end.bytes()}" }
+	entry rule there -> String = r:span(text(alpha1) "!"?) text(any)
+		* -> { f"{r.start.bytes()}..{r.end.bytes()}" }
+	entry rule two -> String = r:span(text(alpha1) "!"? "?"?) text(any)
+		* -> { f"{r.start.bytes()}..{r.end.bytes()}" }
+	entry rule nested -> String = r:span(call) text(any)
+		* -> { f"{r.start.bytes()}..{r.end.bytes()}" }
+	entry rule named -> String = r:span(w:text(alpha1) b:"!"?) text(any)* -> { let k = b != null
+		f"{r.end.bytes()} {w} {k}" }
+	entry rule word -> String = r:text(alpha1 "!"?) text(any)* -> { f"[{r}]" }
+	entry rule word_named -> String = r:text(w:alpha1 "!"?) text(any)* -> { f"[{r}] [{w}]" }
+	entry rule raw -> String = r:bytes(alpha1 "!"?) text(any)* -> { f"{r.len()}" }
+	entry rule raw_named -> String = r:bytes(w:alpha1 "!"?) text(any)* -> { f"{r.len()} [{w}]" }
+	entry rule guarded -> String = r:text(w:alpha1 "!"?) if(r.bytes.len() == 2) text(any)* -> {
+		f"[{r}] [{w}]"
+	}
+	entry rule repeat -> String = r:text(piece)
+		+ text(any)* -> { f"{r.len()} [{r.iter().map(fn(x) { f"{x}" }).collect().join("|")}]" }
+	entry rule inside -> String = r:text((alpha1 "!"?)+) text(any)* -> { f"[{r}]" }
+	entry rule choice -> String = r:text("#" | alpha1 "!"?) text(any)* -> { f"[{r}]" }
+	entry rule group -> String = r:text((alpha1 ("!"?))) text(any)* -> { f"[{r}]" }
+	entry rule ahead -> String = r:text(alpha1 ("c" "!")?) text(any)* -> { f"[{r}]" }
+	entry rule own_blank -> String = r:text(TAIL "!"?) text(any)* -> { f"[{r}]" }
+	entry rule empty_all -> String = alpha1 r:text("!"? "?"?) text(any)* -> { f"[{r}]" }
+	entry rule listed -> String = r:text(list(alpha1, ",")) text(any)* -> { f"[{r}]" }
+	rule call = text(alpha1) "!"? -> { }
+	rule piece = alpha1 "!"? -> { }
+	rule TAIL = alpha1 " "* -> { }
+}
+
+grammar Over {
+	rule WS = multispace0 -> { }
+	entry rule plain -> String = r:span(text(alpha1)) text(any)* -> { f"{r.start}..{r.end}" }
+	entry rule absent -> String = r:span(text(alpha1) "!"?) text(any)* -> { f"{r.start}..{r.end}" }
+	entry rule there -> String = r:span(text(alpha1) "!"?) text(any)* -> { f"{r.start}..{r.end}" }
+	entry rule two -> String = r:span(text(alpha1) "!"? "?"?) text(any)
+		* -> { f"{r.start}..{r.end}" }
+	entry rule nested -> String = r:span(call) text(any)* -> { f"{r.start}..{r.end}" }
+	entry rule named -> String = r:span(w:text(alpha1) b:"!"?) text(any)* -> { let k = b != null
+		f"{r.end} {w} {k}" }
+	entry rule word -> String = r:text(alpha1 "!"?) text(any)* -> { f"[{r}]" }
+	entry rule word_named -> String = r:text(w:alpha1 "!"?) text(any)* -> { f"[{r}] [{w}]" }
+	entry rule raw -> String = r:bytes(alpha1 "!"?) text(any)* -> { f"{r.len()}" }
+	entry rule raw_named -> String = r:bytes(w:alpha1 "!"?) text(any)* -> { f"{r.len()} [{w}]" }
+	entry rule guarded -> String = r:text(w:alpha1 "!"?) if(r.bytes.len() == 2) text(any)* -> {
+		f"[{r}] [{w}]"
+	}
+	entry rule repeat -> String = r:text(piece)
+		+ text(any)* -> { f"{r.len()} [{r.iter().map(fn(x) { f"{x}" }).collect().join("|")}]" }
+	entry rule inside -> String = r:text((alpha1 "!"?)+) text(any)* -> { f"[{r}]" }
+	entry rule choice -> String = r:text("#" | alpha1 "!"?) text(any)* -> { f"[{r}]" }
+	entry rule group -> String = r:text((alpha1 ("!"?))) text(any)* -> { f"[{r}]" }
+	entry rule ahead -> String = r:text(alpha1 ("c" "!")?) text(any)* -> { f"[{r}]" }
+	entry rule own_blank -> String = r:text(TAIL "!"?) text(any)* -> { f"[{r}]" }
+	entry rule empty_all -> String = alpha1 r:text("!"? "?"?) text(any)* -> { f"[{r}]" }
+	entry rule listed -> String = r:text(list(alpha1, ",")) text(any)* -> { f"[{r}]" }
+	entry rule lines -> String = r:text(alpha1 (same_line "!")?) text(any)* -> { f"[{r}]" }
+	rule call = text(alpha1) "!"? -> { }
+	rule piece = alpha1 "!"? -> { }
+	rule TAIL = alpha1 " "* -> { }
+}
+
+grammar Names {
+	rule WS = multispace0 -> { }
+	entry rule same -> bool = a:intern(alpha1 "!"?) b:intern(alpha1 "!"?) text(any)* -> { a == b }
+}
+
+struct Seen {
+	rows: Vec[String],
+}
+
+impl Seen {
+	fn() -> Seen {
+		return Seen { rows: [] }
+	}
+	fn add(mut self, keep at: String) {
+		self.rows.push(at)
+	}
+	fn merge(mut self, keep other: Seen) {
+		for r in other.rows.drain() {
+			self.rows.push(r)
+		}
+	}
+}
+
+grammar Rows {
+	rule WS = " "* -> { }
+	@frame(boundary: "\n")
+	rule row -> String = t:text(alpha1 "!"?) digit* frame_end -> { f"[{t}]" }
+	entry rule file -> Seen = par_fold(row, Seen, fn(acc, r) { acc.add(r) }, Seen::merge)
+}
+
+struct Event {
+	word: String,
+	range: String,
+}
+
+grammar Events {
+	rule WS = multispace0 -> { }
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" r:span(alpha1 "!"?) w:text(alpha1 "!"?) digit
+		* "]" -> { Event { word: w.clone(), range: f"{r.end.bytes() - r.start.bytes()}" } }
+}
+
+fn bytes(text: String) -> Bytes {
+	return Bytes(text.bytes().collect())
+}
+
+fn main() throws {
+	println(f"text plain: {Texts::plain("ab   .")}")
+	println(f"text absent: {Texts::absent("ab   .")}")
+	println(f"text there: {Texts::there("ab  !  c")}")
+	println(f"text two: {Texts::two("ab   .")}")
+	println(f"text nested: {Texts::nested("ab   .")}")
+	println(f"text named: {Texts::named("ab   .")}")
+	println(f"text word: {Texts::word("ab   .")}")
+	println(f"text word_named: {Texts::word_named("ab   .")}")
+	println(f"text raw: {Texts::raw("ab   .")}")
+	println(f"text raw_named: {Texts::raw_named("ab   .")}")
+	println(f"text guarded: {Texts::guarded("ab   .")}")
+	println(f"text repeat: {Texts::repeat("ab  c!  d   ")}")
+	println(f"text inside: {Texts::inside("ab   ")}")
+	println(f"text choice: {Texts::choice("ab   .")}")
+	println(f"text group: {Texts::group("ab   .")}")
+	println(f"text ahead: {Texts::ahead("ab   c  d")}")
+	println(f"text own_blank: {Texts::own_blank("ab   .")}")
+	println(f"text empty_all: {Texts::empty_all("ab   ")}")
+	println(f"text listed: {Texts::listed("ab , cd   ;")}")
+	println(f"bytes plain: {Over::plain(bytes("ab   ."))}")
+	println(f"bytes absent: {Over::absent(bytes("ab   ."))}")
+	println(f"bytes there: {Over::there(bytes("ab  !  c"))}")
+	println(f"bytes two: {Over::two(bytes("ab   ."))}")
+	println(f"bytes nested: {Over::nested(bytes("ab   ."))}")
+	println(f"bytes named: {Over::named(bytes("ab   ."))}")
+	println(f"bytes word: {Over::word(bytes("ab   ."))}")
+	println(f"bytes word_named: {Over::word_named(bytes("ab   ."))}")
+	println(f"bytes raw: {Over::raw(bytes("ab   ."))}")
+	println(f"bytes raw_named: {Over::raw_named(bytes("ab   ."))}")
+	println(f"bytes guarded: {Over::guarded(bytes("ab   ."))}")
+	println(f"bytes repeat: {Over::repeat(bytes("ab  c!  d   "))}")
+	println(f"bytes inside: {Over::inside(bytes("ab   "))}")
+	println(f"bytes choice: {Over::choice(bytes("ab   ."))}")
+	println(f"bytes group: {Over::group(bytes("ab   ."))}")
+	println(f"bytes ahead: {Over::ahead(bytes("ab   c  d"))}")
+	println(f"bytes own_blank: {Over::own_blank(bytes("ab   ."))}")
+	println(f"bytes empty_all: {Over::empty_all(bytes("ab   "))}")
+	println(f"bytes listed: {Over::listed(bytes("ab , cd   ;"))}")
+	println(f"bytes lines: {Over::lines(bytes("ab   ."))}")
+	println(f"names: {Names::same("ab   ab c"; words: winnow_grammar::InternerContext())}")
+	for row in Rows::file(bytes("ab   7\ncd  !  8\nef  \n")).rows {
+		println(f"row: {row}")
+	}
+	for ev in Events::events(io::Stream::stdin()) {
+		println(f"event: [{ev.word}] {ev.range}")
+	}
+}

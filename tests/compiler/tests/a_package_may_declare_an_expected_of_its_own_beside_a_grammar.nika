@@ -1,0 +1,28 @@
+// `Expected` is in the prelude and is not reserved (#4785): a package's own
+// enum of that name is its own, and a grammar beside it still fails with the
+// grammar's error.
+grammar G {
+	entry rule word -> String = t:text(letter+) -> { t.clone() }
+	rule letter = x:any if(x >= 'a' && x <= 'z') -> { }
+}
+
+enum Expected {
+	Nothing,
+	Number(i64),
+}
+
+fn shown(e: Expected) -> String {
+	return match e {
+		Expected::Nothing => "nothing",
+		Expected::Number(n) => f"number {n}",
+	}
+}
+
+fn main() throws {
+	println(shown(Expected::Nothing))
+	println(shown(Expected::Number(3)))
+	println(G::word("ab"))
+	G::word("1") catch {
+		ParseError => println(f"offset {error.offset()}, {error.expected().len()} expected"),
+	}
+}
