@@ -11612,6 +11612,7 @@ fields = ["at: i64", "made_by: Vec[i64]", "done: bool", "pub refused: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["next"]
 
 [type."logic::SvDriven"]
 pub = true
@@ -12365,6 +12366,7 @@ fields = ["at: i64", "last: i64", "fresh: i64", "id: Vec[i64]", "twin: Vec[i64]"
 compares = true
 equates = true
 hashes = true
+functions = ["next"]
 
 [type."logic::SvViolation"]
 pub = true
