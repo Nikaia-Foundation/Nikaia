@@ -5675,6 +5675,7 @@ impl EmitState {
 			else => return null,
 		}
 		if !emit_generic_fn(world, self.own_contracts, callee)
+			&& !self.facts.filled_beside.contains(node_key(base))
 			|| self.facts.plain_bracket_calls.contains(node_key(base))
 			|| self.emit_filled_copy(world, walk, callee, base, index) != "" {
 			return null
