@@ -302,7 +302,7 @@ impl EmitState {
                 let rest = *rest;
                 out.push(&format!("{} {{ ", emit_match_path(world, path)));
                 let mut first = true;
-                let mut open = rest;
+                let mut open = rest || self.phantoms.contains_key(nikaia_std::index::as_text(&(emit_match_path(world, path))));
                 for field in fields.iter() {
                     let shorthand = emit_match_shorthand(world, field);
                     if shorthand && wild {
@@ -415,7 +415,7 @@ impl EmitState {
                 out.push(&format!("{} {{ ", emit_match_path(world, path)));
                 let mut n = before;
                 let mut first = true;
-                let mut open = rest;
+                let mut open = rest || self.phantoms.contains_key(nikaia_std::index::as_text(&(emit_match_path(world, path))));
                 let mut i: i64 = 0;
                 for field in fields.iter() {
                     let some = set.contains(&i);

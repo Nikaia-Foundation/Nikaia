@@ -568,7 +568,8 @@ impl EmitState {
 			MatchPattern::Named { path, fields, rest } => {
 				out.push(f"{emit_match_path(world, path)} {{ ")
 				let mut first = true
-				let mut open = rest
+				// A hidden field of a parameter no field names is never matched (#3723).
+				let mut open = rest || self.phantoms.contains_key(emit_match_path(world, path))
 				for field in fields {
 					let shorthand = emit_match_shorthand(world, field)
 					if shorthand && wild {
@@ -827,7 +828,8 @@ impl EmitState {
 				out.push(f"{emit_match_path(world, path)} {{ ")
 				let mut n = before
 				let mut first = true
-				let mut open = rest
+				// A hidden field of a parameter no field names is never matched (#3723).
+				let mut open = rest || self.phantoms.contains_key(emit_match_path(world, path))
 				let mut i: i64 = 0
 				for field in fields {
 					let some = set.contains(i)

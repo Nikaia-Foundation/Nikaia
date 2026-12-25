@@ -343,6 +343,10 @@ impl EmitState {
                     lowered_fields.push((escaped_name(&field_text), nikaia_std::block::Text::from(written.to_string())));
                     body.push(&format!("    {}{}: {},\n", field_vis, escaped_name(&field_text), written));
                 }
+                match self.phantoms.get(nikaia_std::index::as_text(&text)) {
+                    None => { },
+                    Some(hidden) => { for (field, parameter) in hidden.iter() { body.push(&format!("    {}: ::core::marker::PhantomData<fn() -> {}>,\n", field, escaped_name(parameter))); } },
+                }
                 let mut hidden: i64 = 0;
                 if seeded { hidden = emit_seeds_finish(&mut walk.place, 0); }
                 let mut parts: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let slots = slots;
