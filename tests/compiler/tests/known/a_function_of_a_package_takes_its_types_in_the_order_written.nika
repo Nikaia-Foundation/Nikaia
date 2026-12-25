@@ -1,0 +1,40 @@
+// Known defect: A function of another package with two type parameters, called with its types in brackets, draws NK1117 (#5162)
+// ADR-type-kinds-v1 D9: the types in the brackets of a call fill the
+// function's type parameters in the order written, also where the function is
+// another package's: its ledger's entry keeps that order (ADR-295 D18), with
+// a bound on any of them and with one no parameter names first. `NK1233` only
+// where the arguments say every type. A method's brackets bind its own type
+// parameters the same way.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	let functions = "pub trait Named { fn label(ref self) -> String }\n\nimpl Named for i64 { fn label(ref self) -> String { return f\"n{self}\" } }\n\npub fn twop[A, B](a: A, _b: B) -> A { return a }\n\npub fn swapped[B, A](a: A, _b: B) -> A { return a }\n\npub fn bounded[A, B: Named](_a: A, b: B) -> String { return b.label() }\n\npub fn made[A, B](_b: B) -> Vec[A] {\n\tlet all: Vec[A] = []\n\treturn all\n}\n\npub fn after[A, B: Named](b: B) -> (String, Vec[A]) {\n\tlet all: Vec[A] = []\n\treturn (b.label(), all)\n}\n\npub fn unnamed[A, B](b: B) -> B { return b }\n\n"
+	let types = "pub struct Hold { pub n: i64 }\n\nimpl Hold {\n\tpub fn pair[B, A](ref self, _b: B) -> Vec[A] {\n\t\tlet all: Vec[A] = []\n\t\treturn all\n\t}\n}\n"
+	fs::write("lib/src/main.nika", tmp, f"{functions}{types}")
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	let said = "\tprintln(f\"{lib::twop[i64, i64](2, 3)}\")\n\tprintln(f\"{lib::swapped[String, u8](4, \"x\")}\")\n\tprintln(f\"{lib::bounded[String, i64](\"x\", 5)}\")\n"
+	let needed = "\tlet mut words = lib::made[String, i64](3)\n\twords.push(\"s\")\n\tprintln(f\"{words.len()}\")\n\tlet mut both = lib::after[String, i64](6)\n\tboth.1.push(\"s\")\n\tprintln(f\"{both.0} {both.1.len()}\")\n\tprintln(f\"{lib::unnamed[String, i64](7)}\")\n\tlet mut held = lib::Hold { n: 1 }.pair[i64, String](3)\n\theld.push(\"s\")\n\tprintln(f\"{held.len()}\")\n"
+	fs::write("app/src/main.nika", tmp, f"use lib\n\nfn main() throws {{\n{said}{needed}}}\n")
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	println(f"exit {out.code}")
+	print(out.stdout)
+	for line in out.stderr.split("\n") {
+		if line.starts_with("error") || line.starts_with("warning") { println(line) }
+	}
+}
