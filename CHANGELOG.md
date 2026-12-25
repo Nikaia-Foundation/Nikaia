@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1819] — 2026-12-25
+## [0.0.1820] — 2026-12-25
 
 **A struct or a variant built from a lent struct's text is a view of it, a list's or a map's read kept as a `T?` is copied out or refused by name, and helpers inlined at opt-level 0 (#3771, #3772, #3773, #3774, #3776, #3784, #3785, #3786, #4563, #4564, #4586)**
 - Faster `??` at opt-level 0: `index::or` and its `Or` impls are inlined matches (-10 instructions a read, -31 for a view). (#3771)

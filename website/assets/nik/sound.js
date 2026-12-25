@@ -8,7 +8,11 @@
 //                     expected on the right, at the same moment. If they fit,
 //                     a bright octave follows; if not, the right voice is off
 //                     by a semitone and gives way.
+//                     An operator: its two sides together, then its result.
+//                     Branches that meet: one after the other, then the type
+//                     they share. A field: from the whole down to its part.
 //                     A type variable that is bound: a note slides to its type.
+//                     Values set into a text: one short note each, rising.
 //   3. What comes out The type found, held as a chord on the keynote.
 //
 // The function gives the keynote and the depth in the tree how high it all
@@ -80,21 +84,41 @@ export function melody(node) {
   });
 
   // 2. The sum.
-  for (const step of node.calc ?? []) {
-    if (step.variable) {
-      note(base * motif(step.is).at(-1), at, 0.7, 0.9, 0, base * 9 / 8);
-      at += BEAT * 2.4;
-      continue;
-    }
-    const found = motif(step.found), wanted = motif(step.expected), n = Math.max(found.length, wanted.length);
+  // Types heard at the same time, each from its own side: [[motif, side], …].
+  const chord = (tunes) => {
+    const n = Math.max(...tunes.map(([tune]) => tune.length));
     for (let k = 0; k < n; k++) {
-      const right = base * wanted[k % wanted.length];
-      note(base * found[k % found.length], at, 0.55, 0.6, -0.75);
-      if (step.fits) note(right, at, 0.55, 0.6, 0.75);
-      else note(right, at, 0.5, 0.6, 0.75, right * 16 / 15);
+      for (const [tune, side, slide] of tunes) {
+        const h = base * tune[k % tune.length];
+        note(h, at, slide ? 0.5 : 0.55, 0.6, side, slide ? h * slide : 0);
+      }
       at += BEAT * 0.8;
     }
-    if (step.fits) note(base * found[0] * 2, at, 0.4, 0.5);
+  };
+  // One note that glides to where the sum ends.
+  const glide = (type, from) => {
+    note(base * motif(type).at(-1), at, 0.7, 0.9, 0, base * from);
+    at += BEAT * 1.1;
+  };
+  for (const step of node.calc ?? []) {
+    if (step.is === "bind") glide(step.type, 9 / 8);
+    else if (step.is === "field") glide(step.type, motif(step.of).at(-1) * 2);
+    else if (step.is === "operator") {
+      chord([[motif(step.left), -0.75], [motif(step.right), 0.75]]);
+      glide(step.result, 1);
+    } else if (step.is === "join") {
+      step.types.slice(0, 6).forEach((type, i, all) => chord([[motif(type), all.length > 1 ? -0.75 + (1.5 * i) / (all.length - 1) : 0]]));
+      glide(step.result, 1);
+    } else if (step.is === "text") {
+      step.parts.slice(0, 6).forEach((type, i) => {
+        note(base * motif(type)[0] * SCALE[i % 5], at, 0.5, 0.35);
+        at += BEAT * 0.5;
+      });
+    } else {
+      const found = motif(step.found);
+      chord([[found, -0.75], [motif(step.expected), 0.75, step.fits ? 0 : 16 / 15]]);
+      if (step.fits) note(base * found[0] * 2, at, 0.4, 0.5);
+    }
     at += BEAT * 1.3;
   }
 
@@ -109,7 +133,14 @@ export function melody(node) {
 export function sum(node) {
   const says = (type) => (type === "?" ? "any type" : type);
   if (!node.calc?.length) return node.parts.length ? `${node.parts.map((p) => says(p.type)).join(", ")} → ${says(node.type)}` : `known: ${says(node.type)}`;
-  return node.calc.map((s) => (s.variable ? `${s.variable} is ${s.is}` : `${says(s.found)} ${s.fits ? "fits" : "does not fit"} ${says(s.expected)}`)).join(", ");
+  return node.calc.map((s) => {
+    if (s.is === "bind") return `${s.variable} is ${says(s.type)}`;
+    if (s.is === "field") return `${s.of}.${s.name}: ${says(s.type)}`;
+    if (s.is === "operator") return `${says(s.left)} ${s.operator} ${says(s.right)} → ${says(s.result)}`;
+    if (s.is === "join") return `${new Set(s.types).size === 1 && s.types.length > 2 ? `${s.types.length} times ${says(s.types[0])}` : s.types.map(says).join(" and ")} → ${says(s.result)}`;
+    if (s.is === "text") return `${s.parts.map(says).join(", ")} into a text`;
+    return `${says(s.found)} ${s.fits ? "fits" : "does not fit"} ${says(s.expected)}`;
+  }).join(", ");
 }
 
 // A small music box with the echo of the mountains.
