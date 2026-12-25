@@ -951,18 +951,25 @@ fn keeps_held_of(
 				if keeps_a_view_field(of, at, own) {
 					continue
 				}
-				let held = match field.value {
-					value => parameter_named(value, interner, context) ?? "",
-					null => at.clone(),
+				let shorthand = Expr::Variable(field.name, fresh_id())
+				let value = match field.value {
+					null => ref shorthand,
+					given => given,
 				}
-				if keeps_held_by_a_literal(held, context) {
-					found.insert(held)
-				}
+				found.extend(keeps_held_in(value, interner, context, own, walk))
 			}
 		}
 		// A list or a tuple holds each element whole (#3935).
-		Expr::ListLit { items, .. } => held_items(items, interner, context, found),
-		Expr::Tuple(items, _) => held_items(items, interner, context, found),
+		Expr::ListLit { items, .. } => held_items(items, interner, context, own, walk, found),
+		Expr::Tuple(items, _) => held_items(items, interner, context, own, walk, found),
+		// So does a variant's value each part that is not a view (#3919).
+		Expr::Call { func, args, .. } => {
+			for at in 0..<args.len() {
+				if keeps_a_variant_part(func, at, interner, own) {
+					found.extend(keeps_held_in(args[at], interner, context, own, walk))
+				}
+			}
+		}
 		Expr::Variable(ident, _) => {
 			let held = walk.held[interner.resolve(ident)] ?? return found
 			found.extend(held.clone())
@@ -983,18 +990,63 @@ fn keeps_held_of(
 	return found
 }
 
+// **The parameters a part of a literal holds**: the parameter it is, or what a
+// literal in its place, or a name bound to one, holds in turn (#3919):
+// `O { r: R { t: v } }` holds `v` as `R { t: v }` does.
+fn keeps_held_in(
+	part: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	walk: ref KeepsWalk,
+) -> collections::BTreeSet[String] {
+	let named = parameter_named(part, interner, context)
+		?? return keeps_held_of(part, interner, context, own, walk)
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	if keeps_held_by_a_literal(named, context) {
+		found.insert(named)
+	}
+	return found
+}
+
+// **Whether `func` builds a variant that holds its value at `at` whole**: one
+// of the file's own enums, and not a part held as a view.
+fn keeps_a_variant_part(
+	func: ref Expr,
+	at: i64,
+	interner: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+) -> bool {
+	let segments = match func {
+		Expr::Path(segments, _) => segments,
+		else => return false,
+	}
+	if segments.len() != 2 {
+		return false
+	}
+	let found = own.types[interner.resolve(segments[0])] ?? return false
+	let last = interner.resolve(segments[1])
+	for variant in found.variants {
+		if variant.name == last {
+			return variant.positional
+				&& at < variant.holds.len()
+				&& !variant.holds[at].ty.is_a_view()
+		}
+	}
+	return false
+}
+
 // The parameters a list or a tuple literal is given whole (#3935).
 fn held_items(
 	items: ref Vec[Expr],
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
+	own: ref Ledger,
+	walk: ref KeepsWalk,
 	mut found: collections::BTreeSet[String],
 ) {
 	for item in items {
-		let held = parameter_named(item, interner, context) ?? continue
-		if keeps_held_by_a_literal(held, context) {
-			found.insert(held)
-		}
+		found.extend(keeps_held_in(item, interner, context, own, walk))
 	}
 }
 
@@ -1233,6 +1285,7 @@ fn keeps_viewed_of(
 	match expr {
 		Expr::Call { func, args, .. } => {
 			found.extend(through_a_view(func, args, interner, context, own, library, walk))
+			found.extend(keeps_held_of(expr, interner, context, own, walk))
 		}
 		Expr::StructLit { .. } => found.extend(
 			keeps_lent_into_views(expr, interner, context, own, walk),
@@ -1251,14 +1304,15 @@ fn keeps_viewed_of(
 			let viewing = walk.views[interner.resolve(ident)] ?? return found
 			found.extend(viewing.clone())
 		}
-		Expr::Field { base, .. } | Expr::SafeField { base, .. } => return keeps_viewed_of(
-			base,
-			interner,
-			context,
-			own,
-			library,
-			walk,
-		),
+		Expr::Field { base, .. } | Expr::SafeField { base, .. } => {
+			// **A number read off a literal's local is a copy** (#3919): `r.pos`
+			// of `let r = R { t: v, pos: 0 }` takes nothing of `v`.
+			if context.literals_lend
+				&& keeps_a_copied_scalar(keeps_literal_type(expr, interner, own, library, walk)) {
+				return found
+			}
+			return keeps_viewed_of(base, interner, context, own, library, walk)
+		}
 		Expr::If { then_branch, else_branch, .. } => {
 			viewed_by_last(then_branch, interner, context, own, library, walk, found)
 			let otherwise = else_branch ?? return found
@@ -1296,6 +1350,29 @@ fn keeps_viewed_of(
 		else => {},
 	}
 	return found
+}
+
+// The type of a local bound to a struct literal, or of a field below one.
+fn keeps_literal_type(
+	place: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	walk: ref KeepsWalk,
+) -> Ty {
+	return match place {
+		Expr::Variable(ident, _) => {
+			let name = walk.literals[interner.resolve(ident)] ?? return Ty::Unknown
+			Ty::Named { name: name.clone(), args: [], view: false }
+		},
+		Expr::Field { base, name, .. } => keeps_field_type(
+			keeps_literal_type(base, interner, own, library, walk),
+			interner.resolve(name),
+			own,
+			library,
+		),
+		else => Ty::Unknown,
+	}
 }
 
 fn viewed_by_last(
@@ -1861,7 +1938,7 @@ fn classify(
 						walk,
 					)
 				if !lent_here && (lent == null || !keeps_a_lent_text(lent ?? "", context)) {
-					keep_part(value, interner, context, own, library, walk)
+					keep_literal_part(value, interner, context, own, library, walk)
 				}
 				keep_lambda(value, interner, holes_of, context, walk)
 			}
@@ -1879,7 +1956,7 @@ fn classify(
 						parameter_named(item, interner, context) ?? "",
 						context,
 					) {
-						keep_part(item, interner, context, own, library, walk)
+						keep_literal_part(item, interner, context, own, library, walk)
 					}
 				keep_lambda(item, interner, holes_of, context, walk)
 			}
@@ -1891,7 +1968,7 @@ fn classify(
 						parameter_named(item, interner, context) ?? "",
 						context,
 					) {
-						keep_part(item, interner, context, own, library, walk)
+						keep_literal_part(item, interner, context, own, library, walk)
 					}
 				keep_lambda(item, interner, holes_of, context, walk)
 			}
@@ -2009,6 +2086,30 @@ fn classify(
 						}
 					}
 				}
+				// **What an arm takes out of a literal is what the literal
+				// holds** (`literals_lend`, #3919): `match r { R { t, .. } =>
+				// all.push(t) }` hands on the `v` of `let r = R { t: v }`.
+				let held = keeps_held_of(value, interner, context, own, walk)
+				if held.len() > 0 {
+					for arm in arms {
+						let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+						names_a_pattern_moves(arm.pattern, interner, context.view, bound)
+						for one in bound {
+							alias(one.clone(), held, walk.aliases)
+						}
+					}
+					if an_arm_hands_on_what_it_binds(
+						value,
+						arms,
+						interner,
+						context,
+						own,
+						library,
+						walk.parts,
+					) {
+						walk.uses.kept.extend(held)
+					}
+				}
 				keeps_note_arms(value, arms, interner, context, own, library, walk)
 				return
 			}
@@ -2043,6 +2144,13 @@ fn classify(
 			// result** (#697): `reached_of` and `keeps_viewed_of` follow it there.
 			for at in 0..<args.len() {
 				if at < lends.len() && lends[at] {
+					continue
+				}
+				// **A variant's value lends what it is given while it stays**
+				// (ADR-views-v5 D5, #3919), as a struct literal's field does.
+				if context.literals_lend && keeps_a_variant_part(func, at, interner, own) {
+					keep_literal_part(args[at], interner, context, own, library, walk)
+					keep_lambda(args[at], interner, holes_of, context, walk)
 					continue
 				}
 				if !a_position_the_result_points_into(callee, at, own, library) {
@@ -2819,6 +2927,24 @@ fn keep_part(
 	walk.uses.kept.extend(keeps_handed(part, interner, context, own, library, walk))
 }
 
+// `keep_part` of a part a literal is given: what the part only holds stays
+// lent (`keeps_held_in`, ADR-views-v5 D5, #3919).
+fn keep_literal_part(
+	part: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let held = keeps_held_in(part, interner, context, own, walk)
+	for name in keeps_handed(part, interner, context, own, library, walk) {
+		if !held.contains(name) {
+			walk.uses.kept.insert(name)
+		}
+	}
+}
+
 // A field the struct of the file holds as a view (`ref T`, the text tiers'
 // view fields included).
 fn keeps_a_view_field(of: String, field: String, own: ref Ledger) -> bool {
@@ -2937,6 +3063,7 @@ fn keeps_lent_into_views(
 					context,
 				)
 				if !bytes && !held && !keeps_a_view_field(of, at, own) {
+					found.extend(keeps_held_in(value, interner, context, own, walk))
 					continue
 				}
 				let root = keeps_bytes_text_of(value, interner, context, walk)
@@ -2949,8 +3076,8 @@ fn keeps_lent_into_views(
 		}
 		// **A list or a tuple literal carries the parameters it lends**
 		// (#3935): handed to a keeper, they leave with it.
-		Expr::ListLit { items, .. } => held_items(items, interner, context, found),
-		Expr::Tuple(items, _) => held_items(items, interner, context, found),
+		Expr::ListLit { items, .. } => held_items(items, interner, context, own, walk, found),
+		Expr::Tuple(items, _) => held_items(items, interner, context, own, walk, found),
 		else => {},
 	}
 	return found
