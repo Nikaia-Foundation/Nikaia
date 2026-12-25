@@ -2142,7 +2142,7 @@ grammar! {
             "..<" e:or_expr
             -> { (false, e) }
           | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() }) }
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | ".." e:or_expr
             -> { (true, e) }
 
@@ -2642,7 +2642,7 @@ grammar! {
             "..<" e:head_or
             -> { (false, e) }
           | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() }) }
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | ".." e:head_or
             -> { (true, e) }
 
@@ -3148,7 +3148,7 @@ grammar! {
           | start:pattern_lit ".." end:pattern_lit
             -> { MatchPattern::Range { start, end } }
           | pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.")
-            -> { MatchPattern::Literal(Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() }) }
+            -> { MatchPattern::Literal(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | KW_NULL
             -> { MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed())) }
           | l:pattern_lit
@@ -5604,7 +5604,7 @@ grammar! {
             "..<" e:or_expr
             -> { (false, e) }
           | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() }) }
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | ".." e:or_expr
             -> { (true, e) }
 
@@ -6104,7 +6104,7 @@ grammar! {
             "..<" e:head_or
             -> { (false, e) }
           | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() }) }
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | ".." e:head_or
             -> { (true, e) }
 
@@ -6610,7 +6610,7 @@ grammar! {
           | start:pattern_lit ".." end:pattern_lit
             -> { MatchPattern::Range { start, end } }
           | pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.")
-            -> { MatchPattern::Literal(Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() }) }
+            -> { MatchPattern::Literal(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | KW_NULL
             -> { MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed())) }
           | l:pattern_lit

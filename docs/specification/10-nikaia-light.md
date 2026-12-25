@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1813 (Draft)
-**Date:** 2026-12-24
+**Version:** 0.0.1814 (Draft)
+**Date:** 2026-12-25
 
 ---
 
@@ -3336,7 +3336,10 @@ A parameter the function changes in place says `mut` in the declaration,
 `fn fill(mut out: Vec[i64])` (D3); the call, `fill(xs)`, shows nothing, as
 `xs.push(1)` shows nothing. A parameter the body changes without `mut` is
 refused with `NK1138`. A `mut` parameter handed to another `mut` parameter is
-passed straight on. A `mut` parameter given away whole is `NK1131`: it stays
+passed straight on. While it is lent, no other argument of the call is a view
+into it (`NK2305`): `rename(c.name, c)` hands a copy, `c.name.clone()`, where
+`count(c.total, c)` needs none, since a value that copies by itself is read
+before the call. A `mut` parameter given away whole is `NK1131`: it stays
 the caller's, so the way out is `.clone()` or taking it `keep`. A callee that
 wants a changeable copy writes `let mut v = x` inside. **A `mut` parameter may
 receive views of another lent parameter**, `out.push(Event { value: n })`, as a
