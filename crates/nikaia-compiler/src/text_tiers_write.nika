@@ -18,7 +18,9 @@ use std::node_id
 /// #1831), those declared to hand back a list of text of its own
 /// (`tier_beside_lists`, #1510), and the methods that hand back a view of
 /// their receiver only (`tier_beside_views`, #585), and the structs a
-/// grammar's `members[S]` fills (`tier_beside_members`, #4619).
+/// grammar's `members[S]` fills (`tier_beside_members`, #4619), and the
+/// function fields that change or keep what they are handed
+/// (`tier_code_fields`, #4963).
 pub struct TierBeside {
 	pub fields: collections::BTreeMap[String, Vec[FieldContract]],
 	pub fills: SliceFills,
@@ -26,6 +28,7 @@ pub struct TierBeside {
 	pub lists: collections::BTreeSet[String],
 	pub views: collections::BTreeSet[String],
 	pub members: collections::BTreeSet[String],
+	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[bool])]],
 }
 
 /// What `files` read of each other, read before any of them is decided, so
@@ -38,18 +41,21 @@ pub fn tier_beside(files: ref Vec[ParsedView]) -> TierBeside {
 		lists: tier_beside_lists(files),
 		views: tier_beside_views(files),
 		members: tier_beside_members(files),
+		code_fields: tier_code_fields(files),
 	}
 }
 
 /// A file read alone: nothing beside it, and the structs it fills itself.
 pub fn tier_alone(file: ParsedView) -> TierBeside {
+	let files = [file]
 	return TierBeside {
 		fields: collections::BTreeMap(),
 		fills: SliceFills { filled: collections::BTreeMap(), pieces: collections::BTreeMap() },
 		calls: collections::BTreeSet(),
 		lists: collections::BTreeSet(),
 		views: collections::BTreeSet(),
-		members: tier_beside_members([file]),
+		members: tier_beside_members(files),
+		code_fields: tier_code_fields(files),
 	}
 }
 
@@ -94,6 +100,7 @@ pub fn tier_refine(
 		beside_lists: beside.lists,
 		beside_views: beside.views,
 		members: beside.members,
+		code_fields: beside.code_fields,
 	}
 	let decided = text_tiers(program, ask)
 	// A parameter handed back is a view of it, of any type (ADR-views-v5 D12, #1239).

@@ -235,6 +235,10 @@ pub struct TierAsk {
 	/// (`tier_beside_members`): each field is given text of its own there
 	/// (ADR-text-representation-v2 D12, D13).
 	pub members: ref collections::BTreeSet[String],
+	/// **The function fields of the package's structs that take text of its
+	/// own** (`tier_code_fields`, #4963): a call through one hands its
+	/// arguments over as a call through a function parameter does.
+	pub code_fields: ref collections::BTreeMap[String, Vec[(String, Vec[bool])]],
 }
 
 /// **The structs the grammars of a package's files fill by `members[S]`**
@@ -487,6 +491,37 @@ fn bc_item(
 		},
 		else => {},
 	}
+}
+
+/// **The function fields of the package's structs that change or keep what
+/// they are handed** (#4963): `run: fn(mut String) -> i64`, by the field's
+/// name, with each struct that declares one and `true` at each parameter
+/// written `mut` or `keep`. `s.run(name)` is read as a call of a method `run`.
+pub fn tier_code_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[String, Vec[(String, Vec[bool])]] {
+	let mut out: collections::BTreeMap[String, Vec[(String, Vec[bool])]] = collections::BTreeMap()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Struct { name, fields, .. } => {
+					for field in fields {
+						let code = field.ty.code ?? continue
+						let mut takes: Vec[bool] = []
+						for at in 0..<field.ty.generics.len() {
+							takes.push(field.ty.generics[at].is_mut || (at < code.param_keeps.len() && code.param_keeps[at]))
+						}
+						if takes.iter().any(fn(t) { t }) {
+							out.entry(file.text(field.name)).or_insert([]).push((
+								file.text(name),
+								takes,
+							))
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return out
 }
 
 /// **What the package's files publish of their structs' fields** (ADR-text-representation-v2
@@ -9155,24 +9190,8 @@ fn call_kinds(
 		let lent_at = from_named_positions(func, ask, walk)
 		let mut at = 0
 		for arg in args {
-			if at < given.len() && given[at].still && !lent_at.contains(at) {
-				kept_unseen(arg, ask, walk)
-			}
-			// **A name bound to a literal is kept there too** (ADR-text-representation-v2 D17,
-			// D25, #2915): no position says it is only read, so it is
-			// declared `String`, as a position handed there is.
 			if !lent_at.contains(at) {
-				owned_literal_lets(arg, ask, walk)
-			}
-			// **A parameter handed on to another file's function** is not
-			// one the body only reads (ADR-text-representation-v2 D29): once its callers hand it
-			// only static text, the round after this one sees it handed on
-			// still and holds it, and what flows in, to text of its own.
-			if !lent_at.contains(at) {
-				let handed = handed_parameter(arg, ask, walk)
-				if handed != null {
-					walk.flows.handed_beyond.insert(handed ?? "")
-				}
+				taken_beyond(arg, at < given.len() && given[at].still, ask, walk)
 			}
 			at += 1
 		}
@@ -9180,6 +9199,59 @@ fn call_kinds(
 		std_container_args(callee, args, ask, walk)
 	}
 	return std_result(callee, ask)
+}
+
+/// **An argument kept or changed by code this walk does not see**: a function
+/// of another file, or a function value that takes it `mut` or `keep`.
+fn taken_beyond(arg: ref Expr, still: bool, ask: ref TierAsk, mut walk: TierWalk) {
+	if still {
+		kept_unseen(arg, ask, walk)
+	}
+	// **A name bound to a literal is kept there too** (ADR-text-representation-v2 D17,
+	// D25, #2915): no position says it is only read, so it is
+	// declared `String`, as a position handed there is.
+	owned_literal_lets(arg, ask, walk)
+	// **A parameter handed on to another file's function** is not
+	// one the body only reads (ADR-text-representation-v2 D29): once its callers hand it
+	// only static text, the round after this one sees it handed on
+	// still and holds it, and what flows in, to text of its own.
+	let handed = handed_parameter(arg, ask, walk)
+	if handed != null {
+		walk.flows.handed_beyond.insert(handed ?? "")
+	}
+}
+
+/// **The arguments a call through a function field hands over** (#4963): in
+/// `s.run(name)`, with `run: fn(mut String)`, `name` is changed, so it is
+/// text of its own. A method of the receiver's type goes before a field of
+/// it; where the type is not known, every function field by that name counts,
+/// as every method does (`program_method_keys`).
+fn taken_by_a_field(
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	given: ref Vec[Kinds],
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	let fields = ask.code_fields[method] ?? return
+	let of = tier_struct_of(receiver, ask, walk) ?? std_result_type(receiver, ask, walk)
+	if of != null && walk.declared.fns.contains_key(f"{of ?? ""}::{method}") {
+		return
+	}
+	for at in 0..<args.len() {
+		if at < given.len() && a_field_takes(fields, of, at) {
+			taken_beyond(args[at], given[at].still, ask, walk)
+		}
+	}
+}
+
+/// **Whether a function field by that name, of the receiver's struct where it
+/// is known, takes its argument `at`** `mut` or `keep`.
+fn a_field_takes(fields: ref Vec[(String, Vec[bool])], of: String?, at: i64) -> bool {
+	return fields.iter().any(fn(field) {
+		(of == null || last_segment(of ?? "") == field.0) && (field.1.get(at) ?? false)
+	})
 }
 
 fn a_lambda(value: ref Expr) -> bool {
@@ -9633,6 +9705,7 @@ fn method_kinds(
 		}
 	}
 	elements_by_name(receiver, args, ask, walk)
+	taken_by_a_field(receiver, method, args, given, ask, walk)
 	// **A method this program declares answers for itself**, before any name
 	// in the lists below.
 	// **On a receiver whose type is known, the method is that type's**

@@ -325,6 +325,7 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                 Expr::Closure { .. } => {
                     state.facts.kept_lambdas.insert(id_of(value) as i64, (!is_sync, can_throw));
                     state.a_kept_lambdas_result(id_of(value) as i64, (result).as_ref(), !is_sync, can_throw);
+                    state.a_kept_lambdas_lent(id_of(value) as i64, params);
                     state.a_lambda_hands_back_nothing(id_of(value) as i64, (result).as_ref());
                     state.a_lambdas_text_is_its_own(world, &inner, value);
                     state.a_kept_lambdas_hulls(world, value);
