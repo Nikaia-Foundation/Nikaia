@@ -15,7 +15,7 @@ fn text(n: i64) -> String {
 
 fn main() throws {
 	println(Nest::top(text(100)))
-	let deep = Nest::top(text(1000000)) catch {
+	let deep = Nest::top(text(1000000); depth: 500) catch {
 		println("too deep, handled")
 		return
 	}

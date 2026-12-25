@@ -1,7 +1,7 @@
 # ADR-recursion-depth-v1: A Recursion Never Ends the Program: It Is a Loop, Its Depth Is Proved to Fit, or Its Stack Goes On in Memory
 
 **Status:** Accepted
-**Date:** 2026-12-23
+**Date:** 2026-12-23; D4 amended and D7 added 2026-12-25 (owner, #4794)
 **Answers:** What does the compiler do about a recursion that may be deeper
 than the stack? ("A recursion never ends the program: a loop, a proved depth,
 or a stack that goes on in memory", #4786)
@@ -139,10 +139,12 @@ an error.
 
 ### D4 — A reader's limit is where the height of outside data comes from.
 
-A reader that builds a nested value counts the nesting and throws past a limit
-the caller may set, as `yaml::parse` does with `Limits.depth`. The result is
-then found to be at most that high, by D3; nothing is declared. The caller
-handles the failure where it already handles a text that is not valid.
+A reader that has a limit counts the nesting and throws past it: `json::parse`
+with its own, `yaml::parse` with the caller's `Limits.depth`, a grammar with the
+`depth:` of its call. The result is then found to be at most that high, by D3;
+nothing is declared. The caller handles the failure where it already handles a
+text that is not valid. A grammar called without `depth:` has no such limit
+(D7), and the height of its result is not known.
 
 ### D5 — The size of a frame is read from the build, never estimated.
 
@@ -210,12 +212,46 @@ A stack of its own in the heap, with the function cut into states, stays open
 for WebAssembly. It was not taken here: it changes every such function's code,
 and the system's stack needs none of it.
 
+### D7 — A grammar has no fixed limit: it throws before its stack runs out.
+
+A rule that reaches itself consumes at least one byte per level, so a text
+nests no deeper than it is long. That makes the common case free:
+
+1. **One comparison before the parse.** The length of the text times the stack a
+   level takes (D5) against the stack that is left. Where it fits, the parser
+   runs as it is, with nothing added to a level. A `@stream` entry compares per
+   item, with the bytes it holds of it.
+2. **A second version of the rules that reach themselves**, for a text the
+   comparison cannot vouch for. It looks at the stack at each level.
+3. **A parse error before the stack is full**, at the latest at half of the
+   machine's memory. It is an ordinary one: the `catch` around the parse sees
+   it. The program ends only where the machine has no memory left.
+4. **A limit where the caller wants one**: `Nest::top(text; depth: 500)`. A text
+   from outside can take several hundred times its own size in stack, and the
+   caller is the one who knows where the text comes from.
+
+A grammar with no rule that reaches itself has none of this. `json` and `yaml`
+keep the limits they have.
+
+Refused:
+
+* **A default limit** (512, say): it refuses texts that parse without it, and
+  the depth a program needs is not the grammar's to guess.
+* **The limit written at the grammar**: a library would fix it for its users.
+* **A count only where a program names one, and nothing else**: the parse would
+  still end the program where nobody thought of it.
+* **The look at the stack in every parse**: the common text would pay for the
+  rare one.
+
 ## 5. Consequences
 
 * A recursion without an end now runs until the machine's memory is used up, not
   8 MiB: the system may end the program, or another one, before the room does.
 * The common recursion, over a value a reader bounded or one the program built
   to a known height, is as fast as before and cannot overflow.
+* A value from a grammar called without `depth:` has no known height (D7): a
+  recursion over it that is no loop takes step 4.
+* A program with a grammar whose rules reach themselves holds those rules twice.
 * A build may compile a crate twice. That happens only where a proved depth
   does not fit, and once.
 * The prover learns the height (D2, D3). Today it finds that a function's
@@ -223,7 +259,8 @@ and the system's stack needs none of it.
 * Limits of readers become part of a program's proof: raising one may move a
   function from step 3 to step 4.
 * The work: what the prover learns is #4790, #4791, #4792 and #4793; the bytes
-  in the report are #4797; the first step is #4761.
+  in the report are #4797; the first step is #4761; a grammar's `depth:` is
+  #4794, its two versions are #5359.
 
 ## 6. What this does not decide
 
@@ -233,8 +270,6 @@ and the system's stack needs none of it.
   (`f(n - 1) + f(n - 2)`; `1 + f(n - 1)` is one, ADR-tail-calls-v1 D5). No
   value in memory stands behind its levels, so step 4 only moves its end to
   where the memory is used up: #4796.
-* **The limit of a grammar where the program names none**, and where another
-  one is written. A grammar does not count its nesting today: #4794.
 * **wasm32.** A module has no say over the engine's own call stack, so step 4
   is not open to it; steps 1 to 3 are.
 * **The compiler's own walks** (drop, clone, `==`, hash) of a deep tree:
