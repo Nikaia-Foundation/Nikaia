@@ -66,7 +66,7 @@ impl EmitState {
         let found = self.field_contract(world, owner, field);
         let contract = match found { Some(__nikaia_value) => __nikaia_value, None => return String::from("None") };
         if contract.default != "" {
-            let nullable = Ty::Nullable(nikaia_std::block::Boxed::placed(contract.ty.clone()));
+            let nullable = Ty::Nullable(nikaia_std::block::Boxed::placed_or_constant(contract.ty.clone()));
             return held_literal(&contract.default, &nullable);
         }
         format!("None::<{}>", plain_rust_spelling(&contract.ty))
@@ -674,13 +674,14 @@ impl EmitState {
         let (around_before, around_after) = self.emit_place_around(node, &plain)?;
         let kept = emit_place_kept_box(&self.facts.boxes_kept, (field.value).as_ref());
         let boxed = self.is_boxed_field(owner, &plain) && !kept;
+        let end = self.boxed_field_end(owner, &plain);
         let mut before = nikaia_std::block::Text::from(around_before.to_string());
         let mut after = nikaia_std::block::Text::from(around_after.to_string());
         if boxed && walk.here_block && boxed_built != "new" {
-            before = format!("nikaia_std::block::Boxed::{}_in({}", boxed_built, around_before);
+            before = format!("nikaia_std::block::Boxed::{}_in{}({}", boxed_built, end, around_before);
             after = format!("{}, __here)", around_after);
         } else if boxed {
-            before = format!("nikaia_std::block::Boxed::{}({}", boxed_built, around_before);
+            before = format!("nikaia_std::block::Boxed::{}{}({}", boxed_built, end, around_before);
             after = format!("{})", around_after);
         }
         let either = self.either_field(world, owner, field.name) && !emit_place_null((field.value).as_ref()) && !emit_place_mixed(&self.facts.mixed_choices, (field.value).as_ref());
@@ -743,7 +744,7 @@ impl EmitState {
     }
     pub(crate) fn emit_place_field_default(&self, owner: &str, field: &str, default: &str, ty: &Ty) -> String {
         let mut value = held_literal(default, ty);
-        if self.is_boxed_field(owner, field) { value = format!("nikaia_std::block::Boxed::new({})", value); }
+        if self.is_boxed_field(owner, field) { value = format!("nikaia_std::block::Boxed::new{}({})", self.boxed_field_end(owner, field), value); }
         format!("{}: {}", escaped_name(field), value)
     }
     pub(crate) fn emit_place_all_defaults(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {

@@ -377,7 +377,7 @@ pub(crate) fn shape_through(contract: &FnContract, receiver: &Ty, found: &[Ty], 
         }
     }
     ends = ends && (!contract.ends_by_length || sized);
-    Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync, pauses, fails: failures_joined(&fails, &failing_set), resumes, parallel: on_every_core, shape: Shape { ends: written.ends && ends, sized: written.sized && sized, replays: written.replays, timed: written.timed || timed, one_at_a_time: written.one_at_a_time || one_at_a_time, failing_items: written.failing_items || failing_items, lends: false, raced: false } }
+    Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item), is_sync, pauses, fails: failures_joined(&fails, &failing_set), resumes, parallel: on_every_core, shape: Shape { ends: written.ends && ends, sized: written.sized && sized, replays: written.replays, timed: written.timed || timed, one_at_a_time: written.one_at_a_time || one_at_a_time, failing_items: written.failing_items || failing_items, lends: false, raced: false } }
 }
 
 pub(crate) fn sequence_failures(ty: &Ty) -> Vec<String> {
@@ -463,7 +463,7 @@ pub(crate) fn a_paused_chain(key: &str, on: &Ty) -> bool {
 pub(crate) fn a_pausing_sequence(result: Ty, on: &Ty) -> Ty {
     let on_fails = sequence_failures(on);
     match result {
-        Ty::Seq { ref item, ref fails, ref resumes, parallel, shape, .. } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync: false, pauses: true, fails: failures_joined(fails, &on_fails), resumes: resumes.copy_owned(), parallel, shape: Shape { ends: false, sized: false, replays: shape.replays, timed: shape.timed, one_at_a_time: shape.one_at_a_time, failing_items: shape.failing_items, lends: shape.lends, raced: shape.raced } } },
+        Ty::Seq { ref item, ref fails, ref resumes, parallel, shape, .. } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync: false, pauses: true, fails: failures_joined(fails, &on_fails), resumes: resumes.copy_owned(), parallel, shape: Shape { ends: false, sized: false, replays: shape.replays, timed: shape.timed, one_at_a_time: shape.one_at_a_time, failing_items: shape.failing_items, lends: shape.lends, raced: shape.raced } } },
         _ => result,
     }
 }

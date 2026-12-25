@@ -67,7 +67,7 @@ pub(crate) fn check_core_comptime_arrives(want: &Ty) -> Ty {
     match want {
         Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Named { name: String::from("String"), args: vec![], view: true },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Named { name: String::from("str"), args: vec![], view: true })),
+            Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Named { name: String::from("str"), args: vec![], view: true })),
             _ => want.clone(),
         } },
         _ => want.clone(),
@@ -144,7 +144,7 @@ pub(crate) fn check_core_comptime_items(evaluated: Option<&BuildValue>) -> Vec<B
 
 pub(crate) fn check_core_comptime_viewed(declared: &Ty) -> Ty {
     match declared {
-        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { Ty::Pointed { item: nikaia_std::block::Boxed::new(check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) })), slice: true, mutable: false } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
+        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) })), slice: true, mutable: false } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
         Ty::Tuple(parts) => {
             let mut viewed: Vec<Ty> = vec![];
             viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }

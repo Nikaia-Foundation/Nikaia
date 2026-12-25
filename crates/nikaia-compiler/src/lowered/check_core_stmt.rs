@@ -1273,8 +1273,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let mut handing_refused = false;
     let viewed_struct_field = mutable && ty.is_none() && check_core_stmt_a_mut_view_of_a_struct_field(&state, world, names, shape, value, &found);
     let over_a_walked_tuple = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_part_of_a_tuple_a_walk_lends(world, value) && state.takes_away(world, &found);
-    let over_a_lent_part = over_part == 0 && !bytes_view && !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && !is_a_choice(value) && found != a_string_type() && found != Ty::Nullable(nikaia_std::block::Boxed::new(a_string_type())) && state.takes_away(world, &found) && (state.a_place_of_a_lent_parameter(world, value) || state.a_place_of_a_lent_let(world, value));
-    let lent_choice = over_part == 0 && !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && found != a_string_type() && found != Ty::Nullable(nikaia_std::block::Boxed::new(a_string_type())) && state.lent_choice_of_places(world, value, &found);
+    let over_a_lent_part = over_part == 0 && !bytes_view && !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && !is_a_choice(value) && found != a_string_type() && found != Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(a_string_type())) && state.takes_away(world, &found) && (state.a_place_of_a_lent_parameter(world, value) || state.a_place_of_a_lent_let(world, value));
+    let lent_choice = over_part == 0 && !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && found != a_string_type() && found != Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(a_string_type())) && state.lent_choice_of_places(world, value, &found);
     if lent_choice { check_core_stmt_lent_names(state, world, names); }
     if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part { check_core_stmt_lent_let(state, world, names, span); } else if lent_choice { } else if over_part == 1 && state.takes_away(world, &found) { } else if over_part == 2 && state.takes_away(world, &found) {
         let to = format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(bound_names.join("`, `")));
@@ -1670,7 +1670,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let kept: Ty = match bound {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if inner.is_a_view() { bound.clone() } else { Ty::Nullable(nikaia_std::block::Boxed::new(check_core_stmt_a_map_view_of(inner))) }
+                if inner.is_a_view() { bound.clone() } else { Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_stmt_a_map_view_of(inner))) }
             },
             _ => bound.clone(),
         };
@@ -2119,7 +2119,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     state.flow.lambda_expected = None;
     if op.is_none() && state.flow.map_read_sites.contains(&(id_of(value) as i64)) && check_core_stmt_a_map_view_name(&state, world, target) {
         let viewed: Ty = match found {
-            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); if a_view_or_views(inner) { found.clone() } else { Ty::Nullable(nikaia_std::block::Boxed::new(check_core_stmt_a_map_view_of(inner))) } },
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); if a_view_or_views(inner) { found.clone() } else { Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_stmt_a_map_view_of(inner))) } },
             _ => found.clone(),
         };
         found = viewed;
@@ -2581,7 +2581,7 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
     let words = check_core_stmt_walk_words(world, &name);
     for word in words.iter() { if word == "ends" { shape.ends = true; } else if word == "sized" { shape.sized = true; } else if word == "replays" { shape.replays = true; } }
     shape.failing_items = !contract.fails_with.is_empty();
-    Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), resumes: iterator_resumed(&words), parallel: false, shape })
+    Some(Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), resumes: iterator_resumed(&words), parallel: false, shape })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2592,7 +2592,7 @@ pub(crate) fn check_core_stmt_received_walk(state: &CheckState, world: &CheckWor
         _ => return None,
     };
     if args.len() != 1 || type_last_segment(name) != "Receiver" || !check_core_stmt_an_end(state, world, name) { return None; }
-    Some(Ty::Seq { item: nikaia_std::block::Boxed::new((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()), is_sync: false, pauses: true, fails: vec![], resumes: vec![], parallel: false, shape: Shape::none() })
+    Some(Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()), is_sync: false, pauses: true, fails: vec![], resumes: vec![], parallel: false, shape: Shape::none() })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

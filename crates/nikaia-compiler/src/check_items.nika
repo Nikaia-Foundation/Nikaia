@@ -1038,6 +1038,9 @@ struct ItemMember {
 /// What a member holds inline, once the type it is in is read.
 struct ItemInline {
 	member: String,
+	/// The type's name where it is written plainly (`rebuild_plain_written`),
+	/// `""` else.
+	plain: String,
 	inline: collections::BTreeSet[String],
 }
 
@@ -1188,14 +1191,63 @@ fn item_declared_type_name(file: ref ParsedView, node: ref Item) -> String? {
 	}
 }
 
+/// **The enums a box takes a constant of** (ADR-246 D6): those with a variant
+/// without values. One with a teardown of its own is none, since every value
+/// of it ends with its teardown, and a name declared twice is none unless
+/// both are.
+fn item_leafed_enums(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut leafed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut others: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Enum { name, variants, .. } => {
+					if item_has_a_leaf(variants) {
+						leafed.insert(file.text(name))
+					} else {
+						others.insert(file.text(name))
+					}
+				},
+				Item::Struct { name, .. } => { others.insert(file.text(name)) },
+				Item::Impl { trait_name, target, .. } => {
+					let written = trait_name ?? continue
+					let named = file.text(written)
+					if named == "Drop" || named == "Cleanup" {
+						others.insert(file.text(target.name))
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for name in others {
+		leafed.remove(name)
+	}
+	return leafed
+}
+
+/// Whether one of `variants` is written without values.
+fn item_has_a_leaf(variants: ref Vec[EnumVariant]) -> bool {
+	for v in variants {
+		match v.fields {
+			VariantFields::Unit => { return true },
+			else => {},
+		}
+	}
+	return false
+}
+
 /// **A type that holds itself holds itself through a box the compiler
 /// writes** (ADR-246 D1): a field is boxed where what it holds inline
 /// reaches back to the type that declares it. Recorded into `boxed` for
-/// every type of `files`.
+/// every type of `files`; handed back are those of them whose box takes a
+/// variant without values as a constant (ADR-246 D6).
 fn item_contain_themselves(
 	files: ref Vec[ParsedView],
 	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
-) {
+) -> ConstantBoxes {
+	let leafed = item_leafed_enums(files)
+	let mut constant = ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() }
 	// A declared generic type is seen through (ADR-294).
 	let mut generics: collections::BTreeMap[String, ItemGeneric] = collections::BTreeMap()
 	for file in files {
@@ -1230,7 +1282,8 @@ fn item_contain_themselves(
 			for held in item_members_of(file, item.node) {
 				let mut inline: collections::BTreeSet[String] = collections::BTreeSet()
 				item_held_inline(file, held.ty, generics, inline)
-				entry.push(ItemInline { member: held.member.clone(), inline: inline })
+				let plain = if rebuild_plain_written(held.ty) { file.text(held.ty.name) } else { "" }
+				entry.push(ItemInline { member: held.member.clone(), plain: plain, inline: inline })
 			}
 			members.insert(name.clone(), entry)
 		}
@@ -1255,9 +1308,16 @@ fn item_contain_themselves(
 				let mut set = item_boxed_set(boxed, name)
 				set.insert(f.member.clone())
 				boxed.insert(name.clone(), set)
+				if leafed.contains(f.plain) {
+					let mut leaves = item_boxed_set(constant.members, name)
+					leaves.insert(f.member.clone())
+					constant.members.insert(name.clone(), leaves)
+					constant.types.insert(f.plain.clone())
+				}
 			}
 		}
 	}
+	return constant
 }
 
 impl CheckState {
@@ -1272,7 +1332,7 @@ impl CheckState {
 				for other in world.beside {
 					files.push(other.clone())
 				}
-				item_contain_themselves(files, self.facts.boxed_members)
+				self.facts.constant_boxes = item_contain_themselves(files, self.facts.boxed_members)
 			},
 			given => {
 				for (name, members) in given.boxed_members {
@@ -1280,6 +1340,7 @@ impl CheckState {
 					set.extend(members.clone())
 					self.facts.boxed_members.insert(name.clone(), set)
 				}
+				self.facts.constant_boxes = given.constant_boxes.clone()
 			},
 		}
 	}

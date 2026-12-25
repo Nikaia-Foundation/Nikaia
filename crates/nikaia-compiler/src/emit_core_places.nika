@@ -1388,14 +1388,15 @@ impl EmitState {
 		// A box moved through is handed on as it is (#4763).
 		let kept = emit_place_kept_box(self.facts.boxes_kept, field.value)
 		let boxed = self.is_boxed_field(owner, plain) && !kept
+		let end = self.boxed_field_end(owner, plain)
 		let mut before = around_before.clone()
 		let mut after = around_after.clone()
 		if boxed && walk.here_block && boxed_built != "new" {
 			// **In the block at hand** (#3865).
-			before = f"nikaia_std::block::Boxed::{boxed_built}_in({around_before}"
+			before = f"nikaia_std::block::Boxed::{boxed_built}_in{end}({around_before}"
 			after = f"{around_after}, __here)"
 		} else if boxed {
-			before = f"nikaia_std::block::Boxed::{boxed_built}({around_before}"
+			before = f"nikaia_std::block::Boxed::{boxed_built}{end}({around_before}"
 			after = f"{around_after})"
 		}
 		// **Into a field both kinds of text flow into, each value goes as it
@@ -1522,7 +1523,7 @@ impl EmitState {
 	) -> String {
 		let mut value = held_literal(default, ty)
 		if self.is_boxed_field(owner, field) {
-			value = f"nikaia_std::block::Boxed::new({value})"
+			value = f"nikaia_std::block::Boxed::new{self.boxed_field_end(owner, field)}({value})"
 		}
 		return f"{escaped_name(field)}: {value}"
 	}

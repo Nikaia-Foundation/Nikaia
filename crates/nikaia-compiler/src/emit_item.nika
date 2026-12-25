@@ -489,6 +489,11 @@ impl EmitState {
 					}
 				}
 				out.push("}\n")
+				let leaves = emit_item_constants(world, variants)
+				if leaves != "" && self.facts.constant_boxes.types.contains(enum_name) {
+					out.push(test_gate)
+					out.push(f"#[automatically_derived]\nunsafe impl{params} nikaia_std::block::Constants for {escaped_name(enum_name)}{params} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {leaves} }}\n    }}\n}}\n")
+				}
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
 				// each variant's fields, walked where their type has `DeepSize`.
 				if !self.is_std && !variants.is_empty() {
@@ -2193,4 +2198,23 @@ fn emit_item_handed(handles: ref Vec[String], given: String) -> String {
 		return f"core::ptr::read(&*{given})"
 	}
 	return given
+}
+
+/// The arms that give an enum's variants without values as constants
+/// (ADR-246 D6), `""` where it has none.
+fn emit_item_constants(world: ref EmitWorld, variants: ref Vec[EnumVariant]) -> String {
+	let mut arms: Vec[String] = []
+	for variant in variants {
+		match variant.fields {
+			VariantFields::Unit => {
+				let vname = escaped_name(emit_text(world, variant.name))
+				arms.push(f"Self::{vname} => Some(const {{ &raw const *&Self::{vname} }})")
+			},
+			else => {},
+		}
+	}
+	if !arms.is_empty() && arms.len() < variants.len() {
+		arms.push("_ => None")
+	}
+	return arms.join(", ")
 }

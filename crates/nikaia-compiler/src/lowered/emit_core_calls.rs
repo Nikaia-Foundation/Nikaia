@@ -1355,16 +1355,20 @@ impl EmitState {
                 let owner = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 2)) as usize) });
                 let variant = emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) });
                 let mut mask: Vec<bool> = vec![];
+                let mut constant: Vec<bool> = vec![];
                 let mut any = false;
                 for at in 0..args.len() as i64 {
-                    let boxed = self.is_boxed(&owner, &boxed_member(&variant, at, ""));
+                    let member = boxed_member(&variant, at, "");
+                    let boxed = self.is_boxed(&owner, &member);
                     mask.push(boxed);
+                    constant.push(self.is_constant_box(&owner, &member));
                     if boxed { any = true; }
                 }
                 let mut holds_a_hull = false;
                 if self.is_variant(world, &owner, &variant) { for arg in args.iter() { if emit_call_builds_a_hull(world, arg) { holds_a_hull = true; } } }
                 if !any && !holds_a_hull { return Ok(false); }
                 walk.boxed_args = Some(mask);
+                walk.constant_args = Some(constant);
                 walk.boxed_placed = self.facts.placed_in_block.contains(&node_key(func));
                 walk.boxed_turned = self.facts.placed_in_turn.contains(&node_key(func));
                 let mut counts: Vec<Count> = vec![];
@@ -1379,6 +1383,7 @@ impl EmitState {
                 out.push("(");
                 self.emit_core_args(world, walk, out, host, &variant, args, &vec![], depth, flow, scope)?;
                 walk.boxed_args = None;
+                walk.constant_args = None;
                 walk.boxed_placed = false;
                 walk.boxed_turned = false;
                 walk.variant_counts = None;
@@ -2462,12 +2467,12 @@ impl EmitState {
             result = "__nikaia_out";
         } else if name == "join" {
             out.push("let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), (&args[0]), 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), (&args[0]), 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("; ");
             result = "__nikaia_out";
         } else if name == "fold" {
             out.push("let mut __nikaia_acc = ");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("; ");
             result = "__nikaia_acc";
         } else if name == "any" { result = "false"; } else if name == "all" { result = "true"; } else if name == "sum" {
@@ -2478,7 +2483,7 @@ impl EmitState {
             result = "__nikaia_found";
         } else {
             out.push("let __nikaia_at: i64 = ");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), (&args[0]), 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), (&args[0]), 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("; let mut __nikaia_seen = 0_i64; let mut __nikaia_found = None; ");
             result = "__nikaia_found";
         }
@@ -2495,7 +2500,7 @@ impl EmitState {
             out.push(&format!("let __nikaia_view = {}; __nikaia_acc = ", taken));
             out.push(&if plain { String::from("__nikaia_apply2(__nikaia_acc, __nikaia_view, ") } else { String::from("(") });
             emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, &if line { "fold" } else { "" });
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(&if plain { String::from(")") } else { String::from(")(__nikaia_acc, __nikaia_view)") });
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push("; ");
@@ -2504,7 +2509,7 @@ impl EmitState {
             if name == "all" { out.push("!"); }
             out.push(&if plain { String::from("__nikaia_apply(__nikaia_view, ") } else { String::from("(") });
             emit_chain_typed(walk, (&args[0]), &if line { "line" } else { "" });
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(&if plain { String::from(")") } else { String::from(")(__nikaia_view)") });
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             let ended = if name == "any" { "true" } else { "false" };
@@ -2513,7 +2518,7 @@ impl EmitState {
             out.push(&format!("let __nikaia_view = {}; if ", taken));
             out.push(&if plain { String::from("__nikaia_apply(&__nikaia_view, ") } else { String::from("(") });
             emit_chain_typed(walk, (&args[0]), &if line { "filter" } else { "" });
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(&if plain { String::from(")") } else { String::from(")(&__nikaia_view)") });
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push(&format!(" {{ __nikaia_found = Some({}); break; }} ", copied));
@@ -2600,7 +2605,7 @@ impl EmitState {
             result = "__nikaia_sum";
         } else if name == "fold" {
             out.push("let mut __nikaia_acc = ");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("; ");
             result = "__nikaia_acc";
         } else if name == "find" {
@@ -2611,7 +2616,7 @@ impl EmitState {
             result = "__nikaia_out";
         } else if name == "join" {
             out.push("let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("; ");
             result = "__nikaia_out";
         } else {
@@ -2637,7 +2642,7 @@ impl EmitState {
                             self.emit_core_argument(world, walk, out, host, "filter", (match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(before))) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,
-                            }).as_deref(), unsafe { nikaia_std::proven::read(&given, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                            }).as_deref(), unsafe { nikaia_std::proven::read(&given, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                             out.push(") as i64; ");
                         },
                         _ => { },
@@ -2646,22 +2651,22 @@ impl EmitState {
             }
         } else if name == "sum" { out.push("__nikaia_sum += __nikaia_item; "); } else if name == "fold" {
             out.push("__nikaia_acc = __nikaia_apply2(__nikaia_acc, __nikaia_item, ");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("); ");
         } else if name == "find" {
             out.push("if __nikaia_apply(&__nikaia_item, ");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(") { __nikaia_found = Some(__nikaia_item); break; } ");
         } else if name == "collect" && self.facts.text_slot_collects.contains(&on_node) { out.push("__nikaia_out.push(__NikaiaSlotText::__nikaia_text(__nikaia_item)); "); } else if name == "collect" { out.push("__nikaia_out.push(__nikaia_item); "); } else if name == "join" { out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } "); } else {
             if args.len() != 1 { return Err(nikaia_std::error::throwing(emit_arity_refused(name, args.len() as i64, &flow), &"emit_list_chain")); }
             out.push(&if name == "any" { String::from("if __nikaia_apply(__nikaia_item, ") } else { String::from("if !__nikaia_apply(__nikaia_item, ") });
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(&format!(") {{ __nikaia_found = {}; break; }} ", if name == "any" { "true" } else { "false" }));
         }
         out.push("} ");
         for each in less.iter() {
             out.push("__nikaia_count = __nikaia_count.saturating_sub(");
-            self.emit_core_argument(world, walk, out, host, "skip", (each.1).as_deref(), &each.0, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, "skip", (each.1).as_deref(), &each.0, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(" as i64).max(0); ");
         }
         out.push(&format!("{} }} }} }})", result));
@@ -2726,7 +2731,7 @@ impl EmitState {
             None => { },
             Some(count) => {
                 out.push("let __nikaia_skip: usize = ");
-                self.emit_core_argument(world, walk, out, host, "skip", (list_callee).as_deref(), count, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                self.emit_core_argument(world, walk, out, host, "skip", (list_callee).as_deref(), count, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                 out.push("; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } ");
             },
         }
@@ -2734,7 +2739,7 @@ impl EmitState {
             None => { },
             Some(count) => {
                 out.push("let __nikaia_stride: usize = ");
-                self.emit_core_argument(world, walk, out, host, "step_by", (list_callee).as_deref(), count, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                self.emit_core_argument(world, walk, out, host, "step_by", (list_callee).as_deref(), count, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                 out.push("; if __nikaia_stride == 0 { nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); } let __nikaia_stride_less = __nikaia_stride - 1; ");
             },
         }
@@ -2806,7 +2811,7 @@ impl EmitState {
                     };
                     if named == "take" || named == "skip" || named == "step_by" {
                         lets.push(&if named == "step_by" { format!("let __nikaia_count_{}: usize = ", k) } else { format!("let mut __nikaia_count_{}: usize = ", k) });
-                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         lets.push("; ");
                     }
                     if named == "take" {
@@ -2820,16 +2825,16 @@ impl EmitState {
                         body.push(&format!("let __nikaia_item = (__nikaia_index_{}, __nikaia_item); __nikaia_index_{} += 1; ", k, k));
                     } else if named == "zip" {
                         lets.push(&format!("let mut __nikaia_other_{} = ::core::iter::IntoIterator::into_iter(", k));
-                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         lets.push("); ");
                         body.push(&format!("let Some(__nikaia_paired) = __nikaia_other_{}.next() else {{ break; }}; let __nikaia_item = (__nikaia_item, __nikaia_paired); ", k));
                     } else if named == "filter" {
                         body.push("if !__nikaia_apply(&__nikaia_item, ");
-                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         body.push(") { continue; } ");
                     } else {
                         body.push("let __nikaia_item = __nikaia_apply(__nikaia_item, ");
-                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         body.push("); ");
                     }
                 },
@@ -2903,12 +2908,12 @@ impl EmitState {
             result = "__nikaia_count";
         } else if name == "join" {
             out.push("let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("; ");
             result = "__nikaia_out";
         } else if name == "fold" {
             out.push("let mut __nikaia_acc = ");
-            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push("; ");
             result = "__nikaia_acc";
         } else if name == "any" { result = "false"; } else if name == "sum" {
@@ -2942,7 +2947,7 @@ impl EmitState {
         if name == "count" { out.push("let _ = __nikaia_view; __nikaia_count += 1; "); } else if name == "join" { out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; __nikaia_out.push_str(__nikaia_view); "); } else if name == "fold" {
             out.push("__nikaia_acc = (");
             emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, "fold");
-            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(")(__nikaia_acc, __nikaia_view)");
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push("; ");
@@ -2952,7 +2957,7 @@ impl EmitState {
         } else if name == "find" {
             out.push("if (");
             emit_chain_typed(walk, (&args[0]), "filter");
-            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(")(&__nikaia_view)");
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push(" { __nikaia_found = Some(nikaia_std::block::Text::from(__nikaia_view)); break; } ");
@@ -2960,7 +2965,7 @@ impl EmitState {
             if args.len() != 1 { return Err(nikaia_std::error::throwing(emit_arity_refused(name, args.len() as i64, &flow), &"emit_lent_walk")); }
             out.push(&if name == "any" { String::from("if (") } else { String::from("if !(") });
             emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "line");
-            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(")(__nikaia_view)");
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push(&format!(" {{ return Ok({}); }} ", if name == "any" { "true" } else { "false" }));
@@ -2982,7 +2987,7 @@ impl EmitState {
         if args.len() != 1 { return Err(nikaia_std::error::throwing(emit_arity_refused(name, args.len() as i64, &flow), &"emit_held_walk")); }
         out.push("if (");
         emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "filter");
-        self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+        self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
         out.push(")(&__nikaia_view)");
         if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
         out.push(&format!(" {{ __nikaia_found = {}; break; }} ", held));
@@ -2996,7 +3001,7 @@ impl EmitState {
         out.push(&if failing { String::from("while let Some(__nikaia_item) = __nikaia_sequence.next().await { let __nikaia_item = match __nikaia_item { Ok(__nikaia_item) => __nikaia_item, Err(__nikaia_error) => return Err(__nikaia_error) }; ") } else { String::from("while let Some(__nikaia_item) = __nikaia_sequence.next().await { ") });
         if name == "count" { out.push("let _ = __nikaia_item; __nikaia_count += 1; "); } else if name == "join" { out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } "); } else if name == "fold" {
             out.push("__nikaia_acc = __nikaia_apply2(__nikaia_acc, __nikaia_item, ");
-            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 1, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(")");
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push("; ");
@@ -3005,14 +3010,14 @@ impl EmitState {
             out.push(&format!("if __nikaia_found.as_ref().is_none_or(|__nikaia_best| __nikaia_item {} *__nikaia_best) {{ __nikaia_found = Some(__nikaia_item); }} ", keeps));
         } else if name == "find" {
             out.push("if __nikaia_apply(&__nikaia_item, ");
-            self.emit_core_argument(world, walk, out, host, name, method_callee, (&args[0]), 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, method_callee, (&args[0]), 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(")");
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push(" { __nikaia_found = Some(__nikaia_item); break; } ");
         } else {
             if args.len() != 1 { return Err(nikaia_std::error::throwing(emit_arity_refused(name, args.len() as i64, &flow), &"emit_owned_walk")); }
             out.push(&if name == "any" { String::from("if __nikaia_apply(__nikaia_item, ") } else { String::from("if !__nikaia_apply(__nikaia_item, ") });
-            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+            self.emit_core_argument(world, walk, out, host, name, method_callee, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(")");
             if emit_call_pausing_entry(&self.facts, args).0 != 0 { out.push(".await"); }
             out.push(&format!(" {{ return Ok({}); }} ", if name == "any" { "true" } else { "false" }));
@@ -3359,7 +3364,7 @@ impl EmitState {
                 params.push_in(format!("__nikaia_count_{}: usize", k), nikaia_std::block::place::Block);
                 names.push_in(format!("__nikaia_count_{}", k), nikaia_std::block::place::Block);
                 made.push(&if named == "step_by" { String::from(", { let __nikaia_stride: usize = ") } else { String::from(", ") });
-                self.emit_core_argument(world, walk, &mut made, host, named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                self.emit_core_argument(world, walk, &mut made, host, named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                 if named == "step_by" { made.push("; if __nikaia_stride == 0 { nikaia_std::abort::panic(\"step_by's step is 0, and a step of 0 would never move\"); } __nikaia_stride }"); }
             }
             if named == "take" {
@@ -3383,7 +3388,7 @@ impl EmitState {
                 generics.push_in(format!("J{}", k), nikaia_std::block::place::Block);
                 bounds.push_in(format!("J{}: ::core::iter::Iterator", k), nikaia_std::block::place::Block);
                 made.push(", ::core::iter::IntoIterator::into_iter(");
-                self.emit_core_argument(world, walk, &mut made, host, named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                self.emit_core_argument(world, walk, &mut made, host, named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                 made.push(")");
                 let owned = if still { "nikaia_std::block::Text::from(__nikaia_view)" } else { "__nikaia_view" };
                 body = format!("{}let __nikaia_item = match __nikaia_item {{ Ok(__nikaia_view) => match self.__nikaia_other_{}.next() {{ Some(__nikaia_other) => Ok(({}, __nikaia_other)), None => break }}, Err(__nikaia_error) => Err(__nikaia_error) }}; ", body, k, owned);
@@ -3398,7 +3403,7 @@ impl EmitState {
                 generics.push_in(format!("F{}", k), nikaia_std::block::place::Block);
                 made.push(", ");
                 emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &if still { if filters { "filter" } else { "line" } } else { "" });
-                self.emit_core_argument(world, walk, &mut made, host, named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                self.emit_core_argument(world, walk, &mut made, host, named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                 if filters {
                     bounds.push_in(format!("F{}: {}({}) -> bool", k, calling, seen), nikaia_std::block::place::Block);
                     body = format!("{}if let Ok(__nikaia_view) = &__nikaia_item {{ if !(self.__nikaia_step_{})(__nikaia_view){} {{ continue; }} }} ", body, k, paused);
@@ -3497,7 +3502,7 @@ impl EmitState {
                     };
                     if named == "take" || named == "skip" || named == "step_by" {
                         lets.push(&if named == "step_by" { format!("let __nikaia_count_{}: usize = ", k) } else { format!("let mut __nikaia_count_{}: usize = ", k) });
-                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         lets.push("; ");
                     }
                     if named == "take" {
@@ -3512,7 +3517,7 @@ impl EmitState {
                         if fails { body.push(&format!("let {} = match {} {{ Ok({}) => match ", item, item, view)); } else { body.push(&format!("if let Ok({}) = &{} {{ if !", view, item)); }
                         body.push(&if applied { format!("__nikaia_apply({}, ", view) } else { String::from("(") });
                         emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &if still { "filter" } else { "" });
-                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         if fails { body.push(&if applied { String::from(")") } else { format!(")(&{})", view) }); } else { body.push(&if applied { String::from(")") } else { format!(")({})", view) }); }
                         if named == "then_filter" || emit_call_pausing_entry(&self.facts, args).0 != 0 { body.push(".await"); }
                         if fails { body.push(&format!(" {{ Ok(true) => Ok({}), Ok(false) => continue, Err(__nikaia_error) => Err(__nikaia_error) }}, Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }}; ", view)); } else { body.push(" { continue; } } "); }
@@ -3522,7 +3527,7 @@ impl EmitState {
                         still = false;
                     } else if named == "zip" {
                         lets.push(&format!("let mut __nikaia_other_{} = ::core::iter::IntoIterator::into_iter(", k));
-                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, lets, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         lets.push("); ");
                         let owned = if still { format!("nikaia_std::block::Text::from({})", view) } else { nikaia_std::block::Text::from(view.to_string()) };
                         body.push(&format!("let {} = match {} {{ Ok({}) => match __nikaia_other_{}.next() {{ Some(__nikaia_other) => Ok(({}, __nikaia_other)), None => break }}, Err(__nikaia_error) => Err(__nikaia_error) }}; ", item, item, view, k, owned));
@@ -3533,7 +3538,7 @@ impl EmitState {
                         if !fails { body.push("Ok("); }
                         body.push(&if applied { format!("__nikaia_apply({}, ", view) } else { String::from("(") });
                         emit_chain_typed(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &if still { "line" } else { "" });
-                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
+                        self.emit_core_argument(world, walk, body, host, &named, (callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
                         body.push(&if applied { String::from(")") } else { format!(")({})", view) });
                         if named == "then" || emit_call_pausing_entry(&self.facts, args).0 != 0 { body.push(".await"); }
                         body.push(&if fails { String::from(", Err(__nikaia_error) => Err(::core::convert::From::from(__nikaia_error)) }; ") } else { String::from("), Err(__nikaia_error) => Err(__nikaia_error) }; ") });
@@ -4030,8 +4035,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple302128| {
-        let (i, word) = __nikaia_tuple302128;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple302622| {
+        let (i, word) = __nikaia_tuple302622;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

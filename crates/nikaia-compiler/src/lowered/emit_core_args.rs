@@ -488,6 +488,11 @@ impl EmitState {
             None => None,
         }, || vec![].into());
         walk.boxed_args = None;
+        let constant_mask: Vec<bool> = nikaia_std::index::or(match walk.constant_args.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        walk.constant_args = None;
         let boxed_built: String = if walk.boxed_turned { String::from("turned") } else if walk.boxed_placed { String::from("placed") } else { String::from("new") };
         walk.boxed_placed = false;
         walk.boxed_turned = false;
@@ -530,12 +535,12 @@ impl EmitState {
             if kept_fold { out.push(emit_kept_fold_open(i)); }
             if hoisted.contains(&i) {
                 let mut one = EmitOut::empty();
-                self.emit_core_argument(world, walk, &mut one, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?;
+                self.emit_core_argument(world, walk, &mut one, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &constant_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?;
                 lets.push(&format!("let __nikaia_arg{} = ", i));
                 lets.append(&one);
                 lets.push("; ");
                 out.push(&format!("__nikaia_arg{}", i));
-            } else { self.emit_core_argument(world, walk, out, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?; }
+            } else { self.emit_core_argument(world, walk, out, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &constant_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?; }
             if rust_text { out.push(")"); }
             if os_text { out.push(")"); }
             if kept_fold { out.push(&emit_kept_fold_close(i)); }
@@ -547,7 +552,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_core_argument<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, method_callee: Option<&str>, arg: &Expr, i: i64, boxed_mask: &[bool], boxed_built: &str, part_counts: &[Count], takes_a_handle: &[bool], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_core_argument<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, callee: &str, method_callee: Option<&str>, arg: &Expr, i: i64, boxed_mask: &[bool], constant_mask: &[bool], boxed_built: &str, part_counts: &[Count], takes_a_handle: &[bool], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if nikaia_std::index::or(self.raw_path_checks.get(&node_key(arg)), || -1) >= 0 {
             out.push("&nikaia_std::runtime::root_confined(&(");
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
@@ -618,9 +623,11 @@ impl EmitState {
             return Ok(());
         }
         let boxed_here = ((i) as usize) < boxed_mask.len() && *unsafe { nikaia_std::proven::read(&boxed_mask, (i) as usize) } && !self.facts.boxes_kept.contains(&node_key(arg));
+        let constant = boxed_here && ((i) as usize) < constant_mask.len() && *unsafe { nikaia_std::proven::read(&constant_mask, (i) as usize) };
+        let boxed_end = if constant { "_or_constant" } else { "" };
         let boxed_in = boxed_here && walk.here_block && boxed_built != "new";
         let reused = if boxed_here && walk.owned_tree { nikaia_std::index::or(self.facts.tree_slots.get(&node_key(arg)), || -1) } else { -1 };
-        if reused >= 0 { out.push("{ let __nikaia_fresh = "); } else if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
+        if reused >= 0 { out.push("{ let __nikaia_fresh = "); } else if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in{}(", boxed_built, boxed_end)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}{}(", boxed_built, boxed_end)); }
         let node = node_key(arg);
         if i == 0 && self.facts.lookup_keys.contains(&node) {
             let looser = emit_arg_binds_looser_than_a_borrow(arg);
@@ -779,7 +786,10 @@ impl EmitState {
         if !count { out.push(&after); }
         let copied = copies && !lend && !change && !self.facts.kept_args.contains(&node);
         if duplicate || copied { out.push(".clone()"); }
-        if reused >= 0 { out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused)); } else if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
+        if reused >= 0 && constant {
+            let place = if boxed_built == "turned" { "Turn" } else if boxed_built == "placed" { "Block" } else { "Outside" };
+            out.push(&format!("; __nikaia_part{}.refilled(__nikaia_fresh, nikaia_std::block::place::{}) }}", reused, place));
+        } else if reused >= 0 { out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused)); } else if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
         Ok(())
     }
     pub(crate) fn emit_arg_a_map_read(&self, arg: &Expr) -> bool {

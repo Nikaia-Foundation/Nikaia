@@ -681,10 +681,16 @@ fn rebuild_plan_arm(
 		return
 	}
 	state.facts.tree_arms.insert(body, used)
+	// A box that takes a constant is taken apart as one (ADR-246 D6).
+	let constant = state.facts.constant_boxes.types.contains(tree)
 	for (node, at, callee) in takes {
 		state.facts.tree_takes.insert(
 			node,
-			f"::core::mem::replace(&mut *__nikaia_part{at}, {stand_in})",
+			if constant {
+				f"__nikaia_part{at}.take_leaving({stand_in})"
+			} else {
+				f"::core::mem::replace(&mut *__nikaia_part{at}, {stand_in})"
+			},
 		)
 		more.push(callee.clone())
 	}

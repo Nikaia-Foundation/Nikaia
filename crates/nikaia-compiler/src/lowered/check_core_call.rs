@@ -1228,7 +1228,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
             if held.is_open() { for a in args.iter() { if state.number_shaped(world, a) { open_held = true; } } }
             if check_core_call_hands_back_a_variable(&contract) && (copies_as_a_view(&view_of_type(held)) || open_held) {
                 state.facts.copied_results.insert(id_of(func) as i64);
-                return Ty::Nullable(nikaia_std::block::Boxed::new(unviewed_type(held)));
+                return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(unviewed_type(held)));
             }
         },
         _ => { },
@@ -1252,7 +1252,7 @@ pub(crate) fn check_core_free_call<H: CheckHost>(state: &mut CheckState, world: 
     let member = check_core_call_attribute_member(&state, world, func);
     if member != "" {
         let read: String = match check_attributes_an_attribute_read(state, world, args, span) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        if member == "attribute" { return Ty::Nullable(nikaia_std::block::Boxed::new(check_core_call_named(&read))); }
+        if member == "attribute" { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_call_named(&read))); }
         return Ty::Named { name: String::from("Vec"), args: vec![check_core_call_named(&read)], view: false };
     }
     if state.inside_a_door {

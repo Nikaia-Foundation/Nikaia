@@ -119,6 +119,16 @@ pub struct CheckAsyncWait {
 	pub group: i64,
 }
 
+/// **The boxes that take a constant** (ADR-246 D6): a variant without values
+/// is put into one as a constant, without an allocation.
+pub struct ConstantBoxes {
+	/// The members built in such a box, by the type that has them, written as
+	/// in `CheckFacts.boxed_members`.
+	pub members: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// The enums such a box holds.
+	pub types: collections::BTreeSet[String],
+}
+
 pub struct CheckFacts {
 	/// **An `NK1102` for a view handed to a parameter the callee keeps**, by
 	/// the start of the finding's span: the callee's key and the parameter.
@@ -1288,6 +1298,10 @@ pub struct CheckFacts {
 	pub opened_fields: collections::BTreeMap[i64, String],
 	pub lookup_keys: collections::BTreeSet[i64],
 	pub boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The boxed members whose type has a variant without values** (ADR-246
+	/// D6): such a value is put into its box as a constant, without an
+	/// allocation.
+	pub constant_boxes: ConstantBoxes,
 	pub boxed_reads: collections::BTreeSet[i64],
 	/// **The boxed field reads taken out of their box** (ADR-327 D16,
 	/// #2406, #3855), off a value of its own, by `??` or handed over:
@@ -2071,6 +2085,7 @@ impl CheckFacts {
 			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),
 			boxed_members: collections::BTreeMap(),
+			constant_boxes: ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() },
 			boxed_reads: collections::BTreeSet(),
 			boxed_moves: collections::BTreeSet(),
 			opened_arms: collections::BTreeMap(),

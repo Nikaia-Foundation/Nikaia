@@ -251,7 +251,7 @@ impl CheckState {
             let inner = self.pattern_type(world, pat, rules);
             return match inner {
                 Ty::Nullable(_) => inner,
-                _ => Ty::Nullable(nikaia_std::block::Boxed::new(inner)),
+                _ => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(inner)),
             };
         }
         let called = bare_reference(pat, world);
@@ -449,7 +449,7 @@ pub(crate) fn grammar_member_turn(owner: &str, function: winnow_grammar::Symbol)
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_member_names_type() -> Ty {
     let text = Ty::Named { name: String::from("String"), args: vec![], view: false };
-    Ty::Named { name: String::from("Vec"), args: vec![Ty::Nullable(nikaia_std::block::Boxed::new(text))], view: false }
+    Ty::Named { name: String::from("Vec"), args: vec![Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(text))], view: false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,7 +1,8 @@
 // #4763 (ADR-246 D2, D3): a named-field pattern binds a boxed child the
 // same as a tuple part. A child moved whole into the rebuilt node keeps its
-// box, so inserting at depth 2 asks for the new leaf's two boxes and one for
-// each rebuilt node, not one more for each child passed through.
+// box, so inserting at depth 2 asks for one box for each rebuilt node, not
+// one more for each child passed through, and none for the leaves without
+// values (ADR-246 D6).
 use std::mem
 
 enum Tree { Leaf, Node { left: Tree, key: i64, right: Tree } }

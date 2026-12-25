@@ -28,7 +28,7 @@ pub(crate) fn stamped_type(ty: &Ty) -> Ty {
     match plain {
         Ty::Nullable(ref inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            return Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![inner.clone()], view: false }));
+            return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![inner.clone()], view: false }));
         },
         _ => { },
     }

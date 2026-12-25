@@ -448,6 +448,9 @@ pub struct EmitWalk {
 	pub held_options: collections::BTreeSet[i64],
 	/// Which arguments of the call being written are boxed.
 	pub boxed_args: Vec[bool]?,
+	/// And of those, whose box takes a constant (ADR-246 D6): set and taken
+	/// with `boxed_args`.
+	pub constant_args: Vec[bool]?,
 	/// **The boxes of this variant call are built in the task's block**
 	/// (ADR-327 D16, #2406): set with `boxed_args`, taken by `emit_core_args`.
 	pub boxed_placed: bool,
@@ -780,6 +783,7 @@ impl EmitWalk {
 			held: collections::BTreeMap(),
 			held_options: collections::BTreeSet(),
 			boxed_args: null,
+			constant_args: null,
 			boxed_placed: false,
 			boxed_turned: false,
 			here_block: false,

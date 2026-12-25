@@ -272,6 +272,11 @@ impl EmitState {
                     }
                 }
                 out.push("}\n");
+                let leaves = emit_item_constants(world, variants);
+                if leaves != "" && self.facts.constant_boxes.types.contains(nikaia_std::index::as_text(&enum_name)) {
+                    out.push(test_gate);
+                    out.push(&format!("#[automatically_derived]\nunsafe impl{} nikaia_std::block::Constants for {}{} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {} }}\n    }}\n}}\n", params, escaped_name(&enum_name), params, leaves));
+                }
                 if !self.is_std && !variants.is_empty() {
                     let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     for variant in variants.iter() {
@@ -1192,5 +1197,20 @@ pub(crate) fn emit_item_trait_types(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
 pub(crate) fn emit_item_handed(handles: &[String], given: String) -> String {
     if nikaia_std::list::contains(&handles, &given) { return format!("core::ptr::read(&*{})", given); }
     given
+}
+
+pub(crate) fn emit_item_constants(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, variants: &[EnumVariant]) -> String {
+    let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for variant in variants.iter() {
+        match &variant.fields {
+            VariantFields::Unit => {
+                let vname = escaped_name(&emit_text(world, variant.name));
+                arms.push_in(format!("Self::{} => Some(const {{ &raw const *&Self::{} }})", vname, vname), nikaia_std::block::place::Block);
+            },
+            _ => { },
+        }
+    }
+    if !arms.is_empty() && (arms.len() as i64) < variants.len() as i64 { arms.push_in(String::from("_ => None"), nikaia_std::block::place::Block); }
+    nikaia_std::block::Text::from(arms.join(", "))
 }
 

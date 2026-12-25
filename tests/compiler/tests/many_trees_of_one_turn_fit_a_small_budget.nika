@@ -32,17 +32,17 @@ fn sum_of(a: Tree, b: Tree, c: Tree, d: Tree, e: Tree, f: Tree) -> i64 sync {
 fn one_by_one(turns: i64) -> i64 {
 	let mut sum = 0
 	for _ in 0..<turns {
-		let a = build(11)
+		let a = build(12)
 		sum += count(a)
-		let b = build(11)
+		let b = build(12)
 		sum += count(b)
-		let c = build(11)
+		let c = build(12)
 		sum += count(c)
-		let d = build(11)
+		let d = build(12)
 		sum += count(d)
-		let e = build(11)
+		let e = build(12)
 		sum += count(e)
-		let f = build(11)
+		let f = build(12)
 		sum += count(f)
 	}
 	return sum
@@ -51,16 +51,16 @@ fn one_by_one(turns: i64) -> i64 {
 fn crossing(turns: i64) -> i64 {
 	let mut sum = 0
 	for _ in 0..<turns {
-		let a = build(11)
-		let b = build(11)
+		let a = build(12)
+		let b = build(12)
 		sum += count(a)
-		let c = build(11)
+		let c = build(12)
 		sum += count(b)
-		let d = build(11)
+		let d = build(12)
 		sum += count(c)
-		let e = build(11)
+		let e = build(12)
 		sum += count(d)
-		let f = build(11)
+		let f = build(12)
 		sum += count(e) + count(f)
 	}
 	return sum
@@ -69,12 +69,12 @@ fn crossing(turns: i64) -> i64 {
 fn together(turns: i64) -> i64 {
 	let mut sum = 0
 	for _ in 0..<turns {
-		let a = build(11)
-		let b = build(11)
-		let c = build(11)
-		let d = build(11)
-		let e = build(11)
-		let f = build(11)
+		let a = build(12)
+		let b = build(12)
+		let c = build(12)
+		let d = build(12)
+		let e = build(12)
+		let f = build(12)
 		sum += sum_of(a, b, c, d, e, f)
 	}
 	return sum

@@ -2090,7 +2090,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     }
     if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(&value, &answers) {
         state.facts.nullable_catches.insert(node_key(guarded_expr));
-        return Ty::Nullable(nikaia_std::block::Boxed::new(answers.clone()));
+        return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(answers.clone()));
     }
     if !state.block_leaves(world, handler) && check_core_flow_plain_beside_nullable(&value, &answers) {
         match tail_value_of(handler) {

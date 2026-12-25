@@ -245,7 +245,7 @@ pub(crate) fn check_core_method_own(ty: Ty) -> Ty {
     match ty {
         Ty::Nullable(ref inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            if check_core_method_str_view(inner) { return Ty::Nullable(nikaia_std::block::Boxed::new(check_core_method_named("String"))); }
+            if check_core_method_str_view(inner) { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_method_named("String"))); }
         },
         _ => { },
     }
@@ -273,7 +273,7 @@ pub(crate) fn check_core_method_either_items(which: &str, on: Ty) -> Ty {
     match on {
         Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => {
             let item = nikaia_std::boxed::open(item);
-            return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_own_item(which, item.clone())), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
+            return Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(check_core_method_own_item(which, item.clone())), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
         },
         _ => { },
     }
@@ -281,7 +281,7 @@ pub(crate) fn check_core_method_either_items(which: &str, on: Ty) -> Ty {
 }
 
 pub(crate) fn check_core_method_attribute(named: &str, read: &str) -> Ty {
-    if named == "attribute" { return Ty::Nullable(nikaia_std::block::Boxed::new(check_core_method_named(read))); }
+    if named == "attribute" { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_method_named(read))); }
     Ty::Named { name: String::from("Vec"), args: vec![check_core_method_named(read)], view: false }
 }
 
@@ -852,10 +852,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             }
             if copies_as_a_view(item) {
                 state.facts.copied_walks.insert(id_of(expr) as i64);
-                walked = Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
+                walked = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
             } else if a_run.is_some() && name == "iter" && args.is_empty() && item.is_unknown() {
                 let copies = a_copy_by_value(nikaia_std::index::or(a_run.as_ref(), || &Ty::Unknown));
-                walked = Ty::Seq { item: nikaia_std::block::Boxed::new(nikaia_std::index::or(a_run, || Ty::Unknown)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
+                walked = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(nikaia_std::index::or(a_run, || Ty::Unknown)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
                 if copies { state.facts.copied_walks.insert(id_of(expr) as i64); }
             }
         },
@@ -1062,7 +1062,7 @@ pub(crate) fn check_core_method_cloned(state: &mut CheckState, expr: &Expr, on: 
     if !lent && !item.is_unknown() && !state.facts.copied_walks.contains(&(id_of(expr) as i64)) { state.facts.owned_clones.insert(id_of(expr) as i64); }
     if copies_as_a_view(&item) { state.facts.owned_clones.insert(id_of(expr) as i64); }
     match walked {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_cloned_item(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape } },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(check_core_method_cloned_item(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape } },
         _ => walked,
     }
 }
@@ -1292,7 +1292,7 @@ pub(crate) fn check_core_stream_reads_a_line(world: &CheckWorld<'_, '_, '_, '_, 
 pub(crate) fn check_core_method_stream_walked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str, on: Ty) -> Ty {
     if !check_core_a_stream_walk(world, receiver) || check_core_a_view_step(method) { return on; }
     match on {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape } },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape } },
         _ => on,
     }
 }
@@ -1348,7 +1348,7 @@ pub(crate) fn check_core_method_deadline(state: &CheckState, world: &CheckWorld<
     }
     if !within && !one && !raced { return found; }
     match found {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { ends: shape.ends, sized: shape.sized, replays: shape.replays, timed: shape.timed || within, one_at_a_time: shape.one_at_a_time || one, failing_items: shape.failing_items, lends: shape.lends, raced: shape.raced || raced } } },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { ends: shape.ends, sized: shape.sized, replays: shape.replays, timed: shape.timed || within, one_at_a_time: shape.one_at_a_time || one, failing_items: shape.failing_items, lends: shape.lends, raced: shape.raced || raced } } },
         _ => found,
     }
 }
@@ -1507,7 +1507,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
             let owned = check_core_method_own(on);
             let nullable = matches!(owned, Ty::Nullable(_));
             if nullable { return owned; }
-            return Ty::Nullable(nikaia_std::block::Boxed::new(owned));
+            return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(owned));
         }
         if name == "either_items" || name == "either_keys" || name == "either_values" || name == "either_pairs" { return check_core_method_either_items(&name, on); }
     }
@@ -1579,7 +1579,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     }
     if name == "chars" && args.is_empty() && config.is_empty() && check_core_method_text_receiver(&on) {
         state.a_chars_call(world, expr, receiver, span);
-        return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_named("scalar")), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false } };
+        return Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(check_core_method_named("scalar")), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false } };
     }
     if state.check_core_method_on_a_text_slot(world, receiver, &on) { return check_core_method_called(state, world, host, expr, Ty::Named { name: nikaia_std::block::Text::from(TEXT.to_string()), args: vec![], view: true }, receiver, method, args, &name, span); }
     check_core_method_a_handle_taken(state, world, &on, receiver, &name, args, config, span);

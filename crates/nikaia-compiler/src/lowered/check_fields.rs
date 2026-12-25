@@ -25,7 +25,7 @@ pub(crate) fn named_or_empty(ty: &Ty) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn viewed_nullable(plain: &Ty) -> Ty { Ty::Nullable(nikaia_std::block::Boxed::new(plain.as_a_view())) }
+pub(crate) fn viewed_nullable(plain: &Ty) -> Ty { Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(plain.as_a_view())) }
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -40,7 +40,7 @@ impl CheckState {
             }, || collections::BTreeSet::new().into());
             if members.contains(nikaia_std::index::as_text(&field)) { self.facts.boxed_reads.insert(fact_key(expr)); }
         }
-        if (ty == "String" || ty == "str") && nikaia_std::list::contains(&vec!["bytes", "scalars", "graphemes"], &field) { return Ty::Nullable(nikaia_std::block::Boxed::new(check_core_places_a_named_field(&mut *self, world, expr, inner, &ty, field, span))); }
+        if (ty == "String" || ty == "str") && nikaia_std::list::contains(&vec!["bytes", "scalars", "graphemes"], &field) { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_places_a_named_field(&mut *self, world, expr, inner, &ty, field, span))); }
         let fields = match self.fields_of(world, &ty) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let mut found: Option<FieldContract> = None;
         for each in fields.iter() { if found.is_none() && each.name == field { found = Some(each.clone()); } }
@@ -72,14 +72,14 @@ impl CheckState {
             _ => {
                 if !moves(held_ty) || self.copied(world, held_ty) {
                     self.facts.copied_reaches.insert(key);
-                    return Ty::Nullable(nikaia_std::block::Boxed::new(held_ty.clone()));
+                    return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(held_ty.clone()));
                 }
                 if place {
                     self.facts.viewed_reaches.insert(key, viewed_of(held_ty));
                     self.facts.copied_reaches.insert(key);
                     return viewed_nullable(held_ty);
                 }
-                return Ty::Nullable(nikaia_std::block::Boxed::new(held_ty.clone()));
+                return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(held_ty.clone()));
             },
         }
     }

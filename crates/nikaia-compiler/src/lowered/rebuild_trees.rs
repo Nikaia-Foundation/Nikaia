@@ -438,9 +438,10 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
     for part in parts { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match takes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |take| { take.1 == part.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match slots.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |slot| { slot.1 == part.at }) { __nikaia_found = true; break; } } __nikaia_found } } }) { used.push(part.at); } }
     if used.is_empty() { return; }
     state.facts.tree_arms.insert(body, used);
+    let constant = state.facts.constant_boxes.types.contains(nikaia_std::index::as_text(&tree));
     more.reserve(takes.iter().size_hint().0); for (node, at, callee) in takes.iter() {
         let node = *node;let at = *at;
-        state.facts.tree_takes.insert(node, format!("::core::mem::replace(&mut *__nikaia_part{}, {})", at, stand_in));
+        state.facts.tree_takes.insert(node, if constant { format!("__nikaia_part{}.take_leaving({})", at, stand_in) } else { format!("::core::mem::replace(&mut *__nikaia_part{}, {})", at, stand_in) });
         more.push(nikaia_std::block::Text::from(callee.to_string()));
     }
     for (node, at) in slots.iter() {

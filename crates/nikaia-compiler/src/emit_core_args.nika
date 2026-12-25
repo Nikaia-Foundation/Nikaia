@@ -897,6 +897,8 @@ impl EmitState {
 		// inside one of these arguments does not see it.
 		let boxed_mask: Vec[bool] = (walk.boxed_args?.clone() ?? [])
 		walk.boxed_args = null
+		let constant_mask: Vec[bool] = (walk.constant_args?.clone() ?? [])
+		walk.constant_args = null
 		let boxed_built: String = if walk.boxed_turned { "turned" } else if walk.boxed_placed {
 			"placed"
 		} else {
@@ -960,6 +962,7 @@ impl EmitState {
 					arg,
 					i,
 					boxed_mask,
+					constant_mask,
 					boxed_built,
 					part_counts,
 					takes_a_handle,
@@ -982,6 +985,7 @@ impl EmitState {
 					arg,
 					i,
 					boxed_mask,
+					constant_mask,
 					boxed_built,
 					part_counts,
 					takes_a_handle,
@@ -1018,6 +1022,7 @@ impl EmitState {
 		arg: ref Expr,
 		i: i64,
 		boxed_mask: ref Vec[bool],
+		constant_mask: ref Vec[bool],
 		boxed_built: String,
 		part_counts: ref Vec[Count],
 		takes_a_handle: ref Vec[bool],
@@ -1145,6 +1150,9 @@ impl EmitState {
 		let boxed_here = i < boxed_mask.len()
 			&& boxed_mask[i]
 			&& !self.facts.boxes_kept.contains(node_key(arg))
+		// **A variant without values is put in as a constant** (ADR-246 D6).
+		let constant = boxed_here && i < constant_mask.len() && constant_mask[i]
+		let boxed_end = if constant { "_or_constant" } else { "" }
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
 		// **Into a box the arm took apart** (ADR-views-v5 D36, #577).
@@ -1156,9 +1164,9 @@ impl EmitState {
 		if reused >= 0 {
 			out.push("{ let __nikaia_fresh = ")
 		} else if boxed_in {
-			out.push(f"nikaia_std::block::Boxed::{boxed_built}_in(")
+			out.push(f"nikaia_std::block::Boxed::{boxed_built}_in{boxed_end}(")
 		} else if boxed_here {
-			out.push(f"nikaia_std::block::Boxed::{boxed_built}(")
+			out.push(f"nikaia_std::block::Boxed::{boxed_built}{boxed_end}(")
 		}
 		let node = node_key(arg)
 		// **A lookup's key of no known type** (0.0.235): the reference the map
@@ -1590,7 +1598,14 @@ impl EmitState {
 			// so it cannot disagree with the type the position was lowered to.
 			out.push(".clone()")
 		}
-		if reused >= 0 {
+		if reused >= 0 && constant {
+			let place = if boxed_built == "turned" { "Turn" } else if boxed_built == "placed" {
+				"Block"
+			} else {
+				"Outside"
+			}
+			out.push(f"; __nikaia_part{reused}.refilled(__nikaia_fresh, nikaia_std::block::place::{place}) }}")
+		} else if reused >= 0 {
 			out.push(f"; *__nikaia_part{reused} = __nikaia_fresh; __nikaia_part{reused} }}")
 		} else if boxed_in {
 			out.push(", __here)")

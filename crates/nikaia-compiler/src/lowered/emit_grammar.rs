@@ -1055,7 +1055,7 @@ impl EmitState {
                         Some(ref d) => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match f{} {{ Some(Some(v)) => v, Some(None) => None, None => {} }}", i, d) } else { format!("match f{} {{ Some(Some(v)) => v, _ => {} }}", i, d) },
                         None => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match f{} {{ Some(Some(v)) => v, _ => None }}", i) } else { format!("match f{} {{ Some(Some(v)) => v, Some(None) => {}, None => {} }}", i, refused, missing) },
                     };
-                    if self.is_boxed_field(&owner, &field) { given = format!("nikaia_std::block::Boxed::new({})", given); }
+                    if self.is_boxed_field(&owner, &field) { given = format!("nikaia_std::block::Boxed::new{}({})", self.boxed_field_end(&owner, &field), given); }
                     built_fields.push_in(format!("{}: {}", escaped_name(&field), given), nikaia_std::block::place::Block);
                 }
                 out.push(&format!("{} {{ {} }} }}\n", escaped_name(&owner), nikaia_std::block::Text::from(built_fields.join(", "))));

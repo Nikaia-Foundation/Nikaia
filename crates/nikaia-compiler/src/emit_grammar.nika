@@ -2110,7 +2110,7 @@ impl EmitState {
 						},
 					}
 					if self.is_boxed_field(owner, field) {
-						given = f"nikaia_std::block::Boxed::new({given})"
+						given = f"nikaia_std::block::Boxed::new{self.boxed_field_end(owner, field)}({given})"
 					}
 					built_fields.push(f"{escaped_name(field)}: {given}")
 				}

@@ -91,13 +91,13 @@ pub(crate) fn the_types_meet_with_holes(a: &Ty, b: &Ty) -> Option<Ty> {
         (Ty::Nullable(x), Ty::Nullable(y)) => {
             let x = nikaia_std::boxed::open(x); let y = nikaia_std::boxed::open(y);
             let inner = match the_types_meet_with_holes(x, y) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Ty::Nullable(nikaia_std::block::Boxed::new(inner))
+            Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(inner))
         },
         (Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes }, Ty::Seq { shape: other, .. }) => {
             let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses;
-            let plain = Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..shape.clone() } };
+            let plain = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..shape.clone() } };
             let other_plain = match b {
-                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..other.clone() } } },
+                Ty::Seq { item, is_sync, pauses, fails, parallel, .. } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: false, ..other.clone() } } },
                 _ => b.clone(),
             };
             if plain != other_plain { return None; }
@@ -187,8 +187,8 @@ impl CheckState {
         if a_number_beside_another_kind(arms, (plain).as_ref()) { return None; }
         for arm in arms.iter() { self.an_arm_beside_a_null(world, arm, literals, &text); }
         self.reads_beside_an_owned_arm(world, arms);
-        if whole && !untyped && plain.is_none() { return Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::OpenInteger))); }
-        Some(Ty::Nullable(nikaia_std::block::Boxed::new(nikaia_std::index::or(plain, || Ty::Unknown))))
+        if whole && !untyped && plain.is_none() { return Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::OpenInteger))); }
+        Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(nikaia_std::index::or(plain, || Ty::Unknown))))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

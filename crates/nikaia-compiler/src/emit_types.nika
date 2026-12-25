@@ -64,8 +64,37 @@ impl EmitState {
 		return self.is_boxed(owner, field)
 	}
 
+	/// Whether the box of `member` takes a variant without values as a
+	/// constant (ADR-246 D6).
+	fn is_constant_box(ref self, owner: String, member: String) -> bool {
+		let members = self.facts.constant_boxes.members.get(emit_base(owner)) ?? return false
+		return members.contains(member)
+	}
+
+	/// As `is_constant_box`, for a named field (`is_boxed_field`).
+	fn is_constant_box_field(ref self, owner: String, field: String) -> bool {
+		let parts: Vec[String] = owner.split("::").collect()
+		if parts.len() >= 2 {
+			let ty = parts[parts.len() - 2].clone()
+			if self.facts.boxed_members.contains_key(ty) {
+				let variant = parts[parts.len() - 1]
+				return self.is_constant_box(ty, boxed_member(variant, -1, field))
+			}
+		}
+		return self.is_constant_box(owner, field)
+	}
+
+	/// The end of the constructor's name for a named field's box: the one that
+	/// takes a constant, or none.
+	fn boxed_field_end(ref self, owner: String, field: String) -> String {
+		return if self.is_constant_box_field(owner, field) { "_or_constant" } else { "" }
+	}
+
 	/// The type of a member, in a `Box` where it is boxed.
 	fn boxed_ty(ref self, owner: String, member: String, lowered: String) -> String {
+		if self.is_constant_box(owner, member) {
+			return f"nikaia_std::block::Boxed<{lowered}, true>"
+		}
 		if self.is_boxed(owner, member) {
 			return f"nikaia_std::block::Boxed<{lowered}>"
 		}

@@ -525,7 +525,7 @@ pub(crate) fn check_reflect_plain(ty: &Ty) -> Ty {
             if plain == "str" { plain = String::from("String"); }
             Ty::Named { name: plain, args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_reflect_plain(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view: false }
         },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(check_reflect_plain(inner))) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_reflect_plain(inner))) },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_reflect_plain(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         Ty::Unknown | Ty::OpenInteger => Ty::Named { name: String::from("i64"), args: vec![], view: false },
         _ => ty.clone(),
@@ -981,7 +981,7 @@ pub(crate) fn check_reflect_narrowed(case: &str, names: &[String]) -> Option<Ty>
         "Struct" => Some(first),
         "Enum" => Some(first),
         "List" => Some(check_reflect_type_named("Vec", vec![first])),
-        "Maybe" => Some(Ty::Nullable(nikaia_std::block::Boxed::new(first))),
+        "Maybe" => Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(first))),
         "Map" => {
             if names.len() < 2 { return None; }
             Some(check_reflect_type_named("HashMap", vec![first, check_reflect_type_named(unsafe { nikaia_std::proven::read(&names, (1) as usize) }, vec![])]))

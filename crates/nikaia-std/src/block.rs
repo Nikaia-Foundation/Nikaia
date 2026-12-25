@@ -33,10 +33,10 @@
 pub use task_block::kani_thread_start;
 pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
 pub use task_block::{
-    AllocError, Allocator, BLOCK, Block, Boxed, Classes, Counting, Entered, Housed, InRegion, List,
-    Lives, Place, Text, Turn, TurnMark, Where, count, count_nothing_outside, enter, extend, full,
-    hand_over, held, here, leftover, list, outside, place, push, raw_alloc, raw_free, region,
-    region_reset, reserve, take_over, turn_mark, turn_reset, zeroed_list,
+    AllocError, Allocator, BLOCK, Block, Boxed, Classes, Constants, Counting, Entered, Housed,
+    InRegion, List, Lives, Place, Text, Turn, TurnMark, Where, count, count_nothing_outside, enter,
+    extend, full, hand_over, held, here, leftover, list, outside, place, push, raw_alloc, raw_free,
+    region, region_reset, reserve, take_over, turn_mark, turn_reset, zeroed_list,
 };
 
 use std::cell::Cell;
@@ -397,10 +397,14 @@ impl<T: DeepSize + ?Sized> DeepSize for Box<T> {
     }
 }
 
-/// **A box of a recursive type weighs as `Box` does** (ADR-327 D16).
-impl<T: DeepSize> DeepSize for Boxed<T> {
+/// **A box of a recursive type weighs as `Box` does** (ADR-327 D16); a
+/// constant in its place weighs nothing (ADR-246 D6).
+impl<T: DeepSize, const C: bool> DeepSize for Boxed<T, C> {
     fn heap(&self) -> usize {
-        std::mem::size_of::<T>() + T::heap(self)
+        match self.is_constant() {
+            true => 0,
+            false => std::mem::size_of::<T>() + T::heap(self),
+        }
     }
 }
 

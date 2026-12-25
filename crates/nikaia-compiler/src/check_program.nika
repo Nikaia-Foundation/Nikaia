@@ -727,11 +727,12 @@ pub fn check_program_package(files: ref Vec[ParsedView]) -> CheckPackage {
 		}
 	}
 	let mut boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-	item_contain_themselves(files, boxed_members)
+	let constant_boxes = item_contain_themselves(files, boxed_members)
 	return CheckPackage {
 		names_read: check_core_names_read(files, true),
 		walks_fields: walks_fields,
 		boxed_members: boxed_members,
+		constant_boxes: constant_boxes,
 		callees: check_package_callees(files),
 	}
 }

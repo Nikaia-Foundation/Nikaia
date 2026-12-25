@@ -395,6 +395,7 @@ pub struct CheckPackage {
     pub names_read: CheckNamesRead,
     pub walks_fields: collections::BTreeMap<String, String>,
     pub boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub constant_boxes: ConstantBoxes,
     pub callees: collections::BTreeMap<String, CheckCallee>,
 }
 

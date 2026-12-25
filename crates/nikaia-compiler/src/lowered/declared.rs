@@ -11,32 +11,32 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     let count = nikaia_std::index::or(ty.count, || -1);
     if ty.count.is_some() { return Ty::Count(count); }
     if names.resolve(ty.name) == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.generics.is_empty() {
-        if ty.is_nullable { return Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Never)); }
+        if ty.is_nullable { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Never)); }
         return Ty::Never;
     }
     if ty.is_view && !ty.is_slice && names.resolve(ty.name) == ARRAY && ty.generics.len() == 1 {
         let item = written_ty(names, aliases, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
-        if ty.is_nullable { return Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice: true, mutable: ty.is_mut }; }
-        return Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice: true, mutable: ty.is_mut };
+        if ty.is_nullable { return Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(item))), slice: true, mutable: ty.is_mut }; }
+        return Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(item), slice: true, mutable: ty.is_mut };
     }
     if ty.is_mut && !ty.is_view && !ty.is_slice {
         let mut changed = ty.clone();
         changed.is_mut = false;
-        return Ty::Pointed { item: nikaia_std::block::Boxed::new(written_ty(names, aliases, &changed)), slice: false, mutable: true };
+        return Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(written_ty(names, aliases, &changed)), slice: false, mutable: true };
     }
     if ty.is_slice || ty.is_mut {
         let item = lent_item(names, aliases, ty);
-        if ty.is_nullable { return Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice: ty.is_slice, mutable: ty.is_mut }; }
-        return Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice: ty.is_slice, mutable: ty.is_mut };
+        if ty.is_nullable { return Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(item))), slice: ty.is_slice, mutable: ty.is_mut }; }
+        return Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(item), slice: ty.is_slice, mutable: ty.is_mut };
     }
     if ty.is_tuple {
-        if ty.is_nullable { return Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Tuple(written_all(names, aliases, &ty.generics)))); }
+        if ty.is_nullable { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Tuple(written_all(names, aliases, &ty.generics)))); }
         return Ty::Tuple(written_all(names, aliases, &ty.generics));
     }
     if (*ty.code).is_some() && ty.is_nullable {
         let mut inner = ty.clone();
         inner.is_nullable = false;
-        return Ty::Nullable(nikaia_std::block::Boxed::new(written_ty(names, aliases, &inner)));
+        return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(written_ty(names, aliases, &inner)));
     }
     if (*ty.code).is_some() {
         let read = code_as_read(names, ty);
@@ -49,7 +49,7 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     if ty.is_nullable {
         let mut inner = ty.clone();
         inner.is_nullable = false;
-        return Ty::Nullable(nikaia_std::block::Boxed::new(written_ty(names, aliases, &inner)));
+        return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(written_ty(names, aliases, &inner)));
     }
     let written_name = unaliased_in(aliases, names.resolve(ty.name));
     let named = if written_name == "char" { String::from("scalar") } else { written_name };
@@ -140,7 +140,7 @@ pub(crate) fn self_named(ty: &Ty, owner: &Ty) -> Ty {
             Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(self_named(inner, owner))) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(self_named(inner, owner))) },
         _ => ty.clone(),
     }
 }

@@ -2730,7 +2730,7 @@ pub mod text;
 /// the emitter writes one per `extern` declaration whose `Vec[T]` result says
 /// `released by`.
 pub use allocator_api2::alloc::{AllocError, Allocator};
-pub use boxed::Boxed;
+pub use boxed::{Boxed, Constants};
 pub use classes::Classes;
 pub use list::{List, Zeroed, zeroed_field};
 pub use text::Text;

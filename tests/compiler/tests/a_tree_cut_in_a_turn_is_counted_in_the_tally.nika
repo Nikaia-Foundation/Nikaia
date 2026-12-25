@@ -3,6 +3,7 @@
 // thread's tally at every cut; the tally takes the counts in where it is
 // read and where the turn ends. Each box is one request, its bytes are in
 // use while the turn lasts, and the turn's end gives them all back.
+// A leaf without values has no box (ADR-246 D6).
 use std::mem
 
 enum Tree {
