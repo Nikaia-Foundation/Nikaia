@@ -14,7 +14,6 @@ import { together, CODE } from "./async.js";
 import { gates, guards } from "./guard.js";
 import { signs } from "./signs.js";
 import { run, BOUND } from "./run.js";
-import { journey } from "./journey.js";
 
 // The section the landscape lives in, and its canvas; `open` sets both.
 let section, canvas;
@@ -330,7 +329,7 @@ export async function open(where, team = false) {
   section = where;
   canvas = section.querySelector("canvas");
   const closing = new AbortController(), { signal } = closing;
-  const [{ data, map, field, shape, noise }, model, proof, crab] = await Promise.all([read(team ? "route-files.json" : "route.json").then((tree) => raise(tree, small ? 300 : 380)), fetchModel(), team ? null : read("rounds.json"), team ? null : read("crab.json")]);
+  const [{ data, map, field, shape, noise }, model, proof, crab, way] = await Promise.all([read(team ? "route-files.json" : "route.json").then((tree) => raise(tree, small ? 300 : 380)), fetchModel(), team ? null : read("rounds.json"), team ? null : read("crab.json"), team ? null : import("./journey.js")]);
   section.classList.toggle("team", team);
   $("both").hidden = team;
   $("cores").textContent = team ? "One checker" : "Three checkers";
@@ -400,7 +399,7 @@ export async function open(where, team = false) {
     }
   }
   const spots = Array.from({ length: woods.count }, (_, i) => ({ x: woods.instanceMatrix.array[i * 16 + 12], z: woods.instanceMatrix.array[i * 16 + 14] }));
-  const marks = team ? null : signs(THREE, map, field, shared, LIT, { functions: data.functions, trips: calls.trips, stages, trees: spots });
+  const marks = team ? null : signs(THREE, map, field, shared, LIT, { functions: data.functions, trips: calls.trips, stages: [...stages], trees: spots });
   if (marks) scene.add(marks.all);
   let turnNow = 0, lapse = false;
   const stage = () => stages[turnNow], proving = () => !team && stage().walk !== undefined, guarded = stages.at(-1);
@@ -411,7 +410,7 @@ export async function open(where, team = false) {
     const { fn, line } = post.ring.node;
     posted.set(post, guarded.order.findIndex((node) => node.fn === fn && node.line >= line));
   }
-  const stands = team ? undefined : (post) => stage() === guarded && workers[0].at.station >= posted.get(post);
+  const stands = team ? undefined : (post) => turnNow > stages.indexOf(guarded) || stage() === guarded && workers[0].at.station >= posted.get(post);
   // The one the camera stays with: at first the one with the most to do.
   let me = workers.reduce((a, b) => (b.size > a.size ? b : a));
 
@@ -806,7 +805,7 @@ export async function open(where, team = false) {
     for (const one of workers) one.nik.pixel.value = pixel;
     calls.move(now, camera);
     watch.move(now, camera, shared.reached.value.x, jump || !playing, stands);
-    marks?.move(turnNow, workers[0].at.station, now, jump || !playing);
+    marks?.move(turnNow - story.before.length, workers[0].at.station, now, jump || !playing);
     if (aside) camp.move(aside.gone, camera);
     renderer.render(scene, camera);
     nameThem();
@@ -1062,7 +1061,7 @@ export async function open(where, team = false) {
     wanted = true;
   }, { signal });
   // What comes before the first walk and after the last one (journey.js).
-  const story = team ? null : journey(THREE, { data: crab, map, field, scene, ground, shared, view, one: me, small, keep: [sky, ground, flakes, hemi, sun, me.nik.body], second: () => wake(model.slice(0), scene), limbs: { size: SIZE, feet: FEET, aspect: () => camera.aspect, canvas: () => canvas } });
+  const story = team ? null : way.journey(THREE, { data: crab, map, field, scene, ground, shared, view, one: me, small, keep: [sky, ground, flakes, hemi, sun, me.nik.body], second: () => wake(model.slice(0), scene), limbs: { size: SIZE, feet: FEET, aspect: () => camera.aspect, canvas: () => canvas } });
   if (story) {
     stages.unshift(...story.before);
     stages.push(...story.after);

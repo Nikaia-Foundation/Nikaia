@@ -177,23 +177,32 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
     else stops.push({ line, kind, number, until: number });
   });
 
-  // ---- the figures come when they are first needed
+  // ---- the figures come when they are first needed; each is built when it is
+  // first asked for, those of the next scene while this one is on
   let figures = null, young = null, waiting = null;
-  function fetchCast() {
-    waiting ??= import("./cast.js").then(({ cast }) => {
-      figures = cast(THREE);
-      for (const name in figures) {
-        figures[name].group.visible = false;
-        scene.add(figures[name].group);
-      }
-    });
-    return waiting;
+  const ready = new Map();
+  const fetchCast = () => (waiting ??= import("./cast.js").then(({ cast }) => { figures = cast(THREE); }));
+  function figure(name) {
+    if (!ready.has(name)) {
+      ready.set(name, figures[name]);
+      ready.get(name).group.visible = false;
+      scene.add(ready.get(name).group);
+    }
+    return ready.get(name);
+  }
+  const idle = globalThis.requestIdleCallback ?? ((then) => setTimeout(then, 200));
+  function prepare(next) {
+    if (!next || closed) return;
+    if (next.place === "edge") land();
+    const name = next.cast.find((one) => !ready.has(one));
+    if (name) figure(name), idle(() => prepare(next));
+    if (next === scenes.at(-1)) askYoung();
   }
   const seen = new Set();
   // Puts a figure on the ground of the border (or of the valley) and poses it.
   function put(name, x, z, heading, size, pose, t = 0, time = clock, lift = 0) {
-    const one = figures?.[name];
-    if (!one) return null;
+    if (!figures) return null;
+    const one = figure(name);
     const { group } = one;
     seen.add(name);
     group.visible = true;
@@ -258,14 +267,11 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
     else shot.at.set(x, field.heightAt(x, z) + up, z);
     Object.assign(shot, { yaw, pitch, far });
   };
-  const nikAt = (x, z) => [x, z];
-  const REAL = "Real data", DRAWN = "The figures are drawn, the data is real";
-  const [NX, NZ] = nikAt(1.15, -0.2);
-
+  const NX = 1.15, NZ = -0.2; // where he hands the tablet over
   const HOME = -0.45; // where Nik sits while he reads
   const scenes = [
     {
-      name: "Read the source", group: SOURCE, place: "valley", seconds: 10.5, still: 9.6, lit: false,
+      name: "Read the source", cast: ["tablet"], group: SOURCE, place: "valley", seconds: 10.5, still: 9.6, lit: false,
       about: "Nik reads the program. Out of its text he builds the land he will walk.",
       move(t) {
         sit(0, 0, HOME);
@@ -287,13 +293,13 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
       bare: (t) => t < 8.6,
     },
     {
-      name: "Write it down in Rust", group: REST, place: "valley", seconds: 13, still: 7, lit: true,
+      name: "Write it down in Rust", cast: ["tablet"], group: REST, place: "valley", seconds: 12, still: 7, lit: true,
       about: "Everything is checked. Nik walks past it once more and writes it down in Rust.",
       move(t, dt, playing) {
-        const u = span(t, 0.3, 12.7), part = rows.find((one) => u <= one.t1) ?? rows.at(-1), k = span(u, part.t0, part.t1);
+        const u = span(t, 0.3, 11.7), part = rows.find((one) => u <= one.t1) ?? rows.at(-1), k = span(u, part.t0, part.t1);
         const angle = mix(part.a, part.b, k), line = Math.min(rust.length - 1, Math.floor(mix(part.from, part.to, k)));
         one.legs = [round];
-        Object.assign(one.at, { leg: 0, gone: round.length * clamp((angle - START) / (rows.at(-1).b - START), 0, 0.999), rest: t > 0.3 && t < 12.7 ? 0 : 1, station: -1 });
+        Object.assign(one.at, { leg: 0, gone: round.length * clamp((angle - START) / (rows.at(-1).b - START), 0, 0.999), rest: t > 0.3 && t < 11.7 ? 0 : 1, station: -1 });
         const r = RING - 1.1, side = angle + 0.09;
         const tablet = put("tablet", Math.sin(side) * r, Math.cos(side) * r, angle + Math.PI + 0.12, 1.75, "held", 1, clock, 0.5);
         write(tablet, rustText, (rust.slice(0, line).reduce((sum, _, i) => sum + rustText[i].length + 1, 0)) / whole, "rust");
@@ -303,7 +309,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
       },
     },
     {
-      name: "Hand it to the crab", group: REST, place: "edge", seconds: 8, still: 3.4, lit: true,
+      name: "Hand it to the crab", cast: ["tablet", "crab"], group: REST, place: "edge", seconds: 8, still: 3.4, lit: true,
       about: "Here Nik's land ends. The Rust compiler, a crab, takes the text.",
       move(t) {
         sit(NX, NZ, -Math.PI / 2);
@@ -315,47 +321,49 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
         const tablet = put("tablet", x, took ? 0.05 - 0.55 * (away ? -1 : 1) : -0.1, took ? (away ? 0 : Math.PI * 0.85 + Math.PI) : Math.PI / 2, 1.1, took ? "reading" : "handed", give, clock, 0.22);
         tablet?.show(rustText, 1, "rust");
         from(mix(0.1, -0.2, away), 0.72, 0, Math.PI + 0.32 - 0.1 * ease(span(t, 0, 8)), 0.16, 4.9);
-        return { fn: "The end of Nik's land", count: `${rust.length} lines`, code: rust.at(-1)[1].trim() === "}" ? rust[items.at(-1).from + 1]?.[1].trim() ?? "" : rust.at(-1)[1].trim(), type: "The Rust text goes over to rustc", sum: "The text is real, the handover is drawn", done: t / 8 };
+        return { fn: "The end of Nik's land", count: `${rust.length} lines`, code: rust.find(([, line]) => line.includes("fn main("))[1].trim(), type: "The Rust text goes over to rustc", sum: "The text is real, the handover is drawn", done: t / 8 };
       },
     },
     {
-      name: "The crab walks its own land", group: REST, place: "edge", seconds: 15, still: 9, lit: true,
+      name: "The crab walks its own land", cast: ["crab"], group: REST, place: "edge", seconds: 12, still: 8, lit: true,
       about: "The crab builds a land of its own from the text and walks it many times.",
       move(t) {
         sit(-0.2, 0.9, 0);
-        const built = span(t, 0.2, 3.6) * items.length;
+        const built = span(t, 0.2, 2.8) * items.length;
         items.forEach((_, i) => { theirs.value[i] = ease(built - i + (built >= items.length ? 1 : 0)); });
-        const walk = span(t, 3.4, 14.6) * (stops.length - 1), i = Math.floor(walk), a = stops[i], b = stops[Math.min(stops.length - 1, i + 1)];
-        const p = spot(a.line), q = spot(b.line), k = ease(walk - i), x = mix(p.x, q.x, k), z = mix(p.z, q.z, k);
-        const goes = q.x - p.x, home = ease(span(t, 3.0, 3.5));
-        if (home > 0) put("crab", x, z, Math.PI, 3.4 * home, "scuttle", 0, goes > 0 ? -clock : clock, 0.15 + Math.sin(k * Math.PI) * 0.8);
-        from(-1.2, 3.1, 14, Math.PI + 0.1 * Math.sin(t * 0.2), 0.13, 19.5);
+        const walk = span(t, 2.8, 11.7) * (stops.length - 1), i = Math.floor(walk), a = stops[i], b = stops[Math.min(stops.length - 1, i + 1)];
+        const p = spot(a.line), q = spot(b.line), k = ease(walk - i), x = mix(p.x, q.x, k), z = crest(x, mix(p.z, q.z, k));
+        const goes = q.x - p.x, home = ease(span(t, 2.6, 3));
+        // It leans with the slope it is on.
+        const crab = home > 0 && put("crab", x, z, Math.PI, 3 * home, "scuttle", 0, clock * (goes > 0 ? -1 : 1), Math.sin(k * Math.PI) * 0.4 - 0.5);
+        if (crab) crab.group.rotation.z = -0.75 * Math.atan((heightAt(x + 1.4, z) - heightAt(x - 1.4, z)) / 2.8);
+        from(-0.9, 2.1, 14, Math.PI + 0.1 * Math.sin(t * 0.2), 0.03, 21);
         const step = Math.min(far - 1, Math.round(mix(a.number, b.number, walk - i))), [kind, line] = steps[step], item = items[itemAt(line)];
         const rule = /rule (\w+)/.exec(rust[line][1])?.[1];
         if (built < items.length) {
           const now = items[Math.min(items.length - 1, Math.floor(built))];
-          return { fn: `${now.word} ${now.name}`, count: `${Math.min(items.length, Math.floor(built) + 1)} of ${items.length}`, code: rust[now.from][1].trim(), type: "Its mountains rise from the Rust text", sum: "Heights from Rust's own syntax tree", done: t / 15 };
+          return { fn: `${now.word} ${now.name}`, count: `${Math.min(items.length, Math.floor(built) + 1)} of ${items.length}`, code: rust[now.from][1].trim(), type: "Its mountains rise from the Rust text", sum: "Heights from Rust's own syntax tree", done: t / 12 };
         }
-        return { fn: rule ? `rule ${rule}` : `${item.word} ${item.name}`, count: `Step ${step + 1} of ${far}`, code: kinds[kind], type: WORK[kinds[kind]] ?? kinds[kind], sum: "The order is rustc's own, recorded and played in fast motion", done: t / 15 };
+        return { fn: rule ? `rule ${rule}` : `${item.word} ${item.name}`, count: `Step ${step + 1} of ${far}`, code: kinds[kind], type: WORK[kinds[kind]] ?? kinds[kind], sum: "The order is rustc's own, recorded and played in fast motion", done: t / 12 };
       },
     },
     {
-      name: "The plan", group: REST, place: "edge", seconds: 8, still: 6, lit: true,
+      name: "The plan", cast: ["crab", "plan", "dragon"], group: REST, place: "edge", seconds: 8, still: 6, lit: true,
       about: "The crab comes back with a plan. Only the ways through the code are left.",
       move(t) {
         sit(2.05, -0.35, -Math.PI * 0.72);
         theirs.value.fill(1);
         put("dragon", -2.5, 0.5, Math.PI * 0.86, 1.05, "sleep");
         const came = ease(span(t, 0, 1.2)), roll = span(t, 1.3, 3), show = span(t, 2.2, 6);
-        put("crab", mix(4, 0.75, came), 0.35, Math.PI, 1.05, came < 1 ? "scuttle" : "unroll", roll, came < 1 ? -clock : clock);
-        const sheet = came >= 1 && put("plan", -0.35, 0, Math.PI, 1.35, "unroll", roll);
+        put("crab", mix(4, 1.0, came), -0.15, Math.PI, 1.05, came < 1 ? "scuttle" : "unroll", roll, came < 1 ? -clock : clock);
+        const sheet = came >= 1 && put("plan", -0.45, 0.6, Math.PI, 1.65, "unroll", roll, clock, 0.12);
         if (sheet) sheet.show(paper, show);
-        from(-0.1, 0.95, 0, Math.PI - 0.06 + 0.08 * Math.sin(t * 0.3), 0.1, 5.2);
+        from(-0.15, 1.05, 0, Math.PI - 0.02 + 0.08 * Math.sin(t * 0.3), 0.1, 6);
         return { fn: `fn ${plan.fn}`, count: `${Math.round(show * paper.blocks.length)} of ${paper.blocks.length} blocks`, code: `${paper.blocks.length} blocks, ${paper.links.length} ways between them`, type: "Each box runs straight through, each arrow is a jump", sum: "The plan rustc draws for this function", done: t / 8 };
       },
     },
     {
-      name: "The dragon and the egg", group: REST, place: "edge", seconds: 10.5, still: 7.6, lit: true,
+      name: "The dragon and the egg", cast: ["dragon", "egg", "plan", "crab"], group: REST, place: "edge", seconds: 10.5, still: 7.6, lit: true,
       about: "LLVM, a dragon, burns the detours out of the plan and hatches the program.",
       move(t) {
         sit(2.05, -0.35, -Math.PI * 0.72);
@@ -367,36 +375,36 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
         if (sheet) sheet.show(burnt ? tidy : paper, 1);
         put("egg", -0.75, -0.95, Math.PI, 0.85, then > 0.3 ? "glow" : "rest", span(then, 0.3, 0.8));
         from(-0.1, 0.85, -0.1, Math.PI - 0.12 + 0.05 * Math.sin(t * 0.3), 0.12, 5.4);
-        return { fn: `fn ${plan.fn}`, count: burnt ? `${paper.blocks.length} blocks, now ${tidy.blocks.length}` : `${paper.blocks.length} blocks`, code: `${paper.blocks.length} blocks become ${tidy.blocks.length}`, type: t < 4.9 ? "Boxes that only follow each other become one" : "What is left becomes machine code", sum: "The plan is real. LLVM does far more than is drawn here", done: t / 10.5 };
+        return { fn: `fn ${plan.fn}`, count: burnt ? `${paper.blocks.length} blocks, now ${tidy.blocks.length}` : `${paper.blocks.length} blocks`, code: `${paper.blocks.length} blocks become ${tidy.blocks.length}`, type: t < 4.9 ? "Boxes that only follow each other become one" : "What is left becomes machine code", sum: "The plan is real, joined by this page. LLVM does far more", done: t / 10.5 };
       },
     },
     {
-      name: "The program hatches", group: REST, place: "edge", seconds: 8, still: 6.4, lit: true,
+      name: "The program hatches", cast: ["chick", "egg", "crab", "dragon"], group: REST, place: "edge", seconds: 8, still: 6.4, lit: true,
       about: "Out of the egg comes the finished program. From now on it runs by itself.",
       move(t) {
         sit(1.75, -0.2, -Math.PI * 0.62);
         theirs.value.fill(1);
         put("dragon", -1.95, 0.45, Math.PI * 0.76, 1.05, "proud", 1);
-        put("crab", 0.35, 1.05, Math.PI, 1, t > 4 ? "unroll" : "idle", 1);
-        put("egg", -0.25, -0.75, Math.PI, 0.95, t < 1.5 ? "wobble" : t < 3 ? "crack" : "open", t < 1.5 ? t / 1.5 : t < 3 ? (t - 1.5) / 1.5 : span(t, 3, 4.4));
-        if (t > 3.1) put("chick", -0.25, -0.75, Math.PI, 1, t < 5.4 ? "hatch" : t < 6.8 ? "shake" : "idle", t < 5.4 ? span(t, 3.1, 5.4) : span(t, 5.4, 6.8));
+        put("crab", 0.95, 1.15, Math.PI, 1, t > 4 ? "unroll" : "idle", 1);
+        put("egg", -0.25, -0.75, Math.PI, 0.95, t < 1.4 ? "wobble" : t < 2.6 ? "crack" : "open", t < 1.4 ? t / 1.4 : t < 2.6 ? (t - 1.4) / 1.2 : span(t, 2.6, 3.6));
+        if (t > 3.1) put("chick", -0.25, -0.75 - 0.95 * (figures?.chick.nest ?? 0), Math.PI, 0.95, t < 5.4 ? "hatch" : t < 6.8 ? "shake" : "idle", t < 5.4 ? span(t, 3.6, 5.4) : span(t, 5.4, 6.8));
         from(-0.2, 0.65, -0.4, Math.PI + 0.12 - 0.1 * span(t, 0, 8), 0.14, 4.6);
         return { fn: "The finished program", count: "Machine code", code: `nikaia build ${data.source}`, type: t < 3 ? "The last parts are joined" : "One file that runs without a compiler", sum: "Drawn, not measured", done: t / 8 };
       },
     },
     {
-      name: "The program runs", group: REST, place: "valley", seconds: 10, still: 4, lit: true,
+      name: "The program runs", cast: ["chick"], group: REST, place: "valley", seconds: 10, still: 4, lit: true,
       about: "Now the values really cross the rainbows. Nik only watches.",
       move(t) {
         const a = RUN + t * 0.42, r = 5.6;
         sit(1.2, 0, RUN + 1.6);
         put("chick", Math.sin(a) * r, Math.cos(a) * r, a + Math.PI / 2, 1.9, "run", 0, clock * 2.1);
-        from(Math.sin(a) * 3, 1.1, Math.cos(a) * 3, a + Math.PI * 0.86, 0.2, 10.5);
-        return { fn: "The finished program", count: "Running", code: nika[nika.length - 7]?.trim() ?? "", type: "Texts, numbers and Json values are on their way", sum: "The calls are real, the pace is drawn", done: t / 10 };
+        from(Math.sin(a) * 3, 2.1, Math.cos(a) * 3, a + Math.PI * 0.86, 0.14, 11);
+        return { fn: "The finished program", count: "Running", code: nika.findLast((line) => line.includes("print"))?.trim() ?? "", type: "Texts, numbers and Json values are on their way", sum: "The calls are real, the pace is drawn", done: t / 10 };
       },
     },
     {
-      name: "The program is the compiler", group: REST, place: "edge", seconds: 9.5, still: 7.6, lit: true,
+      name: "The program is the compiler", cast: ["egg", "tablet", "crab", "dragon"], group: REST, place: "edge", seconds: 9.5, still: 7.6, lit: true,
       about: "Nikaia's compiler is written in Nikaia. When it builds itself, a new Nik hatches.",
       move(t, dt) {
         sit(1.35, -0.1, -Math.PI * 0.62);
@@ -405,33 +413,45 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
         put("crab", 2.9, 1.1, Math.PI, 1, "idle");
         const out = ease(span(t, 2.6, 3.6)), x = -0.55, z = -0.5;
         put("egg", x, z + 0.1, Math.PI, 1.5, t < 1.2 ? "wobble" : t < 2.5 ? "crack" : "open", t < 1.2 ? t / 1.2 : t < 2.5 ? (t - 1.2) / 1.3 : span(t, 2.5, 3.8));
-        hatch(x, z + 0.1, Math.PI - 0.15, out, t, dt);
+        const hop = ease(span(t, 3.4, 4.4)), nx = x - 0.1 * hop, nz = z + 0.1 - 1.05 * hop, h = Math.PI - 0.15 + 1.1 * hop;
+        hatch(nx, nz, h, out, hop, t, dt);
         if (t > 4.6) {
-          const tablet = put("tablet", x - 0.08, z - 0.62, -0.15, 1.05 * ease(span(t, 4.6, 5.2)) + 0.01, "reading", 1, clock, 0.16);
+          const tablet = put("tablet", nx + 0.62 * Math.sin(h), nz + 0.62 * Math.cos(h), h + Math.PI + 0.55, 1.05 * ease(span(t, 4.6, 5.2)) + 0.01, "reading", 1, clock, 0.16);
           write(tablet, nikaText, span(t, 5, 20), "nikaia");
         }
-        from(0.1, 0.75, -0.3, Math.PI - 0.3 + 0.5 * ease(span(t, 4.4, 9)), 0.24, 4.9);
+        from(mix(0.1, -0.35, ease(span(t, 4.4, 8))), 0.72, mix(-0.3, -1.2, ease(span(t, 4.4, 8))), Math.PI - 0.1 - 0.55 * ease(span(t, 4.4, 8.6)), 0.2, mix(4.9, 4.2, ease(span(t, 4.4, 8))));
         return { fn: "The compiler", count: "Builds itself", code: "crates/nikaia-compiler/src/*.nika", type: t < 4.6 ? "The same way, for the compiler's own text" : "The new Nik picks up a text, and it all starts again", sum: "Drawn. The parts written in Nikaia go this way", done: t / 9.5 };
       },
     },
   ];
   const RUN = 0.4, whole = rustText.reduce((sum, line) => sum + line.length + 1, 0) - 1;
+  // The highest place in sight from Nik's side, on the near slope of a ridge.
+  const crest = (x, back) => {
+    let best = back, up = -9;
+    for (let z = back; z > back - 14; z -= 0.7) {
+      const high = (heightAt(x, z) - 3) / (z + 7);
+      if (high > up) [best, up] = [z, high];
+    }
+    return best;
+  };
   const spot = (line) => { const { x, z } = ridge[line]; return { x, z }; };
   for (const one of scenes) Object.assign(one, { scene: true, order: map.order, legs: [] });
 
+  function askYoung() {
+    if (young) return;
+    young = "asked";
+    second().then((nik) => { young = nik; nik.body.visible = false; });
+  }
   // A second Nik, from the same model, is only made for the last scene.
-  function hatch(x, z, heading, out, t, dt) {
-    if (!young) {
-      young = "asked";
-      second().then((nik) => { young = nik; });
-    }
+  function hatch(x, z, heading, out, hop, t, dt) {
+    askYoung();
     if (!young.body) return;
     const { body, poses, pixel } = young;
     body.visible = out > 0;
     if (!body.visible) return;
     for (const key in poses) poses[key].visible = key === "sit";
     body.scale.setScalar(limbs.size * mix(0.45, 1, out));
-    const leap = Math.sin(clamp(out) * Math.PI) * 0.4;
+    const leap = Math.sin(hop * Math.PI) * 0.9;
     body.position.set(EDGE.x + x, EDGE.y + heightAt(x, z) + limbs.feet * mix(0.45, 1, out) + leap, EDGE.z + z);
     body.rotation.set(t > 5 ? 0.12 : 0, heading, 0);
     young.move("sit", dt);
@@ -447,14 +467,20 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
   valley.add(...scene.children.filter((child) => !keep.includes(child)));
   scene.add(valley);
   let here = scenes[0], on = false, t = 0, clock = 0, moment = false, told = "", said = null;
+  let closed = false;
+  function land() {
+    if (edge) return;
+    scene.add(edge = border());
+    edge.visible = false;
+  }
   function hide(bare, edgeNow) {
     valley.visible = !bare && !edgeNow;
     ground.visible = !edgeNow;
-    if (edgeNow && !edge) scene.add(edge = border());
+    if (edgeNow) land();
     if (edge) edge.visible = edgeNow;
   }
   function clear() {
-    for (const name in figures ?? {}) figures[name].group.visible = false;
+    for (const { group } of ready.values()) group.visible = false;
     if (young?.body) young.body.visible = false;
     rise.value.fill(1);
     risen.value = 1;
@@ -470,7 +496,10 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
       canvas().style.opacity = "";
       if (!on) return clear();
       here = stage;
-      fetchCast().then(() => story.wake?.());
+      fetchCast().then(() => {
+        story.wake?.();
+        idle(() => prepare(scenes[scenes.indexOf(stage) + 1]));
+      });
       if (here.place === "edge" && !edge) hide(false, true);
       moment = !playing;
       t = moment ? here.still : 0;
@@ -496,7 +525,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
       hide(!!here.bare?.(t), here.place === "edge");
       if (young?.body && here !== scenes.at(-1)) young.body.visible = false;
       said = here.move(t, dt, playing);
-      for (const name in figures ?? {}) if (!seen.has(name)) figures[name].group.visible = false;
+      for (const [name, one] of ready) if (!seen.has(name)) one.group.visible = false;
       canvas().style.opacity = moment ? "" : Math.min(1, ease(t / FADE), ease((here.seconds - t) / FADE)).toFixed(2);
       return over;
     },
@@ -533,7 +562,10 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
       $("code").title = said.code;
       $("sum").title = said.sum;
     },
-    close() { canvas().style.opacity = ""; },
+    close() {
+      closed = true;
+      canvas().style.opacity = "";
+    },
   };
   const canvas = () => limbs.canvas(), wider = () => Math.max(1, Math.min(1.5, 0.95 / limbs.aspect()));
   return story;
