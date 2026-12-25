@@ -166,7 +166,8 @@ pub fn could_promise(
 ) -> String {
 	let mut never: Vec[String] = []
 	for (key, contract) in contracts.functions {
-		if !of_a_dependency(key, theirs) && contract.public && inferred_sync(contract.sync_claim) {
+		if !of_a_dependency(key, theirs) && contract.public && inferred_sync(contract.sync_claim)
+			&& !promised_by_its_trait(contracts, key) {
 			never.push(f"`{key}`")
 		}
 	}
@@ -211,6 +212,61 @@ pub fn could_promise(
 fn of_a_dependency(key: String, theirs: ref collections::BTreeMap[String, Ledger]) -> bool {
 	let parts: Vec[ref String] = key.splitn(2, "::").collect()
 	return parts.len() == 2 && theirs.contains_key(parts[0])
+}
+
+/// **Whether a trait the method implements promises that it never pauses**
+/// ([ADR-288](../../../docs/specification/adr/adr-288.md) D25, D28): `key` is
+/// `Type::method` of the package `own` is the ledger of. An implementation is
+/// checked against its declaration (`NK1129`), so a `sync` there is written
+/// source, which another package relies on as on a `sync` at the method
+/// itself. A trait the package declares says so in its entry; `Error`, `Eq`,
+/// `Ord`, `Hash` and a `sized` `Iterator` are the language's, whose `message`,
+/// `eq`, `compare`, `hash` and `len` never pause.
+fn promised_by_its_trait(own: ref Ledger, key: String) -> bool {
+	let parts: Vec[ref String] = key.splitn(2, "::").collect()
+	if parts.len() != 2 {
+		return false
+	}
+	let target = parts[0]
+	let method = parts[1]
+	for (trait_name, types) in own.implementations {
+		if !types.contains(target) {
+			continue
+		}
+		if own.traits.contains_key(trait_name) {
+			let declared = own.functions[f"{trait_name}::{method}"] ?? continue
+			if declared.sync_claim == Sync::Asserted {
+				return true
+			}
+		} else if never_pauses_by_language(trait_name, method) {
+			return true
+		}
+	}
+	return false
+}
+
+// The one method of a language's trait that never pauses: `NK1129` holds an
+// implementation to it.
+fn never_pauses_by_language(trait_name: String, method: String) -> bool {
+	return (trait_name == "Error" && method == "message")
+		|| (trait_name == "Eq" && method == "eq")
+		|| (trait_name == "Ord" && method == "compare")
+		|| (trait_name == "Hash" && method == "hash")
+		|| (trait_name == "Iterator" && method == "len")
+}
+
+// `promised_by_its_trait` of a key as the program writes it, the package's
+// word in front, asked of that package's own ledger.
+fn promised_in_its_package(
+	key: String,
+	theirs: ref collections::BTreeMap[String, Ledger],
+) -> bool {
+	let parts: Vec[ref String] = key.splitn(2, "::").collect()
+	if parts.len() != 2 {
+		return false
+	}
+	let own = theirs[parts[0]] ?? return false
+	return promised_by_its_trait(own, parts[1])
 }
 
 fn inferred_sync(claim: ref Sync) -> bool {
@@ -470,7 +526,8 @@ pub fn groups(packages: ref Vec[String?]) -> Vec[(i64, i64)] {
 
 /// **What another package may rely on about pausing**
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D28): what its source
-/// wrote, `sync` or `sync(f)`, and not what the inference observed about
+/// wrote, `sync` or `sync(f)`, at the function or in the trait it implements
+/// (`promised_by_its_trait`), and not what the inference observed about
 /// today's body. Each entry `another` says is across the boundary and reads
 /// `"inferred"` reads as *may pause* in `ledger` after this -
 /// `Sync::Unpromised`, so a refusal can say that the callee does not promise
@@ -525,7 +582,9 @@ pub fn contracts_as_promised(
 	theirs: ref collections::BTreeMap[String, Ledger],
 ) -> Ledger {
 	let mut promised = contracts.clone()
-	as_promised(promised, fn(key) { of_a_dependency(key, theirs) })
+	as_promised(promised, fn(key) {
+		of_a_dependency(key, theirs) && !promised_in_its_package(key, theirs)
+	})
 	return promised
 }
 
@@ -602,7 +661,7 @@ pub fn dependency_ledgers(
 		// makes the caller *may pause*. `contracts` keeps the entry as it
 		// is, because that is what the lowering reads (D3).
 		let mut promised = own.clone()
-		as_promised(promised, fn(key) { true })
+		as_promised(promised, fn(key) { !promised_by_its_trait(own, key) })
 		absorb_into(library, module, renames[from], promised)
 		absorb_into(contracts, module, renames[from], own)
 		plain.insert(package, own)
@@ -628,7 +687,7 @@ pub fn dependency_ledgers(
 			}
 			let theirs = plain[ours] ?? continue
 			let mut promised = theirs.clone()
-			as_promised(promised, fn(key) { true })
+			as_promised(promised, fn(key) { !promised_by_its_trait(theirs, key) })
 			let module: String? = word.clone()
 			absorb_into(seen_by_it, module, none, promised)
 		}

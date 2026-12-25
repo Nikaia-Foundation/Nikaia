@@ -1,3 +1,0 @@
-a_message_that_pauses_is_refused.nika is not the entry point of the project at /home/user/Nikaia/tests/compiler.
-`nikaia run` with a file runs the program whose entry it is, and this project's program starts at `src/main.nika`. Run `nikaia run --project /home/user/Nikaia/tests/compiler`, or `nikaia lower a_message_that_pauses_is_refused.nika` to lower the file to Rust.
-It is a test program: run it with `nikaia test --project /home/user/Nikaia/tests/compiler --filter a_message_that_pauses_is_refused`, and add `--bless` to record its expected output.

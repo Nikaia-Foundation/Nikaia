@@ -3916,7 +3916,8 @@ impl Error for ConfigError {
 
 An error **carries what belongs to it**: "not found" carries the path. A
 `match` over an `enum` (4.4) is checked for completeness. What is thrown
-implements `Error`, and the `impl` line says so. A number, a `bool`, a
+implements `Error`, and the `impl` line says so. Its `message` never pauses:
+one that does is refused with `NK1129`. A number, a `bool`, a
 character and text are not errors, and a `throw` of one is refused with
 `NK1161`.
 
