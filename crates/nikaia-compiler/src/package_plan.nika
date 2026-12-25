@@ -49,6 +49,63 @@ pub fn bounds_free_functions(
 	out
 }
 
+/// **Whether a `pub` function of the file hands back a value with a height**
+/// (ADR-recursion-depth-v1 D3, #4793): what is found of it goes into the
+/// ledger, so the file is walked for its returns even where nothing else
+/// asks.
+pub fn bounds_publishes_height(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let given = tall_types(program, [], words).gives
+	if given.is_empty() {
+		return false
+	}
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, is_public, .. } => {
+				let named = name ?? continue
+				if is_public && receiver == null && given.contains_key(words.resolve(named)) {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	false
+}
+
+/// **What the walks found of the heights the package's `pub` functions hand
+/// back, into its ledger** (ADR-recursion-depth-v1 D3, #4793): the number none
+/// is higher than, and the parameters none is higher than.
+pub fn bounds_package_heights(mut ledger: Ledger, founds: ref Vec[BoundsFound?]) {
+	for one in founds {
+		let found = one ?? continue
+		for (key, of) in found.returns {
+			if of.projected != "height()" || of.pending {
+				continue
+			}
+			let name = key.split("#").next() ?? continue
+			let mut contract = ledger.functions[name] ?? continue
+			let signature = contract.signature?.clone() ?? continue
+			// A method's is not read by a caller, and its places count `self`.
+			if !contract.public || signature.params.iter().any(fn((param, _)) { param == "self" }) {
+				continue
+			}
+			let mut held: Vec[String] = []
+			let most = of.range?.hi
+			if most != null {
+				held.push(f"{most ?? 0}")
+			}
+			for k in of.at_most {
+				let (param, _) = signature.params.get(k) ?? continue
+				held.push(param.clone())
+			}
+			contract.height = held
+		}
+	}
+}
+
 /// **The plan** (#4040): of each file its candidates offered to the others
 /// (`bounds_offered`), what it names (`BoundsBeside`), its free functions
 /// (`bounds_free_functions`) and its size in items; `worth` are the files
@@ -56,13 +113,14 @@ pub fn bounds_free_functions(
 /// private function is proved even where it is not worth it, as its
 /// lowering would prove it. Walked for their returns are the files proved
 /// and those that declare a name another file says, when there are two
-/// files or more.
+/// files or more, and each file of `tall` (`bounds_publishes_height`).
 pub fn bounds_package_plan(
 	offered: ref Vec[Vec[DerivedFunction]],
 	besides: ref Vec[ref BoundsBeside],
 	free: ref Vec[Vec[String]],
 	worth: ref Vec[i64],
 	sizes: ref Vec[i64],
+	tall: ref Vec[bool],
 ) -> BoundsPlan {
 	let n = besides.len()
 	let mut proving: Vec[bool] = []
@@ -70,11 +128,10 @@ pub fn bounds_package_plan(
 		proving.push(worth.contains(at) || derived_asks(offered, besides[at], at))
 	}
 	let mut finding: Vec[i64] = []
-	if n > 1 {
-		for at in 0..<n {
-			if proving[at] || bounds_package_said(free, besides, at) {
-				finding.push(at)
-			}
+	for at in 0..<n {
+		let read = n > 1 && (proving[at] || bounds_package_said(free, besides, at))
+		if read || (tall.get(at) ?? false) {
+			finding.push(at)
 		}
 	}
 	// Largest first, as the proofs (#4474): a large file late in file
