@@ -1,0 +1,20 @@
+// A grammar in one file, entered from another. A project of its own: a grammar
+// in `tests/compiler/src` puts every returned tree of that package's programs
+// outside the task (ADR-327 D17), and their tests are about where they stand.
+//
+// `nikaia run -- marks` enters `MarksBeside`, `nikaia run -- stream` walks
+// `LinesBeside`.
+
+fn main(which: String) throws {
+	if which == "marks" {
+		println(f"{marks_beside("xaab"):?}")
+		return
+	}
+	println(f"{sizes_beside("ab\nc\n"):?}")
+	println(first_long_beside("a\nbbb\ncc\n"))
+	println(f"{rows_beside("ab\nc\n"):?}")
+	println(f"{sizes_until_broken_beside("ab\nc"):?}")
+	println(f"{sizes_doubled_beside("ab\nc\n"):?}")
+	println(f"{sizes_held_beside("ab\nc"):?}")
+	println(f"{sums_beside(["ab\nc\n", "ab\nc"]):?}")
+}

@@ -228,39 +228,39 @@ warning: Unused variable: `b`.
  8 | fn pick(a: ref String, b: ref String) -> ref String {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: If this is intentional, prefix it with an underscore.
+   = help: Read it, remove it, or ignore the value with `_`.
 warning: Unused variable: `b`.
    --> tests/views_result_source_accepted.nika:34:1
     |
  34 | fn first_long(a: ref String, b: ref String) -> ref String? {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: If this is intentional, prefix it with an underscore.
+    = help: Read it, remove it, or ignore the value with `_`.
 warning: Unused variable: `b`.
    --> tests/views_result_source_accepted.nika:54:1
     |
  54 | fn name_or_none(a: ref String, b: ref String) -> ref String {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: If this is intentional, prefix it with an underscore.
+    = help: Read it, remove it, or ignore the value with `_`.
 warning: Unused variable: `b`.
    --> tests/views_result_source_accepted.nika:78:1
     |
  78 | fn first(a: ref String, b: ref String) -> ref String {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: If this is intentional, prefix it with an underscore.
+    = help: Read it, remove it, or ignore the value with `_`.
 warning: Unused variable: `b`.
    --> tests/views_result_source_accepted.nika:86:1
     |
  86 | fn first_of(a: String, b: String) -> ref String {
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: If this is intentional, prefix it with an underscore.
+    = help: Read it, remove it, or ignore the value with `_`.
 warning: Unused variable: `c`.
    --> tests/views_result_source_accepted.nika:92:2
     |
  92 | 	let c = b.clone()
     |  ^^^^^^^^^^^^^^^^^
     |
-    = note: If this is intentional, prefix it with an underscore.
+    = help: Read it, remove it, or ignore the value with `_`.

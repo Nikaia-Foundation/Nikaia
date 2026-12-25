@@ -1,0 +1,84 @@
+// `NK1144`, a warning (ADR-291 D7): `let _ = expr` ignores a value the line
+// made that has something to end, a `Drop` or a `Cleanup`, its own or one it
+// holds, so it ends on that line. A place, a value without one and a part of
+// a tuple are not warned about.
+use std::fs
+
+struct Guard {
+	name: String,
+}
+
+impl Drop for Guard {
+	fn drop(mut self) {
+		println(f"free {self.name}") catch {}
+	}
+}
+
+struct Log {
+	name: String,
+}
+
+impl Cleanup for Log {
+	fn cleanup(ref mut self) throws {
+		println(f"clean {self.name}")
+	}
+}
+
+struct Holder {
+	guard: Guard,
+	count: i64,
+}
+
+fn guard(name: String) -> Guard {
+	return Guard { name: name.clone() }
+}
+
+fn log(name: String) -> Log {
+	return Log { name: name.clone() }
+}
+
+fn holder(name: String) -> Holder {
+	return Holder { guard: guard(name), count: 1 }
+}
+
+fn pair(name: String) -> (Guard, i64) {
+	return (guard(name), 1)
+}
+
+fn maybe(name: String, there: bool) -> Guard? {
+	if there {
+		return guard(name)
+	}
+	return null
+}
+
+fn ignores_a_log() throws {
+	let _ = log("log")
+	println("after log")
+}
+
+fn main() throws {
+	let _ = guard("own")
+	println("after own")
+	let _ = holder("field")
+	println("after field")
+	let _ = pair("part")
+	println("after part")
+	let _ = maybe("nullable", true)
+	println("after nullable")
+	let _ = [guard("element")]
+	println("after element")
+	let _: Guard = guard("typed")
+	println("after typed")
+	let _ = if true { guard("then") } else { guard("else") }
+	println("after a choice")
+	let _ = fs::create("let_underscore_nk1144.txt", fs::scratch())
+	ignores_a_log()
+
+	let kept = holder("kept")
+	let _ = kept
+	let _ = kept.guard
+	let _ = kept.count
+	let (_, n) = pair("ignored part")
+	println(f"end {n}")
+}

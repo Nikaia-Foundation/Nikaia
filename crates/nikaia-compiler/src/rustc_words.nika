@@ -60,9 +60,11 @@ pub fn in_this_language(message: String) -> String {
 /// Whether a note names something a `.nika` file cannot reach: an attribute,
 /// Cargo's tooling, or a remedy that is a shape this compiler emitted. **A
 /// note is suppressed for naming something unreachable, never for sounding
-/// foreign**: *"prefix it with an underscore"* works in Nikaia, and stays.
+/// foreign.** *"prefix it with an underscore"* is dropped for the first
+/// reason: `_name` is a name like any other and silences nothing by rule
+/// (ADR-291 D26).
 fn is_rust_internal(note: String) -> bool {
-	for internal in ["#[deny(", "#[warn(", "#[allow(", "#[forbid(", "Cargo.toml", "cargo add", "RUST_BACKTRACE", "rustc --explain", "consider using the type `u32`", "consider using the type `u64`", "consider using the type `usize`", "consider calling `.as_ref()`", "consider calling `.as_mut()`", "you can `clone` the value and consume it"] {
+	for internal in ["#[deny(", "#[warn(", "#[allow(", "#[forbid(", "Cargo.toml", "cargo add", "RUST_BACKTRACE", "rustc --explain", "consider using the type `u32`", "consider using the type `u64`", "consider using the type `usize`", "consider calling `.as_ref()`", "consider calling `.as_mut()`", "you can `clone` the value and consume it", "prefix it with an underscore"] {
 		if note.contains(internal) {
 			return true
 		}
