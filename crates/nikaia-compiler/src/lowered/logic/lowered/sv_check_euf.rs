@@ -298,7 +298,7 @@ pub(crate) fn sv_euf_index(apps: &[SvApp], columns: u32) -> SvEufIndex {
         let mut placed = false;
         while !placed && *(&index.keys[nikaia_std::index::at(s)]) != -1 {
             if index.same(unsafe { nikaia_std::proven::read(&apps, (i) as usize) }, (&apps[nikaia_std::index::at(*(&index.keys[nikaia_std::index::at(s)]))]), true) { placed = true; }
-            s = (s + 1) % n;
+            s = (unsafe { nikaia_std::proven::add::<i64>(s, 1) }) % n;
         }
         if !placed { { let __nikaia_stored = i; (index.keys)[nikaia_std::index::at(s)] = __nikaia_stored; } }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

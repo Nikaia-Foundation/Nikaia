@@ -1360,7 +1360,7 @@ pub(crate) fn from_as_pointed(result: &str) -> String {
     if at < 0 { return text; }
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let mut names: Vec<String> = vec![];
-    for part in slice(&c, at + 6, c.len() as i64).split('|') {
+    for part in slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 6) }, c.len() as i64).split('|') {
         let name = part.trim();
         let n: Vec<scalar> = nikaia_std::list::scalars(name.chars());
         if n.is_empty() || !(is_lower(*unsafe { nikaia_std::proven::read(&n, (0) as usize) }) || *unsafe { nikaia_std::proven::read(&n, (0) as usize) } == '_') { return text; }

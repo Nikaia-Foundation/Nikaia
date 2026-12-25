@@ -1505,12 +1505,12 @@ pub(crate) fn bounding_census<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
         counts[nikaia_std::index::at(form)] += 1;
     }
     let mut tally: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for form in 0..7 { if *unsafe { nikaia_std::proven::read(&counts, (form) as usize) } > 0 { tally.push_in(format!("{} {}", bounding_form_name(form), *unsafe { nikaia_std::proven::read(&counts, (form) as usize) }), nikaia_std::block::place::Block); } }
+    for form in 0i64..7i64 { if *unsafe { nikaia_std::proven::read(&counts, (form) as usize) } > 0 { tally.push_in(format!("{} {}", bounding_form_name(form), *unsafe { nikaia_std::proven::read(&counts, (form) as usize) }), nikaia_std::block::place::Block); } }
     let held = if tally.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(tally.join(", ")) };
     let none: Vec<i64> = vec![];
     if bounding_is_proved(&ask(&walk.arena, &none, goal)) { return format!("    census: proved by no fact; facts: {}", held); }
     let mut asked: i64 = 0;
-    for form in 0..7 {
+    for form in 0i64..7i64 {
         let mut some: Vec<i64> = vec![];
         for k in 0..known.len() as i64 { if *unsafe { nikaia_std::proven::read(&forms, (k) as usize) } <= form { some.push(*unsafe { nikaia_std::proven::read(&known, (k) as usize) }); } }
         if (some.len() as i64) == asked { continue; }
@@ -2627,8 +2627,9 @@ pub(crate) fn bounding_known_of<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
         }
     }
     if !walk.element_links.is_empty() { bounding_linked(walk, asked, &mut all); }
+    let read = bounding_apart_read(walk, asked, &all);
     for (name, axiom) in walk.axioms.iter() {
-        if !walk.unsized_names.contains(nikaia_std::index::as_text(&name)) && bounding_axiom_stands(walk, facts, name) {
+        if !walk.unsized_names.contains(nikaia_std::index::as_text(&name)) && !bounding_apart_unread(walk, name, &read) && bounding_axiom_stands(walk, facts, name) {
             all.reserve(axiom.iter().size_hint().0); for fact in axiom.iter() {
                 let fact = *fact;
                 all.push(fact);
@@ -3249,7 +3250,7 @@ pub(crate) fn bounding_below_mask<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
 pub(crate) fn bounding_sign_bits(range: &Range) -> Option<i64> {
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for m in 0..63 {
+    for m in 0i64..63i64 {
         let half: i64 = 1 << m;
         if lo >= -half && hi < half { return Some(m); }
     }

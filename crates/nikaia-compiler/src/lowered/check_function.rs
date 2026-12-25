@@ -632,14 +632,14 @@ pub(crate) fn check_function_copy_stays(world: &CheckWorld<'_, '_, '_, '_, '_, '
     let (bound, _) = match value {
         Expr::Variable(name, _) => { let name = *name; match stays.get(nikaia_std::index::as_text(&(world.words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return false } },
         _ => return false,
-    };
+    }; let bound = nikaia_std::num::value(bound);
     for keeper in keepers.iter() {
         let keeper = *keeper;
         let path = match check_function_home_path(world, keeper) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let root = match path.split('.').next() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let (at, listed) = match stays.get(nikaia_std::index::as_text(&root)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let at = nikaia_std::num::value(at); let listed = nikaia_std::num::value(listed);
         let whole = matches!(keeper, Expr::Variable(_, _));
-        if at < *bound && !(listed && whole) { return false; }
+        if at < bound && !(listed && whole) { return false; }
     }
     true
 }

@@ -593,7 +593,7 @@ impl SvSat {
             if *(&self.level[nikaia_std::index::at(w)]) == level {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.block, (w) as usize, __nikaia_stored) }; }
                 met.push(w);
-                more += 1;
+                more = unsafe { nikaia_std::proven::add::<i64>(more, 1) };
             } else if *(&self.seen[nikaia_std::index::at(w)]) { continue; } else if *unsafe { nikaia_std::proven::read(&self.level, (w) as usize) } == 0 {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (w) as usize, __nikaia_stored) }; }
                 zero.push(w);
