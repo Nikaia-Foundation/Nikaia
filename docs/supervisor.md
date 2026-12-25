@@ -189,15 +189,30 @@ reports under *Briefs and reports*.
   * `develop` moved during the run: merge it in and push again.
 
   A push to `ci/integrator` cancels the run in progress there, so only the
-  integrator pushes it, and never while `promote` runs. Every other
-  `ci/<name>` is a trial run that lands nothing.
+  integrator pushes it, with `--integrate-package` (*Packages*), which waits
+  for that run and its `promote`. Every other `ci/<name>` is a trial run that
+  lands nothing.
 * **Packages** (owner, 2026-12-24). A helper session prepares them ahead, so
   the integrator only brings the next one up to `develop` and pushes it to
-  `ci/integrator`:
+  `ci/integrator`. Each has one command, which pushes only after every step
+  ended green on exactly the commit it pushes (a step that did not finish is
+  red), never by force, and refuses to start while another runs. Both take up
+  to hours: start them in the background, output in a log. `--no-push` does
+  all but the push. Exit 0 done, 1 red, 2 refused, 3 call it again later.
+  * **The helper**: `nikaia run scripts/drive.nika -- --package NAME LANE...`
+    (`LANE@checked` for a marked state; none: HEAD alone, a repair) merges
+    `develop` and the lanes into HEAD, regenerates, runs the whole package
+    check whatever files changed, and pushes `queue/NAME` with its mark of the
+    kind `package`. A source conflict stops it: merge by hand, call it again.
+  * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
+    or repairs on top of it, merges a `develop` that moved, writes the version
+    (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
+    green and no run is there. The version alone gets the short check, a
+    repair or a moved `develop` the whole one. Exit 4: `ci/integrator` stands
+    on another package's commit; the integrator decides.
   * **Names by date**: `queue/<day.month>` of the day the building starts,
     `queue/24.12`, then `queue/24.12-2`. A package holds at most 15 issues,
-    stands on `develop` alone, and has its short checks green when it is
-    handed over.
+    stands on `develop` alone, and has its mark when it is handed over.
   * **Marked states only** go into one, those that contain the newest
     `develop` first.
   * **The full suite runs only on `ci/integrator`**, once per package, not in
@@ -677,7 +692,8 @@ What the owner expects from such a round:
   package taken back without that commit is prepared afresh. `released.txt` is
   written only by `-- --landed DIR`, after the commit reached `develop`; it
   commits and pushes nothing. The ledgers are not part of it: `--queue-merge`
-  has refreshed them before. Neither is called by the driver yet.
+  has refreshed them before. `--integrate-package` calls `--prepare`;
+  `--landed` is called by hand.
 * **Suite watch (owner, 2026-10-31).**
   Builders and QA commit locally. The driver lands HEAD after every `block`
   builder runs (`docs/briefs/focus.txt`, else 2; `BLOCK <n> builder runs: the
@@ -840,7 +856,8 @@ once for a package, and a green run there lands.
   (`nikaia run scripts/drive.nika -- --check-short DEVELOP` runs them on HEAD).
 * **The mark names three things.** The message of `checked-at/<lane>` is
   `checked <kind> <tested commit> <the develop commit in it>`, its commit date
-  the time. Only the driver sets the two refs, both in one push; no person and
+  the time; the kind is `lane`, `collected` or, set by `--package` with the
+  branch itself, `package`. Only the driver sets the refs, all in one push; no person and
   no agent sets or moves them by hand. A `checked/` ref whose `checked-at/` is
   missing, names another commit or names no `develop` counts as no mark. A
   check that is red or did not finish sets none, and the mark before it stays.
