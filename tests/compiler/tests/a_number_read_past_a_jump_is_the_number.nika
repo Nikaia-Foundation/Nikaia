@@ -1,0 +1,21 @@
+// A number read out of a view by num::value (a read past a jump, `?? continue`)
+// is the number; the helper is inlined at opt-level 0 (#3772).
+fn main() throws {
+	let xs = [3, 1, 4, 1, 5]
+	let mut half = 0.0
+	for x in xs {
+		half = half + x as f64 / 2.0
+	}
+	let pairs = [(1, 2), (3, 4)]
+	let mut sum = 0
+	for p in pairs {
+		let (a, b) = p
+		sum = sum + a * b
+	}
+	let mut seen = 0
+	for x in xs {
+		let y = xs.get(x) ?? continue
+		seen = seen + y
+	}
+	println(f"{half} {sum} {seen}")
+}
