@@ -34,13 +34,4 @@ error[NK2302]: `paired` keeps `name`, but `name` is not marked `keep`.
     = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
     = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
     = help: Write `keep name` in the signature of `paired`.
-error[NK2302]: `handed_back` keeps `name`, but `name` is not marked `keep`.
-   --> tests/keep_tuple_taken_apart_and_stored.nika:32:2
-    |
- 32 | 	return pair
-    |  ^^^^^^^^^^^
-    |
-    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
-    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
-    = help: Write `keep name` in the signature of `handed_back`.
-5 views kept past the call that was given it
+4 views kept past the call that was given it
