@@ -1,0 +1,82 @@
+// A struct with two views, built from two parameters and handed on `mut`
+// before it is returned: the callee may put either view into the other
+// place, so each view of the result may point into either parameter. It was
+// said to hold one parameter per view, which rustc refused (NK1343).
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+	n: i64,
+}
+
+struct Held {
+	x: ref Vec[i64],
+}
+
+impl Pair {
+	fn step(ref mut self) {
+		self.n = self.n + 1
+	}
+}
+
+fn swap(mut p: Pair) {
+	let t = p.a
+	p.a = p.b
+	p.b = t
+}
+
+// To a function.
+fn swapped(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let mut out = Pair { a: x, b: y, n: 0 }
+	swap(out)
+	return out
+}
+
+// To a method.
+fn stepped(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let mut out = Pair { a: x, b: y, n: 0 }
+	out.step()
+	return out
+}
+
+// To a function parameter.
+fn through(x: Held, y: Held, f: fn(mut Pair) sync) -> Pair {
+	let mut out = Pair { a: x.x, b: y.x, n: 0 }
+	f(out)
+	return out
+}
+
+// Bound again, and handed back by another function.
+fn again(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let mut out = swapped(x, y)
+	out.step()
+	let last = out
+	return last
+}
+
+// Not handed on: still one parameter per view, so `y` may end first.
+fn apart(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let mut out = Pair { a: x, b: y, n: 0 }
+	out.n = 3
+	return out
+}
+
+fn first(x: ref Vec[i64]) -> ref Vec[i64] {
+	let y = [9]
+	let p = apart(x, y)
+	return p.a
+}
+
+fn shown(p: Pair) throws {
+	println(f"{p.a.len()} {p.b.len()} {p.n}")
+}
+
+fn main() throws {
+	let x = [1, 2]
+	let y = [3]
+	shown(swapped(x, y))
+	shown(stepped(x, y))
+	shown(through(Held { x: ref x }, Held { x: ref y }, swap))
+	shown(again(x, y))
+	shown(apart(x, y))
+	println(first(x).len())
+}

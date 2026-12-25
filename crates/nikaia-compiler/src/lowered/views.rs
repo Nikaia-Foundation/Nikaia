@@ -2886,6 +2886,39 @@ pub(crate) fn rsrc_root_local(asked: &Asked<'_, '_, '_>, here: &Here, flow: &Res
     }
 }
 
+pub(crate) fn rsrc_changed_whole(asked: &Asked<'_, '_, '_>, here: &Here, place: &Expr, flow: &mut ResultSrcFlow) {
+    match place {
+        Expr::Variable(_, _) => { },
+        _ => { return; },
+    }
+    let local = match rsrc_root_local(asked, here, &flow, place) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let held = rsrc_of_name(&flow, &local);
+    let mut paths = rsrc_none();
+    for entry in held.iter() {
+        let path = rsrc_path_of(entry);
+        if !path.is_empty() { paths.insert(path); }
+    }
+    for path in paths.iter() { rsrc_bind(flow, &local, &rsrc_under(path, &held)); }
+}
+
+pub(crate) fn rsrc_named(ty: &Ty) -> String {
+    match ty {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn rsrc_several_views(asked: &Asked<'_, '_, '_>, name: &str) -> bool {
+    let own = match (*nikaia_std::index::get(&asked.own.types, name)).as_ref().map(|__nikaia_it| &__nikaia_it.tethered) {
+        Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+        None => None,
+    };
+    nikaia_std::index::or(own, || nikaia_std::index::or(match (*nikaia_std::index::get(&asked.library.types, name)).as_ref().map(|__nikaia_it| &__nikaia_it.tethered) {
+        Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+        None => None,
+    }, || 0).into()) > 1
+}
+
 pub(crate) fn rsrc_step_element(asked: &Asked<'_, '_, '_>, arg: &Expr) -> String {
     match arg {
         Expr::Closure { params, .. } => {
@@ -2965,6 +2998,13 @@ pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
         }
         let local = nikaia_std::block::Text::from(nikaia_std::index::or(root.as_deref(), || "").to_string());
         if changes && rsrc_may_hold(unit, asked, &flow, &local) { rsrc_bind(flow, &local, &stored); }
+    }
+    if ty.is_some() {
+        let kind = match match ty.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return everything };
+        if rsrc_several_views(asked, asked.names.resolve(kind.name)) && rsrc_changes_described(asked, Option::as_ref(&ty), name) { rsrc_changed_whole(asked, here, receiver, flow); }
     }
     let owned = unit.package.owned_results.contains(nikaia_std::index::as_text(&name));
     let known_type = match ty { Some(__nikaia_value) => __nikaia_value, None => return rsrc_unless(owned, &everything) };
@@ -3102,7 +3142,18 @@ pub(crate) fn rsrc_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
         let reach = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, &option.value, flow);
         rsrc_join(&mut everything, &reach);
     }
-    if !named { return everything; }
+    if !named {
+        let code = match func {
+            Expr::Variable(name, _) => { let name = *name; variable_type(asked, here, asked.names.resolve(name)) },
+            _ => None,
+        };
+        let takes = nikaia_std::index::or(match code.as_ref().map(|__nikaia_it| &__nikaia_it.generics) {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }, || vec![].into());
+        for i in 0..args.len() as i64 { if ((i) as usize) < takes.len() && unsafe { nikaia_std::proven::read(&takes, (i) as usize) }.is_mut && rsrc_several_views(asked, asked.names.resolve(unsafe { nikaia_std::proven::read(&takes, (i) as usize) }.name)) { rsrc_changed_whole(asked, here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, flow); } }
+        return everything;
+    }
     let described = nikaia_std::index::or_maybe(match *nikaia_std::index::get(&asked.own.functions, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -3138,6 +3189,7 @@ pub(crate) fn rsrc_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
                 }
             }
         }
+        for i in 0..args.len() as i64 { if ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) && rsrc_several_views(asked, &rsrc_named(&unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.1)) { rsrc_changed_whole(asked, here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, flow); } }
     }
     rsrc_callee(asked, known, &key, &positional, &everything)
 }

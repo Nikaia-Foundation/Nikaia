@@ -5175,6 +5175,49 @@ fn rsrc_root_local(
 	}
 }
 
+// **A value handed on to be changed holds in each view what any of them
+// held**: a callee given `mut p: Pair` may put `p.b` into `p.a`, and the
+// lowering writes the parameter over one lifetime (`emit_changed_over_one`).
+// `place` is what is handed over, by its name; a field of it has one source
+// for all views inside it already (`rsrc_under`).
+fn rsrc_changed_whole(
+	asked: ref Asked,
+	here: ref Here,
+	place: ref Expr,
+	mut flow: ResultSrcFlow,
+) {
+	match place {
+		Expr::Variable(_, _) => {},
+		else => return,
+	}
+	let local = rsrc_root_local(asked, here, flow, place) ?? return
+	let held = rsrc_of_name(flow, local)
+	let mut paths = rsrc_none()
+	for entry in held {
+		let path = rsrc_path_of(entry)
+		if !path.is_empty() {
+			paths.insert(path)
+		}
+	}
+	for path in paths {
+		rsrc_bind(flow, local, rsrc_under(path, held))
+	}
+}
+
+// The name of a declared type, empty for any other.
+fn rsrc_named(ty: ref Ty) -> String {
+	return match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
+}
+
+// Whether the type `name` has several views, by its contract.
+fn rsrc_several_views(asked: ref Asked, name: String) -> bool {
+	let own = asked.own.types[name]?.tethered?.len()
+	return (own ?? asked.library.types[name]?.tethered?.len() ?? 0) > 1
+}
+
 /// **A step's lambda is handed the elements of what it is called on**
 /// (ADR-views-v5 D8, D16, #3786), so its one parameter carries what the
 /// receiver carries, as a `for` binding over it does: `words.iter()
@@ -5279,6 +5322,13 @@ fn rsrc_method(
 		let local = (root ?? "").clone()
 		if changes && rsrc_may_hold(unit, asked, flow, local) {
 			rsrc_bind(flow, local, stored)
+		}
+	}
+	if ty != null {
+		let kind = ty?.clone() ?? return everything
+		if rsrc_several_views(asked, asked.names.resolve(kind.name))
+			&& rsrc_changes_described(asked, ty, name) {
+			rsrc_changed_whole(asked, here, receiver, flow)
 		}
 	}
 	// **An owned result reaches nothing** (#933): `host.hex(seed)` on a type
@@ -5470,6 +5520,20 @@ fn rsrc_call(
 		rsrc_join(everything, reach)
 	}
 	if !named {
+		// **A call through a parameter written as a function**
+		// (`f: fn(mut Pair)`): its type says what it may change.
+		let code = match func {
+			Expr::Variable(name, _) => variable_type(asked, here, asked.names.resolve(name)),
+			else => null,
+		}
+		let takes = code?.generics?.clone() ?? []
+		for i in 0..<args.len() {
+			if i < takes.len()
+				&& takes[i].is_mut
+				&& rsrc_several_views(asked, asked.names.resolve(takes[i].name)) {
+				rsrc_changed_whole(asked, here, args[i], flow)
+			}
+		}
 		return everything
 	}
 	// **A `mut` parameter may be given the other arguments to keep**
@@ -5524,6 +5588,13 @@ fn rsrc_call(
 						rsrc_bind(flow, (root ?? "").clone(), positional[source])
 					}
 				}
+			}
+		}
+		for i in 0..<args.len() {
+			if i < signature.params.len()
+				&& signature.mutable.contains(signature.params[i].0)
+				&& rsrc_several_views(asked, rsrc_named(signature.params[i].1)) {
+				rsrc_changed_whole(asked, here, args[i], flow)
 			}
 		}
 	}
